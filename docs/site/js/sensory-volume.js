@@ -222,6 +222,46 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	ctx.restore();
 }
 
+function projectedSites(ctx, sites, locate, width, height, anchor, cut) {
+	const points = [],
+		outside = [];
+	for (const site of sites) {
+		const point = anchor(site.id);
+		if (point && point[2] <= cut) {
+			const [x, y, depth] = locate(point);
+			if (x >= 10 && x <= width - 10 && y >= 10 && y <= height - 10) {
+				points.push({ x, y, depth, site });
+				continue;
+			}
+		}
+		if (site.route) outside.push(site);
+	}
+	if (!outside.length) return points;
+	// Reserve the top for off-screen route endpoints. Move overlapping route
+	// markers into the same strip so the caption cannot obscure a connection.
+	for (let i = points.length - 1; i >= 0; i--) {
+		if (points[i].y < 52) {
+			const [point] = points.splice(i, 1);
+			if (point.site.route) outside.push(point.site);
+		}
+	}
+	ctx.save();
+	ctx.font = '600 12px system-ui';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	outside.forEach((site, index) => {
+		const cell = width / outside.length;
+		const x = cell * (index + 0.5);
+		ctx.fillStyle = '#0a1826ed';
+		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
+		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
+		ctx.fillText(site.label, x, 18, cell - 10);
+		points.push({ x, y: 39, depth: 0, site });
+	});
+	ctx.restore();
+	return points;
+}
+
 // Keep selected and routed markers on their landmarks. Fan out crowded neighbours
 // with leader lines, moving their hit targets to the same visible positions.
 function separateMarkers(ctx, points, selected, width, height) {
@@ -436,11 +476,13 @@ export function mountVolume(root, select, fallback) {
 	const label = document.createElement('label');
 	label.append('Section', section);
 	tools.appendChild(label);
+	const readout = document.createElement('p');
+	readout.hidden = true;
 	const timing = document.createElement('p');
 	timing.hidden = true;
 	const note = document.createElement('p');
 	note.textContent = 'Illustrative volume · Drag or use arrow keys to rotate · ● Input   ◆ Output';
-	panel.append(toolbar, status, scene, tools, timing, note);
+	panel.append(toolbar, status, scene, tools, readout, timing, note);
 	const ctx = overlay.getContext('2d');
 	if (!ctx) throw new Error('Overlay unavailable');
 	const gpu = renderer(canvas);
@@ -498,7 +540,24 @@ export function mountVolume(root, select, fallback) {
 			: [(regularHeight * width) / height, regularHeight, centre, model.scale];
 		const h = bounds[1];
 		const camera = [Math.cos(angle), Math.sin(angle), Math.sin(tilt), Math.cos(tilt)];
-		const cut = Number(section.value) * (atlas?.whole ? 0.75 : 0.6);
+		const level = Number(section.value);
+		// Preserve the anterior scale while reaching the back of both HRA skins.
+		const cut = atlas && level > 0 ? level * (atlas.whole ? 0.75 : 0.6) : level;
+		const anchor = atlas?.anchor || landmark;
+		const selected = anchor(model.selected);
+		const clipped = selected && selected[2] > cut;
+		const plane =
+			section.value === section.max
+				? 'Full view'
+				: atlas
+					? 'Z ' + Number(cut.toFixed(2)) + ' cm'
+					: 'Level ' + level;
+		const description = plane + (clipped ? ' · Selected site outside cut' : '');
+		if (section.getAttribute('aria-valuetext') !== description) {
+			section.setAttribute('aria-valuetext', description);
+			readout.textContent = description;
+			readout.hidden = section.value === section.max;
+		}
 		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
 		const key = [
 			angle,
@@ -535,7 +594,7 @@ export function mountVolume(root, select, fallback) {
 					heart[1] >= 0 &&
 					heart[1] <= height &&
 					cut >= atlas.heart[2]
-				: layer.value !== 'skin' && layer.value !== 'neural');
+				: cut >= 7 && layer.value !== 'skin' && layer.value !== 'neural');
 		if (
 			!model.reduced &&
 			(pulseVisible ||
@@ -579,16 +638,7 @@ export function mountVolume(root, select, fallback) {
 				paced ? age / model.rr.interval : time,
 			);
 		}
-		points = atlas ? atlas.pointsFor(ctx, model.sites, locate, width, height) : [];
-		if (!atlas) {
-			for (const site of model.sites) {
-				const anchor = landmark(site.id);
-				if (!anchor) continue;
-				const [x, y, depth] = locate(anchor);
-				if (x < 0 || y < 0 || x > width || y > height) continue;
-				points.push({ x, y, depth, site });
-			}
-		}
+		points = projectedSites(ctx, model.sites, locate, width, height, anchor, cut);
 		separateMarkers(ctx, points, model.selected, width, height);
 		drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
 		atlas?.inspect(ctx, width, height);

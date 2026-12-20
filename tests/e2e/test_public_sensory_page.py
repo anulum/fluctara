@@ -2253,3 +2253,47 @@ def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> No
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_surface_section_tracks_registered_sites(public_page: Page, public_site_url: str) -> None:
+    """Verify the skin intersection, visible hit target and section share model coordinates."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        cut = page.get_by_label("Cut depth from the front")
+        sites = page.get_by_label("Inspect sensory site")
+        overlay = page.locator(".volume-scene canvas").last
+        probe = page.get_by_role("button", name="Inspect depth")
+        report = page.locator(".atlas-depth")
+        for variant in ("female", "male", "bp3d"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                "v=>document.querySelector('[aria-label=\"Reference anatomy\"]').value===v",
+                arg=variant,
+            )
+            sites.select_option("chest-ecg")
+            overlay.scroll_into_view_if_needed()
+            probe.click()
+            report.get_by_text("Skin", exact=False).wait_for()
+            cut.press("Home")
+            report.get_by_text("No enabled structure", exact=False).wait_for()
+            assert cut.get_attribute("aria-valuetext") == "Z -18 cm · Selected site outside cut"
+            overlay.press("Escape")
+            overlay.press("ArrowLeft")
+            assert overlay.evaluate("""async c=>{
+              await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+              return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]===0;
+            }""")
+            assert sites.input_value() == "chest-ecg"
+            cut.press("End")
+            assert overlay.evaluate("""async c=>{
+              await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+              return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
+            }""")
+            assert cut.get_attribute("aria-valuetext") == "Full view"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

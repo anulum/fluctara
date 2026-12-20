@@ -425,48 +425,83 @@ const referenceSites = {
 		'hands-haptics': [-44.8, 39.3, 2.7],
 	},
 };
-function anchor(id, whole, reference) {
-	return (whole ? referenceSites[reference] || anchors : chest)[aliases[id] || id];
-}
-
-function projectedSites(ctx, sites, locate, width, height, whole, reference) {
-	const points = [],
-		outside = [];
-	for (const site of sites) {
-		const point = anchor(site.id, whole, reference);
-		if (point) {
-			const [x, y, depth] = locate(point);
-			if (x >= 10 && x <= width - 10 && y >= 10 && y <= height - 10) {
-				points.push({ x, y, depth, site });
-				continue;
+// Register each illustrative landmark on the rendered triangles, not just the
+// nearest vertex. Skin meshes are immutable and shared across comparisons.
+const registrations = new WeakMap();
+// Start within 1 mm of the seed. Retry without a radius bound for coarser meshes.
+function surfaceSite(mesh, seed, radius = 0.1) {
+	let sites = registrations.get(mesh);
+	if (!sites) registrations.set(mesh, (sites = new Map()));
+	if (sites.has(seed)) return sites.get(seed);
+	const boxes = probeIndexes.get(mesh) || probeIndex(mesh);
+	const { positions: v, faces } = mesh;
+	const [x, y, z] = seed;
+	let best = radius * radius,
+		hit;
+	function consider(px, py, pz) {
+		const d = (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2;
+		if (d < best) {
+			best = d;
+			hit = [px, py, pz];
+		}
+	}
+	function edge(a, b) {
+		const dx = v[b] - v[a],
+			dy = v[b + 1] - v[a + 1],
+			dz = v[b + 2] - v[a + 2];
+		const t = Math.max(
+			0,
+			Math.min(
+				1,
+				((x - v[a]) * dx + (y - v[a + 1]) * dy + (z - v[a + 2]) * dz) /
+					(dx * dx + dy * dy + dz * dz || 1),
+			),
+		);
+		consider(v[a] + t * dx, v[a + 1] + t * dy, v[a + 2] + t * dz);
+	}
+	for (let start = 0, j = 0; start < faces.length; start += blockSize, j += 6) {
+		const dx = Math.max(0, Math.abs(x - boxes[j]) - boxes[j + 3]);
+		const dy = Math.max(0, Math.abs(y - boxes[j + 1]) - boxes[j + 4]);
+		const dz = Math.max(0, Math.abs(z - boxes[j + 2]) - boxes[j + 5]);
+		if (dx * dx + dy * dy + dz * dz >= best) continue;
+		const end = Math.min(start + blockSize, faces.length);
+		for (let i = start; i < end; i += 3) {
+			const a = 3 * faces[i],
+				b = 3 * faces[i + 1],
+				c = 3 * faces[i + 2];
+			const ux = v[b] - v[a],
+				uy = v[b + 1] - v[a + 1],
+				uz = v[b + 2] - v[a + 2];
+			const vx = v[c] - v[a],
+				vy = v[c + 1] - v[a + 1],
+				vz = v[c + 2] - v[a + 2];
+			const rx = x - v[a],
+				ry = y - v[a + 1],
+				rz = z - v[a + 2];
+			const uu = ux * ux + uy * uy + uz * uz,
+				uv = ux * vx + uy * vy + uz * vz,
+				vv = vx * vx + vy * vy + vz * vz;
+			const ru = rx * ux + ry * uy + rz * uz,
+				rv = rx * vx + ry * vy + rz * vz;
+			const det = uu * vv - uv * uv;
+			const u = ru * vv - rv * uv,
+				w = rv * uu - ru * uv;
+			if (det > 0 && u >= 0 && w >= 0 && u + w <= det) {
+				consider(
+					v[a] + (u * ux + w * vx) / det,
+					v[a + 1] + (u * uy + w * vy) / det,
+					v[a + 2] + (u * uz + w * vz) / det,
+				);
+			} else {
+				edge(a, b);
+				edge(b, c);
+				edge(c, a);
 			}
 		}
-		if (site.route) outside.push(site);
 	}
-	if (!outside.length) return points;
-	// Reserve the top for off-screen route endpoints. Move overlapping route
-	// markers into the same strip so the caption cannot obscure a connection.
-	for (let i = points.length - 1; i >= 0; i--) {
-		if (points[i].y < 52) {
-			const [point] = points.splice(i, 1);
-			if (point.site.route) outside.push(point.site);
-		}
-	}
-	ctx.save();
-	ctx.font = '600 12px system-ui';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	outside.forEach((site, index) => {
-		const cell = width / outside.length;
-		const x = cell * (index + 0.5);
-		ctx.fillStyle = '#0a1826ed';
-		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
-		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
-		ctx.fillText(site.label, x, 18, cell - 10);
-		points.push({ x, y: 39, depth: 0, site });
-	});
-	ctx.restore();
-	return points;
+	if (!hit && radius !== Infinity) return surfaceSite(mesh, seed, Infinity);
+	sites.set(seed, hit);
+	return hit;
 }
 
 function link(text, href) {
@@ -494,6 +529,12 @@ export function mountAtlas(
 	const hra = reference !== 'bp3d';
 	const female = reference === 'female';
 	const layers = geometry.map((mesh) => mesh.layer);
+	const skin = geometry.find(({ layer }) => keyOf(layer) === 'skin' || keyOf(layer) === 'FMA7163');
+	const seeds = whole ? referenceSites[reference] || anchors : chest;
+	function anchor(id) {
+		const seed = seeds[aliases[id] || id];
+		return seed && skin ? surfaceSite(skin, seed) : seed;
+	}
 	const region = document.createElement('select');
 	region.setAttribute('aria-label', 'Atlas region');
 	const regions = {
@@ -656,7 +697,7 @@ export function mountAtlas(
 			),
 			' · Kristen Browne & Heidi Schlehlein, HuBMAP (2026) · ',
 			link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
-			'. FLUCTARA · selected, simplified and coloured. Approximate sensor sites. Top labels mark off-screen endpoints. The reference is independent of your identity and device access.',
+			'. FLUCTARA · selected, simplified and coloured. Approximate sensor sites. Top labels mark endpoints outside the view or cut. The reference is independent of your identity and device access.',
 		);
 	else
 		credit.append(
@@ -666,7 +707,7 @@ export function mountAtlas(
 			),
 			', © The Database Center for Life Science licensed under ',
 			link('CC Attribution 4.0 International', 'https://creativecommons.org/licenses/by/4.0/'),
-			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Top labels mark endpoints outside the view.' +
+			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Top labels mark endpoints outside the view or cut.' +
 				(whole
 					? ' Neural detail is limited to brain regions, cranial nerves and ciliary structures.'
 					: ''),
@@ -823,13 +864,10 @@ export function mountAtlas(
 		heart: hra ? (female ? [4, 0, 0] : [3, 0, 5]) : [2.5, 0, 4],
 		whole,
 		region,
-		pointsFor(ctx, sites, locate, width, height) {
-			return projectedSites(ctx, sites, locate, width, height, whole, reference);
-		},
+		anchor,
 		bounds(width, height, selected) {
 			const [, x, y, z, h, w] = regions[whole ? region.value : 'chest'];
-			const origin =
-				region.value === 'selected' ? anchor(selected, true, reference) || [0, 0, 0] : [x, y, z];
+			const origin = region.value === 'selected' ? anchor(selected) || [0, 0, 0] : [x, y, z];
 			const factor = 100 / Number(zoom.value);
 			const span = Math.max(
 				h * factor,
@@ -838,7 +876,7 @@ export function mountAtlas(
 			return [(span * width) / height, span, 0, 1, origin];
 		},
 		select(id) {
-			if (!anchor(id, whole, reference)) return false;
+			if (!anchor(id)) return false;
 			if (whole) region.value = 'selected';
 			reframe();
 			return true;
