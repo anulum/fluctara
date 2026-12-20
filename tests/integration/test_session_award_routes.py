@@ -10,15 +10,15 @@
 A registered setup is compiled, its receipt created, the history record retained, and
 playback checkpoints appended through the delivery API, exactly as the app does. The
 delivery store and the rewards store share a controlled clock, so the server receive times
-and therefore the awarded seconds are known. The fixture programme compiles to a 10-second
-session, which caps every award; the XP and coin arithmetic is held by the unit tests.
+and therefore the awarded seconds are known. The compiled programme bounds playback to ten
+seconds for short sessions or one minute for the first completed session.
 """
 
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
 from contextlib import closing
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -28,22 +28,49 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import delivery as delivery_api
 from fluctara.api.v1.delivery import reset_delivery_store
+from fluctara.contracts.protocol_package import (
+    LegacyProtocolPackageV0,
+    ProtocolPackageV1,
+    migrate_protocol_package_v0,
+    rollback_protocol_package_v1,
+)
+from fluctara.db.engine import get_session
 from fluctara.evidence.delivery import DeliveryReceiptStore
 from fluctara.rewards import listening
 from fluctara.rewards.listening import CLAIM_WINDOW
 from fluctara.rewards.store import RewardsStore
 from tests.integration.test_session_history_routes import (
+    OWNER,
     _client,
     _compiled_event,
     _create_history,
     _seed_owner,
-    examples,
     history_runtime,
 )
+from tests.integration.test_session_history_routes import examples as history_examples
 
-__all__ = ["examples", "history_runtime"]
+__all__ = ["history_examples", "history_runtime"]
 
 AWARD = "/api/v1/gamification/sessions/{}/award"
+
+
+@pytest.fixture
+def examples(history_examples: dict[str, Any], request: pytest.FixtureRequest) -> dict[str, Any]:
+    """Build the longer programme before registering its content identity."""
+    if not hasattr(request, "param"):
+        return history_examples
+    duration_ns = int(request.param) * 1_000_000_000
+    result = deepcopy(history_examples)
+    original = ProtocolPackageV1.model_validate(result["package_v1"])
+    body = rollback_protocol_package_v1(original).model_dump(mode="json", by_alias=True)
+    template = body["ir_template"]
+    template["timing"]["duration_ns"] = duration_ns
+    for channel in template["channels"]:
+        (segment,) = channel["segments"]
+        segment["duration_ns"] = duration_ns
+    extended = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(body))
+    result["package_v1"] = extended.model_dump(mode="json", by_alias=True)
+    return result
 
 
 class _Clock:
@@ -104,27 +131,40 @@ def session(
     _seed_owner(owner, examples, compile_at)
     history = _create_history(owner, compile_at, "award")
     clock.now += timedelta(minutes=1)
+    # Keep daily XP arithmetic inside one UTC day even when the test starts near midnight.
+    if (clock.now + timedelta(seconds=61)).date() != clock.now.date():
+        clock.now += timedelta(minutes=2)
     _playback(owner, history, "delivered", "one")
     clock.now += timedelta(seconds=4)
     _playback(owner, history, "stopped", "one")
     return app, delivery_db, owner, history
 
 
+@pytest.mark.parametrize("examples", [60], indirect=True)
 def test_played_session_is_awarded_once(
-    session: tuple[Any, Path, TestClient, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+    session: tuple[Any, Path, TestClient, dict[str, Any]], clock: _Clock
 ) -> None:
-    """Server-timed seconds complete the session and earn First Step, once."""
-    monkeypatch.setattr(listening, "MIN_SESSION_SECONDS", 3.0)
+    """Only completing the full minute earns First Step, even on repeat submission."""
     _, _, owner, history = session
-    first = owner.post(AWARD.format(history["history_id"]))
+    url = AWARD.format(history["history_id"])
+    initial = owner.post(url)
+    assert initial.status_code == 200, initial.text
+    assert initial.json()["new_seconds"] == 4.0
+    assert initial.json()["session_counted"] is False
+    assert initial.json()["xp"] == 0
+    clock.now += timedelta(seconds=1)
+    _playback(owner, history, "delivered", "finish")
+    clock.now += timedelta(seconds=56)
+    _playback(owner, history, "stopped", "finish")
+    first = owner.post(url)
     assert first.status_code == 200, first.text
     body = first.json()
-    assert (body["new_seconds"], body["xp"], body["coins"]) == (4.0, 50, 10)
+    assert (body["new_seconds"], body["xp"], body["coins"]) == (56.0, 60, 10)
     assert (body["session_counted"], body["achievements_earned"]) == (True, ["first_session"])
     assert body["progress"]["sessions_completed"] == 1
-    again = owner.post(AWARD.format(history["history_id"])).json()
+    again = owner.post(url).json()
     assert (again["new_seconds"], again["xp"], again["achievements_earned"]) == (0.0, 0, [])
-    assert owner.get("/api/v1/gamification/progress").json()["xp"] == 50
+    assert owner.get("/api/v1/gamification/progress").json()["xp"] == 60
 
 
 def test_resumed_playback_adds_only_new_time(
@@ -196,29 +236,41 @@ def test_missing_receipt_is_not_found(
     assert (response.status_code, response.json()["detail"]) == (404, "Delivery receipt not found")
 
 
-@pytest.mark.parametrize(
-    ("prepare", "detail"),
-    [
-        (
-            lambda clock, _mp: setattr(clock, "now", clock.now + CLAIM_WINDOW),
-            "Sessions can be awarded within 48 hours of starting them",
-        ),
-        (
-            lambda _clock, mp: mp.setattr(listening, "MAX_COVERED_INTERVALS", 0),
-            "Too many separate session intervals to award",
-        ),
-    ],
-)
-def test_refusals_are_conflicts(
-    session: tuple[Any, Path, TestClient, dict[str, Any]],
-    clock: _Clock,
-    monkeypatch: pytest.MonkeyPatch,
-    prepare: Callable[[_Clock, pytest.MonkeyPatch], None],
-    detail: str,
+def test_expired_receipt_is_a_conflict(
+    session: tuple[Any, Path, TestClient, dict[str, Any]], clock: _Clock
 ) -> None:
-    """A receipt past the claim window, or an account at its interval bound, is refused."""
+    """A receipt older than the claim window cannot earn XP."""
     _, _, owner, history = session
-    prepare(clock, monkeypatch)
+    clock.now += CLAIM_WINDOW
     response = owner.post(AWARD.format(history["history_id"]))
-    assert (response.status_code, response.json()["detail"]) == (409, detail)
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        "Sessions can be awarded within 48 hours of starting them",
+    )
+    assert owner.get("/api/v1/gamification/progress").json()["xp"] == 0
+
+
+def test_interval_overflow_is_a_conflict(
+    session: tuple[Any, Path, TestClient, dict[str, Any]], clock: _Clock
+) -> None:
+    """Real disjoint playback intervals fill the account without earning a minute."""
+    _, _, owner, history = session
+    start = clock.now - timedelta(hours=2)
+    intervals = [
+        listening.Interval(
+            start + timedelta(seconds=i), start + timedelta(seconds=i, milliseconds=10)
+        )
+        for i in range(listening.MAX_COVERED_INTERVALS)
+    ]
+    with get_session() as db:
+        prior = RewardsStore(db=db).award_listening(
+            OWNER, receipt_id="prior-playback", receipt_created_at=start, intervals=intervals
+        )
+        assert prior["new_seconds"] == pytest.approx(len(intervals) * 0.01)
+        assert prior["xp"] == 0
+    response = owner.post(AWARD.format(history["history_id"]))
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        "Too many separate session intervals to award",
+    )
     assert owner.get("/api/v1/gamification/progress").json()["xp"] == 0

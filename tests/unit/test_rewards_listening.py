@@ -331,19 +331,50 @@ class TestApplyListening:
         assert award.session_counted is False
         assert state["receipts"]["r1"]["counted"] is False
 
-    def test_interval_bound_is_enforced(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Beyond the covered-interval bound the award is refused."""
-        monkeypatch.setattr(listening, "MAX_COVERED_INTERVALS", 2)
+    def test_interval_bound_is_enforced(self) -> None:
+        """Admit every distinct interval up to the ceiling and refuse the next one."""
         state = new_listening_state()
+        limit = listening.MAX_COVERED_INTERVALS
+        spans = [
+            Interval(T0 + timedelta(seconds=2 * i), T0 + timedelta(seconds=2 * i + 1))
+            for i in range(limit + 1)
+        ]
+        award = _award(state, spans[:-1])
+        assert award.new_seconds == limit
+        assert len(state["covered"]) == limit
         with pytest.raises(ListeningLimitError):
-            _award(state, [_span(0, 1), _span(2, 3), _span(4, 5)])
+            _award(state, spans[-1:])
+        assert len(state["covered"]) == limit
+        assert state["listening_seconds"] == limit
 
-    def test_active_runs_keep_only_the_newest(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """When runs exceed their bound the oldest are dropped."""
-        monkeypatch.setattr(listening, "MAX_ACTIVE_RUNS", 2)
+    def test_active_runs_keep_only_the_newest(self) -> None:
+        """Expiring the oldest run retains its all-time streak record."""
         state = new_listening_state()
-        state["active_runs"] = [["2026-09-01", "2026-09-03"], ["2026-09-05", "2026-09-06"]]
-        state["longest_streak"] = 3
-        _award(state, [_span(0, 5)])
-        assert state["active_runs"] == [["2026-09-05", "2026-09-06"], ["2026-09-15", "2026-09-15"]]
+        limit = listening.MAX_ACTIVE_RUNS
+        oldest = T0 - timedelta(days=2 * limit + 2)
+        _award(state, [Interval(oldest, oldest + timedelta(minutes=5))], created=oldest)
+        for offset in (1, 2):
+            start = oldest + timedelta(days=offset)
+            _award(
+                state,
+                [Interval(start, start + timedelta(minutes=5))],
+                created=start,
+                receipt=f"first-{offset}",
+            )
+        for index in range(1, limit):
+            start = oldest + timedelta(days=2 * index + 2)
+            _award(
+                state,
+                [Interval(start, start + timedelta(minutes=5))],
+                created=start,
+                receipt=f"day-{index}",
+            )
+        runs = list(state["active_runs"])
+        assert len(runs) == limit
+        assert runs[0] == [
+            oldest.date().isoformat(),
+            (oldest + timedelta(days=2)).date().isoformat(),
+        ]
+        _award(state, [_span(0, 5)], receipt="today")
+        assert state["active_runs"] == [*runs[1:], ["2026-09-15", "2026-09-15"]]
         assert longest_streak(state) == 3
