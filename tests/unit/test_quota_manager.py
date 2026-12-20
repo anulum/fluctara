@@ -10,9 +10,13 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from secrets import token_urlsafe
 from typing import Any
 
 import pytest
@@ -23,9 +27,8 @@ from starlette.responses import PlainTextResponse, Response
 
 from fluctara.api.v1 import billing as billing_routes
 from fluctara.billing.listening_store import ListeningStore
-from fluctara.billing.subscriptions import SubscriptionBilling
+from fluctara.billing.subscriptions import BillingProviderError, SubscriptionBilling
 from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
-from fluctara.middleware import auth as auth_module
 from fluctara.middleware import quota_manager as qm
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.quota_manager import LISTENING_ADMISSION_HEADER, QuotaManagerMiddleware
@@ -34,6 +37,7 @@ from fluctara.platform.auth import create_token
 from fluctara.platform.membership import Tier
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
+from tests.e2e.disposable_runtime import isolate_runtime_environment
 
 
 def _consume(
@@ -407,11 +411,42 @@ class TestQuotaWiredAfterAuth:
             assert 429 not in statuses
         _consume(store, "alice", 1, "exports", prior=limit)
 
-    def test_enterprise_tier_is_honoured(
-        self, quota_app: FastAPI, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Only the enterprise account may continue past the free allowance."""
-        monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))
+    def test_enterprise_tier_is_honoured(self, tmp_path: Path) -> None:
+        """Apply the import-time enterprise allowlist in a fresh server process."""
+        root = Path(__file__).resolve().parents[2]
+        env = os.environ.copy()
+        isolate_runtime_environment(
+            env,
+            {
+                "PYTHONOPTIMIZE": "0",
+                "PYTHONPATH": os.pathsep.join((str(root), str(root / "src"))),
+                "FLUCTARA_AUTH_SECRET": token_urlsafe(32),
+                "FLUCTARA_ENTERPRISE_USERS": "other, vip ",
+                "FLUCTARA_SHARED_COUNTERS_DB_PATH": ":memory:",
+                "FLUCTARA_AUTH_DB_PATH": str(tmp_path / "auth.db"),
+                "FLUCTARA_DB_PATH": str(tmp_path / "app.db"),
+                "FLUCTARA_BILLING_DB_PATH": str(tmp_path / "billing.db"),
+            },
+        )
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from tests.unit.test_quota_manager import _enterprise_requests\n"
+                "_enterprise_requests()",
+            ],
+            cwd=tmp_path,
+            env=env,
+            check=True,
+            timeout=25,
+        )
+
+
+def _enterprise_requests() -> None:
+    """Only the enterprise account may continue past the free allowance."""
+    quota_app = create_app()
+    try:
+        assert isinstance(quota_app.state.shared_counters, SqliteSharedCounterStore)
         limit = qm.TIER_QUOTAS["free"]
         for user in ("free-user", "vip"):
             _consume(quota_app.state.shared_counters, user, limit - 1)
@@ -420,6 +455,9 @@ class TestQuotaWiredAfterAuth:
         assert client.get(_AUTHED_PATH, headers=_bearer("free-user")).status_code == 429
         vip = _bearer("vip")
         assert [client.get(_AUTHED_PATH, headers=vip).status_code for _ in range(5)] == [404] * 5
+    finally:
+        quota_app.state.shared_counters.close()
+        billing_routes.billing_engine()._store.close()
 
 
 def test_quota_middleware_is_inner_of_auth_in_app() -> None:
@@ -527,10 +565,8 @@ def test_tracked_keys_are_bounded() -> None:
     assert set(mw._counters) == expected
 
 
-def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
-    """First-day uptime still enforces key eviction, rolling windows and inline sweeps."""
-    clock = [50.0]
-    monkeypatch.setattr("fluctara.middleware.quota_manager.time.monotonic", lambda: clock[0])
+def test_new_clients_beyond_the_cap_trigger_eviction() -> None:
+    """Check rolling windows and inline sweeps against retained usage timestamps."""
     app = FastAPI()
 
     @app.get("/ping")
@@ -544,7 +580,7 @@ def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyP
     assert set(mw._counters) == set(mw._reset_times)
     assert "anonymous:10.0.0.0" not in mw._reset_times
 
-    clock[0] = 86_390.0
+    subject = "anonymous:198.51.100.10"
     client_a = TestClient(mw, client=("198.51.100.10", 1))
     request = Request(
         {
@@ -562,13 +598,14 @@ def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyP
 
     asyncio.run(use_budget())
     assert client_a.get("/ping").status_code == 200
-    clock[0] = 86_395.0
+    # A recent counter remains exhausted, including after an overdue sweep.
     assert client_a.get("/ping").status_code == 429
-    clock[0] = 86_410.0
+    mw._last_sweep -= 86_401.0
     assert client_a.get("/ping").status_code == 429
-    clock[0] = 86_390.0 + 86_401.0
+    mw._reset_times[subject] -= 86_401.0
     assert client_a.get("/ping").status_code == 200
-    clock[0] += 86_400 * 3
+    mw._reset_times[subject] -= 86_400 * 3
+    mw._last_sweep -= 86_400 * 3
     assert TestClient(mw, client=("198.51.100.11", 2)).get("/ping").status_code == 200
     assert "anonymous:198.51.100.10" not in mw._reset_times
     assert "anonymous:198.51.100.10" not in mw._counters
@@ -780,3 +817,22 @@ def test_resolve_billing_tier_maps_billing_names(
 
     monkeypatch.setattr(billing_routes, "_get_engine", Engine)
     assert qm.resolve_billing_tier("member") == quota_tier
+
+
+def test_unmapped_legacy_membership_receives_no_paid_quota(quota_app: FastAPI) -> None:
+    """A stored legacy name is rejected by billing before quota name mapping."""
+    _subscribe("legacy")
+    connection = billing_routes.billing_engine()._store._conn
+    with connection:
+        result = connection.execute(
+            "UPDATE subscriptions SET tier = 'GOLD' WHERE user_id = ?", ("legacy",)
+        )
+        assert result.rowcount == 1
+    with pytest.raises(BillingProviderError, match="explicit legacy-plan mapping"):
+        qm.resolve_billing_tier("legacy")
+    limit = qm.TIER_QUOTAS["free"]
+    _consume(quota_app.state.shared_counters, "legacy", limit)
+    denied = TestClient(quota_app).get(_AUTHED_PATH, headers=_bearer("legacy"))
+    assert denied.status_code == 429
+    assert denied.json()["tier"] == "free"
+    assert denied.json()["limit"] == limit
