@@ -7,7 +7,7 @@
 # Fluctara — AI Therapy Suite Standalone Compatibility
 """Standalone-compatible /api/v3/therapy/* routes.
 
-Mirrors the contract surface of CCW Standalone Phase 31 AI
+Mirrors the contract surface of CCW Standalone AI
 therapy suite — therapy session lifecycle, emotional analysis,
 intervention recommendations, content generation (affirmations,
 journaling prompts, meditation scripts, cognitive reframing),

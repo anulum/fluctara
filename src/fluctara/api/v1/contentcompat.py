@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Content Library Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/content/* routes (Phase 47).
+# Fluctara — Content Library Standalone Compatibility
+"""Standalone-compatible /api/v3/content/* routes.
 
 Mirrors the contract surface of CCW Standalone
 `add_phase47_50_endpoints.py router_content` — content browse,

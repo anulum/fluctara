@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Localization Compatibility (Phase 30)
-"""Standalone-compatible Phase 30 localization and accessibility routes."""
+# Fluctara — Localization Compatibility
+"""Standalone-compatible localization and accessibility routes."""
 
 from __future__ import annotations
 

@@ -4,10 +4,10 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 57 Real-time Collaboration Standalone Compatibility (Batch E Phase 3)
+# Fluctara — Real-time Collaboration Standalone Compatibility
 """Standalone-compatible /api/v3/collab-msg/* routes.
 
-Mirrors the contract surface of CCW Standalone Phase 57 real-time
+Mirrors the contract surface of CCW Standalone real-time
 collaboration & messaging — channel CRUD, direct messages, message
 send/edit/delete, reactions, pins, search, presence, typing
 indicators, and notification preferences.

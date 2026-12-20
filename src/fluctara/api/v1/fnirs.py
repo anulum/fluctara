@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Fnirs
-"""REST endpoints for fNIRS Deep Integration (Phase 32).
+"""REST endpoints for fNIRS Deep Integration.
 
 Authorisation
 -------------

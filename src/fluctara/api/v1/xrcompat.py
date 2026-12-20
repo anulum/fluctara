@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — XR Immersive Compatibility (Phase 27)
+# Fluctara — XR Immersive Compatibility
 """Standalone-compatible /api/v3/xr/* routes for XR immersive sessions.
 
 Thin in-memory layer over the existing FLUCTARA immersive substrate. Routes

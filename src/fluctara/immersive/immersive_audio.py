@@ -7,7 +7,7 @@
 # Fluctara — Immersive audio renderers
 """Block renderers for the ``/api/v3/immersive`` audio routes.
 
-The sounds follow the CCW Standalone Phase 38 immersive engine (``phase38_immersive.py``):
+The sounds follow the CCW Standalone immersive engine (``phase38_immersive.py``):
 spatial journeys, coloured noise, ASMR triggers and themed 3D journeys. Every render is a
 16-bit stereo WAV (44.1 kHz by default) computed block by block, so memory does not grow
 with duration, and every random choice comes from a seed derived from the request, so a

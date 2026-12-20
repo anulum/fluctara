@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Global Expansion Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/global/* routes (Phase 54).
+# Fluctara — Global Expansion Standalone Compatibility
+"""Standalone-compatible /api/v3/global/* routes.
 
 Mirrors the contract surface of CCW Standalone `add_phase54_endpoints.py`
 — regions, compliance frameworks, residency policies, regional

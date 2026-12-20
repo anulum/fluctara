@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical Protocols Compatibility
-"""Standalone-compatible Phase 36 clinical protocols service.
+"""Standalone-compatible clinical protocols service.
 
 Audio renders are delegated to :mod:`fluctara.protocols.clinical_protocol_audio`, which
 returns bounded-memory WAV streams. GENUS consistency tracking is held in process memory

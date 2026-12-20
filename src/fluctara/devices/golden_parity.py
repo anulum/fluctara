@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Sensorics golden vector parity generator and drift guard
-"""Generate and verify backend-authoritative T8 and T8.10 sensorics golden fixtures.
+"""Generate and verify backend-authoritative multimodal and thermal sensorics golden fixtures.
 
 Every device profile field, transport constant, parsed measurement output and invalid-input
 refusal check in the frontend golden JSON fixtures (``sensorics-t8-golden.json`` and
@@ -85,25 +85,25 @@ from fluctara.devices.thermal.cosinuss import (
     parse_cosinuss_temperature_2a1c,
 )
 
-T8_GOLDEN_FILENAME = "sensorics-t8-golden.json"
-"""Filename of the T8 ocular, sEMG, Movella DOT, RIP, capnography and BCG golden fixture."""
+MULTIMODAL_GOLDEN_FILENAME = "sensorics-t8-golden.json"
+"""Filename of the multimodal ocular, sEMG, Movella DOT, RIP, capnography and BCG golden fixture."""
 
-T810_THERMAL_GOLDEN_FILENAME = "sensorics-t810-thermal-golden.json"
-"""Filename of the T8.10 greenTEG CORE, Cosinuss BLE, EGG and sweat golden fixture."""
+THERMAL_GOLDEN_FILENAME = "sensorics-t810-thermal-golden.json"
+"""Filename of the thermal greenTEG CORE, Cosinuss BLE, EGG and sweat golden fixture."""
 
-PINNED_T8_BE_COMMIT = "85edc821a69143dcfc506c57073e01c6894b2829"
+PINNED_MULTIMODAL_BE_COMMIT = "85edc821a69143dcfc506c57073e01c6894b2829"
 """Backend commit recorded inside ``fluctara-app/src/lib/fixtures/sensorics-t8-golden.json``."""
 
-PINNED_T810_THERMAL_BE_COMMIT = "3cc6fc25dc30bbc43ad89ce55875fc09d1d9d7d1"
+PINNED_THERMAL_BE_COMMIT = "3cc6fc25dc30bbc43ad89ce55875fc09d1d9d7d1"
 """Backend commit recorded inside ``sensorics-t810-thermal-golden.json``."""
 
-EXPECTED_T8_GOLDEN_SHA256 = "0eae8c317da76c262f1d012cd8c1ccbb3422c4aff4122c3481424c393e2e119a"
-"""SHA-256 digest of ``sensorics-t8-golden.json`` generated at :data:`PINNED_T8_BE_COMMIT`."""
-
-EXPECTED_T810_THERMAL_GOLDEN_SHA256 = (
-    "70291e27c5caf606df65145ad9e312f1c8d7d1e0a75fe666a29e60abdb26b7cf"
+EXPECTED_MULTIMODAL_GOLDEN_SHA256 = (
+    "0eae8c317da76c262f1d012cd8c1ccbb3422c4aff4122c3481424c393e2e119a"
 )
-"""SHA-256 digest of the T8.10 thermal golden fixture at :data:`PINNED_T810_THERMAL_BE_COMMIT`."""
+"""SHA-256 digest of the multimodal fixture at :data:`PINNED_MULTIMODAL_BE_COMMIT`."""
+
+EXPECTED_THERMAL_GOLDEN_SHA256 = "70291e27c5caf606df65145ad9e312f1c8d7d1e0a75fe666a29e60abdb26b7cf"
+"""SHA-256 digest of the thermal golden fixture at :data:`PINNED_THERMAL_BE_COMMIT`."""
 
 _GAZEPOINT_EYE3D_VALID_LINES: tuple[str, ...] = (
     '<REC LPUPILD="0.0042" LPUPILV="1" RPUPILD="0.0044" RPUPILV="1" />',
@@ -713,8 +713,8 @@ def _call_gazepoint_rec(line: str, options: Mapping[str, float]) -> PupilGazeSam
     return parse_gazepoint_rec_line(line, **kwargs)
 
 
-def build_sensorics_t8_golden(be_commit: str = PINNED_T8_BE_COMMIT) -> dict[str, Any]:
-    """Derive the T8 sensorics golden fixture dictionary live from ``fluctara.devices``.
+def build_multimodal_golden(be_commit: str = PINNED_MULTIMODAL_BE_COMMIT) -> dict[str, Any]:
+    """Derive the multimodal sensorics golden fixture dictionary live from ``fluctara.devices``.
 
     Parameters
     ----------
@@ -935,12 +935,12 @@ def build_sensorics_t8_golden(be_commit: str = PINNED_T8_BE_COMMIT) -> dict[str,
     }
 
 
-def render_sensorics_t8_golden_json(be_commit: str = PINNED_T8_BE_COMMIT) -> str:
-    """Render :func:`build_sensorics_t8_golden` using the exact FE JSON formatting."""
-    return json.dumps(build_sensorics_t8_golden(be_commit), indent=2, ensure_ascii=False) + "\n"
+def render_multimodal_golden_json(be_commit: str = PINNED_MULTIMODAL_BE_COMMIT) -> str:
+    """Render :func:`build_multimodal_golden` using the exact FE JSON formatting."""
+    return json.dumps(build_multimodal_golden(be_commit), indent=2, ensure_ascii=False) + "\n"
 
 
-def _require_t810_thermal_refusals() -> None:
+def _require_thermal_refusals() -> None:
     """Check that every invalid thermal and biochemical vector is still refused."""
     for name, bad_hex in _GREENTEG_INVALID_CASES:
         _require_refusal(
@@ -979,10 +979,10 @@ def _require_t810_thermal_refusals() -> None:
         )
 
 
-def build_sensorics_t810_thermal_golden(
-    be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+def build_thermal_golden(
+    be_commit: str = PINNED_THERMAL_BE_COMMIT,
 ) -> dict[str, Any]:
-    """Derive the T8.10 thermal/biochemical golden fixture live from ``fluctara.devices``.
+    """Derive the thermal/biochemical golden fixture live from ``fluctara.devices``.
 
     Parameters
     ----------
@@ -994,7 +994,7 @@ def build_sensorics_t810_thermal_golden(
     dict[str, Any]
         JSON-serialisable fixture matching ``sensorics-t810-thermal-golden.json``.
     """
-    _require_t810_thermal_refusals()
+    _require_thermal_refusals()
 
     greenteg_valid: list[dict[str, Any]] = []
     for name, raw_hex in _GREENTEG_VALID_CASES:
@@ -1179,55 +1179,50 @@ def build_sensorics_t810_thermal_golden(
     }
 
 
-def render_sensorics_t810_thermal_golden_json(
-    be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+def render_thermal_golden_json(
+    be_commit: str = PINNED_THERMAL_BE_COMMIT,
 ) -> str:
-    """Render :func:`build_sensorics_t810_thermal_golden` using the exact FE JSON formatting."""
-    return (
-        json.dumps(build_sensorics_t810_thermal_golden(be_commit), indent=2, ensure_ascii=True)
-        + "\n"
-    )
+    """Render :func:`build_thermal_golden` using the exact FE JSON formatting."""
+    return json.dumps(build_thermal_golden(be_commit), indent=2, ensure_ascii=True) + "\n"
 
 
-def verify_backend_golden_digests(
+def verify_sensor_digests(
     *,
-    expected_t8_sha256: str = EXPECTED_T8_GOLDEN_SHA256,
-    expected_t810_sha256: str = EXPECTED_T810_THERMAL_GOLDEN_SHA256,
+    expected_multimodal_sha256: str = EXPECTED_MULTIMODAL_GOLDEN_SHA256,
+    expected_thermal_sha256: str = EXPECTED_THERMAL_GOLDEN_SHA256,
 ) -> tuple[str, str]:
     """Verify live backend golden outputs against their pinned frontend fixture SHA-256 digests.
 
     Parameters
     ----------
-    expected_t8_sha256
+    expected_multimodal_sha256
         Expected SHA-256 hex digest for ``sensorics-t8-golden.json``.
-    expected_t810_sha256
+    expected_thermal_sha256
         Expected SHA-256 hex digest for ``sensorics-t810-thermal-golden.json``.
 
     Returns
     -------
     tuple[str, str]
-        Measured ``(t8_sha256, t810_sha256)`` digests when both match.
+        Measured ``(multimodal_sha256, thermal_sha256)`` digests when both match.
 
     Raises
     ------
     ValueError
         If either rendered fixture diverges from its expected SHA-256 digest.
     """
-    t8_sha256 = hashlib.sha256(render_sensorics_t8_golden_json().encode("utf-8")).hexdigest()
-    if t8_sha256 != expected_t8_sha256:
+    multimodal_sha256 = hashlib.sha256(render_multimodal_golden_json().encode("utf-8")).hexdigest()
+    if multimodal_sha256 != expected_multimodal_sha256:
         raise ValueError(
-            f"{T8_GOLDEN_FILENAME} drifted: expected SHA-256 {expected_t8_sha256}, "
-            f"measured {t8_sha256}. Regenerate and synchronise fluctara-app fixtures."
+            f"{MULTIMODAL_GOLDEN_FILENAME} drifted: expected SHA-256 {expected_multimodal_sha256}, "
+            f"measured {multimodal_sha256}. Regenerate and synchronise fluctara-app fixtures."
         )
-    t810_sha256 = hashlib.sha256(
-        render_sensorics_t810_thermal_golden_json().encode("utf-8")
-    ).hexdigest()
-    if t810_sha256 != expected_t810_sha256:
+    thermal_sha256 = hashlib.sha256(render_thermal_golden_json().encode("utf-8")).hexdigest()
+    if thermal_sha256 != expected_thermal_sha256:
         raise ValueError(
-            f"{T810_THERMAL_GOLDEN_FILENAME} drifted: expected SHA-256 {expected_t810_sha256}, "
-            f"measured {t810_sha256}. Regenerate and synchronise fluctara-app fixtures."
+            f"{THERMAL_GOLDEN_FILENAME} drifted: expected SHA-256 {expected_thermal_sha256}, "
+            f"measured {thermal_sha256}. Regenerate and synchronise fluctara-app fixtures."
         )
-    return t8_sha256, t810_sha256
+    return multimodal_sha256, thermal_sha256
 
 
 def _read_fixture_bytes_and_commit(path: Path) -> tuple[bytes, str]:
@@ -1244,11 +1239,11 @@ def _read_fixture_bytes_and_commit(path: Path) -> tuple[bytes, str]:
     return raw_bytes, be_commit
 
 
-def verify_frontend_fixtures_dir(
+def verify_sensor_fixtures(
     fixtures_dir: Path,
     *,
-    expected_t8_be_commit: str = PINNED_T8_BE_COMMIT,
-    expected_t810_be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+    expected_multimodal_be_commit: str = PINNED_MULTIMODAL_BE_COMMIT,
+    expected_thermal_be_commit: str = PINNED_THERMAL_BE_COMMIT,
 ) -> tuple[str, str]:
     """Verify read-only raw-byte parity and pinned ``beCommit`` revisions in ``fixtures_dir``.
 
@@ -1257,15 +1252,15 @@ def verify_frontend_fixtures_dir(
     fixtures_dir
         Directory containing ``sensorics-t8-golden.json`` and
         ``sensorics-t810-thermal-golden.json``.
-    expected_t8_be_commit
+    expected_multimodal_be_commit
         Pinned backend Git revision required in ``sensorics-t8-golden.json``.
-    expected_t810_be_commit
+    expected_thermal_be_commit
         Pinned backend Git revision required in ``sensorics-t810-thermal-golden.json``.
 
     Returns
     -------
     tuple[str, str]
-        SHA-256 digests of the verified raw on-disk ``(t8, t810)`` fixture bytes.
+        SHA-256 digests of the verified raw on-disk ``(multimodal, thermal)`` fixture bytes.
 
     Raises
     ------
@@ -1275,37 +1270,40 @@ def verify_frontend_fixtures_dir(
         If either fixture is malformed, carries an unpinned ``beCommit``, or differs in raw
         bytes (including line endings) from live backend generation.
     """
-    t8_path = fixtures_dir / T8_GOLDEN_FILENAME
-    t810_path = fixtures_dir / T810_THERMAL_GOLDEN_FILENAME
+    multimodal_path = fixtures_dir / MULTIMODAL_GOLDEN_FILENAME
+    thermal_path = fixtures_dir / THERMAL_GOLDEN_FILENAME
 
-    t8_bytes, t8_commit = _read_fixture_bytes_and_commit(t8_path)
-    if t8_commit != expected_t8_be_commit:
+    multimodal_bytes, multimodal_commit = _read_fixture_bytes_and_commit(multimodal_path)
+    if multimodal_commit != expected_multimodal_be_commit:
         raise ValueError(
-            f"{t8_path} has unpinned beCommit {t8_commit!r}; expected {expected_t8_be_commit!r}."
+            f"{multimodal_path} has unpinned beCommit {multimodal_commit!r}; "
+            f"expected {expected_multimodal_be_commit!r}."
         )
-    expected_t8_bytes = render_sensorics_t8_golden_json(expected_t8_be_commit).encode("utf-8")
-    if t8_bytes != expected_t8_bytes:
-        raise ValueError(
-            f"{t8_path} raw bytes differ from live backend generation for commit {t8_commit}."
-        )
-
-    t810_bytes, t810_commit = _read_fixture_bytes_and_commit(t810_path)
-    if t810_commit != expected_t810_be_commit:
-        raise ValueError(
-            f"{t810_path} has unpinned beCommit {t810_commit!r}; "
-            f"expected {expected_t810_be_commit!r}."
-        )
-    expected_t810_bytes = render_sensorics_t810_thermal_golden_json(expected_t810_be_commit).encode(
+    expected_multimodal_bytes = render_multimodal_golden_json(expected_multimodal_be_commit).encode(
         "utf-8"
     )
-    if t810_bytes != expected_t810_bytes:
+    if multimodal_bytes != expected_multimodal_bytes:
         raise ValueError(
-            f"{t810_path} raw bytes differ from live backend generation for commit {t810_commit}."
+            f"{multimodal_path} raw bytes differ from live backend generation "
+            f"for commit {multimodal_commit}."
+        )
+
+    thermal_bytes, thermal_commit = _read_fixture_bytes_and_commit(thermal_path)
+    if thermal_commit != expected_thermal_be_commit:
+        raise ValueError(
+            f"{thermal_path} has unpinned beCommit {thermal_commit!r}; "
+            f"expected {expected_thermal_be_commit!r}."
+        )
+    expected_thermal_bytes = render_thermal_golden_json(expected_thermal_be_commit).encode("utf-8")
+    if thermal_bytes != expected_thermal_bytes:
+        raise ValueError(
+            f"{thermal_path} raw bytes differ from live backend generation "
+            f"for commit {thermal_commit}."
         )
 
     return (
-        hashlib.sha256(t8_bytes).hexdigest(),
-        hashlib.sha256(t810_bytes).hexdigest(),
+        hashlib.sha256(multimodal_bytes).hexdigest(),
+        hashlib.sha256(thermal_bytes).hexdigest(),
     )
 
 
@@ -1346,5 +1344,64 @@ def verify_optional_sibling_frontend_fixtures(backend_repo_root: Path) -> bool:
     sibling = resolve_sibling_frontend_fixtures_dir(backend_repo_root)
     if sibling is None:
         return False
-    verify_frontend_fixtures_dir(sibling)
+    verify_sensor_fixtures(sibling)
     return True
+
+
+# Existing Python consumers can continue to import the original public names.
+T8_GOLDEN_FILENAME = MULTIMODAL_GOLDEN_FILENAME
+T810_THERMAL_GOLDEN_FILENAME = THERMAL_GOLDEN_FILENAME
+PINNED_T8_BE_COMMIT = PINNED_MULTIMODAL_BE_COMMIT
+PINNED_T810_THERMAL_BE_COMMIT = PINNED_THERMAL_BE_COMMIT
+EXPECTED_T8_GOLDEN_SHA256 = EXPECTED_MULTIMODAL_GOLDEN_SHA256
+EXPECTED_T810_THERMAL_GOLDEN_SHA256 = EXPECTED_THERMAL_GOLDEN_SHA256
+
+
+def build_sensorics_t8_golden(be_commit: str = PINNED_T8_BE_COMMIT) -> dict[str, Any]:
+    """Build the multimodal sensor fixture under its original public name."""
+    return build_multimodal_golden(be_commit)
+
+
+def render_sensorics_t8_golden_json(be_commit: str = PINNED_T8_BE_COMMIT) -> str:
+    """Render the multimodal JSON fixture for existing callers."""
+    return render_multimodal_golden_json(be_commit)
+
+
+def build_sensorics_t810_thermal_golden(
+    be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+) -> dict[str, Any]:
+    """Build the thermal fixture under its original public name."""
+    return build_thermal_golden(be_commit)
+
+
+def render_sensorics_t810_thermal_golden_json(
+    be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+) -> str:
+    """Render the thermal JSON fixture for existing callers."""
+    return render_thermal_golden_json(be_commit)
+
+
+def verify_backend_golden_digests(
+    *,
+    expected_t8_sha256: str = EXPECTED_T8_GOLDEN_SHA256,
+    expected_t810_sha256: str = EXPECTED_T810_THERMAL_GOLDEN_SHA256,
+) -> tuple[str, str]:
+    """Accept the original keyword names for :func:`verify_sensor_digests`."""
+    return verify_sensor_digests(
+        expected_multimodal_sha256=expected_t8_sha256,
+        expected_thermal_sha256=expected_t810_sha256,
+    )
+
+
+def verify_frontend_fixtures_dir(
+    fixtures_dir: Path,
+    *,
+    expected_t8_be_commit: str = PINNED_T8_BE_COMMIT,
+    expected_t810_be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+) -> tuple[str, str]:
+    """Accept the original keyword names for :func:`verify_sensor_fixtures`."""
+    return verify_sensor_fixtures(
+        fixtures_dir,
+        expected_multimodal_be_commit=expected_t8_be_commit,
+        expected_thermal_be_commit=expected_t810_be_commit,
+    )

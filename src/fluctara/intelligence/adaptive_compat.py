@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 14 Adaptive Compatibility
-"""Standalone Phase 14 adaptive compatibility backed by FLUCTARA's optimiser core.
+# Fluctara — Adaptive Compatibility
+"""Standalone adaptive compatibility backed by FLUCTARA's optimiser core.
 
 The service learns a per-user profile from recorded sessions (modality effectiveness,
 response pattern, intensity, ramp and alpha-peak preferences, time-of-day effectiveness)

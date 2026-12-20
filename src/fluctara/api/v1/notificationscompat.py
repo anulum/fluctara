@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Notification & Alerting Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/notifications/* routes (Phase 59).
+# Fluctara — Notification & Alerting Standalone Compatibility
+"""Standalone-compatible /api/v3/notifications/* routes.
 
 Mirrors the contract surface of CCW Standalone `add_phase59_endpoints.py`
 — templates, notifications send/list/read/dismiss/digest, alert rules

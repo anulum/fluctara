@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — White-label SDK Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/sdk/* routes (Phase 44).
+# Fluctara — White-label SDK Standalone Compatibility
+"""Standalone-compatible /api/v3/sdk/* routes.
 
 Mirrors the contract surface of CCW Standalone `add_phase44_endpoints.py`
 — organisation registration with branding, license issuance with tier

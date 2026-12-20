@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — SSGF Geometry Bridge Standalone Compatibility (Batch E Phase 1)
+# Fluctara — SSGF Geometry Bridge Standalone Compatibility
 """Provide deterministic, account-local previews for Standalone SSGF clients.
 
 The four V3 REST routes derive illustrative costs and phases from a counter,

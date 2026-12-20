@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — SCPN Live Bridge Standalone Compatibility (Batch E Phase 1)
+# Fluctara — SCPN Live Bridge Standalone Compatibility
 """Standalone-compatible /api/v3/scpn/* live-bridge routes.
 
 Mirrors the contract surface of CCW Standalone `scpn_live_bridge.py` —

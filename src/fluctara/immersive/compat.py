@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Immersive Compatibility
-"""CCW Standalone Phase 38 immersive experience compatibility service.
+"""CCW Standalone immersive experience compatibility service.
 
 The service reports the supported immersive choices, recommends bone-conduction settings
 and holds the sample rate immersive audio is rendered at. The renders live in
@@ -27,7 +27,7 @@ from fluctara.immersive.immersive_audio import (
 
 
 class ImmersiveCompatService:
-    """Phase 38 immersive catalogue, bone-conduction advice and render sample rate."""
+    """Immersive catalogue, bone-conduction advice and render sample rate."""
 
     def __init__(self, sample_rate: int = SAMPLE_RATE) -> None:
         """Keep the sample rate, which must carry the 8 kHz scratching band."""

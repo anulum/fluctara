@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Mobile/PWA Compatibility
-"""Standalone-compatible Phase 19 mobile/PWA routes."""
+"""Standalone-compatible mobile/PWA routes."""
 
 from __future__ import annotations
 

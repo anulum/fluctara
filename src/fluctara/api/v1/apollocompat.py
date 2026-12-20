@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Apollo Neuro Compatibility (Phase 13)
+# Fluctara — Apollo Neuro Compatibility
 """Standalone-compatible /api/v1/apollo/* routes for the Apollo Neuro vibrotactile wearable.
 
 The routes keep the standalone client's paths and request shapes. Apollo Neuro has no

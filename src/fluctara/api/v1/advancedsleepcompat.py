@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Advanced Sleep Compatibility
-"""Standalone-compatible Phase 39 advanced sleep routes.
+"""Standalone-compatible advanced sleep routes.
 
 The five audio routes are queued generators: they require an ``Idempotency-Key``,
 reserve one ``audio_generations`` unit through the durable render queue and answer like

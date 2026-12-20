@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — WebXR Compatibility (Phase 42)
+# Fluctara — WebXR Compatibility
 """Standalone-compatible /api/v3/webxr/* routes for WebXR sessions and rooms.
 
 Thin in-memory layer that records pose, hand, eye, and biometric streams

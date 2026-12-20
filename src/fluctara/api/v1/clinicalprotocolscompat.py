@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical Protocols Compatibility
-"""Standalone-compatible Phase 36 clinical protocols routes.
+"""Standalone-compatible clinical protocols routes.
 
 The four audio routes are queued generators: they require an ``Idempotency-Key``, reserve
 one ``audio_generations`` unit through the durable render queue and answer like

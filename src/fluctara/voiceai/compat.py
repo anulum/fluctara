@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Voice AI Compatibility
-"""Standalone-compatible Phase 37 AI voice service.
+"""Standalone-compatible AI voice service.
 
 The service analyses voice recordings for mood and stress markers and keeps an
 owner-scoped digital twin per caller for protocol recommendations. Generative

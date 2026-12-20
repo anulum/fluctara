@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — CGP Enhanced Standalone Compatibility (Batch E Phase 3)
+# Fluctara — CGP Enhanced Standalone Compatibility
 """Standalone-compatible /api/v2/cgp-enhanced/* routes.
 
 Mirrors the contract surface of CCW Standalone

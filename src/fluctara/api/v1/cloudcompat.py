@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Cloud Sync Standalone Compatibility (Batch E Phase 2)
-"""Standalone-compatible /api/v3/cloud/* routes (Phase 18 Cloud Sync).
+# Fluctara — Cloud Sync Standalone Compatibility
+"""Standalone-compatible /api/v3/cloud/* routes.
 
 Mirrors the contract surface of CCW Standalone
 `add_phase18_20_endpoints.py phase18_router` — login/logout, session

@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — CGM Report Standalone Compatibility (Batch E Phase 3)
+# Fluctara — CGM Report Standalone Compatibility
 """Standalone-compatible /api/v2/cgm-report/* routes.
 
 Mirrors the contract surface of CCW Standalone `cgm_report_export.py`

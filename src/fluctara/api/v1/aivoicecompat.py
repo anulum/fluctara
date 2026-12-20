@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — AI Voice Compatibility
-"""Standalone-compatible Phase 37 AI voice routes.
+"""Standalone-compatible AI voice routes.
 
 ``POST /generative-soundscape`` is a queued audio generator: it requires an
 ``Idempotency-Key``, reserves one ``audio_generations`` unit through the durable render

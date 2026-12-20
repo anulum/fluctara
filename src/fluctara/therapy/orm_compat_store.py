@@ -7,7 +7,7 @@
 # Fluctara — ORM Therapy Compat Store
 """Persistent, sealed store for the ``/api/v3/therapy`` compat surface.
 
-The Phase 31 AI-therapy compat routes previously kept every therapy session and
+The AI-therapy compat routes previously kept every therapy session and
 user profile in two process-local dictionaries, so a restart wiped the
 conversations, crisis levels, mood logs and assessment scores — and those
 mental-health records lived in plaintext in memory. This store moves that state

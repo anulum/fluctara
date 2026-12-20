@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Devices Standalone Compatibility (Phases 13 + 16)
+# Fluctara — Devices Standalone Compatibility
 """Standalone-compatible /api/v1/devices/* and /api/v3/devices/* routes.
 
 The routes keep the standalone client's paths and request shapes, but no hardware bridge
@@ -38,10 +38,10 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
-# Phase 13 router (/api/v1/devices/*)
+# API v1 router (/api/v1/devices/*)
 router_v1 = APIRouter(prefix="/api/v1/devices", tags=["devices-v1"])
 
-# Phase 16 router (/api/v3/devices/*)
+# API v3 router (/api/v3/devices/*)
 router_v3 = APIRouter(prefix="/api/v3/devices", tags=["devices-v3"])
 
 BRIDGE_PROVIDER = "hardware_bridge"
@@ -94,7 +94,7 @@ def _bridge_status() -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Phase 13: dashboard + per-device data
+# API v1: dashboard + per-device data
 # ---------------------------------------------------------------------------
 
 
@@ -190,7 +190,7 @@ def stream_stop_v1(
 
 
 # ---------------------------------------------------------------------------
-# Phase 16: hardware bridge
+# API v3: hardware bridge
 # ---------------------------------------------------------------------------
 
 

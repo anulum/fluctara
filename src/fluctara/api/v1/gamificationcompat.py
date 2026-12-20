@@ -4,10 +4,10 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 33 Gamification Standalone Compatibility (Batch E Phase 3)
+# Fluctara — Gamification Standalone Compatibility
 """Standalone-compatible /api/v3/gamification/* routes.
 
-Mirrors the contract surface of CCW Standalone Phase 33 gamification
+Mirrors the contract surface of CCW Standalone gamification
 system — XP/coin progression, level requirements, achievements,
 skill trees, challenges, leaderboards, and partner rewards.
 

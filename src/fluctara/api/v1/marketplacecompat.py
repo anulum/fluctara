@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Plugin Marketplace Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/marketplace/* routes (Phase 60).
+# Fluctara — Plugin Marketplace Standalone Compatibility
+"""Standalone-compatible /api/v3/marketplace/* routes.
 
 Mirrors the contract surface of CCW Standalone `add_phase60_endpoints.py`
 — developers, plugins (publish/search/featured/trending/get/update/

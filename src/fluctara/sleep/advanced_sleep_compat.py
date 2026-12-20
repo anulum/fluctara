@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Advanced Sleep Compatibility
-"""Standalone-compatible Phase 39 advanced sleep service.
+"""Standalone-compatible advanced sleep service.
 
 The service classifies chronotypes, recommends listening protocols by chronotype and
 time of day, and calculates sleep debt with a recovery plan. Sleep audio is rendered by

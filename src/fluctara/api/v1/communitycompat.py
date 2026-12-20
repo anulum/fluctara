@@ -4,10 +4,10 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 22 Social & Community Standalone Compatibility (Batch E Phase 3)
+# Fluctara — Social & Community Standalone Compatibility
 """Standalone-compatible /api/v3/community/* routes.
 
-Mirrors the contract surface of CCW Standalone Phase 22 social &
+Mirrors the contract surface of CCW Standalone social &
 community module — user profiles, follow graph, expert directory,
 protocol marketplace (share/browse/download/like/rate), group
 sessions (create/join/leave/start/end + chat), and community

@@ -4,10 +4,10 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 45 i18n & Accessibility Standalone Compatibility (Batch E Phase 3)
+# Fluctara — i18n & Accessibility Standalone Compatibility
 """Standalone-compatible /api/v3/i18n/* routes.
 
-Mirrors the contract surface of CCW Standalone Phase 45
+Mirrors the standalone API for
 internationalisation & WCAG accessibility — language catalogue,
 translation lookup/store, accessibility profiles, WCAG audit
 heuristics, ARIA element configuration, keyboard shortcuts, user

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Spatial Visual Compatibility (Phase 6C)
-"""Standalone-compatible Phase 6C spatial visual scene routes.
+# Fluctara — Spatial Visual Compatibility
+"""Standalone-compatible spatial visual scene routes.
 
 These routes back the standalone /api/v3/spatial/* contract using FLUCTARA's
 existing immersive suite substrate where possible, with a thin in-memory

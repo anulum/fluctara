@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Hardware-v2 Standalone Compatibility (Phase 24)
+# Fluctara — Hardware-v2 Standalone Compatibility
 """Standalone-compatible /api/v3/hardware-v2/* routes.
 
 These delegate to the same ORM-backed WearableIntegrationSuite as the v1

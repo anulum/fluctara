@@ -7,7 +7,7 @@
 # Fluctara — ORM Health Analytics Compat Store
 """Persistent, sealed store for the ``/api/v3/health-analytics`` compat surface.
 
-The Phase 58 predictive-health compat routes kept every health metric, risk
+The predictive-health compat routes kept every health metric, risk
 profile, cohort, intervention and forecast in five process-local dictionaries,
 so a restart wiped that protected health information and it lived in plaintext in
 memory. This store moves the state into the shared

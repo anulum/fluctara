@@ -474,7 +474,7 @@ def test_file_named_with_mode_memory_substring_keeps_queue_pool_and_wal(
 def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_engine: None
 ) -> None:
-    """Codex PM-health v3 P2 regression: real driver opens literal files unless uri=true."""
+    """SQLite opens literal files unless URI handling is explicitly enabled."""
     from sqlalchemy import text
     from sqlalchemy.pool import QueuePool, SingletonThreadPool
 

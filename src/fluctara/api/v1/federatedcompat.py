@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Federated Learning Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/federated/* routes (Phase 61).
+# Fluctara — Federated Learning Standalone Compatibility
+"""Standalone-compatible /api/v3/federated/* routes.
 
 Mirrors the contract surface of CCW Standalone `add_phase61_endpoints.py`
 — participants, experiments with FL aggregation strategies, training

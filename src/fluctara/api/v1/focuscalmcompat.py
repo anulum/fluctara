@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — FocusCalm Compatibility (Phase 13)
+# Fluctara — FocusCalm Compatibility
 """Standalone-compatible /api/v1/focuscalm/* routes for the FocusCalm EEG headband.
 
 The routes keep the standalone client's paths and request shapes. FocusCalm has no

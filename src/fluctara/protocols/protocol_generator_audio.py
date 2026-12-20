@@ -7,7 +7,7 @@
 # Fluctara — Protocol generator audio
 """Audio renderers for ``/api/v1/protocols/{gamma,vagus,hrv,tinnitus}/generate``.
 
-The signals follow the CCW Phase 36 clinical protocol engine these routes were migrated
+The signals follow the CCW clinical protocol engine these routes were migrated
 from (``CCW_STANDALONE/ccw_application/phase36_clinical_protocols.py``); the migration
 kept only peak statistics and never produced audio. Two deliberate departures, both
 recorded with the owner on 2026-09-13:

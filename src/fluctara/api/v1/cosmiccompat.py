@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Cosmic Geometry Standalone Compatibility (Batch E Phase 3)
+# Fluctara — Cosmic Geometry Standalone Compatibility
 """Standalone-compatible /api/v3/cosmic/* routes.
 
 Mirrors the contract surface of CCW Standalone

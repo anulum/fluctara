@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — CGM Compatibility (Phase 6B)
+# Fluctara — CGM Compatibility
 """Standalone-compatible /api/v2/cgm/* routes for Continuous Glucose Monitoring.
 
 No glucose sensor is integrated. The only stream is the simulated one a caller

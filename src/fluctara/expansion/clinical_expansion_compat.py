@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical Expansion Compatibility
-"""Standalone-compatible Phase 40 clinical expansion service.
+"""Standalone-compatible clinical expansion service.
 
 The service reports the clinical expansion catalogue and the sample rate its audio is
 rendered at. The renders themselves live in

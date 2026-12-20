@@ -7,7 +7,7 @@
 # Fluctara — ORM Clinical Core Compat Store
 """Persistent, sealed store for the ``/api/v3/clinical-core`` compat surface.
 
-The Phase 18–20 clinical-core compat routes kept research studies and their
+The clinical-core compat routes kept research studies and their
 consent records in two process-local dictionaries keyed by ``(creator, id)``, so
 a restart wiped them and the consent records — participant identity, study
 membership, signature metadata — lived in plaintext in memory. This store moves
