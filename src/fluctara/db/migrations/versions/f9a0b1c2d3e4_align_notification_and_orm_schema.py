@@ -171,7 +171,8 @@ def upgrade() -> None:
         "UPDATE generic_store "
         "SET data_json = COALESCE(data_json, '{}'), "
         "created_at = COALESCE(created_at, CURRENT_TIMESTAMP), "
-        "updated_at = COALESCE(updated_at, CURRENT_TIMESTAMP)"
+        "updated_at = COALESCE(updated_at, CURRENT_TIMESTAMP) "
+        "WHERE data_json IS NULL OR created_at IS NULL OR updated_at IS NULL"
     )
     with op.batch_alter_table("generic_store") as batch_op:
         batch_op.alter_column(
@@ -196,7 +197,8 @@ def upgrade() -> None:
     op.execute(
         "UPDATE notification_escalation_policies "
         "SET stages_json = COALESCE(stages_json, '[]'), "
-        "created_at = COALESCE(created_at, CURRENT_TIMESTAMP)"
+        "created_at = COALESCE(created_at, CURRENT_TIMESTAMP) "
+        "WHERE stages_json IS NULL OR created_at IS NULL"
     )
     with op.batch_alter_table("notification_escalation_policies") as batch_op:
         batch_op.alter_column(
@@ -215,7 +217,8 @@ def upgrade() -> None:
     op.execute(
         "UPDATE questionnaire_responses "
         "SET responses_json = COALESCE(responses_json, '{}'), "
-        "submitted_at = COALESCE(submitted_at, CURRENT_TIMESTAMP)"
+        "submitted_at = COALESCE(submitted_at, CURRENT_TIMESTAMP) "
+        "WHERE responses_json IS NULL OR submitted_at IS NULL"
     )
     with op.batch_alter_table("questionnaire_responses") as batch_op:
         batch_op.alter_column(

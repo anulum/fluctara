@@ -209,6 +209,74 @@ class TestMigrationsOnPostgres:
         with pytest.raises(EvidenceMigrationError, match="extension is not installed"):
             configure_timescale(plain_pg_engine, required=True)
 
+    def test_upgrade_preserves_populated_rows_and_open_studies(
+        self, plain_pg_engine: Engine
+    ) -> None:
+        """Upgrade a populated pre-alignment database without rewriting complete records."""
+        from alembic import command
+
+        from tests.alembic_support import alembic_config
+
+        engine = plain_pg_engine
+        config = alembic_config(engine.url.render_as_string(hide_password=False))
+        command.upgrade(config, "c3d4e5f6a7b9")
+        queries = (
+            "SELECT xmin::text, data_json, created_at, updated_at FROM generic_store",
+            "SELECT xmin::text, stages_json, created_at FROM notification_escalation_policies",
+            "SELECT xmin::text, responses_json, submitted_at FROM questionnaire_responses",
+        )
+        with engine.begin() as db:
+            db.exec_driver_sql(
+                "INSERT INTO users (id,email,display_name,password_hash,created_at,is_active) "
+                "VALUES ('probe','test@example.invalid','Probe','unused',CURRENT_TIMESTAMP,true)"
+            )
+            db.exec_driver_sql(
+                "INSERT INTO generic_store (engine,entity_type,entity_id,data_json,version) "
+                """VALUES ('probe','item','kept','{"sample":1}',7)"""
+            )
+            db.exec_driver_sql(
+                "INSERT INTO notification_escalation_policies "
+                "(id,user_id,name,stages_json,created_at) "
+                "VALUES ('kept','probe','Default','[1]',CURRENT_TIMESTAMP)"
+            )
+            db.exec_driver_sql(
+                "INSERT INTO questionnaire_responses "
+                "(id,template_id,user_id,timing,responses_json,submitted_at) "
+                "VALUES ('kept','tpl','probe','pre','[2]',CURRENT_TIMESTAMP)"
+            )
+            before = [db.exec_driver_sql(query).one() for query in queries]
+            db.exec_driver_sql(
+                "INSERT INTO generic_store "
+                "(engine,entity_type,entity_id,data_json,version,updated_at) "
+                "VALUES ('probe','item','partial','[3]',8,NULL)"
+            )
+            db.exec_driver_sql(
+                "INSERT INTO self_tracking_studies "
+                "(owner_id,study_id,protocol_sha256,protocol_json,status,created_at,updated_at) "
+                "VALUES ('probe','study','digest','opaque','active',"
+                "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
+            )
+            db.exec_driver_sql(
+                "INSERT INTO self_tracking_periods "
+                "(owner_id,study_id,period_index,phase,plan_json,observation_json) "
+                "VALUES ('probe','study',0,'baseline','plan','observation')"
+            )
+
+        command.upgrade(config, "head")
+        command.check(config)
+        with engine.connect() as db:
+            assert db.exec_driver_sql(
+                "SELECT data_json,version,updated_at IS NOT NULL FROM generic_store "
+                "WHERE entity_id='partial'"
+            ).one() == ("[3]", 8, True)
+            assert db.exec_driver_sql(
+                "SELECT protocol_json,allocation_json,plan_json,observation_json,playback_json "
+                "FROM self_tracking_studies JOIN self_tracking_periods USING (owner_id,study_id)"
+            ).one() == ("opaque", None, "plan", "observation", None)
+            # PostgreSQL assigns a new xmin even for an UPDATE that leaves values identical.
+            for query, original in zip(queries, before, strict=True):
+                assert original in db.exec_driver_sql(query).all()
+
     def test_alembic_check_and_notification_schema_round_trip(
         self,
         plain_pg_engine: Engine,
