@@ -1,0 +1,535 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.surface.v1.schema.json",
+  "title": "FLUCTARA — Regional motion and interior prediction v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "model",
+    "scope",
+    "reference",
+    "phase",
+    "held_out",
+    "tolerance_mm",
+    "residual_lipschitz_bound",
+    "fit",
+    "check",
+    "layers"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.motion.surface.v1"
+    },
+    "model": {
+      "const": "rigid_plus_local"
+    },
+    "scope": {
+      "const": "regional_visualization_only"
+    },
+    "reference": {
+      "$ref": "#/$defs/phase"
+    },
+    "phase": {
+      "$ref": "#/$defs/phase"
+    },
+    "held_out": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "minItems": 1,
+      "maxItems": 96,
+      "uniqueItems": true
+    },
+    "tolerance_mm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "residual_lipschitz_bound": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "fit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "max_mm",
+        "rms_mm",
+        "rigid_max_mm"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 99
+        },
+        "max_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rms_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rigid_max_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "max_mm",
+        "rms_mm",
+        "rigid_max_mm"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 96
+        },
+        "max_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rms_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rigid_max_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "layers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "Heart",
+          "Liver",
+          "LeftKidney",
+          "RightKidney",
+          "Spleen",
+          "LeftLung",
+          "RightLung",
+          "Brain",
+          "Bladder",
+          "Spine",
+          "Region"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vertices",
+          "outside_fit_hull",
+          "omitted_zero_area_faces",
+          "max_local_shift_mm",
+          "max_total_shift_mm"
+        ],
+        "properties": {
+          "vertices": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 250000
+          },
+          "outside_fit_hull": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "omitted_zero_area_faces": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_local_shift_mm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "max_total_shift_mm": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "Region"
+      ]
+    },
+    "interior": {
+      "$ref": "#/$defs/interior"
+    },
+    "reference_registration": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fit",
+            "check"
+          ],
+          "properties": {
+            "fit": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "count",
+                "max_mm",
+                "rms_mm"
+              ],
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 4
+                },
+                "max_mm": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "rms_mm": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "check": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "count",
+                "max_mm",
+                "rms_mm"
+              ],
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "max_mm": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "rms_mm": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/stability"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "phase": {
+      "type": "string",
+      "pattern": "^[0-9]{2}$",
+      "maxLength": 2
+    },
+    "interior": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "layers"
+      ],
+      "properties": {
+        "method": {
+          "const": "voxel_center_forward_jacobian"
+        },
+        "layers": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "Heart",
+              "Liver",
+              "LeftKidney",
+              "RightKidney",
+              "Spleen",
+              "LeftLung",
+              "RightLung",
+              "Brain",
+              "Bladder",
+              "Spine"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "reference_mm3",
+              "predicted_mm3",
+              "slices",
+              "voxels",
+              "outside_fit_hull",
+              "outside_source_grid",
+              "mean_shift_mm",
+              "max_shift_mm",
+              "min_jacobian",
+              "max_jacobian"
+            ],
+            "properties": {
+              "label": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reference_mm3": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "predicted_mm3": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "slices": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/slice"
+                },
+                "minItems": 1,
+                "maxItems": 4096
+              },
+              "voxels": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 134217728
+              },
+              "outside_fit_hull": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "outside_source_grid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mean_shift_mm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max_shift_mm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "min_jacobian": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "max_jacobian": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "slice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "k",
+        "mean_jacobian",
+        "voxels",
+        "outside_fit_hull",
+        "outside_source_grid",
+        "mean_shift_mm",
+        "max_shift_mm",
+        "min_jacobian",
+        "max_jacobian"
+      ],
+      "properties": {
+        "k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_jacobian": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "voxels": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 134217728
+        },
+        "outside_fit_hull": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outside_source_grid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_shift_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_shift_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_jacobian": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_jacobian": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "stability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "method",
+        "scope",
+        "tolerance_mm",
+        "fit",
+        "check",
+        "omitted_pair_error_mm",
+        "organs"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.registration.stability.v1"
+        },
+        "method": {
+          "const": "rigid_leave_one_out"
+        },
+        "scope": {
+          "const": "landmark_sensitivity_only"
+        },
+        "tolerance_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "max_mm",
+            "rms_mm"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 64
+            },
+            "max_mm": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rms_mm": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "max_mm",
+            "rms_mm"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_mm": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rms_mm": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "omitted_pair_error_mm": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 5,
+          "maxItems": 64
+        },
+        "organs": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "Heart",
+              "Liver",
+              "LeftKidney",
+              "RightKidney",
+              "Spleen",
+              "LeftLung",
+              "RightLung",
+              "Brain",
+              "Bladder",
+              "Spine"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "vertices",
+              "max_shift_mm_by_omission",
+              "max_shift_mm",
+              "most_influential_pair"
+            ],
+            "properties": {
+              "vertices": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 250000
+              },
+              "max_shift_mm_by_omission": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 5,
+                "maxItems": 64
+              },
+              "max_shift_mm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "most_influential_pair": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

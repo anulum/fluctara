@@ -1,0 +1,109 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Registration data contracts
+-->
+
+# Local registration and motion data
+
+These seven standalone JSON Schemas use Draft 2020-12. Open the local files
+directly. Each identifier is stable and all references resolve inside the
+same document. The scripts and schemas live in the source checkout.
+Neither the scripts nor the viewers upload scans or fetch schema definitions.
+
+## Data flow
+
+| Input contract | Producer | Output contract | Local consumer |
+| --- | --- | --- | --- |
+| [Rigid pairs](fluctara.registration.pairs.v1.schema.json) | `register_sensory_scan.py --pairs … --stability-json` | [Omission sensitivity](fluctara.registration.stability.v1.schema.json) | Review the aggregate alongside the exported OBJ |
+| [Motion series](fluctara.motion.series.v1.schema.json) | `register_sensory_scan.py --motion-series …` | [Surface and optional volume](fluctara.motion.surface.v1.schema.json) | Atlas motion viewer for the series, interior viewer for reports with `interior` |
+| [Motion series](fluctara.motion.series.v1.schema.json) and independent masks | `validate_sensory_motion.py` | [Mask comparison](fluctara.motion.validation.v1.schema.json) | Atlas phase mask comparison |
+| [Cohort pairs](fluctara.motion.pairs.v1.schema.json) | `validate_sensory_cohort.py` | [Cohort report](fluctara.motion.cohort.v1.schema.json) | Atlas CT pair comparison |
+
+The website and the Devices atlas use the same viewer filenames under
+`human-holonomic-atlas/`. Open `motion.html`, `interior.html`,
+`validation.html` or `cohort.html` as appropriate. Use a local report
+from the matching producer. A viewer checks the data it displays.
+For full structural validation use the corresponding schema.
+
+## Coordinates and independent checks
+
+- Keep every original scan, landmark and derived file private. Verify subject
+  identity, side, acquisition phase, physical spacing, units and point order
+  before fitting. None can be inferred reliably from array shape.
+- Rigid pairs contain a source and destination XYZ triple in millimetres.
+  The source is the organ frame and the destination is the optical surface
+  frame. Keep check pairs out of the fit. A separate omission analysis
+  needs 5–64 fit pairs. The fit and check errors must meet the specified
+  tolerance even if the omission analysis is disabled.
+- Motion series use common OBJ axes (left, superior, anterior) in millimetres.
+  Each two-digit phase key maps to the same landmarks in the same order.
+  Reserve one-based check indices and leave at least four fit points.
+  The reference phase must exist and differ from the target. Combined runs
+  embed the earlier rigid summary in `reference_registration`. Only runs with
+  `--stability-json` include full omission statistics there.
+- Mask comparison uses a shared NIfTI grid. Each scored face is a visible
+  label transition. The two directional means receive equal weight and
+  HD95 takes the larger directional nearest-rank percentile. An image edge
+  can truncate the observation. Report the excluded margin alongside results.
+- Cohort input uses ordered rows within each pair. Fit 32 landmarks selected
+  by geometry in the reference image and score the remainder in the target.
+  `pose` retains a failed rigid fit with both metrics null. `bound` retains
+  only rigid scores when the field could fold. Only `ok` contributes to the
+  paired comparison. Reversing direction changes the selection and possibly
+  the accepted cases. Record coverage and direction with every comparison.
+
+## Compatibility and reproducibility
+
+Existing v1 documents keep their field names. Use finite JSON numbers.
+The Python readers reject duplicate member names before decoding a point
+array. Remove obsolete extra fields in rigid pair files and explicitly
+convert verified units before import. Numeric strings and booleans are
+invalid coordinates. A schema alone cannot detect repeated JSON keys once
+a parser has discarded them, mismatched reference and target row counts,
+repeated anatomical correspondences, degenerate fits or inconsistent
+derived statistics. The commands perform the geometry checks.
+
+From the repository root with the test dependencies and imaging extras
+installed, run the following checks on generated data without personal files.
+
+```sh
+python -m pytest -q tests/unit/test_sensory_registration.py \
+  tests/unit/test_sensory_motion.py tests/unit/test_sensory_motion_validation.py \
+  tests/unit/test_sensory_cohort.py
+```
+
+To reproduce the cohort flow with local data, choose a fresh private output
+directory. Keep a local record of the input hashes, software revision,
+numeric library versions, acquisition geometry, point selection and direction.
+
+```sh
+python scripts/validate_sensory_cohort.py pairs.json > cohort.json
+python - <<'PYTHON'
+import json
+from pathlib import Path
+from jsonschema import Draft202012Validator
+
+schema = json.loads(Path("schemas/fluctara.motion.cohort.v1.schema.json").read_bytes())
+Draft202012Validator.check_schema(schema)
+Draft202012Validator(schema).validate(json.loads(Path("cohort.json").read_bytes()))
+PYTHON
+```
+
+Load the successful report in `cohort.html`. Check paired counts against
+the status of every row. Model errors describe the supplied correspondences.
+They do not validate individual nerve positions, stimulation parameters
+or clinical sensor placement.
+
+For an exact replay, preserve the Python and NumPy versions, BLAS backend,
+thread count, input order and command arguments. Compare the output bytes
+in that environment. Across environments, compare keys, row order, counts
+and refusal states exactly before comparing individual distances. Record
+the largest absolute difference in millimetres. For regression testing on
+the same cohort, use an absolute tolerance of 1e-9 mm with zero relative
+tolerance. This threshold measures numerical reproducibility only. Never
+use it to override a rejected fit or infer anatomical accuracy.

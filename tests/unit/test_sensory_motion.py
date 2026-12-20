@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from scripts.register_sensory_scan import main
 
+from tests.unit.sensory_contracts import contract, validate_report
+
 
 @pytest.fixture
 def motion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -71,6 +73,8 @@ def test_motion_surface(motion, capsys: pytest.CaptureFixture[str]) -> None:
     assert f"v -59.00000 -58.00000 {63 - shift:.5f}" in text
     assert "v 1.00000 2.00000 3.00000" in text
     report = json.loads(capsys.readouterr().out)
+    contract("motion.series").validate(json.loads(series.read_bytes()))
+    validate_report("motion.surface", report)
     assert report["layers"]["Heart"]["omitted_zero_area_faces"] == 1
     assert report["phase"] == "00"
     assert report["check"]["max_mm"] < 1e-10
@@ -181,6 +185,7 @@ def test_interior_motion(motion, capsys: pytest.CaptureFixture[str]) -> None:
     main()
     original = out.read_bytes()
     result = json.loads(capsys.readouterr().out)
+    validate_report("motion.surface", result)
     layer = result["interior"]["layers"]["Heart"]
     rho = math.exp(-2)
     coefficient = 2 / ((1 - rho) ** 2 * (1 + rho) + 0.05)
@@ -202,3 +207,43 @@ def test_interior_motion(motion, capsys: pytest.CaptureFixture[str]) -> None:
     main()
     assert original == out.read_bytes()
     assert "interior" not in json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("stability", [False, True])
+def test_nested_reference_report(motion, stability, capsys):
+    """Check both rigid summary formats inside a subsequent motion prediction."""
+    _, path, _, argv = motion
+    vertices = list(product([-10, 10], repeat=3))
+    pairs = path.with_name("reference.json")
+    pairs.write_text(
+        json.dumps(dict(fit=[[p, p] for p in vertices], check=[[[0, 0, 0], [0, 0, 0]]]))
+    )
+    argv[3:4] = ["--pairs", str(pairs), "--tolerance-mm", "0.01"]
+    if stability:
+        argv.append("--stability-json")
+    main()
+    report = json.loads(capsys.readouterr().out)
+    validate_report("motion.surface", report)
+    nested = report["reference_registration"]
+    if stability:
+        validate_report("registration.stability", nested)
+        embedded = contract("motion.surface").schema["$defs"]["stability"]
+        standalone = contract("registration.stability").schema
+        assert embedded == {
+            key: value
+            for key, value in standalone.items()
+            if key not in {"$id", "$schema", "$defs", "title"}
+        }
+    assert ("schema" in nested) == stability
+    assert nested["check"]["max_mm"] < 1e-9
+    nested["scope"] = "clinical"
+    assert not contract("motion.surface").is_valid(report)
+
+
+def test_duplicate_phase_key(motion):
+    """Reject duplicate target names before any transform or export."""
+    _, series, out, _ = motion
+    series.write_text(series.read_text().replace('"00":', '"00": [], "00":'))
+    with pytest.raises(ValueError, match="Duplicate landmark document key"):
+        main()
+    assert not out.exists()

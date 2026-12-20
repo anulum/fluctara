@@ -15,6 +15,8 @@ import numpy as np
 import pytest
 from scripts.validate_sensory_cohort import main
 
+from tests.unit.sensory_contracts import contract, validate_report
+
 
 @pytest.fixture
 def run_cohort(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
@@ -24,7 +26,10 @@ def run_cohort(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.C
     def run(cases, unit="mm"):
         path.write_text(json.dumps(dict(unit=unit, cases=cases)))
         main()
-        return json.loads(capsys.readouterr().out)
+        contract("motion.pairs").validate(json.loads(path.read_bytes()))
+        result = json.loads(capsys.readouterr().out)
+        validate_report("motion.cohort", result)
+        return result
 
     return run
 
@@ -63,6 +68,10 @@ def test_refusals(run_cohort):
     assert [c["status"] for c in cases] == ["pose", "bound", "ok"]
     assert cases[0]["rigid"] is cases[1]["local"] is None
     assert cases[1]["rigid"]["mean"] > 0
+    cases[1]["local"] = cases[1]["rigid"]
+    assert not contract("motion.cohort").is_valid(
+        dict(schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases)
+    )
 
 
 @pytest.mark.parametrize("bad", [True, "4", float("nan"), float("inf"), 10001, None])
@@ -82,3 +91,15 @@ def test_invalid_series(run_cohort):
             run_cohort([dict(reference=x, target=y)])
     with pytest.raises(SystemExit):
         run_cohort([dict(reference=x, target=x)], "cm")
+
+
+def test_duplicate_member(tmp_path, monkeypatch, capsys):
+    """An earlier unit declaration cannot be overwritten by another one."""
+    path = tmp_path / "cohort.json"
+    path.write_text('{"unit":"cm","unit":"mm","cases":[]}')
+    monkeypatch.setattr(sys, "argv", ["validate_sensory_cohort.py", str(path)])
+    with pytest.raises(SystemExit):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "Duplicate landmark document key" in streams.err

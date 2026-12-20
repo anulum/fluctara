@@ -101,6 +101,41 @@ ORGANS = (
 )
 
 
+def landmark_document(data: str | bytes) -> dict[str, Any]:
+    """Read local JSON with unique member names, including nested phase keys."""
+
+    def distinct(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate landmark document key")
+        return result
+
+    document = json.loads(data, object_pairs_hook=distinct)
+    if not isinstance(document, dict):
+        raise ValueError("Expected a landmark document")
+    return document
+
+
+def rigid_pairs(rows: Any) -> np.ndarray:
+    """Reject numeric strings and booleans before NumPy can coerce them."""
+    if not isinstance(rows, list) or any(
+        not isinstance(pair, list)
+        or len(pair) != 2
+        or any(
+            not isinstance(point, list)
+            or len(point) != 3
+            or any(type(x) not in (int, float) for x in point)
+            for point in pair
+        )
+        for pair in rows
+    ):
+        raise ValueError("Expected pairs of numeric XYZ triples")
+    try:
+        return np.asarray(rows, dtype=float)
+    except OverflowError as exc:
+        raise ValueError("Coordinate exceeds floating-point range") from exc
+
+
 def solve_pose(fit: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Recover a proper rotation and translation from distinct correspondences."""
     src, dst = fit[:, 0], fit[:, 1]
@@ -745,10 +780,9 @@ def motion_landmarks(path: Path, phase: str, held: list[int]) -> tuple[np.ndarra
     """Read the atlas series in its original point order and isolate the check set."""
     if path.stat().st_size > 262144:
         raise ValueError("Motion series exceeds 256 KiB")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = landmark_document(path.read_text(encoding="utf-8"))
     if (
-        not isinstance(data, dict)
-        or set(data) != {"unit", "frame", "reference", "phases"}
+        set(data) != {"unit", "frame", "reference", "phases"}
         or data["unit"] != "mm"
         or data["frame"] != "common-xyz"
     ):
@@ -1137,8 +1171,10 @@ def main() -> None:
     if args.motion_series and args.pairs:
         report = {}
     if args.pairs:
-        data = json.loads(args.pairs.read_text())
-        fit = np.array(data["fit"], float)
+        data = landmark_document(args.pairs.read_bytes())
+        if set(data) != {"fit", "check"}:
+            raise ValueError("Expected fit and check arrays")
+        fit = rigid_pairs(data["fit"])
         if args.stability_json:
             if fit.ndim != 3 or not 5 <= len(fit) <= 64:
                 parser.error("--stability-json requires 5 to 64 fit pairs")
@@ -1150,7 +1186,7 @@ def main() -> None:
                 "organs": {},
             }
         rotation, translation = rigid(
-            fit, np.array(data["check"], float), args.tolerance_mm, report=report
+            fit, rigid_pairs(data["check"]), args.tolerance_mm, report=report
         )
         if args.stability_json and report is not None:
             poses = omission_poses(fit, report)

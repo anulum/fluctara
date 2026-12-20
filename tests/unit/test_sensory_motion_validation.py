@@ -18,6 +18,8 @@ import numpy as np
 import pytest
 from scripts.validate_sensory_motion import main
 
+from tests.unit.sensory_contracts import contract, validate_report
+
 
 @pytest.fixture
 def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -65,6 +67,8 @@ def test_motion_validation(series, tmp_path: Path, capsys: pytest.CaptureFixture
     text = capsys.readouterr().out
     assert str(tmp_path) not in text
     report = json.loads(text)
+    validate_report("motion.validation", report)
+    assert not contract("motion.validation").is_valid(dict(report, held_out=[1, 1]))
     assert report["source"] == dict(faces=48, scored=24, touches_edge=True)
     phase = report["phases"]["50"]
     assert phase["target"] == report["source"]

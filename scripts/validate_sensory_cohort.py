@@ -34,9 +34,9 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING or not __package__:
-    from register_sensory_scan import fit_motion_field, solve_pose
+    from register_sensory_scan import fit_motion_field, landmark_document, solve_pose
 else:
-    from .register_sensory_scan import fit_motion_field, solve_pose
+    from .register_sensory_scan import fit_motion_field, landmark_document, solve_pose
 
 FIT_COUNT = 32
 
@@ -118,12 +118,8 @@ def main() -> None:
             data = src.read((64 << 20) + 1)
         if len(data) > 64 << 20:
             raise ValueError("Input exceeds 64 MiB")
-        document = json.loads(data)
-        if (
-            not isinstance(document, dict)
-            or set(document) != {"unit", "cases"}
-            or document["unit"] != "mm"
-        ):
+        document = landmark_document(data)
+        if set(document) != {"unit", "cases"} or document["unit"] != "mm":
             raise ValueError("Expected cohort in mm")
         cases = document["cases"]
         if not isinstance(cases, list) or not 1 <= len(cases) <= 100:

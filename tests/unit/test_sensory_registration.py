@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 from scripts.register_sensory_scan import main
 
+from tests.unit.sensory_contracts import contract, validate_report
+
 
 def test_register_landmarks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Recover rotation and translation. Reject unverified or reflected frames."""
@@ -59,6 +61,19 @@ def test_register_landmarks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         with pytest.raises(ValueError):
             main()
         assert not out.exists()
+    for value in (True, "1", None, 10**500):
+        # A coerced True or "1" would otherwise give a perfect transform.
+        invalid = dict(fit=[[[0, 0, 0], [value, 2, 3]], *fit[1:]], check=check)
+        pairs.write_text(json.dumps(invalid))
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+    for raw in ("[]", '{"fit":[],"fit":[],"check":[]}', '{"fit":[],"check":[],"unit":"cm"}'):
+        pairs.write_text(raw)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+    contract("registration.pairs").validate(dict(fit=fit, check=check))
     pairs.write_text(json.dumps(dict(fit=fit, check=check)))
     main()
     lines = out.read_text().splitlines()
@@ -749,6 +764,7 @@ def test_stability_export(
     text = capsys.readouterr().out
     assert str(tmp_path) not in text
     report = json.loads(text)
+    validate_report("registration.stability", report)
     assert report["fit"] == pytest.approx(dict(count=5, max_mm=0.8, rms_mm=0.4))
     assert report["check"] == pytest.approx(dict(count=1, max_mm=0.3, rms_mm=0.3))
     assert report["omitted_pair_error_mm"][4] == pytest.approx(1)
@@ -819,6 +835,7 @@ def test_motion_overlapping_segments(seg_case, capsys: pytest.CaptureFixture[str
     main()
     text = capsys.readouterr().out
     assert "fixture-do-not-export" not in text
+    validate_report("motion.surface", json.loads(text))
     layers = json.loads(text)["interior"]["layers"]
     for name, first, escaped in [("Heart", 1, 0), ("Liver", 2, 9)]:
         organ = layers[name]
