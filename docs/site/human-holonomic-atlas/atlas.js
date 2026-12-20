@@ -66,7 +66,61 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
   canvas.width=canvas.height=size*zoom;
   let pixels=null,selectedX=Math.floor(size/2),selectedY=selectedX;
   function slice(){return anatomy.sections[side.selectedIndex][level.selectedIndex]}
+  const stack=get('armStack'), pen=stack.getContext('2d');
+  let previous='';
+  function drawStack(){
+    if(!pixels||!pen)return;
+    const key=side.value+'/'+level.value;
+    if(previous===key)return;
+    previous=key;
+    const sections=anatomy.sections[side.selectedIndex];
+    stack.hidden=false;
+    stack.setAttribute('aria-valuenow',String(level.selectedIndex+1));
+    stack.setAttribute('aria-valuetext',side.value+' forearm · Section '+(+level.value+1)+' of '+sections.length);
+    stack.title='Select a section or use the arrow keys';
+    pen.setTransform(2,0,0,2,0,0);
+    pen.clearRect(0,0,340,160);
+    // Separate the five source planes for inspection. No interpolated slices.
+    sections.forEach(({offset},i)=>{
+      const active=i===level.selectedIndex;
+      pen.save();
+      pen.transform(1.16,-.52,0,1.2,9+i*58,54);
+      const tissue=(x,y)=>x<0||y<0||x>=size||y>=size?0:pixels[offset+2*(y*size+x)];
+      pen.fillStyle=active?'#10323d':'#0b1d24';
+      pen.strokeStyle=active?'#76eef7':'#438896';
+      pen.lineWidth=active?1:.65;
+      pen.beginPath();
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+        const v=tissue(x,y);
+        if(!v)continue;
+        pen.fillRect(x,y,1.1,1.1);
+        if(v!==tissue(x-1,y)){pen.moveTo(x,y);pen.lineTo(x,y+1)}
+        if(v!==tissue(x,y-1)){pen.moveTo(x,y);pen.lineTo(x+1,y)}
+        if(!tissue(x+1,y)){pen.moveTo(x+1,y);pen.lineTo(x+1,y+1)}
+        if(!tissue(x,y+1)){pen.moveTo(x,y+1);pen.lineTo(x+1,y+1)}
+      }
+      pen.stroke();
+      pen.restore();
+      pen.font='12px monospace';
+      pen.textAlign='center';
+      pen.fillStyle=active?'#ffcb88':'#94abb3';
+      pen.fillText(String(i+1).padStart(2,'0'),53+i*58,150);
+    });
+  }
+  function selectPlane(i){
+    level.selectedIndex=Math.min(level.length-1,Math.max(0,i));render();
+  }
+  stack.onclick=e=>{
+    const r=stack.getBoundingClientRect();
+    selectPlane(Math.round(((e.clientX-r.left)*340/r.width-53)/58));
+  };
+  stack.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    selectPlane(e.key==='Home'?0:e.key==='End'?level.length-1:level.selectedIndex+(e.key==='ArrowLeft'||e.key==='ArrowDown'?-1:1));
+  };
   function drawSection(values){
+    drawStack();
     if(!pixels||!ctx)return;
     const plane=slice(),base=plane.offset;
     let readout='';

@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. doi:10.3390/s19071707. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-768NfetXSVsc40gTaxJX9s4hIkqpCJ3LikU9wfaxsVQ='; style-src 'sha256-tKix3KIFOShXeIfh0oNY5lnc6Y2fxVpVAFbnAVS1nIw='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-768NfetXSVsc40gTaxJX9s4hIkqpCJ3LikU9wfaxsVQ='; style-src 'sha256-66x7OPvv8rk7BNHbk4paAEcPAnBwnr3zYbHLBpH+g7s='; form-action 'none'; base-uri 'none'">
 <title>Hydration and temperature — Human Holonomic Atlas</title><style>#conditions{max-width:1060px;margin:auto;color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #conditions [hidden]{display:none!important}
 #conditions h2{font-size:clamp(27px,4vw,43px);font-weight:500;margin:10px 0;line-height:1.2}
@@ -30,7 +30,100 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
 #fitAxis{text-align:center;font-size:14px}
 #localSummary p{padding:10px 0;border-bottom:1px solid #395059;white-space:pre-line}
 @media(max-width:720px){#conditions .panes{grid-template-columns:1fr}.conditionsCard{padding:14px}}
-body{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}nav{display:flex;gap:20px;flex-wrap:wrap;max-width:1060px;margin:0 auto 25px}a{color:#88ead6}</style></head>
+body{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}nav{display:flex;gap:20px;flex-wrap:wrap;max-width:1060px;margin:0 auto 25px}a{color:#88ead6}
+/* Shared atlas theme. Also embedded in standalone viewers. */
+:root {
+  color-scheme: dark;
+  --atlas-bg: #05090b;
+  --atlas-card: #0c171c;
+  --atlas-line: #22353c;
+  --atlas-link: #54dcee;
+  --atlas-muted: #a2b6bb;
+  --atlas-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+html body {
+  background-color: var(--atlas-bg);
+  background-image: linear-gradient(90deg, #95d5dd09 1px, transparent 1px);
+  background-size: 96px 100%;
+  color: #eef7f5;
+  font: 16px/1.55 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 clamp(16px, 4vw, 48px) 64px;
+  margin: auto;
+  max-width: 1220px;
+  box-sizing: border-box;
+}
+body > nav, body > main > nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  margin: 0 auto 30px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+body > nav a, body > main > nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--atlas-muted);
+  font-size: 14px;
+}
+body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
+body nav a[download] { color: var(--atlas-link); }
+body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
+body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
+body a { text-underline-offset: .22em; }
+body h1, #whole h2, #conditions h2 {
+  font-size: clamp(1.85rem, 4vw, 2.9rem);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1.14;
+  margin: 20px 0 14px;
+  text-wrap: balance;
+}
+body :is(#human,#whole,#mat,#conditions) :is(p, label), body p { color: #b7c8cb; }
+body :is(#human,#whole,#mat,#conditions) :is(a,summary), body a { color: var(--atlas-link); }
+body :is(#human .cap,#whole > small,#conditions > small,.atlas-kicker) {
+  font: 600 12px/1.55 var(--atlas-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--atlas-link);
+}
+body :is(.hcard,.mtcard,.wp,.conditionsCard),body #intro {
+  border: 1px solid var(--atlas-line);
+  border-radius: 6px;
+  background: var(--atlas-card);
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select,textarea), html body :is(button,select) {
+  color: #e2f6f8;
+  background: #102128;
+  border: 1px solid #37525c;
+  min-height: 42px;
+  border-radius: 4px;
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select):hover,
+html body :is(button,select):focus-visible { border-color: var(--atlas-link); }
+body :is(#human,#whole,#conditions,#mat) button[aria-pressed=true] {
+  border-color: var(--atlas-link);
+  background: #12333b;
+}
+html body input[type=range], body :is(#whole,#human,#conditions) input { accent-color: var(--atlas-link); }
+body :is(#whole,#human,#conditions,#mat) output { font-variant-numeric: tabular-nums; }
+body summary { cursor: pointer; padding-block: 10px; }
+body :is(#wb,#wx,#muscleMap) {
+  border-radius: 4px;
+  background-color: #061015;
+  background-image: linear-gradient(#54dcee0a 1px, transparent 1px),linear-gradient(90deg,#54dcee0a 1px,transparent 1px);
+  background-size: 24px 24px;
+}
+@media(max-width:740px){
+  body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
+  body > nav a, body > main > nav a { font-size: 13px; }
+}
+</style></head>
 <body><nav><a href="./index.html">← Forearm and tissue studies</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html" download="conditions.html">Save comparison offline</a>　<a href="./motion.html">Motion across phases</a></nav>
 <main><section id="conditions" lang="en">
 <small>FLUCTARA　/　HUMAN HOLONOMIC ATLAS</small>

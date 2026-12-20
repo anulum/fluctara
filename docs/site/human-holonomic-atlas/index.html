@@ -11,16 +11,27 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="Explore forearm conductivity estimates and measured animal tissue properties in separate frequency bands.">
 <title>Human Holonomic Atlas — Fluctara</title>
 <link rel="stylesheet" href="./atlas.css">
 <script src="./atlas.js" defer></script>
 </head>
 <body><main>
-<nav aria-label="Research sections"><a href="/sensory/">← FLUCTARA</a>　<a href="#human">Human estimates</a>　<a href="#mat">Animal measurements</a>　<a href="./body.html">Whole-body sections</a>　<a href="./conditions.html">Hydration and temperature</a>　<a href="./motion.html">Motion across phases</a></nav>
+<nav class="atlas-entry" aria-label="Fluctara"><a href="/sensory/">← FLUCTARA</a><span>Research atlas</span></nav>
+<header class="atlas-title"><div>
 <h1>Human Holonomic Atlas</h1>
 <p>Explore group research data. No device connection or personal measurements are used.</p>
+</div>
+<canvas hidden id="armStack" width="680" height="320" tabindex="0" role="slider" aria-label="Forearm section overview" aria-valuemin="1" aria-valuemax="5" aria-valuenow="3"></canvas>
+</header>
+<nav class="atlas-sections" aria-label="Research sections">
+<a href="#human">Human estimates</a><a href="#mat">Animal measurements</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a>
+<a href="./interior.html">Organ motion by slice</a>
+<a href="./validation.html">Compare phase masks</a>
+<a href="./cohort.html">Compare CT pairs</a>
+<a href="./review.html">CT surface review</a>
+</nav>
 <noscript>Enable JavaScript for the plots. The human study summaries and sources are available below.</noscript>
 <section id="human">
 <p class="cap">01　/　HUMAN FOREARM · IN VIVO</p>

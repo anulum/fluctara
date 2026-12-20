@@ -358,3 +358,33 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
     upload()
     page.get_by_text("Invalid cohort", exact=False).wait_for()
     assert page.locator("#rows tr").count() == 0
+
+
+def test_atlas_section_overview_and_depth(public_page: Page, public_site_url: str) -> None:
+    """Drive the overview and verify that projection changes keep the same cross-section."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    stack = page.get_by_role("slider", name="Forearm section overview")
+    stack.press("End")
+    assert page.locator("#armLevel").input_value() == "4"
+    assert stack.get_attribute("aria-valuenow") == "5"
+    page.locator("#armSide").select_option(index=1)
+    stack.press("Home")
+    assert "Left forearm · Z index 1870" in page.locator("#sliceInfo").inner_text()
+    assert stack.get_attribute("aria-valuetext") == "Left forearm · Section 1 of 5"
+    page.get_by_role("link", name="Whole-body sections").click()
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    for specimen in ("female", "male"):
+        page.locator("#ws").select_option(specimen)
+        canvas = page.locator("#wb")
+        section = page.locator("#wx").evaluate("c=>c.toDataURL()")
+        front = canvas.evaluate("c=>c.toDataURL()")
+        page.locator("#wr").fill("90")
+        turned = canvas.evaluate("c=>c.toDataURL()")
+        assert front != turned
+        page.locator("#wdepth").click()
+        assert canvas.evaluate("c=>c.toDataURL()") != turned
+        page.locator("#wdepth").click()
+        page.locator("#wreset").click()
+        assert canvas.evaluate("c=>c.toDataURL()") == front
+        assert page.locator("#wx").evaluate("c=>c.toDataURL()") == section

@@ -53,6 +53,10 @@ def app_index(site: Path) -> str:
     """Inline the website assets in the same order as the Devices entry point."""
     page = (site / "index.html").read_text(encoding="utf-8")
     css = (site / "atlas.css").read_text(encoding="utf-8")
+    # The downloadable viewer must never request the website's font.
+    before, font = css.split("/* Web display face */")
+    css = before + font[font.index("/* Atlas index */") :]
+    page = replace_one(page, "font-src 'self'; ", "")
     js = (site / "atlas.js").read_text(encoding="utf-8")
     page = replace_one(page, '<link rel="stylesheet" href="./atlas.css">', f"<style>{css}</style>")
     page = replace_one(page, '<script src="./atlas.js" defer></script>', "")
@@ -132,7 +136,7 @@ def build(site: Path, app_atlas: Path | None = None) -> bytes:
     pages["index.html"] = replace_one(
         pages["index.html"],
         '<a href="/devices/">← FLUCTARA</a>',
-        '<a href="./review.html">CT surface review</a>',
+        '<a href="./index.html">FLUCTARA</a>',
     )
     pages["review.html"] = replace_one(
         pages["review.html"], "<header>FLUCTARA ", '<header><a href="./index.html">← FLUCTARA</a> '

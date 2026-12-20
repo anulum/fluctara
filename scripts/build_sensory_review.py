@@ -18,6 +18,17 @@ HERE = Path(__file__).resolve().parent
 ROUTE = Path("human-holonomic-atlas/review.html")
 
 
+MARKER = "/* Shared atlas theme. Also embedded in standalone viewers. */"
+
+
+def shared_theme() -> str:
+    """Return the common style embedded into each offline research page."""
+    css = (HERE.parent / "docs/site" / ROUTE.parent / "atlas.css").read_text(encoding="utf-8")
+    if css.count(MARKER) != 1:
+        raise ValueError("Expected one shared atlas theme")
+    return css[css.index(MARKER) :]
+
+
 def viewer() -> str:
     """Pin the only script and style allowed to run in the isolated viewer."""
     source = (HERE / "sensory_surface_map.html").read_text(encoding="utf-8")
@@ -29,6 +40,7 @@ def viewer() -> str:
         if source.count(start) != 1 or source.count(end) != 1 or result.count(marker) != 1:
             raise ValueError("Review template changed")
         result = result.replace(marker, source.split(start)[1].split(end)[0])
+    result = result.replace("</style>", shared_theme() + "</style>")
     for tag in ("script", "style"):
         content = result.split(f"<{tag}>")[1].split(f"</{tag}>")[0]
         digest = base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()

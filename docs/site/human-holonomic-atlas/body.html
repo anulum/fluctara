@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-qdqhAjAxOsFAcTLbT1JORme2lehQUmg28y+g5pi3U34='; script-src 'sha256-ZFVlYF2mNMYFoqvkSTdwmc+alf57xJZhotjH1xWQ1OY='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-+ivw8Ch5h708Dj0e+SOC+TeF7egBhQgPLF1EgNiDkdk='; script-src 'sha256-3Bqv62ZpLDYRpbiDZwKWxV9nHd9jnT7OXeWytEmbMyI='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{max-width:1100px;margin:auto;color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole h2{font-size:clamp(26px,4vw,42px);line-height:1.15;font-weight:500;margin:12px 0}
 #whole p{color:#bdd2dc;margin:12px 0}
@@ -33,7 +33,100 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 #whole output{color:#ffce8f}
 #whole .wc strong{margin-right:auto}
 @media(max-width:720px){.wg{grid-template-columns:1fr}#wb{max-width:168px}.wp{padding:12px}#whole select{display:block}}
-body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(12px,3vw,40px)}nav{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1100px;margin:0 auto 30px}a{color:#86e4d3}</style></head>
+body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(12px,3vw,40px)}nav{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1100px;margin:0 auto 30px}a{color:#86e4d3}
+/* Shared atlas theme. Also embedded in standalone viewers. */
+:root {
+  color-scheme: dark;
+  --atlas-bg: #05090b;
+  --atlas-card: #0c171c;
+  --atlas-line: #22353c;
+  --atlas-link: #54dcee;
+  --atlas-muted: #a2b6bb;
+  --atlas-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+html body {
+  background-color: var(--atlas-bg);
+  background-image: linear-gradient(90deg, #95d5dd09 1px, transparent 1px);
+  background-size: 96px 100%;
+  color: #eef7f5;
+  font: 16px/1.55 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 clamp(16px, 4vw, 48px) 64px;
+  margin: auto;
+  max-width: 1220px;
+  box-sizing: border-box;
+}
+body > nav, body > main > nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  margin: 0 auto 30px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+body > nav a, body > main > nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--atlas-muted);
+  font-size: 14px;
+}
+body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
+body nav a[download] { color: var(--atlas-link); }
+body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
+body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
+body a { text-underline-offset: .22em; }
+body h1, #whole h2, #conditions h2 {
+  font-size: clamp(1.85rem, 4vw, 2.9rem);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1.14;
+  margin: 20px 0 14px;
+  text-wrap: balance;
+}
+body :is(#human,#whole,#mat,#conditions) :is(p, label), body p { color: #b7c8cb; }
+body :is(#human,#whole,#mat,#conditions) :is(a,summary), body a { color: var(--atlas-link); }
+body :is(#human .cap,#whole > small,#conditions > small,.atlas-kicker) {
+  font: 600 12px/1.55 var(--atlas-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--atlas-link);
+}
+body :is(.hcard,.mtcard,.wp,.conditionsCard),body #intro {
+  border: 1px solid var(--atlas-line);
+  border-radius: 6px;
+  background: var(--atlas-card);
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select,textarea), html body :is(button,select) {
+  color: #e2f6f8;
+  background: #102128;
+  border: 1px solid #37525c;
+  min-height: 42px;
+  border-radius: 4px;
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select):hover,
+html body :is(button,select):focus-visible { border-color: var(--atlas-link); }
+body :is(#human,#whole,#conditions,#mat) button[aria-pressed=true] {
+  border-color: var(--atlas-link);
+  background: #12333b;
+}
+html body input[type=range], body :is(#whole,#human,#conditions) input { accent-color: var(--atlas-link); }
+body :is(#whole,#human,#conditions,#mat) output { font-variant-numeric: tabular-nums; }
+body summary { cursor: pointer; padding-block: 10px; }
+body :is(#wb,#wx,#muscleMap) {
+  border-radius: 4px;
+  background-color: #061015;
+  background-image: linear-gradient(#54dcee0a 1px, transparent 1px),linear-gradient(90deg,#54dcee0a 1px,transparent 1px);
+  background-size: 24px 24px;
+}
+@media(max-width:740px){
+  body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
+  body > nav a, body > main > nav a { font-size: 13px; }
+}
+</style></head>
 <body><nav><a href="./index.html">← Forearm and tissue studies</a><a href="./body.html" download="body.html">Save sections offline</a>　<a href="./conditions.html">Hydration and temperature</a>　<a href="./motion.html">Motion across phases</a></nav>
 <main><section id="whole" lang="en">
 <small>FLUCTARA　/　HUMAN HOLONOMIC ATLAS</small>
@@ -45,6 +138,9 @@ body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(1
 </div>
 <div class="wg">
 <div class="wp">
+<div class="wc" role="group" aria-label="Projection style">
+<button type="button" id="wdepth" aria-pressed="true">Depth shading</button>
+<button type="button" id="wreset">Front view</button></div>
 <canvas id="wb" width="420" height="700" role="img" aria-label="Rotating projection of reference contours. Use the section slider to move the horizontal guide."></canvas>
 <label>Rotate projection <output id="wa"></output><input id="wr" type="range" min="-180" max="180" step="5" value="0"></label>
 </div>
@@ -57,6 +153,7 @@ body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(1
 <div id="wlist" aria-live="polite"></div>
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
+<p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <p>FLUCTARA selected, simplified and reoriented reference meshes, then intersected them with planes approximately 15 mm apart. Extra planes capture small structures. Contours use a 4.5 mm grid. The projection combines sampled outlines. Empty areas can contain unrepresented tissues. Changing reference selects a representative level for the same structure when available. These are different bodies, without individual registration or material measurements.</p>
@@ -89,22 +186,64 @@ body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(1
   }
   function chosen(){return ref.groups.find(g=>g.key===organ.value)}
   const y=i=>12+ref.levels[i]*3.59;
-  function projection(){
-    ctx.clearRect(0,0,420,700);
-    const a=rotation.value*Math.PI/180;
-    el('a').textContent=rotation.value+'°';
+  // Cache the projection separately from the movable section guide.
+  const buffer=document.createElement('canvas'),image=buffer.getContext('2d');
+  buffer.width=body.width;buffer.height=body.height;
+  const depth=el('depth');
+  let lastView='';
+  function renderContours(a,shaded){
+    image.clearRect(0,0,420,700);
     const dx=3.59*pack.pix*Math.cos(a),dz=3.59*pack.pix*Math.sin(a);
     const order=[...ref.groups].reverse().filter(g=>g!==chosen());
+    const nearest=new Float32Array(420);
     for(const g of [...order,chosen()]){
-      const skin=g.key==='skin';
-      ctx.fillStyle=skin?'#649caa':g.colour;
-      ctx.globalAlpha=g===chosen()?.93:skin?.055:.36;
+      const skin=g.key==='skin',selected=g===chosen();
+      image.fillStyle=skin?'#649caa':g.colour;
       g.rows.forEach((row,i)=>{
+        if(!row.length)return;
         const top=y(i);
-        for(const [u,v] of row)ctx.fillRect(210+(u-pack.width/2)*dx+(v-pack.height/2)*dz,top-3,2.1,6.1);
+        if(!shaded){
+          image.globalAlpha=selected?.93:skin?.055:.36;
+          for(const [u,v] of row)image.fillRect(210+(u-pack.width/2)*dx+(v-pack.height/2)*dz,top-3,2.1,6.1);
+          return;
+        }
+        nearest.fill(-Infinity);
+        for(const [u,v] of row){
+          const x=u-pack.width/2,z=v-pack.height/2;
+          const column=Math.floor(210+x*dx+z*dz);
+          const front=x*dz-z*dx;
+          for(let j=column;j<=column+1;j++){
+            if(j>=0&&j<nearest.length&&front>nearest[j])nearest[j]=front;
+          }
+        }
+        // Restrict each band to its adjacent half spacings. Blank columns
+        // and gaps between widely separated acquisition levels stay empty.
+        const low=i?Math.min(3,(top-y(i-1))/2):2;
+        const high=i+1<ref.levels.length?Math.min(3,(y(i+1)-top)/2):2;
+        for(let j=0;j<nearest.length;j++){
+          const d=nearest[j];
+          if(!Number.isFinite(d))continue;
+          const left=nearest[j-2],right=nearest[j+2];
+          const slope=Number.isFinite(left)&&Number.isFinite(right)?(right-left)/4:0;
+          const light=Math.max(0,(1+.55*slope)/Math.sqrt(1+slope*slope));
+          const shade=.38+.43*light+.18*Math.tanh(d/60);
+          image.globalAlpha=selected?Math.min(1,.34+.78*shade):shade*(skin?.4:.64);
+          image.fillRect(j,Math.round(top-low),1,Math.round(top+high)-Math.round(top-low));
+        }
       });
     }
-    ctx.globalAlpha=1;ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
+  }
+  function projection(){
+    const shaded=depth.getAttribute('aria-pressed')==='true';
+    const key=[sex.value,organ.value,rotation.value,shaded].join('/');
+    if(lastView!==key){
+      renderContours(rotation.value*Math.PI/180,shaded);
+      lastView=key;
+    }
+    el('a').textContent=rotation.value+'°';
+    ctx.clearRect(0,0,420,700);
+    ctx.drawImage(buffer,0,0);
+    ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
   }
   function draw(){
     const i=+level.value,focus=chosen();
@@ -167,6 +306,8 @@ body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(1
     draw();
   }
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
+    depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
+    el('reset').onclick=()=>{rotation.value=0;projection()};
     sex.onchange=change;organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
