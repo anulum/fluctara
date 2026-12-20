@@ -33,7 +33,7 @@ from sqlalchemy.pool import StaticPool
 import fluctara.protocols.templates as templates
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.api.v1.protocols import BreathHRVRequest, TemplateAudioRequest
-from fluctara.api.v1.protocols.generated_audio import _generated_wav
+from fluctara.api.v1.protocols.generated_audio import rendered_wav_response
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
@@ -506,7 +506,7 @@ class TestQueuedAudioAndContracts:
             peak=None,
             blocks=_silent_blocks,
         )
-        silent_resp = _generated_wav(silent_stream, "gamma", 0.1, carrier_hz=250.0)
+        silent_resp = rendered_wav_response(silent_stream, "gamma", 0.1, carrier_hz=250.0)
         assert silent_resp.headers["X-Fluctara-Carrier-Level-dBFS"] == "silent"
 
     def test_strict_request_contracts_reject_invalid_inputs(self, app: FastAPI) -> None:
