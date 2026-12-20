@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
+from fluctara.analytics.windows import ReportRange
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
@@ -84,11 +85,11 @@ def record_session(
 
 @router.get("/metrics", summary="Get aggregate metrics")
 def get_metrics(
-    time_range: str = "month",
+    time_range: ReportRange = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
-    """Return the caller's aggregate practice metrics (totals, averages, streak)."""
+    """Return the caller's aggregate practice metrics for the selected rolling window."""
     return eng.get_metrics(user_id, time_range)
 
 
@@ -166,7 +167,7 @@ def get_insights(
 @router.get("/metrics/{path_user_id}", summary="Get aggregate metrics (legacy path)")
 def get_metrics_by_path(
     path_user_id: str,
-    time_range: str = "month",
+    time_range: ReportRange = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:

@@ -214,7 +214,7 @@ def test_filter_and_bucket_helpers_skip_malformed_timestamps() -> None:
         {"started_at": naive_recent},  # naive -> treated as UTC, kept
         {"started_at": (now - timedelta(days=40)).isoformat()},  # too old -> dropped
     ]
-    kept = mod._filter_sessions(sessions, "week")
+    kept = list(mod._filter_sessions(sessions, "week"))
     assert kept == [{"started_at": naive_recent}]
 
     chart = mod._chart_from_sessions(

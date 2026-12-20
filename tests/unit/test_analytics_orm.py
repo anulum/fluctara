@@ -15,6 +15,9 @@ left untested (history, metrics, trends, goal update, insights).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -22,7 +25,7 @@ from fluctara.analytics.orm_session_analytics import (
     ORMSessionAnalytics,
     forget_session_biometrics,
 )
-from fluctara.analytics.session_analytics import SessionRecord
+from fluctara.analytics.session_analytics import SessionAnalytics, SessionRecord
 from fluctara.db.models import Base
 from tests.orm_session_support import owned_session
 
@@ -173,8 +176,9 @@ def test_analytics_get_metrics_empty() -> None:
 def test_analytics_get_metrics_with_sessions() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
-    _record(eng, "s1", 1800, completed=True)
-    _record(eng, "s2", 600, completed=False)
+    now = datetime.now(UTC).isoformat()
+    _record(eng, "s1", 1800, completed=True, started_at=now)
+    _record(eng, "s2", 600, completed=False, started_at=now)
     metrics = eng.get_metrics("u1")
     assert metrics["total_sessions"] == 2
     assert metrics["completed_sessions"] == 1
@@ -369,3 +373,16 @@ def test_analytics_update_goal_foreign_user_is_none() -> None:
     assert eng.update_goal("intruder", goal["goal_id"], 9.0) is None
     assert eng.get_goals("u1")[0]["current_value"] == 0.0
     db.close()
+
+
+def test_reporting_engine_parity() -> None:
+    """Respect rolling cutoffs, future timestamps and unbounded history in both engines."""
+    now = datetime.now(UTC)
+    for engine in (SessionAnalytics(), ORMSessionAnalytics()):
+        for index, age in enumerate((-1, 2, 45, 400)):
+            stamp = (now - timedelta(days=age)).isoformat()
+            engine.record_session(SessionRecord(str(index), "u1", "focus", stamp, 60, True))
+        for name, count in (("today", 0), ("week", 1), ("quarter", 2), ("all", 4), ("all_time", 4)):
+            assert engine.get_metrics("u1", name)["total_sessions"] == count
+        with pytest.raises(ValueError, match="Unknown reporting range"):
+            engine.get_metrics("u1", "unrecognised")
