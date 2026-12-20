@@ -270,6 +270,12 @@ def init_db(db_url: str | None = None) -> None:
         ``FLUCTARA_DB_URL``, ``FLUCTARA_ORM_DB_PATH``, or the relative
         development default ``sqlite:///fluctara.db``.
         Optional.
+
+    Raises
+    ------
+    BaseException
+        Any failure while creating the schema, re-raised after the new
+        engine is disposed; the previously active engine stays in place.
     """
     global _engine, _SessionLocal
     if db_url is None:
