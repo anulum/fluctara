@@ -10,9 +10,9 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import ValuesView
-from types import TracebackType
-from typing import Any
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from types import FrameType
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,11 +26,9 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.aicontentcompat.require_biometric_choice", lambda user_id: None
-    )
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Use a real account choice for generation, adaptation and feedback."""
+    grant_biometrics("test_user")
 
 
 @pytest.fixture(scope="module")
@@ -470,7 +468,9 @@ class TestAIContentSessionLifecycle:
         )
         assert r.status_code == 404
 
-    def test_start_and_complete_session(self, client: TestClient) -> None:
+    def test_start_and_complete_session(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         gen = client.post(
             "/api/v5/ai-content/generate",
             json={"user_id": "u", "intent": "focus", "duration_minutes": 10},
@@ -491,6 +491,8 @@ class TestAIContentSessionLifecycle:
         assert complete.status_code == 200
         assert complete.json()["feedback_received"] is True
 
+        grant_biometrics("erase_alice")
+        grant_biometrics("erase_bob")
         alice_headers = {"Authorization": f"Bearer {create_token('erase_alice', _AUTH_SECRET)}"}
         bob_headers = {"Authorization": f"Bearer {create_token('erase_bob', _AUTH_SECRET)}"}
         alice_bio_cid = client.post(
@@ -568,9 +570,7 @@ class TestAIContentSessionLifecycle:
         r = client.post("/api/v5/ai-content/session/nonexistent/complete")
         assert r.status_code == 404
 
-    def test_complete_corrupted_started_at(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_complete_corrupted_started_at(self, client: TestClient) -> None:
         """Malformed started_at falls through to duration_minutes=0.0."""
         # Seed an active session with a corrupt timestamp
         ai_module._active_sessions["corrupt"] = {
@@ -624,129 +624,93 @@ class TestAIContentCatalogues:
 class TestBounds:
     """Generated scripts, open sessions and caller-supplied maps are bounded."""
 
-    def test_generated_scripts_are_bounded(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Beyond the bound a further script is refused with 409."""
-        monkeypatch.setattr(ai_module, "MAX_CONTENT", 1)
+    def test_generated_scripts_are_bounded(self, client: TestClient) -> None:
+        """Two writers compete for the last script while another account can still write."""
+        owner = "bounded_ai_concurrent"
+        token = create_token(owner, _AUTH_SECRET)
         body = {"intent": "relaxation", "duration_minutes": 20}
-        assert client.post("/api/v5/ai-content/generate", json=body).status_code == 200
-        assert client.post("/api/v5/ai-content/generate", json=body).status_code == 409
-
-        monkeypatch.setattr(ai_module, "MAX_CONTENT", 1)
-        concurrent_user = "bounded_ai_concurrent"
-        token = create_token(concurrent_user, _AUTH_SECRET)
-
-        class _HoldTrackingRLock:
-            def __init__(self) -> None:
-                self._lock = threading.RLock()
-                self._depth = 0
-                self._owner: int | None = None
-                self._hold_id = 0
-
-            def acquire(self, blocking: bool = True, timeout: float = -1.0) -> bool:
-                acquired = (
-                    self._lock.acquire(blocking)
-                    if timeout < 0
-                    else self._lock.acquire(blocking, timeout)
-                )
-                if acquired:
-                    if self._depth == 0:
-                        self._hold_id += 1
-                        self._owner = threading.get_ident()
-                    self._depth += 1
-                return acquired
-
-            def release(self) -> None:
-                self._depth -= 1
-                if self._depth == 0:
-                    self._owner = None
-                self._lock.release()
-
-            def __enter__(self) -> bool:
-                return self.acquire()
-
-            def __exit__(
-                self,
-                exc_type: type[BaseException] | None,
-                exc_val: BaseException | None,
-                exc_tb: TracebackType | None,
-            ) -> None:
-                self.release()
-
-            def current_hold(self) -> int:
-                assert self._depth > 0 and self._owner == threading.get_ident(), (
-                    "ai_module._LOCK must be held by the current thread"
-                )
-                return self._hold_id
-
-        proxy_lock = _HoldTrackingRLock()
-        monkeypatch.setattr(ai_module, "_LOCK", proxy_lock)
+        request = ai_module.ContentGenerationRequest.model_validate(body)
+        limit = ai_module.MAX_CONTENT
+        for _ in range(limit - 1):
+            ai_module.generate_content(request, user_id=owner)
+        base = "/api/v5/ai-content"
         events: list[tuple[int, str, int]] = []
 
-        class _PinnedContentStore:
-            def __init__(self) -> None:
-                self._inner: dict[str, dict[str, Any]] = {}
-
-            def values(self) -> ValuesView[dict[str, Any]]:
-                hid = proxy_lock.current_hold()
-                events.append((threading.get_ident(), "count", hid))
-                return self._inner.values()
-
-            def __setitem__(self, key: str, value: dict[str, Any]) -> None:
-                tid = threading.get_ident()
-                hid = proxy_lock.current_hold()
-                assert events and events[-1] == (tid, "count", hid), (
-                    "ai_module._LOCK was released between cap count and store insert"
-                )
-                events.append((tid, "insert", hid))
-                self._inner[key] = value
-
-        pinned = _PinnedContentStore()
-        monkeypatch.setattr(ai_module, "_content_store", pinned)
+        def observe(frame: FrameType, event: str, arg: object) -> None:
+            # Count actual scripts before counting and before releasing the lock.
+            if frame.f_code is not ai_module.generate_content.__code__:
+                return
+            target = getattr(arg, "__self__", None)
+            name = getattr(arg, "__name__", "")
+            if target is ai_module._LOCK and (event, name) == ("c_return", "__enter__"):
+                step = "acquired"
+            elif target is ai_module._content_store and (event, name) == ("c_call", "values"):
+                step = "count"
+            elif target is ai_module._LOCK and (event, name) == ("c_call", "__exit__"):
+                step = "releasing"
+            else:
+                return
+            events.append((threading.get_ident(), step, len(ai_module._content_store)))
 
         barrier = threading.Barrier(2)
-        statuses: list[int] = []
-        status_lock = threading.Lock()
-        errors: list[BaseException] = []
 
-        def _worker() -> None:
+        def submit() -> tuple[int, str | None]:
             local = TestClient(client.app)
             local.headers["Authorization"] = f"Bearer {token}"
-            try:
-                barrier.wait(timeout=5.0)
-                resp = local.post("/api/v5/ai-content/generate", json=body)
-                with status_lock:
-                    statuses.append(resp.status_code)
-            except BaseException as exc:
-                errors.append(exc)
+            barrier.wait(timeout=5.0)
+            response = local.post(f"{base}/generate", json=body)
+            return response.status_code, response.json().get("content_id")
 
-        threads = [threading.Thread(target=_worker, name=f"ai-cap-{idx}") for idx in range(2)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(timeout=15.0)
+        previous = threading.getprofile()
+        threading.setprofile(observe)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                writers = [pool.submit(submit) for _ in range(2)]
+                results = sorted(writer.result(timeout=15) for writer in writers)
+        finally:
+            threading.setprofile(previous)
 
-        assert not errors, f"Concurrent content cap errors: {errors!r}"
-        assert sorted(statuses) == [200, 409]
-        assert sum(1 for item in pinned._inner.values() if item["user_id"] == concurrent_user) == 1
-        count_holds = [hid for _, step, hid in events if step == "count"]
-        insert_holds = [hid for _, step, hid in events if step == "insert"]
-        assert len(count_holds) == 2 and len(set(count_holds)) == 2
-        assert len(insert_holds) == 1 and insert_holds[0] in count_holds
+        assert [status for status, _ in results] == [200, 409]
+        # CPython may unwind the refusal without an explicit __exit__ event.
+        assert ai_module._LOCK.acquire(timeout=1.0)
+        ai_module._LOCK.release()
+        steps = [(step, size) for _, step, size in events]
+        expected = [
+            ("acquired", limit - 1),
+            ("count", limit - 1),
+            ("releasing", limit),
+            ("acquired", limit),
+            ("count", limit),
+        ]
+        assert steps in (expected, expected + [("releasing", limit)])
+        assert len({tid for tid, _, _ in events[:3]}) == 1
+        assert len({tid for tid, _, _ in events[3:]}) == 1
 
-    def test_open_sessions_are_bounded(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Beyond the bound a further session start is refused with 409."""
-        monkeypatch.setattr(ai_module, "MAX_SESSIONS", 1)
+        headers = {"Authorization": f"Bearer {token}"}
+        winning = client.get(f"{base}/content/{results[0][1]}", headers=headers)
+        assert winning.json()["user_id"] == owner
+        assert client.post(f"{base}/generate", json=body, headers=headers).status_code == 409
+        assert client.post(f"{base}/generate", json=body).status_code == 200
+
+    def test_open_sessions_are_bounded(self, client: TestClient) -> None:
+        """Completing one of twenty open sessions makes room for exactly one more."""
+        base = "/api/v5/ai-content"
         content_id = client.post(
-            "/api/v5/ai-content/generate",
-            json={"intent": "focus", "duration_minutes": 20},
+            f"{base}/generate", json={"intent": "focus", "duration_minutes": 20}
         ).json()["content_id"]
         start = {"content_id": content_id}
-        assert client.post("/api/v5/ai-content/session/start", json=start).status_code == 200
-        assert client.post("/api/v5/ai-content/session/start", json=start).status_code == 409
+        endpoint = f"{base}/session/start"
+        sessions = set()
+        for _ in range(ai_module.MAX_SESSIONS):
+            response = client.post(endpoint, json=start)
+            assert response.status_code == 200, response.text
+            sessions.add(response.json()["session_id"])
+        assert len(sessions) == ai_module.MAX_SESSIONS
+        assert client.post(endpoint, json=start).status_code == 409
+        finished = client.post(f"{base}/session/{sessions.pop()}/complete")
+        assert finished.status_code == 200, finished.text
+        assert client.post(endpoint, json=start).status_code == 200
+        assert client.post(endpoint, json=start).status_code == 409
 
     def test_preferences_are_flat_and_bounded(self, client: TestClient) -> None:
         """A nested preference map is refused before it is stored."""
