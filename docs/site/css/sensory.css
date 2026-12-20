@@ -4093,3 +4093,74 @@
     padding-top: 8px;
   }
 }
+
+/* Keep mapped sites connected to their catalogue record in both atlas views. */
+.device-sites, .preview-sites, .device-preview:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.device-site, .device-preview button {
+  padding: 6px 10px;
+  min-height: 36px;
+  max-width: 100%;
+  background: var(--dir-measure-soft);
+  color: var(--text-primary);
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.device-site::after { content: ' ↗'; }
+.device-site:hover, .device-preview button:hover { border-color: currentColor; }
+.device-site:focus-visible, .device-preview button:focus-visible {
+  outline: 2px solid var(--dir-measure);
+  outline-offset: 2px;
+}
+
+.device-preview {
+  padding: 12px 14px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  scroll-margin-top: 52px;
+  overflow-wrap: anywhere;
+}
+
+.device-preview strong { font-size: var(--fs-base); margin-right: auto; }
+.device-preview [role="status"] {
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.device-preview button[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--dir-measure);
+}
+
+.device-preview .device-return {
+  border-color: var(--border-strong);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+#insp-devices .is-preview-device {
+  outline: 1px solid var(--dir-measure);
+  outline-offset: -1px;
+  background: var(--dir-measure-soft);
+}
+
+@media (max-width: 640px) {
+  .device-preview { padding: 8px; }
+  .device-preview strong { order: -2; }
+  .device-preview .device-return { order: -1; }
+  .preview-sites { flex-basis: 100%; }
+  .preview-sites button { flex: 1 1 auto; }
+  .device-site, .device-preview button { min-height: 44px; }
+}

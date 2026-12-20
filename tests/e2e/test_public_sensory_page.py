@@ -2766,3 +2766,58 @@ def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) -> None:
+    """Follow a second site, change anatomy views and get back to the filtered catalogue."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator('[data-dir="acts"]').click()
+        page.locator('[data-status="planned"]').click()
+        page.locator("#device-directory summary.mobile-fold-summary").click()
+        search = page.locator("#guide-search")
+        search.fill("muse")
+        card = page.locator('#device-cards [data-device-type="muse_2"]').first
+        card.locator(".compare-toggle").click()
+        launch = card.get_by_role("button", name="Show Forehead on map for Muse 2")
+        launch.press("Enter")
+        preview = page.locator(".device-preview")
+        assert preview.is_visible()
+        assert preview.locator("[data-preview-site]:focus").get_attribute("aria-pressed") == "true"
+        assert "temporarily widened" in preview.inner_text()
+        assert page.locator('.site-marker.is-selected[data-site-id="forehead-ppg"]').count() == 1
+        assert (
+            page.locator("#insp-devices .is-preview-device").get_attribute("data-device-type")
+            == "muse_2"
+        )
+        assert page.locator(".sensory-volume").count() == 0
+        page.locator(".volume-toggle").click()
+        picker = page.get_by_label("Inspect sensory site")
+        assert picker.input_value() == "forehead-ppg"
+        preview.locator('[data-preview-site="scalp-eeg"]').click()
+        assert picker.input_value() == "scalp-eeg"
+        routes = page.locator("#atlas-pathway")
+        assert routes.locator("option", has_text="This site").count() == 2
+        assert routes.input_value() == ""
+        routes.select_option("sws-plas")
+        preview.locator('[data-preview-site="head-imu"]').click()
+        assert picker.input_value() == "head-imu"
+        assert routes.input_value() == "sws-plas"
+        assert routes.locator("option", has_text="This site").count() == 0
+        preview.get_by_role("button", name="Back to device").click()
+        assert launch.evaluate("el => document.activeElement === el")
+        assert search.input_value() == "muse"
+        assert card.locator(".compare-toggle").get_attribute("aria-pressed") == "true"
+        assert page.locator('[data-dir="acts"]').get_attribute("aria-pressed") == "true"
+        assert page.locator('[data-status="planned"]').get_attribute("aria-pressed") == "true"
+        assert page.locator(".device-preview").count() == 0
+        assert page.locator(".volume-toggle").get_attribute("aria-pressed") == "true"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

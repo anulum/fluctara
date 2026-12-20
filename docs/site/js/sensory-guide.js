@@ -281,7 +281,22 @@
 
     var meta = el('dl', 'dev-card-meta');
     fact(meta, 'Signal', dev.modality_label);
-    fact(meta, 'Site', dev.body_sites.join(', ') || 'General');
+    if (dev.site_ids.length && window.FLUCTARA_SENSORY_CONTROLLER) {
+      meta.appendChild(el('dt', '', 'Map'));
+      var sites = el('dd', 'device-sites');
+      dev.site_ids.forEach(function (id, index) {
+        var button = el('button', 'device-site', dev.body_sites[index]);
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Show ' + dev.body_sites[index] + ' on map for ' + dev.display_name);
+        button.addEventListener('click', function () {
+          window.FLUCTARA_SENSORY_CONTROLLER.inspectDevice(dev.device_type, id, button);
+        });
+        sites.appendChild(button);
+      });
+      meta.appendChild(sites);
+    } else {
+      fact(meta, 'Site', dev.body_sites.join(', ') || 'General');
+    }
     fact(meta, 'Price', dev.price_label);
     card.appendChild(meta);
     card.appendChild(makeQualLadder(dev.qualification));
