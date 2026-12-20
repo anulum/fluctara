@@ -2996,3 +2996,48 @@ def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> No
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:
         page.context.close()
+
+
+@pytest.mark.parametrize("width", [320, 390, 500, 501, 640, 641, 1360])
+def test_sensory_section_and_filter_reflow(
+    public_page: Page, public_site_url: str, width: int
+) -> None:
+    """Expose every section and filter without horizontal scrolling inside the toolbar."""
+    page, console, errors, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, width=width, reduced_motion="reduce"
+    )
+    try:
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        assert page.locator(".honesty-strip").evaluate("el => el.scrollWidth <= el.clientWidth")
+        links = page.locator(".sensory-jump a")
+        controls = page.locator(".sensory-toolbar button")
+        assert links.count() == 7
+        assert controls.count() == 11
+        for items in (links, controls):
+            assert items.evaluate_all(
+                """els => els.every(el => {
+                    const box = el.getBoundingClientRect();
+                    return box.left >= 0 && box.right <= innerWidth &&
+                        box.height >= (innerWidth <= 640 ? 44 : 34) &&
+                        el.scrollWidth <= el.clientWidth;
+                })"""
+            )
+        if width <= 640:
+            assert (
+                links.evaluate_all(
+                    "els => new Set(els.map(link => link.getBoundingClientRect().top)).size"
+                )
+                <= 2
+            )
+            assert (
+                controls.evaluate_all(
+                    "els => new Set(els.map(btn => btn.getBoundingClientRect().top)).size"
+                )
+                == 3
+            )
+        _click_and_wait_for_scroll_end(page, page.locator('.sensory-jump a[href="#loop-list"]'))
+        bottom, top = _jump_bar_bottom_and_loop_list_top(page)
+        assert 0 <= top - bottom <= 16, (width, bottom, top)
+        _assert_clean_audit(page, console, errors, external)
+    finally:
+        page.context.close()
