@@ -13,6 +13,7 @@ export async function readScan(file, anchors, normals, pose) {
 	const vertices = [],
 		indices = [];
 	const groups = [];
+	let motionPhase;
 	const palette = {
 		Heart: '#f5695c',
 		Liver: '#cc9365',
@@ -34,7 +35,11 @@ export async function readScan(file, anchors, normals, pose) {
 		const row = text.slice(start, end).trimStart();
 		start = end + 1;
 		if (row.startsWith('o FLUCTARA-')) {
-			const name = row.trim().slice(11);
+			let name = row.trim().slice(11);
+			if (!groups.length && /^Motion[0-9]{2}$/.test(name)) {
+				motionPhase = name.slice(6);
+				name = 'Region';
+			}
 			if (
 				!groups.length
 					? vertices.length || indices.length || !['Region', 'Skin'].includes(name)
@@ -141,7 +146,7 @@ export async function readScan(file, anchors, normals, pose) {
 			layer: {
 				key: i ? 'local-' + name : 'skin',
 				source: 'Local OBJ',
-				title: i ? name : 'Scanned skin',
+				title: i ? name : motionPhase ? 'Predicted skin' : 'Scanned skin',
 				colour: i ? palette[name] : '#69c8dd',
 			},
 			positions: points,
@@ -158,6 +163,7 @@ export async function readScan(file, anchors, normals, pose) {
 	);
 	Object.assign(meshes[0], {
 		regional,
+		motionPhase,
 		seeds: regional ? {} : seeds,
 		unit: unit === 1 ? 'mm' : unit === 10 ? 'cm' : 'm',
 		hash: pose === 'y' ? hash : pose + '-' + hash,

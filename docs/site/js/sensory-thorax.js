@@ -780,10 +780,14 @@ export function mountAtlas(
 			Math.round(scan.h * 10) +
 			' mm tall · OBJ units ' +
 			scan.unit +
-			(scan.regional
-				? ' · Regional scan. Sensor estimates off.'
-				: ' · Check estimated landmarks.') +
-			(layers.length > 1
+			(scan.motionPhase
+				? ' · Predicted phase ' + scan.motionPhase + '. Sensor estimates off.'
+				: scan.regional
+					? ' · Regional scan. Sensor estimates off.'
+					: ' · Check estimated landmarks.') +
+			(scan.motionPhase
+				? ' Modelled surfaces may extrapolate beyond landmarks.'
+				: layers.length > 1
 				? ' Local registered layers. Verify alignment.'
 				: ' No internal anatomy.') +
 			' Scan stays in this tab.';

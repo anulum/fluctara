@@ -7,7 +7,8 @@
 # Fluctara — Offline rigid registration for same-subject OBJ surfaces
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy>=2,<3", "nibabel>=5.3,<6", "scikit-image>=0.25,<0.27", "pydicom>=3,<4"]
+# dependencies = ["numpy>=2,<3", "scipy>=1.13,<2",
+#                 "nibabel>=5.3,<6", "scikit-image>=0.25,<0.27", "pydicom>=3,<4"]
 # ///
 """Register segmented organs to one person's skin, in millimetres.
 
@@ -23,7 +24,20 @@ nondegenerate fit. Indices in the report start at 1 in input fit order.
 Only the full fit and check residuals gate the tolerance. The omitted-point
 experiments measure sensitivity to landmark choice, not clinical accuracy,
 a confidence interval or a bound on sensor error. They never move the export.
-The rigid transform cannot compensate for changes in posture or breathing.
+The rigid transform alone cannot compensate for local motion.
+For a research preview of one phase append --motion-series motion.json
+--phase 50 --hold-out 1 2 3 --motion-tolerance-mm T (replace T with your
+predefined positive limit). Supply a Motion across phases atlas series
+in the registered skin OBJ frame, same subject and reference pose. The
+program cannot verify identity or correspondence. Reserve one-based point
+indices before fitting. A single rigid + local field moves skin and organs.
+The Gaussian residual uses width 60 mm and regularisation 0.05. Output is
+always regional with sensor estimates off. JSON on stdout compares fit and
+held-out residuals and counts vertices outside the fit convex hull. These
+vertices extrapolate. Interior vertices are also model predictions.
+Pre-existing zero-area faces are omitted and counted. A newly collapsed
+face stops export. Keep reports local. Neither landmark agreement nor a smooth field validates
+internal anatomy or rules out intersections of the exported mesh.
 For a segmented CT or MRI, use uv run --script scripts/register_sensory_scan.py
 skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 --organ Heart=51 (example label only). Confirm label IDs against your source.
@@ -720,6 +734,172 @@ def label_surface(
     return ras[:, [0, 2, 1]] * [-1, 1, 1], faces + 1
 
 
+def motion_landmarks(path: Path, phase: str, held: list[int]) -> tuple[np.ndarray, np.ndarray, str]:
+    """Read the atlas series in its original point order and isolate the check set."""
+    if path.stat().st_size > 262144:
+        raise ValueError("Motion series exceeds 256 KiB")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"unit", "frame", "reference", "phases"}
+        or data["unit"] != "mm"
+        or data["frame"] != "common-xyz"
+    ):
+        raise ValueError("Expected common-xyz motion series in mm")
+    phases, reference = data["phases"], data["reference"]
+    if (
+        not isinstance(phases, dict)
+        or not 2 <= len(phases) <= 12
+        or not all(k.isascii() and k.isdecimal() and len(k) == 2 for k in phases)
+        or not isinstance(reference, str)
+        or reference not in phases
+        or phase not in phases
+        or phase == reference
+    ):
+        raise ValueError("Expected distinct reference and target phases")
+    clouds = {}
+    for key, rows in phases.items():
+        if (
+            not isinstance(rows, list)
+            or not 10 <= len(rows) <= 100
+            or any(
+                not isinstance(p, list)
+                or len(p) != 3
+                or any(type(x) not in (int, float) or not abs(x) <= 10000 for x in p)
+                for p in rows
+            )
+        ):
+            raise ValueError("Expected 10 to 100 finite XYZ triples")
+        cloud = np.asarray(rows, dtype=float)
+        if len(np.unique(cloud, axis=0)) != len(rows):
+            raise ValueError("Duplicate motion point")
+        clouds[key] = cloud
+    n = len(clouds[reference])
+    if any(len(c) != n for c in clouds.values()):
+        raise ValueError("Mismatched motion point counts")
+    if (
+        not held
+        or len(set(held)) != len(held)
+        or min(held) < 1
+        or max(held) > n
+        or n - len(held) < 4
+    ):
+        raise ValueError(
+            "Reserve distinct one-based check points and leave at least four fit points"
+        )
+    pairs = np.stack([clouds[reference], clouds[phase]], axis=1)
+    mask = np.zeros(n, dtype=bool)
+    mask[np.asarray(held) - 1] = True
+    return pairs[~mask], pairs[mask], reference
+
+
+def triangle_areas(triangles: np.ndarray) -> np.ndarray:
+    """Compute the area of each triangle in a vertex batch."""
+    a, b, c = triangles.transpose(1, 0, 2)
+    return np.asarray(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1))
+
+
+def deform_surfaces(
+    parts: dict[str, tuple[np.ndarray, np.ndarray]],
+    series: Path,
+    phase: str,
+    held: list[int],
+    tolerance: float,
+) -> dict[str, Any]:
+    """Apply the atlas rigid + local field to all layers in one reference frame."""
+    from importlib import import_module
+
+    fit, check, reference = motion_landmarks(series, phase, held)
+    rotation, translation = solve_pose(fit)
+    src = fit[:, 0]
+    skin = parts["Region"][0]
+    if np.any(src.max(0) < skin.min(0)) or np.any(src.min(0) > skin.max(0)):
+        raise ValueError("Motion fit bounds do not overlap the reference surface")
+    residual = fit[:, 1] - (src @ rotation + translation)
+
+    def kernel(points: np.ndarray) -> np.ndarray:
+        delta = points[:, None, :] - src
+        return np.asarray(np.exp(-np.sum(delta * delta, axis=2) / (2 * 60**2)))
+
+    gram = kernel(src)
+    weights = np.linalg.solve(gram + 0.05 * np.eye(len(src)), residual)
+    # For feature map phi of this Gaussian, ||phi(x)-phi(y)||² =
+    # 2(1-K(x,y)) <= ||x-y||² / width². The linear map from features
+    # to residuals has squared operator norm lambda_max(W.T K W).
+    # A bound below one prevents cancellation of the rigid displacement
+    # between distinct points. It cannot certify a rounded triangle mesh.
+    gram_weights = weights.T @ gram @ weights
+    bound = float(np.sqrt(np.linalg.eigvalsh(gram_weights)[-1]) / 60)
+    if not bound < 1:
+        raise ValueError("Cannot exclude folding of the motion field")
+    details: dict[str, Any] = {
+        "schema": "fluctara.motion.surface.v1",
+        "reference": reference,
+        "phase": phase,
+        "held_out": held,
+        "tolerance_mm": tolerance,
+        "residual_lipschitz_bound": bound,
+        "model": "rigid_plus_local",
+        "scope": "regional_visualization_only",
+    }
+    for name, pairs in (("fit", fit), ("check", check)):
+        base = pairs[:, 0] @ rotation + translation
+        predicted = base + kernel(pairs[:, 0]) @ weights
+        errors = np.linalg.norm(predicted - pairs[:, 1], axis=1)
+        if not errors.max() <= tolerance:
+            raise ValueError(f"Motion {name} exceeds tolerance")
+        details[name] = {
+            "count": len(pairs),
+            "max_mm": float(errors.max()),
+            "rms_mm": float(np.sqrt(np.mean(errors**2))),
+            "rigid_max_mm": float(np.linalg.norm(base - pairs[:, 1], axis=1).max()),
+        }
+
+    spatial = import_module("scipy.spatial")
+    planes = np.asarray(spatial.ConvexHull(src).equations, dtype=float)
+    layers = {}
+    for name, (points, faces) in parts.items():
+        moved = np.empty_like(points, dtype=float)
+        outside = 0
+        peak = 0.0
+        for start in range(0, len(points), 4096):
+            batch = points[start : start + 4096]
+            local = kernel(batch) @ weights
+            peak = max(peak, float(np.linalg.norm(local, axis=1).max()))
+            moved[start : start + len(batch)] = batch @ rotation + translation + local
+            outside += int(np.count_nonzero((batch @ planes[:, :3].T + planes[:, 3]).max(1) > 1e-7))
+        # Test the actual vertex precision written to the OBJ.
+        moved = np.round(moved, 5)
+        if not np.isfinite(moved).all():
+            raise ValueError("Invalid motion coordinates")
+        # Match the viewer's handling of pre-existing zero-area faces, while
+        # refusing any collapse introduced by prediction or OBJ rounding.
+        keep = np.empty(len(faces), dtype=bool)
+        for start in range(0, len(faces), 4096):
+            indices = faces[start : start + 4096] - 1
+            original = triangle_areas(points[indices])
+            predicted = triangle_areas(moved[indices])
+            if np.any((original > 0) & (predicted == 0)):
+                raise ValueError(f"Collapsed triangle in moved {name}")
+            keep[start : start + len(indices)] = original > 0
+        if not keep.any():
+            raise ValueError(f"No usable triangles in {name}")
+        if name != "Region":
+            skin = parts["Region"][0]
+            if np.any(moved < skin.min(0)) or np.any(moved > skin.max(0)):
+                raise ValueError(f"{name} outside moved skin bounds")
+        parts[name] = (moved, faces[keep])
+        layers[name] = {
+            "vertices": len(points),
+            "outside_fit_hull": outside,
+            "omitted_zero_area_faces": int((~keep).sum()),
+            "max_local_shift_mm": peak,
+            "max_total_shift_mm": float(np.linalg.norm(moved - points, axis=1).max()),
+        }
+    details["layers"] = layers
+    return details
+
+
 def main() -> None:
     """Write one local, millimetre-scale scan without patient identifiers."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -765,7 +945,20 @@ def main() -> None:
         action="store_true",
         help="Confirm independently verified mm for missing units only",
     )
+    parser.add_argument(
+        "--motion-series", type=Path, help="Local atlas phase JSON in registered OBJ coordinates"
+    )
+    parser.add_argument("--phase", help="Two-digit target phase")
+    parser.add_argument("--hold-out", type=int, nargs="+", help="One-based motion check indices")
+    parser.add_argument("--motion-tolerance-mm", type=float)
     args = parser.parse_args()
+    motion_args = (args.motion_series, args.phase, args.hold_out, args.motion_tolerance_mm)
+    if any(v is not None for v in motion_args):
+        if any(v is None for v in motion_args) or not 0 < args.motion_tolerance_mm < float("inf"):
+            parser.error(
+                "Motion requires series, phase, held-out indices and a positive finite tolerance"
+            )
+        args.regional = True
     if args.stability_json and not args.pairs:
         parser.error("--stability-json requires --pairs")
     if args.seg_threshold and not args.seg:
@@ -800,6 +993,8 @@ def main() -> None:
     rotation, translation = np.eye(3), np.zeros(3)
     report: dict[str, Any] | None = None
     poses = []
+    if args.motion_series and args.pairs:
+        report = {}
     if args.pairs:
         data = json.loads(args.pairs.read_text())
         fit = np.array(data["fit"], float)
@@ -816,7 +1011,7 @@ def main() -> None:
         rotation, translation = rigid(
             fit, np.array(data["check"], float), args.tolerance_mm, report=report
         )
-        if report is not None:
+        if args.stability_json and report is not None:
             poses = omission_poses(fit, report)
     surface, tri = mesh(args.skin)
     parts = {"Region" if args.regional else "Skin": (surface, tri)}
@@ -841,7 +1036,7 @@ def main() -> None:
         if np.any(aligned < surface.min(0)) or np.any(aligned > surface.max(0)):
             parser.error(f"{name} outside the skin bounds")
         parts[name] = (aligned, faces)
-        if report is not None:
+        if args.stability_json and report is not None:
             report["organs"][name] = surface_stability(points, aligned, poses)
         if sum(len(v) for v, _ in parts.values()) > 250_000:
             parser.error("Scan exceeds viewer limits")
@@ -854,12 +1049,20 @@ def main() -> None:
                 and parts[left][0][:, 0].mean() <= parts[right][0][:, 0].mean()
             ):
                 parser.error("Check left/right orientation before export")
-    offset = 0
     lines = []
     if sum(len(f) for _, f in parts.values()) > 500000:
         parser.error("Too many triangles")
+    if args.motion_series:
+        motion = deform_surfaces(
+            parts, args.motion_series, args.phase, args.hold_out, args.motion_tolerance_mm
+        )
+        if report is not None:
+            motion["reference_registration"] = report
+        report = motion
+    offset = 0
     for name, (v, f) in parts.items():
-        lines.append("o FLUCTARA-" + name)
+        group = f"Motion{args.phase}" if args.motion_series and name == "Region" else name
+        lines.append("o FLUCTARA-" + group)
         lines.extend("v {:.5f} {:.5f} {:.5f}".format(*p) for p in v)
         lines.extend("f {} {} {}".format(*t) for t in f + offset)
         offset += len(v)

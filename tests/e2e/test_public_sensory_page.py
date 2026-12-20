@@ -2486,12 +2486,19 @@ def test_registered_organ_surface(public_page: Page, public_site_url: str) -> No
         assert page.locator(".thorax-layers input:checked").count() == 1
         page.get_by_role("button", name="Inspect depth").click()
         assert page.get_by_role("button", name="Place on skin").count() == 0
+        motion = ["o FLUCTARA-Motion50", *rows[1:]]
         rows[rows.index("o FLUCTARA-Heart") + 1] = "v 1000 0 0"
         scan.set_input_files(
             {"name": "invalid.obj", "mimeType": "text/plain", "buffer": "\n".join(rows).encode()}
         )
         page.get_by_text("Organ outside skin bounds", exact=False).wait_for()
         assert page.locator(".thorax-layers input:checked").count() == 1
+        scan.set_input_files(
+            {"name": "phase.obj", "mimeType": "text/plain", "buffer": "\n".join(motion).encode()}
+        )
+        page.get_by_text("Predicted phase 50", exact=False).wait_for()
+        assert page.get_by_label("Inspect sensory site").is_disabled()
+        assert page.get_by_role("button", name="Place on skin").count() == 0
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
