@@ -20,6 +20,7 @@ thread, mirroring the per-request engine construction in the API layer.
 from __future__ import annotations
 
 import itertools
+import sqlite3
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -27,6 +28,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -52,7 +54,7 @@ def _mem_db() -> Session:
     return owned_session(engine)
 
 
-def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
+def _file_sessionmaker(tmp_path: Path, *, busy_ms: int = 5000) -> sessionmaker[Session]:
     """Build a WAL file-backed session factory safe for multi-threaded writers."""
     engine = create_engine(
         sqlite_url_for_path(tmp_path / "mutate.db"),
@@ -64,7 +66,7 @@ def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
     def _pragmas(dbapi_conn: Any, _record: Any) -> None:
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA journal_mode=WAL")
-        cur.execute("PRAGMA busy_timeout=5000")
+        cur.execute(f"PRAGMA busy_timeout={busy_ms}")
         cur.close()
 
     Base.metadata.create_all(engine)
@@ -240,6 +242,117 @@ class TestStripeLockNesting:
 
 
 class TestConcurrentMutate:
+    @pytest.mark.parametrize("outcome", ["commit", "abort", "raise"])
+    def test_busy_writer_retries_with_fresh_data_and_releases_the_session(
+        self, tmp_path: Path, outcome: str
+    ) -> None:
+        """A competing connection holds the first writer slot and then commits."""
+        maker = _file_sessionmaker(tmp_path, busy_ms=0)
+        with maker() as seed:
+            _Engine(seed)._store("c", "k", {"n": 0})
+        with maker() as rival, maker() as session:
+            rival.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            seen: list[int] = []
+
+            def bump(row: dict[str, Any]) -> dict[str, Any] | None:
+                """Release the competing writer after a busy acquisition and force a stale CAS."""
+                seen.append(row["n"])
+                if len(seen) == 2:
+                    _Engine(rival)._store("c", "k", {"n": 10})
+                if row["n"] == 10:
+                    if outcome == "abort":
+                        return None
+                    if outcome == "raise":
+                        raise ValueError("caller rejected change")
+                return {"n": row["n"] + 1}
+
+            store = _Engine(session)
+            if outcome == "raise":
+                with pytest.raises(ValueError, match="caller rejected change"):
+                    store._mutate("c", "k", bump)
+            else:
+                result = store._mutate("c", "k", bump)
+                assert result == ({"n": 11} if outcome == "commit" else None)
+            assert seen == [0, 0, 10]
+            assert not session.in_transaction()
+            assert _Engine(rival)._load("c", "k") == {"n": 11 if outcome == "commit" else 10}
+
+    @pytest.mark.parametrize("limit", [1, 32])
+    def test_persistent_busy_surfaces_original_error_without_leaking_transaction(
+        self, tmp_path: Path, limit: int
+    ) -> None:
+        """A busy lock gets at most one retry within the existing attempt budget."""
+        maker = _file_sessionmaker(tmp_path, busy_ms=0)
+        with maker() as seed:
+            _Engine(seed)._store("c", "k", {"n": 0})
+        with maker() as rival, maker() as session:
+            rival.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            store = _Engine(session)
+            seen: list[int] = []
+
+            def bump(row: dict[str, Any]) -> dict[str, Any]:
+                """Track exactly how often the operation was attempted."""
+                seen.append(row["n"])
+                return {"n": row["n"] + 1}
+
+            with pytest.raises(OperationalError) as exc:
+                store._mutate("c", "k", bump, max_retries=limit)
+            assert isinstance(exc.value.orig, sqlite3.OperationalError)
+            assert exc.value.orig.sqlite_errorcode == sqlite3.SQLITE_BUSY
+            assert seen == [0] * min(limit, 2)
+            assert not session.in_transaction()
+            rival.rollback()
+            assert store._load("c", "k") == {"n": 0}
+
+    def test_read_only_database_never_replays_a_callback(self, tmp_path: Path) -> None:
+        """A permanent SQLite denial must not enter the busy retry path."""
+        maker = _file_sessionmaker(tmp_path)
+        with maker() as seed:
+            _Engine(seed)._store("c", "k", {"n": 0})
+        with maker() as session:
+
+            @event.listens_for(session.get_bind(), "connect")
+            def read_only(connection: sqlite3.Connection, _record: Any) -> None:
+                """Enforce a real SQLite write refusal on each new connection."""
+                connection.execute("PRAGMA query_only=ON")
+
+            seen: list[int] = []
+
+            def bump(row: dict[str, Any]) -> dict[str, Any]:
+                """Record each attempted update."""
+                seen.append(row["n"])
+                return {"n": row["n"] + 1}
+
+            with pytest.raises(OperationalError) as exc:
+                _Engine(session)._mutate("c", "k", bump)
+            assert isinstance(exc.value.orig, sqlite3.OperationalError)
+            assert exc.value.orig.sqlite_errorcode == sqlite3.SQLITE_READONLY
+            assert not session.in_transaction()
+            assert seen == [0]
+
+    def test_sustained_conflicts_keep_callbacks_free_of_writer_locks(self, tmp_path: Path) -> None:
+        """A rival can read and commit on every callback, even after backoff saturates."""
+        maker = _file_sessionmaker(tmp_path, busy_ms=0)
+        with maker() as seed:
+            _Engine(seed)._store("c", "k", {"n": 0})
+        seen: list[int] = []
+
+        def race(row: dict[str, Any]) -> dict[str, Any]:
+            """Change the version on all but the last allowed attempt."""
+            with maker() as rival:
+                other = _Engine(rival)
+                assert other._load("c", "k") == row
+                seen.append(row["n"])
+                if len(seen) < 32:
+                    other._store("c", "k", {"n": row["n"] + 1})
+            return {"n": row["n"] + 1}
+
+        with maker() as session:
+            result = _Engine(session)._mutate("c", "k", race)
+            assert result == {"n": 32}
+            assert seen == list(range(32))
+            assert not session.in_transaction()
+
     def test_db_increments_are_not_lost(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
         _Engine(maker())._store("c", "k", {"n": 0})

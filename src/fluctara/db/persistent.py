@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -34,6 +35,7 @@ from typing import Any
 from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from fluctara.db import field_seal
@@ -51,6 +53,9 @@ _UPSERT_INSERT_BY_DIALECT: dict[str, Callable[..., Any]] = {
 #: Default maximum compare-and-set attempts for database-backed ``_mutate`` and
 #: ``_store_if_absent`` before raising :class:`ConcurrentMutationError`.
 DEFAULT_MUTATION_MAX_RETRIES: int = 32
+
+# Start pacing persistent conflicts once the ordinary jittered backoff saturates.
+_BACKOFF_STEPS = 8
 
 
 class ConcurrentMutationError(RuntimeError):
@@ -152,7 +157,7 @@ def _conflict_backoff_seconds(attempt: int) -> float:
     float
         Sleep duration in seconds, capped below five milliseconds.
     """
-    base = 0.0004 * min(attempt + 1, 8)
+    base = 0.0004 * min(attempt + 1, _BACKOFF_STEPS)
     jitter = ((time.perf_counter_ns() ^ os.getpid()) % 1000) / 1_000_000.0
     return base + jitter
 
@@ -538,6 +543,27 @@ class PersistentEngineMixin:
                 f"concurrent entity creation conflict after {max_retries} attempts"
             )
 
+    def _acquire_mutation_writer(self, *, retry_busy: bool) -> bool:
+        """Return false only for a retryable busy SQLite BEGIN before any DML.
+
+        Never replay a callback after a failed write or commit. A failed BEGIN
+        leaves a logical SQLAlchemy transaction that must be discarded before
+        another attempt can read a fresh version.
+        """
+        try:
+            self._begin_immediate_if_sqlite()
+        except OperationalError as exc:
+            if exc.statement != "BEGIN IMMEDIATE" or not isinstance(
+                exc.orig, sqlite3.OperationalError
+            ):
+                raise
+            assert self._db is not None
+            self._db.rollback()
+            if not retry_busy or getattr(exc.orig, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY:
+                raise
+            return False
+        return True
+
     def _mutate(
         self,
         entity_type: str,
@@ -558,6 +584,10 @@ class PersistentEngineMixin:
         NOTHING`` on first creation and ``BEGIN IMMEDIATE`` writes on SQLite).
         Version conflicts reload fresh committed state and retry up to
         ``max_retries`` times before raising :class:`ConcurrentMutationError`.
+
+        On SQLite, a busy writer acquisition can consume one retry from the
+        same budget. Sustained version conflicts back off in proportion to the
+        observed attempt time, with no writer reservation across the callback.
 
         The ``mutate`` callback runs while the process-local stripe lock is held,
         so it must not take another stripe: a nested ``_mutate``,
@@ -620,7 +650,9 @@ class PersistentEngineMixin:
                 self._store(entity_type, entity_id, updated, user_id=user_id)
                 return updated
 
+            retried_busy = False
             for attempt in range(max_retries):
+                started = time.monotonic() if attempt + 1 >= _BACKOFF_STEPS else None
                 row = self._authoritative_row(entity_type, entity_id)
                 if row is None:
                     self._release_clean_read_transaction()
@@ -644,7 +676,12 @@ class PersistentEngineMixin:
                     return None
 
                 payload = self._encode_payload(updated)
-                self._begin_immediate_if_sqlite()
+                if not self._acquire_mutation_writer(
+                    retry_busy=not retried_busy and attempt + 1 < max_retries
+                ):
+                    retried_busy = True
+                    time.sleep(_conflict_backoff_seconds(attempt))
+                    continue
                 values: dict[str, Any] = {
                     "data_json": payload,
                     "version": expected_version + 1,
@@ -665,7 +702,13 @@ class PersistentEngineMixin:
                     self._commit()
                     return updated
                 self._db.rollback()
-                time.sleep(_conflict_backoff_seconds(attempt))
+                delay = _conflict_backoff_seconds(attempt)
+                if started is not None and self._db.get_bind().dialect.name == "sqlite":
+                    # A fixed millisecond delay can repeatedly chase the next writer.
+                    # Give competing transactions time to finish without holding SQLite.
+                    elapsed = time.monotonic() - started
+                    delay += min(0.05, 2 * elapsed)
+                time.sleep(delay)
 
             raise ConcurrentMutationError(
                 f"concurrent mutation conflict after {max_retries} attempts"
