@@ -8,6 +8,8 @@
 
 //! Single-step Criterion workloads for UPDE and compiled conduction-delayed
 //! Kuramoto-Sakaguchi-PRC networks (`N = 16` and `N = 64`, sparse and dense).
+//! The 20-node V2 baseline keeps the local edges. A separate workload adds
+//! phase-to-amplitude coupling and a second harmonic across longer distances.
 //! No physiological or clinical claim is assigned to these execution timings.
 
 #![deny(missing_docs)]
@@ -135,41 +137,44 @@ fn bench_physics_step(c: &mut Criterion) {
     c.bench_function("compiled_kuramoto_n64_dense", |b| {
         b.iter(|| ck_64_dense.step_once())
     });
+}
 
+fn organ_edge(source: usize, target: usize, mode: CouplingModeV2, n_order: u8) -> CompiledEdgeV2 {
+    // Only sources 16 and 17 stay below the slow ring phase-advance bound.
+    let slow = matches!(source, 16 | 17);
+    CompiledEdgeV2 {
+        source,
+        target,
+        coupling: 0.25,
+        delay_s: if slow { 2.5 } else { 0.012 },
+        frustration_rad: 0.05,
+        mode,
+        n_order,
+        m_order: 1,
+        delay_ring: if slow {
+            DelayRingKind::Slow
+        } else {
+            DelayRingKind::Fast
+        },
+    }
+}
+
+fn local_organ_program() -> CompiledKuramotoProgramV2 {
     let mut edges_v2 = Vec::new();
     for dst in 0..20_usize {
         for src in 0..20_usize {
-            if src == dst {
+            if src == dst || src.abs_diff(dst) > 3 {
                 continue;
             }
-            if src.abs_diff(dst) <= 3 {
-                // Only sources 16 and 17 stay below the slow ring phase-advance bound.
-                let slow = matches!(src, 16 | 17);
-                edges_v2.push(CompiledEdgeV2 {
-                    source: src,
-                    target: dst,
-                    coupling: 0.25,
-                    delay_s: if slow { 2.5 } else { 0.012 },
-                    frustration_rad: 0.05,
-                    mode: if src == 15 && dst == 14 {
-                        CouplingModeV2::RsaPhaseToFrequency
-                    } else if src == 6 && dst == 2 {
-                        CouplingModeV2::PacPhaseToAmplitude
-                    } else {
-                        CouplingModeV2::PhaseHarmonic
-                    },
-                    n_order: if src == 6 && dst == 1 { 2 } else { 1 },
-                    m_order: 1,
-                    delay_ring: if slow {
-                        DelayRingKind::Slow
-                    } else {
-                        DelayRingKind::Fast
-                    },
-                });
-            }
+            let mode = if (src, dst) == (15, 14) {
+                CouplingModeV2::RsaPhaseToFrequency
+            } else {
+                CouplingModeV2::PhaseHarmonic
+            };
+            edges_v2.push(organ_edge(src, dst, mode, 1));
         }
     }
-    let prog_v2 = CompiledKuramotoProgramV2 {
+    CompiledKuramotoProgramV2 {
         schema: COMPILED_KURAMOTO_SCHEMA_V2.to_string(),
         model_version: COMPILED_KURAMOTO_V2_MODEL_VERSION.to_string(),
         dt_s: 0.001,
@@ -196,12 +201,58 @@ fn bench_physics_step(c: &mut Criterion) {
         target_indices: (0..10).collect(),
         prior_sha256: None,
         program_sha256: None,
-    };
-    let mut ck_v2_20 = CompiledKuramotoV2::new(prog_v2).unwrap();
+    }
+}
+
+// Compare each special edge with a first harmonic at the same gain and delay.
+// Step beyond the 12 ms delay so the source has left its initial phase.
+fn check_organ_modes(program: &CompiledKuramotoProgramV2) {
+    let mut probe = CompiledKuramotoV2::new(program.clone()).expect("valid extended V2 workload");
+    let expected = probe.step_n(24);
+    for (target, mode, order) in [
+        (2, CouplingModeV2::PacPhaseToAmplitude, 1),
+        (1, CouplingModeV2::PhaseHarmonic, 2),
+    ] {
+        let mut control = program.clone();
+        let edge = control
+            .edges
+            .iter_mut()
+            .find(|edge| edge.source == 6 && edge.target == target)
+            .expect("missing long-range edge from node 6");
+        assert_eq!((edge.mode, edge.n_order, edge.m_order), (mode, order, 1));
+        edge.mode = CouplingModeV2::PhaseHarmonic;
+        edge.n_order = 1;
+        let observed = CompiledKuramotoV2::new(control)
+            .expect("valid control")
+            .step_n(24);
+        let delta = (expected.re[target] - observed.re[target]).abs()
+            + (expected.im[target] - observed.im[target]).abs();
+        assert!(
+            delta.is_finite() && delta > 0.0,
+            "inactive edge 6 -> {target}"
+        );
+    }
+}
+
+fn bench_organ_step(c: &mut Criterion) {
+    let local = local_organ_program();
+    assert_eq!(local.edges.len(), 108);
+    let mut extended = local.clone();
+    extended.edges.extend([
+        organ_edge(6, 2, CouplingModeV2::PacPhaseToAmplitude, 1),
+        organ_edge(6, 1, CouplingModeV2::PhaseHarmonic, 2),
+    ]);
+    check_organ_modes(&extended);
+
+    let mut baseline = CompiledKuramotoV2::new(local).expect("valid local V2 workload");
+    let mut mixed = CompiledKuramotoV2::new(extended).expect("valid extended V2 workload");
     c.bench_function("compiled_kuramoto_v2_n20_4organ", |b| {
-        b.iter(|| ck_v2_20.step())
+        b.iter(|| baseline.step())
+    });
+    c.bench_function("compiled_kuramoto_v2_n20_4organ_pac_h2", |b| {
+        b.iter(|| mixed.step())
     });
 }
 
-criterion_group!(benches, bench_physics_step);
+criterion_group!(benches, bench_physics_step, bench_organ_step);
 criterion_main!(benches);
