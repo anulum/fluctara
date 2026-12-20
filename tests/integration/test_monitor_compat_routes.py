@@ -9,25 +9,32 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.intelligence import continuous_monitor_compat
+from fluctara.intelligence.continuous_monitor_compat import get_continuous_monitor_compat_service
+from fluctara.platform.auth import create_token, get_auth_secret
+
+_OWNER = "monitor-routes-owner"
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise monitoring itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.monitorcompat._require_biometric_choice", lambda user_id: None
-    )
+def _biometric_choice_given(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> Iterator[None]:
+    """Exercise the consent endpoint and retire only this account's readings."""
+    client.headers["Authorization"] = f"Bearer {create_token(_OWNER, get_auth_secret())}"
+    grant_biometrics(_OWNER)
+    try:
+        yield
+    finally:
+        get_continuous_monitor_compat_service().forget(_OWNER)
 
 
-def test_monitor_routes_support_baselines_session_alerts_and_summary(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_monitor_routes_support_baselines_session_alerts_and_summary(client: TestClient) -> None:
     """Baselines, a session with alerts, acknowledgement and a summary work end to end."""
-    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
     status = client.get("/api/v2/monitor/status")
     assert status.status_code == 200
     assert status.json()["service"] == "continuous_monitor"
@@ -64,7 +71,7 @@ def test_monitor_routes_support_baselines_session_alerts_and_summary(
     # The baseline owner is the bearer-token user; the path id is ignored.
     fetched_baseline = client.get("/api/v2/monitor/baseline/monitor_user")
     assert fetched_baseline.status_code == 200
-    assert fetched_baseline.json()["user_id"] == "test_user"
+    assert fetched_baseline.json()["user_id"] == _OWNER
 
     started = client.post(
         "/api/v2/monitor/session/start",
@@ -154,15 +161,12 @@ def test_monitor_routes_support_baselines_session_alerts_and_summary(
     }
 
 
-def test_monitor_routes_refuse_undefined_or_implausible_values(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_monitor_routes_refuse_undefined_or_implausible_values(client: TestClient) -> None:
     """NaN, out-of-range values and unknown sources are 422; history ignores unknown fields.
 
     A history value of "nan" used to become a NaN baseline, which served invalid JSON and
     derived a stress of 100 for every later sample.
     """
-    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
     for path, body in (
         ("/api/v2/monitor/baseline/calculate", {"samples": [{"heart_rate": "nan"}]}),
         ("/api/v2/monitor/baseline/calculate", {"samples": [{"hrv_sdnn": -1.0}]}),
@@ -183,11 +187,8 @@ def test_monitor_routes_refuse_undefined_or_implausible_values(
     assert calculated.status_code == 200 and calculated.json()["avg_heart_rate"] == 65.0
 
 
-def test_monitor_limits_and_completed_sessions_answer_409(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_monitor_limits_and_completed_sessions_answer_409(client: TestClient) -> None:
     """A fourth active session and a sample for a completed session are 409, not 500."""
-    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
     started = [
         client.post("/api/v2/monitor/session/start", json={"sources": ["manual"]}).json()[
             "session_id"

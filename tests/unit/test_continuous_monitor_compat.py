@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
-import importlib
-import types
+import importlib.util
+import json
+import subprocess
+import sys
 from datetime import timedelta
+from types import FrameType
 from typing import Any
 
 import pytest
@@ -58,66 +61,70 @@ def _baseline(**values: Any) -> BaselineMetrics:
     return BaselineMetrics(**{**fields, **values})
 
 
-@pytest.fixture
-def python_backend(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Resolve every engine function as absent."""
-    monkeypatch.setattr(monitor, "_engine_function", lambda name: None)
+def test_python_statistics_and_fresh_service_without_site_packages() -> None:
+    """A clean interpreter runs the real module without any optional extension."""
+    program = """
+import json, runpy, sys
+
+module = runpy.run_path(sys.argv[1])
+cancelling, close = json.load(sys.stdin)
+service = module["get_continuous_monitor_compat_service"]
+initial = service()
+print(json.dumps([
+    module["_engine_function"]("py_std_dev") is None,
+    module["_mean"](cancelling), module["_std"](close),
+    initial is service(), initial.status()["active_sessions"],
+]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", program, monitor.__file__],
+        input=json.dumps([CANCELLING, CLOSE]),
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout) == [True, 0.0, 0.019999999955263255, True, 0]
 
 
-def test_python_statistics_match_the_engine_arithmetic(python_backend: None) -> None:
-    """The Python mean adds left to right and the deviation uses the engine's sums."""
+def test_statistics_match_the_engine_arithmetic() -> None:
+    """Both installations preserve left-to-right accumulation and cancellation."""
     assert monitor._mean(CANCELLING) == 0.0
     assert monitor._std(CLOSE) == 0.019999999955263255
     assert monitor._mean([]) == 0.0
     assert monitor._std([4.0]) == 0.0
-
-
-def test_engine_statistics_are_used_when_installed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """With the engine, the mean and deviation come from its functions."""
-    calls: list[str] = []
-
-    def recorded(name: str) -> Any:
-        """Return a stand-in engine function that records its use."""
-
-        def function(*args: Any) -> float:
-            """Answer a fixed value."""
-            calls.append(name)
-            return 7.0
-
-        return function
-
-    monkeypatch.setattr(monitor, "_engine_function", recorded)
-    assert (monitor._mean([1.0, 2.0]), monitor._std([1.0, 2.0])) == (7.0, 7.0)
-    assert calls == ["py_weighted_effectiveness_mean", "py_std_dev"]
-
-
-def test_engine_function_lookup_follows_the_installed_engine(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A missing engine or function resolves to ``None``; a present one to the function."""
-
-    def absent(name: str) -> types.ModuleType:
-        """Fail like a missing extension."""
-        raise ImportError(name)
-
-    monkeypatch.setattr(importlib, "import_module", absent)
-    assert monitor._engine_function("py_std_dev") is None
-    engine = types.ModuleType("fluctara_engine")
-    vars(engine)["py_std_dev"] = len
-    monkeypatch.setattr(importlib, "import_module", lambda name: engine)
-    assert monitor._engine_function("py_std_dev") is len
     assert monitor._engine_function("py_missing") is None
 
 
-def test_installed_engine_agrees_with_the_python_arithmetic(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Where the engine is installed, both backends give identical statistics."""
-    if monitor._engine_function("py_std_dev") is None:
-        pytest.skip("needs fluctara_engine")
-    engine = (monitor._mean(CANCELLING), monitor._std(CLOSE))
-    monkeypatch.setattr(monitor, "_engine_function", lambda name: None)
-    assert (monitor._mean(CANCELLING), monitor._std(CLOSE)) == engine
+def test_baseline_uses_the_installed_statistics_backend() -> None:
+    """Observe real extension calls during public baseline calculation when installed."""
+    samples = [{"hrv_sdnn": v} for v in CANCELLING] + [{"heart_rate": v} for v in CLOSE]
+    service = ContinuousMonitorCompatibilityService()
+    if importlib.util.find_spec("fluctara_engine") is None:
+        assert monitor._engine_function("py_std_dev") is None
+        baseline = service.calculate_baseline_from_history("user", samples)
+    else:
+        import fluctara_engine
+
+        mean = fluctara_engine.py_weighted_effectiveness_mean
+        std = fluctara_engine.py_std_dev
+        assert monitor._engine_function("py_std_dev") is std
+        calls: list[object] = []
+
+        def observe(frame: FrameType, event: str, arg: object) -> None:
+            """Record native calls without replacing either implementation."""
+            if event == "c_call" and (arg is mean or arg is std):
+                calls.append(arg)
+
+        previous = sys.getprofile()
+        sys.setprofile(observe)
+        try:
+            baseline = service.calculate_baseline_from_history("user", samples)
+        finally:
+            sys.setprofile(previous)
+        assert mean in calls and std in calls
+    assert baseline["avg_hrv_sdnn"] == 0.0
+    assert baseline["hr_std"] == 0.02
 
 
 @pytest.mark.parametrize(
@@ -262,11 +269,8 @@ def test_summaries_report_each_metric_present_and_rate_effectiveness() -> None:
     }
 
 
-def test_sessions_are_limited_per_user_and_completed_ones_are_retired(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Active sessions are capped; beyond the retention limit the oldest completed are forgotten."""
-    monkeypatch.setattr(monitor, "MAX_RETAINED_SESSIONS_PER_USER", 4)
+def test_sessions_are_limited_per_user_and_completed_ones_are_retired() -> None:
+    """Only the oldest completed session of the owner is evicted at capacity."""
     service = ContinuousMonitorCompatibilityService()
     active = [service.start_session("user", ["manual"])["session_id"] for _ in range(3)]
     other = service.start_session("other", ["eeg"])["session_id"]
@@ -274,27 +278,38 @@ def test_sessions_are_limited_per_user_and_completed_ones_are_retired(
         service.start_session("user", ["manual"])
     for session_id in active:
         service.stop_session(session_id)
-    newer = [service.start_session("user", ["garmin"])["session_id"] for _ in range(2)]
-    assert active[0] not in service.sessions
-    assert set(service.sessions) == {active[1], active[2], other, *newer}
+    retained = active.copy()
+    while len(retained) < monitor.MAX_RETAINED_SESSIONS_PER_USER:
+        session_id = service.start_session("user", ["garmin"])["session_id"]
+        service.stop_session(session_id)
+        retained.append(session_id)
+    assert set(service.sessions) == {other, *retained}
+    newest = service.start_session("user", ["garmin"])["session_id"]
+    assert set(service.sessions) == {other, newest, *retained[1:]}
 
 
-def test_samples_are_limited_and_completed_sessions_accept_none(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A full or completed session refuses samples; stopping again changes nothing."""
-    monkeypatch.setattr(monitor, "MAX_SAMPLES_PER_SESSION", 2)
+def test_samples_are_limited_and_completed_sessions_accept_none() -> None:
+    """A full or completed session refuses samples. Stopping again changes nothing."""
+    limit = monitor.MAX_SAMPLES_PER_SESSION
     service = ContinuousMonitorCompatibilityService()
     session_id = service.start_session("user", ["manual"])["session_id"]
-    service.add_sample(session_id, {"heart_rate": 70.0})
-    alert = service.add_sample(session_id, {"heart_rate": 200.0})["alerts"][0]
-    with pytest.raises(MonitorLimitError, match="at most 2 samples"):
+    for _ in range(limit - 1):
+        service.add_sample(session_id, {"heart_rate": 70.0})
+    last = service.add_sample(session_id, {"heart_rate": 200.0})
+    assert last["sample_count"] == limit
+    alert = last["alerts"][0]
+    with pytest.raises(MonitorLimitError, match=f"at most {limit} samples"):
         service.add_sample(session_id, {"heart_rate": 70.0})
     first = service.stop_session(session_id)
+    assert first["summary"]["effectiveness"] == {
+        "score": 25,
+        "rating": "limited",
+        "factors": ["Heart rate increased", "Stress increased"],
+    }
     assert service.stop_session(session_id) == first
     with pytest.raises(MonitorLimitError, match="completed monitoring session accepts no samples"):
         service.add_sample(session_id, {"heart_rate": 70.0})
-    assert len(service.sessions[session_id].samples) == 2
+    assert len(service.sessions[session_id].samples) == limit
     assert service.acknowledge_alert(session_id, alert["alert_id"]) == {"acknowledged": True}
     assert service.acknowledge_alert(session_id, "missing") == {"acknowledged": False}
     with pytest.raises(ValueError, match="Session not found"):
@@ -345,9 +360,41 @@ def test_absent_values_are_derived_from_the_others() -> None:
     assert (nothing.stress_level, nothing.coherence) == (None, None)
 
 
-def test_the_process_service_is_created_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every caller shares one service instance."""
-    monkeypatch.setattr(monitor, "_service", None)
-    first = monitor.get_continuous_monitor_compat_service()
-    assert monitor.get_continuous_monitor_compat_service() is first
-    assert first.status()["active_sessions"] == 0
+def test_completed_session_reports_improvement_in_all_three_metrics() -> None:
+    """The account sees the latest readings and an excellent final score."""
+    service = ContinuousMonitorCompatibilityService()
+    session = service.start_session("user", ["manual"])["session_id"]
+    for hrv, heart_rate, stress in [(30.0, 95.0, 60.0)] * 3 + [(60.0, 65.0, 20.0)] * 3:
+        service.add_sample(
+            session,
+            {
+                "hrv_sdnn": hrv,
+                "heart_rate": heart_rate,
+                "stress_level": stress,
+                "coherence": 70.0,
+            },
+        )
+    state = service.get_session_state(session, owner="user")
+    assert state["session"]["sample_count"] == 6
+    assert state["current_metrics"]["heart_rate"] == pytest.approx(80.0)
+    assert service.status()["active_sessions"] == 1
+    completed = service.stop_session(session, owner="user")
+    assert completed["summary"]["effectiveness"] == {
+        "score": 100,
+        "rating": "excellent",
+        "factors": ["HRV improved", "Heart rate decreased", "Stress reduced"],
+    }
+    assert service.status()["active_sessions"] == 0
+
+
+def test_constant_readings_keep_the_neutral_score() -> None:
+    """A stable session earns no trend bonuses or penalties."""
+    service = ContinuousMonitorCompatibilityService()
+    session = service.start_session("user", ["manual"])["session_id"]
+    for _ in range(6):
+        service.add_sample(session, {"heart_rate": 70.0})
+    assert service.stop_session(session)["summary"]["effectiveness"] == {
+        "score": 50,
+        "rating": "good",
+        "factors": [],
+    }

@@ -14,38 +14,42 @@ alerts, and the caller's baseline; other accounts keep theirs.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.intelligence import continuous_monitor_compat
 from fluctara.intelligence.continuous_monitor_compat import (
     ContinuousMonitorCompatibilityService,
     forget_monitor_readings,
+    get_continuous_monitor_compat_service,
 )
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
 
 _BASE = "/api/v2/monitor"
 
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A fresh monitoring service, a fresh rights store and a private database per test."""
+    """Isolate the rights store and database and remove only the named test accounts."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
-    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
-    yield
-    reset_rights_store()
+    try:
+        yield
+    finally:
+        reset_rights_store()
+        with Session() as db:
+            for owner in ("monitor-consent", "monitor-withdraw", "monitor-other"):
+                forget_monitor_readings(owner, db)
 
 
 def _as(user_id: str) -> TestClient:
@@ -64,9 +68,31 @@ def _grant(user_id: str) -> None:
     )
 
 
+def test_forgetting_before_first_use_leaves_the_service_uninitialised() -> None:
+    """A fresh process must leave monitoring dormant when no data exists."""
+    program = """
+import sys
+from sqlalchemy.orm import Session
+sys.path.insert(0, sys.argv[1])
+from fluctara.intelligence import continuous_monitor_compat as monitor
+
+with Session() as db:
+    print(monitor.forget_monitor_readings("monitor-nobody", db), monitor._service is None)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", program, str(Path(continuous_monitor_compat.__file__).parents[2])],
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.stdout.strip() == "0 True"
+
+
 def test_readings_and_baselines_are_refused_without_the_choice() -> None:
     """Every route that takes a reading answers 403 and stores nothing."""
     alice = _as("monitor-consent")
+    before = alice.get(f"{_BASE}/status").json()
     refused = [
         alice.post(f"{_BASE}/session/start", json={"sources": ["manual"]}),
         alice.post(f"{_BASE}/session/s1/sample", json={"heart_rate": 64.0}),
@@ -79,8 +105,9 @@ def test_readings_and_baselines_are_refused_without_the_choice() -> None:
         assert detail["purpose"] == "PUR-BIOMETRIC"
         assert detail["reason"] == "missing_grant"
     status = alice.get(f"{_BASE}/status").json()
-    assert status["total_sessions"] == 0
-    assert status["baselines_stored"] == 0
+    assert status["total_sessions"] == before["total_sessions"]
+    assert status["baselines_stored"] == before["baselines_stored"]
+    assert get_continuous_monitor_compat_service().forget("monitor-consent") == 0
 
 
 def test_withdrawal_drops_the_sessions_samples_and_baseline() -> None:
@@ -114,10 +141,8 @@ def test_withdrawal_drops_the_sessions_samples_and_baseline() -> None:
     assert bob.get(f"{_BASE}/baseline/monitor-other").json()["avg_heart_rate"] == 58.0
 
 
-def test_forgetting_counts_what_went_and_never_creates_the_service() -> None:
-    """A withdrawal before any use creates nothing; the count names sessions and a baseline."""
-    assert forget_monitor_readings("monitor-nobody", cast("Session", None)) == 0
-    assert continuous_monitor_compat._service is None
+def test_forgetting_counts_sessions_and_baselines() -> None:
+    """Forgetting counts both sessions plus the baseline exactly once."""
     service = ContinuousMonitorCompatibilityService()
     active = service.start_session("monitor-mine", ["manual"])["session_id"]
     done = service.start_session("monitor-mine", ["manual"])["session_id"]
