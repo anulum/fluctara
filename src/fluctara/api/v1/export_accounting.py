@@ -143,7 +143,7 @@ def _reserve(ledger: ResourceLedger, owner: str, tier: str, route: str) -> Expor
     worker = ledger.start(owner, operation.operation_id)
     # Invariant: the intent is a fresh random id, so reserve created this operation in the
     # reserved state, and export operations are never queued for a render worker to claim.
-    if worker is None:  # pragma: no cover - a just-reserved export cannot already be started
+    if worker is None:
         raise HTTPException(409, "Export unit could not be started")
     return ExportAdmission(ledger, owner, operation.operation_id, worker, route)
 

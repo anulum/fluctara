@@ -91,27 +91,29 @@ def write_json_atomic(path: Path, payload: dict[str, object]) -> None:
 
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
-    refuse_existing_artefact(path)
-    descriptor: int | None = None
-    created = False
+    # The exclusive create arbitrates temporary-file collisions. The hard link
+    # arbitrates final-path collisions, including writers racing the early check.
+    if os.path.lexists(path):
+        raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
     try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        created = True
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            descriptor = None
-            json.dump(payload, stream, indent=2, sort_keys=True)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        temporary.chmod(0o600)
+        _publish_json(path, temporary, payload)
+    except FileExistsError as exc:
+        raise RuntimeError(f"refusing to overwrite evidence artefact: {path}") from exc
+
+
+def _publish_json(path: Path, temporary: Path, payload: dict[str, object]) -> None:
+    """Remove only the temporary file that this invocation exclusively created."""
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
         try:
-            os.link(temporary, path)
-        except FileExistsError as exc:  # pragma: no cover - only a race after the lexists check
-            raise RuntimeError(f"refusing to overwrite evidence artefact: {path}") from exc
-    finally:
-        if descriptor is not None:  # pragma: no cover - os.fdopen failed on a just-opened fd
+            with os.fdopen(descriptor, "w", encoding="utf-8", closefd=False) as stream:
+                json.dump(payload, stream, indent=2, sort_keys=True)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+        finally:
             os.close(descriptor)
-        # The False arm is taken only while os.open's error propagates (the ENAMETOOLONG
-        # test); coverage does not count an arm left by an exception.
-        if created:  # pragma: no branch
-            temporary.unlink(missing_ok=True)
+        temporary.chmod(0o600)
+        os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)

@@ -24,11 +24,12 @@ import json
 import re
 import socket
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Any, Literal, NotRequired, TypedDict, cast
 
 ROLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 MANIFEST_NAME = "manifest.json"
@@ -225,9 +226,7 @@ def verify_backup_manifest(manifest_path: Path) -> None:
         actual_sha = sha256_file(backup_path)
         if actual_sha != entry["sha256"]:
             raise BackupError(f"backup checksum mismatch for {entry['role']}")
-        integrity = sqlite_integrity_check(backup_path)
-        if integrity != "ok":  # pragma: no cover - requires a checksum-valid corrupt DB
-            raise BackupError(f"sqlite integrity check failed for {entry['role']}: {integrity}")
+        _require_integrity(backup_path, f"sqlite integrity check failed for {entry['role']}")
 
 
 def restore_sqlite_backups(
@@ -282,25 +281,64 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def sqlite_integrity_check(path: Path) -> str:
-    """Run ``PRAGMA integrity_check`` against a SQLite database file."""
+@contextmanager
+def _sqlite_errors(message: str) -> Iterator[None]:
+    """Translate driver errors and absent mandatory PRAGMA rows at the operator boundary."""
     try:
-        with closing(sqlite3.connect(_readonly_uri(path), uri=True)) as conn:
-            row = conn.execute("PRAGMA integrity_check").fetchone()
-    except sqlite3.Error as exc:
-        raise BackupError(f"sqlite integrity check could not open {path}") from exc
-    if row is None:  # pragma: no cover - SQLite always returns one integrity row
-        raise BackupError(f"sqlite integrity check returned no result for {path}")
-    return str(row[0])
+        yield
+    except (sqlite3.Error, StopIteration) as exc:
+        raise BackupError(message) from exc
+
+
+def _require_result(actual: str, expected: str, message: str) -> str:
+    """Require an explicit SQLite acknowledgement before proceeding."""
+    if actual != expected:
+        raise BackupError(f"{message}: {actual}")
+    return actual
+
+
+def _read_database_setting(
+    path: Path,
+    statement: Literal["PRAGMA integrity_check", "PRAGMA journal_mode"],
+    *,
+    staging: bool = False,
+) -> str:
+    """Read one mandatory result without creating a missing database.
+
+    Some SQLite builds omit CHECK constraints on read-only files. Only our
+    disposable staging copies may be opened read-write, with SQL writes disabled.
+    """
+    uri = path.resolve().as_uri() + "?mode=rw" if staging else _readonly_uri(path)
+    check = statement.removeprefix("PRAGMA ").replace("_", " ")
+    with (
+        _sqlite_errors(f"sqlite {check} could not open {path}"),
+        closing(sqlite3.connect(uri, uri=True)) as conn,
+    ):
+        conn.execute("PRAGMA query_only=ON")
+        return str(next(conn.execute(statement))[0])
+
+
+def sqlite_integrity_check(path: Path) -> str:
+    """Return SQLite's first integrity result without write access to the source."""
+    return _read_database_setting(path, "PRAGMA integrity_check")
+
+
+def staging_integrity_check(path: Path) -> str:
+    """Check a disposable staging database, including constraints on stored rows."""
+    return _read_database_setting(path, "PRAGMA integrity_check", staging=True)
+
+
+def _require_integrity(path: Path, message: str) -> str:
+    """Reject a readable but inconsistent database at any publication boundary."""
+    return _require_result(sqlite_integrity_check(path), "ok", message)
 
 
 def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
     source = database.path.expanduser().resolve()
     if not source.exists() or not source.is_file():
         raise BackupError(f"source database does not exist: {source}")
-    if sqlite_integrity_check(source) != "ok":  # pragma: no cover - corrupt DB dependent
-        raise BackupError(f"source database failed integrity check: {source}")
-    journal_mode = _journal_mode(source)
+    _require_integrity(source, f"source database failed integrity check: {source}")
+    journal_mode = _read_database_setting(source, "PRAGMA journal_mode").lower()
 
     backup_path = (backup_root / f"{database.role}.sqlite3").resolve()
     if source == backup_path:
@@ -308,9 +346,9 @@ def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
     if backup_path.exists():
         raise BackupError(f"backup file already exists for {database.role}: {backup_path}")
     _sqlite_backup(source, backup_path)
-    integrity = sqlite_integrity_check(backup_path)
-    if integrity != "ok":  # pragma: no cover - SQLite backup API should preserve integrity
-        raise BackupError(f"backup failed integrity check for {database.role}: {integrity}")
+    integrity = _require_integrity(
+        backup_path, f"backup failed integrity check for {database.role}"
+    )
     return BackupEntry(
         role=database.role,
         source_path=source,
@@ -325,28 +363,17 @@ def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
 def _restore_one(backup_path: Path, target_path: Path) -> None:
     target_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     _sqlite_backup(backup_path, target_path)
-    if sqlite_integrity_check(target_path) != "ok":  # pragma: no cover - post-restore guard
-        raise BackupError(f"restored database failed integrity check: {target_path}")
-
-
-def _journal_mode(path: Path) -> str:
-    """Return the journal mode a database file records (``wal`` or a rollback mode)."""
-    try:
-        with closing(sqlite3.connect(_readonly_uri(path), uri=True)) as conn:
-            row = conn.execute("PRAGMA journal_mode").fetchone()
-    except sqlite3.Error as exc:  # pragma: no cover - the integrity check opened it just before
-        raise BackupError(f"sqlite journal mode could not be read from {path}") from exc
-    return str(row[0]).lower()
+    _require_integrity(target_path, f"restored database failed integrity check: {target_path}")
 
 
 def _restore_journal_mode(target: Path, journal_mode: str) -> None:
     """Give a restored database back the WAL mode its source used; other modes stay as written."""
     if journal_mode != "wal":
         return
-    with closing(sqlite3.connect(target)) as conn:
-        row = conn.execute("PRAGMA journal_mode=WAL").fetchone()
-    if row is None or str(row[0]).lower() != "wal":  # pragma: no cover - SQLite reports it
-        raise BackupError(f"restored database could not return to WAL mode: {target}")
+    message = f"restored database could not return to WAL mode: {target}"
+    with _sqlite_errors(message), closing(sqlite3.connect(target)) as conn:
+        mode = str(next(conn.execute("PRAGMA journal_mode=WAL"))[0]).lower()
+        _require_result(mode, "wal", message)
 
 
 def _unlink_sqlite_sidecars(path: Path) -> None:
@@ -363,23 +390,26 @@ def _sqlite_backup(source: Path, target: Path) -> None:
     _unlink_sqlite_sidecars(temporary)
     try:
         with (
+            _sqlite_errors(f"sqlite backup failed from {source} to {target}"),
             closing(sqlite3.connect(_readonly_uri(source), uri=True)) as src,
             closing(sqlite3.connect(temporary)) as dst,
         ):
             src.backup(dst)
             dst.execute("PRAGMA journal_mode=DELETE")
             dst.commit()
+            # Validate the actual snapshot before touching any existing target or sidecars.
+            result = str(next(dst.execute("PRAGMA integrity_check"))[0])
+            _require_result(result, "ok", "snapshot failed integrity check")
         _unlink_sqlite_sidecars(temporary)
         temporary.chmod(0o600)
         _unlink_sqlite_sidecars(target)
         temporary.replace(target)
         _unlink_sqlite_sidecars(target)
         target.chmod(0o600)
-    except sqlite3.Error as exc:  # pragma: no cover - prechecks make sqlite failures exceptional
-        if temporary.exists():
-            temporary.unlink()
+    except BackupError, OSError:
+        temporary.unlink(missing_ok=True)
         _unlink_sqlite_sidecars(temporary)
-        raise BackupError(f"sqlite backup failed from {source} to {target}") from exc
+        raise
 
 
 def _target_map(targets: list[DatabaseSpec]) -> dict[str, Path]:

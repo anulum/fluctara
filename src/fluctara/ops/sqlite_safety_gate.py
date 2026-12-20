@@ -27,7 +27,7 @@ from fluctara.ops.sqlite_backup import (
     DatabaseSpec,
     create_sqlite_backups,
     restore_sqlite_backups,
-    sqlite_integrity_check,
+    staging_integrity_check,
     verify_backup_manifest,
 )
 
@@ -130,7 +130,11 @@ def run_sqlite_safety_gate(
     _verify_staging_targets(staging_targets)
     env = _staging_environment(staging_targets, manifest_path, staging_root)
     commands = _ordered_commands(migration_command, smoke_commands)
-    results = tuple(_run_command(command, env) for command in commands)
+    completed = []
+    for command in commands:
+        completed.append(_run_command(command, env))
+        _verify_staging_targets(staging_targets)
+    results = tuple(completed)
     return SafetyGateReport(
         manifest_path=manifest_path,
         staging_targets=staging_targets,
@@ -170,10 +174,10 @@ def _staging_targets(databases: Sequence[DatabaseSpec], staging_root: Path) -> d
 def _verify_staging_targets(targets: Mapping[str, Path]) -> None:
     for role, target in targets.items():
         try:
-            integrity = sqlite_integrity_check(target)
+            integrity = staging_integrity_check(target)
         except BackupError as exc:
             raise SafetyGateError(f"staging database integrity check failed for {role}") from exc
-        if integrity != "ok":  # pragma: no cover - requires a checksum-valid corrupt DB
+        if integrity != "ok":
             raise SafetyGateError(
                 f"staging database integrity check failed for {role}: {integrity}"
             )

@@ -19,6 +19,7 @@ import pytest
 
 from fluctara.ops.sqlite_backup import DatabaseSpec
 from fluctara.ops.sqlite_safety_gate import (
+    CommandSpec,
     SafetyGateError,
     _verify_staging_targets,
     parse_command_spec,
@@ -284,3 +285,39 @@ def test_parse_command_spec_rejects_empty_command() -> None:
     """A command specification must contain an executable token."""
     with pytest.raises(SafetyGateError, match="command cannot be empty"):
         parse_command_spec("   ")
+
+
+def test_migration_with_inconsistent_rows_stops_before_smoke(tmp_path: Path) -> None:
+    """A successful command exit cannot authorise an invalid staging database."""
+    live = tmp_path / "live.db"
+    marker = tmp_path / "smoke"
+    _create_db(live)
+    migration = tmp_path / "migration.py"
+    migration.write_text(
+        "import os, sqlite3\n"
+        "with sqlite3.connect(os.environ['FLUCTARA_GATE_DB_APP']) as db:\n"
+        "    db.execute('CREATE TABLE amounts (qty INTEGER CHECK (qty > 0))')\n"
+        "    db.execute('PRAGMA ignore_check_constraints=ON')\n"
+        "    db.execute('INSERT INTO amounts VALUES (-1)')\n"
+    )
+    with pytest.raises(SafetyGateError, match="integrity check failed for app: CHECK"):
+        run_sqlite_safety_gate(
+            [DatabaseSpec("app", live)],
+            tmp_path / "backup",
+            tmp_path / "staging",
+            migration_command=CommandSpec(argv=(sys.executable, str(migration))),
+            smoke_commands=[
+                CommandSpec(
+                    argv=(
+                        sys.executable,
+                        "-c",
+                        f"import pathlib; pathlib.Path({str(marker)!r}).touch()",
+                    )
+                )
+            ],
+        )
+    assert not marker.exists()
+    with closing(sqlite3.connect(live)) as db:
+        assert db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall() == [
+            ("source",)
+        ]

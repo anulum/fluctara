@@ -79,7 +79,7 @@ def observe_interval(
     """
     try:
         from fluctara_engine import py_observe_probe_interval
-    except ImportError as error:  # pragma: no cover - exercised by the absent-engine test
+    except ImportError as error:
         raise NativeProbeUnavailableError(
             "the native engine is required for interval observation"
         ) from error

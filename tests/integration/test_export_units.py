@@ -263,3 +263,20 @@ def test_an_error_response_returned_by_a_handler_releases_the_unit(client: TestC
             (json_admission.operation_id,),
         ).fetchone()
     assert digest == (hashlib.sha256(b'{"records":[1,2]}').hexdigest(),)
+
+
+def test_export_refuses_a_reservation_already_claimed_in_storage(client: TestClient) -> None:
+    """A conflicting persisted claim cannot authorise a second delivery or settlement."""
+    assert _usage() == (0, 0, 0)
+    with closing(sqlite3.connect(billing_db_path())) as db, db:
+        db.execute(
+            "CREATE TRIGGER competing_claim AFTER INSERT ON resource_operations "
+            "BEGIN UPDATE resource_operations SET status='started',worker='other-worker' "
+            "WHERE operation_id=NEW.operation_id; END"
+        )
+    response = client.post(
+        "/api/v1/cgm/export/csv", json={"readings": [{"value_mg_dl": 110, "timestamp": "t"}]}
+    )
+    assert response.status_code == 409, response.text
+    assert "Export unit could not be started" in response.text
+    assert _usage() == (0, 1, 0)

@@ -21,6 +21,7 @@ from fluctara.ops.sqlite_backup import (
     create_sqlite_backups,
     parse_database_spec,
     restore_sqlite_backups,
+    sha256_file,
     sqlite_integrity_check,
     verify_backup_manifest,
 )
@@ -389,3 +390,67 @@ def test_verify_backup_manifest_rejects_an_unknown_journal_mode(
     manifest_path.write_text(json.dumps(body))
     with pytest.raises(BackupError, match="journal_mode must be a SQLite journal mode"):
         verify_backup_manifest(manifest_path)
+
+
+def _damage_index(path: Path) -> None:
+    """Change one table value while retaining the original value in the unique index."""
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("CREATE TABLE amounts (label TEXT UNIQUE)")
+        conn.execute("INSERT INTO amounts VALUES ('original index key')")
+    data = path.read_bytes()
+    assert data.count(b"original index key") == 2
+    path.write_bytes(data.replace(b"original index key", b"modified index key", 1))
+    assert "missing from index" in sqlite_integrity_check(path)
+
+
+def test_bad_source_cannot_be_backed_up(tmp_path: Path) -> None:
+    """An integrity report with errors prevents publication of a backup."""
+    source = tmp_path / "db"
+    _damage_index(source)
+    root = tmp_path / "backup"
+    with pytest.raises(BackupError, match="source database failed integrity check"):
+        create_sqlite_backups([DatabaseSpec("app", source)], root)
+    assert not (root / "app.sqlite3").exists()
+    assert not (root / "manifest.json").exists()
+
+
+def test_matching_digest_cannot_authorise_a_corrupt_restore(tmp_path: Path) -> None:
+    """A matching size and digest do not establish SQLite consistency."""
+    source = tmp_path / "source.db"
+    _make_db(source)
+    manifest = create_sqlite_backups([DatabaseSpec("app", source)], tmp_path / "backup")
+    body = json.loads(manifest.read_text())
+    entry = body["entries"][0]
+    backup = Path(entry["backup_path"])
+    _damage_index(backup)
+    entry.update(size_bytes=backup.stat().st_size, sha256=sha256_file(backup))
+    manifest.write_text(json.dumps(body))
+    target = tmp_path / "target.db"
+    _make_db(target, label="preserved")
+    with pytest.raises(
+        BackupError, match="sqlite integrity check failed for app: .*missing from index"
+    ):
+        restore_sqlite_backups(manifest, [DatabaseSpec("app", target)], replace=True)
+    assert _label(target) == "preserved"
+
+
+def test_bad_snapshot_cannot_replace_target(tmp_path: Path) -> None:
+    """CHECK constraints can be skipped on read-only connections. Validate the writable copy."""
+    source = tmp_path / "source.db"
+    _make_db(source)
+    manifest = create_sqlite_backups([DatabaseSpec("app", source)], tmp_path / "backup")
+    body = json.loads(manifest.read_text())
+    entry = body["entries"][0]
+    backup = Path(entry["backup_path"])
+    with closing(sqlite3.connect(backup)) as db, db:
+        db.execute("CREATE TABLE amounts (qty INTEGER CHECK (qty > 0))")
+        db.execute("PRAGMA ignore_check_constraints=ON")
+        db.execute("INSERT INTO amounts VALUES (-1)")
+    entry.update(size_bytes=backup.stat().st_size, sha256=sha256_file(backup))
+    manifest.write_text(json.dumps(body))
+    target = tmp_path / "target.db"
+    _make_db(target, label="preserved")
+    with pytest.raises(BackupError, match="integrity check failed|failed integrity check"):
+        restore_sqlite_backups(manifest, [DatabaseSpec("app", target)], replace=True)
+    assert _label(target) == "preserved"
+    assert not (tmp_path / ".target.db.tmp").exists()

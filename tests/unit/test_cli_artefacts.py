@@ -63,3 +63,13 @@ def test_a_temporary_file_that_cannot_be_created_creates_nothing(tmp_path: Path)
         write_json_atomic(artefact, {"a": 1})
     assert raised.value.errno == errno.ENAMETOOLONG
     assert list(tmp_path.iterdir()) == []
+
+
+def test_failed_serialisation_leaves_no_artefact_and_allows_retry(tmp_path: Path) -> None:
+    """A partial JSON document must never be published or block the next attempt."""
+    path = tmp_path / "receipt.json"
+    with pytest.raises(TypeError):
+        write_json_atomic(path, {"a": 1, "b": object()})
+    assert list(tmp_path.iterdir()) == []
+    write_json_atomic(path, {"complete": True})
+    assert json.loads(path.read_text()) == {"complete": True}
