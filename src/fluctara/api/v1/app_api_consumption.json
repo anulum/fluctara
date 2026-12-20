@@ -545,6 +545,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/catalogue/anatomy/{}",
+      "sources": [
+        "src/components/devices/sensory-assets.js"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/claims",
       "sources": [
         "src/lib/claims-api.ts"

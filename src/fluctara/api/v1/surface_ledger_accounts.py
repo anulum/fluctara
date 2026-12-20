@@ -43,9 +43,10 @@ ACCOUNT_REGISTRATION_RECORDS: tuple[_R, ...] = (
         "fluctara.api.v1.catalogue",
         "router",
         _A.ACCOUNT_AND_COMMERCE,
-        _D.FINISH_THEN_PORT,
+        _D.IN_APP,
         frozenset(),
         (
+            "The app loads public anatomy packs. The remaining catalogue work is separate. "
             "Integrate the actual read-only programme/product/collection "
             "projection with the library/catalogue workflow. Preserve exact "
             "version/hash/locale/currency and configured owner; public offer "
