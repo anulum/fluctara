@@ -29,7 +29,7 @@ from tools.public_sensory_content import (
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
-from tests.unit.sensory_contracts import validate_report
+from tests.unit.sensory_contracts import contract, validate_report
 
 if TYPE_CHECKING:
     from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request, Route
@@ -2671,6 +2671,7 @@ def test_open_matching_reference_section(public_page: Page, public_site_url: str
                 viewer.url
                 == f"{public_site_url}/human-holonomic-atlas/body.html#hra1/{model}/{height}"
             )
+            contract("sensory-section-link").validate(viewer.evaluate("location.hash"))
             assert viewer.evaluate("window.opener === null && document.referrer === ''")
             assert viewer.locator("#ws").input_value() == model
             assert viewer.locator("#wo").input_value() == "skin"

@@ -250,3 +250,5 @@ function reset(){version++;load(sample)}
 el('Clear').onclick=reset;
 window.addEventListener('pagehide',reset);
 reset();
+
+document.getElementById("moFile").disabled = false;

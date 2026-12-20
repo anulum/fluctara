@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+from tests.unit.sensory_contracts import contract
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -157,6 +158,7 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/")
     page.get_by_role("link", name="Motion across phases").click()
+    page.wait_for_url("**/motion.html", wait_until="domcontentloaded")
     assert "Synthetic example" in page.inner_text("#moSource")
     assert page.locator("#moPlot g").count() == 40
     page.select_option("#moPhase", "30")
@@ -362,6 +364,27 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
     assert page.is_hidden("#review")
 
 
+def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> None:
+    """Withhold the deferred script until the public file controls are visible."""
+    from playwright.sync_api import Route
+
+    page = public_page
+    pending: list[Route] = []
+    page.route("**/js/atlas-cohort.js", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/js/atlas-cohort.js"):
+        page.goto(public_site_url + "/human-holonomic-atlas/cohort.html", wait_until="commit")
+    button = page.get_by_role("button", name="Open cohort")
+    button.wait_for()
+    try:
+        assert button.is_disabled()
+        assert page.locator("#file").is_disabled()
+    finally:
+        pending[0].continue_()
+    page.wait_for_load_state("domcontentloaded")
+    assert button.is_enabled()
+    assert page.locator("#file").is_enabled()
+
+
 def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
     """A rejected fit must never enter paired summaries."""
     import json
@@ -380,9 +403,10 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
             schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases
         )
         data.update(metadata)
-        page.set_input_files(
-            "#file",
-            dict(name="cohort.json", mimeType="application/json", buffer=json.dumps(data).encode()),
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Open cohort").click()
+        chooser.value.set_files(
+            dict(name="cohort.json", mimeType="application/json", buffer=json.dumps(data).encode())
         )
 
     upload()
@@ -543,6 +567,28 @@ def test_sampled_structure_navigation(public_page: Page, public_site_url: str) -
         page.close()
 
 
+def test_reference_fragment_limits(public_page: Page, public_site_url: str) -> None:
+    """Exercise both ends of each schema range with the real browser parser."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    links = contract("sensory-section-link")
+    for model, limit, count in (("female", 16664, 112), ("male", 18314, 123)):
+        for height, index in ((0, 1), (limit, count)):
+            fragment = f"#hra1/{model}/{height}"
+            links.validate(fragment)
+            page.goto(url + fragment)
+            page.locator("#woriginText").filter(
+                has_text=f"Original site height {height / 10:.1f} mm"
+            ).wait_for()
+            assert page.locator("#ws").input_value() == model
+            assert page.locator("#wi").inner_text() == f"Section {index} / {count}"
+        invalid = f"#hra1/{model}/{limit + 1}"
+        assert not links.is_valid(invalid)
+        page.goto(url + invalid)
+        page.locator("#worigin").wait_for(state="hidden")
+        assert page.locator("#wo").input_value() == "heart"
+
+
 def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) -> None:
     """Unknown versions, scans and out-of-range coordinates must not select a plane."""
     page = public_page
@@ -553,8 +599,12 @@ def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) 
         "hra1/male/99999",
         "hra1/male/-1",
         "hra1/male/2/extra",
+        "hra1/male/01",
+        "hra1/female/%31",
+        "hra1/male/1?id=x",
     ):
         page.goto("about:blank")
+        assert not contract("sensory-section-link").is_valid("#" + suffix)
         page.goto(url + "#" + suffix)
         page.locator("#wi").filter(has_text="/ 112").wait_for()
         assert page.locator("#worigin").is_hidden()

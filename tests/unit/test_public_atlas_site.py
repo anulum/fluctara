@@ -34,6 +34,10 @@ def test_public_edition(name: str) -> None:
     assert ('rel="canonical"' in html) == (name != "review.html")
     for element in re.findall(r'\bid="[^"]+"', source.split("<script>")[0]):
         assert element in html
+    if 'type="file"' in source:
+        assert re.search(r'<input(?=[^>]*type="file")[^>]*\bdisabled\b', html)
+        if 'id="load"' in source:
+            assert 'id="load" disabled' in html
     if " download=" in source:
         assert f'href="./offline/{name}.txt" download=' in html
         assert assets[Path(ROUTE) / "offline" / f"{name}.txt"] == source

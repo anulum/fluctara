@@ -74,13 +74,20 @@ def render(name: str) -> dict[Path, str]:
         article = source.split("<header>" if key == "review" else "<body>")[1].split("<script>")[0]
         if key == "review":
             article = "<header>" + article
-    if key == "conditions":
-        # A deferred script sets the sample and available methods on startup.
-        # Only accept a sample selection once that initialisation is complete.
-        article = article.replace(
-            '<select id="specimenKind">', '<select id="specimenKind" disabled>'
-        )
-        js += '\ndocument.getElementById("specimenKind").disabled = false;'
+    # The public page parses its controls before the deferred viewer attaches
+    # handlers. A file change during that window cannot be replayed safely.
+    controls = {
+        "conditions": ("specimenKind",),
+        "motion": ("moFile",),
+        "cohort": ("file", "load"),
+        "validation": ("file", "load"),
+        "interior": ("file", "load"),
+        "review": ("file", "load"),
+    }
+    for control in controls.get(key, ()):
+        marker = f'id="{control}"'
+        article = article.replace(marker, f"{marker} disabled", 1)
+        js += f'\ndocument.getElementById("{control}").disabled = false;'
     result = {}
     if " download=" in article:
         target = f"offline/{name}.txt"

@@ -359,3 +359,6 @@ $("file").onchange=async event=>{
     $("message").textContent="Could not load this map. Choose a valid FLUCTARA surface report up to 48 MiB.";
   }
 };
+
+document.getElementById("file").disabled = false;
+document.getElementById("load").disabled = false;

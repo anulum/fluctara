@@ -111,7 +111,7 @@ Synthetic motion demonstration. -->
 <details><summary>Compare a local series</summary>
 <p>Use anonymous JSON only (up to 256 KiB). Supply 2–12 two-digit phase keys with 10–100 distinct XYZ triples each. Check the same point order, origin and orientation in every phase before import. The viewer cannot verify correspondence. It processes the series in memory.</p>
 <code>{"unit":"mm","frame":"common-xyz","reference":"00","phases":{"00":[[1,2,3],…],"50":[[2,3,4],…]}}</code>
-<label>Local file <input id="moFile" type="file" accept=".json"></label>
+<label>Local file <input id="moFile" disabled type="file" accept=".json"></label>
 <button type="button" id="moClear">Clear and restore example</button><div role="alert" id="moError"></div></details>
 </div></div></div>
 </main>

@@ -146,3 +146,6 @@ el("file").onchange=async()=>{
  }
 };
 window.addEventListener("pagehide",reset);
+
+document.getElementById("file").disabled = false;
+document.getElementById("load").disabled = false;

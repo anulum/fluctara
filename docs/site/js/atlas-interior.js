@@ -180,3 +180,6 @@ get('plot').onclick=e=>{
 window.addEventListener('resize',draw);
 window.addEventListener('pagehide',clear);
 clear();
+
+document.getElementById("file").disabled = false;
+document.getElementById("load").disabled = false;

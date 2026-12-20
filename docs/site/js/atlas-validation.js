@@ -138,3 +138,6 @@ get('file').onchange=async e=>{
 };
 window.addEventListener('pagehide',reset);
 reset();
+
+document.getElementById("file").disabled = false;
+document.getElementById("load").disabled = false;

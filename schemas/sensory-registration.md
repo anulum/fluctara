@@ -260,7 +260,8 @@ first delta may be zero. For index `i`, the column is `i % 253` and the
 row is `i // 253`. An empty record still requires a zero count.
 
 The schema checks the outer structure, dimensions, reference-specific
-layer order, counts and encoding syntax. It cannot decompress the stream
+layer order, exact ordered heights and canonical base64 syntax, including
+the zero padding bits in the last quartet. It cannot decompress the stream
 or prove anatomical correspondence. Run the reconstruction above to
 verify every position against the meshes. The unit tests additionally
 check ordered levels, bounds, point totals and exact end of stream.
@@ -339,6 +340,20 @@ the selected reference skin. It comes from the original illustrative
 landmark projected onto that reference mesh. Never substitute a personal
 placement or an imported scan. Treat the fragment as visible to anyone
 with access to the URL or browser history.
+
+Validate the literal fragment, including the leading `#`, against the
+[v1 link schema](fluctara.sensory-section-link.v1.schema.json). Do not decode,
+trim or coerce it before validation. Only ASCII decimal digits are allowed.
+Zero is written as `0`. The largest accepted integer is the last sampled
+height in centimetres plus one 1.5 cm sampling interval, multiplied by 100
+and rounded down. Female links accept 0 through 16664 and male links
+accept 0 through 18314. These are navigation bounds. A valid fragment
+does not prove that a sensor exists at that height or that the height
+came from the stock mesh. Producers must always derive it from that mesh.
+
+For example, `#hra1/female/4252` identifies a height of 425.2 mm. The
+closest available section is 30 at 421.41 mm, displayed as 3.8 mm above
+the original height. The strip cannot extend beyond its last sample.
 
 The Atlas chooses the closest sampled plane by physical distance. In a tie
 the earlier plane wins. The readout gives both heights and their separation.

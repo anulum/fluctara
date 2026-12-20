@@ -61,3 +61,24 @@ def test_incompatible_sections(defect: str) -> None:
         case _:
             pytest.fail(defect)
     assert not Draft202012Validator(json.loads(SCHEMA.read_bytes())).is_valid(pack)
+
+
+@pytest.mark.parametrize("model", ["female", "male"])
+def test_ordered_positions(model: str) -> None:
+    """Swapping records or moving a section must not preserve the contract."""
+    valid = Draft202012Validator(json.loads(SCHEMA.read_bytes())).is_valid
+    pack = _pack(SCRIPT)
+    levels = pack[model]["levels"]
+    levels[4], levels[5] = levels[5], levels[4]
+    assert not valid(pack)
+    levels[4], levels[5] = levels[5], levels[4]
+    levels[4] += 0.001
+    assert not valid(pack)
+
+
+@pytest.mark.parametrize("suffix", ["A", "AA", "AAA", "AB==", "AAB=", "AAAA\n", "AA=A"])
+def test_reject_malformed_quartets(suffix: str) -> None:
+    """Reject truncated quartets, non-zero padding bits and trailing newlines."""
+    pack = _pack(SCRIPT)
+    pack["female"]["packed"] = pack["female"]["packed"][:28] + suffix
+    assert not Draft202012Validator(json.loads(SCHEMA.read_bytes())).is_valid(pack)
