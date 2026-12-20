@@ -49,17 +49,31 @@ STATUSES = {
 }
 TOOL_TYPES = {"fuzzing", "container", "secret", "SCA", "SAST", "other"}
 
-#: Where each listed tool runs: the workflow file that invokes it and the text that shows the
-#: invocation.
-TOOL_EVIDENCE: dict[str, tuple[str, str]] = {
-    "pip-audit": ("ci-security.yml", "pip-audit --disable-pip --no-deps --require-hashes"),
-    "Bandit": ("ci-security.yml", "bandit -r src --severity-level medium"),
-    "cargo-audit": ("ci-security.yml", "cargo audit"),
-    "OSV-Scanner": ("ci-security.yml", 'osv-scanner" scan source --config osv-scanner.toml -r .'),
-    "Gitleaks": (
-        "ci-security.yml",
-        'gitleaks" git --no-banner --redact --exit-code 1 --config .gitleaks.toml',
+PUBLIC_ONLY = "toJSON(github.event.repository.private) == 'false'"
+# Each job must actually invoke its scanner. Step names and installation commands
+# alone are insufficient evidence for a security claim.
+COMMANDS = {
+    "pip-audit": (
+        "security-python",
+        'pip-audit --disable-pip --no-deps --require-hashes -r "$lock"',
     ),
+    "Bandit": ("security-python", "bandit -r src --severity-level medium"),
+    "cargo-audit": ("security-rust", "cd fluctara-rs && cargo audit"),
+    "cargo-deny": ("rust-dependency-policy", "cargo deny --locked check"),
+    "OSV-Scanner": (
+        "osv-scan",
+        '"$RUNNER_TEMP/osv-bin/osv-scanner" scan source --config osv-scanner.toml -r .',
+    ),
+    "Gitleaks": (
+        "secret-scan",
+        '"$RUNNER_TEMP/gitleaks-bin/gitleaks" git --no-banner --redact '
+        "--exit-code 1 --config .gitleaks.toml .",
+    ),
+}
+PUBLIC_JOBS = {
+    "CodeQL": "codeql",
+    "GitHub Dependency Review": "dependency-review",
+    "Trivy": "runtime-image",
 }
 
 
@@ -384,63 +398,125 @@ def test_no_automated_release_pipeline_is_claimed() -> None:
     assert not any((WORKFLOWS / name).exists() for name in ("release.yml", "publish.yml"))
 
 
-def _workflow(name: str) -> str:
-    """Return a workflow's text.
-
-    Parameters
-    ----------
-    name : str
-        The workflow file name.
-
-    Returns
-    -------
-    str
-        Its text.
-    """
-    return (WORKFLOWS / name).read_text(encoding="utf-8")
+def _workflow(name: str) -> dict[str, Any]:
+    """Read workflow structure while preserving the YAML key named on."""
+    result: dict[str, Any] = yaml.load(
+        (WORKFLOWS / name).read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )
+    return result
 
 
-def _triggers(text: str) -> set[str]:
-    """Return the events of a workflow that run it outside a pull request.
+def _assert_inventory(tools: list[dict[str, Any]], jobs: dict[str, Any]) -> None:
+    """Match each unique record to the visibility and command of its deployed job."""
+    indexed = {tool["name"]: tool for tool in tools}
+    assert len(indexed) == len(tools), "duplicate tool"
+    assert set(indexed) == COMMANDS.keys() | PUBLIC_JOBS.keys(), "tool inventory"
+    expected_jobs = {job for job, _ in COMMANDS.values()} | set(PUBLIC_JOBS.values())
+    assert set(jobs) == expected_jobs, "unaccounted security job"
+    assert indexed["cargo-deny"]["rulesets"] == ["fluctara-rs/deny.toml"]
+    assert indexed["Trivy"]["rulesets"] == ["HIGH", "CRITICAL"]
+    assert indexed["GitHub Dependency Review"]["rulesets"] == ["runtime", "development", "unknown"]
+    for name, tool in indexed.items():
+        public = name in PUBLIC_JOBS
+        job = jobs[PUBLIC_JOBS[name] if public else COMMANDS[name][0]]
+        assert job.get("if") == (PUBLIC_ONLY if public else None), name
+        assert tool["comment"].startswith("Public repositories only.") == public, name
+        assert tool["integration"] == {"ci": True, "adhoc": name == "Trivy", "release": False}
+    for name, (job, command) in COMMANDS.items():
+        assert any(
+            command in map(str.strip, step.get("run", "").splitlines()) and "if" not in step
+            for step in jobs[job]["steps"]
+        ), name
 
-    Parameters
-    ----------
-    text : str
-        The workflow text.
 
-    Returns
-    -------
-    set of str
-        The subset of ``push``, ``schedule`` and ``workflow_dispatch`` the workflow declares.
-    """
-    document = yaml.safe_load(text)
-    on = document.get("on", document.get(True)) or {}
-    return {event for event in ("push", "schedule", "workflow_dispatch") if event in on}
+def _security_jobs() -> dict[str, Any]:
+    """Verify the actual CI caller and the separate runtime image triggers."""
+    ci = _workflow("ci.yml")
+    assert set(ci["on"]) == {"push", "pull_request"}
+    assert ci["jobs"]["security"]["uses"] == "./.github/workflows/ci-security.yml"
+    assert "if" not in ci["jobs"]["security"]
+    callers = {
+        path.name
+        for path in WORKFLOWS.glob("*.yml")
+        for job in _workflow(path.name)["jobs"].values()
+        if job.get("uses") == "./.github/workflows/ci-security.yml"
+    }
+    assert callers == {"ci.yml"}
+    reusable = _workflow("ci-security.yml")
+    assert set(reusable["on"]) == {"workflow_call"}
+    image = _workflow("image-security.yml")
+    assert set(image["on"]) == {"push", "workflow_dispatch"}
+    assert image["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
+    return {**reusable["jobs"], **image["jobs"]}
 
 
-@pytest.mark.parametrize("name", sorted(TOOL_EVIDENCE))
-def test_each_tool_runs_where_its_integration_flags_say(name: str) -> None:
-    """Each integration flag is true exactly where the tool runs.
+def test_security_inventory_matches_executed_jobs() -> None:
+    """Verify the language matrix, comparison events and runtime image policy."""
+    jobs = _security_jobs()
+    tools = _record()["repository"]["security"]["tools"]
+    _assert_inventory(tools, jobs)
+    assert any(
+        step.get("working-directory") == "fluctara-rs"
+        and step.get("run") == "cargo deny --locked check"
+        for step in jobs["rust-dependency-policy"]["steps"]
+    )
+    scanner = jobs["codeql"]
+    assert {row["language"] for row in scanner["strategy"]["matrix"]["include"]} == {
+        "python",
+        "rust",
+        "actions",
+    }
+    actions = {
+        step["uses"].partition("@")[0]: step
+        for step in scanner["steps"]
+        if "uses" in step and "if" not in step
+    }
+    assert actions["github/codeql-action/init"]["with"]["languages"] == "${{ matrix.language }}"
+    assert "github/codeql-action/analyze" in actions
+    reviews = [
+        step
+        for step in jobs["dependency-review"]["steps"]
+        if step.get("uses", "").startswith("actions/dependency-review-action@")
+    ]
+    assert {step["if"] for step in reviews} == {
+        "github.event_name == 'pull_request'",
+        "github.event_name == 'push' && github.event.created == false",
+    }
+    for step in reviews:
+        assert step["with"]["fail-on-scopes"] == "runtime, development, unknown"
+        if "'push'" in step["if"]:
+            assert step["with"]["base-ref"] == "${{ github.event.before }}"
+            assert step["with"]["head-ref"] == "${{ github.sha }}"
+    commands = [
+        step["run"]
+        for step in jobs["runtime-image"]["steps"]
+        if step.get("run", "").startswith("trivy ") and "if" not in step
+    ]
+    assert any("--scanners vuln --format cyclonedx" in command for command in commands)
+    assert any(
+        '--ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 "$IMAGE"' in command
+        for command in commands
+    )
+    policy = ROOT / "fluctara-rs/deny.toml"
+    assert {"licenses", "bans", "sources", "advisories"} <= tomllib.loads(policy.read_text()).keys()
 
-    A reusable workflow runs when a caller does, so the events are the callers'. ``ci`` holds
-    when a push or scheduled caller runs the tool, ``adhoc`` when a dispatchable one does;
-    ``release`` stays false because no release workflow exists.
 
-    Parameters
-    ----------
-    name : str
-        The tool's name in the record.
-    """
-    tools = {tool["name"]: tool for tool in _record()["repository"]["security"]["tools"]}
-    assert set(tools) == set(TOOL_EVIDENCE)
-    target, marker = TOOL_EVIDENCE[name]
-    assert marker in _workflow(target), (name, target)
-    workflows = sorted(path.name for path in WORKFLOWS.glob("*.yml"))
-    callers = [wf for wf in workflows if f"uses: ./.github/workflows/{target}" in _workflow(wf)]
-    callers += [target] if _triggers(_workflow(target)) else []
-    assert callers, name
-    events = set().union(*(_triggers(_workflow(wf)) for wf in callers))
-    flags = tools[name]["integration"]
-    assert flags["ci"] == bool(events & {"push", "schedule"}), (name, callers, events)
-    assert flags["adhoc"] == ("workflow_dispatch" in events), (name, callers, events)
-    assert flags["release"] is False, name
+def test_reject_inaccurate_inventory_and_disabled_scanners() -> None:
+    """Reject omissions, inventions and workflow drift against the checked-in records."""
+    tools = _record()["repository"]["security"]["tools"]
+    jobs = _security_jobs()
+    with pytest.raises(AssertionError, match="tool inventory"):
+        _assert_inventory([tool for tool in tools if tool["name"] != "Trivy"], jobs)
+    with pytest.raises(AssertionError, match="tool inventory"):
+        _assert_inventory([*tools, {"name": "invented"}], jobs)
+    with pytest.raises(AssertionError, match="duplicate"):
+        _assert_inventory([*tools, tools[0]], jobs)
+    with pytest.raises(AssertionError, match="unaccounted security job"):
+        _assert_inventory(tools, {**jobs, "extra-scanner": {}})
+    jobs["codeql"].pop("if")
+    with pytest.raises(AssertionError, match="CodeQL"):
+        _assert_inventory(tools, jobs)
+    jobs = _security_jobs()
+    jobs["rust-dependency-policy"]["steps"] = [{"run": "# cargo deny --locked check"}]
+    with pytest.raises(AssertionError, match="cargo-deny"):
+        _assert_inventory(tools, jobs)
