@@ -133,6 +133,61 @@ private because row order can still link them to source records.
 For a v2 report use `fluctara.motion.cohort.v2.schema.json` in the
 reproduction command below. The viewer accepts both versions.
 
+### Record a split before collecting target landmarks
+
+The optional [plan](fluctara.motion.plan.v1.schema.json) and
+[receipt](fluctara.motion.plan-receipt.v1.schema.json) let a second operator
+check for changes between planning and evaluation. Keep both private.
+The receipt can link records across runs. It is neither a signature nor a
+timestamp. Retain a separately controlled copy with the study protocol,
+the software revision and a dated record of when the target was released.
+Anyone able to replace both files can create a new matching pair.
+
+1. Before accessing target coordinates, prepare `plan.json` with schema
+   `fluctara.motion.plan.v1`. Follow the v2 pair rules above. Include the
+   full ordered reference landmarks, both modality labels and the chosen
+   fit indices. The target object must contain only `subject` and
+   `acquisition`. A target point array, even an empty one, is invalid.
+2. Use fresh private output paths. Store the resulting
+   receipt separately before unblinding the target. Check the exit status.
+   The receipt contains only the schema tag and one batch digest.
+3. For evaluation use `fluctara.motion.pairs.v2` in `pairs.json` and add
+   `points` to each target in matching row order. Supply the retained
+   receipt with the second command. Only use the report on success.
+
+```sh
+umask 077
+set -C
+: "${STUDY:?Set STUDY to a private directory outside the repository}"
+python scripts/validate_sensory_cohort.py --freeze-plan "$STUDY/plan.json" > "$STUDY/receipt.json"
+# After independent retention and acquisition of the target landmarks
+python scripts/validate_sensory_cohort.py --require-plan "$STUDY/receipt.json" \
+  "$STUDY/pairs.json" > "$STUDY/cohort.json"
+```
+
+The commands assume the repository root as the working directory. Use
+absolute paths in a private workspace for study files. Shell redirection
+can leave an empty file on failure. Plan and pairs inputs are limited to
+64 MiB each and receipts to 1024 bytes. Neither mode accepts legacy pairs.
+Any mismatch stops the entire batch before fitting. The standard v2
+report contains no receipt or verification flag. Record the invocation
+and its successful exit separately. The reader cannot verify physical
+identity, correctness of target row matching, independence between studies,
+or the absence of earlier access to target observations.
+
+For interoperability, hash the following stream with SHA-256. Use the
+ASCII strings `fluctara.motion.plan.v1`, `mm`, reference modality and target
+modality in that order, each terminated by a zero byte. Append each case
+in file order. Write the reference subject, reference acquisition and
+target acquisition as one unsigned byte each. The target subject must
+equal the reference subject. Write the row count as an unsigned 16-bit
+little-endian integer, then each reference XYZ triple in order as three
+little-endian IEEE 754 binary64 values. Convert both signed zeros to
+positive zero for hashing. Append one byte per row, 1 for fit and 0 for
+held out. Changing the order of the fit index list alone has no effect.
+Encode the digest in lowercase hexadecimal. The fixed interoperability
+example is in `tests/unit/test_sensory_cohort.py`.
+
 ### Large residuals
 
 The per-axis limit of ±10000 mm applies to each coordinate before fitting.

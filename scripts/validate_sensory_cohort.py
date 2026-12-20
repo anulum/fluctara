@@ -22,6 +22,12 @@ The v2 protocol in schemas/fluctara.motion.pairs.v2.schema.json requires
 one declared subject per pair, distinct scans and 32 preselected row indices.
 Verify provenance outside this tool. Identifiers are local integer codes.
 
+Before observing target coordinates, use --freeze-plan with a reference-only
+fluctara.motion.plan.v1 document. Store the resulting receipt independently.
+Use --require-plan RECEIPT with the complete v2 pairs to verify the same study
+direction, batch order, reference geometry, scan codes and fit membership.
+This cannot certify the date of selection or the origin of the observations.
+
 Legacy inputs select 32 fit points using only reference geometry. Start farthest from the
 centroid, then maximise minimum distance to the selected points. Input order
 breaks ties. Score all remaining points, including extrapolations. A rejected
@@ -34,12 +40,13 @@ import argparse
 import hashlib
 import json
 import math
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-if TYPE_CHECKING or not __package__:
+if not TYPE_CHECKING and not __package__:
     from register_sensory_scan import (
         AmbiguousPoseError,
         MotionBoundError,
@@ -106,40 +113,53 @@ def reference_selection(x: np.ndarray) -> np.ndarray:
     return selected
 
 
-def declared_scan(scan: Any) -> tuple[int, int, np.ndarray, bytes]:
-    """Read anonymous, batch-local participant and acquisition codes."""
-    if not isinstance(scan, dict) or set(scan) != {"subject", "acquisition", "points"}:
-        raise ValueError("Expected subject, acquisition and points")
+def scan_codes(scan: Any, *, measured: bool) -> tuple[int, int]:
+    """Allow target coordinates only at evaluation time."""
+    keys = {"subject", "acquisition"}
+    if measured:
+        keys.add("points")
+    if not isinstance(scan, dict) or set(scan) != keys:
+        raise ValueError(
+            "Expected subject, acquisition and points"
+            if measured
+            else "Planned target must contain only subject and acquisition"
+        )
     subject, acquisition = scan["subject"], scan["acquisition"]
     if type(subject) is not int or not 1 <= subject <= 100:
         raise ValueError("Expected a subject code from 1 to 100")
     if type(acquisition) is not int or not 1 <= acquisition <= 200:
         raise ValueError("Expected an acquisition code from 1 to 200")
-    cloud, digest = points(scan["points"])
-    return subject, acquisition, cloud, digest
+    return subject, acquisition
 
 
-def declared_cases(cases: list[Any]) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Check the entire v2 batch before fitting. Each acquisition may occur once."""
+def declared_cases(
+    document: dict[str, Any], *, planning: bool
+) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], dict[str, str]]:
+    """Validate the whole cohort. Only complete v2 pairs enter the evaluation batch."""
+    digest = hashlib.sha256(b"fluctara.motion.plan.v1\0mm\0")
+    for key in ("reference_modality", "target_modality"):
+        if document[key] not in ("ct", "mri", "optical"):
+            raise ValueError("Expected ct, mri or optical")
+        digest.update(document[key].encode("ascii") + b"\0")
     subjects: set[int] = set()
     scans: set[int] = set()
     clouds: set[bytes] = set()
     prepared = []
-    for case in cases:
+    for case in document["cases"]:
         if not isinstance(case, dict) or set(case) != {"reference", "target", "fit_indices"}:
             raise ValueError("Expected reference, target and fit_indices")
-        subject, first, x, source = declared_scan(case["reference"])
-        other, second, y, destination = declared_scan(case["target"])
+        subject, first = scan_codes(case["reference"], measured=True)
+        other, second = scan_codes(case["target"], measured=not planning)
         if subject != other:
             raise ValueError("Mismatched subjects within a pair")
         if subject in subjects:
             raise ValueError("Repeated subject across pairs")
         if first == second or scans.intersection((first, second)):
             raise ValueError("Repeated acquisition")
-        if source == destination or clouds.intersection((source, destination)):
+        x, source = points(case["reference"]["points"])
+        if source in clouds:
             raise ValueError("Repeated landmark cloud")
-        if len(x) != len(y):
-            raise ValueError("Unequal point counts")
+        clouds.add(source)
         indices = case["fit_indices"]
         if (
             not isinstance(indices, list)
@@ -150,11 +170,24 @@ def declared_cases(cases: list[Any]) -> list[tuple[np.ndarray, np.ndarray, np.nd
             raise ValueError("Expected 32 distinct zero-based fit indices within the pair")
         selected = np.zeros(len(x), dtype=bool)
         selected[indices] = True
-        prepared.append((x, y, selected))
+        # Fixed-width fields and row count delimit the two variable arrays.
+        # Bind every reference row, including held-out rows, in correspondence order.
+        digest.update(struct.pack("<BBBH", subject, first, second, len(x)))
+        canonical = x.astype("<f8", copy=True)
+        canonical[canonical == 0] = 0
+        digest.update(canonical.tobytes())
+        digest.update(selected.astype("u1").tobytes())
         subjects.add(subject)
         scans.update((first, second))
-        clouds.update((source, destination))
-    return prepared
+        if not planning:
+            y, destination = points(case["target"]["points"])
+            if destination in clouds:
+                raise ValueError("Repeated landmark cloud")
+            if len(x) != len(y):
+                raise ValueError("Unequal point counts")
+            clouds.add(destination)
+            prepared.append((x, y, selected))
+    return prepared, {"schema": "fluctara.motion.plan-receipt.v1", "sha256": digest.hexdigest()}
 
 
 def legacy_cases(cases: list[Any]) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
@@ -199,6 +232,16 @@ def main() -> None:
     """Validate the entire cohort before emitting a single report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pairs", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--freeze-plan", action="store_true", help="Emit a receipt from a reference-only v1 plan"
+    )
+    mode.add_argument(
+        "--require-plan",
+        type=Path,
+        metavar="RECEIPT",
+        help="Check a frozen receipt before fitting v2 pairs",
+    )
     args = parser.parse_args()
     try:
         with args.pairs.open("rb") as src:
@@ -215,19 +258,29 @@ def main() -> None:
             schema="fluctara.motion.cohort.v1", unit="mm", fit_count=FIT_COUNT
         )
         if set(document) == {"unit", "cases"}:
+            if args.freeze_plan or args.require_plan:
+                raise ValueError("Legacy pairs cannot use a frozen plan")
             batch = legacy_cases(cases)
-        elif (
-            set(document) == {"schema", "unit", "cases", "reference_modality", "target_modality"}
-            and document["schema"] == "fluctara.motion.pairs.v2"
-        ):
-            report["schema"] = "fluctara.motion.cohort.v2"
-            for key in ("reference_modality", "target_modality"):
-                if document[key] not in ("ct", "mri", "optical"):
-                    raise ValueError("Expected ct, mri or optical")
-                report[key] = document[key]
-            batch = declared_cases(cases)
         else:
-            raise ValueError("Unknown landmark cohort format")
+            expected = "fluctara.motion.plan.v1" if args.freeze_plan else "fluctara.motion.pairs.v2"
+            if (
+                set(document)
+                != {"schema", "unit", "cases", "reference_modality", "target_modality"}
+                or document["schema"] != expected
+            ):
+                raise ValueError("Unknown landmark cohort format for the selected mode")
+            batch, receipt = declared_cases(document, planning=args.freeze_plan)
+            if args.freeze_plan:
+                print(json.dumps(receipt))
+                return
+            if args.require_plan:
+                with args.require_plan.open("rb") as frozen:
+                    raw = frozen.read(1025)
+                if len(raw) > 1024 or landmark_document(raw) != receipt:
+                    raise ValueError("Cohort does not match the frozen plan")
+            report["schema"] = "fluctara.motion.cohort.v2"
+            report["reference_modality"] = document["reference_modality"]
+            report["target_modality"] = document["target_modality"]
         report["cases"] = [evaluate(*pair) for pair in batch]
         print(json.dumps(report, allow_nan=False))
     except (OSError, ValueError, RecursionError, np.linalg.LinAlgError) as exc:

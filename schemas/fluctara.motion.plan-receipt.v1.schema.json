@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.motion.plan-receipt.v1"
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "description": "Private batch comparison digest for the Sensory cohort CLI. Keep independently. Does not establish identity, provenance or timing.",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.plan-receipt.v1.schema.json",
+  "title": "FLUCTARA — Landmark plan receipt v1"
+}
