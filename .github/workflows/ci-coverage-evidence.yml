@@ -54,7 +54,7 @@ jobs:
           # one; the combined floor below also counts the runtime lanes.
           coverage combine --keep --data-file=.coverage-unit-lanes .coverage.shard*
           coverage json --data-file=.coverage-unit-lanes --fail-under=0 -o coverage-unit.json
-          coverage report --data-file=.coverage-unit-lanes --format=total --precision=2 --fail-under=99.75
+          coverage report --data-file=.coverage-unit-lanes --format=total --precision=2 --fail-under=99.76
           coverage combine
           # The whole measured surface as JSON, kept as evidence: every publication
           # lists the files still short of 100 % from it (tools/non_compliant_files.py).

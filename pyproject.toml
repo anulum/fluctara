@@ -238,10 +238,9 @@ markers = [
 ]
 
 [tool.interrogate]
-# Ratchet: the floor equals the documented share the last green CI measured, floored to
-# six decimals (15,596 of 17,527 items, 88.982712 %, at a94b6367; run 50323370340 reports
-# 89.0 %). Raise it whenever a run measures more; never lower it. The target is 100 %.
-fail_under = 88.982712
+# tools/coverage_ratchet.py derives the floor from exact Interrogate counts
+# in green main CI. Round down to six decimal places and only raise toward 100 %.
+fail_under = 89.736186
 
 [tool.importlinter]
 root_package = "fluctara"
@@ -335,11 +334,8 @@ plugins.md046.style = "fenced"
 plugins.md049.enabled = false
 
 [tool.coverage.report]
-# Ratchet (owner decision 2026-11-18): the floor equals the combined total the
-# last green CI measured (162,579 of 162,665 statements and branches, 99.9471 %, in run
-# 50250787526 at 39843cb8, floored to 99.94). Raise it to the
-# new measured total whenever a run exceeds it; never lower it. The goal is 100 %.
-# The same rule holds for every other coverage gate below 100 % in the workflows.
+# tools/coverage_ratchet.py combines statement and branch counts from green
+# main CI. Round down to two decimals. All coverage floors only rise toward 100 %.
 fail_under = 99.94
 # Compare and report the total at two decimals, as the combined CI gate does.
 # Since 7.17.1 coverage.py compares at no fewer decimals than the floor carries;

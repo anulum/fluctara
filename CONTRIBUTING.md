@@ -159,7 +159,7 @@ pymarkdown, ShellCheck and taplo, at the releases CI runs. The taplo hook uses t
 
 ```bash
 make preflight    # tools/preflight.py: every CI gate a checkout can run, then the suite
-make coverage     # the same, with the suite under CI's 99.75 % unit-lane coverage floor
+make coverage     # the same, with the suite under CI's 99.76 % unit-lane coverage floor
 python tools/preflight.py --no-tests   # the static, documentation and site gates only
 ```
 
@@ -450,7 +450,7 @@ lower recorded limits as functions improve.
 
 Interrogate counts private and public definitions across the production
 Python package. The measured package floor is 15,596 of 17,527 definitions
-(88.982712%). The two WebSocket modules have a 100% gate. The native
+(89.736186%). The two WebSocket modules have a 100% gate. The native
 documentation audit also tracks the absolute public docstring debt.
 
 ## Dependency and unused-code reports

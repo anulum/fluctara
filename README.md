@@ -450,7 +450,7 @@ when all of them pass.
 |----------|------|----------------|
 | Unit quality | `host-core`, `native-wheels`, `python`, `python-gates`, `storefront-coverage`, `coverage`, `shard-timings`, `rust` | Plain full-suite pass on 3.15 in eight duration-balanced shards; the 3.14 coverage run in fourteen shards; exact-coverage gates; cargo fmt, clippy (zero warnings) and test |
 | Compiler and FFI | `native-runtime`, `python-with-rust`, `python-with-rust-suite`, `rust-shard-timings` | The suite against the shared maturin-built Rust extension, in eight shards, and the Rust-runtime coverage artifact |
-| Coverage evidence | `coverage-gate` | Holds the unit shards to 99.75 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->99.94 %<!-- /metric --> floor on the union |
+| Coverage evidence | `coverage-gate` | Holds the unit shards to 99.76 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->99.94 %<!-- /metric --> floor on the union |
 | Integration runtime | `postgres`, `browser-fixture-lifetime` | PostgreSQL migrations and stores; the disposable browser fixture lifetime |
 | Product validation | `studio-export-qualification`, `browser-smoke` | Studio export qualification and a Playwright browser smoke |
 | Experience bundles | `experience-bundles` | The packaged experience bundles |
