@@ -608,6 +608,48 @@ def test_atlas_camera_laterality(public_page: Page, public_site_url: str) -> Non
         assert views.locator('[aria-pressed="true"]').count() == 0
 
 
+def test_reference_height_guides(public_page: Page, public_site_url: str) -> None:
+    """The original plane stays pinned while the amber section and camera move."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#hra1/female/4252")
+    page.locator("#woriginText").filter(has_text="pink triangles").wait_for()
+
+    def markers() -> list[bool]:
+        result: list[bool] = page.evaluate(
+            """() => {
+              function pink(id, x, y) {
+                const canvas = document.getElementById(id);
+                const [r,g,b] = canvas.getContext('2d').getImageData(x,y,1,1).data;
+                return r === 255 && g === 159 && b === 207;
+              }
+              // 42.52 cm from the top on the 0.141 to 165.141 cm reference.
+              return [pink('wb', 2, 164), pink('wb', 417, 164), pink('wtrack', 367, 91)];
+            }"""
+        )
+        return result
+
+    assert markers() == [True] * 3
+    page.locator("#wl").press("End")
+    page.locator('#wviews [data-yaw="90"]').click()
+    assert markers() == [True] * 3
+    page.locator("#ws").select_option("male")
+    assert markers() == [False] * 3
+    page.locator("#wreturn").click()
+    assert markers() == [True] * 3
+    page.evaluate("location.hash='hra1/female/9'")
+    page.locator("#woriginText").filter(has_text="0.9 mm").wait_for()
+    # The full base of the marker fits even before the first sampled plane.
+    assert page.locator("#wtrack").evaluate(
+        """canvas => {
+          const data = canvas.getContext('2d').getImageData(0, 95, 32, 1).data;
+          return [1, 30].every(x => data[x*4] === 255 && data[x*4+2] === 207);
+        }"""
+    )
+    page.evaluate("location.hash='hra1/scan/4252'")
+    page.locator("#worigin").wait_for(state="hidden")
+    assert markers() == [False] * 3
+
+
 def test_reference_history(public_page: Page, public_site_url: str) -> None:
     """Follow links in an open atlas and compare heights only within one reference."""
     page = public_page

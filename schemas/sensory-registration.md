@@ -342,6 +342,12 @@ with access to the URL or browser history.
 
 The Atlas chooses the closest sampled plane by physical distance. In a tie
 the earlier plane wins. The readout gives both heights and their separation.
+Pink pointers on the projection edges and at the bottom of the section
+strip mark the original height on the matching reference. The amber line
+moves independently with the current plane. Heights outside the sampled
+range are shown at the nearest end of the strip. The pointers disappear
+for a different reference or an invalid link. They describe height only,
+without inferring the side, depth or tissue of a measurement.
 Invalid links fall back to the ordinary starting view. Changing the organ
 or model in the Atlas does not change the originating tab. Return to
 reference section restores the linked plane. This is a spatial reference

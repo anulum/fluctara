@@ -33,7 +33,16 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     if(pos!==values.byteLength)throw Error('Trailing data');
   }
   function chosen(){return ref.groups.find(g=>g.key===organ.value)}
-  const y=i=>12+ref.levels[i]*3.59;
+  const row=z=>12+z*3.59,y=i=>row(ref.levels[i]);
+  const linked=()=>site?.model===sex.value;
+  function pin(c,x,y,a,b){
+    c.fillStyle='#ff9fcf';
+    c.beginPath();
+    c.moveTo(x+a,y+b);
+    c.lineTo(x-b/2,y+a/2);
+    c.lineTo(x+b/2,y-a/2);
+    c.fill();
+  }
   // Cache the projection separately from the movable section guide.
   const buffer=document.createElement('canvas'),image=buffer.getContext('2d');
   buffer.width=body.width;buffer.height=body.height;
@@ -104,12 +113,18 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     ctx.clearRect(0,0,420,700);
     ctx.drawImage(buffer,0,0);
     ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
+    if(linked()){
+      const h=row(site.z);
+      pin(ctx,0,h,18,0);
+      pin(ctx,420,h,-18,0);
+    }
   }
   const track=el('track'),strip=track.getContext('2d');
   const earlier=el('earlier'),later=el('later');
-  function mark(i){
+  const mark=i=>position(ref.levels[i]);
+  function position(height){
     const z=ref.levels;
-    return 10+1380*(z[i]-z[0])/(z.at(-1)-z[0]);
+    return 16+1368*(height-z[0])/(z.at(-1)-z[0]);
   }
   function jump(index){
     if(index===undefined||+level.value===index)return;
@@ -139,6 +154,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     strip.beginPath();
     strip.moveTo(mark(i)-10,0);strip.lineTo(mark(i),14);strip.lineTo(mark(i)+10,0);
     strip.fill();
+    if(linked())pin(strip,Math.max(16,Math.min(1384,position(site.z))),96,0,-32);
   }
   function draw(){
     const i=+level.value,focus=chosen();
@@ -274,7 +290,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       el('originText').textContent='Sensory · '+sex.selectedOptions[0].textContent+
         ' reference · Original site height '+(z*10).toFixed(1)+' mm from the top. Nearest section '+
         (nearest+1)+' at '+(levels[nearest]*10).toFixed(1)+' mm ('+
-        (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded.';
+        (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded. On this reference, pink triangles mark the site height and amber lines mark the current section.';
     }
     addEventListener('hashchange',follow);
     follow();
