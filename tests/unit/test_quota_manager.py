@@ -5,11 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Quota Manager Middleware
-"""Unit tests for the per-user quota middleware's memory-eviction sweep."""
+"""Exercise production quota boundaries, billing, listening admissions and key eviction."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,9 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 
+from fluctara.api.v1 import billing as billing_routes
 from fluctara.billing.listening_store import ListeningStore
+from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
 from fluctara.middleware import auth as auth_module
 from fluctara.middleware import quota_manager as qm
@@ -33,7 +36,67 @@ from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 
 
-def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _consume(
+    store: SqliteSharedCounterStore,
+    subject: str,
+    count: int,
+    bucket: str = "_total",
+    *,
+    prior: int = 0,
+) -> None:
+    """Accumulate real daily usage before sending boundary requests through HTTP."""
+    assert count > 0
+    for expected in range(prior + 1, prior + count + 1):
+        assert (
+            store.increment_quota(subject_key=subject, bucket=bucket, window_seconds=86400)
+            == expected
+        )
+
+
+@pytest.fixture
+def local_billing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SubscriptionBilling]:
+    """Use a fresh billing ledger with local checkout and no live provider."""
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    engine = SubscriptionBilling()
+    monkeypatch.setattr(billing_routes, "_engine", engine)
+    try:
+        assert engine.provider == "demo"
+        yield engine
+    finally:
+        engine._store.close()
+
+
+@pytest.fixture
+def quota_app(
+    local_billing: SubscriptionBilling, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[FastAPI]:
+    """Use SQLite shared-cache counters through the complete middleware stack."""
+    monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", ":memory:")
+    monkeypatch.delenv("FLUCTARA_REDIS_URL", raising=False)
+    app = create_app()
+    assert isinstance(app.state.shared_counters, SqliteSharedCounterStore)
+    try:
+        yield app
+    finally:
+        app.state.shared_counters.close()
+
+
+def _subscribe(user_id: str, tier: str = "PRO", *, subscription_id: str | None = None) -> None:
+    """Complete a local checkout using the same billing engine as quota resolution."""
+    engine = billing_routes.billing_engine()
+    assert engine.provider == "demo"
+    checkout = engine.create_checkout_session(user_id, tier)
+    assert (
+        engine.complete_checkout(
+            checkout.session_id, owner=user_id, stripe_subscription_id=subscription_id
+        )
+        is not None
+    )
+
+
+def test_sweep_evicts_stale_users(tmp_path: Path) -> None:
     """Stale sweep, shared SQLite counters and admitted listening chunks enforce quota rules."""
     # Users not seen within two reset windows are evicted so the counter maps do
     # not grow with every user_id ever seen.
@@ -52,7 +115,6 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert mw._counters["active"]["_total"] == 3
 
     # Shared SQLite counter backend meters daily totals across requests without local reset maps.
-    monkeypatch.setitem(qm.TIER_QUOTAS, "free", 2)
     shared_store = SqliteSharedCounterStore(tmp_path / "quota_shared.db")
     try:
         shared_app = FastAPI()
@@ -62,6 +124,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         async def _shared_ping() -> dict[str, bool]:
             return {"ok": True}
 
+        _consume(shared_store, "anonymous:203.0.113.44", qm.TIER_QUOTAS["free"] - 2)
         shared_client = TestClient(shared_app, client=("203.0.113.44", 50000))
         assert [shared_client.get("/ping").status_code for _ in range(3)] == [200, 200, 429]
     finally:
@@ -82,15 +145,8 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
         listen_app = FastAPI()
         listen_app.state.listening_store = listening_store
-        captured_mw: list[QuotaManagerMiddleware] = []
-        orig_init = QuotaManagerMiddleware.__init__
-
-        def _capture_mw(self: QuotaManagerMiddleware, *args: Any, **kwargs: Any) -> None:
-            orig_init(self, *args, **kwargs)
-            captured_mw.append(self)
-
-        monkeypatch.setattr(QuotaManagerMiddleware, "__init__", _capture_mw)
-        listen_app.add_middleware(QuotaManagerMiddleware, default_tier="premium")
+        listening_quota = QuotaManagerMiddleware(listen_app, default_tier="premium")
+        listen_app.middleware("http")(listening_quota.dispatch)
 
         @listen_app.middleware("http")
         async def _attach_identity(request: Request, call_next: Any) -> Response:
@@ -145,7 +201,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 return PlainTextResponse("exhaust-slice", status_code=200)
             if mode == "meter_fault":
                 request.state.sleep_rendered_seconds = 2.0
-                request.app.state.listening_store = object()
+                listening_store.close()
                 return PlainTextResponse("fault-slice", status_code=200)
             return PlainTextResponse("unknown", status_code=200)
 
@@ -161,11 +217,11 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 ).status_code
                 == 200
             )
-            assert captured_mw[0]._counters["ambient-u"]["_total"] == 0
+            assert listening_quota._counters["ambient-u"]["_total"] == 0
             assert (
                 tc.post(AMBIENT_CHUNK_PATH, headers={"x-test-user": "ambient-u"}).status_code == 200
             )
-            assert captured_mw[0]._counters["ambient-u"]["_total"] == 1
+            assert listening_quota._counters["ambient-u"]["_total"] == 1
             assert (
                 tc.post(
                     AMBIENT_CHUNK_PATH,
@@ -176,7 +232,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 ).status_code
                 == 200
             )
-            assert captured_mw[0]._counters["other-u"]["_total"] == 1
+            assert listening_quota._counters["other-u"]["_total"] == 1
 
             # Sleep: active admission meters state/header slices, skips non-2xx, 429s exhaustion.
             sleep_hdr = {
@@ -234,7 +290,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 tc.post(SLEEP_AUDIO_RENDER_PATH, headers={"x-test-user": "sleep-u"}).status_code
                 == 200
             )
-            assert captured_mw[0]._counters["sleep-u"]["_total"] == 1
+            assert listening_quota._counters["sleep-u"]["_total"] == 1
             assert (
                 tc.post(
                     SLEEP_AUDIO_RENDER_PATH,
@@ -245,7 +301,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 ).status_code
                 == 200
             )
-            assert captured_mw[0]._counters["other-sleep"]["_total"] == 1
+            assert listening_quota._counters["other-sleep"]["_total"] == 1
 
             # Store fault inside _meter_admitted_sleep_chunk fails closed with 429.
             fault_meter = tc.post(
@@ -265,7 +321,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 ).status_code
                 == 200
             )
-            assert captured_mw[0]._counters["broken-amb"]["_total"] == 1
+            assert listening_quota._counters["broken-amb"]["_total"] == 1
             assert (
                 tc.post(
                     SLEEP_AUDIO_RENDER_PATH,
@@ -276,7 +332,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                 ).status_code
                 == 200
             )
-            assert captured_mw[0]._counters["broken-slp"]["_total"] == 1
+            assert listening_quota._counters["broken-slp"]["_total"] == 1
     finally:
         listening_store.close()
 
@@ -302,68 +358,66 @@ class TestQuotaWiredAfterAuth:
     order through the real create_app() stack, not an isolated instance.
     """
 
-    def test_quota_is_metered_per_authenticated_user(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Each authenticated account tracks its own daily request quota independently."""
-        # Shrink the free global quota so the limit is reached in a few requests.
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 3)
-        client = TestClient(create_app())
-
+    def test_quota_is_metered_per_authenticated_user(self, quota_app: FastAPI) -> None:
+        """One exhausted account does not consume another account's budget."""
+        limit = qm.TIER_QUOTAS["free"]
+        _consume(quota_app.state.shared_counters, "alice", limit - 3)
+        client = TestClient(quota_app)
         alice = _bearer("alice")
-        # Three requests are allowed (404 from routing), the fourth trips the quota.
-        assert [client.get(_AUTHED_PATH, headers=alice).status_code for _ in range(3)] == [
-            404,
-            404,
-            404,
-        ]
-        assert client.get(_AUTHED_PATH, headers=alice).status_code == 429
-
-        # A different user is unaffected: with the bug both share the anonymous
-        # bucket and Bob would already be at 429. Per-user isolation ⇒ 404.
+        assert [client.get(_AUTHED_PATH, headers=alice).status_code for _ in range(3)] == [404] * 3
+        denied = client.get(_AUTHED_PATH, headers=alice)
+        assert denied.status_code == 429
+        assert denied.json() == {
+            "detail": "Daily request quota exceeded",
+            "tier": "free",
+            "limit": limit,
+        }
         assert client.get(_AUTHED_PATH, headers=_bearer("bob")).status_code == 404
 
-    def test_resource_quota_is_metered_per_authenticated_user(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Request-counted resource protection stays account-scoped.
-
-        Sessions are the remaining request-counted resource; exports moved to durable units
-        charged only on successful deliverable exports.
-        """
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "sessions", 2)
-        client = TestClient(create_app())
+    def test_resource_quota_is_metered_per_authenticated_user(self, quota_app: FastAPI) -> None:
+        """Session counts are account-specific even on the same client network."""
+        limit = qm.RESOURCE_QUOTAS["free"]["sessions"]
+        _consume(quota_app.state.shared_counters, "alice", limit - 2, "sessions")
+        client = TestClient(quota_app)
         path = "/api/v1/sessions/zzz-nonexistent"
         alice = _bearer("alice")
         assert client.get(path, headers=alice).status_code == 404
         assert client.get(path, headers=alice).status_code == 404
         trip = client.get(path, headers=alice)
         assert trip.status_code == 429
-        assert trip.json()["resource"] == "sessions"
+        assert trip.json() == {
+            "detail": "Daily sessions quota exceeded",
+            "tier": "free",
+            "resource": "sessions",
+            "limit": limit,
+        }
         assert client.get(path, headers=_bearer("bob")).status_code == 404
 
     def test_reporting_and_personal_data_exports_are_not_request_counted(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, quota_app: FastAPI
     ) -> None:
-        """Reporting reads and the personal-data export path never trip a request counter."""
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "exports", 1)
-        client = TestClient(create_app())
+        """Reporting and personal-data access stay available at the export limit."""
+        limit = qm.RESOURCE_QUOTAS["free"]["exports"]
+        store = quota_app.state.shared_counters
+        _consume(store, "alice", limit, "exports")
+        client = TestClient(quota_app)
         alice = _bearer("alice")
         for path in ("/api/v1/reporting/zzz-nonexistent", "/api/v1/data/export/zzz"):
             statuses = {client.get(path, headers=alice).status_code for _ in range(4)}
             assert 429 not in statuses
+        _consume(store, "alice", 1, "exports", prior=limit)
 
-    def test_enterprise_tier_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Enterprise accounts receive their higher tier budget instead of the free cap."""
-        # Free tier is capped at 1, but the enterprise user must not be limited —
-        # proving request.state.tier (set by AuthMiddleware) reaches QuotaManager.
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
+    def test_enterprise_tier_is_honoured(
+        self, quota_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only the enterprise account may continue past the free allowance."""
         monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))
-        client = TestClient(create_app())
-
-        # A free user is limited after the first request.
+        limit = qm.TIER_QUOTAS["free"]
+        for user in ("free-user", "vip"):
+            _consume(quota_app.state.shared_counters, user, limit - 1)
+        client = TestClient(quota_app)
         assert client.get(_AUTHED_PATH, headers=_bearer("free-user")).status_code == 404
         assert client.get(_AUTHED_PATH, headers=_bearer("free-user")).status_code == 429
-
-        # The enterprise user sails past the free cap on its own generous quota.
         vip = _bearer("vip")
         assert [client.get(_AUTHED_PATH, headers=vip).status_code for _ in range(5)] == [404] * 5
 
@@ -402,12 +456,12 @@ _PUBLIC_PATH = "/api/v1/membership/tiers/zzz-nonexistent-for-quota-test"
 class TestAnonymousQuota:
     """Unauthenticated traffic is metered per client network, never in one shared bucket."""
 
-    def test_each_anonymous_client_has_its_own_budget(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_each_anonymous_client_has_its_own_budget(self, quota_app: FastAPI) -> None:
         """One client exhausting its budget does not refuse another client."""
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 2)
-        app = create_app()
+        _consume(
+            quota_app.state.shared_counters, "anonymous:203.0.113.7", qm.TIER_QUOTAS["free"] - 2
+        )
+        app = quota_app
         first = TestClient(app, client=("203.0.113.7", 50000))
         second = TestClient(app, client=("198.51.100.4", 50001))
 
@@ -415,23 +469,25 @@ class TestAnonymousQuota:
         assert first.get(_PUBLIC_PATH).status_code == 429
         assert second.get(_PUBLIC_PATH).status_code == 404
 
-    def test_ipv6_clients_in_one_slash_64_share_a_budget(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_ipv6_clients_in_one_slash_64_share_a_budget(self, quota_app: FastAPI) -> None:
         """Rotating addresses inside one /64 does not buy a fresh budget."""
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 2)
-        app = create_app()
+        _consume(
+            quota_app.state.shared_counters,
+            "anonymous:2001:db8:1:2::/64",
+            qm.TIER_QUOTAS["free"] - 2,
+        )
+        app = quota_app
         assert TestClient(app, client=("2001:db8:1:2::1", 1)).get(_PUBLIC_PATH).status_code == 404
         assert TestClient(app, client=("2001:db8:1:2::2", 2)).get(_PUBLIC_PATH).status_code == 404
         assert TestClient(app, client=("2001:db8:1:2::3", 3)).get(_PUBLIC_PATH).status_code == 429
         assert TestClient(app, client=("2001:db8:1:3::1", 4)).get(_PUBLIC_PATH).status_code == 404
 
-    def test_health_and_payment_webhooks_are_never_metered(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_health_and_payment_webhooks_are_never_metered(self, quota_app: FastAPI) -> None:
         """With the client's budget spent, the liveness probe and webhooks still get through."""
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
-        client = TestClient(create_app(), client=("203.0.113.7", 50000))
+        _consume(
+            quota_app.state.shared_counters, "anonymous:203.0.113.7", qm.TIER_QUOTAS["free"] - 1
+        )
+        client = TestClient(quota_app, client=("203.0.113.7", 50000))
         assert client.get(_PUBLIC_PATH).status_code == 404
         assert client.get(_PUBLIC_PATH).status_code == 429
 
@@ -440,198 +496,220 @@ class TestAnonymousQuota:
             assert client.post(path, content=b"{}").status_code != 429
 
 
-def test_tracked_keys_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Past the cap the least recently reset keys go, leaving a tenth of the cap free."""
-    monkeypatch.setattr(qm, "MAX_TRACKED_KEYS", 10)
+async def _ping(request: Request) -> PlainTextResponse:
+    """Return the accepted caller's address through the middleware dispatch contract."""
+    assert request.client is not None
+    return PlainTextResponse(request.client.host)
+
+
+async def _fill_clients(mw: QuotaManagerMiddleware, count: int) -> None:
+    """Process distinct IPv4 callers through quota dispatch, without a socket per caller."""
+    for index in range(count):
+        host = f"10.{index >> 16}.{(index >> 8) & 255}.{index & 255}"
+        request = Request(
+            {"type": "http", "method": "GET", "path": "/ping", "headers": [], "client": (host, 1)}
+        )
+        response = await mw.dispatch(request, _ping)
+        assert response.status_code == 200
+        assert response.body == host.encode()
+
+
+def test_tracked_keys_are_bounded() -> None:
+    """The first key above the real cap releases exactly a tenth of the slots."""
     mw = QuotaManagerMiddleware(FastAPI())
-    for index in range(11):
-        mw._reset_times[f"k{index}"] = float(index)
-        mw._counters[f"k{index}"]["_total"] = 1
-
-    mw._evict_oldest()
-
-    assert sorted(mw._reset_times, key=lambda key: int(key[1:])) == [f"k{i}" for i in range(2, 11)]
-    assert set(mw._counters) == set(mw._reset_times)
+    cap = qm.MAX_TRACKED_KEYS
+    asyncio.run(_fill_clients(mw, cap))
+    assert len(mw._reset_times) == cap
+    before = list(mw._reset_times)
+    assert TestClient(mw, client=("203.0.113.7", 1)).get("/ping").status_code == 404
+    expected = set(before[cap // 10 + 1 :]) | {"anonymous:203.0.113.7"}
+    assert set(mw._reset_times) == expected
+    assert set(mw._counters) == expected
 
 
 def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
-    """First-day host uptime still enforces key eviction, full 24-hour windows and inline sweeps."""
+    """First-day uptime still enforces key eviction, rolling windows and inline sweeps."""
     clock = [50.0]
     monkeypatch.setattr("fluctara.middleware.quota_manager.time.monotonic", lambda: clock[0])
-    monkeypatch.setattr(qm, "MAX_TRACKED_KEYS", 3)
     app = FastAPI()
-    app.add_middleware(QuotaManagerMiddleware)
 
     @app.get("/ping")
     async def ping() -> dict[str, bool]:
         return {"ok": True}
 
-    middleware: list[QuotaManagerMiddleware] = []
-    original = QuotaManagerMiddleware.__init__
-
-    def capture(self: QuotaManagerMiddleware, *args: Any, **kwargs: Any) -> None:
-        original(self, *args, **kwargs)
-        middleware.append(self)
-
-    monkeypatch.setattr(QuotaManagerMiddleware, "__init__", capture)
-    for index in range(6):
-        assert TestClient(app, client=(f"203.0.113.{index}", 1)).get("/ping").status_code == 200
-    assert middleware
-    mw = middleware[0]
-    # Even at monotonic=50 s (< 86,400 s), every seen client is tracked and evicted past the cap.
-    assert len(mw._reset_times) <= 3
-    assert len(mw._counters) <= 3
+    mw = QuotaManagerMiddleware(app)
+    cap = qm.MAX_TRACKED_KEYS
+    asyncio.run(_fill_clients(mw, cap + 1))
+    assert len(mw._reset_times) == cap - cap // 10
     assert set(mw._counters) == set(mw._reset_times)
-
-    # A budget exhausted shortly before 86,400 s uptime must NOT reset when uptime crosses 86,400 s.
-    monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
-    window_app = FastAPI()
-    window_mw: list[QuotaManagerMiddleware] = []
-
-    def capture_window(self: QuotaManagerMiddleware, *args: Any, **kwargs: Any) -> None:
-        original(self, *args, **kwargs)
-        window_mw.append(self)
-
-    monkeypatch.setattr(QuotaManagerMiddleware, "__init__", capture_window)
-    window_app.add_middleware(QuotaManagerMiddleware)
-
-    @window_app.get("/ping")
-    async def window_ping() -> dict[str, bool]:
-        return {"ok": True}
+    assert "anonymous:10.0.0.0" not in mw._reset_times
 
     clock[0] = 86_390.0
-    client_a = TestClient(window_app, client=("198.51.100.10", 1))
+    client_a = TestClient(mw, client=("198.51.100.10", 1))
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/ping",
+            "headers": [],
+            "client": ("198.51.100.10", 1),
+        }
+    )
+
+    async def use_budget() -> None:
+        for _ in range(qm.TIER_QUOTAS["free"] - 1):
+            assert (await mw.dispatch(request, _ping)).status_code == 200
+
+    asyncio.run(use_budget())
     assert client_a.get("/ping").status_code == 200
     clock[0] = 86_395.0
     assert client_a.get("/ping").status_code == 429
-    # Only 20 s elapsed since first sight: crossing monotonic=86,400 s must keep the refusal.
     clock[0] = 86_410.0
     assert client_a.get("/ping").status_code == 429
-    # After a full 86,400 s window from first sight, the client's budget resets cleanly.
     clock[0] = 86_390.0 + 86_401.0
     assert client_a.get("/ping").status_code == 200
-
-    # Advancing monotonic past 2 * day_seconds triggers the inline dispatch sweep.
-    clock[0] += window_mw[0]._day_seconds * 3
-    assert TestClient(window_app, client=("198.51.100.11", 2)).get("/ping").status_code == 200
-    assert "anonymous:198.51.100.10" not in window_mw[0]._reset_times
-    assert "anonymous:198.51.100.10" not in window_mw[0]._counters
-    assert "anonymous:198.51.100.11" in window_mw[0]._reset_times
+    clock[0] += 86_400 * 3
+    assert TestClient(mw, client=("198.51.100.11", 2)).get("/ping").status_code == 200
+    assert "anonymous:198.51.100.10" not in mw._reset_times
+    assert "anonymous:198.51.100.10" not in mw._counters
+    assert "anonymous:198.51.100.11" in mw._reset_times
 
 
 class TestPaidTierQuota:
     """Paid members get their tier's budget; billing is asked only past the default budget."""
 
-    def test_paid_member_is_served_up_to_the_paid_budget(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Billing is read once, after the free budget, and the answer is reused."""
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 2)
-        monkeypatch.setitem(qm.TIER_QUOTAS, "pro", 4)
-        calls: list[str] = []
-
-        def resolver(user_id: str) -> str:
-            calls.append(user_id)
-            return "pro" if user_id == "paid" else "free"
-
-        monkeypatch.setattr(qm, "resolve_billing_tier", resolver)
-        client = TestClient(create_app())
-
+    def test_paid_member_is_served_up_to_the_paid_budget(self, quota_app: FastAPI) -> None:
+        """Only crossing the default budget queries billing, once per account."""
+        _subscribe("paid")
+        counters = quota_app.state.shared_counters
+        free_limit, paid_limit = qm.TIER_QUOTAS["free"], qm.TIER_QUOTAS["pro"]
+        _consume(counters, "paid", free_limit - 2)
+        _consume(counters, "free-member", free_limit - 2)
+        client = TestClient(quota_app)
         paid = _bearer("paid")
-        statuses = [client.get(_AUTHED_PATH, headers=paid).status_code for _ in range(5)]
-        assert statuses == [404, 404, 404, 404, 429]
-        refused = client.get(_AUTHED_PATH, headers=paid).json()
-        assert (refused["tier"], refused["limit"]) == ("pro", 4)
-        assert calls == ["paid"]
-
-        free = _bearer("free-member")
-        statuses = [client.get(_AUTHED_PATH, headers=free).status_code for _ in range(4)]
-        assert statuses == [404, 404, 429, 429]
-        assert calls == ["paid", "free-member"]
+        queries: list[str] = []
+        connection = billing_routes.billing_engine()._store._conn
+        connection.set_trace_callback(queries.append)
+        try:
+            assert [client.get(_AUTHED_PATH, headers=paid).status_code for _ in range(2)] == [
+                404,
+                404,
+            ]
+            assert not any("FROM subscriptions" in sql for sql in queries)
+            assert client.get(_AUTHED_PATH, headers=paid).status_code == 404
+            _consume(counters, "paid", paid_limit - free_limit - 2, prior=free_limit + 1)
+            assert client.get(_AUTHED_PATH, headers=paid).status_code == 404
+            for _ in range(2):
+                refused = client.get(_AUTHED_PATH, headers=paid)
+                assert refused.status_code == 429
+                assert (refused.json()["tier"], refused.json()["limit"]) == ("pro", paid_limit)
+            free = _bearer("free-member")
+            assert [client.get(_AUTHED_PATH, headers=free).status_code for _ in range(4)] == [
+                404,
+                404,
+                429,
+                429,
+            ]
+        finally:
+            connection.set_trace_callback(None)
+        reads = [sql for sql in queries if "FROM subscriptions" in sql]
+        assert len(reads) == 2
+        assert "'paid'" in reads[0] and "'free-member'" in reads[1]
 
     def test_billing_failure_keeps_the_default_budget_uncached(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+        self, quota_app: FastAPI, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """When billing cannot answer, the default budget applies and billing is asked again."""
-        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
-        calls: list[str] = []
-
-        def failing(user_id: str) -> str:
-            calls.append(user_id)
-            raise RuntimeError("billing store unavailable")
-
-        monkeypatch.setattr(qm, "resolve_billing_tier", failing)
-        client = TestClient(create_app())
-        monkeypatch.setattr(qm.logger, "handlers", [*qm.logger.handlers, caplog.handler])
-        monkeypatch.setattr(qm.logger, "level", 0)
-
+        """Each request above the free limit retries a closed billing database."""
+        limit = qm.TIER_QUOTAS["free"]
+        _consume(quota_app.state.shared_counters, "alice", limit - 1)
+        client = TestClient(quota_app)
         alice = _bearer("alice")
-        assert [client.get(_AUTHED_PATH, headers=alice).status_code for _ in range(3)] == [
-            404,
-            429,
-            429,
-        ]
-        assert calls == ["alice", "alice"]
-        assert "quota tier lookup failed; the default tier applies" in caplog.text
+        billing_routes.billing_engine()._store.close()
+        qm.logger.addHandler(caplog.handler)
+        try:
+            with caplog.at_level("WARNING", logger=qm.logger.name):
+                assert client.get(_AUTHED_PATH, headers=alice).status_code == 404
+                for _ in range(2):
+                    caplog.clear()
+                    denied = client.get(_AUTHED_PATH, headers=alice)
+                    assert denied.status_code == 429
+                    assert denied.json()["limit"] == limit
+                    assert "quota tier lookup failed; the default tier applies" in caplog.text
+                    assert "closed database" in caplog.text
+        finally:
+            qm.logger.removeHandler(caplog.handler)
 
-    def test_resource_budget_follows_the_paid_tier(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A paid member's resource budget is its tier's, not the free one."""
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "sessions", 1)
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["pro"], "sessions", 3)
-        monkeypatch.setattr(qm, "resolve_billing_tier", lambda user_id: "pro")
-        client = TestClient(create_app())
+    def test_resource_budget_follows_the_paid_tier(self, quota_app: FastAPI) -> None:
+        """Paid session usage passes the free boundary and stops at the paid one."""
+        _subscribe("paid")
+        counters = quota_app.state.shared_counters
+        free_limit = qm.RESOURCE_QUOTAS["free"]["sessions"]
+        paid_limit = qm.RESOURCE_QUOTAS["pro"]["sessions"]
+        _consume(counters, "paid", free_limit - 1, "sessions")
+        client = TestClient(quota_app)
         paid = _bearer("paid")
         path = "/api/v1/sessions/zzz-nonexistent"
-        assert [client.get(path, headers=paid).status_code for _ in range(4)] == [
-            404,
-            404,
-            404,
-            429,
-        ]
+        assert client.get(path, headers=paid).status_code == 404
+        assert client.get(path, headers=paid).status_code == 404
+        _consume(counters, "paid", paid_limit - free_limit - 2, "sessions", prior=free_limit + 1)
+        assert client.get(path, headers=paid).status_code == 404
+        refused = client.get(path, headers=paid)
+        assert refused.status_code == 429
+        assert refused.json() == {
+            "detail": "Daily sessions quota exceeded",
+            "resource": "sessions",
+            "tier": "pro",
+            "limit": paid_limit,
+        }
 
 
-def test_default_tier_answer_is_rechecked_and_paid_answer_kept_for_a_minute() -> None:
+def test_default_tier_answer_is_rechecked_and_paid_answer_kept_for_a_minute(
+    local_billing: SubscriptionBilling,
+) -> None:
     """A free answer expires after 300 s; a paid one is reused for 60 s, then asked again."""
-    answers = iter(["free", "premium", "premium"])
-    calls: list[str] = []
-
-    def resolver(user_id: str) -> str:
-        calls.append(user_id)
-        return next(answers)
-
-    mw = QuotaManagerMiddleware(FastAPI(), tier_resolver=resolver)
+    mw = QuotaManagerMiddleware(FastAPI())
     start = 1_000.0
-    assert asyncio.run(mw._effective_tier("u", start)) == "free"
-    assert (
-        asyncio.run(mw._effective_tier("u", start + qm.DEFAULT_TIER_RECHECK_SECONDS - 1)) == "free"
-    )
-    assert calls == ["u"]
-    assert (
-        asyncio.run(mw._effective_tier("u", start + qm.DEFAULT_TIER_RECHECK_SECONDS + 1))
-        == "premium"
-    )
     paid_at = start + qm.DEFAULT_TIER_RECHECK_SECONDS + 1
-    assert asyncio.run(mw._effective_tier("u", paid_at + qm.PAID_TIER_RECHECK_SECONDS - 1)) == (
-        "premium"
-    )
-    assert calls == ["u", "u"]
-    assert asyncio.run(mw._effective_tier("u", paid_at + qm.PAID_TIER_RECHECK_SECONDS + 1)) == (
-        "premium"
-    )
-    assert calls == ["u", "u", "u"]
+    queries: list[str] = []
+    connection = local_billing._store._conn
+    connection.set_trace_callback(queries.append)
+    try:
+        assert asyncio.run(mw._effective_tier("u", start)) == "free"
+        _subscribe("u", "PREMIUM")
+        assert asyncio.run(mw._effective_tier("u", paid_at - 2)) == "free"
+        assert sum("FROM subscriptions" in query for query in queries) == 1
+        assert asyncio.run(mw._effective_tier("u", paid_at)) == "premium"
+        assert (
+            asyncio.run(mw._effective_tier("u", paid_at + qm.PAID_TIER_RECHECK_SECONDS - 1))
+            == "premium"
+        )
+        assert sum("FROM subscriptions" in query for query in queries) == 2
+        assert (
+            asyncio.run(mw._effective_tier("u", paid_at + qm.PAID_TIER_RECHECK_SECONDS + 1))
+            == "premium"
+        )
+        assert sum("FROM subscriptions" in query for query in queries) == 3
+    finally:
+        connection.set_trace_callback(None)
 
 
-def test_a_revoked_paid_tier_loses_its_budget_within_a_minute() -> None:
-    """A subscription refunded after its paid answer is seen as free on the next recheck."""
-    answers = iter(["pro", "free"])
-
-    def resolver(_user_id: str) -> str:
-        return next(answers)
-
-    mw = QuotaManagerMiddleware(FastAPI(), tier_resolver=resolver)
+def test_a_revoked_paid_tier_loses_its_budget_within_a_minute(
+    local_billing: SubscriptionBilling,
+) -> None:
+    """An ended subscription is free on the next paid recheck."""
+    _subscribe("u", subscription_id="sub_quota")
+    mw = QuotaManagerMiddleware(FastAPI())
     assert asyncio.run(mw._effective_tier("u", 1_000.0)) == "pro"
-    assert asyncio.run(mw._effective_tier("u", 1_000.0 + qm.PAID_TIER_RECHECK_SECONDS + 1)) == (
-        "free"
+    result = local_billing.handle_webhook(
+        "customer.subscription.deleted",
+        {"id": "sub_quota", "status": "canceled"},
+        event_id="evt_quota_ended",
+        event_created=int(datetime.now(UTC).timestamp()),
+    )
+    assert result["action"] == "subscription_state_applied"
+    assert qm.resolve_billing_tier("u") == "free"
+    assert (
+        asyncio.run(mw._effective_tier("u", 1_000.0 + qm.PAID_TIER_RECHECK_SECONDS + 1)) == "free"
     )
     assert qm.PAID_TIER_RECHECK_SECONDS <= 60.0
 
@@ -639,39 +717,62 @@ def test_a_revoked_paid_tier_loses_its_budget_within_a_minute() -> None:
 def test_resolved_tiers_are_dropped_with_their_counters() -> None:
     """Daily reset, the stale sweep and eviction forget the resolved tier too."""
     mw = QuotaManagerMiddleware(FastAPI())
-    mw._day_seconds = 0
     mw._resolved_tiers["reset"] = ("pro", 0.0)
     mw._reset_times["reset"] = 0.0
-    mw._maybe_reset("reset")
+    mw._maybe_reset("reset", 86_401.0)
     assert "reset" not in mw._resolved_tiers
 
-    mw._day_seconds = 86_400
     mw._reset_times["stale"] = 0.0
     mw._resolved_tiers["stale"] = ("pro", 0.0)
     mw._sweep(10_000_000.0)
     assert "stale" not in mw._resolved_tiers
 
 
-def test_eviction_forgets_resolved_tiers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An evicted key leaves no resolved tier behind."""
-    monkeypatch.setattr(qm, "MAX_TRACKED_KEYS", 10)
+def test_eviction_forgets_resolved_tiers(local_billing: SubscriptionBilling) -> None:
+    """The oldest authenticated key loses its cached free answer on eviction."""
     mw = QuotaManagerMiddleware(FastAPI())
-    for index in range(11):
-        mw._reset_times[f"k{index}"] = float(index)
-        mw._resolved_tiers[f"k{index}"] = ("pro", 0.0)
-    mw._evict_oldest()
-    assert set(mw._resolved_tiers) == set(mw._reset_times)
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/ping",
+            "headers": [],
+            "client": ("198.51.100.1", 1),
+        }
+    )
+    request.state.user_id = "oldest"
+
+    async def evict() -> None:
+        for _ in range(qm.TIER_QUOTAS["free"]):
+            assert (await mw.dispatch(request, _ping)).status_code == 200
+        assert (await mw.dispatch(request, _ping)).status_code == 429
+        assert "oldest" in mw._resolved_tiers
+        await _fill_clients(mw, qm.MAX_TRACKED_KEYS)
+
+    asyncio.run(evict())
+    assert "oldest" not in mw._reset_times
+    assert "oldest" not in mw._resolved_tiers
 
 
 @pytest.mark.parametrize(
     ("billing_name", "quota_tier"), [("PRO", "pro"), ("FREE", "free"), ("GOLD", "free")]
 )
 def test_resolve_billing_tier_maps_billing_names(
-    monkeypatch: pytest.MonkeyPatch, billing_name: str, quota_tier: str
+    local_billing: SubscriptionBilling,
+    monkeypatch: pytest.MonkeyPatch,
+    billing_name: str,
+    quota_tier: str,
 ) -> None:
     """The billing tier name maps to a quota tier; names without a quota count as free."""
-    from fluctara.api.v1 import billing as billing_routes
 
+    if billing_name == "PRO":
+        _subscribe("member")
+    if billing_name != "GOLD":
+        assert local_billing.user_tier("member") == billing_name
+        assert qm.resolve_billing_tier("member") == quota_tier
+        return
+
+    # The current membership enum rejects unknown names before quota resolution.
     class Engine:
         def user_tier(self, user_id: str) -> str:
             assert user_id == "member"
