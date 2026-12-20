@@ -57,6 +57,39 @@ For full structural validation use the corresponding schema.
   paired comparison. Reversing direction changes the selection and possibly
   the accepted cases. Record coverage and direction with every comparison.
 
+## Bounding the continuous motion field
+
+The motion exporter, mask comparison and landmark cohort share one fit.
+They keep the 60 mm Gaussian width, ridge coefficient 0.05 and original
+weights. The residual must have a global Lipschitz upper bound below one.
+A rigid rotation preserves distance, so adding this residual cannot bring
+two distinct points together. This test covers the continuous prediction.
+It does not certify the rounded mesh, landmark correspondence or anatomy.
+
+The first bound B is the square root of the largest eigenvalue of WᵀKW
+divided by the Gaussian width. When B is inconclusive, the second check
+uses coordinates and residuals scaled by that width. Outside the landmark
+box padded by six widths, each term contributes at most its scaled weight
+norm times 6 exp(−18) to the derivative norm.
+
+Inside the box, start with cubes of side h = 0.5. Trilinear interpolation
+is a convex combination of the eight corner Jacobians. Bound its spectral
+norm by the largest corner norm. For the unit Gaussian feature map, the
+squared norm of the derivative along i, i and a unit vector u is the
+Gaussian sixth moment E[Xᵢ⁴ (X·u)²] = 3 + 12 uᵢ² ≤ 15 for X standard
+normal. Thus the second derivative of the residual Jacobian along axis i
+has operator norm at most √15 B. Successive linear interpolation costs
+at most h²/8 times this bound per axis. Add 3√15 B h²/8 and a numerical
+margin of 10⁻⁹ to the largest corner norm. The tail includes the same
+margin. Floating point arithmetic is used throughout.
+
+Subdivide unresolved cubes into eight children. An inconclusive tail,
+a corner norm at least one or exhaustion of the 131072 vertex evaluation
+budget leaves the fit rejected. No held-out observations select the grid,
+the weights or the acceptance threshold. The surface report gives the
+accepted bound. Comparisons should record the software revision because
+newly resolved cases can change the set of paired scores.
+
 ## Repeated observations
 
 The cohort reader rejects a repeated pair of landmark clouds anywhere in

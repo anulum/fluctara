@@ -127,3 +127,13 @@ def test_repeated_case(run_cohort, capsys, variant):
     streams = capsys.readouterr()
     assert not streams.out
     assert "Repeated landmark clouds in cases 1 and 2" in streams.err
+
+
+def test_unresolved_large_domain(run_cohort):
+    """Do not allocate a grid spanning a large domain or report a partial certificate."""
+    rng = np.random.default_rng(40)
+    x = rng.uniform(-9000, 9000, (64, 3))
+    y = x + rng.uniform(-60, 60, x.shape)
+    case = run_cohort([dict(reference=x.tolist(), target=y.tolist())])["cases"][0]
+    assert case["status"] == "bound"
+    assert case["rigid"] and case["local"] is None

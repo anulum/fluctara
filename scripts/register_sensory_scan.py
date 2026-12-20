@@ -996,6 +996,54 @@ class MotionField:
         return base, base + motion_kernel(points, self.src) @ self.weights
 
 
+def spatial_motion_bound(src: np.ndarray, weights: np.ndarray, bound: float) -> float:
+    """Bound the residual derivative everywhere, including outside the landmark box."""
+    if not np.isfinite(bound):
+        return float("inf")
+    # In kernel-width units each term's derivative norm is |w| r exp(-r²/2).
+    # Outside the padded box all radii exceed six, on the decreasing tail.
+    centers = (src - src.min(0)) / MOTION_WIDTH_MM
+    scaled = weights / MOTION_WIDTH_MM
+    margin = 1e-9
+    best = float(np.linalg.norm(scaled, axis=1).sum() * 6 * np.exp(-18)) + margin
+    side = 0.5
+    shape = np.ceil((centers.max(0) + 12) / side).astype(int)
+    budget = 131072
+    if not best < 1 or np.prod(shape) > budget:
+        return bound
+    cells = np.indices(tuple(shape)).reshape(3, -1).T
+    offsets = np.indices((2, 2, 2)).reshape(3, -1).T
+    while len(cells):
+        vertices, ids = np.unique(
+            (cells[:, None, :] + offsets).reshape(-1, 3), axis=0, return_inverse=True
+        )
+        budget -= len(vertices)
+        if budget < 0:
+            return bound
+        norms = np.empty(len(vertices))
+        for start in range(0, len(vertices), 1024):
+            batch = slice(start, start + 1024)
+            delta = centers - (vertices[batch] * side - 6)[:, None, :]
+            kernel = np.exp(-0.5 * np.sum(delta * delta, axis=2))
+            jacobian = (delta.transpose(0, 2, 1) * kernel[:, None, :]) @ scaled
+            norms[batch] = np.linalg.norm(jacobian, ord=2, axis=(1, 2))
+            if not np.all(norms[batch] < 1):
+                return bound
+        # The third Gaussian feature derivative along i,i,u for unit u has
+        # squared norm 3 + 12*u[i]**2 <= 15. Linear interpolation of the
+        # residual Jacobian costs at most sqrt(15)*bound*side²/8 per axis.
+        variation = 3 * np.sqrt(15) * bound * side**2 / 8 + margin
+        upper = norms[ids.reshape(-1, 8)].max(axis=1) + variation
+        resolved = upper < 1
+        best = max(best, float(upper[resolved].max(initial=0)))
+        pending = cells[~resolved]
+        if 8 * len(pending) > budget:
+            return bound
+        side *= 0.5
+        cells = (2 * pending[:, None, :] + offsets).reshape(-1, 3)
+    return best
+
+
 def fit_motion_field(fit: np.ndarray) -> MotionField:
     """Build the same checked field for visualisation and mask comparisons."""
     rotation, translation = solve_pose(fit)
@@ -1011,6 +1059,8 @@ def fit_motion_field(fit: np.ndarray) -> MotionField:
     # between distinct points. It cannot certify a rounded triangle mesh.
     gram_weights = weights.T @ gram @ weights
     bound = float(np.sqrt(np.linalg.eigvalsh(gram_weights)[-1]) / MOTION_WIDTH_MM)
+    if bound >= 1:
+        bound = spatial_motion_bound(src, weights, bound)
     if not bound < 1:
         raise ValueError("Cannot exclude folding of the motion field")
     return MotionField(src, rotation, translation, weights, bound)

@@ -247,3 +247,30 @@ def test_duplicate_phase_key(motion):
     with pytest.raises(ValueError, match="Duplicate landmark document key"):
         main()
     assert not out.exists()
+
+
+def test_certify_separated_motion_modes(motion, capsys):
+    """An alternating cube mode has large feature norm but a small spatial gradient."""
+    data, series, out, argv = motion
+    # Enclose the displaced organ on both sides of the rotation axis.
+    Path(argv[1]).write_text(
+        "".join(f"v {x} {y} {z}\n" for x, y, z in product([-150, 150], repeat=3))
+        + "f 1 2 3\nf 4 3 2\nf 5 7 6\nf 8 6 7\n"
+    )
+    argv[-1] = "4"
+    for row, (x, y, _) in zip(data["phases"]["00"], data["phases"]["10"], strict=True):
+        row[2] += x * y * (1 / 120 - 1 / 1800)
+    series.write_text(json.dumps(data))
+    main()
+    report = json.loads(capsys.readouterr().out)
+    validate_report("motion.surface", report)
+    # The signed cube pattern is an eigenvector of the Gaussian Gram matrix.
+    eigenvalue = (1 - math.exp(-2)) ** 2 * (1 + math.exp(-2))
+    weight = 30 / (eigenvalue + 0.05)
+    assert math.sqrt(8 * eigenvalue) * weight / 60 > 1
+    # Exact derivative in x at (0,60,0), in physical coordinates.
+    slope = weight * 4 * math.exp(-1) * (1 - math.exp(-2)) / 60
+    assert 0 < slope <= report["residual_lipschitz_bound"] < 1
+    assert report["fit"]["max_mm"] == pytest.approx(0.05 * weight)
+    assert report["check"]["max_mm"] < 1e-10
+    assert out.is_file()
