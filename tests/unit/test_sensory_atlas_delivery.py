@@ -23,7 +23,7 @@ _BASE = "/api/v1/catalogue/anatomy"
 
 
 @pytest.mark.parametrize(
-    "name", ["thorax", "body", "head", "peripheral", "limbs", "female", "male"]
+    "name", ["thorax", "body", "head", "peripheral", "limbs", "nerves", "female", "male"]
 )
 def test_public_anatomy_data(name: str) -> None:
     """Public responses must preserve the source geometry, layer order and attribution."""
@@ -33,7 +33,8 @@ def test_public_anatomy_data(name: str) -> None:
     assert "set-cookie" not in response.headers
     metadata, geometry = response.content.split(b"\n", 1)
     manifest = json.loads(metadata)
-    assert "SPDX-License-Identifier: CC-BY-4.0" in manifest["credit"]
+    license_id = "CC-BY-SA-4.0" if name == "nerves" else "CC-BY-4.0"
+    assert f"SPDX-License-Identifier: {license_id}" in manifest["credit"]
     source = (
         Path(__file__).resolve().parents[2] / "docs/site/js" / f"sensory-{name}-data.js"
     ).read_text(encoding="utf8")

@@ -3624,7 +3624,7 @@
   overflow: hidden;
 }
 
-.sensory-volume > div:not(.volume-scene) {
+.sensory-volume > div:not(.volume-scene):not([hidden]) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

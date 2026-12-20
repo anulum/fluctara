@@ -12,6 +12,19 @@ export async function readScan(file, anchors, normals, pose) {
 	const data = await file.arrayBuffer();
 	const vertices = [],
 		indices = [];
+	const groups = [];
+	const palette = {
+		Heart: '#f5695c',
+		Liver: '#cc9365',
+		LeftKidney: '#bf667d',
+		RightKidney: '#bf667d',
+		LeftLung: '#79cacc',
+		RightLung: '#79cacc',
+		Spleen: '#c181fe',
+		Brain: '#fca1ad',
+		Spine: '#eee4c4',
+		Bladder: '#fedb8f',
+	};
 	const text = new TextDecoder().decode(data);
 	// Walk lines without allocating a second array of potentially millions of strings.
 	for (let start = 0; start < text.length;) {
@@ -20,6 +33,17 @@ export async function readScan(file, anchors, normals, pose) {
 		if (end - start > 2048) throw Error();
 		const row = text.slice(start, end).trimStart();
 		start = end + 1;
+		if (row.startsWith('o FLUCTARA-')) {
+			const name = row.trim().slice(11);
+			if (
+				!groups.length
+					? vertices.length || indices.length || !['Region', 'Skin'].includes(name)
+					: !Object.hasOwn(palette, name) || groups.some((g) => g.name === name)
+			)
+				throw Error();
+			groups.push({ name, start: indices.length, vertex: vertices.length / 3 });
+			continue;
+		}
 		if (!/^[vf]\s/.test(row)) continue;
 		const [tag, ...args] = row.split('#', 1)[0].trim().split(/\s+/);
 		if (tag === 'v') {
@@ -47,12 +71,21 @@ export async function readScan(file, anchors, normals, pose) {
 	// Only non-degenerate triangle vertices can define the scan frame.
 	const lo = [Infinity, Infinity, Infinity],
 		hi = [-Infinity, -Infinity, -Infinity];
-	let count = 0;
+	const regional = groups[0]?.name === 'Region';
+	let count = 0,
+		group = 0;
+	if (groups.length && (groups.length < 2 || pose !== 'y')) throw Error('axes');
+
 	for (let i = 0; i < indices.length; i += 3) {
+		if (groups[group + 1]?.start === i) groups[++group].start = count;
 		const a = indices[i] * 3,
 			b = indices[i + 1] * 3,
 			c = indices[i + 2] * 3;
-		if (Math.max(a, b, c) >= vertices.length) throw Error();
+		if (
+			Math.max(a, b, c) >= (groups[group + 1]?.vertex * 3 || vertices.length) ||
+			Math.min(a, b, c) < (groups[group]?.vertex || 0) * 3
+		)
+			throw Error();
 		const x = vertices[b] - vertices[a],
 			y = vertices[b + 1] - vertices[a + 1],
 			z = vertices[b + 2] - vertices[a + 2];
@@ -63,6 +96,10 @@ export async function readScan(file, anchors, normals, pose) {
 		for (const j of [a, b, c]) {
 			indices[count++] = j / 3;
 			for (let k = 0; k < 3; k++) {
+				if (group) {
+					if (vertices[j + k] < lo[k] || vertices[j + k] > hi[k]) throw Error('bounds');
+					continue;
+				}
 				lo[k] = Math.min(lo[k], vertices[j + k]);
 				hi[k] = Math.max(hi[k], vertices[j + k]);
 			}
@@ -70,13 +107,22 @@ export async function readScan(file, anchors, normals, pose) {
 	}
 	indices.length = count;
 	const height = hi[1] - lo[1];
-	const unit = height < 10 ? 1000 : height < 500 ? 10 : 1;
+	const unit = groups.length ? 1 : height < 10 ? 1000 : height < 500 ? 10 : 1;
 	const [w, h, d] = hi.map((value, i) => ((value - lo[i]) * unit) / 10);
-	if (!count || h < 90 || h > 250 || w < 20 || w > h || d < 10 || d > 65) throw Error('size');
+	if (
+		!count ||
+		h < (regional ? 10 : 90) ||
+		h > 250 ||
+		w < (regional ? 10 : 20) ||
+		w > (regional ? 100 : h) ||
+		d < 10 ||
+		d > 65
+	)
+		throw Error('size');
 	// Missing vertical bands point to a partial mesh. This is a coarse
 	// coverage check, not a classifier for bodies or scan accuracy.
 	let bands = 0;
-	for (const id of indices)
+	for (const id of indices.slice(0, groups[1]?.start))
 		bands |= 1 << Math.min(11, Math.floor(((vertices[id * 3 + 1] - lo[1]) * 12) / height));
 	if (bands !== 4095) throw Error('gaps');
 	const positions = new Float32Array(vertices.length);
@@ -84,9 +130,25 @@ export async function readScan(file, anchors, normals, pose) {
 	const center = [(hi[0] + lo[0]) / 2, hi[1] - (415 * scale) / unit, (hi[2] + lo[2]) / 2];
 	for (let i = 0; i < vertices.length; i++)
 		positions[i] = ((vertices[i] - center[i % 3]) * unit) / (i % 3 === 1 ? -10 : 10);
-	const faces = new Uint32Array(indices);
-	const normal = normals(positions, faces);
-	if (!normal.some(Boolean)) throw Error();
+	if (!groups.length) groups.push({ start: 0, vertex: 0 });
+	const meshes = groups.map(({ name, start, vertex }, i) => {
+		const next = groups[i + 1];
+		const points = positions.subarray(vertex * 3, next ? next.vertex * 3 : undefined);
+		const faces = Uint32Array.from(indices.slice(start, next?.start), (id) => id - vertex);
+		const normal = normals(points, faces);
+		if (!normal.some(Boolean)) throw Error();
+		return {
+			layer: {
+				key: i ? 'local-' + name : 'skin',
+				source: 'Local OBJ',
+				title: i ? name : 'Scanned skin',
+				colour: i ? palette[name] : '#69c8dd',
+			},
+			positions: points,
+			faces,
+			normal,
+		};
+	});
 	const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
 	const seeds = Object.fromEntries(
 		Object.entries(anchors).map(([id, a]) => [
@@ -94,18 +156,16 @@ export async function readScan(file, anchors, normals, pose) {
 			[(a[0] * w) / 67, a[1] * scale, (a[2] * d) / 29],
 		]),
 	);
-	return {
-		layer: { key: 'skin', source: 'Local OBJ', title: 'Scanned skin', colour: '#69c8dd' },
-		positions,
-		faces,
-		normal,
-		seeds,
+	Object.assign(meshes[0], {
+		regional,
+		seeds: regional ? {} : seeds,
 		unit: unit === 1 ? 'mm' : unit === 10 ? 'cm' : 'm',
 		hash: pose === 'y' ? hash : pose + '-' + hash,
 		w,
 		h,
 		d,
-	};
+	});
+	return meshes;
 }
 
 /** Export only adjusted markers. Import is atomic and tied to the exact surface. */

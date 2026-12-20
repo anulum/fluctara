@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — On-demand anatomical atlas. The accompanying data is CC BY 4.0.
+// Fluctara — On-demand anatomical atlas. See source credits in each data pack.
 
 import { readScan, profileControls } from './sensory-scan.js';
 
@@ -109,7 +109,7 @@ export async function unpackAtlas(whole, reference, cache) {
 	if (whole && reference === 'bp3d')
 		packs.push(
 			import('./sensory-head-data.js'),
-			import('./sensory-limbs-data.js'),
+			import('./sensory-nerves-data.js'),
 			import('./sensory-body-data.js'),
 		);
 	return (
@@ -596,6 +596,7 @@ export function mountAtlas(
 		regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
 	}
 	if (scan) {
+		if (scan.regional) delete regions.selected;
 		regions.full = ['My scan', 0, scan.h * 0.259, 0, scan.h * 1.08, scan.w * 1.1];
 		for (const id of ['upper', 'head', 'chest', 'left', 'right']) delete regions[id];
 	} else if (!hra) regions.legs = ['Legs', 0, 82, 0, 108, 52];
@@ -613,7 +614,7 @@ export function mountAtlas(
 		label.title = layer.source ?? layer.fma.join(', ');
 		const toggle = document.createElement('input');
 		toggle.type = 'checkbox';
-		toggle.checked = !['mirror', 'legs'].includes(layer.group);
+		toggle.checked = !['arm', 'legs'].includes(layer.group);
 		label.append(toggle, layer.title);
 		grid.append(label);
 		return toggle;
@@ -641,21 +642,21 @@ export function mountAtlas(
 			urinary: 'Kidneys & bladder',
 		});
 	const peripheral = layers.filter((layer) => layer.group === 'peripheral').map(keyOf);
-	const mirror = layers.filter((layer) => layer.group === 'mirror').map(keyOf);
+	const arm = layers.filter((layer) => layer.group === 'arm').map(keyOf);
 	const legs = layers.filter((layer) => layer.group === 'legs').map(keyOf);
 	if (peripheral.length)
 		Object.assign(presets, {
 			peripheral: 'Peripheral nerves · left',
-			mirror: 'Right arm · mirrored',
-			legs: 'Leg nerves · schematic',
-			limbs: 'Peripheral nerves · includes guides',
+			arm: 'Right arm · Z-Anatomy',
+			legs: 'Leg nerves · Z-Anatomy',
+			limbs: 'All peripheral nerves',
 		});
 	if (scan)
 		for (const id of Object.keys(presets)) if (!['all', 'custom'].includes(id)) delete presets[id];
 	if (peripheral.length) presets.all = 'Source structures';
 	if (scan) presets.all = 'My scan';
 	function original(i) {
-		return !['mirror', 'legs'].includes(layers[i].group);
+		return !['arm', 'legs'].includes(layers[i].group);
 	}
 	for (const [id, title] of Object.entries(presets)) preset.add(new Option(title, id));
 	preset.querySelector('[value="custom"]').disabled = true;
@@ -663,14 +664,16 @@ export function mountAtlas(
 	opacity.type = 'range';
 	opacity.min = '5';
 	opacity.max = '100';
-	opacity.value = scan ? '100' : '22';
+	opacity.value = scan && layers.length === 1 ? '100' : '22';
 	const label = document.createElement('label');
 	label.append(
-		hra
-			? 'Skin, lungs & bones opacity'
-			: whole
-				? 'Skin, bones & diaphragm opacity'
-				: 'Ribs, sternum & diaphragm opacity',
+		scan
+			? 'Surface opacity'
+			: hra
+				? 'Skin, lungs & bones opacity'
+				: whole
+					? 'Skin, bones & diaphragm opacity'
+					: 'Ribs, sternum & diaphragm opacity',
 		opacity,
 	);
 	function update() {
@@ -686,7 +689,7 @@ export function mountAtlas(
 	opacity.oninput = invalidate;
 	const focusRegions = {
 		peripheral: 'arm',
-		mirror: 'otherArm',
+		arm: 'otherArm',
 		legs: 'legs',
 		limbs: 'full',
 		neural: 'head',
@@ -716,15 +719,15 @@ export function mountAtlas(
 		) {
 			preset.value = 'all';
 			toggles.forEach((input, i) => (input.checked = original(i)));
-			opacity.value = scan ? '100' : '22';
+			opacity.value = scan && layers.length === 1 ? '100' : '22';
 			update();
 		} else invalidate();
 	}
 	preset.onchange = () => {
 		const sets = {
-			mirror,
+			arm,
 			legs,
-			limbs: [...peripheral, ...mirror, ...legs],
+			limbs: [...peripheral, ...arm, ...legs],
 			peripheral,
 			heart: ['FMA7088'],
 			air: ['FMA7393'],
@@ -768,7 +771,7 @@ export function mountAtlas(
 	const credit = document.createElement('p');
 	credit.className = 'thorax-credit';
 	if (scan) {
-		label.hidden = true;
+		label.hidden = layers.length === 1;
 		preset.hidden = true;
 	}
 	if (scan)
@@ -777,7 +780,13 @@ export function mountAtlas(
 			Math.round(scan.h * 10) +
 			' mm tall · OBJ units ' +
 			scan.unit +
-			' · Estimated landmarks, check each position. No internal anatomy. Scan stays in this tab.';
+			(scan.regional
+				? ' · Regional scan. Sensor estimates off.'
+				: ' · Check estimated landmarks.') +
+			(layers.length > 1
+				? ' Local registered layers. Verify alignment.'
+				: ' No internal anatomy.') +
+			' Scan stays in this tab.';
 	else if (hra)
 		credit.append(
 			link(
@@ -798,8 +807,16 @@ export function mountAtlas(
 			link('CC Attribution 4.0 International', 'https://creativecommons.org/licenses/by/4.0/'),
 			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Dashed rings mark sites behind skin. Top labels mark endpoints outside the view or cut.' +
 				(whole
-					? ' BodyParts3D 4.3 adds selected left cervical, thoracic and upper limb nerves. Right arm layers are mirrored estimates. Leg paths are schematic. Signal paths are separate from nerve anatomy.'
+					? ' BodyParts3D 4.3 adds selected left cervical, thoracic and upper limb nerves. Signal paths are separate from nerve anatomy.'
 					: ''),
+		);
+	if (peripheral.length)
+		credit.append(
+			' Right arm and leg nerves · ',
+			link('Z-Anatomy', 'https://github.com/Z-Anatomy/Models-of-human-anatomy'),
+			' · K. Okubo, G. Kervyn, M. Zielinski and L. Vinent · ',
+			link('CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'),
+			'. Selected curves fitted to this reference. The source uses symmetric pairs.',
 		);
 	// Only the two HRA specimens share a comparison session. Other views own their GPU resources.
 	const gpu = pair.get(reference) ?? upload(canvas.getContext('webgl2'), geometry);
@@ -834,7 +851,7 @@ export function mountAtlas(
 	place.textContent = 'Place on skin';
 	reset.textContent = 'Reset site';
 	calibration.append(message, place, reset);
-	if (whole && skin)
+	if (whole && skin && !scan?.regional)
 		profileControls(
 			calibration,
 			scan ? scan.hash : reference + '-v1',
@@ -918,7 +935,7 @@ export function mountAtlas(
 	}
 	function setProbe(enabled) {
 		cancelPick();
-		calibration.hidden = !enabled || !whole || !skin;
+		calibration.hidden = !enabled || !whole || !skin || !!scan?.regional;
 		isolate.hidden = report.hidden = !enabled;
 		if (!enabled) {
 			isolated = -1;
@@ -962,11 +979,13 @@ export function mountAtlas(
 		isolated = layers.findIndex((layer) => keyOf(layer) === previous.isolated);
 		move(...previous.cursor);
 	}
-	scene.before(box, report, isolate, calibration);
+	scene.before(box, report, isolate);
+	if (whole && !scan?.regional) scene.before(calibration);
 	scene.parentNode.append(credit);
 	update();
 	return {
 		unavailable,
+		regional: !!scan?.regional,
 		snapshot() {
 			return {
 				region: region.value,

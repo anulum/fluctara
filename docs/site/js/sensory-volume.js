@@ -463,7 +463,7 @@ export function mountVolume(root, select, fallback) {
 	file.setAttribute('aria-label', 'Body scan OBJ');
 	toolbar.append(file);
 	const instructions =
-		'Full-body triangular OBJ · mm, cm or m · choose orientation first · arms down · max 24 MiB · stays local';
+		'Triangle OBJ · body or registered region · mm, cm or m · choose orientation first · arms down · max 24 MiB · stays local';
 	scanButton.title = instructions;
 	scanButton.onclick = () => {
 		status.hidden = false;
@@ -622,7 +622,7 @@ export function mountVolume(root, select, fallback) {
 			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 285000;
 			// Supersample fine branches while stationary within the existing pixel budget.
 			const density =
-				['peripheral', 'legs', 'limbs', 'mirror'].includes(atlas?.preset.value) && !settle
+				['peripheral', 'legs', 'limbs', 'arm'].includes(atlas?.preset.value) && !settle
 					? Math.max(2, devicePixelRatio)
 					: devicePixelRatio;
 			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
@@ -693,9 +693,19 @@ export function mountVolume(root, select, fallback) {
 				paced ? age / model.rr.interval : time,
 			);
 		}
-		points = projectedSites(ctx, model.sites, locate, width, height, anchor, cut, behind);
+		points = projectedSites(
+			ctx,
+			atlas?.regional ? [] : model.sites,
+			locate,
+			width,
+			height,
+			anchor,
+			cut,
+			behind,
+		);
 		separateMarkers(ctx, points, model.selected, width, height);
-		drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
+		if (!atlas?.regional)
+			drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
 		atlas?.inspect(ctx, width, height);
 		last = now;
 		dirty = false;
@@ -731,6 +741,7 @@ export function mountVolume(root, select, fallback) {
 	function closeAtlas() {
 		atlas.dispose();
 		atlas = null;
+		siteList.disabled = !model.sites.length;
 		releasePair();
 		reference.hidden = false;
 		reference.value = '';
@@ -762,7 +773,7 @@ export function mountVolume(root, select, fallback) {
 			const anatomyModule = await import('./sensory-thorax.js');
 			if (disposed) return;
 			const geometry = scanFile
-				? [await anatomyModule.scanSurface(scanFile, pose.value)]
+				? await anatomyModule.scanSurface(scanFile, pose.value)
 				: await anatomyModule.unpackAtlas(whole, variant, cache);
 			if (disposed) return;
 			const hra = variant === 'female' || variant === 'male';
@@ -786,6 +797,7 @@ export function mountVolume(root, select, fallback) {
 			reference.value = whole ? variant : '';
 			atlas?.dispose();
 			atlas = next;
+			siteList.disabled = next.regional || !model.sites.length;
 			if (hra) {
 				compare.hidden = false;
 				compare.textContent = variant === 'female' ? 'Compare male' : 'Compare female';
@@ -821,11 +833,15 @@ export function mountVolume(root, select, fallback) {
 			reference.value = atlas?.reference || '';
 			status.textContent = scanFile
 				? 'Cannot open scan. ' +
-					(error.message === 'gaps'
-						? 'Missing surface bands. '
-						: error.message === 'size'
-							? 'Check scale and orientation. '
-							: '') +
+					(error.message === 'axes'
+						? 'Registered scans require Y up / +Z front. '
+						: error.message === 'bounds'
+							? 'Organ outside skin bounds. '
+							: error.message === 'gaps'
+								? 'Missing surface bands. '
+								: error.message === 'size'
+									? 'Check scale and orientation. '
+									: '') +
 					instructions
 				: atlas
 					? 'Requested anatomy unavailable. Previous atlas retained.'
@@ -960,7 +976,7 @@ export function mountVolume(root, select, fallback) {
 				next.sites.some((site, i) => site.id !== model.sites[i].id);
 			if (sitesChanged) {
 				siteList.replaceChildren(...next.sites.map((site) => new Option(site.label, site.id)));
-				siteList.disabled = !next.sites.length;
+				siteList.disabled = atlas?.regional || !next.sites.length;
 			}
 			siteList.value = next.selected || '';
 			if (!model || model.controller !== next.controller) framing.value = 'full';

@@ -146,3 +146,8 @@ path = [
 ]
 SPDX-FileCopyrightText = "The Database Center for Life Science, BodyParts3D"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = ["docs/site/js/sensory-nerves-data.js"]
+SPDX-FileCopyrightText = "Z-Anatomy, Gauthier Kervyn, Kousaku Okubo and BodyParts3D, The Database Center for Life Science"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

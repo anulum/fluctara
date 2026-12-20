@@ -123,3 +123,33 @@ def test_limb_sources_and_derived_geometry() -> None:
         if a != b
     ]
     assert len(changes) == 4 and max(changes) <= 8
+
+
+def test_z_anatomy_nerve_pack() -> None:
+    """Preserve left BP3D geometry and require named atlas objects on both legs."""
+    source = (ASSETS / "sensory-nerves-data.js").read_text()
+    assert len(source) < 1_100_000
+    assert "CC-BY-SA-4.0" in source and "Gauthier Kervyn" in source
+    layers = json.loads(source.split("export const layers = ")[1].split(";")[0])
+    assert [s["group"] for s in layers] == ["peripheral"] * 8 + ["arm"] * 6 + ["legs"] * 6
+    assert len({s["title"] for s in layers}) == 20
+    assert all("Z-Anatomy" in s["source"] for s in layers[8:])
+    for name in [
+        "Median nerve.r",
+        "Ulnar nerve.r",
+        "Sciatic nerve.r",
+        "Sciatic nerve.l",
+        "Tibial nerve.r",
+        "Tibial nerve.l",
+    ]:
+        assert name in source
+    raw = gzip.decompress(
+        base64.b64decode(source.split("export const packed = '")[1].split("'")[0])
+    )
+    previous = (ASSETS / "sensory-limbs-data.js").read_text()
+    prefix = gzip.decompress(
+        base64.b64decode(previous.split("export const packed = '")[1].split("'")[0])
+    )
+    size = sum(6 * layer["vertices"] + 2 * layer["indices"] for layer in layers[:8])
+    assert raw[:size] == prefix[:size]
+    _check_geometry(source, layers, ((-50, 50), (-50, 135), (-35, 35)))

@@ -1965,13 +1965,13 @@ def test_whole_body_landmarks_and_gates(public_page: Page, public_site_url: str)
         atlas.click()
         structures = page.get_by_label("Body structures")
         structures.wait_for()
-        for pack in ("thorax", "head", "limbs", "body"):
+        for pack in ("thorax", "head", "nerves", "body"):
             assert sum(f"sensory-{pack}-data.js" in url for url in requests) == 1
         assert page.locator(".thorax-layers input[type=checkbox]").count() == 39
         region = page.get_by_label("Atlas region")
         structures.select_option("peripheral")
         assert region.input_value() == "arm"
-        for preset, count in (("mirror", 6), ("legs", 6), ("limbs", 20)):
+        for preset, count in (("arm", 6), ("legs", 6), ("limbs", 20)):
             structures.select_option(preset)
             assert page.locator(".thorax-layers input:checked").count() == count
         structures.select_option("peripheral")
@@ -2434,6 +2434,56 @@ def test_private_surface_profile(public_page: Page, public_site_url: str) -> Non
         page.get_by_text("No changes", exact=False).wait_for()
         assert page.get_by_role("button", name="Reset site").is_enabled()
         assert writes == []
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_registered_organ_surface(public_page: Page, public_site_url: str) -> None:
+    """Reimport the actual heart and skin in one frame and reject out-of-frame changes."""
+    from fluctara.sensory_atlas import reference_pack
+
+    rows = ["o FLUCTARA-Region"]
+    offset = 0
+    for name, index in (("body", -1), ("thorax", 0)):
+        header, payload = reference_pack(name).split(b"\n", 1)
+        layer = json.loads(header)["layers"][index]
+        mesh = gzip.decompress(payload)
+        if name == "thorax":
+            rows.append("o FLUCTARA-Heart")
+        size = layer["vertices"] * 6 + layer["indices"] * 2
+        part = mesh[:size] if index == 0 else mesh[-size:]
+        pivot = layer["vertices"] * 6
+        rows.extend(
+            f"v {x / 16} {-y / 16} {z / 16}" for x, y, z in struct.iter_unpack("<hhh", part[:pivot])
+        )
+        rows.extend(
+            f"f {a + offset + 1} {b + offset + 1} {c + offset + 1}"
+            for a, b, c in struct.iter_unpack("<HHH", part[pivot:])
+        )
+        offset += layer["vertices"]
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        scan = page.get_by_label("Body scan OBJ")
+        scan.set_input_files(
+            {"name": "organs.obj", "mimeType": "text/plain", "buffer": "\n".join(rows).encode()}
+        )
+        page.get_by_text("Regional scan", exact=False).wait_for()
+        assert page.get_by_label("Inspect sensory site").is_disabled()
+        page.locator(".thorax-layers summary").click()
+        page.get_by_label("Heart", exact=True).uncheck()
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        page.get_by_role("button", name="Inspect depth").click()
+        assert page.get_by_role("button", name="Place on skin").count() == 0
+        rows[rows.index("o FLUCTARA-Heart") + 1] = "v 1000 0 0"
+        scan.set_input_files(
+            {"name": "invalid.obj", "mimeType": "text/plain", "buffer": "\n".join(rows).encode()}
+        )
+        page.get_by_text("Organ outside skin bounds", exact=False).wait_for()
+        assert page.locator(".thorax-layers input:checked").count() == 1
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
