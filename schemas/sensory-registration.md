@@ -318,3 +318,32 @@ anatomical accuracy. A successful import replaces all adjustments on that
 surface together. An invalid file leaves the previous set intact. Selecting
 another file, placing or resetting a site or leaving the surface cancels a
 pending import. No profile data is added to the section link.
+
+### Check portability across viewers
+
+The shared [reference profiles](../tests/fixtures/sensory/calibration-v1.json)
+contain three separate v1 objects keyed by `bp3d`, `female` and `male`.
+Load an individual object, not the enclosing test collection. The 57
+positions were exported from Sensory by placing the probe on each
+simplified reference skin. These are software test inputs only. See the
+[attribution](../tests/fixtures/sensory/calibration-v1.json.license) for
+the BodyParts3D and HuBMAP sources.
+
+Run `python scripts/sync_sensory_atlas.py --check --app ../fluctara-app`
+to compare the viewer pages, calibration profiles and attribution byte for
+byte. Omitting `--check` copies the canonical fixtures into the sibling
+checkout under `tests/fixtures/sensory`. The fixtures stay outside the
+public export. Use only built-in reference models when refreshing them.
+Never commit an individual scan or calibration.
+
+Run the following checks in the backend and application checkouts
+respectively. The application test uses its built static export.
+
+```sh
+python -m pytest tests/e2e/test_public_sensory_page.py::test_calibration_interoperability
+pnpm exec playwright test sensory-volume.spec.ts --grep "round-trip every"
+```
+
+Both checks visit each site, reject a mismatched reference and compare
+the entire downloaded profile with its input. Investigate differences in
+site names, coordinate frames and mesh versions before replacing a profile.

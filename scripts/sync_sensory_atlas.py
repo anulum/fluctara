@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Share research viewer styles without external dependencies
-"""Synchronise the standalone viewers and optionally the Devices checkout.
+"""Synchronise standalone viewers and optional Devices calibration fixtures.
 
 Run python scripts/sync_sensory_atlas.py --app ../fluctara-app after editing
 the shared theme in atlas.css. Use --check for a read-only comparison.
@@ -25,6 +25,9 @@ else:
     from build_sensory_review import MARKER, ROUTE, shared_theme, viewer
 
 
+CALIBRATION = Path("tests/fixtures/sensory/calibration-v1.json")
+
+
 def apply_theme(page: str, theme: str) -> str:
     """Replace only the theme suffix and pin the resulting style block."""
     css = page.split("<style>")[1].split("</style>")[0]
@@ -40,7 +43,7 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     theme = shared_theme()
-    files = {}
+    files: dict[Path, bytes] = {}
     for name in PAGES:
         if name == "index.html":
             result = app_index(SITE)
@@ -51,15 +54,22 @@ def main() -> None:
                 if name == ROUTE.name
                 else apply_theme(path.read_text(encoding="utf-8"), theme)
             )
-            files[path] = result
+            files[path] = result.encode("utf-8")
         if args.app:
-            files[args.app / "public" / ROUTE.parent / name] = result
-    for path, text in files.items():
-        if path.is_file() and path.read_text(encoding="utf-8") == text:
+            files[args.app / "public" / ROUTE.parent / name] = result.encode("utf-8")
+    if args.app:
+        # Keep portable calibration data in tests, outside the published atlas.
+        for fixture in (CALIBRATION, CALIBRATION.with_suffix(".json.license")):
+            source = Path(__file__).resolve().parents[1] / fixture
+            files[args.app / fixture] = source.read_bytes()
+    for path, data in files.items():
+        if path.is_file() and path.read_bytes() == data:
             continue
         if args.check:
-            parser.error(f"Stale atlas page {path}")
-        path.write_text(text, encoding="utf-8", newline="\n")
+            parser.error(f"Stale atlas file {path}")
+        if args.app and path.parent == args.app / CALIBRATION.parent:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
 
 if __name__ == "__main__":

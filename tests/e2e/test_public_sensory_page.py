@@ -2854,3 +2854,64 @@ def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) 
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_calibration_interoperability(public_page: Page, public_site_url: str) -> None:
+    """Check all imported coordinates through the public inspector and actual download."""
+    path = Path(__file__).resolve().parents[2] / "tests/fixtures/sensory/calibration-v1.json"
+    profiles = json.loads(path.read_bytes())
+    assert sorted(profiles) == ["bp3d", "female", "male"]
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        reference = page.get_by_label("Reference anatomy")
+        sites = page.get_by_label("Inspect sensory site")
+        inspect = page.get_by_role("button", name="Inspect depth")
+        info = page.locator(".atlas-calibration")
+        profile = page.get_by_label("Calibration file")
+        canvas = page.locator(".volume-scene canvas").last
+        for model, data in profiles.items():
+            validate_report("sensory-calibration", data)
+            assert data["identity"] == model + "-v1"
+            assert set(data["sites"]) == {site.id for site in INTERFACE_SPECS}
+            reference.select_option(model)
+            page.wait_for_function(
+                "id => document.querySelector('[aria-label=\"Reference anatomy\"]').value === id",
+                arg=model,
+            )
+            if inspect.get_attribute("aria-pressed") != "true":
+                inspect.click()
+            profile.set_input_files(
+                {
+                    "name": "calibration.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(data).encode(),
+                }
+            )
+            info.get_by_text("Restored sites · 19").wait_for()
+            for site in data["sites"]:
+                sites.select_option(site)
+                label = sites.locator("option:checked").inner_text()
+                canvas.scroll_into_view_if_needed()
+                info.get_by_text(re.compile(rf"^{re.escape(label)} · [0-9.]+ mm offset")).wait_for(
+                    timeout=6000
+                )
+                assert info.get_by_role("button", name="Reset site").is_enabled()
+            wrong = profiles["female" if model == "male" else "male"]
+            profile.set_input_files(
+                {
+                    "name": "different.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(wrong).encode(),
+                }
+            )
+            info.get_by_text("No changes", exact=False).wait_for()
+            with page.expect_download() as event:
+                info.get_by_role("button", name="Save calibration").click()
+            exported = event.value.path()
+            assert exported and json.loads(exported.read_bytes()) == data
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

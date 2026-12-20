@@ -45,3 +45,16 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     argv.pop()
     sync.main()
     assert body.read_bytes() == original
+    for filename in ("calibration-v1.json", "calibration-v1.json.license"):
+        path = tmp_path / "tests/fixtures/sensory" / filename
+        source = Path(__file__).resolve().parents[2] / path.relative_to(tmp_path)
+        assert path.read_bytes() == source.read_bytes()
+        damaged = source.read_bytes().replace(b"\n", b"\r\n")
+        path.write_bytes(damaged)
+        argv.append("--check")
+        with pytest.raises(SystemExit):
+            sync.main()
+        assert path.read_bytes() == damaged
+        argv.pop()
+        sync.main()
+        assert path.read_bytes() == source.read_bytes()
