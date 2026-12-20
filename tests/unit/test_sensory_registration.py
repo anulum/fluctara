@@ -186,3 +186,112 @@ def test_nifti_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     with pytest.raises(SystemExit):
         main()
     assert not output.exists()
+
+
+def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real Part 10 files, sagittal slices, anisotropic voxels and a flipped mask."""
+    import numpy as np
+
+    pd = pytest.importorskip("pydicom")
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("skimage.measure")
+    folder = tmp_path / "series"
+    folder.mkdir()
+    skin = tmp_path / "surface.obj"
+    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
+    mask = tmp_path / "labels.nii.gz"
+    out = tmp_path / "result.obj"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--aligned",
+            "--regional",
+            "--volume",
+            str(folder),
+            "--labels",
+            str(mask),
+            "--organ",
+            "Heart=1",
+        ],
+    )
+
+    def write_slice(k: int, **fields: object) -> None:
+        ds = pd.Dataset()
+        ds.file_meta = pd.dataset.FileMetaDataset()
+        ds.file_meta.TransferSyntaxUID = pd.uid.ExplicitVRLittleEndian
+        ds.Modality = "MR"
+        ds.SOPClassUID = pd.uid.MRImageStorage
+        ds.SOPInstanceUID = f"2.25.{100 + k}"
+        ds.StudyInstanceUID = "2.25.1"
+        ds.SeriesInstanceUID = "2.25.2"
+        ds.FrameOfReferenceUID = "2.25.3"
+        ds.PatientID = "fixture-do-not-export"
+        ds.Rows = 8
+        ds.Columns = 10
+        ds.SamplesPerPixel = 1
+        ds.PhotometricInterpretation = "MONOCHROME2"
+        ds.BitsAllocated = ds.BitsStored = 16
+        ds.HighBit = 15
+        ds.PixelRepresentation = 0
+        ds.PixelSpacing = [2, 1.5]
+        ds.ImageOrientationPatient = [0, 1, 0, 0, 0, 1]
+        ds.ImagePositionPatient = [10 + 4 * k, 20, 30]
+        ds.InstanceNumber = 10 - k
+        ds.PixelData = np.full((8, 10), k, dtype="<u2").tobytes()
+        for key, value in fields.items():
+            setattr(ds, key, value)
+        ds.save_as(folder / f"{10 - k}.dcm", enforce_file_format=True)
+
+    data = np.zeros((10, 8, 6), dtype=np.uint8)
+    data[3:6, 2:5, 1:4] = 1
+    affine = np.array([[0, 0, -4, -10], [-1.5, 0, 0, -20], [0, 2, 0, 30], [0, 0, 0, 1]])
+
+    def save(shift: float) -> None:
+        # Swap the first two axes and reverse the slice order without resampling.
+        transform = affine[:, [1, 0, 2, 3]].copy()
+        transform[:, 3] += 5 * transform[:, 2]
+        transform[:, 2] *= -1
+        transform[0, 3] += shift
+        image = nib.Nifti1Image(data.transpose(1, 0, 2)[:, :, ::-1], transform)
+        image.header.set_xyzt_units("mm")
+        nib.save(image, mask)
+
+    for k in (4, 0, 5, 1, 3, 2):
+        write_slice(k)
+    save(0)
+    main()
+    text = out.read_text()
+    assert "fixture-do-not-export" not in text
+    vertices = text.split("o FLUCTARA-Heart\n")[1].splitlines()
+    xyz = np.array([list(map(float, row.split()[1:])) for row in vertices if row.startswith("v ")])
+    np.testing.assert_allclose(xyz.mean(0), [18, 36, -26])
+    np.testing.assert_allclose(np.ptp(xyz, axis=0), [12, 6, 4.5])
+    out.unlink()
+    save(0.1)
+    with pytest.raises(SystemExit):
+        main()
+    save(0)
+    (folder / "8.dcm").unlink()
+    with pytest.raises(ValueError, match="irregular"):
+        main()
+    for fields in [
+        {"ImagePositionPatient": [14, 20, 30]},
+        {"ImagePositionPatient": [18, 22, 30]},
+        {"ImageOrientationPatient": [0, 1, 0, 0, 1, 0]},
+        {"SeriesInstanceUID": "2.25.456"},
+        {"FrameOfReferenceUID": "2.25.456"},
+        {"SOPInstanceUID": "2.25.101"},
+        {"PatientID": "unrelated"},
+        {"NumberOfFrames": 2},
+        {"PixelData": b"\0\0"},
+        {"PixelSpacing": [1.5, 2]},
+        {"ImageType": ["ORIGINAL", "PRIMARY", "LOCALIZER"]},
+    ]:
+        write_slice(2, **fields)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()

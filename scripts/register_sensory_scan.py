@@ -7,7 +7,7 @@
 # Fluctara — Offline rigid registration for same-subject OBJ surfaces
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy>=2,<3", "nibabel>=5.3,<6", "scikit-image>=0.25,<0.27"]
+# dependencies = ["numpy>=2,<3", "nibabel>=5.3,<6", "scikit-image>=0.25,<0.27", "pydicom>=3,<4"]
 # ///
 """Register segmented organs to one person's skin, in millimetres.
 
@@ -20,7 +20,13 @@ The rigid transform cannot compensate for changes in posture or breathing.
 For a segmented CT or MRI, use uv run --script scripts/register_sensory_scan.py
 skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 --organ Heart=51 (example label only). Confirm label IDs against your source.
-The volume and mask must share a grid. NIfTI RAS millimetres are converted
+Alternatively pass --volume DIRECTORY with only one uncompressed classic
+CT or MR series (at least three parallel single-frame slices). Provide the
+segmentation separately as a NIfTI label map. The image validates the grid,
+not the segmentation. DICOM axes may be reordered or reversed in the label
+map if physical voxel positions match. No intensity-based segmentation or
+DICOM SEG decoding is performed. The volume and mask must share a grid.
+NIfTI RAS millimetres are converted
 to the OBJ axes above before applying any landmark transform. Pair coordinates
 must already use those OBJ axes. Confirm subject, laterality, units and pose
 independently. Matching grids do not establish identity. Keep scans local.
@@ -31,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import product
 from pathlib import Path
 
 import numpy as np
@@ -106,6 +113,126 @@ def mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
     ):
         raise ValueError("Invalid triangular OBJ")
     return v, f
+
+
+def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
+    """Validate one classic single-frame series, retaining only its RAS grid."""
+    from pydicom import dcmread
+    from pydicom.errors import InvalidDicomError
+    from pydicom.uid import CTImageStorage, MRImageStorage
+
+    files = [f for f in folder.iterdir() if f.is_file() and not f.name.startswith(".")]
+    if not 3 <= len(files) <= 4096:
+        raise ValueError("Expected 3 to 4096 DICOM slices in a dedicated directory")
+    seen = set()
+    positions = []
+    identity = None
+    for path in files:
+        if path.is_symlink() or path.stat().st_size > 64 * 1024**2:
+            raise ValueError("Unsupported DICOM file")
+        try:
+            ds = dcmread(path)
+            sop = ds.SOPInstanceUID
+            if (
+                ds.SOPClassUID != {"MR": MRImageStorage, "CT": CTImageStorage}.get(ds.Modality)
+                or ds.file_meta.MediaStorageSOPClassUID != ds.SOPClassUID
+                or ds.file_meta.MediaStorageSOPInstanceUID != sop
+                or ds.file_meta.TransferSyntaxUID.is_compressed
+                or int(ds.get("NumberOfFrames", 1)) != 1
+                or ds.SamplesPerPixel != 1
+                or ds.PhotometricInterpretation not in ("MONOCHROME1", "MONOCHROME2")
+                or ds.BitsAllocated not in (8, 16)
+                or ds.get("AnatomicalOrientationType", "BIPED") != "BIPED"
+                or {"LOCALIZER", "MOSAIC", "SCOUT"}.intersection(ds.get("ImageType", []))
+            ):
+                raise ValueError("Unsupported DICOM image type")
+            size = (int(ds.Columns), int(ds.Rows), len(files))
+            if min(size) < 2 or max(size) > 4096 or np.prod(size) > 134_217_728:
+                raise ValueError("Unsupported DICOM volume size")
+            ids = (ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.FrameOfReferenceUID)
+            if not all(uid and uid.is_valid for uid in (*ids, sop)) or sop in seen:
+                raise ValueError("Invalid or repeated DICOM identifiers")
+            seen.add(sop)
+            key = (
+                ids,
+                ds.Modality,
+                ds.get("PatientID"),
+                size,
+                ds.BitsAllocated,
+                ds.BitsStored,
+                ds.PixelRepresentation,
+                ds.PhotometricInterpretation,
+                ds.get("TemporalPositionIdentifier"),
+                ds.get("EchoNumbers"),
+                ds.get("SpacingBetweenSlices"),
+            )
+            direction = np.asarray(ds.ImageOrientationPatient, dtype=float)
+            pitch = np.asarray(ds.PixelSpacing, dtype=float)
+            origin = np.asarray(ds.ImagePositionPatient, dtype=float)
+            if (
+                direction.shape != (6,)
+                or pitch.shape != (2,)
+                or origin.shape != (3,)
+                or not np.isfinite(np.concatenate([direction, pitch, origin])).all()
+                or np.any(pitch <= 0)
+            ):
+                raise ValueError("Invalid DICOM geometry")
+            if identity is None:
+                identity, axes, spacing = key, direction, pitch
+            elif (
+                key != identity
+                or not np.allclose(direction, axes, rtol=0, atol=1e-6)
+                or not np.allclose(pitch, spacing, rtol=0, atol=1e-6)
+            ):
+                raise ValueError("Mixed DICOM series or inconsistent slice geometry")
+            positions.append(origin)
+            expected = size[0] * size[1] * (ds.BitsAllocated // 8)
+            if len(ds.PixelData) != expected + expected % 2 or ds.pixel_array.shape != size[1::-1]:
+                raise ValueError("Invalid DICOM pixel data")
+        except (AttributeError, InvalidDicomError, TypeError, OverflowError) as exc:
+            raise ValueError("Missing or invalid DICOM fields") from exc
+
+    # PixelSpacing is row then column. Sort on the physical normal, never filenames.
+    x, y = axes.reshape(2, 3)
+    if not np.allclose(axes.reshape(2, 3) @ axes.reshape(2, 3).T, np.eye(2), rtol=0, atol=1e-5):
+        raise ValueError("Invalid DICOM direction cosines")
+    normal = np.cross(x, y)
+    normal /= np.linalg.norm(normal)
+    ordered = np.array(sorted(positions, key=lambda p: float(p @ normal)))
+    step = float((ordered[-1] - ordered[0]) @ normal) / (len(files) - 1)
+    predicted = ordered[0] + np.arange(len(files))[:, None] * step * normal
+    if (
+        step <= 0
+        or not np.allclose(ordered, predicted, atol=min(1e-3, step / 10), rtol=0)
+        or (
+            "SpacingBetweenSlices" in ds
+            and not np.isclose(float(ds.SpacingBetweenSlices), step, atol=1e-3, rtol=0)
+        )
+    ):
+        raise ValueError("Duplicate, tilted or irregular DICOM slices")
+    affine = np.eye(4)
+    affine[:3, :] = np.column_stack((x * spacing[1], y * spacing[0], normal * step, ordered[0]))
+    affine[:2, :] *= -1  # Patient LPS to NIfTI RAS.
+    return size, affine
+
+
+def same_dicom_grid(
+    size: tuple[int, int, int], affine: np.ndarray, shape: tuple[int, ...], transform: np.ndarray
+) -> bool:
+    """Allow lossless axis permutations and flips, with no interpolation."""
+    mapping = np.linalg.solve(affine, transform)
+    axes = np.rint(mapping[:3, :3])
+    if not np.array_equal(axes.T @ axes, np.eye(3)):
+        return False
+    if not np.array_equal(abs(axes) @ np.array(shape), size):
+        return False
+    # Compare all corners in millimetres so rounding cannot accumulate unnoticed.
+    corners = np.array(list(product(*[(0, n - 1) for n in shape])))
+    expected = corners @ axes.T + np.where(axes.sum(axis=1) < 0, np.array(size) - 1, 0)
+    delta = (corners @ transform[:3, :3].T + transform[:3, 3]) - (
+        expected @ affine[:3, :3].T + affine[:3, 3]
+    )
+    return bool(np.max(np.linalg.norm(delta, axis=1)) <= 1e-3)
 
 
 def nifti_grid(path: Path, *, assume_mm: bool, labels: bool) -> tuple[np.ndarray, np.ndarray]:
@@ -192,7 +319,7 @@ def main() -> None:
     mode.add_argument("--aligned", action="store_true")
     mode.add_argument("--pairs", type=Path)
     parser.add_argument("--tolerance-mm", type=float, default=0)
-    parser.add_argument("--volume", type=Path, help="CT or MRI NIfTI reference volume")
+    parser.add_argument("--volume", type=Path, help="NIfTI file or single-series DICOM directory")
     parser.add_argument(
         "--labels", type=Path, help="Matching NIfTI segmentation. Use --organ Name=integer"
     )
@@ -203,15 +330,24 @@ def main() -> None:
     )
     args = parser.parse_args()
     if bool(args.volume) != bool(args.labels) or (args.assume_mm and not args.volume):
-        parser.error("Provide both --volume and --labels for NIfTI input")
+        parser.error("Provide both --volume and --labels for volume input")
     label_grid = None
     used_labels: set[int] = set()
     if args.volume:
-        image, affine = nifti_grid(args.volume, assume_mm=args.assume_mm, labels=False)
-        shape = image.shape
-        del image
+        dicom = args.volume.is_dir()
+        if dicom:
+            shape, affine = dicom_grid(args.volume)
+        else:
+            image, affine = nifti_grid(args.volume, assume_mm=args.assume_mm, labels=False)
+            shape = image.shape
+            del image
         label_grid, transform = nifti_grid(args.labels, assume_mm=args.assume_mm, labels=True)
-        if label_grid.shape != shape or not np.allclose(affine, transform, rtol=0, atol=1e-5):
+        matches = (
+            same_dicom_grid(shape, affine, label_grid.shape, transform)
+            if dicom
+            else label_grid.shape == shape and np.allclose(affine, transform, rtol=0, atol=1e-5)
+        )
+        if not matches:
             parser.error("Image and label grids differ")
     rotation, translation = np.eye(3), np.zeros(3)
     if args.pairs:
