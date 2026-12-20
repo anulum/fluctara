@@ -25,6 +25,12 @@ body{background:#07191f;color:#e5f4f4;margin:0;font:16px/1.55 system-ui,sans-ser
 #human table{width:100%;table-layout:fixed;min-width:0;border-collapse:collapse}
 #human th,#human td{padding:10px 4px;border-bottom:1px solid #355860;text-align:left;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:740px){.hgrid{grid-template-columns:1fr}#human table{font-size:14px}.hcard{padding:14px}}
+#muscleMap{display:block;width:100%;max-width:370px;height:auto;margin:12px auto;cursor:crosshair;background:#091e27;border-radius:14px;image-rendering:pixelated}
+#muscleMap:focus-visible{outline:2px solid #ffcb88}
+#voxel{display:block;min-height:3.4em;color:#fcdeb0;font-size:15px;font-variant-numeric:tabular-nums}
+.slice-controls{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:14px}
+#sliceInfo{font-size:14px}
+#muscleMap[hidden]{display:none}
 #mat{font:16px/1.55 system-ui,sans-serif;color:#e5f4f4;max-width:1110px;margin:auto;overflow-wrap:anywhere}
 #mat h2{font-size:clamp(24px,4vw,36px);line-height:1.15;margin:14px 0}
 #mat p{color:#bed1d8;margin:12px 0}

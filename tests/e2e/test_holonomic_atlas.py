@@ -36,9 +36,23 @@ def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
             value = page.locator("#humanResults strong").nth(i).inner_text()
             assert abs(float(value.split()[0]) - expected) <= 0.000051
     muscle = page.locator("#muscleMap")
-    before = muscle.get_attribute("fill")
+    page.wait_for_function("document.querySelector('#sliceInfo').textContent.includes('2050')")
+    probe = page.locator("#voxel")
+    assert "Right flexor digitorum profundus" in probe.inner_text()
+    assert "uZ²" in probe.inner_text()
+    before = muscle.evaluate("el => el.toDataURL()")
     page.locator("#orientation").select_option(index=1)
-    assert muscle.get_attribute("fill") != before
+    assert muscle.evaluate("el => el.toDataURL()") != before
+    assert "uZ²" not in probe.inner_text()
+    muscle.press("ArrowRight")
+    assert "grid 40, 39" in probe.inner_text()
+    page.locator("#armSide").select_option(index=1)
+    assert "Left forearm" in page.locator("#sliceInfo").inner_text()
+    for index, z in enumerate((1870, 1960, 2050, 2140, 2230)):
+        page.locator("#armLevel").select_option(index=index)
+        assert f"Z index {z}" in page.locator("#sliceInfo").inner_text()
+    muscle.click(position={"x": 5, "y": 5})
+    assert "no estimate" in probe.inner_text()
     page.locator("#mtProperty").select_option(index=1)
     page.locator("#mtTissue").select_option(index=1)
     assert page.locator("#mtMeasured").inner_text() == "0.91 S/m"

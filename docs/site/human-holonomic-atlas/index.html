@@ -25,29 +25,30 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 <section id="human">
 <p class="cap">01　/　HUMAN FOREARM · IN VIVO</p>
 <h2>Conductivity along and across muscle fibres</h2>
-<p>Explore estimates from ten volunteers. The study combined impedance measurements, imaging and individual forearm models. This diagram shows tissue classes, not a scan of your arm.</p>
+<p>Explore estimates from ten volunteers. The study combined impedance measurements, imaging and individual forearm models. Inspect separate sections of the adult male Alvar reference model. The fibre directions are simulated.</p>
 <div class="hgrid">
 <div class="hcard">
 <label for="hzHuman">Frequency　<output id="hzRead"></output></label>
 <input id="hzHuman" type="range" min="2" max="6" step="0.01" value="4">
 <div class="hline"><span>100 Hz</span><span>10 kHz</span><span>1 MHz</span></div>
-<svg viewBox="0 0 400 204" role="img" aria-label="Schematic cross-section of the forearm with uniform tissue classes and two bones. Longitudinal fibres run out of the plane.">
-<path id="fatMap" d="M21 88 Q33 22 130 16 Q240 5 319 48 Q395 95 354 148 Q314 201 187 187 Q-1 169 21 88Z" stroke="#d2baa2" stroke-width="4"/>
-<g id="muscleMap" stroke="#112b33" stroke-width="2">
-<path d="M44 88Q66 19 174 33L160 94Q102 117 44 88Z"/>
-<path d="M178 33Q309 32 340 107Q231 143 163 94Z"/>
-<path d="M43 92Q113 114 162 98L203 171Q51 158 43 92Z"/>
-<path d="M166 98Q244 134 342 110Q327 178 207 171Z"/>
-</g>
-<g fill="#e5ded1" stroke="#364956" stroke-width="5"><ellipse cx="121" cy="103" rx="21" ry="25"/><ellipse cx="260" cy="116" rx="24" ry="20"/></g>
-<g fill="#04151a" font-size="16" font-weight="bold"><text x="158" y="69">Muscle</text><text x="42" y="158">Fat</text></g>
-</svg>
+<div class="slice-controls">
+<label>Forearm <select id="armSide"><option>Right</option><option>Left</option></select></label>
+<label>Section <select id="armLevel"></select></label>
+</div>
+<canvas id="muscleMap" tabindex="0" aria-label="Forearm section. Tap a tissue or use the arrow keys to inspect a reference voxel."></canvas>
+<output id="voxel" aria-live="polite"></output>
 <div class="hline"><span>0 S/m</span><span class="ramp"></span><span>1 S/m</span></div>
-<p>Each tissue has a single fitted value. Bone is unmodelled here. Shape and colour do not encode local uncertainty.</p>
+<p id="sliceInfo"></p>
+<details><summary>How to read this map</summary>
+<p>Tap a tissue or use the arrow keys. The number after # identifies a muscle region in Alvar. The pale outline identifies that region. The ring locates a voxel in the reference model. Anterior is up. The model’s right is on the right. Grey tissues have no conductivity assigned.</p>
+<p>Across and along show the fitted muscle values. Body axis projects the same values onto the vertical axis using each voxel’s estimated fibre direction. The projection is σ⊥ + (σ∥ − σ⊥) uZ². All fat voxels use the subcutaneous fat fit as an approximation. The source was sampled every third voxel, so fine structures may be missing.</p>
+<p>These are two independent sources. The geometry does not belong to the ten study participants. Colour does not encode local uncertainty, temperature or measured current. No personal registration is implied.</p>
+<p>Reference sections adapted from <a href="https://doi.org/10.5281/zenodo.14901199" target="_blank" rel="noopener noreferrer">Alvar v17.0.0</a> © 2025 Otto Kangasmaa. Cropping, quantisation and colour mapping by FLUCTARA. Based on Alvar © 2018 Ilkka Laakso and Tuukka Lehtinen. The adapted anatomy and maps are licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+</details>
 </div>
 <div class="hcard">
 <label for="orientation">Muscle direction</label>
-<select id="orientation"><option>Across fibres</option><option>Along fibres</option></select>
+<select id="orientation"><option>Across fibres</option><option>Along fibres</option><option selected>Body axis</option></select>
 <div id="humanResults" aria-live="polite"></div>
 <svg id="hCurve" viewBox="0 0 410 210" role="img" aria-label="Fitted conductivity in S/m by log frequency in Hz"></svg>
 <small>Real conductivity · S/m　 /　 Log frequency · Hz</small>
