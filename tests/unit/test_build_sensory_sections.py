@@ -30,6 +30,11 @@ def test_replay_both_references(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     page = output.read_text(encoding="utf-8")
     pack = json.loads(page.split("const pack=")[1].split(";")[0])
     assert (pack["width"], pack["height"], pack["pix"]) == (253, 120, 0.45)
+    # Pin the original uncompressed index streams independently of the codec.
+    expected = {
+        "female": "08debfb6f1a68aeff503828f5dafadb38b706b48f141d03fbef7eebc550d9494",
+        "male": "0e7816bdecd86a26e93ad2fc779bf237de41409413fe8d9324ccd33bb0b22e68",
+    }
     total = 0
     for key, levels, layers, occupied in (("female", 112, 16, 289), ("male", 123, 15, 314)):
         ref = pack[key]
@@ -37,6 +42,7 @@ def test_replay_both_references(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         assert ref["levels"] == sorted(set(ref["levels"]))
         assert len(ref["layers"]) == layers
         payload = gzip.decompress(base64.b64decode(ref["packed"], validate=True))
+        assert hashlib.sha256(payload).hexdigest() == expected[key]
         stream = iter(struct.iter_unpack("<H", payload))
         count = 0
         for _ in ref["layers"]:
