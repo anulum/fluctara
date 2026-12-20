@@ -301,6 +301,7 @@ def test_public_catalogue_openapi_surface_is_get_only_and_non_fielding(app: Fast
     }
     assert set(catalogue_paths) == {
         "/api/v1/catalogue",
+        "/api/v1/catalogue/anatomy/{pack}",
         "/api/v1/catalogue/products/{programme_id}/{version}",
         "/api/v1/catalogue/collections/{collection_id}",
     }

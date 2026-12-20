@@ -1,0 +1,866 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — On-demand anatomical atlas. The accompanying data is CC BY 4.0.
+
+const vertex = `#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+uniform vec4 camera;
+uniform vec2 scale;
+uniform vec3 origin;
+out vec3 n;
+out float depth;
+vec3 rotate(vec3 v) {
+  float z = v.z*camera.x - v.x*camera.y;
+  return vec3(v.x*camera.x + v.z*camera.y, v.y*camera.w-z*camera.z, z*camera.w+v.y*camera.z);
+}
+void main() {
+  vec3 p = rotate(position-origin);
+  gl_Position = vec4(p.xy*scale,-p.z/220.,1.);
+  n = rotate(normal);
+  depth = position.z;
+}`;
+
+const fragment = `#version 300 es
+precision highp float;
+uniform vec4 colour;
+uniform float cut;
+in vec3 n;
+in float depth;
+out vec4 pixel;
+void main(){
+  if (depth>cut) discard;
+  vec3 norm=normalize(n+vec3(0.,0.,.00001));
+  if(norm.z<0.) norm=-norm;
+  vec3 key=normalize(vec3(-.45,-.7,.66));
+  float diff=max(0.,dot(norm,key));
+  float rim=pow(max(0.,1.-abs(norm.z)),2.);
+  float spec=pow(max(0.,dot(norm,normalize(key+vec3(0,0,1)))),32.);
+  vec3 c=colour.rgb*(.43+.62*diff)+vec3(.16,.27,.33)*rim+vec3(.19)*spec;
+  pixel=vec4(c,colour.a);
+}`;
+
+// Area weighted normals for the simplified geometry, independent per OBJ element.
+function normals(v, faces) {
+	const result = new Float32Array(v.length);
+	for (let j = 0; j < faces.length; j += 3) {
+		const a = 3 * faces[j],
+			b = 3 * faces[j + 1],
+			c = 3 * faces[j + 2];
+		if (Math.max(a, b, c) >= v.length) throw new Error('Invalid atlas index');
+		const x = v[b] - v[a],
+			y = v[b + 1] - v[a + 1],
+			z = v[b + 2] - v[a + 2];
+		const u = v[c] - v[a],
+			w = v[c + 1] - v[a + 1],
+			t = v[c + 2] - v[a + 2];
+		for (let k = j; k < j + 3; k++) {
+			const i = 3 * faces[k];
+			result[i] += y * t - z * w;
+			result[i + 1] += z * u - x * t;
+			result[i + 2] += x * w - y * u;
+		}
+	}
+	for (let i = 0; i < v.length; i += 3) {
+		const length = Math.hypot(result[i], result[i + 1], result[i + 2]) || 1;
+		for (let j = i; j < i + 3; j++) result[j] /= length;
+	}
+	return result;
+}
+
+/** Decode the local asset only after explicit selection. */
+async function unpack({ layers, packed }) {
+	const binary = atob(packed);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+	const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+	const buffer = await new Response(stream).arrayBuffer();
+	const expected = layers.reduce((n, layer) => n + layer.vertices * 6 + layer.indices * 2, 0);
+	if (buffer.byteLength !== expected) throw new Error('Incomplete anatomy');
+	let offset = 0;
+	return layers.map((layer) => {
+		const quantized = new Int16Array(buffer, offset, layer.vertices * 3);
+		const positions = new Float32Array(quantized.length);
+		for (let i = 0; i < positions.length; i++) positions[i] = quantized[i] / 160;
+		offset += layer.vertices * 6;
+		const faces = new Uint16Array(buffer, offset, layer.indices);
+		offset += layer.indices * 2;
+		return { layer, positions, faces, normal: normals(positions, faces) };
+	});
+}
+
+/** All packs share a coordinate system. The small thorax never requires the other packs. */
+export async function unpackAtlas(whole, reference, cache) {
+	const packs =
+		reference === 'female'
+			? [import('./sensory-female-data.js')]
+			: reference === 'male'
+				? [import('./sensory-male-data.js')]
+				: [import('./sensory-thorax-data.js')];
+	if (whole && reference === 'bp3d')
+		packs.push(import('./sensory-head-data.js'), import('./sensory-body-data.js'));
+	return (
+		await Promise.all(
+			packs.map(async (request) => {
+				const pack = await request;
+				if (!cache.has(pack)) cache.set(pack, await unpack(pack));
+				return cache.get(pack);
+			}),
+		)
+	).flat();
+}
+
+function keyOf(layer) {
+	return layer.key ?? layer.fma[0];
+}
+
+// Keep source order. Each block encloses 24 consecutive triangles in object
+// space, so rotation, cut depth and specimen comparison never rebuild the index.
+const blockSize = 24 * 3;
+const probeIndexes = new WeakMap();
+function probeIndex(mesh) {
+	const { positions: v, faces } = mesh;
+	const boxes = new Float64Array(Math.ceil(faces.length / blockSize) * 6);
+	for (let start = 0, j = 0; start < faces.length; start += blockSize, j += 6) {
+		let x0 = Infinity,
+			y0 = Infinity,
+			z0 = Infinity,
+			x1 = -Infinity,
+			y1 = -Infinity,
+			z1 = -Infinity;
+		const end = Math.min(start + blockSize, faces.length);
+		for (let k = start; k < end; k++) {
+			const i = faces[k] * 3;
+			x0 = Math.min(x0, v[i]);
+			x1 = Math.max(x1, v[i]);
+			y0 = Math.min(y0, v[i + 1]);
+			y1 = Math.max(y1, v[i + 1]);
+			z0 = Math.min(z0, v[i + 2]);
+			z1 = Math.max(z1, v[i + 2]);
+		}
+		boxes[j] = (x0 + x1) / 2;
+		boxes[j + 1] = (y0 + y1) / 2;
+		boxes[j + 2] = (z0 + z1) / 2;
+		boxes[j + 3] = (x1 - x0) / 2;
+		boxes[j + 4] = (y1 - y0) / 2;
+		boxes[j + 5] = (z1 - z0) / 2;
+	}
+	probeIndexes.set(mesh, boxes);
+	return boxes;
+}
+
+// Test the projected box first. Preserve the original float32 vertex projection
+// and barycentric world-space cut for each candidate, including edge hits.
+function depthLayers(geometry, toggles, camera, bounds, cut, point) {
+	const [c, s, t, u] = camera;
+	const [ox, oy, oz] = bounds[4];
+	const x = (point[0] - 0.5) * bounds[0],
+		y = (point[1] - 0.5) * bounds[1];
+	const hits = [];
+	const projected = new Float32Array(9);
+	const absC = Math.abs(c),
+		absS = Math.abs(s),
+		absT = Math.abs(t),
+		absU = Math.abs(u);
+	geometry.forEach((mesh, index) => {
+		if (!toggles[index].checked) return;
+		const { positions: v, faces, layer } = mesh;
+		const boxes = probeIndexes.get(mesh) ?? probeIndex(mesh);
+		let nearest = -Infinity;
+		for (let j = 0, start = 0; j < boxes.length; j += 6, start += blockSize) {
+			const rx = boxes[j + 3],
+				ry = boxes[j + 4],
+				rz = boxes[j + 5];
+			if (boxes[j + 2] - rz > cut) continue;
+			const cx = boxes[j] - ox,
+				cy = boxes[j + 1] - oy,
+				cz = boxes[j + 2] - oz;
+			if (Math.abs(c * cx + s * cz - x) > absC * rx + absS * rz + 1e-6) continue;
+			if (
+				Math.abs(u * cy - t * (c * cz - s * cx) - y) >
+				absU * ry + absT * (absC * rz + absS * rx) + 1e-6
+			)
+				continue;
+			const end = Math.min(start + blockSize, faces.length);
+			for (let k = start; k < end; k += 3) {
+				for (let h = 0; h < 3; h++) {
+					const i = 3 * faces[k + h];
+					const vx = v[i] - ox,
+						vy = v[i + 1] - oy,
+						vz = v[i + 2] - oz;
+					const depth = c * vz - s * vx;
+					projected[h * 3] = c * vx + s * vz - x;
+					projected[h * 3 + 1] = u * vy - t * depth - y;
+					projected[h * 3 + 2] = t * vy + u * depth;
+				}
+				const a = 0,
+					b = 3,
+					d = 6;
+				const ax = projected[a],
+					bx = projected[b],
+					dx = projected[d];
+				if (Math.min(ax, bx, dx) > 0 || Math.max(ax, bx, dx) < 0) continue;
+				const ay = projected[a + 1],
+					by = projected[b + 1],
+					dy = projected[d + 1];
+				const wa = bx * dy - dx * by,
+					wb = dx * ay - ax * dy,
+					wd = ax * by - bx * ay;
+				const sum = wa + wb + wd;
+				if (!sum || wa * sum < 0 || wb * sum < 0 || wd * sum < 0) continue;
+				if (
+					(wa * v[3 * faces[k] + 2] + wb * v[3 * faces[k + 1] + 2] + wd * v[3 * faces[k + 2] + 2]) /
+						sum >
+					cut
+				)
+					continue;
+				nearest = Math.max(
+					nearest,
+					(wa * projected[a + 2] + wb * projected[b + 2] + wd * projected[d + 2]) / sum,
+				);
+			}
+		}
+		if (Number.isFinite(nearest)) hits.push({ nearest, title: layer.title });
+	});
+	return hits.sort((a, b) => b.nearest - a.nearest).map((hit) => hit.title);
+}
+
+function upload(gl, geometry) {
+	const program = gl.createProgram();
+	const buffers = [],
+		arrays = [];
+	function dispose() {
+		for (const vao of arrays) gl.deleteVertexArray(vao);
+		for (const buffer of buffers) gl.deleteBuffer(buffer);
+		gl.deleteProgram(program);
+	}
+	try {
+		for (const [kind, code] of [
+			[gl.VERTEX_SHADER, vertex],
+			[gl.FRAGMENT_SHADER, fragment],
+		]) {
+			const shader = gl.createShader(kind);
+			gl.shaderSource(shader, code);
+			gl.compileShader(shader);
+			gl.attachShader(program, shader);
+			gl.deleteShader(shader);
+		}
+		gl.linkProgram(program);
+		if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+			throw new Error('Atlas shader unavailable');
+		const meshes = geometry.map(({ layer, positions, normal, faces }, i) => {
+			const vao = gl.createVertexArray();
+			arrays.push(vao);
+			gl.bindVertexArray(vao);
+			for (const [slot, data] of [positions, normal, faces].entries()) {
+				const target = slot === 2 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+				const buffer = gl.createBuffer();
+				buffers.push(buffer);
+				gl.bindBuffer(target, buffer);
+				gl.bufferData(target, data, gl.STATIC_DRAW);
+				if (slot !== 2) {
+					gl.enableVertexAttribArray(slot);
+					gl.vertexAttribPointer(slot, 3, gl.FLOAT, false, 0, 0);
+				}
+			}
+			const colour = layer.colour
+				.slice(1)
+				.match(/../g)
+				.map((hex) => parseInt(hex, 16) / 255);
+			return {
+				vao,
+				colour,
+				count: faces.length,
+				index: i,
+				translucent: [
+					'FMA13295',
+					'FMA7485',
+					'FMA7857',
+					'FMA46565',
+					'FMA5018',
+					'FMA7163',
+					'lungs',
+					'skin',
+					'pelvis',
+					'spine',
+				].includes(keyOf(layer)),
+			};
+		});
+		if (gl.getError() !== gl.NO_ERROR) throw new Error('Atlas upload failed');
+		// Render all opaque tissues first, then bone and skin without depth writes.
+		meshes.sort((a, b) => Number(a.translucent) - Number(b.translucent));
+		const loc = (name) => gl.getUniformLocation(program, name);
+		const view = loc('camera'),
+			scale = loc('scale'),
+			origin = loc('origin'),
+			cut = loc('cut'),
+			colour = loc('colour');
+		return {
+			dispose,
+			draw(camera, bounds, section, enabled, opacity, isolated) {
+				gl.useProgram(program);
+				gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				gl.enable(gl.DEPTH_TEST);
+				gl.frontFace(gl.CW);
+				gl.uniform4fv(view, camera);
+				gl.uniform3fv(origin, bounds[4]);
+				gl.uniform2f(scale, 2 / bounds[0], -2 / bounds[1]);
+				gl.uniform1f(cut, section);
+				for (const mesh of meshes) {
+					const i = mesh.index;
+					if (!enabled[i].checked || (isolated >= 0 && isolated !== i)) continue;
+					const alpha = mesh.translucent && isolated < 0 ? opacity : 1;
+					if (alpha < 1) {
+						gl.enable(gl.BLEND);
+						gl.blendFuncSeparate(
+							gl.SRC_ALPHA,
+							gl.ONE_MINUS_SRC_ALPHA,
+							gl.ONE,
+							gl.ONE_MINUS_SRC_ALPHA,
+						);
+						gl.enable(gl.CULL_FACE);
+						gl.depthMask(false);
+					}
+					gl.uniform4f(colour, ...mesh.colour, alpha);
+					gl.bindVertexArray(mesh.vao);
+					gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+				}
+				gl.bindVertexArray(null);
+				gl.depthMask(true);
+				gl.frontFace(gl.CCW);
+				gl.disable(gl.BLEND);
+				gl.disable(gl.CULL_FACE);
+				gl.disable(gl.DEPTH_TEST);
+			},
+		};
+	} catch (error) {
+		dispose();
+		throw error;
+	} finally {
+		gl.bindVertexArray(null);
+	}
+}
+
+// Nearest skin vertices to illustrative device landmarks, in centimetres relative
+// to the atlas origin. Channel aliases preserve the public and Devices vocabularies.
+const chest = {
+	'chest-ecg': [3.2, 2, 13],
+	'chest-hr': [-6.4, 2.2, 13.1],
+	'chest-motion': [0.1, -7.9, 7.7],
+	'chest-breath': [-0.1, 9.7, 12.4],
+};
+const anchors = {
+	...chest,
+	'scalp-eeg': [0.3, -41.3, -0.6],
+	'forehead-fnirs': [-2.9, -35.1, 8],
+	'forehead-ppg': [2.8, -35.4, 7.9],
+	'head-imu': [7.7, -32.4, -2.5],
+	'eyes-gaze': [-3.1, -29.8, 7.2],
+	'eyes-visual': [3.3, -29.8, 7.1],
+	'ears-audio': [-6.9, -28.2, -3.1],
+	'mouth-breath': [0.1, -24.4, 9.8],
+	'face-expression': [4.2, -25.5, 7.8],
+	'body-tactile': [0.1, 17.3, 12.2],
+	'arm-glucose': [24.5, 8.2, -2.7],
+	'wrist-emotibit': [-25.1, 41.4, 4.7],
+	'wrist-wearables': [25.4, 41.1, 4.6],
+	'wrist-apollo': [26.7, 44, 5.7],
+	'hands-haptics': [-26.3, 48.5, 5.8],
+};
+const aliases = {
+	'head-motion': 'head-imu',
+	'mouth-nose-breath': 'mouth-breath',
+	'face-body-expression': 'face-expression',
+	'thorax-breath': 'chest-breath',
+	'torso-tactile': 'body-tactile',
+	'wrist-autonomic': 'wrist-emotibit',
+};
+// Approximate sites snapped independently to each source skin in chest coordinates.
+const referenceSites = {
+	female: {
+		'scalp-eeg': [0.1, -42.4, -0.4],
+		'forehead-fnirs': [-2.9, -35.7, 9.2],
+		'forehead-ppg': [2.3, -36.0, 9.0],
+		'head-imu': [7.7, -32.5, -1.7],
+		'eyes-gaze': [-3.9, -33.0, 9.1],
+		'eyes-visual': [3.1, -33.2, 9.1],
+		'ears-audio': [-9.0, -31.0, -2.0],
+		'mouth-breath': [-0.2, -27.6, 11.3],
+		'face-expression': [4.2, -28.0, 8.9],
+		'chest-ecg': [2.0, -0.0, 10.3],
+		'chest-hr': [-5.1, 5.0, 12.0],
+		'chest-motion': [0.1, -6.9, 7.1],
+		'chest-breath': [-0.0, 11.9, 12.1],
+		'body-tactile': [1.2, 18.4, 14.1],
+		'arm-glucose': [26.2, 6.4, -3.8],
+		'wrist-emotibit': [-35.1, 31.9, 2.9],
+		'wrist-wearables': [34.2, 32.0, 3.0],
+		'wrist-apollo': [36.3, 34.8, 3.1],
+		'hands-haptics': [-43.2, 40.8, 3.7],
+	},
+	male: {
+		'scalp-eeg': [0.1, -44.0, 0.1],
+		'forehead-fnirs': [-2.5, -36.8, 11.1],
+		'forehead-ppg': [2.8, -36.8, 11.4],
+		'head-imu': [10.0, -32.5, -1.3],
+		'eyes-gaze': [-4.2, -33.0, 10.0],
+		'eyes-visual': [2.9, -32.9, 10.5],
+		'ears-audio': [-9.2, -31.0, -1.1],
+		'mouth-breath': [-0.3, -27.2, 12.6],
+		'face-expression': [5.5, -28.0, 10.7],
+		'chest-ecg': [2.3, 0.4, 12.6],
+		'chest-hr': [-4.9, 5.1, 14.6],
+		'chest-motion': [-0.1, -7.9, 9.1],
+		'chest-breath': [0.1, 10.9, 14.8],
+		'body-tactile': [1.1, 18.1, 15.2],
+		'arm-glucose': [29.0, 5.7, -4.0],
+		'wrist-emotibit': [-37.7, 32.2, 2.1],
+		'wrist-wearables': [37.8, 32.0, 2.3],
+		'wrist-apollo': [40.0, 35.7, 2.4],
+		'hands-haptics': [-44.8, 39.3, 2.7],
+	},
+};
+function anchor(id, whole, reference) {
+	return (whole ? referenceSites[reference] || anchors : chest)[aliases[id] || id];
+}
+
+function projectedSites(ctx, sites, locate, width, height, whole, reference) {
+	const points = [],
+		outside = [];
+	for (const site of sites) {
+		const point = anchor(site.id, whole, reference);
+		if (point) {
+			const [x, y, depth] = locate(point);
+			if (x >= 10 && x <= width - 10 && y >= 10 && y <= height - 10) {
+				points.push({ x, y, depth, site });
+				continue;
+			}
+		}
+		if (site.route) outside.push(site);
+	}
+	if (!outside.length) return points;
+	// Reserve the top for off-screen route endpoints. Move overlapping route
+	// markers into the same strip so the caption cannot obscure a connection.
+	for (let i = points.length - 1; i >= 0; i--) {
+		if (points[i].y < 52) {
+			const [point] = points.splice(i, 1);
+			if (point.site.route) outside.push(point.site);
+		}
+	}
+	ctx.save();
+	ctx.font = '600 12px system-ui';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	outside.forEach((site, index) => {
+		const cell = width / outside.length;
+		const x = cell * (index + 0.5);
+		ctx.fillStyle = '#0a1826ed';
+		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
+		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
+		ctx.fillText(site.label, x, 18, cell - 10);
+		points.push({ x, y: 39, depth: 0, site });
+	});
+	ctx.restore();
+	return points;
+}
+
+function link(text, href) {
+	const a = document.createElement('a');
+	a.href = href;
+	a.textContent = text;
+	a.target = '_blank';
+	a.rel = 'noopener noreferrer';
+	return a;
+}
+
+/** Bind independent anatomy controls to the shared camera and device overlay. */
+export function mountAtlas(
+	canvas,
+	geometry,
+	scene,
+	invalidate,
+	whole,
+	section,
+	reference,
+	invalidateOverlay,
+	pair,
+	previous,
+) {
+	const hra = reference !== 'bp3d';
+	const female = reference === 'female';
+	const layers = geometry.map((mesh) => mesh.layer);
+	const region = document.createElement('select');
+	region.setAttribute('aria-label', 'Atlas region');
+	const regions = {
+		full: ['Whole body', 0, 44, 0, 187, 76],
+		upper: ['Upper body', 0, 0, 0, 102, 74],
+		head: ['Head', 0, -30, 0, 32, 25],
+		chest: ['Chest', 0, 0, 0, 51, 38],
+		left: ['Left wrist', 25, 41, 4, 35, 25],
+		right: ['Right wrist', -25, 41, 4, 35, 25],
+		selected: ['Selected site', 0, 0, 0, 30, 24],
+	};
+	if (hra) {
+		regions.full = ['Whole body', 0, female ? 40 : 47, 0, female ? 176 : 194, 111];
+		regions.upper = ['Upper body', 0, 0, 0, 104, 110];
+		regions.head = ['Head', 0, -32, 0, 33, 26];
+		regions.left = ['Left wrist', female ? 35 : 38, 33, 2, 34, 25];
+		regions.right = ['Right wrist', female ? -35 : -38, 33, 2, 34, 25];
+		regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
+	}
+	if (whole) for (const [id, [name]] of Object.entries(regions)) region.add(new Option(name, id));
+	region.onchange = reframe;
+
+	const box = document.createElement('details');
+	box.className = 'thorax-layers';
+	const summary = document.createElement('summary');
+	const grid = document.createElement('div');
+	const toggles = layers.map((layer) => {
+		const label = document.createElement('label');
+		label.title = layer.source ?? layer.fma.join(', ');
+		const toggle = document.createElement('input');
+		toggle.type = 'checkbox';
+		toggle.checked = true;
+		label.append(toggle, layer.title);
+		grid.append(label);
+		return toggle;
+	});
+	const preset = document.createElement('select');
+	preset.setAttribute('aria-label', whole ? 'Body structures' : 'Thorax structures');
+	const presets = {
+		all: 'All structures',
+		heart: 'Heart',
+		air: 'Airways',
+		flow: 'Heart & vessels',
+		bones: whole ? 'Skeleton' : 'Thoracic cage',
+		...(whole
+			? { neural: 'Brain & cranial nerves', ocular: 'Eyes & ciliary ganglia', surface: 'Skin' }
+			: {}),
+		custom: 'Custom layers',
+	};
+	if (hra)
+		Object.assign(presets, {
+			air: 'Lungs & airways',
+			neural: 'Brain & spinal cord',
+			ocular: 'Eyes & ocular nerves',
+			bones: 'Spine & pelvis',
+			pelvic: female ? 'Uterus, tubes & ovaries' : 'Prostate & seminal ducts',
+			urinary: 'Kidneys & bladder',
+		});
+	for (const [id, title] of Object.entries(presets)) preset.add(new Option(title, id));
+	preset.querySelector('[value="custom"]').disabled = true;
+	const opacity = document.createElement('input');
+	opacity.type = 'range';
+	opacity.min = '5';
+	opacity.max = '100';
+	opacity.value = '22';
+	const label = document.createElement('label');
+	label.append(
+		hra
+			? 'Skin, lungs & bones opacity'
+			: whole
+				? 'Skin, bones & diaphragm opacity'
+				: 'Ribs, sternum & diaphragm opacity',
+		opacity,
+	);
+	function update() {
+		const count = toggles.filter((input) => input.checked).length;
+		summary.textContent = 'Anatomical layers · ' + count + ' / ' + layers.length;
+		for (const input of toggles) input.disabled = count === 1 && input.checked;
+		invalidate();
+	}
+	grid.onchange = () => {
+		preset.value = 'custom';
+		update();
+	};
+	opacity.oninput = invalidate;
+	const focusRegions = { neural: 'head', ocular: 'head', heart: 'chest', air: 'chest' };
+	if (hra)
+		Object.assign(focusRegions, {
+			neural: 'upper',
+			pelvic: 'pelvis',
+			urinary: 'full',
+			flow: 'chest',
+			bones: 'full',
+		});
+	function reframe() {
+		zoom.value = '100';
+		section.value = section.max;
+		const focus = focusRegions[preset.value];
+		if (
+			whole &&
+			(preset.value === 'custom' ||
+				(focus &&
+					!(hra && preset.value === 'neural' && ['head', 'chest'].includes(region.value)) &&
+					![focus, 'full'].includes(region.value) &&
+					!(region.value === 'upper' && ['head', 'chest'].includes(focus))))
+		) {
+			preset.value = 'all';
+			toggles.forEach((input) => (input.checked = true));
+			opacity.value = '22';
+			update();
+		} else invalidate();
+	}
+	preset.onchange = () => {
+		const sets = {
+			heart: ['FMA7088'],
+			air: ['FMA7393'],
+			flow: ['FMA7088', 'FMA3736', 'FMA49911', 'FMA50720', 'FMA50723'],
+			bones: ['FMA9140', 'FMA7485', 'FMA7857', 'FMA46565', 'FMA5018'],
+			neural: ['FMA50801', 'FMA6964', 'FMA50863', 'FMA52570'],
+			ocular: ['FMA6964', 'FMA50863', 'FMA52570', 'FMA12514'],
+			surface: ['FMA7163'],
+		};
+		if (hra)
+			Object.assign(sets, {
+				heart: ['heart'],
+				air: ['lungs', 'air'],
+				flow: ['heart', 'vessels'],
+				neural: ['brain', 'cord', 'optic'],
+				ocular: ['eyes', 'optic'],
+				bones: ['spine', 'pelvis'],
+				surface: ['skin'],
+				pelvic: ['uterus', 'ovaries', 'tubes', 'prostate', 'ducts'],
+				urinary: ['kidneys', 'bladder'],
+			});
+		if (whole) region.value = focusRegions[preset.value] || 'full';
+		zoom.value = '100';
+		section.value = section.max;
+		toggles.forEach((input, i) => {
+			input.checked = preset.value === 'all' || sets[preset.value].includes(keyOf(layers[i]));
+		});
+		opacity.value = ['bones', 'surface'].includes(preset.value) ? '100' : '22';
+		update();
+	};
+	const zoom = document.createElement('input');
+	zoom.type = 'range';
+	zoom.min = '100';
+	zoom.max = '200';
+	zoom.value = '100';
+	zoom.oninput = invalidate;
+	const magnification = document.createElement('label');
+	magnification.append('Atlas zoom', zoom);
+	box.append(summary, grid, label, magnification);
+	const credit = document.createElement('p');
+	credit.className = 'thorax-credit';
+	if (hra)
+		credit.append(
+			link(
+				'Human Reference Atlas · ' + (female ? 'Female' : 'Male') + ' v1.10',
+				'https://doi.org/10.48539/' + (female ? 'HBM637.DWBM.744' : 'HBM833.WZWN.425'),
+			),
+			' · Kristen Browne & Heidi Schlehlein, HuBMAP (2026) · ',
+			link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
+			'. FLUCTARA · selected, simplified and coloured. Approximate sensor sites. Top labels mark off-screen endpoints. The reference is independent of your identity and device access.',
+		);
+	else
+		credit.append(
+			link(
+				'BodyParts3D',
+				'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html',
+			),
+			', © The Database Center for Life Science licensed under ',
+			link('CC Attribution 4.0 International', 'https://creativecommons.org/licenses/by/4.0/'),
+			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Top labels mark endpoints outside the view.' +
+				(whole
+					? ' Neural detail is limited to brain regions, cranial nerves and ciliary structures.'
+					: ''),
+		);
+	// Only the two HRA specimens share a comparison session. Other views own their GPU resources.
+	const gpu = pair.get(reference) ?? upload(canvas.getContext('webgl2'), geometry);
+	if (hra) pair.set(reference, gpu);
+	const probe = document.createElement('button');
+	probe.type = 'button';
+	probe.textContent = 'Inspect depth';
+	probe.setAttribute('aria-pressed', 'false');
+	const report = document.createElement('p');
+	report.className = 'atlas-depth';
+	report.setAttribute('role', 'status');
+	report.hidden = true;
+	const isolate = document.createElement('select');
+	isolate.className = 'atlas-isolate';
+	isolate.setAttribute('aria-label', 'Isolate probed layer');
+	isolate.hidden = true;
+	let isolated = -1;
+	isolate.onchange = () => {
+		isolated = layers.findIndex((layer) => keyOf(layer) === isolate.value);
+		invalidate();
+	};
+	const heartIndex = layers.findIndex((layer) => keyOf(layer) === (hra ? 'heart' : 'FMA7088'));
+	const cursor = [0.5, 0.5];
+	let query = '';
+	function move(x, y) {
+		cursor[0] = Math.max(0, Math.min(1, x));
+		cursor[1] = Math.max(0, Math.min(1, y));
+		invalidateOverlay();
+	}
+	function setProbe(enabled) {
+		isolate.hidden = report.hidden = !enabled;
+		if (!enabled) {
+			isolated = -1;
+			query = '';
+			invalidate();
+		}
+		probe.setAttribute('aria-pressed', String(!report.hidden));
+	}
+	probe.onclick = () => {
+		setProbe(report.hidden);
+		if (!report.hidden) scene.lastChild.focus({ preventScroll: true });
+		move(0.5, 0.5);
+	};
+	// Preserve viewing parameters, never project one specimen's mesh IDs onto another.
+	let unavailable = 0;
+	if (previous) {
+		if (previous.preset === 'custom') {
+			const matched = layers.map((layer) => previous.keys.includes(keyOf(layer)));
+			const count = matched.filter(Boolean).length;
+			unavailable = previous.keys.length - count;
+			preset.value = count ? 'custom' : 'all';
+			toggles.forEach((input, i) => (input.checked = !count || matched[i]));
+		} else {
+			preset.value = previous.preset;
+			preset.onchange();
+		}
+		region.value = previous.region;
+		zoom.value = previous.zoom;
+		opacity.value = previous.opacity;
+		section.value = previous.section;
+		box.open = previous.open;
+		setProbe(previous.probing);
+		isolated = layers.findIndex((layer) => keyOf(layer) === previous.isolated);
+		move(...previous.cursor);
+	}
+	scene.before(box, report, isolate);
+	scene.parentNode.append(credit);
+	update();
+	return {
+		unavailable,
+		snapshot() {
+			return {
+				region: region.value,
+				preset: preset.value,
+				zoom: zoom.value,
+				opacity: opacity.value,
+				section: section.value,
+				open: box.open,
+				probing: !report.hidden,
+				isolated: isolated >= 0 ? keyOf(layers[isolated]) : null,
+				cursor: [...cursor],
+				keys: layers.filter((_, i) => toggles[i].checked).map(keyOf),
+			};
+		},
+		probe,
+		probing: () => !report.hidden,
+		move,
+		step(dx, dy) {
+			move(cursor[0] + dx, cursor[1] + dy);
+		},
+		onCursor(x, y, width, height) {
+			return !report.hidden && Math.hypot(x - width * cursor[0], y - height * cursor[1]) <= 22;
+		},
+		trace(camera, bounds, cut, busy) {
+			if (report.hidden) return;
+			const key = [
+				...camera,
+				...bounds,
+				cut,
+				...cursor,
+				...toggles.map((input) => input.checked),
+			].join('/');
+			if (isolate.disabled !== busy) isolate.disabled = busy;
+			if (busy) {
+				if (query) report.textContent = 'Release to inspect layers';
+			} else if (query !== key) {
+				const names = depthLayers(geometry, toggles, camera, bounds, cut, cursor);
+				const caption =
+					'Tap, drag the crosshair or use arrow keys · Near to far · ' +
+					(names.join(' → ') || 'No enabled structure here');
+				if (report.textContent !== caption || !query) {
+					if (report.textContent !== caption) report.textContent = caption;
+					isolate.replaceChildren(
+						new Option('All enabled layers', ''),
+						...names.map(
+							(name) =>
+								new Option(
+									'Isolate · ' + name,
+									keyOf(layers.find((layer) => layer.title === name)),
+								),
+						),
+					);
+					if (isolated >= 0 && !names.includes(layers[isolated].title)) isolated = -1;
+					if (isolated >= 0) isolate.value = keyOf(layers[isolated]);
+				}
+			}
+			query = busy ? '' : key;
+			return isolated;
+		},
+		inspect(ctx, width, height) {
+			if (report.hidden) return;
+			const x = width * cursor[0],
+				y = height * cursor[1];
+			ctx.save();
+			ctx.beginPath();
+			ctx.arc(x, y, 10, 0, 2 * Math.PI);
+			ctx.moveTo(x - 15, y);
+			ctx.lineTo(x + 15, y);
+			ctx.moveTo(x, y - 15);
+			ctx.lineTo(x, y + 15);
+			ctx.strokeStyle = '#02121c';
+			ctx.lineWidth = 4;
+			ctx.stroke();
+			ctx.strokeStyle = '#faffaf';
+			ctx.lineWidth = 1.5;
+			ctx.stroke();
+			ctx.restore();
+		},
+		preset,
+		reference,
+		heart: hra ? (female ? [4, 0, 0] : [3, 0, 5]) : [2.5, 0, 4],
+		whole,
+		region,
+		pointsFor(ctx, sites, locate, width, height) {
+			return projectedSites(ctx, sites, locate, width, height, whole, reference);
+		},
+		bounds(width, height, selected) {
+			const [, x, y, z, h, w] = regions[whole ? region.value : 'chest'];
+			const origin =
+				region.value === 'selected' ? anchor(selected, true, reference) || [0, 0, 0] : [x, y, z];
+			const factor = 100 / Number(zoom.value);
+			const span = Math.max(
+				h * factor,
+				((whole ? w * factor : Math.max(27, w * factor)) * height) / width,
+			);
+			return [(span * width) / height, span, 0, 1, origin];
+		},
+		select(id) {
+			if (!anchor(id, whole, reference)) return false;
+			if (whole) region.value = 'selected';
+			reframe();
+			return true;
+		},
+		resetZoom() {
+			if (whole) region.value = 'full';
+			zoom.value = '100';
+			invalidate();
+		},
+		heartVisible: () => toggles[heartIndex].checked && (isolated < 0 || isolated === heartIndex),
+		draw(camera, bounds, section) {
+			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated);
+		},
+		dispose() {
+			box.remove();
+			probe.remove();
+			report.remove();
+			isolate.remove();
+			credit.remove();
+			preset.remove();
+			region.remove();
+			if (!hra) gpu.dispose();
+		},
+	};
+}

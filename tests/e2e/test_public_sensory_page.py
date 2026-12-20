@@ -1868,3 +1868,388 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:
         page.context.close()
+
+
+def test_thorax_atlas_is_local_optional_and_preserves_gates(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Switch projections in a real mobile WebGL context without changing route admission."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        requests: list[str] = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.locator(".volume-toggle").click()
+        toggle = page.get_by_role("button", name="Thorax atlas")
+        toggle.wait_for()
+        assert not any("sensory-thorax" in url for url in requests)
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        toggle.click()
+        structures = page.get_by_label("Thorax structures")
+        structures.wait_for()
+        assert toggle.get_attribute("aria-pressed") == "true"
+        assert sum("sensory-thorax-data.js" in url for url in requests) == 1
+        assert page.locator(".thorax-credit").is_visible()
+        assert page.locator(".thorax-layers input[type=checkbox]").count() == 9
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        assert scene.evaluate("el=>el.getBoundingClientRect().right<=innerWidth")
+        full = scene.screenshot()
+        structures.select_option("heart")
+        assert scene.screenshot() != full
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        assert page.locator(".trace-caption").inner_text() == "Output blocked"
+        assert page.locator("#loop-play-btn").is_disabled()
+        assert toggle.get_attribute("aria-pressed") == "true"
+        page.locator("#atlas-pathway").select_option("breath-pacer")
+        assert page.locator("#body-svg").get_attribute("data-blocked") == "no"
+        page.get_by_label("Inspect sensory site").select_option("scalp-eeg")
+        assert toggle.get_attribute("aria-pressed") == "false"
+        assert page.get_by_label("Volume layers").is_visible()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_thorax_missing_asset_keeps_volume_usable(public_page: Page, public_site_url: str) -> None:
+    """An interrupted optional download must preserve the illustration and selected interface."""
+    page, _, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.route("**/sensory-thorax-data.js", lambda route: route.abort())
+        page.locator(".volume-toggle").click()
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        toggle = page.get_by_role("button", name="Thorax atlas")
+        toggle.click()
+        page.get_by_text("Reference anatomy unavailable.", exact=False).wait_for()
+        assert toggle.is_enabled()
+        assert toggle.get_attribute("aria-pressed") == "false"
+        assert sites.input_value() == "chest-ecg"
+        page.get_by_label("Volume layers").select_option("neural")
+        assert page.locator(".volume-scene").is_visible()
+        assert page_errors == []
+        assert off_origin == []
+    finally:
+        page.context.close()
+
+
+def test_whole_body_landmarks_and_gates(public_page: Page, public_site_url: str) -> None:
+    """Check registered markers, independent downloads and refusal across the atlas views."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        requests: list[str] = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Thorax atlas").click()
+        page.get_by_label("Thorax structures").wait_for()
+        assert not any("sensory-head-data" in url or "sensory-body-data" in url for url in requests)
+        atlas = page.get_by_role("button", name="Body atlas")
+        atlas.click()
+        structures = page.get_by_label("Body structures")
+        structures.wait_for()
+        for pack in ("thorax", "head", "body"):
+            assert sum(f"sensory-{pack}-data.js" in url for url in requests) == 1
+        assert page.locator(".thorax-layers input[type=checkbox]").count() == 19
+        region = page.get_by_label("Atlas region")
+        structures.select_option("neural")
+        assert region.input_value() == "head"
+        cut = page.get_by_label("Cut depth from the front")
+        cut.press("Home")
+        region.select_option("left")
+        assert structures.input_value() == "all"
+        assert cut.input_value() == "24"
+        sites = page.get_by_label("Inspect sensory site")
+        ids = sites.locator("option").evaluate_all("opts=>opts.map(o=>o.value)")
+        assert len(ids) == 19
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        assert scene.evaluate("e=>e.getBoundingClientRect().right<=innerWidth")
+        for site in ids:
+            sites.select_option(site)
+            assert region.input_value() == "selected"
+            assert sites.input_value() == site
+            assert scene.locator("canvas").last.evaluate("""async c=>{
+              await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+              return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
+            }"""), site
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        for route in ("server-macro", "theta-gamma", "rsa-01hz", "sws-plas", "breath-pacer"):
+            page.locator("#atlas-pathway").select_option(route)
+            structures.select_option("ocular")
+            blocked = route != "breath-pacer"
+            assert page.locator("#loop-play-btn").is_disabled() == blocked
+            assert page.locator("#body-svg").get_attribute("data-blocked") == (
+                "yes" if blocked else "no"
+            )
+            assert atlas.get_attribute("aria-pressed") == "true"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_whole_body_failure_retains_thorax(public_page: Page, public_site_url: str) -> None:
+    """A missing head pack leaves the previously rendered atlas usable."""
+    page, _, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.route("**/sensory-head-data.js", lambda route: route.abort())
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Thorax atlas").click()
+        structures = page.get_by_label("Thorax structures")
+        structures.wait_for()
+        page.get_by_role("button", name="Body atlas").click()
+        page.get_by_text("Previous atlas retained.", exact=False).wait_for()
+        structures.select_option("heart")
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert not exceptions and not external
+    finally:
+        page.context.close()
+
+
+def test_whole_body_dispose_during_download(public_page: Page, public_site_url: str) -> None:
+    """A delayed download must never replace a newly mounted viewer."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        toggle = page.locator(".volume-toggle")
+        toggle.click()
+        button = page.get_by_role("button", name="Body atlas")
+
+        def unmount_before_delivery(route: Route) -> None:
+            toggle.click()
+            assert page.locator(".volume-scene").count() == 0
+            route.continue_()
+
+        page.route("**/sensory-body-data.js", unmount_before_delivery, times=1)
+        with page.expect_response("**/sensory-body-data.js"):
+            button.click()
+        toggle.click()
+        button.click()
+        page.get_by_label("Body structures").wait_for()
+        assert page.locator(".thorax-credit").count() == 1
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_reference_anatomy_and_depth(public_page: Page, public_site_url: str) -> None:
+    """Exercise reference-specific landmarks and the depth probe with a refused feedback path."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        urls: list[str] = []
+        page.on("request", lambda req: urls.append(req.url))
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        scene = page.locator(".volume-scene")
+        overlay = scene.locator("canvas").last
+        sites = page.get_by_label("Inspect sensory site")
+        for variant, count in (("female", 16), ("male", 15)):
+            ref.select_option(variant)
+            page.locator(".thorax-credit").get_by_text(
+                f"Human Reference Atlas · {variant.title()}", exact=False
+            ).wait_for()
+            assert page.locator(".thorax-layers input[type=checkbox]").count() == count
+            if variant == "female":
+                assert not any("sensory-male-data" in url for url in urls)
+            assert not any("sensory-thorax-data" in url for url in urls)
+            ids = sites.locator("option").evaluate_all("opts=>opts.map(o=>o.value)")
+            assert len(ids) == 19
+            scene.scroll_into_view_if_needed()
+            for site in ids:
+                sites.select_option(site)
+                assert page.get_by_label("Atlas region").input_value() == "selected"
+                assert overlay.evaluate("""async c=>{
+                  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+                  return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
+                }"""), site
+            structures = page.get_by_label("Body structures")
+            structures.select_option("pelvic")
+            assert page.get_by_label("Atlas region").input_value() == "pelvis"
+            assert page.locator(".thorax-layers input:checked").count() == (
+                3 if variant == "female" else 2
+            )
+            structures.select_option("surface")
+            page.get_by_label("Atlas region").select_option("chest")
+            page.get_by_role("button", name="Inspect depth").click()
+            report = page.locator(".atlas-depth")
+            report.get_by_text("Skin", exact=False).wait_for()
+            overlay.click(position={"x": 3, "y": 3})
+            report.get_by_text("No enabled structure", exact=False).wait_for()
+            overlay.press("Escape")
+            assert report.is_hidden()
+            assert sites.input_value() == ids[-1]
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        for variant in ("female", "male", "bp3d"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                "()=>!document.querySelector('[aria-label=\"Reference anatomy\"]').disabled"
+            )
+            assert ref.input_value() == variant
+            for route in ("server-macro", "theta-gamma", "rsa-01hz", "sws-plas", "breath-pacer"):
+                page.locator("#atlas-pathway").select_option(route)
+                assert page.locator("#loop-play-btn").is_disabled() == (route != "breath-pacer")
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_reference_anatomy_rollback(public_page: Page, public_site_url: str) -> None:
+    """A failed switch preserves the active reference, selection and attribution."""
+    page, _, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.route("**/sensory-male-data.js", lambda route: route.abort())
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        ref.select_option("female")
+        page.get_by_label("Body structures").wait_for()
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        ref.select_option("male")
+        page.get_by_text("Previous atlas retained.", exact=False).wait_for()
+        assert ref.input_value() == "female"
+        assert "Female" in page.locator(".thorax-credit").inner_text()
+        assert sites.input_value() == "chest-ecg"
+        assert not exceptions and not external
+    finally:
+        page.context.close()
+
+
+def test_reference_comparison_preserves_probe_and_refusal(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Compare a refused route and verify custom layer fallbacks."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        ref.select_option("female")
+        structures = page.get_by_label("Body structures")
+        structures.select_option("pelvic")
+        scene = page.locator(".volume-scene")
+        overlay = scene.locator("canvas").last
+        overlay.press("ArrowLeft")
+        page.locator(".thorax-layers summary").click()
+        zoom = page.get_by_label("Atlas zoom")
+        zoom.press("End")
+        cut = page.get_by_label("Cut depth from the front")
+        cut.press("ArrowLeft")
+        page.get_by_role("button", name="Inspect depth").click()
+        overlay.press("Shift+ArrowLeft")
+        for target in ("male", "female"):
+            page.get_by_role("button", name=f"Compare {target}").click()
+            page.wait_for_function(
+                "v=>document.querySelector('[aria-label=\"Reference anatomy\"]').value===v",
+                arg=target,
+            )
+            assert page.get_by_label("Atlas region").input_value() == "pelvis"
+            assert structures.input_value() == "pelvic"
+            assert zoom.is_visible() and zoom.input_value() == "200"
+            assert cut.input_value() == "23"
+            assert page.locator(".atlas-depth").is_visible()
+            assert page.locator("#loop-play-btn").is_disabled()
+            assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
+            assert scene.evaluate("e=>e.getBoundingClientRect().right<=innerWidth")
+        overlay.press("Escape")
+        page.get_by_role("checkbox", name="Ovaries").uncheck()
+        assert structures.input_value() == "custom"
+        page.get_by_role("button", name="Compare male").click()
+        page.get_by_text("No selected layers in this reference.", exact=False).wait_for()
+        assert structures.input_value() == "all"
+        structures.select_option("pelvic")
+        page.get_by_role("checkbox", name="Urinary bladder").check()
+        page.get_by_role("button", name="Compare female").click()
+        page.get_by_text("Showing shared layers only.", exact=False).wait_for()
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert page.get_by_role("checkbox", name="Urinary bladder").is_checked()
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> None:
+    """Keep the probe independent of the layer mask, refusal and selected sensor."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        ref.select_option("female")
+        page.get_by_label("Atlas region").select_option("chest")
+        sites = page.get_by_label("Inspect sensory site")
+        before = sites.input_value()
+        scene = page.locator(".volume-scene")
+        page.get_by_role("button", name="Inspect depth").click()
+        report = page.locator(".atlas-depth")
+        report.get_by_text("Skin", exact=False).wait_for()
+        isolate = page.get_by_label("Isolate probed layer")
+        scene.scroll_into_view_if_needed()
+        full = scene.screenshot()
+        isolate.select_option("skin")
+        assert scene.screenshot() != full
+        assert page.locator(".thorax-layers input:checked").count() == 16
+        page.get_by_role("button", name="Compare male").click()
+        page.get_by_role("button", name="Compare female").wait_for()
+        assert isolate.input_value() == "skin"
+        assert page.locator("#loop-play-btn").is_disabled()
+        canvas = scene.locator("canvas").last
+        canvas.scroll_into_view_if_needed()
+        box = canvas.bounding_box()
+        assert box
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 2, box["y"] + 2, steps=6)
+        page.mouse.up()
+        report.get_by_text("No enabled structure", exact=False).wait_for()
+        assert isolate.input_value() == ""
+        assert sites.input_value() == before
+        assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
+        canvas.press("Escape")
+        assert isolate.is_hidden()
+        assert page.locator(".thorax-layers input:checked").count() == 15
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

@@ -65,6 +65,7 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-runtime.txt
 
 COPY alembic.ini LICENSE README.md pyproject.toml ./
 COPY src/ ./src/
+COPY docs/site/js/sensory-*-data.js ./docs/site/js/
 COPY privacy/profile_field_taxonomy_v1.json ./privacy/
 COPY deploy/container-start.sh ./deploy/
 # Checkout permissions can be owner-only. Make the copied tree readable to the
