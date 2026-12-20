@@ -3114,3 +3114,48 @@ def test_inline_volume_respects_navigation_during_import(
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_nerve_detail_preserves_thin_edges(public_page: Page, public_site_url: str) -> None:
+    """Read the actual opaque limb meshes before Chromium presents the resolved frame."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Body atlas", exact=True).click()
+        structures = page.get_by_label("Body structures")
+        structures.wait_for()
+        canvas = page.locator(".volume-scene canvas").first
+        canvas.scroll_into_view_if_needed()
+        canvas.evaluate("""canvas => {
+            const gl = canvas.getContext('webgl2');
+            const observer = new MutationObserver(() => {
+                const { width, height } = canvas;
+                if (width <= canvas.clientWidth) return;
+                const pixels = new Uint8Array(width * height * 4);
+                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                let solid = 0, edges = 0;
+                for (let i = 3; i < pixels.length; i += 4) {
+                    if (pixels[i] === 255) solid++;
+                    else if (pixels[i]) edges++;
+                }
+                window.nerveFrame = {solid, edges, error: gl.getError()};
+                observer.disconnect();
+            });
+            observer.observe(canvas, {attributes: true, attributeFilter: ['width']});
+        }""")
+        structures.select_option("limbs")
+        canvas.scroll_into_view_if_needed()
+        page.wait_for_function("() => window.nerveFrame")
+        frame = page.evaluate("window.nerveFrame")
+        assert frame["solid"] > 0 and frame["edges"] > 0 and frame["error"] == 0, frame
+        structures.select_option("all")
+        assert page.locator(".thorax-layers input:checked").count() == 27
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

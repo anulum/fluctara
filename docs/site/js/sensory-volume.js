@@ -87,6 +87,69 @@ void main() {
   colour = vec4(sum.rgb, sum.a);
 }`;
 
+// Resolve subpixel branches from the original triangles. Keep the default
+// framebuffer single-sampled for the density pass and for camera interaction.
+function nerveTarget(gl) {
+	let target, samples;
+	function release() {
+		if (!target) return;
+		gl.deleteFramebuffer(target.frame);
+		gl.deleteRenderbuffer(target.colour);
+		gl.deleteRenderbuffer(target.depth);
+		target = null;
+	}
+	function prepare(w, h) {
+		if (target && target.w === w && target.h === h) return true;
+		release();
+		if (samples === undefined) {
+			const counts = (format) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES);
+			const colour = counts(gl.RGBA8);
+			const depth = counts(gl.DEPTH_COMPONENT24);
+			samples = [4, 2].find(n => colour?.includes(n) && depth?.includes(n)) || 0;
+		}
+		if (!samples) return false;
+		target = {
+			w, h,
+			frame: gl.createFramebuffer(),
+			colour: gl.createRenderbuffer(),
+			depth: gl.createRenderbuffer(),
+		};
+		if (target.frame && target.colour && target.depth) {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+			for (const [buffer, format, attachment] of [
+				[target.colour, gl.RGBA8, gl.COLOR_ATTACHMENT0],
+				[target.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+			]) {
+				gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+				gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+				gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
+			}
+			gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+			const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+			if (status === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR) return true;
+		}
+		// Allocation is optional. Do not retry on every frame under memory pressure.
+		gl.getError();
+		release();
+		samples = 0;
+		return false;
+	}
+	function draw(render) {
+		const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+		if (!prepare(w, h)) return render();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+		try {
+			render();
+			gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+			gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+		} finally {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		}
+	}
+	return { draw, release };
+}
+
 /** Allocate one density texture per mounted viewer and release all GPU objects on exit. */
 function renderer(canvas) {
 	const gl = canvas.getContext('webgl2', {
@@ -97,8 +160,10 @@ function renderer(canvas) {
 	if (!gl) throw new Error('WebGL 2 unavailable');
 	const program = gl.createProgram();
 	const field = gl.createTexture();
+	const nerves = nerveTarget(gl);
 	function dispose() {
 		gl.useProgram(null);
+		nerves.release();
 		gl.deleteTexture(field);
 		gl.deleteProgram(program);
 	}
@@ -142,6 +207,7 @@ function renderer(canvas) {
 			plane = uniform('sectionZ');
 		return {
 			dispose,
+			nerves,
 			draw(view, bounds, layer, section) {
 				gl.useProgram(program);
 				gl.viewport(0, 0, canvas.width, canvas.height);
@@ -769,11 +835,8 @@ export function mountVolume(root, select, fallback) {
 		].join('/');
 		if (key !== signature) {
 			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 285000;
-			// Supersample fine branches while stationary within the existing pixel budget.
-			const density =
-				['peripheral', 'legs', 'limbs', 'arm'].includes(atlas?.preset.value) && !settle
-					? Math.max(2, devicePixelRatio)
-					: devicePixelRatio;
+			const branches = nerveView();
+			const density = branches && !settle ? Math.max(2, devicePixelRatio) : devicePixelRatio;
 			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
 			const w = Math.round(width * ratio),
 				h = Math.round(height * ratio);
@@ -781,7 +844,9 @@ export function mountVolume(root, select, fallback) {
 				canvas.width = w;
 				canvas.height = h;
 			}
-			if (atlas) atlas.draw(camera, bounds, cut);
+			if (!branches) gpu.nerves.release();
+			if (branches && !settle) gpu.nerves.draw(() => atlas.draw(camera, bounds, cut));
+			else if (atlas) atlas.draw(camera, bounds, cut);
 			else gpu.draw(camera, bounds, layer.value, Number(section.value));
 			signature = key;
 		}
@@ -884,9 +949,14 @@ export function mountVolume(root, select, fallback) {
 		framing.value = 'full';
 		refresh();
 	}
+	function nerveView() {
+		return ['peripheral', 'legs', 'limbs', 'arm', 'neural', 'ocular'].includes(atlas?.preset.value);
+	}
 	function invalidate() {
-		atlas?.cancelPick();
 		signature = '';
+		// Show the new preset immediately. Refine only after the last zoom or layer input.
+		if (nerveView()) return interact();
+		atlas?.cancelPick();
 		refresh();
 	}
 	function closeAtlas() {
