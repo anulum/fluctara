@@ -2955,7 +2955,17 @@ def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> No
             rect = canvas.bounding_box()
             assert rect and rect["height"] > height * 0.5
             assert 0 <= rect["y"] < rect["y"] + rect["height"] <= height
+            for side in ("Front", "Right", "Back", "Left"):
+                button = dialog.get_by_role("button", name=f"{side} camera view")
+                bounds = button.bounding_box()
+                assert bounds and bounds["height"] >= 44 and bounds["y"] < rect["y"]
         dialog.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        dialog.get_by_role("button", name="Right camera view").click()
+        dialog.get_by_text("Yaw 90° · Tilt 0°").wait_for()
+        dialog.get_by_label("Atlas zoom").press("End")
+        dialog.get_by_role("button", name="Front camera view").click()
+        dialog.get_by_text("Yaw 0° · Tilt 0°").wait_for()
+        assert dialog.get_by_label("Atlas zoom").input_value() == "200"
         dialog.get_by_label("Cut depth from the front").press("ArrowLeft")
         canvas.press("ArrowRight")
         canvas.press("Escape")
@@ -2964,6 +2974,9 @@ def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> No
         assert canvas.evaluate("(c, old) => c === old", original)
         assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
         assert page.get_by_label("Cut depth from the front").input_value() == "23"
+        page.get_by_text("Yaw 10° · Tilt 0°").wait_for()
+        assert page.get_by_label("Atlas zoom").input_value() == "200"
+        assert page.locator(".thorax-layers").get_by_label("Atlas zoom").count() == 1
         page.get_by_role("button", name="Inspect depth").click()
         expand.click()
         dialog.locator(".atlas-depth").wait_for()

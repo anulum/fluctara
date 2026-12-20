@@ -1080,6 +1080,8 @@ export function mountAtlas(
 			ctx.restore();
 		},
 		preset,
+		/** Move the live zoom slider with the expanded scene. */
+		magnification,
 		reference,
 		heart: hra ? (female ? [4, 0, 0] : [3, 0, 5]) : [2.5, 0, 4],
 		whole,

@@ -611,7 +611,10 @@ export function mountVolume(root, select, fallback) {
 	const heading = document.createElement('div');
 	heading.className = 'volume-heading';
 	const caption = document.createElement('strong');
-	heading.append(caption);
+	const identity = document.createElement('div');
+	identity.className = 'volume-identity';
+	identity.append(caption);
+	heading.append(identity);
 	const exit = control(heading, 'button', 'Close view');
 	const footer = document.createElement('div');
 	footer.className = 'volume-controls';
@@ -634,6 +637,9 @@ export function mountVolume(root, select, fallback) {
 			? 'Illustrative volume'
 			: atlas.whole ? reference.selectedOptions[0].text : 'Thorax atlas';
 		stage.showModal();
+		moveIntoStage(views, heading);
+		moveIntoStage(angles, identity);
+		if (atlas) moveIntoStage(atlas.magnification, tools);
 		moveIntoStage(scene, stage);
 		stage.append(footer);
 		for (const node of panel.querySelectorAll(':scope > .atlas-depth, :scope > .atlas-isolate'))
