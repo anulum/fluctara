@@ -10,7 +10,7 @@ Fluctara — Registration data contracts
 
 # Local registration and motion data
 
-These seven standalone JSON Schemas use Draft 2020-12. Open the local files
+The standalone JSON Schemas use Draft 2020-12. Open the local files
 directly. Each identifier is stable and all references resolve inside the
 same document. The scripts and schemas live in the source checkout.
 Neither the scripts nor the viewers upload scans or fetch schema definitions.
@@ -19,6 +19,7 @@ Neither the scripts nor the viewers upload scans or fetch schema definitions.
 
 | Input contract | Producer | Output contract | Local consumer |
 | --- | --- | --- | --- |
+| Whole body reference or local OBJ | Sensory or Devices, Save calibration | [Sensor placements](fluctara.sensory-calibration.v1.schema.json) | Load calibration on the same surface |
 | [Rigid pairs](fluctara.registration.pairs.v1.schema.json) | `register_sensory_scan.py --pairs … --stability-json` | [Omission sensitivity](fluctara.registration.stability.v1.schema.json) | Review the aggregate alongside the exported OBJ |
 | [Motion series](fluctara.motion.series.v1.schema.json) | `register_sensory_scan.py --motion-series …` | [Surface and optional volume](fluctara.motion.surface.v1.schema.json) | Atlas motion viewer for the series, interior viewer for reports with `interior` |
 | [Motion series](fluctara.motion.series.v1.schema.json) and independent masks | `validate_sensory_motion.py` | [Mask comparison](fluctara.motion.validation.v1.schema.json) | Atlas phase mask comparison |
@@ -287,3 +288,33 @@ Invalid links fall back to the ordinary starting view. Changing the organ
 or model in the Atlas does not change the originating tab. Return to
 reference section restores the linked plane. This is a spatial reference
 only and establishes no relationship between a sensor and an internal organ.
+
+## Portable sensor calibration
+
+Choose a whole body model, select a site and use Inspect depth and Place
+on skin. Save calibration exports the adjusted markers as a local JSON file.
+Use Load calibration on the same surface in Sensory or Devices. Keep this
+file private. The identity can link two exports of the same scan. It does
+not verify who the subject is. Regional scans have no inferred sites.
+
+The [v1 calibration schema](fluctara.sensory-calibration.v1.schema.json)
+uses the public anatomical IDs, including when the application uses a
+different control name. Positions are XYZ triples in centimetres in the
+viewer frame. Positive X points to anatomical left, positive Y down and
+positive Z anterior. The viewer converts OBJ units and orientation before
+placement. Do not apply these triples directly to source voxels or vertices.
+
+Built-in identities are `bp3d-v1`, `female-v1` and `male-v1`. For a local
+OBJ, hash the exact file bytes with SHA-256 and join the 32 unsigned decimal
+bytes with dots. Use no prefix for Y up and +Z front. Use `back-` for Y up
+and −Z front, `z-` for Z up and −Y front, `zy-` for Z up and +Y front or
+`down-` for Y down and +Z front. Re-exporting a mesh can change its identity.
+
+The browser limits the file to 16,384 bytes. It checks identity, requires
+finite coordinates and tests each point against the active mesh. The code
+permits at most 5.00001 cm from the original projected marker and 0.001 cm
+from the skin. These are software acceptance tolerances. They do not measure
+anatomical accuracy. A successful import replaces all adjustments on that
+surface together. An invalid file leaves the previous set intact. Selecting
+another file, placing or resetting a site or leaving the surface cancels a
+pending import. No profile data is added to the section link.

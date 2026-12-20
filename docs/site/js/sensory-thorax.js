@@ -858,8 +858,9 @@ export function mountAtlas(
 	place.textContent = 'Place on skin';
 	reset.textContent = 'Reset site';
 	calibration.append(message, place, reset);
+	let placementEdited;
 	if (whole && skin && !scan?.regional)
-		profileControls(
+		placementEdited = profileControls(
 			calibration,
 			scan ? scan.hash : reference + '-v1',
 			seeds,
@@ -884,6 +885,7 @@ export function mountAtlas(
 		if (clear) placements.delete(seed);
 		else if (candidate?.seed === seed) placements.set(seed, candidate.point);
 		else return;
+		placementEdited?.();
 		// In site focus the camera moves with the sensor. Keep the probe on it.
 		if (region.value === 'selected') cursor.fill(0.5);
 		blockedSites.clear();

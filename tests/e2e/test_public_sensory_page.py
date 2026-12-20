@@ -29,6 +29,7 @@ from tools.public_sensory_content import (
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+from tests.unit.sensory_contracts import validate_report
 
 if TYPE_CHECKING:
     from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request, Route
@@ -2444,10 +2445,33 @@ def test_private_surface_profile(public_page: Page, public_site_url: str) -> Non
             page.get_by_role("button", name="Save calibration").click()
         path = event.value.path()
         assert path
-        page.get_by_role("button", name="Reset site").click()
+        saved = json.loads(path.read_bytes())
+        validate_report("sensory-calibration", saved)
+        assert list(saved["sites"]) == ["chest-ecg"]
+        # Reset in the same event turn, after the real File read has started.
         profile = page.get_by_label("Calibration file")
+        profile.evaluate(
+            """input => input.addEventListener('change', () => {
+              const box = input.closest('.atlas-calibration');
+              [...box.querySelectorAll('button')].find(b => b.textContent === 'Reset site').click();
+            }, {once:true})"""
+        )
+        profile.set_input_files(path)
+        info = page.locator(".atlas-calibration")
+        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        page.get_by_role("button", name="Save calibration").click()
+        info.get_by_text("Place a sensor first").wait_for(timeout=3000)
         profile.set_input_files(path)
         page.get_by_text("Restored sites", exact=False).wait_for()
+        profile.set_input_files(
+            {
+                "name": "unexpected.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(dict(saved, patient_id="unexpected")).encode(),
+            }
+        )
+        page.get_by_text("No changes", exact=False).wait_for()
+        assert page.get_by_role("button", name="Reset site").is_enabled()
         profile.set_input_files(
             {"name": "invalid.json", "mimeType": "application/json", "buffer": b"{}"}
         )

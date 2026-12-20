@@ -223,18 +223,27 @@ export function profileControls(panel, identity, seeds, placements, snap, change
 		setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 		status.textContent = 'Private file · keep it safe';
 	};
+	// Imports compete with manual placement and reset. Only the latest intent
+	// may replace this surface's markers or announce an import result.
+	let revision = 0;
 	load.onclick = () => input.click();
 	input.onchange = async () => {
 		const file = input.files[0];
 		input.value = '';
 		if (!file) return;
+		const request = ++revision;
+		status.textContent = 'Reading calibration…';
 		try {
 			if (file.size > 16384) throw Error();
-			const data = JSON.parse(await file.text());
+			const text = await file.text();
+			if (!panel.isConnected || request !== revision) return;
+			const data = JSON.parse(text);
 			if (
 				data.version !== 1 ||
+				Object.keys(data).length !== 3 ||
 				data.identity !== identity ||
 				!data.sites ||
+				typeof data.sites !== 'object' ||
 				Array.isArray(data.sites)
 			)
 				throw Error();
@@ -255,13 +264,17 @@ export function profileControls(panel, identity, seeds, placements, snap, change
 				if (distance(base) > 5.00001 || distance(snap(p)) > 0.001) throw Error();
 				next.set(seed, p);
 			}
-			if (!panel.isConnected) return;
 			for (const seed of Object.values(seeds)) placements.delete(seed);
 			for (const [seed, p] of next) placements.set(seed, p);
 			changed();
 			status.textContent = 'Restored sites · ' + next.size;
 		} catch {
-			status.textContent = 'Invalid calibration or different reference. No changes.';
+			if (panel.isConnected && request === revision)
+				status.textContent = 'Invalid calibration or different reference. No changes.';
 		}
+	};
+	return () => {
+		revision++;
+		status.textContent = '';
 	};
 }

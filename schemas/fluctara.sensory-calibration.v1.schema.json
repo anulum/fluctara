@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.sensory-calibration.v1.schema.json",
+  "title": "Fluctara local sensor calibration v1",
+  "description": "Adjusted marker positions in the active surface frame. A successful structural check does not establish a matching surface, a valid placement or clinical accuracy.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "identity",
+    "sites"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "identity": {
+      "description": "Reference pack ID or orientation-bound SHA-256 of the original OBJ bytes in unsigned decimal byte notation.",
+      "type": "string",
+      "oneOf": [
+        {
+          "enum": [
+            "bp3d-v1",
+            "female-v1",
+            "male-v1"
+          ]
+        },
+        {
+          "pattern": "^(?:(?:back|z|zy|down)-)?(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])(?:\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])){31}(?![\\s\\S])"
+        }
+      ]
+    },
+    "sites": {
+      "description": "Adjusted sites only. Each [x, y, z] position is in centimetres in the viewer frame, positive left, inferior and anterior.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 19,
+      "propertyNames": {
+        "enum": [
+          "arm-glucose",
+          "body-tactile",
+          "chest-breath",
+          "chest-ecg",
+          "chest-hr",
+          "chest-motion",
+          "ears-audio",
+          "eyes-gaze",
+          "eyes-visual",
+          "face-expression",
+          "forehead-fnirs",
+          "forehead-ppg",
+          "hands-haptics",
+          "head-imu",
+          "mouth-breath",
+          "scalp-eeg",
+          "wrist-apollo",
+          "wrist-emotibit",
+          "wrist-wearables"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}
