@@ -51,6 +51,9 @@ autodoc_typehints = "description"
 napoleon_google_docstring = True
 napoleon_numpy_docstring = True
 napoleon_include_init_with_doc = True
+# Autodoc indexes each member. Render NumPy field descriptions inline so
+# Napoleon does not register a second target for the same attribute.
+napoleon_use_ivar = True
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

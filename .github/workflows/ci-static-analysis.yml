@@ -91,6 +91,7 @@ jobs:
         with:
           python-version: "3.14.10"
       - run: pip install --require-hashes -r requirements-ci-py3.14.txt -r requirements-ci-quality-ratchets-py3.14.txt
+      - run: pip install -e . --no-deps
       - name: Environment alignment gate
         # Every declaration of one tool must give one answer
         # (BROADCAST_2026-09-20_complete_environment_alignment_not_selective).
