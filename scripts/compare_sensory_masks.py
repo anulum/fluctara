@@ -25,12 +25,12 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-if TYPE_CHECKING or not __package__:
+if TYPE_CHECKING or __package__:
+    from scripts.register_sensory_scan import nifti_grid
+    from scripts.segment_sensory_ct import ORGANS
+else:  # run as a file from scripts/
     from register_sensory_scan import nifti_grid
     from segment_sensory_ct import ORGANS
-else:
-    from .register_sensory_scan import nifti_grid
-    from .segment_sensory_ct import ORGANS
 
 
 def pack_surface(indices: np.ndarray, nearest: np.ndarray) -> str:

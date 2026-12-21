@@ -39,10 +39,10 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-if TYPE_CHECKING or not __package__:
+if TYPE_CHECKING or __package__:
+    from scripts.register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
+else:  # run as a file from scripts/
     from register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
-else:
-    from .register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
 
 
 @dataclass

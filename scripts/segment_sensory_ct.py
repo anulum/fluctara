@@ -39,10 +39,10 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-if TYPE_CHECKING or not __package__:
+if TYPE_CHECKING or __package__:
+    from scripts.register_sensory_scan import nifti_grid
+else:  # run as a file from scripts/
     from register_sensory_scan import nifti_grid
-else:
-    from .register_sensory_scan import nifti_grid
 
 MODEL = "Dataset297_TotalSegmentator_total_3mm_1559subj"
 TRAINER = "nnUNetTrainer_4000epochs_NoMirroring__nnUNetPlans__3d_fullres"
