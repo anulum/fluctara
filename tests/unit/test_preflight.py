@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from decimal import Decimal
 from pathlib import Path
@@ -79,7 +80,7 @@ def test_atlas_builds_in_a_fresh_private_directory(
 ) -> None:
     """Run the real Pages gates twice without clobbering an existing ZIP."""
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
-    monkeypatch.setattr(preflight.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     existing = tmp_path / "research-atlas.zip"
     existing.write_bytes(b"existing archive")
     gates = [gate for gate in preflight.STATIC_GATES if gate[0].startswith("Atlas ")]
