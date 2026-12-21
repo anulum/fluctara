@@ -53,12 +53,14 @@ jobs:
             tools/qualification/test_compiled_decoder_properties.py \
             tools/qualification/test_dsp_invariants_properties.py \
             tools/qualification/test_privacy_invariants_properties.py \
-            tools/qualification/test_billing_invariants_properties.py
+            tools/qualification/test_billing_invariants_properties.py \
+            tools/qualification/test_privacy_choice_state_machine.py
           pytest -q \
             tools/qualification/test_compiled_decoder_properties.py \
             tools/qualification/test_dsp_invariants_properties.py \
             tools/qualification/test_privacy_invariants_properties.py \
             tools/qualification/test_billing_invariants_properties.py \
+            tools/qualification/test_privacy_choice_state_machine.py \
             --hypothesis-show-statistics
 
   compiled-decoder-fuzz:
