@@ -153,6 +153,7 @@ def test_licence_text_is_delivered_not_merely_referenced() -> None:
     assert declared == {
         "AGPL-3.0-or-later",
         "CC-BY-4.0",
+        "CC-BY-SA-4.0",
         "LicenseRef-Owner-Supplied-Emblem",
         "OFL-1.1",
     }
