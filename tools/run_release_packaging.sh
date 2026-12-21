@@ -149,6 +149,7 @@ case "$mode" in
     tar -xOf "${engine_sdist[0]}" "${archive_root%.tar.gz}/fluctara_engine.pyi" |
       cmp - "$snapshot/${manifest%/*}/fluctara_engine.pyi"
     twine check --strict "$dist"/*.whl "$dist"/*.tar.gz
+    "$python" -m tools.check_distribution_licences "$dist"/*.whl "$dist"/*.tar.gz
     check-wheel-contents "$dist"/*.whl
     verify_source_install | tee "$checks/source-install.txt"
     (cd "$dist" && sha256sum -- *.whl *.tar.gz > SHA256SUMS)
@@ -193,6 +194,7 @@ print(f"{tag}-{tag}{sys.abiflags}")
       verify_native_install "$interpreter" "${candidate[0]}" "$abi" | tee "$checks/$abi-install.txt"
     done
     twine check --strict "$dist"/*.whl
+    "$python" -m tools.check_distribution_licences "$dist"/*.whl
     check-wheel-contents "$dist"/*.whl
     (cd "$dist" && sha256sum -- *.whl > SHA256SUMS)
     ;;
