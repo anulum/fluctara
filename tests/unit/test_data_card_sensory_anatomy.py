@@ -20,6 +20,8 @@ from fluctara import sensory_atlas
 ROOT = Path(__file__).resolve().parents[2]
 CARD = ROOT / "docs" / "trust" / "data-card-sensory-anatomy.md"
 ASSETS = ROOT / "docs" / "site" / "js"
+SPDX_TAG = "SPDX-" + "License-Identifier"
+"""Split so that REUSE does not read this test's own source as a licence tag."""
 ROW = re.compile(
     r"^\| `(?P<pack>\w+)` \| .+ \| (?P<licence>[\w.-]+) \| "
     r"`(?P<builder>[\w/.]+)` \| `(?P<digest>[^`]+)` \|$"
@@ -51,7 +53,7 @@ def test_each_licence_matches_the_shipped_file_and_its_builder_exists() -> None:
     """The licence column repeats the SPDX line of the data file, and each builder is tracked."""
     for pack, row in _rows().items():
         data = (ASSETS / f"sensory-{pack}-data.js").read_text(encoding="utf-8")
-        assert data.splitlines()[0] == f"// SPDX-License-Identifier: {row['licence']}", pack
+        assert data.splitlines()[0] == f"// {SPDX_TAG}: {row['licence']}", pack
         assert (ROOT / row["builder"]).is_file(), row["builder"]
         assert (ROOT / "LICENSES" / f"{row['licence']}.txt").is_file(), row["licence"]
 
