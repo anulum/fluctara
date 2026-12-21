@@ -98,6 +98,21 @@ _PURCHASE_DELIVERY_PATHS = (
 )
 
 
+class _UnitAnnotatedAPI(FastAPI):
+    """An application whose OpenAPI document states the unit of every numeric field."""
+
+    def openapi(self) -> dict[str, Any]:
+        """Return the cached document, annotated with units when it is first built."""
+        if self.openapi_schema is None:
+            from fluctara.api.field_units import annotate_units
+
+            document = super().openapi()
+            # Cache only a fully annotated document, so a missing unit fails every time.
+            self.openapi_schema = None
+            self.openapi_schema = annotate_units(document)
+        return self.openapi_schema
+
+
 class _AuthSecretProxy:
     """Legacy dynamic auth-secret adapter for older import sites."""
 
@@ -314,7 +329,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # no longer publishes it either), so production mounts no /openapi.json,
     # /docs, or /redoc at all. Development and tests keep them.
     expose_schema = not is_production()
-    app = FastAPI(
+    app = _UnitAnnotatedAPI(
         title="Fluctara",
         version=__version__,
         description=_API_DESCRIPTION,
