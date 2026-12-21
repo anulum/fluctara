@@ -111,6 +111,19 @@ def test_compile_route_returns_deterministic_audition_package(client: TestClient
         assert b"does not demonstrate influence" in archive.read("audition_transcript.txt")
 
 
+def test_route_refuses_an_audition_that_fails_the_quality_gate(client: TestClient) -> None:
+    """A valid but tiny low-pitch audition keeps a DC offset, so the gate refuses it with 422."""
+    request = _request()
+    # Two 80-frame points at 48 kHz hold an 80 Hz tone for about a quarter cycle.
+    request["config"].update(sample_rate_hz=48_000, frames_per_point=80, default_amplitude=0.25)
+    request["config"]["mappings"][0].update(output_minimum=80.0, output_maximum=80.0)
+    response = client.post("/api/v1/cosmic/sonification/compile", json=request)
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail.startswith("audio quality gate failed: ")
+    assert "abs_dc_linear" in detail
+
+
 def test_route_maps_compiler_rejection_and_unavailability(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
