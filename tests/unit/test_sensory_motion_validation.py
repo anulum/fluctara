@@ -22,7 +22,7 @@ from tests.unit.sensory_contracts import contract, validate_report
 
 
 @pytest.fixture
-def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Generate a plane touching the grid on five sides, with a known translation."""
     nib = pytest.importorskip("nibabel")
     ref = list(product([-10, 10], repeat=3)) + [(0, 0, 0), (0, 1, 2)]
@@ -61,7 +61,9 @@ def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return argv
 
 
-def test_motion_validation(series, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_motion_validation(
+    series: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Only real interfaces count. Withholding a bad landmark must not change the pose."""
     main()
     text = capsys.readouterr().out
@@ -92,7 +94,7 @@ def test_motion_validation(series, tmp_path: Path, capsys: pytest.CaptureFixture
     ["duplicate", "reuse", "phase", "grid", "missing", "margin", "negative", "empty", "repeat"],
 )
 def test_invalid_comparison(
-    series, tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+    series: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
     """Do not emit partial validation output when a phase or its provenance fails."""
     if case == "duplicate":
@@ -122,7 +124,7 @@ def test_invalid_comparison(
     assert not capsys.readouterr().out
 
 
-def test_unrelated_landmark_frame(series, capsys: pytest.CaptureFixture[str]) -> None:
+def test_unrelated_landmark_frame(series: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     """Reject an unrelated landmark coordinate system before reporting distances."""
     path = Path(series[1])
     data = json.loads(path.read_text())
@@ -134,7 +136,9 @@ def test_unrelated_landmark_frame(series, capsys: pytest.CaptureFixture[str]) ->
     assert not capsys.readouterr().out
 
 
-def test_reencoded_stationary_mask(series, tmp_path, capsys):
+def test_reencoded_stationary_mask(
+    series: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Check selected voxels even when compression, dtype and background differ."""
     import nibabel as nib
 
@@ -158,7 +162,9 @@ def test_reencoded_stationary_mask(series, tmp_path, capsys):
     assert "Identical selected mask in phases 10 and 50" in streams.err
 
 
-def test_duplicate_target_masks(series, tmp_path, capsys):
+def test_duplicate_target_masks(
+    series: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """A repeated second target must not leave a partial strict report."""
     path = Path(series[1])
     doc = json.loads(path.read_bytes())

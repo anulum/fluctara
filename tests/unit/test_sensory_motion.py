@@ -12,17 +12,22 @@ from __future__ import annotations
 import json
 import math
 import sys
+from collections.abc import Mapping
 from itertools import product
 from pathlib import Path
+from typing import Any
 
 import pytest
 from scripts.register_sensory_scan import main
 
 from tests.unit.sensory_contracts import contract, validate_report
 
+Motion = tuple[dict[str, Any], Path, Path, list[str]]
+"""Landmark document, its path, the preview path and the CLI arguments."""
+
 
 @pytest.fixture
-def motion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def motion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Motion:
     """Use all eight corners to fit and two interior points only to check."""
     skin = tmp_path / "skin.obj"
     skin.write_text("v -100 -100 -100\nv 100 -100 100\nv 0 100 0\nf 1 2 3\n")
@@ -55,7 +60,7 @@ def motion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return data, series, output, argv
 
 
-def test_motion_surface(motion, capsys: pytest.CaptureFixture[str]) -> None:
+def test_motion_surface(motion: Motion, capsys: pytest.CaptureFixture[str]) -> None:
     """Recover a rotation, translation and opposite shifts on two cube corners."""
     data, series, out, _ = motion
     organ = Path(sys.argv[sys.argv.index("--organ") + 1].split("=", 1)[1])
@@ -108,7 +113,7 @@ def test_motion_surface(motion, capsys: pytest.CaptureFixture[str]) -> None:
         "fold",
     ],
 )
-def test_invalid_motion(motion, case: str, capsys: pytest.CaptureFixture[str]) -> None:
+def test_invalid_motion(motion: Motion, case: str, capsys: pytest.CaptureFixture[str]) -> None:
     """Refuse invalid input, excessive check error and an unsafe field before writing."""
     data, series, out, argv = motion
     target = data["phases"]["00"]
@@ -142,7 +147,7 @@ def test_invalid_motion(motion, case: str, capsys: pytest.CaptureFixture[str]) -
     assert not capsys.readouterr().out
 
 
-def test_unrelated_frame_and_rounded_triangle(motion) -> None:
+def test_unrelated_frame_and_rounded_triangle(motion: Motion) -> None:
     """A disjoint volume or a collapsed output face must not produce a preview."""
     data, series, out, argv = motion
     original = series.read_text()
@@ -160,7 +165,7 @@ def test_unrelated_frame_and_rounded_triangle(motion) -> None:
     assert not out.exists()
 
 
-def test_interior_motion(motion, capsys: pytest.CaptureFixture[str]) -> None:
+def test_interior_motion(motion: Motion, capsys: pytest.CaptureFixture[str]) -> None:
     """Check an analytic local volume derivative on a reflected anisotropic NIfTI grid."""
     import numpy as np
 
@@ -210,7 +215,9 @@ def test_interior_motion(motion, capsys: pytest.CaptureFixture[str]) -> None:
 
 
 @pytest.mark.parametrize("stability", [False, True])
-def test_nested_reference_report(motion, stability, capsys):
+def test_nested_reference_report(
+    motion: Motion, stability: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Check both rigid summary formats inside a subsequent motion prediction."""
     _, path, _, argv = motion
     vertices = list(product([-10, 10], repeat=3))
@@ -227,8 +234,10 @@ def test_nested_reference_report(motion, stability, capsys):
     nested = report["reference_registration"]
     if stability:
         validate_report("registration.stability", nested)
-        embedded = contract("motion.surface").schema["$defs"]["stability"]
+        surface = contract("motion.surface").schema
         standalone = contract("registration.stability").schema
+        assert isinstance(surface, Mapping) and isinstance(standalone, Mapping)
+        embedded = surface["$defs"]["stability"]
         assert embedded == {
             key: value
             for key, value in standalone.items()
@@ -240,7 +249,7 @@ def test_nested_reference_report(motion, stability, capsys):
     assert not contract("motion.surface").is_valid(report)
 
 
-def test_duplicate_phase_key(motion):
+def test_duplicate_phase_key(motion: Motion) -> None:
     """Reject duplicate target names before any transform or export."""
     _, series, out, _ = motion
     series.write_text(series.read_text().replace('"00":', '"00": [], "00":'))
@@ -249,7 +258,7 @@ def test_duplicate_phase_key(motion):
     assert not out.exists()
 
 
-def test_certify_separated_motion_modes(motion, capsys):
+def test_certify_separated_motion_modes(motion: Motion, capsys: pytest.CaptureFixture[str]) -> None:
     """An alternating cube mode has large feature norm but a small spatial gradient."""
     data, series, out, argv = motion
     # Enclose the displaced organ on both sides of the rotation axis.

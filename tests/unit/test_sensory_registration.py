@@ -11,12 +11,17 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from scripts.register_sensory_scan import main
 
 from tests.unit.sensory_contracts import contract, validate_report
+
+SegCase = tuple[Any, Any, Path, Path]
+"""SEG dataset, its pixel array, the SEG path and the preview path."""
 
 
 def test_register_landmarks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -203,7 +208,7 @@ def test_nifti_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert not output.exists()
 
 
-def dicom_writer(folder: Path):
+def dicom_writer(folder: Path) -> Callable[..., None]:
     """Return a writer for the synthetic sagittal MR series."""
     import numpy as np
 
@@ -303,7 +308,7 @@ def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     (folder / "8.dcm").unlink()
     with pytest.raises(ValueError, match="irregular"):
         main()
-    for fields in [
+    variants: list[dict[str, object]] = [
         {"ImagePositionPatient": [14, 20, 30]},
         {"ImagePositionPatient": [18, 22, 30]},
         {"ImageOrientationPatient": [0, 1, 0, 0, 1, 0]},
@@ -315,7 +320,8 @@ def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         {"PixelData": b"\0\0"},
         {"PixelSpacing": [1.5, 2]},
         {"ImageType": ["ORIGINAL", "PRIMARY", "LOCALIZER"]},
-    ]:
+    ]
+    for fields in variants:
         write_slice(2, **fields)
         with pytest.raises(ValueError):
             main()
@@ -323,7 +329,7 @@ def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.fixture
-def seg_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def seg_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SegCase:
     """Link sparse, unordered, overlapping frames to the original MR slices."""
     import numpy as np
 
@@ -358,7 +364,7 @@ def seg_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         ],
     )
 
-    def item(**fields: object):
+    def item(**fields: object) -> Any:
         obj = pd.Dataset()
         for key, value in fields.items():
             setattr(obj, key, value)
@@ -431,7 +437,7 @@ def check_rle_export(path: Path, out: Path, extended: bool) -> None:
 
 
 @pytest.mark.parametrize("table", ["empty", "basic", "extended"])
-def test_binary_rle_registration(seg_case, table: str) -> None:
+def test_binary_rle_registration(seg_case: SegCase, table: str) -> None:
     """Check padded one-bit samples, frame offsets and malformed RLE runs."""
     import pydicom as pd
 
@@ -478,7 +484,7 @@ def test_binary_rle_registration(seg_case, table: str) -> None:
     assert not out.exists()
 
 
-def test_rle_literal_planes(seg_case) -> None:
+def test_rle_literal_planes(seg_case: SegCase) -> None:
     """Decode independently built literal rows and check the final even-length pad."""
     import struct
 
@@ -511,7 +517,7 @@ def test_rle_literal_planes(seg_case) -> None:
         main()
 
 
-def test_binary_seg_registration(seg_case) -> None:
+def test_binary_seg_registration(seg_case: SegCase) -> None:
     """Link sparse, unordered, overlapping frames to the original MR slices."""
     import numpy as np
 
@@ -522,7 +528,8 @@ def test_binary_seg_registration(seg_case) -> None:
     main()
     text = out.read_text()
     assert "fixture-do-not-export" not in text
-    for name, center in [("Heart", [16, 36, -23]), ("Liver", [20, 36, -24.5])]:
+    centres: list[tuple[str, list[float]]] = [("Heart", [16, 36, -23]), ("Liver", [20, 36, -24.5])]
+    for name, center in centres:
         rows = text.split("o FLUCTARA-" + name + "\n")[1].split("o FLUCTARA-")[0].splitlines()
         points = np.array(
             [list(map(float, row.split()[1:])) for row in rows if row.startswith("v ")]
@@ -552,7 +559,7 @@ def test_binary_seg_registration(seg_case) -> None:
 
 
 @pytest.mark.parametrize("kind", ["PROBABILITY", "OCCUPANCY"])
-def test_fractional_seg_registration(seg_case, kind: str) -> None:
+def test_fractional_seg_registration(seg_case: SegCase, kind: str) -> None:
     """Reproduce the binary surface at an inclusive cutoff on a non-255 scale."""
     ds, pixels, path, out = seg_case
     ds.save_as(path, enforce_file_format=True)
@@ -601,7 +608,9 @@ def test_fractional_seg_registration(seg_case, kind: str) -> None:
 
 
 @pytest.mark.parametrize(("bits", "first", "second", "padding"), [(8, 9, 4, 0), (16, 0, 513, 42)])
-def test_labelmap_registration(seg_case, bits: int, first: int, second: int, padding: int) -> None:
+def test_labelmap_registration(
+    seg_case: SegCase, bits: int, first: int, second: int, padding: int
+) -> None:
     """Match binary geometry for unordered planes, sparse IDs and explicit background."""
     import numpy as np
     import pydicom as pd
@@ -684,7 +693,9 @@ def test_labelmap_registration(seg_case, bits: int, first: int, second: int, pad
 
 
 @pytest.mark.parametrize(("allocated", "stored", "signed"), [(8, 8, 0), (16, 12, 0), (16, 16, 1)])
-def test_rle_source_registration(seg_case, allocated: int, stored: int, signed: int) -> None:
+def test_rle_source_registration(
+    seg_case: SegCase, allocated: int, stored: int, signed: int
+) -> None:
     """Preserve source references across mixed transfer syntaxes and reject broken slices."""
     import numpy as np
     import pydicom as pd
@@ -803,7 +814,7 @@ def test_stability_export(
     assert not out.exists()
 
 
-def test_motion_overlapping_segments(seg_case, capsys: pytest.CaptureFixture[str]) -> None:
+def test_motion_overlapping_segments(seg_case: SegCase, capsys: pytest.CaptureFixture[str]) -> None:
     """Count overlapping MR segments separately even when one leaves the source grid."""
     from itertools import product
 
@@ -912,7 +923,7 @@ def test_bilateral_motion_reversal(
     for path, x in [(left, 10), (right, -20)]:
         path.write_text(f"v {x} 0 0\nv {x} 20 0\nv {x} 0 20\nf 1 2 3\n")
     ref = list(product((-30, 30), repeat=3)) + [(0, 0, 0), (0, 1, 2)]
-    data = dict(
+    data: dict[str, Any] = dict(
         unit="mm",
         frame="common-xyz",
         reference="00",
