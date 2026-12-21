@@ -276,6 +276,7 @@ none yet.
 | `middleware/` | Middleware: security headers, input validation, rate limiting, request ID, access logging. |
 | `contracts/` | Versioned cross-runtime contracts owned by the Fluctara core. |
 | `canonical.py` | The one canonical JSON encoding, and the distinction that must not be lost. |
+| `constants.py` | Physical constants used by Fluctara, each taken from one named source. |
 | `utc_instants.py` | Offset-aware instants normalised to UTC, refused as field errors when they cannot be. |
 | `size_limits.py` | Byte limits that the server reads at import time. |
 | `refusals.py` | Keep authored validation messages separate from library diagnostics. |

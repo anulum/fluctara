@@ -51,6 +51,7 @@ DOMAINS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "middleware",
             "contracts",
             "canonical.py",
+            "constants.py",
             "utc_instants.py",
             "size_limits.py",
             "refusals.py",
