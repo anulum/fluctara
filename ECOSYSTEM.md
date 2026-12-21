@@ -278,6 +278,7 @@ none yet.
 | `canonical.py` | The one canonical JSON encoding, and the distinction that must not be lost. |
 | `utc_instants.py` | Offset-aware instants normalised to UTC, refused as field errors when they cannot be. |
 | `size_limits.py` | Byte limits that the server reads at import time. |
+| `refusals.py` | Keep authored validation messages separate from library diagnostics. |
 | `i18n/` | Locale resources and translation services. |
 | `webhooks/` | Shared webhook replay records. |
 
@@ -381,6 +382,7 @@ none yet.
 | `outcomes/` | Outcome and endpoint registry services. |
 | `parity/` | Behavioural parity comparison helpers. |
 | `stats.py` | Cumulative distribution and quantile functions for statistical inference. |
+| `_scipy_stats.py` | SciPy distribution kernels for the public statistics functions. |
 | `dp.py` | Calibrated differential-privacy primitives. |
 | `federated/` | Federated participant registration, coordination and aggregation. |
 | `predictive/` | Health trend analysis, predictive metrics and persistence. |
