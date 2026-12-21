@@ -10,7 +10,8 @@ Fluctara — API error responses
 
 # Fixed (2026-12-20 — HTTP error details)
 
-API requests that fail inside a library now receive an operation-specific
-message. Explicit validation rules still explain which input to change.
-For example, malformed soundscape receipts no longer expose native decoder
-diagnostics. HTTP status codes are unchanged.
+- API requests that fail inside a library now receive an operation-specific
+  message; explicit validation rules still explain which input to change.
+  For example, malformed soundscape receipts no longer expose native decoder
+  diagnostics.
+- HTTP status codes are unchanged.

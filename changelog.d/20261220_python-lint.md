@@ -10,8 +10,9 @@ Fluctara — Python module commands
 
 # Changed (2026-12-20 — Python module commands)
 
-Run the offer builders, catalogue exports, figure sweep and public site
-generators from the repository root as modules, for example
-`python -m tools.build_offer_videos --help`. The tools no longer modify
-the Python import path. Statistics load the SciPy implementation on demand
-when the compiled engine is unavailable.
+- Run the offer builders, catalogue exports, figure sweep and public site
+  generators from the repository root as modules, for example
+  `python -m tools.build_offer_videos --help`. The tools no longer modify
+  the Python import path.
+- Statistics load the SciPy implementation on demand when the compiled
+  engine is unavailable.
