@@ -14,6 +14,7 @@ from typing import cast
 import numpy as np
 from scipy.special import j0
 
+from fluctara.constants import SPEED_OF_SOUND_AIR_M_S
 from fluctara.cymatics.contracts import ChladniRequest, FaradayRequest, LissajousRequest
 
 
@@ -79,7 +80,7 @@ def faraday_grid(resolution: int, frequency: float, damping: float) -> list[floa
     )
     radius = np.linspace(0.0, 1.0, req.resolution)
     theta = np.linspace(0.0, 2.0 * np.pi, req.resolution)
-    radial = j0(2.0 * np.pi * req.frequency * 10.0 * radius / 343.0)
+    radial = j0(2.0 * np.pi * req.frequency * 10.0 * radius / SPEED_OF_SOUND_AIR_M_S)
     radial *= np.exp(-req.viscosity * radius)
     field = np.outer(np.cos(3.0 * theta), radial)
     return cast(list[float], field.ravel().tolist())

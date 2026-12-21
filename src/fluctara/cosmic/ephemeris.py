@@ -66,6 +66,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from fluctara.constants import ASTRONOMICAL_UNIT_KM, LIGHT_AU_PER_DAY
 from fluctara.cosmic.ephemeris_data import (
     CHIRON_OSCULATING_ELEMENTS,
     ELEMENTS_1800_2050,
@@ -107,8 +108,8 @@ DAYS_PER_CENTURY = 36525.0
 SPEED_STEP_DAYS = 1.0 / 24.0
 """Half-width of the central difference that yields speeds."""
 
-_LIGHT_AU_PER_DAY = 173.1446326846693
-_AU_KM = 149597870.7
+_LIGHT_AU_PER_DAY = LIGHT_AU_PER_DAY
+_AU_KM = ASTRONOMICAL_UNIT_KM
 _EARTH_MOON_MASS_RATIO = 81.30056
 _OBLIQUITY_J2000_ARCSEC = 84381.448
 _ARCSEC = math.pi / (180.0 * 3600.0)

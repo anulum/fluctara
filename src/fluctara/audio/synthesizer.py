@@ -37,6 +37,7 @@ from fluctara.audio.lut_mixer import (
     mixer_stereo,
 )
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
+from fluctara.constants import SPEED_OF_SOUND_AIR_M_S
 from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
@@ -319,7 +320,7 @@ _KELLET_GAINS_44K1 = (0.0990460, 0.2965164, 1.0526913)
 _BROWN_HPF_CUTOFF_HZ = 16.0
 _BROWN_STEP_44K1 = 0.02
 _HEAD_RADIUS_M = 0.0875
-_SPEED_OF_SOUND_M_S = 343.0
+_SPEED_OF_SOUND_M_S = SPEED_OF_SOUND_AIR_M_S
 _MIN_DISTANCE_M = 0.1
 _MAX_SPATIAL_SAMPLE_RATE_HZ = 1_536_000
 _MAX_WOODWORTH_ITD_S = (_HEAD_RADIUS_M / _SPEED_OF_SOUND_M_S) * (0.5 * math.pi + 1.0)

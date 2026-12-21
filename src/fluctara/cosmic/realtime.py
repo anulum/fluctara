@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.constants import ASTRONOMICAL_UNIT_KM
 from fluctara.cosmic._realtime_weather import SOLAR_CYCLE_FAILED as SOLAR_CYCLE_FAILED
 from fluctara.cosmic._realtime_weather import (
     SPACE_WEATHER_NOT_MEASURED as SPACE_WEATHER_NOT_MEASURED,
@@ -185,7 +186,7 @@ FIXED_STARS_ECLIPTIC: dict[FixedStar, float] = {
     FixedStar.GALACTIC_CENTER: 266.852,
 }
 
-_AU_KM = 149597870.7
+_AU_KM = ASTRONOMICAL_UNIT_KM
 
 _ZODIAC_SIGNS = [
     "aries",

@@ -44,6 +44,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from fluctara.constants import SPEED_OF_SOUND_AIR_M_S
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -244,7 +246,7 @@ def faraday_pair(resolution: int = 256, frequency: float = 80.0, aspect: float =
 
     gx, gy = _grid(resolution, aspect, circular=True)
     r, th = _polar(gx, gy)
-    k = 2.0 * np.pi * frequency / 343.0
+    k = 2.0 * np.pi * frequency / SPEED_OF_SOUND_AIR_M_S
     inside = r <= 1.0
     profile = np.where(inside, j0(k * r * 10.0), 0.0)
     return _normalised(profile * np.cos(3 * th), profile * np.sin(3 * th), Style.NODAL, inside)
