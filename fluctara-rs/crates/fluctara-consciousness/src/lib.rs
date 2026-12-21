@@ -18,6 +18,8 @@
 //! biological state. External scientific validation and appropriately qualified
 //! measurements are required before attaching such interpretations.
 
+#![deny(missing_docs)]
+
 /// Phase→geometry bridge operator: phase gradients to a drive vector and a metric perturbation.
 pub mod pgbo;
 /// Topological consciousness boundary observable (TCBO): the H1 persistence of delay-embedded

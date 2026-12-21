@@ -18,6 +18,8 @@
 //! A controller state or mapped audio parameter is an algorithmic result, not a
 //! physiological safety determination or evidence of an intervention effect.
 
+#![deny(missing_docs)]
+
 pub mod adaptation;
 /// Real-time artifact cleaning gate bridging `fluctara-signal` Online ASR / IMU-RLS into `ClosedLoopAudioEngine`.
 pub mod artifact_bridge;
