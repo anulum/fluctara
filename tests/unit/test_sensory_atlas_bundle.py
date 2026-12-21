@@ -90,7 +90,12 @@ def test_release_from_synchronised_devices(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(sys, "argv", ["build_sensory_atlas", str(output), "--app-atlas", str(peer)])
     runpy.run_path(build_sensory_atlas.__file__, run_name="__main__")
     with zipfile.ZipFile(output) as archive:
-        assert archive.read("body.html") == (peer / "body.html").read_bytes()
+        # The offline bundle keeps the standalone page; the app serves its policy-loading copy.
+        standalone = archive.read("body.html").decode()
+        assert (
+            build_sensory_atlas.app_copy(standalone).encode() == (peer / "body.html").read_bytes()
+        )
+        assert build_sensory_atlas.APP_POLICY not in standalone
     source = tmp_path / "source"
     shutil.copytree(SITE, source)
     index = source / "index.html"

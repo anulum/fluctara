@@ -18,7 +18,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
-    from scripts.build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
+    from scripts.build_sensory_atlas import (
+        PAGES,
+        SITE,
+        app_copy,
+        app_index,
+        digest,
+        replace_one,
+    )
     from scripts.build_sensory_review import (
         BEGIN,
         END,
@@ -30,7 +37,14 @@ if TYPE_CHECKING or __package__:
         viewer,
     )
 else:
-    from build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
+    from build_sensory_atlas import (
+        PAGES,
+        SITE,
+        app_copy,
+        app_index,
+        digest,
+        replace_one,
+    )
     from build_sensory_review import (
         BEGIN,
         END,
@@ -45,23 +59,6 @@ else:
 
 DEVICE_SCAN = Path("src/components/devices/sensory-scan.js")
 CALIBRATION = Path("tests/fixtures/sensory/calibration-v1.json")
-APP_POLICY = '<script src="/ui-init.js"></script>'
-"""The application's parser-blocking script that registers the default Trusted Types policy."""
-
-
-def app_copy(page: str) -> str:
-    """Load the application's Trusted Types policy before the first script of an app copy.
-
-    The application enforces Trusted Types, so a page it serves registers the default policy
-    before any of its own scripts run, whether they sit in the head or at the end of the body.
-    Each page's own policy admits only its inline script by hash, so the copy also admits
-    same-origin scripts, which the application's header policy admits already; the effective
-    policy is therefore unchanged. The standalone site does not serve that script, so only
-    the copies written into the application receive it.
-    """
-    first = page.index("<script")
-    page = page[:first] + APP_POLICY + page[first:]
-    return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
 
 
 def apply_theme(page: str, theme: str) -> str:

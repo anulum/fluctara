@@ -3622,11 +3622,13 @@
   :where(.sensory-main) .sensory-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
     gap: 4px;
     padding: 6px 0 10px;
   }
   .sensory-toolbar .tool-group {
     grid-column: 1 / -1;
+    align-items: stretch;
     gap: 2px;
     border-radius: var(--r-ctl);
     background: var(--bg-card);
@@ -3888,6 +3890,15 @@
 @media (min-width: 981px) and (max-width: 1349px) {
   .sensory-toolbar { display: grid; grid-template-columns: auto auto; }
   .sensory-toolbar .tool-group:nth-child(even) { justify-self: end; }
+}
+
+/* Keep the four filter groups on one row on wide screens, whatever the system font's width,
+   so the anatomy stays above the fold. */
+@media (min-width: 1350px) {
+  .sensory-toolbar { gap: 6px; }
+  .sensory-toolbar .tool-group { gap: 3px; }
+  .sensory-toolbar .tool-label { margin-right: 0; letter-spacing: 0.04em; }
+  .sensory-toolbar .seg-btn { padding-inline: 6px; gap: 4px; }
 }
 
 /* Match the site controls without tinting the reference anatomy or sensor markers. */

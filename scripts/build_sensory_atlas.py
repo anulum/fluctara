@@ -99,6 +99,25 @@ class PageLinks(HTMLParser):
             self.links.add(href[2:])
 
 
+APP_POLICY = '<script src="/ui-init.js"></script>'
+"""The application's parser-blocking script that registers the default Trusted Types policy."""
+
+
+def app_copy(page: str) -> str:
+    """Load the application's Trusted Types policy before the first script of an app copy.
+
+    The application enforces Trusted Types, so a page it serves registers the default policy
+    before any of its own scripts run, whether they sit in the head or at the end of the body.
+    Each page's own policy admits only its inline script by hash, so the copy also admits
+    same-origin scripts, which the application's header policy admits already; the effective
+    policy is therefore unchanged. The standalone site does not serve that script, so only
+    the copies written into the application receive it.
+    """
+    first = page.index("<script")
+    page = page[:first] + APP_POLICY + page[first:]
+    return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
+
+
 def check_pages(pages: dict[str, str]) -> None:
     """Verify script and style integrity and a path back from every research page."""
     links = {}
@@ -131,7 +150,7 @@ def build(site: Path, app_atlas: Path | None = None) -> bytes:
     pages["index.html"] = app_index(site)
     if app_atlas is not None:
         for name, text in pages.items():
-            if (app_atlas / name).read_text(encoding="utf-8") != text:
+            if (app_atlas / name).read_text(encoding="utf-8") != app_copy(text):
                 raise ValueError(f"App atlas differs from the website: {name}")
     pages["index.html"] = replace_one(
         pages["index.html"],

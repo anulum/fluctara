@@ -117,12 +117,24 @@ PROGRAMME_ROUTES = tuple(
     )
 )
 
+#: The Human Holonomic Atlas: a directory index and its research pages, each a
+#: standalone document with the shared navigation. The review page is published
+#: but not indexed.
+ATLAS_ROUTES = (
+    "/human-holonomic-atlas/",
+    *(
+        f"/human-holonomic-atlas/{name}.html"
+        for name in ("body", "cohort", "conditions", "interior", "motion", "review", "validation")
+    ),
+)
+
 PUBLIC_ROUTES = (
     "/",
     *TOP_LEVEL_DOCUMENT_ROUTES,
     *TOPIC_ROUTES,
     *EVIDENCE_ROUTES,
     *PROGRAMME_ROUTES,
+    *ATLAS_ROUTES,
 )
 
 #: The sale state markers the generator writes, mirroring
