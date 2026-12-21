@@ -73,4 +73,6 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     for name in ("motion", "interior", "validation", "cohort", "review"):
         source = SITE / f"{name}.html"
         assert source.read_text().count(shared_reader()) == 1
-        assert source.read_bytes() == (peer / source.name).read_bytes()
+        assert sync.app_copy(source.read_text()).encode() == (peer / source.name).read_bytes()
+        assert (peer / source.name).read_text().count(sync.APP_POLICY) == 1
+        assert "script-src 'self' 'sha256-" in (peer / source.name).read_text()

@@ -45,6 +45,23 @@ else:
 
 DEVICE_SCAN = Path("src/components/devices/sensory-scan.js")
 CALIBRATION = Path("tests/fixtures/sensory/calibration-v1.json")
+APP_POLICY = '<script src="/ui-init.js"></script>'
+"""The application's parser-blocking script that registers the default Trusted Types policy."""
+
+
+def app_copy(page: str) -> str:
+    """Load the application's Trusted Types policy before the first script of an app copy.
+
+    The application enforces Trusted Types, so a page it serves registers the default policy
+    before any of its own scripts run, whether they sit in the head or at the end of the body.
+    Each page's own policy admits only its inline script by hash, so the copy also admits
+    same-origin scripts, which the application's header policy admits already; the effective
+    policy is therefore unchanged. The standalone site does not serve that script, so only
+    the copies written into the application receive it.
+    """
+    first = page.index("<script")
+    page = page[:first] + APP_POLICY + page[first:]
+    return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
 
 
 def apply_theme(page: str, theme: str) -> str:
@@ -82,7 +99,7 @@ def main() -> None:
             )
             files[path] = result.encode("utf-8")
         if args.app:
-            files[args.app / "public" / ROUTE.parent / name] = result.encode("utf-8")
+            files[args.app / "public" / ROUTE.parent / name] = app_copy(result).encode("utf-8")
     if args.app:
         files[args.app / DEVICE_SCAN] = SCAN.read_bytes()
         # Keep portable calibration data in tests, outside the published atlas.
