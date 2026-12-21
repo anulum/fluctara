@@ -55,7 +55,7 @@ change with the architecture in the same unit of work (see
 
 | Surface | Size |
 | --- | ---: |
-| Python modules in the `fluctara` package | <!-- metric:python_modules -->1,200+<!-- /metric --> |
+| Python modules in the `fluctara` package | <!-- metric:python_modules -->1,300+<!-- /metric --> |
 | Python packages | <!-- metric:python_packages -->120+<!-- /metric --> |
 | REST routers / REST operations | <!-- metric:rest_routers -->200+<!-- /metric --> / <!-- metric:rest_operations -->2,300+<!-- /metric --> |
 | WebSocket routers / WebSocket endpoints | <!-- metric:ws_routers -->14<!-- /metric --> / <!-- metric:ws_endpoints -->24<!-- /metric --> |
