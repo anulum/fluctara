@@ -22,6 +22,12 @@ done
 git add -- "${recipes[@]}"
 bash "$gate"
 
+# A recipe's own ignore file is not a recipe, whatever its patterns are.
+printf '*\n!src/\n' > 'build images/Dockerfile.test.dockerignore'
+printf '*\n' > .devcontainer/Dockerfile.dockerignore
+git add -- 'build images/Dockerfile.test.dockerignore' .devcontainer/Dockerfile.dockerignore
+bash "$gate"
+
 # An informational finding in any one recipe must fail the entire gate.
 for recipe in "${recipes[@]}"; do
     printf 'RUN echo first\nRUN echo second\n' >> "$recipe"

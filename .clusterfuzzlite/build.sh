@@ -7,6 +7,11 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Build the decoder fuzzer and its seed corpus for ClusterFuzzLite
 
+# The base image's compiler is older than the workspace's rust-version. Use the
+# nightly that tools/qualification/fuzz/run.sh pins for the same target.
+export RUSTUP_TOOLCHAIN=nightly-2026-12-06
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
 cd "$SRC/fluctara/tools/qualification"
 cargo fuzz build -O --fuzz-dir fuzz
 cp fuzz/target/x86_64-unknown-linux-gnu/release/compiled_decoder "$OUT/"

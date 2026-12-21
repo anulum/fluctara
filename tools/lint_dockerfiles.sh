@@ -10,5 +10,7 @@ set -euo pipefail
 
 # Losing a required build recipe must not silently shrink the lint set.
 git ls-files --error-unmatch -- Dockerfile .devcontainer/Dockerfile >/dev/null
+# Dockerfile.dockerignore is a recipe's build-context filter, not a recipe.
 git ls-files -z -- ':(glob,icase)**/Dockerfile' ':(glob,icase)**/Dockerfile.*' \
-    ':(glob,icase)**/*.dockerfile' | xargs -0 hadolint --failure-threshold info --
+    ':(glob,icase)**/*.dockerfile' ':(exclude,glob,icase)**/*.dockerignore' |
+    xargs -0 hadolint --failure-threshold info --
