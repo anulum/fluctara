@@ -122,6 +122,7 @@ DOMAINS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Devices, biosignals and personal data",
         (
             "devices",
+            "sensory_atlas.py",
             "biometrics",
             "fnirs",
             "hardwarev2",

@@ -347,6 +347,7 @@ none yet.
 | Package | Summary |
 | --- | --- |
 | `devices/` | Device catalogue, capability discovery and the connection orchestrator. |
+| `sensory_atlas.py` | Provide the website's pinned atlas data without shipping executable code to Devices. |
 | `biometrics/` | Biometric signal processing + closed-loop feedback. |
 | `fnirs/` | Functional near-infrared spectroscopy signal analysis. |
 | `hardwarev2/` | Wearable provider surface for the hardware v2 routes. |
