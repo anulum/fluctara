@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from scripts import sync_sensory_atlas as sync
 from scripts.build_sensory_atlas import SITE
+from scripts.build_sensory_review import SCAN, shared_reader
 
 
 def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,7 +61,7 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         assert path.read_bytes() == source.read_bytes()
 
     scan = tmp_path / "src/components/devices/sensory-scan.js"
-    assert scan.read_bytes() == sync.SCAN.read_bytes()
+    assert scan.read_bytes() == SCAN.read_bytes()
     scan.write_bytes(b"stale")
     argv.append("--check")
     with pytest.raises(SystemExit):
@@ -68,8 +69,8 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert scan.read_bytes() == b"stale"
     argv.pop()
     sync.main()
-    assert scan.read_bytes() == sync.SCAN.read_bytes()
+    assert scan.read_bytes() == SCAN.read_bytes()
     for name in ("motion", "interior", "validation", "cohort", "review"):
-        source = sync.SITE / f"{name}.html"
-        assert source.read_text().count(sync.shared_reader()) == 1
+        source = SITE / f"{name}.html"
+        assert source.read_text().count(shared_reader()) == 1
         assert source.read_bytes() == (peer / source.name).read_bytes()
