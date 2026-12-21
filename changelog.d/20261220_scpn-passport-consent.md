@@ -10,7 +10,7 @@ Fluctara — SCPN calibration consent
 
 # Fixed (2026-12-20 — SCPN calibration consent)
 
-REST and WebSocket compilation now exclude stored alpha frequencies and
-measured breathing rates when only personalisation is allowed. Hearing gains
-and manually entered breathing preferences remain available. Changing consent
-during compilation prevents installation of a stale program.
+- REST and WebSocket compilation now exclude stored alpha frequencies and
+  measured breathing rates when only personalisation is allowed.
+- Hearing gains and manually entered breathing preferences remain available.
+- Changing consent during compilation prevents installation of a stale program.

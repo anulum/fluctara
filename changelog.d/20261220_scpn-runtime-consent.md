@@ -10,6 +10,6 @@ Fluctara — SCPN runtime consent
 
 # Fixed (2026-12-20 — SCPN runtime consent)
 
-A running Kuramoto solver now checks consent changes made on another worker.
-A stale programme stops returning results, even after permission is granted
-again. The same protection applies to sensors added after compilation.
+- A running Kuramoto solver now checks consent changes made on another worker.
+- A stale programme stops returning results, even after permission is granted
+  again. The same protection applies to sensors added after compilation.
