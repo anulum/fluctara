@@ -65,8 +65,10 @@ void main() {
       vec3 normal = normalize(g + .0001*ray);
       float rim = pow(1. - clamp(abs(dot(normal, normalize(ray))),0.,1.), 2.);
       float diffuse = .5 + .5*dot(normal, inverseView(normalize(vec3(-.7,-.6,.5))));
-      float band = .035 * smoothstep(.88,1.,cos(pos.y*1.57));
-      vec3 light = vec3(.04,.21,.32)*diffuse + vec3(.24,.91,1.)*(.12+rim+band);
+      float fill = max(dot(normal, inverseView(normalize(vec3(.8,.3,.4)))),0.);
+      float gloss = pow(max(dot(normal, inverseView(normalize(vec3(-.35,-.28,1.)))),0.),22.);
+      vec3 light = vec3(.025,.075,.115) + vec3(.065,.28,.36)*diffuse*diffuse
+                 + vec3(.05,.09,.14)*fill + vec3(.13,.48,.52)*rim + vec3(.16)*gloss;
       if (length(g)<.04) light = vec3(.15,.33,.38);
       sum = vec4(light, .36 + rim*.42);
     }
@@ -85,18 +87,83 @@ void main() {
   colour = vec4(sum.rgb, sum.a);
 }`;
 
+// Resolve subpixel branches from the original triangles. Keep the default
+// framebuffer single-sampled for the density pass and for camera interaction.
+function nerveTarget(gl) {
+	let target, samples;
+	function release() {
+		if (!target) return;
+		gl.deleteFramebuffer(target.frame);
+		gl.deleteRenderbuffer(target.colour);
+		gl.deleteRenderbuffer(target.depth);
+		target = null;
+	}
+	function prepare(w, h) {
+		if (target && target.w === w && target.h === h) return true;
+		release();
+		if (samples === undefined) {
+			const counts = (format) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES);
+			const colour = counts(gl.RGBA8);
+			const depth = counts(gl.DEPTH_COMPONENT24);
+			samples = [4, 2].find(n => colour?.includes(n) && depth?.includes(n)) || 0;
+		}
+		if (!samples) return false;
+		target = {
+			w, h,
+			frame: gl.createFramebuffer(),
+			colour: gl.createRenderbuffer(),
+			depth: gl.createRenderbuffer(),
+		};
+		if (target.frame && target.colour && target.depth) {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+			for (const [buffer, format, attachment] of [
+				[target.colour, gl.RGBA8, gl.COLOR_ATTACHMENT0],
+				[target.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+			]) {
+				gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+				gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+				gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
+			}
+			gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+			const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+			if (status === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR) return true;
+		}
+		// Allocation is optional. Do not retry on every frame under memory pressure.
+		gl.getError();
+		release();
+		samples = 0;
+		return false;
+	}
+	function draw(render) {
+		const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+		if (!prepare(w, h)) return render();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+		try {
+			render();
+			gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+			gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+		} finally {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		}
+	}
+	return { draw, release };
+}
+
 /** Allocate one density texture per mounted viewer and release all GPU objects on exit. */
 function renderer(canvas) {
 	const gl = canvas.getContext('webgl2', {
 		antialias: false,
-		depth: false,
+		depth: true,
 		powerPreference: 'low-power',
 	});
 	if (!gl) throw new Error('WebGL 2 unavailable');
 	const program = gl.createProgram();
 	const field = gl.createTexture();
+	const nerves = nerveTarget(gl);
 	function dispose() {
 		gl.useProgram(null);
+		nerves.release();
 		gl.deleteTexture(field);
 		gl.deleteProgram(program);
 	}
@@ -140,7 +207,9 @@ function renderer(canvas) {
 			plane = uniform('sectionZ');
 		return {
 			dispose,
+			nerves,
 			draw(view, bounds, layer, section) {
+				gl.useProgram(program);
 				gl.viewport(0, 0, canvas.width, canvas.height);
 				gl.uniform4fv(camera, view);
 				gl.uniform4fv(frame, bounds);
@@ -164,7 +233,10 @@ function renderer(canvas) {
 function project(point, camera, frame, width, height) {
 	const [c, s, t, u] = camera;
 	const [w, h, centre, scale] = frame;
-	const [x, y, z] = point;
+	const [ox, oy, oz] = frame[4] || [0, 0, 0];
+	const x = point[0] - ox,
+		y = point[1] - oy,
+		z = point[2] - oz;
 	const depth = c * z - s * x * scale;
 	return [
 		(0.5 + (c * x * scale + s * z) / w) * width,
@@ -218,12 +290,54 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	ctx.restore();
 }
 
+function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) {
+	const points = [],
+		outside = [];
+	for (const site of sites) {
+		const point = anchor(site.id);
+		if (point && point[2] <= cut) {
+			const [x, y, depth] = locate(point);
+			if (x >= 10 && x <= width - 10 && y >= 10 && y <= height - 10) {
+				points.push({ x, y, depth, site, covered: behind?.(point) });
+				continue;
+			}
+		}
+		if (site.route) outside.push(site);
+	}
+	if (!outside.length) return points;
+	// Reserve the top for off-screen route endpoints. Move overlapping route
+	// markers into the same strip so the caption cannot obscure a connection.
+	for (let i = points.length - 1; i >= 0; i--) {
+		if (points[i].y < 52) {
+			const [point] = points.splice(i, 1);
+			if (point.site.route) outside.push(point.site);
+		}
+	}
+	ctx.save();
+	ctx.font = '600 12px system-ui';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	outside.forEach((site, index) => {
+		const cell = width / outside.length;
+		const x = cell * (index + 0.5);
+		ctx.fillStyle = '#0a1826ed';
+		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
+		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
+		ctx.fillText(site.label, x, 18, cell - 10);
+		points.push({ x, y: 39, depth: 0, site, outside: true });
+	});
+	ctx.restore();
+	return points;
+}
+
 // Keep selected and routed markers on their landmarks. Fan out crowded neighbours
 // with leader lines, moving their hit targets to the same visible positions.
 function separateMarkers(ctx, points, selected, width, height) {
 	const placed = [];
 	const rank = (p) => (p.site.id === selected ? 2 : Number(p.site.route));
-	points.sort((a, b) => rank(b) - rank(a) || b.depth - a.depth);
+	points.sort(
+		(a, b) => rank(b) - rank(a) || Number(!!a.covered) - Number(!!b.covered) || b.depth - a.depth,
+	);
 	ctx.lineWidth = 1;
 	ctx.strokeStyle = '#b4dcf998';
 	for (const point of points) {
@@ -249,9 +363,83 @@ function separateMarkers(ctx, points, selected, width, height) {
 	points.reverse();
 }
 
-function drawPaths(ctx, points, state, seconds, width, height) {
-	const ax = state.yawSide ? width - 48 : 48;
-	const ay = height * 0.68;
+// Annotate the selected site only when there is clear space on the same
+// side. A leader ends at the marker and never replaces the sensor hit area.
+function selectedLabel(ctx, points, id, width, height) {
+	if (width < 510) return;
+	const point = points.find(p => p.site.id === id);
+	if (!point) return;
+	const { x, y, site, covered } = point;
+	const right = x >= width / 2;
+	const sign = right ? 1 : -1;
+	const edge = right ? width - 20 : 20;
+	const baseline = Math.min(height - 29, Math.max(32, y));
+	ctx.save();
+	ctx.font = '600 14px system-ui';
+	const span = Math.max(124, ctx.measureText(site.label).width + 8);
+	const end = edge - sign * span;
+	const crowded = points.some(p => p !== point &&
+		Math.abs(p.y - baseline) < 36 && (p.x - end) * sign > -18);
+	if (!crowded && (end - x) * sign > 36) {
+		ctx.strokeStyle = ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
+		ctx.lineWidth = 1;
+		ctx.beginPath();
+		ctx.moveTo(x + sign * 11, y);
+		ctx.lineTo(end - sign * 12, baseline);
+		ctx.lineTo(edge, baseline);
+		ctx.stroke();
+		ctx.textAlign = right ? 'right' : 'left';
+		ctx.textBaseline = 'bottom';
+		ctx.fillText(site.label, edge, baseline - 5);
+		ctx.font = '12px monospace';
+		ctx.fillStyle = '#b5ccd2';
+		ctx.textBaseline = 'top';
+		ctx.fillText(covered ? 'Behind skin' : site.output ? 'Output' : 'Input', edge, baseline + 6);
+	}
+	ctx.restore();
+}
+
+// Label only on-screen landmarks with room for a separate annotation column.
+// Keep the height order of the sensors and reserve space for the off-screen strip.
+function routeLabels(ctx, route, points, width, height, blocked) {
+	if (width < 640) return;
+	const visible = route.filter(p => !p.outside);
+	const top = visible.length === route.length ? 30 : 78;
+	const gap = 50;
+	if (!visible.length || height < top + gap * (visible.length - 1) + 26) return;
+	ctx.save();
+	ctx.textAlign = 'left';
+	ctx.font = '600 14px system-ui';
+	const span = Math.max(150, ...visible.map(p => ctx.measureText(p.site.label).width));
+	const left = Math.min(width - span - 22, width / 2 + Math.max(135, height * 0.39));
+	let next = top;
+	visible.forEach(({ site, x, y, covered }, i) => {
+		const last = height - 26 - gap * (visible.length - i - 1);
+		const row = Math.min(last, Math.max(next, y));
+		next = row + gap;
+		if (left - x < 58 || points.some(p => p.x > left - 24 && Math.abs(p.y - row) < 31)) return;
+		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
+		ctx.strokeStyle = colour;
+		ctx.lineWidth = 1;
+		ctx.globalAlpha = 0.6;
+		ctx.beginPath();
+		ctx.moveTo(x + 11, y);
+		ctx.lineTo(left - 30, row);
+		ctx.lineTo(left - 10, row);
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		ctx.fillStyle = colour;
+		ctx.font = 'bold 11px monospace';
+		const role = site.output ? (blocked ? 'OUTPUT BLOCKED' : 'OUTPUT') : 'INPUT';
+		ctx.fillText(role + (covered ? ' · BEHIND SKIN' : ''), left, row - 9, span);
+		ctx.fillStyle = '#e4f3fa';
+		ctx.font = '600 14px system-ui';
+		ctx.fillText(site.label, left, row + 9);
+	});
+	ctx.restore();
+}
+
+function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	const gate = state.blocked;
 	const input = '#63ebff',
 		output = '#ffb15d',
@@ -262,13 +450,32 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
 	if (state.controller) {
-		for (const { x, y, site } of points) {
-			if (!site.route) continue;
+		const route = points.filter(p => p.site.route).sort((a, b) => a.y - b.y);
+		const wide = width >= 560;
+		const half = wide ? 66 : 46;
+		const box = wide ? 30 : 19;
+		const cx = Math.max(half + 10, width / 2 - Math.max(220, height * 0.49));
+		// Stay on the same side through rotation. Search nearby rows if a
+		// projected marker would disappear under the controller.
+		const base = Math.round(height * (wide ? 0.54 : 0.69));
+		let cy = base;
+		for (let i = 0; i < 24; i++) {
+			const row = base + Math.ceil(i / 2) * (i % 2 ? 18 : -18);
+			if (row < box + 54 || row > height - box - 8) continue;
+			if (points.some(p => Math.abs(p.x - cx) < half + 12 && Math.abs(p.y - row) < box + 12)) continue;
+			cy = row;
+			break;
+		}
+		if (!probing) routeLabels(ctx, route, points, width, height, gate);
+		const arrows = [];
+		for (const [index, { x, y, site }] of route.entries()) {
 			const measure = !site.output;
 			const active = !gate && state.phase === (measure ? 0 : 2);
 			const colour = gate ? stop : measure ? input : output;
-			const bend = ax + (measure ? 0 : ax < width / 2 ? 25 : -25);
-			const port = ay + (measure ? -14 : 14);
+			const lane = index - (route.length - 1) / 2;
+			const ax = wide ? cx + half : cx + lane * 22;
+			const port = wide ? cy + lane * 15 : cy - box;
+			const bend = wide ? (x + ax) / 2 : ax;
 			ctx.beginPath();
 			ctx.moveTo(x, y);
 			ctx.bezierCurveTo(bend, y, bend, port, ax, port);
@@ -280,17 +487,25 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 			ctx.lineWidth = active ? 2.5 : 1.3;
 			ctx.stroke();
 			ctx.setLineDash([]);
-			// Orient the static arrow along the cubic tangent, even in reduced motion.
-			if (!gate) {
-				const a = 0.38,
-					b = 1 - a;
+			// Use the same cubic for drawing, motion and arrow placement.
+			const position = a => {
+				const b = 1 - a;
+				return [
+					x * b * b * b + 3 * b * a * bend + ax * a * a * a,
+					y + (port - y) * a * a * (3 - 2 * a),
+				];
+			};
+			if (!gate) for (const a of [0.38, 0.55, 0.24, 0.7]) {
+				const [px, py] = position(a);
+				if (Math.abs(px - cx) < half + 10 && Math.abs(py - cy) < box + 10) continue;
+				if (points.some(p => Math.hypot(p.x - px, p.y - py) < 18)) continue;
+				if (arrows.some(p => Math.hypot(p.x - px, p.y - py) < 18)) continue;
+				arrows.push({ x: px, y: py });
+				const b = 1 - a;
 				const dx = (bend - x) * b * b + (ax - bend) * a * a;
 				const dy = 2 * (port - y) * a * b;
 				ctx.save();
-				ctx.translate(
-					x * b * b * b + 3 * b * a * bend + ax * a * a * a,
-					y + (port - y) * a * a * (3 - 2 * a),
-				);
+				ctx.translate(px, py);
 				ctx.rotate(Math.atan2(dy, dx) + (measure ? 0 : Math.PI));
 				ctx.beginPath();
 				ctx.moveTo(7, 0);
@@ -304,42 +519,42 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 				ctx.stroke();
 				ctx.fill();
 				ctx.restore();
+				break;
 			}
 			if (active && state.playing && !state.reduced) {
 				const progress = seconds % 1;
-				const a = measure ? progress : 1 - progress,
-					b = 1 - a;
+				const [px, py] = position(measure ? progress : 1 - progress);
 				ctx.beginPath();
-				ctx.arc(
-					x * b * b * b + 3 * b * a * bend + ax * a * a * a,
-					y + (port - y) * a * a * (3 - 2 * a),
-					4,
-					0,
-					2 * Math.PI,
-				);
+				ctx.arc(px, py, 4, 0, Math.PI * 2);
 				ctx.fillStyle = '#fff';
 				ctx.fill();
 			}
 		}
+		const accent = gate ? stop : '#afccff';
 		ctx.fillStyle = '#0a1923';
-		ctx.fillRect(ax - 44, ay - 14, 88, 28);
-		ctx.strokeStyle = gate ? stop : '#beee89';
+		ctx.fillRect(cx - half, cy - box, half * 2, box * 2);
+		ctx.strokeStyle = state.phase === 1 || gate ? accent : '#507385';
 		ctx.lineWidth = state.phase === 1 ? 2 : 1;
-		ctx.strokeRect(ax - 44, ay - 14, 88, 28);
-		ctx.fillStyle = ctx.strokeStyle;
-		ctx.fillText(gate ? 'GATED' : state.controller, ax, ay, 82);
+		ctx.strokeRect(cx - half, cy - box, half * 2, box * 2);
+		ctx.fillStyle = accent;
+		if (wide) ctx.fillText(gate ? 'OUTPUT BLOCKED' : 'CONTROLLER', cx, cy - 10);
+		ctx.font = wide ? '600 14px system-ui' : 'bold 11px monospace';
+		ctx.fillStyle = gate ? stop : '#e4f3fa';
+		ctx.fillText(gate && !wide ? 'GATED' : state.controller, cx, cy + (wide ? 10 : 0), half * 2 - 8);
 	}
-	for (const { x, y, site, depth } of points) {
+	for (const { x, y, site, depth, covered } of points) {
 		const colour = site.refused ? stop : site.output ? output : input;
 		const focus = site.id === state.selected || site.route;
-		ctx.globalAlpha = focus ? 1 : state.controller ? 0.3 : depth < 0 ? 0.52 : 0.91;
+		ctx.globalAlpha = focus ? 1 : state.controller ? 0.3 : (covered ?? depth < 0) ? 0.52 : 0.91;
 		ctx.strokeStyle = colour;
 		ctx.lineWidth = focus ? 2 : 1.2;
 		ctx.fillStyle = '#091823';
 		ctx.beginPath();
 		ctx.arc(x, y, focus ? 8 : 5, 0, Math.PI * 2);
 		ctx.fill();
+		if (covered) ctx.setLineDash([3, 3]);
 		ctx.stroke();
+		if (covered) ctx.setLineDash([]);
 		ctx.fillStyle = colour;
 		ctx.beginPath();
 		if (site.output) {
@@ -384,6 +599,85 @@ export function mountVolume(root, select, fallback) {
 		['chest', 'Chest detail'],
 	]);
 	const reset = control(toolbar, 'button', 'Reset view');
+	const turn = control(toolbar, 'button', 'Turn 180°');
+	turn.title = 'View the opposite side without resetting the section or zoom';
+	const bodyAtlas = control(toolbar, 'button', 'Body atlas');
+	bodyAtlas.setAttribute('aria-pressed', 'false');
+	const switchAtlas = control(toolbar, 'button', 'Thorax atlas');
+	switchAtlas.setAttribute('aria-pressed', 'false');
+	const reference = control(toolbar, 'select', 'Reference anatomy', [
+		['', 'Choose reference…'],
+		['bp3d', 'Male · BodyParts3D'],
+		['female', 'Female · Human Reference Atlas'],
+		['male', 'Male · Human Reference Atlas'],
+	]);
+	reference.options[0].disabled = true;
+	const scanOption = new Option('My scan', 'scan');
+	scanOption.disabled = true;
+	reference.add(scanOption);
+	const scans = document.createElement('div');
+	scans.className = 'scan-tools';
+	scans.setAttribute('role', 'group');
+	scans.setAttribute('aria-label', 'Local scan tools');
+	const pose = control(scans, 'select', 'Orientation for next scan', [
+		['y', 'Scan · Y up / +Z front'],
+		['back', 'Scan · Y up / −Z front'],
+		['z', 'Scan · Z up / −Y front'],
+		['zy', 'Scan · Z up / +Y front'],
+		['down', 'Scan · Y down / +Z front'],
+	]);
+	const scanButton = control(scans, 'button', 'Open body scan');
+	const review = control(scans, 'button', 'Review CT surfaces');
+	review.title = 'Open a local surface map in a separate tab. Your scan stays here.';
+	review.onclick = () => {
+		window.open('/human-holonomic-atlas/review.html', '_blank', 'noopener,noreferrer');
+	};
+	const file = document.createElement('input');
+	file.type = 'file';
+	file.accept = '.obj';
+	file.hidden = true;
+	file.setAttribute('aria-label', 'Body scan OBJ');
+	scans.append(file);
+	const instructions =
+		'Triangle OBJ · body or registered region · mm, cm or m · choose orientation first · arms down · max 24 MiB · stays local';
+	scanButton.title = instructions;
+	scanButton.onclick = () => {
+		status.hidden = false;
+		status.textContent = instructions;
+		file.click();
+	};
+	file.onchange = () => {
+		const chosen = file.files[0];
+		file.value = '';
+		if (chosen) openAtlas(true, 'scan', chosen);
+	};
+	reference.title = 'Choose a whole-body reference. Thorax atlas uses BodyParts3D.';
+	const cache = new Map();
+	const pair = new Map();
+	const placements = new Map();
+	const compare = control(toolbar, 'button', 'Compare reference');
+	compare.hidden = true;
+	const sections = control(toolbar, 'button', 'Open reference section');
+	sections.hidden = true;
+	sections.title = 'Nearest slice to the original reference site · local adjustments excluded';
+	sections.onclick = () => {
+		const height = atlas?.sectionHeight(siteList.value);
+		if (!Number.isInteger(height) || height < 0) return;
+		window.open(
+			'/human-holonomic-atlas/body.html#hra1/' + atlas.reference + '/' + height,
+			'_blank',
+			'noopener,noreferrer',
+		);
+	};
+	function releasePair() {
+		for (const resource of pair.values()) resource.dispose();
+		pair.clear();
+		sections.hidden = compare.hidden = true;
+	}
+	const status = document.createElement('p');
+	status.setAttribute('role', 'status');
+	status.hidden = true;
+	let atlas = null;
 	const scene = document.createElement('div');
 	scene.className = 'volume-scene';
 	const canvas = document.createElement('canvas');
@@ -407,11 +701,116 @@ export function mountVolume(root, select, fallback) {
 	const label = document.createElement('label');
 	label.append('Section', section);
 	tools.appendChild(label);
+	const readout = document.createElement('p');
+	readout.hidden = true;
+	readout.setAttribute('aria-live', 'polite');
 	const timing = document.createElement('p');
 	timing.hidden = true;
 	const note = document.createElement('p');
 	note.textContent = 'Illustrative volume · Drag or use arrow keys to rotate · ● Input   ◆ Output';
-	panel.append(toolbar, scene, tools, timing, note);
+	const views = document.createElement('div');
+	views.className = 'camera-bar';
+	views.setAttribute('role', 'group');
+	views.setAttribute('aria-label', 'Anatomical camera');
+	const angles = document.createElement('span');
+	angles.className = 'camera-angles';
+	// The camera looks from positive Z. X increases toward anatomical left.
+	let lastAngle, lastTilt;
+	const presets = ['Front', 'Right', 'Back', 'Left'].map((name, i) => {
+		const button = control(views, 'button', name);
+		button.setAttribute('aria-label', name + ' camera view');
+		button.onclick = () => {
+			atlas?.cancelPick();
+			angle = i * Math.PI / 2;
+			tilt = 0;
+			refresh();
+		};
+		return button;
+	});
+	views.append(angles);
+	panel.append(toolbar, status, views, scene, tools, readout, timing, note, scans);
+	// Move the live canvases together. A second WebGL context would duplicate
+	// geometry and lose the current camera, cut, probe and personal placements.
+	const stage = document.createElement('dialog');
+	stage.className = 'volume-stage';
+	stage.setAttribute('aria-label', 'Expanded anatomy');
+	const expand = control(toolbar, 'button', 'Expand 3D');
+	expand.setAttribute('aria-haspopup', 'dialog');
+	expand.hidden = typeof stage.showModal !== 'function';
+	const heading = document.createElement('div');
+	heading.className = 'volume-heading';
+	const caption = document.createElement('strong');
+	const identity = document.createElement('div');
+	identity.className = 'volume-identity';
+	identity.append(caption);
+	heading.append(identity);
+	const exit = control(heading, 'button', 'Close view');
+	const footer = document.createElement('div');
+	footer.className = 'volume-controls';
+	stage.append(heading, footer);
+	const flow = document.createElement('section');
+	flow.className = 'volume-flow';
+	flow.setAttribute('aria-label', 'Illustrative feedback path');
+	footer.append(flow);
+	const phases = ['Measure', 'Decide', 'Act'].map((name, index) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		const title = document.createElement('strong');
+		title.textContent = name;
+		const detail = document.createElement('span');
+		button.append(title, detail);
+		button.onclick = () => {
+			if (stage.open && !flow.hidden && !model.blocked) model.onPhase(index);
+		};
+		flow.append(button);
+		return { button, detail };
+	});
+	function syncFlow() {
+		flow.hidden = !stage.open || !model?.controller || !model.onPhase || atlas?.regional === true;
+		if (flow.hidden) return;
+		const labels = model.phases.slice();
+		if (model.blocked) labels[2] = 'Output blocked';
+		phases.forEach(({ button, detail }, index) => {
+			if (detail.textContent !== labels[index]) detail.textContent = labels[index];
+			button.disabled = model.blocked;
+			button.setAttribute('aria-pressed', String(model.phase === index));
+		});
+	}
+	panel.append(stage);
+	const slots = new Map();
+	function moveIntoStage(node, target) {
+		const slot = document.createComment('inline volume');
+		node.before(slot);
+		slots.set(node, slot);
+		target.append(node);
+	}
+	function restoreView() {
+		for (const [node, slot] of slots) slot.replaceWith(node);
+		slots.clear();
+		if (stage.open) stage.close();
+	}
+	expand.onclick = () => {
+		caption.textContent = !atlas
+			? 'Illustrative volume'
+			: atlas.whole ? reference.selectedOptions[0].text : 'Thorax atlas';
+		stage.showModal();
+		syncFlow();
+		moveIntoStage(views, heading);
+		moveIntoStage(angles, identity);
+		if (atlas) moveIntoStage(atlas.magnification, tools);
+		moveIntoStage(scene, stage);
+		stage.append(footer);
+		footer.scrollTop = 0;
+		for (const node of panel.querySelectorAll(':scope > .atlas-depth, :scope > .atlas-isolate'))
+			moveIntoStage(node, footer);
+		moveIntoStage(tools, footer);
+		overlay.focus({ preventScroll: true });
+	};
+	exit.onclick = restoreView;
+	stage.oncancel = (event) => {
+		event.preventDefault();
+		restoreView();
+	};
 	const ctx = overlay.getContext('2d');
 	if (!ctx) throw new Error('Overlay unavailable');
 	const gpu = renderer(canvas);
@@ -431,7 +830,7 @@ export function mountVolume(root, select, fallback) {
 		signature = '',
 		settle = 0;
 	function schedule() {
-		if (!disposed && model && visible && !document.hidden && !frameId) {
+		if (!disposed && model && (visible || dirty) && !document.hidden && !frameId) {
 			frameId = requestAnimationFrame(paint);
 		}
 	}
@@ -449,41 +848,122 @@ export function mountVolume(root, select, fallback) {
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		refresh();
 	}
+	function orientation() {
+		return [Math.cos(angle), Math.sin(angle), Math.sin(tilt), Math.cos(tilt)];
+	}
+	function sectionPlane(level) {
+		// Preserve the anterior scale while reaching the back of both HRA skins.
+		if (atlas?.reference === 'scan') return level * (level > 0 ? 1.4 : 1.9);
+		return atlas && level > 0 ? level * (atlas.whole ? 0.75 : 0.6) : level;
+	}
 	function paint(now) {
 		frameId = 0;
-		if (!visible || !width || !height || disposed || document.hidden) return;
-		const animate = !model.reduced && (layer.value !== 'skin' || (model.playing && !model.blocked));
-		if (animate) schedule();
-		if (!dirty && now - last < 32) return;
+		if ((!visible && !dirty) || !width || !height || disposed || document.hidden) return;
+		if (!dirty && now - last < 32) {
+			schedule();
+			return;
+		}
 		const time = model.reduced ? 0 : now / 1000;
 		const [span, centre] = { full: [272, 128], torso: [164, 78], head: [63, 24], chest: [59, 63] }[
 			framing.value
 		];
-		const h = Math.max(
+		const regularHeight = Math.max(
 			span,
 			((framing.value === 'head' || framing.value === 'chest' ? 62 : 130) * height) / width,
 		);
-		const bounds = [(h * width) / height, h, centre, model.scale];
-		const camera = [Math.cos(angle), Math.sin(angle), Math.sin(tilt), Math.cos(tilt)];
-		const key = [angle, tilt, span, model.scale, layer.value, section.value, Boolean(settle)].join(
-			'/',
-		);
+		const bounds = atlas
+			? atlas.bounds(width, height, model.selected)
+			: [(regularHeight * width) / height, regularHeight, centre, model.scale];
+		const h = bounds[1];
+		const camera = orientation();
+		if (angle !== lastAngle || tilt !== lastTilt) {
+			lastAngle = angle;
+			lastTilt = tilt;
+			const yaw = ((Math.round(angle * 180 / Math.PI) % 360) + 360) % 360;
+			const pitch = Math.round(tilt * 180 / Math.PI);
+			const poseText = 'Yaw ' + yaw + '° · Tilt ' + pitch + '°';
+			if (angles.textContent !== poseText) angles.textContent = poseText;
+			for (const [i, button] of presets.entries()) {
+				const pressed = String(tilt === 0 && Math.cos(angle - i * Math.PI / 2) > 1 - 1e-10);
+				if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+			}
+		}
+		const level = Number(section.value);
+		const cut = sectionPlane(level);
+		const anchor = atlas?.anchor || landmark;
+		const selected = anchor(model.selected);
+		const clipped = selected && selected[2] > cut;
+		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
+		const behind = atlas?.behindSkin(camera, cut, Boolean(settle));
+		const obscured = selected && !clipped && behind?.(selected);
+		const plane =
+			section.value === section.max
+				? 'Full view'
+				: atlas
+					? 'Z ' + Number(cut.toFixed(2)) + ' cm'
+					: 'Level ' + level;
+		const description =
+			plane +
+			(clipped ? ' · Selected site outside cut' : obscured ? ' · Selected site behind skin' : '');
+		if (section.getAttribute('aria-valuetext') !== description) {
+			section.setAttribute('aria-valuetext', description);
+			readout.textContent = description;
+			readout.hidden = section.value === section.max && !obscured;
+		}
+
+		// An expanded layer list can push the canvas off screen even while
+		// the controls are visible. Keep the text in sync without drawing.
+		if (!visible) {
+			dirty = false;
+			return;
+		}
+		const key = [
+			angle,
+			tilt,
+			...bounds,
+			layer.value,
+			section.value,
+			Boolean(settle),
+			isolated,
+		].join('/');
 		if (key !== signature) {
-			const budget = settle ? 26000 : 285000;
-			const ratio = Math.min(devicePixelRatio, Math.sqrt(budget / (width * height)));
+			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 285000;
+			const branches = nerveView();
+			const density = branches && !settle ? Math.max(2, devicePixelRatio) : devicePixelRatio;
+			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
 			const w = Math.round(width * ratio),
 				h = Math.round(height * ratio);
 			if (canvas.width !== w || canvas.height !== h) {
 				canvas.width = w;
 				canvas.height = h;
 			}
-			gpu.draw(camera, bounds, layer.value, Number(section.value));
+			if (!branches) gpu.nerves.release();
+			if (branches && !settle) gpu.nerves.draw(() => atlas.draw(camera, bounds, cut));
+			else if (atlas) atlas.draw(camera, bounds, cut);
+			else gpu.draw(camera, bounds, layer.value, Number(section.value));
 			signature = key;
 		}
 		ctx.clearRect(0, 0, width, height);
 		const locate = (point) => project(point, camera, bounds, width, height);
 		const age = model.rr ? Date.now() - model.rr.timestamp : Infinity;
-		const pulseVisible = !model.reduced && layer.value !== 'skin' && layer.value !== 'neural';
+		const heart = atlas ? locate(atlas.heart) : null;
+		const pulseVisible =
+			!model.reduced &&
+			(atlas
+				? atlas.heartVisible() &&
+					heart[0] >= 0 &&
+					heart[0] <= width &&
+					heart[1] >= 0 &&
+					heart[1] <= height &&
+					cut >= atlas.heart[2]
+				: cut >= 7 && layer.value !== 'skin' && layer.value !== 'neural');
+		if (
+			!model.reduced &&
+			(pulseVisible ||
+				(!atlas && layer.value !== 'skin') ||
+				(model.playing && !model.blocked && model.controller))
+		)
+			schedule();
 		const paced = pulseVisible && age >= 0 && age < 5000;
 		const caption = !pulseVisible
 			? ''
@@ -498,7 +978,17 @@ export function mountVolume(root, select, fallback) {
 			timing.textContent = caption;
 			timing.hidden = !caption;
 		}
-		if (!model.reduced) {
+		if (atlas && pulseVisible) {
+			const [x, y] = heart;
+			const beat =
+				Math.max(0, Math.sin((paced ? age / model.rr.interval : time) * Math.PI * 2)) ** 8;
+			const radius = ((5 + beat) * height) / h;
+			const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+			glow.addColorStop(0, 'rgba(255,112,83,' + beat * 0.62 + ')');
+			glow.addColorStop(1, 'rgba(255,112,83,0)');
+			ctx.fillStyle = glow;
+			ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+		} else if (!atlas && !model.reduced) {
 			drawPhysiology(
 				ctx,
 				locate,
@@ -510,21 +1000,28 @@ export function mountVolume(root, select, fallback) {
 				paced ? age / model.rr.interval : time,
 			);
 		}
-		points = [];
-		for (const site of model.sites) {
-			const anchor = landmark(site.id);
-			if (!anchor) continue;
-			const [x, y, depth] = locate(anchor);
-			if (x < 0 || y < 0 || x > width || y > height) continue;
-			points.push({ x, y, depth, site });
-		}
+		points = projectedSites(
+			ctx,
+			atlas?.regional ? [] : model.sites,
+			locate,
+			width,
+			height,
+			anchor,
+			cut,
+			behind,
+		);
 		separateMarkers(ctx, points, model.selected, width, height);
-		drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
+		if (!atlas?.regional)
+			drawPaths(ctx, points, model, time, width, height, atlas?.probing());
+		if (!model.controller && !atlas?.probing())
+			selectedLabel(ctx, points, model.selected, width, height);
+		atlas?.inspect(ctx, width, height);
 		last = now;
 		dirty = false;
 	}
 
 	function interact() {
+		atlas?.cancelPick();
 		clearTimeout(settle);
 		settle = setTimeout(() => {
 			settle = 0;
@@ -538,17 +1035,186 @@ export function mountVolume(root, select, fallback) {
 		interact();
 	}
 	function home() {
+		atlas?.resetZoom();
 		angle = model.back ? Math.PI : 0;
 		tilt = 0;
 		section.value = '24';
 		framing.value = 'full';
 		refresh();
 	}
+	function nerveView() {
+		return ['peripheral', 'legs', 'limbs', 'arm', 'neural', 'ocular'].includes(atlas?.preset.value);
+	}
+	function invalidate() {
+		signature = '';
+		// Show the new preset immediately. Refine only after the last zoom or layer input.
+		if (nerveView()) return interact();
+		atlas?.cancelPick();
+		refresh();
+	}
+	function closeAtlas() {
+		restoreView();
+		atlas.dispose();
+		atlas = null;
+		syncFlow();
+		siteList.disabled = !model.sites.length;
+		releasePair();
+		reference.hidden = false;
+		reference.value = '';
+		layer.hidden = framing.hidden = false;
+		switchAtlas.setAttribute('aria-pressed', 'false');
+		bodyAtlas.setAttribute('aria-pressed', 'false');
+		status.hidden = true;
+		note.hidden = false;
+		invalidate();
+	}
+	async function openAtlas(whole, variant = whole ? reference.value || 'bp3d' : 'bp3d', scanFile) {
+		if (!scanFile && atlas?.whole === whole && atlas.reference === variant) {
+			closeAtlas();
+			return;
+		}
+		expand.disabled =
+			pose.disabled =
+			scanButton.disabled =
+			sections.disabled =
+			compare.disabled =
+			reference.disabled =
+			switchAtlas.disabled =
+			bodyAtlas.disabled =
+				true;
+		status.hidden = false;
+		// The label tracks the currently rendered reference even on a slow or failed request.
+		reference.value = atlas?.whole ? atlas.reference : '';
+		status.textContent =
+			variant === 'bp3d' ? 'Loading reference anatomy…' : 'Loading ' + variant + ' reference…';
+		try {
+			const anatomyModule = await import('./sensory-thorax.js');
+			if (disposed) return;
+			const geometry = scanFile
+				? await anatomyModule.scanSurface(scanFile, pose.value)
+				: await anatomyModule.unpackAtlas(whole, variant, cache);
+			if (disposed) return;
+			const hra = variant === 'female' || variant === 'male';
+			const previous =
+				hra && atlas && ['female', 'male'].includes(atlas.reference) ? atlas.snapshot() : null;
+			const next = anatomyModule.mountAtlas(
+				canvas,
+				geometry,
+				scene,
+				invalidate,
+				whole,
+				section,
+				variant,
+				refresh,
+				pair,
+				previous,
+				placements,
+				siteList,
+			);
+			reference.hidden = !whole;
+			reference.value = whole ? variant : '';
+			atlas?.dispose();
+			atlas = next;
+			syncFlow();
+			siteList.disabled = next.regional || !model.sites.length;
+			if (hra) {
+				sections.hidden = !siteList.value;
+				compare.hidden = false;
+				compare.textContent = variant === 'female' ? 'Compare male' : 'Compare female';
+				compare.setAttribute('aria-label', compare.textContent);
+			} else releasePair();
+			toolbar.append(atlas.probe);
+			toolbar.prepend(atlas.preset);
+			if (whole) toolbar.prepend(atlas.region);
+			layer.hidden = framing.hidden = note.hidden = status.hidden = true;
+			switchAtlas.setAttribute('aria-pressed', String(!whole));
+			bodyAtlas.setAttribute('aria-pressed', String(whole));
+			if (previous) {
+				// Restore the probe controls before announcing the new reference.
+				// The canvas can be off screen, with its animation loop suspended.
+				if (previous.probing && width && height) {
+					next.trace(
+						orientation(),
+						next.bounds(width, height, model.selected),
+						sectionPlane(Number(section.value)),
+						false,
+					);
+				}
+				invalidate();
+				if (next.unavailable) {
+					status.hidden = false;
+					status.textContent =
+						next.preset.value === 'all'
+							? 'No selected layers in this reference. Showing all structures.'
+							: 'Showing shared layers only. Some selected structures are unavailable.';
+				}
+			} else home();
+		} catch (error) {
+			reference.value = atlas?.reference || '';
+			status.textContent = scanFile
+				? 'Cannot open scan. ' +
+					(error.message === 'axes'
+						? 'Registered scans require Y up / +Z front. '
+						: error.message === 'laterality'
+							? 'Check left/right labels and scan orientation. '
+							: error.message === 'bounds'
+								? 'Organ outside skin bounds. '
+								: error.message === 'gaps'
+									? 'Missing surface bands. '
+									: error.message === 'size'
+										? 'Check scale and orientation. '
+										: '') +
+					instructions
+				: atlas
+					? 'Requested anatomy unavailable. Previous atlas retained.'
+					: 'Reference anatomy unavailable. The illustrative volume is active.';
+		} finally {
+			expand.disabled =
+				pose.disabled =
+				scanButton.disabled =
+				sections.disabled =
+				compare.disabled =
+				reference.disabled =
+				switchAtlas.disabled =
+				bodyAtlas.disabled =
+					false;
+		}
+	}
+	compare.onclick = () => openAtlas(true, atlas.reference === 'female' ? 'male' : 'female');
+	reference.onchange = () => openAtlas(true, reference.value);
+	switchAtlas.onclick = () => openAtlas(false);
+	bodyAtlas.onclick = () => openAtlas(true);
+	turn.onclick = () => {
+		angle += Math.PI;
+		tilt = -tilt;
+		refresh();
+	};
 	reset.onclick = home;
 	layer.onchange = framing.onchange = refresh;
 	section.oninput = interact;
-	siteList.onchange = () => {
+	// Only an explicit catalogue jump can change the angle. Preserve a clear
+	// sightline and keep the original pose if none of the four presets works.
+	function revealMarker(id) {
+		focusSite(id);
+		if (!atlas) return;
+		const point = atlas.anchor(id);
+		const cut = sectionPlane(Number(section.value));
+		if (!atlas.behindSkin(orientation(), cut, false)?.(point)) return;
+		for (const yaw of [0, Math.PI / 2, 3 * Math.PI / 2, Math.PI]) {
+			const camera = [Math.cos(yaw), Math.sin(yaw), 0, 1];
+			if (!atlas.behindSkin(camera, cut, false)?.(point)) {
+				angle = yaw;
+				tilt = 0;
+				return;
+			}
+		}
+	}
+	function focusSite(id) {
 		framing.value = 'full';
+		if (atlas && !atlas.select(id)) closeAtlas();
+	}
+	siteList.onchange = () => {
+		focusSite(siteList.value);
 		select(siteList.value);
 		refresh();
 	};
@@ -559,7 +1225,14 @@ export function mountVolume(root, select, fallback) {
 			ArrowUp: [0, 0.15],
 			ArrowDown: [0, -0.15],
 		};
-		if (event.key === 'Home') home();
+		if (atlas?.probing() && event.key === 'Escape') atlas.probe.click();
+		else if (atlas?.probing() && Object.hasOwn(step, event.key)) {
+			const distance = event.shiftKey ? 16 : 3;
+			atlas.step(
+				(Math.sign(step[event.key][0]) * distance) / width,
+				(-Math.sign(step[event.key][1]) * distance) / height,
+			);
+		} else if (event.key === 'Home') home();
 		else if (Object.hasOwn(step, event.key)) rotate(...step[event.key]);
 		else return;
 		event.preventDefault();
@@ -567,7 +1240,16 @@ export function mountVolume(root, select, fallback) {
 	overlay.onpointerdown = (e) => {
 		if (!e.isPrimary || e.button !== 0) return;
 		overlay.setPointerCapture(e.pointerId);
-		drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+		const rect = overlay.getBoundingClientRect();
+		const probe = atlas?.onCursor(
+			e.clientX - rect.left,
+			e.clientY - rect.top,
+			rect.width,
+			rect.height,
+		)
+			? atlas
+			: null;
+		drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, probe };
 	};
 	overlay.onpointermove = (e) => {
 		if (!drag || drag.id !== e.pointerId) return;
@@ -575,7 +1257,10 @@ export function mountVolume(root, select, fallback) {
 			dy = e.clientY - drag.y;
 		if (!drag.moved && Math.hypot(dx, dy) < 4) return;
 		drag.moved = true;
-		rotate(dx * 0.012, dy * 0.009);
+		if (drag.probe) {
+			if (drag.probe === atlas && atlas.probing() && width && height)
+				atlas.step(dx / width, dy / height);
+		} else rotate(dx * 0.012, dy * 0.009);
 		drag.x = e.clientX;
 		drag.y = e.clientY;
 	};
@@ -583,8 +1268,24 @@ export function mountVolume(root, select, fallback) {
 		drag = null;
 	};
 	overlay.onpointerup = (e) => {
+		if (
+			drag?.moved &&
+			drag.probe &&
+			drag.id === e.pointerId &&
+			drag.probe === atlas &&
+			atlas.probing() &&
+			width &&
+			height
+		) {
+			atlas.step((e.clientX - drag.x) / width, (e.clientY - drag.y) / height);
+		}
 		if (drag && drag.id === e.pointerId && !drag.moved) {
 			const rect = overlay.getBoundingClientRect();
+			if (atlas?.probing()) {
+				atlas.move((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
+				drag = null;
+				return;
+			}
 			let limit = 15,
 				target;
 			for (const point of points) {
@@ -619,27 +1320,36 @@ export function mountVolume(root, select, fallback) {
 				next.sites.some((site, i) => site.id !== model.sites[i].id);
 			if (sitesChanged) {
 				siteList.replaceChildren(...next.sites.map((site) => new Option(site.label, site.id)));
-				siteList.disabled = !next.sites.length;
+				siteList.disabled = atlas?.regional || !next.sites.length;
 			}
 			siteList.value = next.selected || '';
+			sections.hidden = compare.hidden || !siteList.value;
 			if (!model || model.controller !== next.controller) framing.value = 'full';
 			framing.options[2].disabled = Boolean(
 				next.controller && next.sites.some((site) => site.route && landmark(site.id)?.[1] > 52),
 			);
 			// Every supported route reaches the head. Avoid cropping an active endpoint.
 			framing.options[3].disabled = Boolean(next.controller);
+			const request = next.focusRequest;
+			const focus = request && request !== model?.focusRequest && request.siteId === next.selected;
 			model = next;
+			syncFlow();
 			if (resetPose) home();
+			if (focus) revealMarker(request.siteId);
 			refresh();
 		},
 		dispose() {
 			disposed = true;
+			restoreView();
+			cache.clear();
 			clearTimeout(settle);
 			cancelAnimationFrame(frameId);
 			sizeObserver.disconnect();
 			visibility.disconnect();
 			document.removeEventListener('visibilitychange', refresh);
 			canvas.removeEventListener('webglcontextlost', fallback);
+			atlas?.dispose();
+			releasePair();
 			gpu.dispose();
 			panel.remove();
 		},

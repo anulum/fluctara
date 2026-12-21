@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Reproducible offline atlas
+"""Build a local, self-contained Human Holonomic Atlas from a trusted checkout.
+
+python scripts/build_sensory_atlas.py atlas.zip --app-atlas PATH_TO_APP_ATLAS
+
+The optional comparison directory can also be the app's exported
+out/human-holonomic-atlas directory. Bundle only the eight named research
+pages. No medical images, reports, device settings or server are required.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import io
+import zipfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+SITE = Path(__file__).resolve().parent / "atlas"
+PAGES = (
+    "index.html",
+    "body.html",
+    "conditions.html",
+    "motion.html",
+    "interior.html",
+    "validation.html",
+    "cohort.html",
+    "review.html",
+)
+
+
+def replace_one(text: str, before: str, after: str) -> str:
+    """Stop if a source template changes under the offline conversion."""
+    if text.count(before) != 1:
+        raise ValueError(f"Expected one atlas marker: {before}")
+    return text.replace(before, after)
+
+
+def digest(content: str) -> str:
+    """Return the browser's CSP hash for one inline block."""
+    return "sha256-" + base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
+
+
+def app_index(site: Path) -> str:
+    """Inline the website assets in the same order as the Devices entry point."""
+    page = (site / "index.html").read_text(encoding="utf-8")
+    css = (site / "atlas.css").read_text(encoding="utf-8")
+    # The downloadable viewer must never request the website's font.
+    before, font = css.split("/* Web display face */")
+    css = before + font[font.index("/* Atlas index */") :]
+    page = replace_one(page, "font-src 'self'; ", "")
+    js = (site / "atlas.js").read_text(encoding="utf-8")
+    page = replace_one(page, '<link rel="stylesheet" href="./atlas.css">', f"<style>{css}</style>")
+    page = replace_one(page, '<script src="./atlas.js" defer></script>', "")
+    page = replace_one(page, "</main>", f"</main><script>{js}</script>")
+    for tag, block in (("style", css), ("script", js)):
+        page = replace_one(page, f"{tag}-src 'self'", f"{tag}-src '{digest(block)}'")
+    page = replace_one(page, 'href="/sensory/"', 'href="/devices/"')
+    return replace_one(
+        page,
+        '<a href="./body.html">',
+        '<a href="./index.html" download="index.html">Save offline</a>　<a href="./body.html">',
+    )
+
+
+class PageLinks(HTMLParser):
+    """Collect offline navigation separately from optional bibliography links."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: set[str] = set()
+        self.policy = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Reject resource dependencies and unexpected archive targets."""
+        values = dict(attrs)
+        if tag == "meta" and values.get("http-equiv") == "Content-Security-Policy":
+            self.policy = values.get("content") or ""
+        if (
+            "src" in values
+            or "srcset" in values
+            or tag in {"link", "iframe", "object", "embed", "base"}
+        ):
+            raise ValueError("Unexpected resource dependency")
+        href = values.get("href")
+        if not href or href.startswith(("#", "https://")):
+            return
+        if not href.startswith("./") or href[2:] not in PAGES:
+            raise ValueError(f"Unknown offline link: {href}")
+        if "download" not in values:
+            self.links.add(href[2:])
+
+
+def check_pages(pages: dict[str, str]) -> None:
+    """Verify script and style integrity and a path back from every research page."""
+    links = {}
+    for name, page in pages.items():
+        parser = PageLinks()
+        parser.feed(page)
+        parser.close()
+        links[name] = parser.links
+        for tag in ("style", "script"):
+            start, end = f"<{tag}>", f"</{tag}>"
+            if page.count(start) != 1 or page.count(end) != 1:
+                raise ValueError(f"Expected one inline {tag} in {name}")
+            block = page.split(start)[1].split(end)[0]
+            if f"{tag}-src '{digest(block)}'" not in parser.policy:
+                raise ValueError(f"Stale {tag} policy in {name}")
+    for source in pages:
+        seen = set()
+        todo = {source}
+        while todo:
+            page = todo.pop()
+            seen.add(page)
+            todo.update(links[page] - seen)
+        if seen != set(PAGES):
+            raise ValueError(f"Disconnected navigation from {source}")
+
+
+def build(site: Path, app_atlas: Path | None = None) -> bytes:
+    """Produce a deterministic archive after checking optional web/app parity."""
+    pages = {p: (site / p).read_text(encoding="utf-8") for p in PAGES}
+    pages["index.html"] = app_index(site)
+    if app_atlas is not None:
+        for name, text in pages.items():
+            if (app_atlas / name).read_text(encoding="utf-8") != text:
+                raise ValueError(f"App atlas differs from the website: {name}")
+    pages["index.html"] = replace_one(
+        pages["index.html"],
+        '<a href="/devices/">← FLUCTARA</a>',
+        '<a href="./index.html">FLUCTARA</a>',
+    )
+    pages["review.html"] = replace_one(
+        pages["review.html"], "<header>FLUCTARA ", '<header><a href="./index.html">← FLUCTARA</a> '
+    )
+    review = pages["review.html"]
+    css = review.split("<style>")[1].split("</style>")[0]
+    styled = "header a{color:inherit}\n" + css
+    review = replace_one(review, css, styled)
+    pages["review.html"] = replace_one(review, digest(css), digest(styled))
+    check_pages(pages)
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        for name, text in pages.items():
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(
+                entry, text.encode(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9
+            )
+    return output.getvalue()
+
+
+def main() -> None:
+    """Write to a new path only after all inputs pass and print the ZIP checksum."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--app-atlas", type=Path)
+    args = parser.parse_args()
+    payload = build(SITE, args.app_atlas)
+    with args.output.open("xb") as out:
+        out.write(payload)
+    print(hashlib.sha256(payload).hexdigest(), " " + str(args.output))
+
+
+if __name__ == "__main__":
+    main()

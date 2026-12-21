@@ -22,6 +22,7 @@ from fluctara.contracts.catalogue_projection import (
 )
 from fluctara.db.deps import Session, get_db
 from fluctara.programmes.store import ProgrammeStore
+from fluctara.sensory_atlas import Pack, ReferencePackUnavailable, reference_pack
 
 router = APIRouter(prefix="/api/v1/catalogue", tags=["catalogue"])
 
@@ -116,3 +117,30 @@ def get_collection(
             _headers(response, projection)
             return collection
     raise HTTPException(404, "Catalogue collection not found")
+
+
+@router.get(
+    "/anatomy/{pack}",
+    response_class=Response,
+    responses={
+        503: {"description": "Reference anatomy unavailable or damaged"},
+        200: {
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            }
+        },
+    },
+)
+def get_reference_anatomy(pack: Pack) -> Response:
+    """Return a public 3D reference as one JSON metadata line followed by gzip geometry."""
+    try:
+        content = reference_pack(pack)
+    except ReferencePackUnavailable as error:
+        raise HTTPException(
+            503, "Reference anatomy unavailable", headers={"Cache-Control": "no-store"}
+        ) from error
+    return Response(
+        content=content,
+        media_type="application/octet-stream",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

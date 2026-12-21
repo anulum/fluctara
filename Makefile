@@ -1,11 +1,11 @@
 .PHONY: lint format test test-rust test-all build clean preflight safety-gate lane-parity licence alignment
 
 lint:
-	ruff check src/ tests/ tools/ benchmarks/ examples/ validation/
+	ruff check src/ tests/ tools/ scripts/ benchmarks/ examples/ validation/
 	cd fluctara-rs && cargo clippy --all-targets -- -D warnings
 
 format:
-	ruff format src/ tests/ tools/ benchmarks/ examples/ validation/
+	ruff format src/ tests/ tools/ scripts/ benchmarks/ examples/ validation/
 	cd fluctara-rs && cargo fmt --all
 
 test:

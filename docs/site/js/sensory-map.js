@@ -111,7 +111,12 @@
     return item.pos ? item.pos[view] || null : null;
   }
 
-  function matchesFilters(item) {
+  function usesSite(loop, id) {
+    return loop.from === id || loop.to === id ||
+      loop.secondary_from === id || loop.secondary_to === id;
+  }
+
+  function matchesDirection(item) {
     if (state.dirFilter === 'measures' && item.direction !== 'measures') {
       return false;
     }
@@ -120,17 +125,17 @@
     }
     if (state.dirFilter === 'loop') {
       var inAnyLoop = snapshot.loops.some(function (loop) {
-        return (
-          loop.from === item.id ||
-          loop.to === item.id ||
-          loop.secondary_to === item.id ||
-          loop.secondary_from === item.id
-        );
+        return usesSite(loop, item.id);
       });
       if (!inAnyLoop) {
         return false;
       }
     }
+    return true;
+  }
+
+  function matchesFilters(item) {
+    if (!matchesDirection(item)) return false;
     if (state.statusFilter !== 'all') {
       var counts = item.status_counts || {};
       if (!counts[state.statusFilter]) {
@@ -528,6 +533,23 @@
   // Keep the trace on the figure when the inspector is below the mobile viewport.
   var volume = null;
 
+  function traceLabels(loop) {
+    function endpoints(first, companion) {
+      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
+    }
+    return [
+      endpoints(loop.from, loop.secondary_from),
+      loop.decision_title,
+      endpoints(loop.to, loop.secondary_to),
+    ];
+  }
+
+  function selectTracePhase(index) {
+    if (state.activeLoopId && !resolveSimRefusal()) {
+      activateLoop(state.activeLoopId, index, false);
+    }
+  }
+
   function syncVolume() {
     if (!volume) return;
     var loop = loopById[state.activeLoopId];
@@ -535,6 +557,7 @@
     var blocked = Boolean(loop && resolveSimRefusal());
     volume.update({
       selected: state.selectedId,
+      focusRequest: preview && preview.focusRequest,
       sites: snapshot.interfaces.filter(function (item) {
         return matchesFilters(item) || members.indexOf(item.id) >= 0;
       }).map(function (item) {
@@ -547,6 +570,8 @@
         };
       }),
       controller: loop && loop.decision_title,
+      onPhase: selectTracePhase,
+      phases: loop && traceLabels(loop),
       phase: blocked ? 1 : state.loopStep,
       blocked: blocked,
       playing: state.loopPlaying && !blocked,
@@ -575,11 +600,12 @@
       status.textContent = unavailable ? '3D unavailable. The 2D atlas is active.' : '';
       status.hidden = !unavailable;
     }
-    button.addEventListener('click', async function () {
+    button.addEventListener('click', async function (event) {
       if (volume) {
         close(false);
         return;
       }
+      var startY = window.scrollY;
       button.disabled = true;
       status.hidden = true;
       try {
@@ -590,6 +616,15 @@
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
         syncVolume();
+        // A late import must not take focus or scroll back from another section.
+        if (window.scrollY !== startY) return;
+        if (document.activeElement !== document.body && document.activeElement !== button) return;
+        var scene = bodySvg.parentNode.querySelector('.sensory-volume > .volume-scene');
+        if (!scene) return;
+        scene.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        if (event.detail === 0) {
+          scene.querySelector('canvas[tabindex]').focus({ preventScroll: true });
+        }
       } catch {
         close(true);
       } finally {
@@ -638,7 +673,7 @@
       button.className = 'trace-phase';
       button.setAttribute('data-phase', index);
       button.addEventListener('click', function () {
-        activateLoop(state.activeLoopId, index, false);
+        selectTracePhase(index);
       });
       bar.appendChild(button);
       return { button: button, label: label };
@@ -675,14 +710,7 @@
       trace.steps.forEach(function (step) { step.button.hidden = true; });
       return;
     }
-    function endpoints(first, companion) {
-      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
-    }
-    var labels = [
-      endpoints(loop.from, loop.secondary_from),
-      loop.decision_title,
-      endpoints(loop.to, loop.secondary_to),
-    ];
+    var labels = traceLabels(loop);
     trace.steps.forEach(function (step, index) {
       step.button.hidden = blocked;
       step.button.textContent = labels[index];
@@ -1678,9 +1706,14 @@
         selectSite(item.id);
       });
       tr.addEventListener('keydown', function (event) {
+        // A manufacturer link owns its own keyboard activation.
+        if (event.target !== tr) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           selectSite(item.id);
+          // Selection rebuilds the table. Keep the keyboard on the replacement row.
+          var selected = tbodyEl.querySelector('tr.is-selected');
+          if (selected) selected.focus({ preventScroll: true });
         }
       });
       tbodyEl.appendChild(tr);
@@ -1690,6 +1723,130 @@
       visibleCountEl.textContent =
         'Showing ' + shown + ' of ' + snapshot.interfaces.length + ' interfaces';
     }
+  }
+
+  // A catalogue route is a reference association, never a personal placement.
+  var preview = null;
+
+  function setMapFilters(direction, status) {
+    state.dirFilter = direction;
+    state.statusFilter = status;
+    document.querySelectorAll('[data-dir]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.dir === direction));
+    });
+    document.querySelectorAll('[data-status]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.status === status));
+    });
+  }
+
+  function labelPathways(siteId) {
+    var count = 0;
+    Array.from(trace.selector.options).forEach(function (option) {
+      var loop = loopById[option.value];
+      if (!loop) return;
+      var match = siteId && usesSite(loop, siteId);
+      if (match) count += 1;
+      var text = loop.name + (match ? ' · This site' : '');
+      if (option.textContent !== text) option.textContent = text;
+    });
+    return count;
+  }
+
+  function syncPreview() {
+    if (!preview) return;
+    preview.bar.querySelectorAll('[data-preview-site]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.previewSite === state.selectedId));
+    });
+    var adjusted = state.dirFilter !== preview.direction || state.statusFilter !== preview.status;
+    var onSite = preview.sites.indexOf(state.selectedId) >= 0;
+    var count = labelPathways(onSite ? state.selectedId : '');
+    var message = 'No pathways use this site.';
+    if (!onSite) message = 'Viewing another site.';
+    else if (count === 1) message = 'One pathway uses this site.';
+    else if (count) message = count + ' pathways use this site.';
+    preview.note.textContent = message + ' Catalogue mapping only.' +
+      (adjusted ? ' Map filters temporarily widened.' : '');
+    document.querySelectorAll('#insp-devices .device-row').forEach(function (row) {
+      row.classList.toggle('is-preview-device', row.dataset.deviceType === preview.device);
+    });
+  }
+
+  function previewSite(id) {
+    var direction = matchesDirection(byId[id]) ? state.dirFilter : 'all';
+    var status = state.statusFilter === preview.publicStatus ? state.statusFilter : 'all';
+    setMapFilters(direction, status);
+    preview.focusRequest = { siteId: id };
+    selectSite(id, false);
+  }
+
+  function returnToDevice() {
+    var previous = preview;
+    preview = null;
+    previous.bar.remove();
+    labelPathways('');
+    setMapFilters(previous.direction, previous.status);
+    if (previous.selected && byId[state.selectedId] && !matchesFilters(byId[state.selectedId])) {
+      selectSite(previous.selected, false);
+    } else {
+      syncAll();
+    }
+    var origin = previous.origin;
+    if (!origin.isConnected || !origin.getClientRects().length) {
+      origin = document.getElementById('guide-search');
+      var fold = origin.closest('details.mobile-fold');
+      if (fold) fold.open = true;
+    }
+    origin.focus({ preventScroll: true });
+    origin.scrollIntoView({ block: 'center' });
+  }
+
+  function inspectDevice(deviceType, siteId, origin) {
+    if (!origin || !origin.isConnected || !snapshot.guide) return false;
+    var dev = snapshot.guide.device_directory.find(function (entry) {
+      return entry.device_type === deviceType;
+    });
+    if (!dev || dev.site_ids.indexOf(siteId) < 0 || !byId[siteId]) return false;
+    var traceBar = document.querySelector('.atlas-trace');
+    if (!traceBar) return false;
+    var bar = document.createElement('section');
+    bar.className = 'device-preview';
+    bar.setAttribute('aria-label', 'Catalogue sites for ' + dev.display_name);
+    var title = document.createElement('strong');
+    title.textContent = dev.display_name;
+    bar.appendChild(title);
+    var tabs = document.createElement('div');
+    tabs.className = 'preview-sites';
+    dev.site_ids.forEach(function (id) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.previewSite = id;
+      button.textContent = byId[id].short_label;
+      button.addEventListener('click', function () { previewSite(id); });
+      tabs.appendChild(button);
+    });
+    bar.appendChild(tabs);
+    var back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'device-return';
+    back.textContent = 'Back to device';
+    back.addEventListener('click', returnToDevice);
+    bar.appendChild(back);
+    var note = document.createElement('span');
+    note.setAttribute('role', 'status');
+    bar.appendChild(note);
+    if (preview) preview.bar.remove();
+    preview = {
+      device: deviceType, sites: dev.site_ids, publicStatus: dev.public_status,
+      bar: bar, origin: origin, note: note,
+      direction: preview ? preview.direction : state.dirFilter,
+      status: preview ? preview.status : state.statusFilter,
+      selected: preview ? preview.selected : state.selectedId,
+    };
+    traceBar.before(bar);
+    previewSite(siteId);
+    bar.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    bar.scrollIntoView({ block: 'start' });
+    return true;
   }
 
   function selectSite(id, focusMarker) {
@@ -1765,6 +1922,7 @@
     renderLoops();
     renderInspector();
     renderTable();
+    syncPreview();
     if (typeof CustomEvent === 'function') {
       document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
     }
@@ -1809,6 +1967,7 @@
   document.querySelectorAll('[data-dir]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       state.dirFilter = btn.getAttribute('data-dir') || 'all';
+      if (preview) preview.direction = state.dirFilter;
       document.querySelectorAll('[data-dir]').forEach(function (other) {
         other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
       });
@@ -1823,6 +1982,7 @@
   document.querySelectorAll('[data-status]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       state.statusFilter = btn.getAttribute('data-status') || 'all';
+      if (preview) preview.status = state.statusFilter;
       document.querySelectorAll('[data-status]').forEach(function (other) {
         other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
       });
@@ -1933,20 +2093,11 @@
   }
 
   window.FLUCTARA_SENSORY_CONTROLLER = Object.freeze({
+    inspectDevice: inspectDevice,
     selectSite: function (siteId) {
       if (byId[siteId] || byExtId[siteId]) {
         if (byId[siteId]) {
-          state.dirFilter = 'all';
-          state.statusFilter = 'all';
-          document.querySelectorAll('[data-dir]').forEach(function (b) {
-            b.setAttribute('aria-pressed', b.getAttribute('data-dir') === 'all' ? 'true' : 'false');
-          });
-          document.querySelectorAll('[data-status]').forEach(function (b) {
-            b.setAttribute(
-              'aria-pressed',
-              b.getAttribute('data-status') === 'all' ? 'true' : 'false'
-            );
-          });
+          setMapFilters('all', 'all');
         }
         selectSite(siteId, false);
         return true;

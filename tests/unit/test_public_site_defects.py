@@ -818,10 +818,33 @@ def test_topic_breadcrumbs_and_sensory_anchor_scroll_clearance_css() -> None:
     assert sensory_crumbs is not None
     assert "max-width: none" in sensory_crumbs.group(1)
     assert "margin-inline: 0" in sensory_crumbs.group(1)
-    assert sensory_css.count("#loop-list") >= 2
-    assert "#ecosystem-explorer" in sensory_css
-    assert "#regional-zoom-drawer" in sensory_css
-    assert "scroll-margin-top: calc(var(--nav-height) + 52px)" in sensory_css
+    # The page already reserves the global header. Only add the sticky section bar.
+    main_css = (SITE / "css/main.css").read_text(encoding="utf-8")
+    assert re.search(r"html\s*\{[^}]*scroll-padding-top:\s*var\(--nav-height\)", main_css)
+    anchors = re.search(
+        r"(#body-atlas,[^{}]+)\s*\{\s*scroll-margin-top:\s*var\(--jump-offset\);\s*\}",
+        sensory_css,
+    )
+    assert anchors is not None
+    assert {item.strip() for item in anchors.group(1).split(",")} >= {
+        "#body-atlas",
+        "#loop-list",
+        "#regional-zoom-drawer",
+        "#anatomy-reference",
+        "#compatibility",
+        "#device-guide",
+        "#device-directory",
+        "#for-researchers",
+        "#ecosystem-explorer",
+        "#table-heading",
+    }
+    assert re.search(r"\.sensory-main\s*\{[^}]*--jump-offset: 52px;", sensory_css)
+    for width, offset in ((640, 54), (500, 98)):
+        media = f"@media (max-width: {width}px)"
+        assert (
+            f".sensory-main {{ --jump-offset: {offset}px; }}"
+            in sensory_css.split(media, 1)[1].split("@media", 1)[0]
+        )
 
     eco_js = (SITE / "js/sensory-ecosystem.js").read_text(encoding="utf-8")
     assert "sensory-jump-bar" in eco_js

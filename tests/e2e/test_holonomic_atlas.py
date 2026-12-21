@@ -1,0 +1,776 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Human Holonomic Atlas browser checks
+"""Verify public navigation, study bounds, and numerical behaviour."""
+
+from __future__ import annotations
+
+import cmath
+from typing import TYPE_CHECKING
+
+from tests.e2e.test_public_site_layout import public_page as public_page
+from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+from tests.unit.sensory_contracts import contract
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
+
+
+def _repeat_field(page: Page, payload: str, key: str, selector: str = "#file") -> None:
+    """Prepend an escaped duplicate that native JSON parsing would silently drop."""
+    import json
+
+    token = f'"{key}":'
+    assert token in payload
+    encoded = payload.replace(token, f'"\\u{ord(key[0]):04x}{key[1:]}":null, {token}', 1)
+    assert json.loads(encoded) == json.loads(payload)
+    page.set_input_files(
+        selector,
+        {"name": "duplicate.json", "mimeType": "application/json", "buffer": encoded.encode()},
+    )
+
+
+def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
+    """Keep animal measurements separate from the real human conductivity fit."""
+    page = public_page
+    page.goto(public_site_url + "/")
+    page.locator("#human-holonomic-atlas a").click()
+    assert page.url == public_site_url + "/human-holonomic-atlas/"
+    assert page.locator("#mtValues tr").count() == 5
+    for exponent in (2, 4, 6):
+        page.locator("#hzHuman").fill(str(exponent))
+        for i, (dc, limit, tau, alpha) in enumerate(
+            [(0.107, 0.711, 0.901, 0.198), (0.513, 0.808, 3.099, 0.318), (0.194, 0.209, 38.367, 0)]
+        ):
+            z = 2j * cmath.pi * 10**exponent * tau * 1e-6
+            expected = (limit + (dc - limit) / (1 + z ** (1 - alpha))).real
+            value = page.locator("#humanResults strong").nth(i).inner_text()
+            assert abs(float(value.split()[0]) - expected) <= 0.000051
+    muscle = page.locator("#muscleMap")
+    page.wait_for_function("document.querySelector('#sliceInfo').textContent.includes('2050')")
+    probe = page.locator("#voxel")
+    assert "Right flexor digitorum profundus" in probe.inner_text()
+    assert "uZ²" in probe.inner_text()
+    before = muscle.evaluate("el => el.toDataURL()")
+    page.locator("#orientation").select_option(index=1)
+    assert muscle.evaluate("el => el.toDataURL()") != before
+    assert "uZ²" not in probe.inner_text()
+    muscle.press("ArrowRight")
+    assert "grid 40, 39" in probe.inner_text()
+    page.locator("#armSide").select_option(index=1)
+    assert "Left forearm" in page.locator("#sliceInfo").inner_text()
+    for index, z in enumerate((1870, 1960, 2050, 2140, 2230)):
+        page.locator("#armLevel").select_option(index=index)
+        assert f"Z index {z}" in page.locator("#sliceInfo").inner_text()
+    muscle.click(position={"x": 5, "y": 5})
+    assert "no estimate" in probe.inner_text()
+    page.locator("#mtProperty").select_option(index=1)
+    page.locator("#mtTissue").select_option(index=1)
+    assert page.locator("#mtMeasured").inner_text() == "0.91 S/m"
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.goto(public_site_url + "/sensory/")
+    page.get_by_role("link", name="Human Holonomic Atlas").click()
+    assert page.locator("#hzHuman").is_visible()
+
+
+def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
+    """Exercise the shipped section viewer with both source geometries and narrow reflow."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.get_by_role("link", name="Whole-body sections").click()
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wo").select_option("ovaries")
+    assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
+    section = page.locator("#wx")
+    before = section.evaluate("el => el.toDataURL()")
+    page.locator("#wfit").click()
+    assert section.evaluate("el => el.toDataURL()") != before
+    page.locator("#ws").select_option("male")
+    assert page.locator("#wo").input_value() == "heart"
+    assert page.locator("#wo option[value=ovaries]").count() == 0
+    assert "/ 123" in page.locator("#wi").inner_text()
+    page.locator("#wo").select_option("prostate")
+    assert page.locator("#wstatus").inner_text() == "Selected · Prostate"
+    fixed = section.evaluate("el => el.toDataURL()")
+    page.locator("#wr").fill("90")
+    assert section.evaluate("el => el.toDataURL()") == fixed
+    page.locator("#wl").press("End")
+    assert page.locator("#wnext").is_disabled()
+    page.locator("#wl").press("Home")
+    assert page.locator("#wprev").is_disabled()
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="Forearm and tissue studies").click()
+    assert page.locator("#hzHuman").is_visible()
+
+
+def test_sample_requires_study_script(public_page: Page, public_site_url: str) -> None:
+    """A failed study script must leave the sample picker disabled."""
+    page = public_page
+    page.route("**/atlas-conditions.js", lambda route: route.abort())
+    page.goto(public_site_url + "/human-holonomic-atlas/conditions.html")
+    assert page.locator("#specimenKind").is_disabled()
+    page.unroute("**/atlas-conditions.js")
+    page.reload()
+    assert page.locator("#specimenKind").is_enabled()
+
+
+def test_atlas_context(public_page: Page, public_site_url: str) -> None:
+    """Keep unavailable combinations empty and isolate local comparisons by site."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.get_by_role("link", name="Hydration and temperature").click()
+    assert page.locator("#bath").is_hidden()
+    page.locator("#specimenKind").select_option(index=1)
+    page.locator("#signalKind").select_option(index=2)
+    page.locator("#bath").select_option("12")
+    assert page.locator("#fitValue").inner_text() == "No published fit"
+    assert not page.locator("#fitPlot polyline").count()
+    page.locator("#bath").select_option("42")
+    assert page.locator("#elapsed").get_attribute("max") == "6"
+    assert "outside the fit window" in page.locator("#fitNote").inner_text()
+    page.locator("#personal").click()
+    visits = page.locator("#visits")
+    visits.fill("30,5,1\n31,4,2\n33,8,3\n34,20,10")
+    summary = page.locator("#localSummary")
+    assert "Median 2 µS · change +8 µS" in summary.inner_text()
+    assert "outside prior range" in summary.inner_text()
+    visits.fill("30,5,1\n31,4,2\n33,8,3\n34,20,NaN")
+    assert summary.inner_text().startswith("Check row 4")
+    assert "Median" not in summary.inner_text()
+    page.locator("#demoVisits").click()
+    page.locator("#kinetics").click()
+    assert visits.input_value() == ""
+    page.set_viewport_size({"width": 360, "height": 800})
+    for panel in ("kinetics", "dielectric", "personal"):
+        page.locator("#" + panel).click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.get_by_role("link", name="Motion across phases").click()
+    page.wait_for_url("**/motion.html", wait_until="domcontentloaded")
+    assert "Synthetic example" in page.inner_text("#moSource")
+    assert page.locator("#moPlot g").count() == 40
+    page.select_option("#moPhase", "30")
+    rigid = page.locator("#moStats tr").nth(2).locator("td")
+    assert rigid.all_text_contents() == ["0.000"] * 4
+    combined = page.locator("#moStats tr").last.locator("td")
+    assert combined.all_text_contents() == ["0.000"] * 4
+    page.select_option("#moPoint", index=8)
+    assert "Point 9 · held-out group" in page.inner_text("#moDetail")
+    page.select_option("#moPhase", "60")
+    assert page.input_value("#moPoint") == "8"
+    for model in ("2", "3", "4"):
+        page.select_option("#moModel", model)
+        page.click("#moPeak")
+        worst = page.locator("#moStats tr").nth(int(model)).locator("td").last.inner_text()
+        assert page.inner_text("#moDetail").endswith(f"error {worst} mm")
+    page.get_by_text("Compare a local series").click()
+    points = [[i, i % 3, i % 5] for i in range(20)]
+    translated = [[x + 3, y + 4, z] for x, y, z in points]
+    series = {
+        "unit": "mm",
+        "frame": "common-xyz",
+        "reference": "00",
+        "phases": {"00": points, "10": translated},
+    }
+
+    def upload() -> None:
+        page.set_input_files(
+            "#moFile",
+            {
+                "name": "test.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(series).encode(),
+            },
+        )
+
+    upload()
+    page.get_by_text("Local series", exact=False).filter(has_text="20 points").wait_for()
+    assert page.locator("#moStats tr").first.locator("td").all_text_contents() == ["5.000"] * 4
+    assert rigid.all_text_contents() == ["0.000"] * 4
+    assert page.locator("#moPoint option").count() == 20
+    assert not page.locator("#moExample").is_visible()
+    assert "nearest training point 5.385 mm" in page.inner_text("#moDetail")
+    # Change only the held-out observation. It must not influence its own prediction.
+    translated[0][2] += 7
+    upload()
+    page.get_by_text("Rigid + local error 7.000 mm", exact=False).wait_for()
+    assert combined.last.inner_text() == "7.000"
+    _repeat_field(page, json.dumps(series), "10", "#moFile")
+    page.get_by_text("Invalid series", exact=False).wait_for()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    upload()
+    page.get_by_text("Rigid + local error 7.000 mm", exact=False).wait_for()
+    series["unit"] = "cm"
+    upload()
+    page.get_by_text("Invalid series", exact=False).wait_for()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    page.click("#moClear")
+    assert not page.inner_text("#moError")
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_motion_interior(public_page: Page, public_site_url: str) -> None:
+    """Review disjoint occupied slices without retaining a rejected local report."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
+    page.get_by_role("link", name="Organ motion by slice").click()
+    page.set_viewport_size({"width": 360, "height": 800})
+    shared = dict(
+        voxels=4,
+        outside_fit_hull=0,
+        outside_source_grid=0,
+        mean_shift_mm=2,
+        max_shift_mm=3,
+        min_jacobian=0.8,
+        max_jacobian=1.2,
+    )
+    slices = [
+        dict(shared, k=1, mean_jacobian=0.8),
+        dict(shared, k=17, mean_jacobian=1.1, mean_shift_mm=3, outside_fit_hull=1),
+    ]
+    layer = dict(
+        shared,
+        slices=slices,
+        voxels=8,
+        outside_fit_hull=1,
+        mean_shift_mm=2.5,
+        reference_mm3=80,
+        predicted_mm3=76,
+    )
+    data = dict(
+        schema="fluctara.motion.surface.v1",
+        phase="50",
+        reference="10",
+        model="rigid_plus_local",
+        scope="regional_visualization_only",
+        interior=dict(method="voxel_center_forward_jacobian", layers=dict(Heart=layer)),
+    )
+
+    def upload() -> None:
+        page.set_input_files(
+            "#file",
+            {
+                "name": "local.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(data).encode(),
+            },
+        )
+
+    upload()
+    page.get_by_text("Slice 17 ·", exact=False).wait_for()
+    assert "0.076 mL" in page.inner_text("#stats")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.select_option("#metric", "mean_jacobian")
+    assert "Slice 1 ·" in page.inner_text("#readout")
+    page.locator("#slice").press("ArrowRight")
+    assert "Slice 17 ·" in page.inner_text("#readout")
+    page.click("#peak")
+    assert "-20.000%" in page.inner_text("#readout")
+    _repeat_field(page, json.dumps(data), "mean_jacobian")
+    page.get_by_text("Invalid report", exact=False).wait_for()
+    assert page.is_hidden("#review")
+    for key, value in [("k", 1), ("mean_jacobian", 0), ("outside_fit_hull", 5), ("voxels", 5)]:
+        original = slices[1][key]
+        slices[1][key] = value
+        upload()
+        page.get_by_text("Invalid report", exact=False).wait_for()
+        assert not page.inner_text("#readout")
+        assert page.is_hidden("#review")
+        slices[1][key] = original
+        upload()
+        page.get_by_text("Slice 17 ·", exact=False).wait_for()
+    page.click("#clear")
+    assert page.is_hidden("#review")
+    assert not page.inner_text("#source")
+    assert page.locator("#organ option").count() == 0
+
+
+def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
+    """Compare fixed phase baselines, flag a truncated region and reject bad summaries."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
+    page.get_by_role("link", name="Compare phase masks").click()
+    page.set_viewport_size({"width": 360, "height": 800})
+
+    def model(value: float) -> dict[str, float | dict[str, float]]:
+        return dict(
+            forward=dict(mean_mm=value, p95_mm=value + 1),
+            reverse=dict(mean_mm=value + 2, p95_mm=value + 3),
+            mean_mm=value + 1,
+            hd95_mm=value + 3,
+            held_out_mean_mm=value + 4,
+        )
+
+    boundary = dict(faces=60, scored=58, touches_edge=False)
+    models = dict(unchanged=model(1), rigid=model(2), rigid_plus_local=model(3))
+    other = dict(unchanged=model(4), rigid=model(2), rigid_plus_local=model(0))
+    report = dict(
+        schema="fluctara.motion.validation.v1",
+        label=2,
+        reference="10",
+        source=boundary,
+        held_out=[3, 7],
+        margin_mm=10,
+        phases={
+            "50": dict(target=dict(boundary, touches_edge=True), models=other),
+            "00": dict(target=boundary, models=models),
+        },
+    )
+
+    def upload() -> None:
+        page.set_input_files(
+            "#file",
+            {
+                "name": "report.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(report).encode(),
+            },
+        )
+
+    _repeat_field(page, json.dumps(report), "mean_mm")
+    page.get_by_text("Invalid comparison", exact=False).wait_for()
+    assert page.is_hidden("#review")
+    upload()
+    page.get_by_text("The selected region", exact=False).wait_for()
+    assert page.locator("#chart strong").all_text_contents() == ["2.000 mm", "3.000 mm", "4.000 mm"]
+    assert "0.500 mm lower" in page.inner_text("#result")
+    page.select_option("#phase", "50")
+    page.select_option("#metric", "hd95_mm")
+    assert page.locator("#chart strong").all_text_contents() == ["7.000 mm", "5.000 mm", "3.000 mm"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#clear")
+    assert page.locator("#rows tr").count() == 0
+    assert page.is_hidden("#review")
+    models["rigid"]["hd95_mm"] = 0
+    upload()
+    page.get_by_text("Invalid comparison", exact=False).wait_for()
+    assert page.is_hidden("#review")
+
+
+def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> None:
+    """Withhold the deferred script until the public file controls are visible."""
+    from playwright.sync_api import Route
+
+    page = public_page
+    pending: list[Route] = []
+    page.route("**/js/atlas-cohort.js", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/js/atlas-cohort.js"):
+        page.goto(public_site_url + "/human-holonomic-atlas/cohort.html", wait_until="commit")
+    button = page.get_by_role("button", name="Open cohort")
+    button.wait_for()
+    try:
+        assert page.locator("#example").is_disabled()
+        assert button.is_disabled()
+        assert page.locator("#file").is_disabled()
+    finally:
+        pending[0].continue_()
+    page.wait_for_load_state("domcontentloaded")
+    assert button.is_enabled()
+    assert page.locator("#file").is_enabled()
+
+
+def test_cohort_example(public_page: Page, public_site_url: str) -> None:
+    """Show only paired estimates and clear every synthetic value before file review."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/cohort.html")
+    page.locator("#example").press("Enter")
+    assert "Synthetic example" in (page.text_content("#kind") or "")
+    assert page.locator("#breakdown dd").all_text_contents() == ["4 / 6", "124", "1", "1"]
+    assert page.locator("#rows svg").count() == 4
+    assert page.locator("#rows .reason").all_text_contents() == [
+        "Pose rejected",
+        "Local fit rejected",
+    ]
+    assert page.locator("#chart strong").all_text_contents() == ["0.911 mm", "0.674 mm"]
+    assert "tied in 1" in page.inner_text("#result")
+    metric = dict(mean=1, rms=2, p95=3, max=5)
+    data = dict(
+        schema="fluctara.motion.cohort.v1",
+        unit="mm",
+        fit_count=32,
+        cases=[dict(points=42, status="ok", rigid=metric, local=dict(metric, mean=0.9999))],
+    )
+    with page.expect_file_chooser() as chooser:
+        page.locator("#load").click()
+    chooser.value.set_files(
+        dict(name="test.json", mimeType="application/json", buffer=json.dumps(data).encode())
+    )
+    page.locator("#kind").filter(has_text="Local cohort").wait_for()
+    assert "synthetic" not in page.inner_text("#pairTitle")
+    assert page.locator("#breakdown dd").all_text_contents() == ["1 / 1", "10", "0", "0"]
+    assert page.locator("#rows td").last.inner_text() == "−1.00e-4"
+    page.select_option("#metric", "max")
+    assert page.locator("#rows td").last.inner_text() == "0.000"
+    assert "tied" in page.inner_text("#range")
+    page.locator("#clear").click()
+    assert page.locator("#example").is_visible()
+    assert page.locator("#rows tr").count() == 0
+    assert not page.inner_text("#kind")
+    assert page.locator("#breakdown dd").all_text_contents() == [""] * 4
+
+
+def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
+    """A rejected fit must never enter paired summaries."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
+    page.get_by_role("link", name="Compare scan pairs").click()
+    metric = dict(mean=1, rms=2, p95=3, max=5)
+    cases = [
+        dict(points=50, status="pose", rigid=None, local=None),
+        dict(points=60, status="bound", rigid=metric, local=None),
+    ]
+
+    def upload(**metadata: object) -> None:
+        data: dict[str, object] = dict(
+            schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases
+        )
+        data.update(metadata)
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Open cohort").click()
+        chooser.value.set_files(
+            dict(name="cohort.json", mimeType="application/json", buffer=json.dumps(data).encode())
+        )
+
+    upload()
+    page.get_by_text("No paired estimates available.").wait_for()
+    assert page.locator("#rows tr").count() == 2
+    cases.append(dict(points=100, status="ok", rigid=metric, local=dict(metric, mean=2)))
+    upload()
+    page.get_by_text("Higher in 1", exact=False).wait_for()
+    assert "1 of 3 pairs · 68" in page.inner_text("#source")
+    page.select_option("#metric", "p95")
+    assert page.locator("#chart strong").all_text_contents() == ["3.000 mm", "3.000 mm"]
+    declared = dict(
+        schema="fluctara.motion.cohort.v2", reference_modality="optical", target_modality="mri"
+    )
+    upload(**declared)
+    page.get_by_text("Optical → MRI", exact=False).wait_for()
+    assert "1 of 3 pairs · 68" in page.inner_text("#source")
+    _repeat_field(page, json.dumps(dict(**declared, unit="mm", fit_count=32, cases=cases)), "mean")
+    page.get_by_text("Invalid cohort", exact=False).wait_for()
+    assert not page.inner_text("#protocol")
+    # A large translation can put a held-out error beyond the input cube.
+    extreme = dict.fromkeys(metric, 37500 * 3**0.5)
+    cases.append(dict(points=33, status="ok", rigid=extreme, local=extreme))
+    upload(**declared)
+    page.get_by_text("Extreme residual", exact=False).wait_for()
+    assert "64951.905" in page.locator("#rows tr").last.inner_text()
+    assert "2 of 4 pairs" in page.inner_text("#source")
+    extreme.update(dict.fromkeys(metric, 1000001))
+    upload(**declared)
+    page.get_by_text("Invalid cohort", exact=False).wait_for()
+    assert not page.inner_text("#blocked")
+    cases.pop()
+    for extra in ({"subject": 1}, {"target_modality": "toString"}):
+        upload(**(declared | extra))
+        page.get_by_text("Invalid cohort", exact=False).wait_for()
+        assert page.is_hidden("#review")
+        assert not page.inner_text("#protocol")
+    upload()
+    page.get_by_text("grouping unknown", exact=False).wait_for()
+    cases[-1]["status"] = "bound"
+    upload()
+    page.get_by_text("Invalid cohort", exact=False).wait_for()
+    assert page.locator("#rows tr").count() == 0
+
+
+def test_atlas_section_overview_and_depth(public_page: Page, public_site_url: str) -> None:
+    """Drive the overview and verify that projection changes keep the same cross-section."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    stack = page.get_by_role("slider", name="Forearm section overview")
+    stack.press("End")
+    assert page.locator("#armLevel").input_value() == "4"
+    assert stack.get_attribute("aria-valuenow") == "5"
+    page.locator("#armSide").select_option(index=1)
+    stack.press("Home")
+    assert "Left forearm · Z index 1870" in page.locator("#sliceInfo").inner_text()
+    assert stack.get_attribute("aria-valuetext") == "Left forearm · Section 1 of 5"
+    page.get_by_role("link", name="Whole-body sections").click()
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    for specimen in ("female", "male"):
+        page.locator("#ws").select_option(specimen)
+        canvas = page.locator("#wb")
+        section = page.locator("#wx").evaluate("c=>c.toDataURL()")
+        front = canvas.evaluate("c=>c.toDataURL()")
+        page.locator("#wr").fill("90")
+        turned = canvas.evaluate("c=>c.toDataURL()")
+        assert front != turned
+        page.locator("#wdepth").click()
+        assert canvas.evaluate("c=>c.toDataURL()") != turned
+        page.locator("#wdepth").click()
+        page.locator("#wreset").click()
+        assert canvas.evaluate("c=>c.toDataURL()") == front
+        assert page.locator("#wx").evaluate("c=>c.toDataURL()") == section
+
+
+def test_atlas_theme_preserves_section_and_contrast(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Follow the shared theme without recolouring or resetting the user's reference."""
+    page = public_page
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wr").fill("90")
+    page.locator("#wnext").click()
+    section = page.locator("#wi").inner_text()
+    pixels = page.locator("#wx").evaluate("canvas => canvas.toDataURL()")
+    toggle = page.locator(".theme-toggle")
+    toggle.click()
+    assert page.locator("main").evaluate("e => getComputedStyle(e).colorScheme") == "light"
+    assert page.locator("#wx").evaluate("canvas => canvas.toDataURL()") == pixels
+    assert page.locator("#wi").inner_text() == section
+    assert page.locator("#wr").input_value() == "90"
+    for name in (
+        "index",
+        "body",
+        "motion",
+        "cohort",
+        "interior",
+        "conditions",
+        "validation",
+        "review",
+    ):
+        page.goto(f"{public_site_url}/human-holonomic-atlas/{name}.html")
+        assert page.locator("main").evaluate(
+            "e => getComputedStyle(e).backgroundColor === "
+            "getComputedStyle(document.body).backgroundColor"
+        ), name
+    toggle.click()
+    assert page.locator("main").evaluate("e => getComputedStyle(e).colorScheme") == "dark"
+
+
+def test_sampled_structure_navigation(public_page: Page, public_site_url: str) -> None:
+    """Visit genuine source levels by touch and keys, including a single-section structure."""
+    browser = public_page.context.browser
+    assert browser is not None
+    page = browser.new_page(viewport={"width": 390, "height": 850}, has_touch=True)
+    try:
+        page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+        page.locator("#wi").filter(has_text="/ 112").wait_for()
+        track = page.get_by_role("slider", name="Structure sections by physical position")
+        level = page.locator("#wl")
+        page.locator("#wo").select_option("ovaries")
+        assert page.locator("#wcount").inner_text() == "Ovaries · 2 sections"
+        level.press("Home")
+        assert page.locator("#wfit").is_disabled()
+        assert "outside this section" in (track.get_attribute("aria-valuetext") or "")
+        track.tap(position={"x": 8, "y": 22})
+        assert page.locator("#wi").inner_text() == "Section 55 / 112"
+        assert page.locator("#wearlier").is_disabled()
+        page.locator("#wfit").click()
+        page.locator("#wr").fill("65")
+        track.press("ArrowRight")
+        assert track.get_attribute("aria-valuenow") == "56"
+        assert page.locator("#wlater").is_disabled()
+        assert page.locator("#wfit").get_attribute("aria-pressed") == "true"
+        assert page.locator("#wr").input_value() == "65"
+        track.press("ArrowRight")
+        assert level.input_value() == "55"
+        page.locator("#wnext").click()
+        assert page.locator("#wi").inner_text() == "Section 57 / 112"
+        assert page.locator("#wfit").is_disabled()
+        page.locator("#wearlier").click()
+        assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
+        page.locator("#ws").select_option("male")
+        assert track.get_attribute("aria-valuemax") == "123"
+        assert page.locator("#wcount").inner_text() == "Heart · 7 sections"
+        page.locator("#wo").select_option("optic")
+        assert page.locator("#wcount").inner_text().endswith(" · 1 section")
+        assert page.locator("#wearlier").is_disabled() and page.locator("#wlater").is_disabled()
+        level.press("End")
+        track.press("ArrowLeft")
+        assert page.locator("#wi").inner_text() == "Section 8 / 123"
+        for width in (320, 360, 768, 1280):
+            page.set_viewport_size({"width": width, "height": 850})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        page.close()
+
+
+def test_reference_fragment_limits(public_page: Page, public_site_url: str) -> None:
+    """Exercise both ends of each schema range with the real browser parser."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    links = contract("sensory-section-link")
+    for model, limit, count in (("female", 16664, 112), ("male", 18314, 123)):
+        for height, index in ((0, 1), (limit, count)):
+            fragment = f"#hra1/{model}/{height}"
+            links.validate(fragment)
+            page.goto(url + fragment)
+            page.locator("#woriginText").filter(
+                has_text=f"Original site height {height / 10:.1f} mm"
+            ).wait_for()
+            assert page.locator("#ws").input_value() == model
+            assert page.locator("#wi").inner_text() == f"Section {index} / {count}"
+        invalid = f"#hra1/{model}/{limit + 1}"
+        assert not links.is_valid(invalid)
+        page.goto(url + invalid)
+        page.locator("#worigin").wait_for(state="hidden")
+        assert page.locator("#wo").input_value() == "heart"
+
+
+def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) -> None:
+    """Unknown versions, scans and out-of-range coordinates must not select a plane."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    for suffix in (
+        "hra2/male/4000",
+        "hra1/scan/1",
+        "hra1/male/99999",
+        "hra1/male/-1",
+        "hra1/male/2/extra",
+        "hra1/male/01",
+        "hra1/female/%31",
+        "hra1/male/1?id=x",
+    ):
+        page.goto("about:blank")
+        assert not contract("sensory-section-link").is_valid("#" + suffix)
+        page.goto(url + "#" + suffix)
+        page.locator("#wi").filter(has_text="/ 112").wait_for()
+        assert page.locator("#worigin").is_hidden()
+        assert page.locator("#wo").input_value() == "heart"
+
+
+def test_atlas_camera_laterality(public_page: Page, public_site_url: str) -> None:
+    """Check the rendered anterior eye contours, independently of the camera labels."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    views = page.get_by_role("group", name="Anatomical camera")
+    angle = page.locator("#wr")
+    for model in ("female", "male"):
+        page.locator("#ws").select_option(model)
+        page.locator("#wo").select_option("eyes")
+        assert page.locator("#wscale").inner_text() == "Scale bar · 100 mm"
+        page.locator("#wfit").click()
+        assert page.locator("#wscale").inner_text() == "Scale bar · 20 mm"
+        page.locator("#wfit").click()
+        assert page.locator("#wscale").inner_text() == "Scale bar · 100 mm"
+        fixed = page.locator("#wx").evaluate("c => c.toDataURL()")
+        for _ in range(2):
+            for side, yaw in (("Right", 90), ("Left", -90), ("Back", 180), ("Front", 0)):
+                button = views.get_by_role("button", name=side, exact=True)
+                button.click()
+                assert button.get_attribute("aria-pressed") == "true"
+                assert angle.input_value() == str(yaw)
+                assert angle.get_attribute("aria-valuetext") == f"{side} · {yaw}°"
+                # In a right profile the anterior eye samples project to screen
+                # right. From the front or back they straddle the midline.
+                left, right = page.locator("#wb").evaluate(
+                    """canvas => {
+                      const {width} = canvas;
+                      const pixels = canvas.getContext('2d').getImageData(0, 0, width, 80).data;
+                      const counts = [0, 0];
+                      for (let i = 0; i < pixels.length; i += 4) {
+                        if (pixels[i+1] > 210 && pixels[i+2] > 220 && pixels[i+3] > 150)
+                          counts[Number(i/4 % width >= width/2)]++;
+                      }
+                      return counts;
+                    }"""
+                )
+                assert (left > 0, right > 0) == (side != "Right", side != "Left")
+                assert page.locator("#wx").evaluate("c => c.toDataURL()") == fixed
+            page.locator("#wdepth").click()
+        angle.fill("-180")
+        assert views.get_by_role("button", name="Back").get_attribute("aria-pressed") == "true"
+        angle.fill("45")
+        assert angle.get_attribute("aria-valuetext") == "Front right · 45°"
+        assert views.locator('[aria-pressed="true"]').count() == 0
+
+
+def test_reference_height_guides(public_page: Page, public_site_url: str) -> None:
+    """The original plane stays pinned while the amber section and camera move."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#hra1/female/4252")
+    page.locator("#woriginText").filter(has_text="pink triangles").wait_for()
+
+    def markers() -> list[bool]:
+        result: list[bool] = page.evaluate(
+            """() => {
+              function pink(id, x, y) {
+                const canvas = document.getElementById(id);
+                const [r,g,b] = canvas.getContext('2d').getImageData(x,y,1,1).data;
+                return r === 255 && g === 159 && b === 207;
+              }
+              // 42.52 cm from the top on the 0.141 to 165.141 cm reference.
+              return [pink('wb', 2, 164), pink('wb', 417, 164), pink('wtrack', 367, 91)];
+            }"""
+        )
+        return result
+
+    assert markers() == [True] * 3
+    page.locator("#wl").press("End")
+    page.locator('#wviews [data-yaw="90"]').click()
+    assert markers() == [True] * 3
+    page.locator("#ws").select_option("male")
+    assert markers() == [False] * 3
+    page.locator("#wreturn").click()
+    assert markers() == [True] * 3
+    page.evaluate("location.hash='hra1/female/9'")
+    page.locator("#woriginText").filter(has_text="0.9 mm").wait_for()
+    # The full base of the marker fits even before the first sampled plane.
+    assert page.locator("#wtrack").evaluate(
+        """canvas => {
+          const data = canvas.getContext('2d').getImageData(0, 95, 32, 1).data;
+          return [1, 30].every(x => data[x*4] === 255 && data[x*4+2] === 207);
+        }"""
+    )
+    page.evaluate("location.hash='hra1/scan/4252'")
+    page.locator("#worigin").wait_for(state="hidden")
+    assert markers() == [False] * 3
+
+
+def test_reference_history(public_page: Page, public_site_url: str) -> None:
+    """Follow links in an open atlas and compare heights only within one reference."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#hra1/female/4252")
+    readout = page.locator("#wd")
+    readout.filter(has_text="3.8 mm above site").wait_for()
+    page.locator("#wnext").click()
+    assert readout.inner_text() == "436.4 mm · 11.2 mm below site"
+    page.locator("#ws").select_option("male")
+    assert "Different reference" in readout.inner_text()
+    page.locator("#wreturn").click()
+    assert page.locator("#ws").input_value() == "female"
+    assert (
+        page.locator("#wl").get_attribute("aria-valuetext")
+        == "Section 30 / 112 · " + readout.inner_text()
+    )
+    page.evaluate("location.hash='hra1/male/4451'")
+    readout.filter(has_text="6.3 mm below site").wait_for()
+    assert page.locator("#wi").inner_text() == "Section 32 / 123"
+    page.go_back()
+    readout.filter(has_text="3.8 mm above site").wait_for()
+    page.go_forward()
+    readout.filter(has_text="6.3 mm below site").wait_for()
+    page.evaluate("location.hash='hra1/male/4514'")
+    readout.filter(has_text="At site height").wait_for()
+    page.evaluate("location.hash='hra1/male/99999'")
+    page.locator("#worigin").wait_for(state="hidden")
+    assert page.locator("#woriginText").text_content() == ""
+    assert page.locator("#wo").input_value() == "heart"
+    assert page.locator("#ws").input_value() == "female"
+    assert "site" not in readout.inner_text()

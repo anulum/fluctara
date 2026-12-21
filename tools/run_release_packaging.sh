@@ -43,15 +43,27 @@ verify_source_install() {
   uv pip install --python "$installed/python" --no-deps "$dist"/fluctara-*.whl
   uv pip check --python "$installed/python"
   "$installed/fluctara" --version
-  "$installed/python" -I -W error - <<'PYTHON'
+  "$installed/python" -I -W error - "$snapshot/docs/site/js" <<'PYTHON'
 from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
 import sqlite3
+import sys
 from tempfile import TemporaryDirectory
+from typing import get_args
 
 from alembic import command
 from alembic.config import Config
+from fluctara.sensory_atlas import Pack, reference_pack
+
+# Use only the installed package for loading. The staged source is an independent
+# byte comparison, so the development fallback cannot conceal a missing asset.
+atlas = files("fluctara").joinpath("atlas_data")
+for name in get_args(Pack):
+    asset = f"sensory-{name}-data.js"
+    if atlas.joinpath(asset).read_bytes() != (Path(sys.argv[1]) / asset).read_bytes():
+        raise RuntimeError(f"Packaged atlas differs from staged source: {name}")
+    print(f"Verified installed anatomy pack {name} ({len(reference_pack(name))} bytes)")
 
 with TemporaryDirectory(prefix="fluctara-migration-") as state:
     database = Path(state) / "release.db"

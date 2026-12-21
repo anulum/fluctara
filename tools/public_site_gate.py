@@ -147,6 +147,21 @@ ALLOWED_EXTERNAL_HOSTS = {
     "www.anulum.li",
     "www.gnu.org",
 }
+# Allow only these cited research articles and licence terms on atlas pages.
+ATLAS_REFERENCES = frozenset(
+    {
+        "https://creativecommons.org/licenses/by-sa/4.0/",
+        "https://creativecommons.org/licenses/by/4.0/",
+        "https://doi.org/10.1002/bem.22541",
+        "https://doi.org/10.1038/s41598-020-73684-y",
+        "https://doi.org/10.3390/diagnostics11020338",
+        "https://doi.org/10.3390/s19071707",
+        "https://doi.org/10.48539/HBM637.DWBM.744",
+        "https://doi.org/10.48539/HBM833.WZWN.425",
+        "https://doi.org/10.5281/zenodo.14901199",
+    }
+)
+
 #: Manufacturer product-page hosts permitted solely on ``sensory/index.html``.
 #: Stated independently of ``tools/public_sensory_content.py`` so the gate does
 #: not merely agree with the generator.
@@ -1203,7 +1218,10 @@ def validate(site_root: Path) -> list[str]:
                     if relative == "sensory/index.html"
                     else ALLOWED_EXTERNAL_HOSTS
                 )
-                if parsed.hostname not in allowed_hosts:
+                atlas_reference = (
+                    relative.startswith("human-holonomic-atlas/") and href in ATLAS_REFERENCES
+                )
+                if parsed.hostname not in allowed_hosts and not atlas_reference:
                     errors.append(f"{relative}: unapproved external link host: {parsed.hostname}")
                 elif (
                     relative == "sensory/index.html"

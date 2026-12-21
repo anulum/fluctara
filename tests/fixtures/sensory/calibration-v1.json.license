@@ -1,0 +1,12 @@
+SPDX-License-Identifier: CC-BY-4.0
+SPDX-FileCopyrightText: The Database Center for Life Science, BodyParts3D
+SPDX-FileCopyrightText: 2026 Kristen Browne and Heidi Schlehlein, HuBMAP
+SPDX-FileCopyrightText: 2026 Miroslav Šotek <protoscience@anulum.li>
+Fluctara — Sensor calibration test coordinates sampled from simplified skin surfaces.
+Coordinates were adjusted in the Sensory viewer for software testing only.
+BodyParts3D, The Database Center for Life Science
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html
+HuBMAP 3D Reference Organ Sets v1.10, Kristen Browne and Heidi Schlehlein (2026)
+https://doi.org/10.48539/HBM637.DWBM.744
+https://doi.org/10.48539/HBM833.WZWN.425
+https://creativecommons.org/licenses/by/4.0/

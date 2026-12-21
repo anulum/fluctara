@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.series.v1.schema.json",
+  "title": "FLUCTARA — Common-frame motion landmarks v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "unit",
+    "frame",
+    "reference",
+    "phases"
+  ],
+  "properties": {
+    "unit": {
+      "const": "mm"
+    },
+    "frame": {
+      "const": "common-xyz"
+    },
+    "reference": {
+      "$ref": "#/$defs/phase"
+    },
+    "phases": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/phase"
+      },
+      "minProperties": 2,
+      "maxProperties": 12,
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/point"
+        },
+        "minItems": 10,
+        "maxItems": 100,
+        "uniqueItems": true
+      }
+    }
+  },
+  "$defs": {
+    "phase": {
+      "type": "string",
+      "pattern": "^[0-9]{2}$",
+      "maxLength": 2
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -10000,
+        "maximum": 10000
+      },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

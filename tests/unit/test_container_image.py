@@ -111,6 +111,7 @@ def test_the_runtime_installs_the_hash_pinned_set_the_runtime_sbom_describes() -
         f"COPY {RUNTIME_LOCK} /tmp/requirements-runtime.txt",
         "COPY alembic.ini LICENSE README.md pyproject.toml ./",
         "COPY src/ ./src/",
+        "COPY docs/site/js/sensory-*-data.js ./docs/site/js/",
         "COPY privacy/profile_field_taxonomy_v1.json ./privacy/",
         "COPY deploy/container-start.sh ./deploy/",
         "COPY --from=wheel-builder /wheels/ /tmp/wheels/",

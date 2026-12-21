@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.registration.stability.v1.schema.json",
+  "title": "FLUCTARA — Rigid registration sensitivity v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "method",
+    "scope",
+    "tolerance_mm",
+    "fit",
+    "check",
+    "omitted_pair_error_mm",
+    "organs"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.registration.stability.v1"
+    },
+    "method": {
+      "const": "rigid_leave_one_out"
+    },
+    "scope": {
+      "const": "landmark_sensitivity_only"
+    },
+    "tolerance_mm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "fit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "max_mm",
+        "rms_mm"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 64
+        },
+        "max_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rms_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "max_mm",
+        "rms_mm"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rms_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "omitted_pair_error_mm": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 5,
+      "maxItems": 64
+    },
+    "organs": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "Heart",
+          "Liver",
+          "LeftKidney",
+          "RightKidney",
+          "Spleen",
+          "LeftLung",
+          "RightLung",
+          "Brain",
+          "Bladder",
+          "Spine"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vertices",
+          "max_shift_mm_by_omission",
+          "max_shift_mm",
+          "most_influential_pair"
+        ],
+        "properties": {
+          "vertices": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 250000
+          },
+          "max_shift_mm_by_omission": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 5,
+            "maxItems": 64
+          },
+          "max_shift_mm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "most_influential_pair": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          }
+        }
+      }
+    }
+  },
+  "$defs": {}
+}

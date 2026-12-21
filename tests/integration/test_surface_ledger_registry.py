@@ -182,6 +182,14 @@ def test_ambient_and_functional_carrier_routes_are_reached_by_app(surface: _Surf
     assert library in surface.app_reached
 
 
+def test_app_reaches_reference_anatomy_without_claiming_product_routes(surface: _Surface) -> None:
+    """Attribute the JavaScript pack loader to the specific catalogue operation it calls."""
+    record = _records()[("fluctara.api.v1.catalogue", "router")]
+    anatomy = RouteOperation("GET", "/api/v1/catalogue/anatomy/{pack}")
+    assert record.disposition is SurfaceDisposition.IN_APP
+    assert surface.app_reached.intersection(surface.registered[record.selector]) == {anatomy}
+
+
 def test_browser_sensor_bus_reaches_the_device_socket(surface: _Surface) -> None:
     """Bind the app's sensor bus to /ws/devices, the device registration's only socket."""
     record = _records()[("fluctara.ws.devices", "router")]

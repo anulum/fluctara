@@ -737,10 +737,12 @@ def _render_header_and_controls(crumbs: str) -> str:
         '<header class="sensory-header">',
         '<div><p class="sensory-eyebrow">Sensory Interfaces · Clinical Atlas</p>'
         '<h1 class="fx" data-fx="phase">'
-        "Where Fluctara senses the body, acts on it, and closes a loop.</h1></div>",
-        '<p class="sensory-lede">Generated live from <code>fluctara.devices.catalog</code>. '
+        "Sensory body map</h1>"
+        "<p>Where Fluctara senses the body, acts on it, and closes a loop.</p></div>",
+        '<p class="sensory-lede">'
         "Choose a clinical figure, inspect 19 anatomical sites, explore EEG 10–20 montages, "
-        "and trace all five closed-loop pathways.</p>",
+        "and trace all five closed-loop pathways. "
+        '<a href="/human-holonomic-atlas/">Human Holonomic Atlas</a></p>',
         '<div class="honesty-strip">'
         "<span><b>Status:</b></span>"
         '<span><i class="glyph glyph-measure" aria-hidden="true">✓</i> '
@@ -830,10 +832,6 @@ def _render_anatomical_svg() -> str:
         '<button type="button" class="mini-btn" id="overlay-toggle-btn" aria-pressed="true">'
         "Internal overlay</button>",
         "</div></div>",
-        render_figure_selector_html(),
-        '<p class="figure-readout" id="figure-alt-readout" aria-live="polite">'
-        f"{escape(neutral.short_label, quote=False)} · Standard — "
-        f"{escape(neutral.strap_label, quote=False)}</p>",
         '<div class="svg-stage">',
         '<svg id="body-svg" class="body-svg" viewBox="-166 0 792 760" '
         f'data-figure="neutral" data-proportion="standard" role="group" '
@@ -872,6 +870,10 @@ def _render_anatomical_svg() -> str:
         "</svg></div>",
         '<div class="mobile-site-strip" id="mobile-site-strip" role="group" '
         'aria-label="Select body site"></div>',
+        render_figure_selector_html(),
+        '<p class="figure-readout" id="figure-alt-readout" aria-live="polite">'
+        f"{escape(neutral.short_label, quote=False)} · Standard — "
+        f"{escape(neutral.strap_label, quote=False)}</p>",
         '<div class="stage-legend" aria-label="Legend">'
         '<div class="legend-col"><h2>Direction</h2><div class="legend-items">'
         '<span class="li"><i class="lg lg-m" aria-hidden="true">●</i> Measures</span>'
@@ -946,6 +948,7 @@ def _render_right_rail_and_footer_sections(
         '<span class="count-status" id="visible-count" aria-live="polite">'
         f"Showing {total_interfaces} of {total_interfaces} interfaces</span>",
         "</div>",
+        '<p class="catalogue-source">Generated from <code>fluctara.devices.catalog</code>.</p>',
         f'<p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER, quote=False)} '
         f"External link ({escape(MANUFACTURER_LINK_HINT, quote=False)}).</p>",
         '<div class="table-wrap"><table class="sensory-table">'

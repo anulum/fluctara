@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.pairs.v1.schema.json",
+  "title": "FLUCTARA — Matched CT landmark cohort v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "unit",
+    "cases"
+  ],
+  "properties": {
+    "unit": {
+      "const": "mm"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "target"
+        ],
+        "properties": {
+          "reference": {
+            "$ref": "#/$defs/cloud"
+          },
+          "target": {
+            "$ref": "#/$defs/cloud"
+          }
+        }
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 100
+    }
+  },
+  "$defs": {
+    "cloud": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point"
+      },
+      "minItems": 33,
+      "maxItems": 10000
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -10000,
+        "maximum": 10000
+      },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.validation.v1.schema.json",
+  "title": "FLUCTARA — Visible phase mask comparison v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "label",
+    "reference",
+    "margin_mm",
+    "held_out",
+    "source",
+    "phases"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.motion.validation.v1"
+    },
+    "label": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "reference": {
+      "$ref": "#/$defs/phase"
+    },
+    "margin_mm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "held_out": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "minItems": 1,
+      "maxItems": 96,
+      "uniqueItems": true
+    },
+    "source": {
+      "$ref": "#/$defs/boundary"
+    },
+    "phases": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/phase"
+      },
+      "minProperties": 1,
+      "maxProperties": 11,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "models"
+        ],
+        "properties": {
+          "target": {
+            "$ref": "#/$defs/boundary"
+          },
+          "models": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unchanged",
+              "rigid",
+              "rigid_plus_local"
+            ],
+            "properties": {
+              "unchanged": {
+                "$ref": "#/$defs/model"
+              },
+              "rigid": {
+                "$ref": "#/$defs/model"
+              },
+              "rigid_plus_local": {
+                "$ref": "#/$defs/model"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "phase": {
+      "type": "string",
+      "pattern": "^[0-9]{2}$",
+      "maxLength": 2
+    },
+    "boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "faces",
+        "scored",
+        "touches_edge"
+      ],
+      "properties": {
+        "faces": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "scored": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "touches_edge": {
+          "type": "boolean"
+        }
+      }
+    },
+    "direction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mean_mm",
+        "p95_mm"
+      ],
+      "properties": {
+        "mean_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "forward",
+        "reverse",
+        "mean_mm",
+        "hd95_mm",
+        "held_out_mean_mm"
+      ],
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/direction"
+        },
+        "reverse": {
+          "$ref": "#/$defs/direction"
+        },
+        "mean_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "hd95_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "held_out_mean_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

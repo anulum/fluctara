@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.cohort.v2.schema.json",
+  "title": "FLUCTARA — Declared held-out landmark errors v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "unit",
+    "fit_count",
+    "cases",
+    "reference_modality",
+    "target_modality"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.motion.cohort.v2"
+    },
+    "unit": {
+      "const": "mm"
+    },
+    "fit_count": {
+      "const": 32
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/case"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "reference_modality": {
+      "enum": [
+        "ct",
+        "mri",
+        "optical"
+      ]
+    },
+    "target_modality": {
+      "enum": [
+        "ct",
+        "mri",
+        "optical"
+      ]
+    }
+  },
+  "$defs": {
+    "case": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "points",
+            "status",
+            "rigid",
+            "local"
+          ],
+          "properties": {
+            "points": {
+              "type": "integer",
+              "minimum": 33,
+              "maximum": 10000
+            },
+            "status": {
+              "const": "ok"
+            },
+            "rigid": {
+              "$ref": "#/$defs/metric"
+            },
+            "local": {
+              "$ref": "#/$defs/metric"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "points",
+            "status",
+            "rigid",
+            "local"
+          ],
+          "properties": {
+            "points": {
+              "type": "integer",
+              "minimum": 33,
+              "maximum": 10000
+            },
+            "status": {
+              "const": "bound"
+            },
+            "rigid": {
+              "$ref": "#/$defs/metric"
+            },
+            "local": {
+              "const": null
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "points",
+            "status",
+            "rigid",
+            "local"
+          ],
+          "properties": {
+            "points": {
+              "type": "integer",
+              "minimum": 33,
+              "maximum": 10000
+            },
+            "status": {
+              "const": "pose"
+            },
+            "rigid": {
+              "const": null
+            },
+            "local": {
+              "const": null
+            }
+          }
+        }
+      ]
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mean",
+        "rms",
+        "p95",
+        "max"
+      ],
+      "properties": {
+        "mean": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "description": "One distinct declared subject per pair, two distinct acquisitions and 32 preselected fit rows. Codes and provenance require independent verification."
+}

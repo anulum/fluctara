@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Validation against observed motion masks
+"""Test physical phase comparisons via the local command line."""
+
+from __future__ import annotations
+
+import json
+import sys
+from itertools import product
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scripts.validate_sensory_motion import main
+
+from tests.unit.sensory_contracts import contract, validate_report
+
+
+@pytest.fixture
+def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Generate a plane touching the grid on five sides, with a known translation."""
+    nib = pytest.importorskip("nibabel")
+    ref = list(product([-10, 10], repeat=3)) + [(0, 0, 0), (0, 1, 2)]
+    target = [[x + 2, y, z] for x, y, z in ref]
+    target[-1][1] += 4
+    path = tmp_path / "series.json"
+    path.write_text(
+        json.dumps(
+            dict(unit="mm", frame="common-xyz", reference="10", phases={"10": ref, "50": target})
+        )
+    )
+    for name, end in [("ref", 4), ("target", 5), ("stationary", 4)]:
+        mask = np.zeros((10, 8, 6), dtype=np.uint8)
+        mask[:end] = 2
+        affine = np.diag([-2.0, 3.0, 4.0, 1.0])
+        affine[:3, 3] = [10, -12, -12]
+        image = nib.Nifti1Image(mask, affine)
+        image.header.set_xyzt_units("mm")
+        nib.save(image, tmp_path / (name + ".nii"))
+    argv = [
+        "validate",
+        str(path),
+        "--label",
+        "2",
+        "--reference",
+        f"10={tmp_path}/ref.nii",
+        "--target",
+        f"50={tmp_path}/target.nii",
+        "--hold-out",
+        "9",
+        "10",
+        "--margin-mm",
+        "3",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    return argv
+
+
+def test_motion_validation(series, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Only real interfaces count. Withholding a bad landmark must not change the pose."""
+    main()
+    text = capsys.readouterr().out
+    assert str(tmp_path) not in text
+    report = json.loads(text)
+    validate_report("motion.validation", report)
+    assert not contract("motion.validation").is_valid(dict(report, held_out=[1, 1]))
+    assert report["source"] == dict(faces=48, scored=24, touches_edge=True)
+    phase = report["phases"]["50"]
+    assert phase["target"] == report["source"]
+    models = phase["models"]
+    assert models["unchanged"]["mean_mm"] == pytest.approx(2)
+    for key in ("rigid", "rigid_plus_local"):
+        assert models[key]["mean_mm"] < 1e-10
+        assert models[key]["hd95_mm"] < 1e-10
+        assert models[key]["held_out_mean_mm"] == pytest.approx(2)
+    # The target mask changes the score but cannot steer the estimated field.
+    series[series.index("--target") + 1] = f"50={tmp_path}/stationary.nii"
+    main()
+    other = json.loads(capsys.readouterr().out)["phases"]["50"]["models"]
+    assert other["unchanged"]["mean_mm"] == 0
+    assert other["rigid_plus_local"]["mean_mm"] == pytest.approx(2)
+    assert other["rigid_plus_local"]["held_out_mean_mm"] == pytest.approx(2)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["duplicate", "reuse", "phase", "grid", "missing", "margin", "negative", "empty", "repeat"],
+)
+def test_invalid_comparison(
+    series, tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    """Do not emit partial validation output when a phase or its provenance fails."""
+    if case == "duplicate":
+        series.extend(["--target", f"50={tmp_path}/stationary.nii"])
+    elif case == "reuse":
+        series[series.index("--target") + 1] = f"50={tmp_path}/ref.nii"
+    elif case == "phase":
+        series[series.index("--reference") + 1] = f"40={tmp_path}/ref.nii"
+    elif case == "grid":
+        import nibabel as nib
+
+        image = nib.Nifti1Image(np.ones((10, 8, 6), dtype=np.uint8), np.eye(4))
+        image.header.set_xyzt_units("mm")
+        nib.save(image, tmp_path / "target.nii")
+    elif case == "missing":
+        series.extend(["--target", f"60={tmp_path}/stationary.nii"])
+    elif case == "margin":
+        series[-1] = "nan"
+    elif case == "negative":
+        series[-1] = "-1"
+    elif case == "empty":
+        series[-1] = "20"
+    elif case == "repeat":
+        series[series.index("--hold-out") + 1] = "10"
+    with pytest.raises((SystemExit, ValueError)):
+        main()
+    assert not capsys.readouterr().out
+
+
+def test_unrelated_landmark_frame(series, capsys: pytest.CaptureFixture[str]) -> None:
+    """Reject an unrelated landmark coordinate system before reporting distances."""
+    path = Path(series[1])
+    data = json.loads(path.read_text())
+    for phase, rows in data["phases"].items():
+        data["phases"][phase] = [[x + 500, y, z] for x, y, z in rows]
+    path.write_text(json.dumps(data))
+    with pytest.raises(SystemExit):
+        main()
+    assert not capsys.readouterr().out
+
+
+def test_reencoded_stationary_mask(series, tmp_path, capsys):
+    """Check selected voxels even when compression, dtype and background differ."""
+    import nibabel as nib
+
+    source = nib.load(tmp_path / "ref.nii")
+    data = np.asarray(source.dataobj).astype(np.int16)
+    data[data == 0] = 3
+    image = nib.Nifti1Image(data, source.affine)
+    image.header.set_xyzt_units("mm")
+    nib.save(image, tmp_path / "copy.nii.gz")
+    series[series.index("--target") + 1] = f"50={tmp_path}/copy.nii.gz"
+    main()
+    streams = capsys.readouterr()
+    assert "Identical selected mask in phases 10 and 50" in streams.err
+    assert str(tmp_path) not in streams.err
+    validate_report("motion.validation", json.loads(streams.out))
+    series.append("--require-distinct-masks")
+    with pytest.raises(SystemExit):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "Identical selected mask in phases 10 and 50" in streams.err
+
+
+def test_duplicate_target_masks(series, tmp_path, capsys):
+    """A repeated second target must not leave a partial strict report."""
+    path = Path(series[1])
+    doc = json.loads(path.read_bytes())
+    doc["phases"]["60"] = doc["phases"]["50"]
+    path.write_text(json.dumps(doc))
+    (tmp_path / "again.nii").write_bytes((tmp_path / "target.nii").read_bytes())
+    series.extend(["--require-distinct-masks", "--target", f"60={tmp_path}/again.nii"])
+    with pytest.raises(SystemExit):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "Identical selected mask in phases 50 and 60" in streams.err

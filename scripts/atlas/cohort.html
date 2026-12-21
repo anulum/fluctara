@@ -1,0 +1,416 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local landmark cohort validation. -->
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v8I9QcvAINHspA2bg1tzRHCSAmMmviOAeCndoTlnb2g='; style-src 'sha256-ZoSudwT3NVxCmfFUgwkwligPOWTN/MoFqFwgHU+s4CQ='; form-action 'none'; base-uri 'none'">
+<title>Landmark error by scan pair — Human Holonomic Atlas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+a,summary,h2,#source{color:#86edda}
+nav{justify-content:space-between;margin-bottom:2rem}
+h1{font-size:clamp(30px,5vw,48px);font-weight:550;line-height:1.1;letter-spacing:-.03em}
+h2{font-size:1.25rem;margin-top:0}
+p{max-width:78ch;color:#c2dadd}
+button,select,input{font:inherit;max-width:100%;accent-color:#86edda}
+button,select{background:#15353e;color:inherit;border:1px solid #54777e;padding:.6em;border-radius:8px}
+button,select,summary{cursor:pointer}
+#load{background:#86edda;color:#06242c;font-weight:700}
+#message,.warn{color:#ffd08d}
+section,details{background:#0b242c;border:1px solid #315259;border-radius:14px;padding:clamp(12px,2vw,24px);margin:18px 0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;margin:1.4em 0}
+dt{font-size:.88em;color:#b2d0d6}
+dd{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #315259}
+th:first-child{text-align:left}
+tr[aria-current]{color:#86edda;background:#15353e}
+#chart div{display:grid;grid-template-columns:7em 1fr 6em;gap:12px;align-items:center;padding:8px 0}
+progress{accent-color:#82e4d2;width:100%;min-width:0}
+#chart strong{text-align:right}
+#chart div:nth-child(2) progress{accent-color:#9abbee}
+#chart div:first-child progress{accent-color:#ffc07d}
+label{max-width:100%}
+@media(max-width:570px){
+#chart div{grid-template-columns:1fr auto;gap:4px}
+progress{grid-row:2;grid-column:1/-1}
+table{font-size:14px}td,th{padding:9px 3px}
+}
+#review section,.cohort-tools{border:1px solid var(--atlas-line);border-radius:6px;background:var(--atlas-card)}
+.cohort-tools{padding:16px;gap:10px}
+.cohort-tools span{font-size:.9rem;color:var(--atlas-muted);margin-left:auto}
+.cohort-tools button{min-height:44px}
+#load{background:var(--atlas-link);color:#04252b}
+#kind{font:600 13px/1.5 var(--atlas-mono);letter-spacing:.06em;text-transform:uppercase;border-left:3px solid var(--atlas-link);padding-left:10px}
+#kind:empty,#message:empty{display:none}
+#breakdown{grid-template-columns:repeat(4,1fr);border-block:1px solid var(--atlas-line);padding:16px 0;margin:18px 0}
+#breakdown div{display:flex;flex-direction:column;justify-content:space-between}
+#breakdown dt{font-size:.875rem;color:var(--atlas-muted)}
+#breakdown dd{font:500 1.5rem/1.4 var(--atlas-mono)}
+#breakdown div:first-child dd,.better{color:var(--atlas-link)}
+#chart div{grid-template-columns:7em minmax(0,1fr) auto}
+#chart strong{min-width:7rem}
+#result{font-weight:600}
+#rows td{white-space:nowrap}
+#rows tr:hover{background:color-mix(in srgb,var(--atlas-link) 7%,transparent)}
+#rows svg{display:inline-block;width:clamp(90px,13vw,176px);height:18px;vertical-align:middle;margin-left:12px}
+#rows .reason{font-size:.85rem;white-space:normal}
+#rows tr:last-child>*{border-bottom:0}
+#review table{min-width:500px}
+#review th{font-size:.875rem}
+#review td,#review th{border-color:var(--atlas-line)}
+#review .scroll{padding-bottom:4px}
+#review .tools{justify-content:space-between;margin-bottom:10px}
+#review label{display:flex;gap:10px;align-items:center}
+#review #result{margin:12px 0 6px}
+#review #range{margin:6px 0 14px}
+#review .scroll+p{margin-top:16px}
+#review #protocol{max-width:none}
+#source{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#review progress{height:12px}
+#review #chart div:first-child progress{accent-color:var(--atlas-link)}
+#review #chart div:nth-child(2) progress{accent-color:currentColor}
+#review #chart div:nth-child(2){color:inherit}
+#review .scroll:focus-visible{outline-offset:2px}
+#kind{margin:14px 0 0}
+#kind.warn{border-color:currentColor}
+#metric{scroll-margin-top:120px}
+#review .scroll thead th{font-weight:600}
+#review .scroll th:first-child{text-align:left}
+#review h2{margin:0}
+@media(max-width:640px){
+ #breakdown{grid-template-columns:1fr 1fr}
+ .cohort-tools span{width:100%;margin:0}
+ #chart div{grid-template-columns:1fr auto}
+ #review table{min-width:0}
+ #review thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #review tbody{display:block}
+ #rows tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--atlas-line);padding:14px 0}
+ #rows tr>*{text-align:left;padding:0;border:0}
+ #rows tr>:nth-child(2){text-align:right}
+ #rows tr>:last-child{grid-column:1/-1}
+ #rows svg{float:right;width:50%;margin:0}
+ #rows tr>::before{font:500 .8rem/1.4 system-ui;color:var(--atlas-muted)}
+ #rows th::before{content:"Pair "}
+ #rows td:nth-child(2)::before{content:"Held out "}
+ #rows td:nth-child(3)::before{content:"Rigid (mm)";display:block}
+ #rows td:nth-child(4)::before{content:"Rigid + local (mm)";display:block}
+ #rows td:nth-child(5):not(.reason)::before{content:"Change (mm)";display:block;margin-bottom:4px}
+}
+/* Shared atlas theme. Also embedded in standalone viewers. */
+:root {
+  color-scheme: dark;
+  --atlas-bg: #05090b;
+  --atlas-card: #0c171c;
+  --atlas-line: #22353c;
+  --atlas-link: #54dcee;
+  --atlas-muted: #a2b6bb;
+  --atlas-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+html body {
+  background-color: var(--atlas-bg);
+  background-image: linear-gradient(90deg, #95d5dd09 1px, transparent 1px);
+  background-size: 96px 100%;
+  color: #eef7f5;
+  font: 16px/1.55 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 clamp(16px, 4vw, 48px) 64px;
+  margin: auto;
+  max-width: 1220px;
+  box-sizing: border-box;
+}
+body > nav, body > main > nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  margin: 0 auto 30px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+body > nav a, body > main > nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--atlas-muted);
+  font-size: 14px;
+}
+body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
+body nav a[download] { color: var(--atlas-link); }
+body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
+body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
+body a { text-underline-offset: .22em; }
+body h1, #whole h2, #conditions h2 {
+  font-size: clamp(1.85rem, 4vw, 2.9rem);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1.14;
+  margin: 20px 0 14px;
+  text-wrap: balance;
+}
+body :is(#human,#whole,#mat,#conditions) :is(p, label), body p { color: #b7c8cb; }
+body :is(#human,#whole,#mat,#conditions) :is(a,summary), body a { color: var(--atlas-link); }
+body :is(#human .cap,#whole > small,#conditions > small,.atlas-kicker) {
+  font: 600 12px/1.55 var(--atlas-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--atlas-link);
+}
+body :is(.hcard,.mtcard,.wp,.conditionsCard),body #intro {
+  border: 1px solid var(--atlas-line);
+  border-radius: 6px;
+  background: var(--atlas-card);
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select,textarea), html body :is(button,select) {
+  color: #e2f6f8;
+  background: #102128;
+  border: 1px solid #37525c;
+  min-height: 42px;
+  border-radius: 4px;
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select):hover,
+html body :is(button,select):focus-visible { border-color: var(--atlas-link); }
+body :is(#human,#whole,#conditions,#mat) button[aria-pressed=true] {
+  border-color: var(--atlas-link);
+  background: #12333b;
+}
+html body input[type=range], body :is(#whole,#human,#conditions) input { accent-color: var(--atlas-link); }
+body :is(#whole,#human,#conditions,#mat) output { font-variant-numeric: tabular-nums; }
+body summary { cursor: pointer; padding-block: 10px; }
+body :is(#wb,#wx,#muscleMap) {
+  border-radius: 4px;
+  background-color: #061015;
+  background-image: linear-gradient(#54dcee0a 1px, transparent 1px),linear-gradient(90deg,#54dcee0a 1px,transparent 1px);
+  background-size: 24px 24px;
+}
+@media(max-width:740px){
+  body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
+  body > nav a, body > main > nav a { font-size: 13px; }
+}
+</style></head>
+<body>
+<nav><a href="./validation.html">← Phase mask comparison</a><a href="./cohort.html" download="cohort.html">Save viewer offline</a></nav>
+<h1>Landmark error by scan pair</h1>
+<p>How closely do predictions match the observed surface or internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
+<div class="tools cohort-tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button id="example">Try synthetic example</button><button hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
+<p id="message" role="alert"></p>
+<p id="kind" role="status"></p>
+<div id="review" hidden>
+<section><div class="tools"><h2>Paired comparison</h2>
+<label>Error <select id="metric"><option value="mean">Mean</option><option value="p95">95th percentile</option><option value="rms">RMS</option><option value="max">Maximum</option></select></label></div>
+<p id="protocol"></p>
+<dl id="breakdown">
+<div><dt>Compared pairs</dt><dd id="compared"></dd></div>
+<div><dt>Held-out matches used</dt><dd id="matches"></dd></div>
+<div><dt>Pose rejected</dt><dd id="poses"></dd></div>
+<div><dt>Local fit rejected</dt><dd id="bounds"></dd></div>
+</dl>
+<p id="source"></p>
+<div id="chart"></div><p id="result" aria-live="polite"></p>
+<p>Each bar averages the selected statistic over the same pairs, with equal weight per pair. A mean of percentiles differs from a pooled percentile.</p></section>
+<section><h2 id="pairTitle">All scan pairs</h2><p class="warn" id="blocked"></p>
+<p id="range"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Errors in millimetres">
+<table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Negative change means lower error with the local field. Differences up to 0.000000001 mm count as ties. A rejected pair contributes no matches to the averages. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
+<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. In v2, each participant contributes one pair with 32 fit indices supplied in advance. The report cannot verify identity or when the indices were chosen. The optional --require-plan check runs before fitting. Retain that check separately. Open only the report here. In v1, the fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
+<script>
+"use strict";
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
+const el=id=>document.getElementById(id);
+let cases=[],version=0;
+const sample={"schema":"fluctara.motion.cohort.v2","unit":"mm","fit_count":32,"reference_modality":"optical","target_modality":"mri","cases":[{"points":72,"status":"ok","rigid":{"mean":1.4500870628443283,"rms":1.5492022557070846,"p95":2.328717572448518,"max":2.7215409773256938},"local":{"mean":0.6634234387390363,"rms":0.7467079128857408,"p95":1.2494816436149896,"max":1.771761861800106}},{"points":48,"status":"ok","rigid":{"mean":0.7722018214432498,"rms":0.8011288840269556,"p95":1.0662665607363764,"max":1.0662665607363764},"local":{"mean":1.3782927886660588,"rms":1.429052245825127,"p95":2.1154218860709633,"max":2.1154218860709633}},{"points":96,"status":"pose","rigid":null,"local":null},{"points":52,"status":"ok","rigid":{"mean":1.7484120053214084e-14,"rms":1.922571644210669e-14,"p95":3.102273850532274e-14,"max":3.552713678800501e-14},"local":{"mean":4.8838154812577154e-15,"rms":6.543888774244808e-15,"p95":1.432144669219779e-14,"max":1.464821375527116e-14}},{"points":64,"status":"bound","rigid":{"mean":90.20074651655287,"rms":95.30778877434733,"p95":140.8986505887681,"max":170.0616155823842},"local":null},{"points":80,"status":"ok","rigid":{"mean":1.4199300060535578,"rms":1.5239193326067664,"p95":2.33319470058932,"max":3.0457069466211566},"local":{"mean":0.6544814617901656,"rms":0.7130022585842307,"p95":1.116726024655488,"max":1.4273706916043465}}]};
+const tolerance=1e-9;
+function distance(v){
+ if(v<=tolerance)return "0.000";
+ return v<.0005?v.toExponential(2):v.toFixed(3);
+}
+function change(cell,diff,limit){
+ const magnitude=Math.abs(diff),tie=magnitude<=tolerance;
+ cell.textContent=tie?"0.000":(diff<0?"−":"+")+distance(magnitude);
+ if(!tie)cell.className=diff<0?"better":"warn";
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("aria-hidden","true");
+ svg.setAttribute("viewBox","0 0 160 18");
+ svg.setAttribute("preserveAspectRatio","none");
+ function line(x,y,end,bottom,width,opacity){
+  const l=document.createElementNS(svg.namespaceURI,"line");
+  for(const [k,v] of Object.entries({x1:x,y1:y,x2:end,y2:bottom,"stroke-width":width,opacity,stroke:"currentColor"}))
+   l.setAttribute(k,v);
+  svg.append(l);
+ }
+ line(0,9,160,9,1,.35);
+ line(80,0,80,18,2,1);
+ if(!tie)line(80,9,80+78*diff/limit,9,7,1);
+ cell.append(svg);
+}
+function reset(){
+ version++;
+ cases=[];
+ el("pairTitle").textContent="All scan pairs";
+ el("example").hidden=false;
+ for(const id of ["rows","chart","protocol","source","blocked","result","message","kind","compared","matches","poses","bounds","range"]) el(id).replaceChildren();
+ el("clear").hidden=el("review").hidden=true;
+ el("metric").value="mean";
+ el("file").value="";
+}
+function fields(value,names){
+ return value&&typeof value==="object"&&!Array.isArray(value)&&
+ Object.keys(value).length===names.length&&names.every(name=>Object.hasOwn(value,name));
+}
+// The coordinate cube bounds input points, not post-fit distances.
+// See sensory-registration.md for the conservative solver output bound.
+function valid(m){
+ return fields(m,["mean","rms","p95","max"]) && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=1000000)
+ && m.mean<=m.rms+1e-9 && m.rms<=m.max+1e-9 && m.p95<=m.max;
+}
+function check(c){
+ return fields(c,["points","status","rigid","local"]) && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
+ (c.status==="pose" ? c.rigid===null&&c.local===null :
+ valid(c.rigid)&&(c.status==="bound" ? c.local===null : c.status==="ok"&&valid(c.local)));
+}
+function show(report){
+ const declared=report.schema==="fluctara.motion.cohort.v2";
+ const keys=["schema","fit_count","unit","cases"];
+ const modalities=new Map([["ct","CT"],["mri","MRI"],["optical","Optical"]]);
+ if(declared){
+  keys.push("reference_modality","target_modality");
+  if(!modalities.has(report.reference_modality)||!modalities.has(report.target_modality))throw Error();
+ }else if(report.schema!=="fluctara.motion.cohort.v1")throw Error();
+ if(!fields(report,keys)||report.fit_count!==32||report.unit!=="mm"||
+ !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
+ cases=report.cases;
+ const demo=report===sample;
+ el("pairTitle").textContent=demo?"All scan pairs · synthetic example":"All scan pairs";
+ el("example").hidden=true;
+ el("kind").textContent=demo?"Synthetic example · simulated landmarks only":"Local cohort · report supplied by you";
+ el("kind").classList.toggle("warn",demo);
+ el("protocol").textContent=declared?
+  modalities.get(report.reference_modality)+" → "+modalities.get(report.target_modality)+
+  " · 32 preselected fit landmarks · One pair per declared participant. Identity unverified.":
+  "Reference-based selection · Modalities and participant grouping unknown.";
+ el("clear").hidden=el("review").hidden=false;
+ render();
+}
+function render(){
+ const metric=el("metric").value, pairs=cases.filter(c=>c.local);
+ const chart=el("chart"),rows=el("rows");
+ chart.replaceChildren();
+ rows.replaceChildren();
+ let lower=0,higher=0;
+ const limit=Math.max(0,...pairs.map(c=>Math.abs(c.local[metric]-c.rigid[metric])));
+ const matched=pairs.reduce((n,c)=>n+c.points-32,0);
+ el("compared").textContent=pairs.length+" / "+cases.length;
+ el("matches").textContent=matched;
+ el("poses").textContent=cases.filter(c=>c.status==="pose").length;
+ el("bounds").textContent=cases.filter(c=>c.status==="bound").length;
+ el("range").textContent=limit>tolerance?
+  "Change from rigid · Lower ← 0 → Higher · Scale ±"+distance(limit)+" mm":
+  pairs.length?"All compared pairs are tied.":"No changes to plot.";
+ cases.forEach((c,i)=>{
+  const row=rows.insertRow(),heading=document.createElement("th");
+  heading.scope="row";
+  heading.textContent=i+1;
+  row.append(heading);
+  row.insertCell().textContent=c.points-32;
+  row.insertCell().textContent=c.rigid?distance(c.rigid[metric]):"Pose";
+  row.insertCell().textContent=c.local?distance(c.local[metric]):c.status==="bound"?"Bound":"—";
+  const cell=row.insertCell();
+  if(!c.local){
+   cell.className="reason warn";
+   cell.textContent=c.status==="pose"?"Pose rejected":"Local fit rejected";
+   return;
+  }
+  const diff=c.local[metric]-c.rigid[metric];
+  change(cell,diff,limit);
+  if(diff>tolerance)higher++;
+  if(diff< -tolerance)lower++;
+ });
+ el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+matched+" held-out matches in comparison";
+ el("blocked").textContent=(cases.length-pairs.length)+" pairs outside the comparison";
+ if(cases.some(c=>c.rigid?.max>40000||c.local?.max>40000)){
+  el("blocked").textContent+=" · Extreme residual above 40,000 mm. Check units, coordinate frames and point matches.";
+ }
+ el("result").textContent=pairs.length?"Lower in "+lower+(lower===1?" pair":" pairs")+" · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
+ if(!pairs.length)return;
+ const values=["rigid","local"].map(key=>pairs.reduce((n,c)=>n+c[key][metric],0)/pairs.length);
+ values.forEach((v,i)=>{
+  const line=document.createElement("div"),bar=document.createElement("progress"),value=document.createElement("strong");
+  const label=i?"Rigid + local":"Rigid";
+  bar.max=Math.max(...values,0.001);
+  bar.value=v<=tolerance?0:v;
+  bar.setAttribute("aria-label",label);
+  value.textContent=distance(v)+" mm";
+  line.append(label,bar,value);
+  chart.append(line);
+ });
+}
+el("load").onclick=()=>el("file").click();
+el("example").onclick=()=>{reset();show(sample);el("metric").focus()};
+el("clear").onclick=()=>{reset();el("load").focus()};
+el("metric").onchange=render;
+el("file").onchange=async()=>{
+ const file=el("file").files[0];
+ reset();
+ const current=version;
+ try{
+  if(!file||file.size>262144)throw Error();
+  const text=await localText(file);
+  if(current===version)show(localJSON(text));
+ }catch{
+  if(current===version){reset();el("message").textContent="Invalid cohort report. Check the format and file size.";}
+ }
+};
+window.addEventListener("pagehide",reset);
+</script></body></html>

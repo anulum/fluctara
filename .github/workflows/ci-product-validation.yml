@@ -121,6 +121,8 @@ jobs:
       - name: Panel smoke (no silent skips)
         run: |
           pytest tests/e2e/test_panel_smoke.py tests/e2e/test_public_site_layout.py \
+            tests/e2e/test_holonomic_atlas.py tests/e2e/test_sensory_atlas_bundle_offline.py \
+            tests/e2e/test_sensory_surface_map.py \
             tests/e2e/test_public_sensory_page.py tests/e2e/test_public_share.py tests/e2e/test_purchase_recovery.py \
             tests/e2e/test_public_journey_gate.py tests/e2e/qualify_sleep_observation_panel.py -q -rs --timeout=300 \
             2>&1 | tee smoke_out.txt

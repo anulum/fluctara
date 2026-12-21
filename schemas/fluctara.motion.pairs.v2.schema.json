@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.pairs.v2.schema.json",
+  "title": "FLUCTARA — Declared landmark pairs v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "unit",
+    "cases",
+    "schema",
+    "reference_modality",
+    "target_modality"
+  ],
+  "properties": {
+    "unit": {
+      "const": "mm"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "target",
+          "fit_indices"
+        ],
+        "properties": {
+          "reference": {
+            "$ref": "#/$defs/scan"
+          },
+          "target": {
+            "$ref": "#/$defs/scan"
+          },
+          "fit_indices": {
+            "type": "array",
+            "minItems": 32,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "Zero-based paired row indices fixed before evaluation. Remaining rows are held out."
+          }
+        }
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "schema": {
+      "const": "fluctara.motion.pairs.v2"
+    },
+    "reference_modality": {
+      "enum": [
+        "ct",
+        "mri",
+        "optical"
+      ]
+    },
+    "target_modality": {
+      "enum": [
+        "ct",
+        "mri",
+        "optical"
+      ]
+    }
+  },
+  "$defs": {
+    "cloud": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point"
+      },
+      "minItems": 33,
+      "maxItems": 10000
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -10000,
+        "maximum": 10000
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "acquisition",
+        "points"
+      ],
+      "properties": {
+        "subject": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Local code shared by both scans of one participant."
+        },
+        "acquisition": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Unique acquisition code within this batch."
+        },
+        "points": {
+          "$ref": "#/$defs/cloud"
+        }
+      }
+    }
+  },
+  "description": "One distinct declared subject per pair, two distinct acquisitions and 32 preselected fit rows. Codes and provenance require independent verification."
+}

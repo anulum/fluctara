@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Offline anatomical review
+"""Check both measurement directions on a local map without a web server."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import numpy as np
+import pytest
+from scripts.compare_sensory_masks import compare, write_map
+
+from tests.e2e.test_public_site_layout import public_page as public_page
+from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
+
+
+@pytest.mark.parametrize("width", [375, 1320])
+def test_local_surface_review(tmp_path: Path, public_page: Page, width: int) -> None:
+    """A displaced extra component has a nonzero distance in only one direction."""
+    from playwright.sync_api import expect
+
+    ref = np.zeros((12, 12, 12), dtype=bool)
+    ref[2:6, 2:6, 2:6] = True
+    pred = ref.copy()
+    pred[5, 8, 5] = True
+    basis = np.diag([1, 2, 1, 1])
+    organs = {}
+    for name, other in (("Heart", ref), ("Liver", pred)):
+        surfaces: dict[str, str] = {}
+        metrics = compare(ref, other, basis, surfaces=surfaces)
+        organs[name] = {"metrics": metrics, **surfaces}
+    path = tmp_path / "review.html"
+    write_map(path, {"basis": basis[:3, :3].tolist(), "organs": organs})
+    page = public_page
+    page.context.set_offline(True)
+    page.set_viewport_size({"width": width, "height": 850})
+    page.goto(path.as_uri())
+    expect(page.locator("#title")).to_have_text("Pečeň")
+    expect(page.locator("#distance")).to_have_text("6,00 mm")
+    expect(page.locator("#coordinates")).to_contain_text("5 · 8 · 5")
+    page.locator("#cutoff").fill("3")
+    expect(page.locator("#count")).to_have_text("1 z 57 bodov")
+    page.locator("#in").click()
+    expect(page.locator("#ratio")).to_have_text("1,5×")
+    page.locator("#direction").select_option("reference")
+    expect(page.locator("#distance")).to_have_text("0,00 mm")
+    expect(page.locator("#maximum")).to_have_text("6,00 mm")
+    expect(page.locator("#count")).to_have_text("0 z 56 bodov")
+    page.get_by_role("button", name="Srdce").click()
+    expect(page.locator("#maximum")).to_have_text("0,00 mm")
+    expect(page.locator("#count")).to_have_text("56 z 56 bodov")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_url: str) -> None:
+    """Import only the JSON block, reject broken point pairs and leave the sensor untouched."""
+    import copy
+    import json
+
+    from playwright.sync_api import expect
+    from scripts.build_sensory_review import viewer
+
+    document = Path(__file__).resolve().parents[2] / "scripts/atlas/review.html"
+    assert document.read_text(encoding="utf-8") == viewer()
+    browser = public_page.context.browser
+    assert browser is not None
+    page = browser.new_page(reduced_motion="reduce", viewport={"width": 390, "height": 844})
+    try:
+        page.goto(public_site_url + "/sensory/")
+        page.locator(".volume-toggle").click()
+        selector = page.get_by_label("Inspect sensory site")
+        selector.select_option("chest-ecg")
+        with page.context.expect_page() as opened:
+            page.get_by_role("button", name="Review CT surfaces").click()
+        review = opened.value
+        expect(review).to_have_url(public_site_url + "/human-holonomic-atlas/review.html")
+        assert review.evaluate("window.opener === null")
+        errors: list[str] = []
+        requests: list[str] = []
+        review.on("pageerror", lambda error: errors.append(str(error)))
+        review.on("request", lambda request: requests.append(request.url))
+        review.wait_for_load_state("load")
+        review.context.set_offline(True)
+        ref = np.zeros((10, 10, 10), dtype=bool)
+        ref[2:6, 2:6, 2:6] = True
+        pred = ref.copy()
+        pred[8, 5, 5] = True
+        surfaces: dict[str, str] = {}
+        metrics = compare(ref, pred, np.eye(4), surfaces=surfaces)
+        organ = {"metrics": metrics, **surfaces}
+        data = {"basis": np.eye(3).tolist(), "organs": {"Heart": organ}}
+        path = tmp_path / "local.html"
+        write_map(path, data)
+        original = path.read_text(encoding="utf-8")
+        path.write_text("<script>document.title='untrusted'</script>" + original, encoding="utf-8")
+        upload = review.get_by_label("Surface map HTML")
+        upload.set_input_files(path)
+        expect(review.locator("#distance")).to_have_text("3.00 mm")
+        review.locator("#direction").select_option("reference")
+        expect(review.locator("#distance")).to_have_text("0.00 mm")
+        review.get_by_role("button", name="Clear map").click()
+        expect(review.locator("#organs button")).to_have_count(0)
+        ambiguous = original.replace('"Heart":', '"He\\u0061rt":null,"Heart":', 1)
+        assert ambiguous != original
+        for value in (ambiguous, "not a map", original + original):
+            path.write_text(value, encoding="utf-8")
+            upload.set_input_files(path)
+            expect(review.locator("#message")).to_contain_text("Could not load")
+            expect(review.locator("#review")).to_be_hidden()
+        invalid = copy.deepcopy(metrics)
+        invalid["hausdorff_mm"] = 12
+        for bad in [{**organ, "metrics": invalid}, {**organ, "reference": "/////////////w=="}]:
+            block = json.dumps({**data, "organs": {"Heart": bad}})
+            path.write_text(
+                f'<script id="data" type="application/json">{block}</script>', encoding="utf-8"
+            )
+            upload.set_input_files(path)
+            expect(review.locator("#message")).to_contain_text("Could not load")
+        path.write_text(original, encoding="utf-8")
+        upload.set_input_files(path)
+        expect(review.locator("#distance")).to_have_text("3.00 mm")
+        # Malformed bytes outside the data block would survive lossy decoding.
+        path.write_bytes(b"<!--\xff-->" + original.encode())
+        upload.set_input_files(path)
+        expect(review.locator("#message")).to_contain_text("Could not load")
+        expect(review.locator("#review")).to_be_hidden()
+        # Quotes, backslashes and brackets in metadata must not create fake keys.
+        note = json.dumps('{"basis": "quoted\\"} ][')
+        for depth in (31, 32):
+            value = "[" * depth + note + "]" * depth
+            block = '{"note":' + value + "," + json.dumps(data)[1:]
+            path.write_text(
+                f'<script id="data" type="application/json">{block}</script>', encoding="utf-8"
+            )
+            upload.set_input_files(path)
+            if depth == 31:
+                expect(review.locator("#distance")).to_have_text("3.00 mm")
+            else:
+                expect(review.locator("#message")).to_contain_text("Could not load")
+                expect(review.locator("#review")).to_be_hidden()
+        assert "CT surface review" in review.title()
+        assert not requests and not errors
+        review.close()
+        expect(selector).to_have_value("chest-ecg")
+    finally:
+        page.context.close()

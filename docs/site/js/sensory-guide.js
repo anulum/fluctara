@@ -152,6 +152,115 @@
     return box;
   }
 
+  // The shortlist belongs to this page only. Filtering must not discard either device.
+  var pair = [];
+  var tray = el('div', 'compare-tray');
+  var names = el('span', 'compare-names');
+  var review = el('button', 'mini-btn', 'Compare');
+  var clear = el('button', 'mini-btn', 'Clear');
+  var panel = el('dialog', 'device-comparison');
+
+  function updatePair() {
+    tray.hidden = !pair.length;
+    review.disabled = pair.length !== 2;
+    names.textContent = pair.map(function (dev) {
+      return dev.display_name;
+    }).join('  /  ') + (pair.length === 1 ? ' · Select one more' : '');
+    cardsEl.querySelectorAll('.compare-toggle').forEach(function (button) {
+      var dev = byDeviceType[button.closest('article').dataset.deviceType];
+      var selected = pair.indexOf(dev) !== -1;
+      button.setAttribute('aria-pressed', String(selected));
+      button.textContent = selected ? '✓ Selected' : '+ Compare';
+      button.disabled = pair.length === 2 && !selected;
+    });
+  }
+
+  function compareButton(dev) {
+    var button = el('button', 'mini-btn compare-toggle');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Compare ' + dev.display_name);
+    button.addEventListener('click', function () {
+      var index = pair.indexOf(dev);
+      if (index !== -1) {
+        pair.splice(index, 1);
+      } else if (pair.length < 2) {
+        pair.push(dev);
+      }
+      updatePair();
+    });
+    return button;
+  }
+
+  function showComparison() {
+    panel.textContent = '';
+    var header = el('div', 'compare-head');
+    var close = el('button', 'mini-btn', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', function () { panel.close(); });
+    header.appendChild(el('h2', '', 'Device comparison'));
+    header.appendChild(close);
+    panel.appendChild(header);
+    var table = el('table', 'compare-table');
+    var head = table.createTHead().insertRow();
+    pair.forEach(function (dev) {
+      var th = el('th', '', dev.display_name);
+      th.scope = 'col';
+      head.appendChild(th);
+    });
+    var body = table.createTBody();
+    function field(label, value) {
+      var group = el('th', '', label);
+      group.colSpan = 2;
+      body.insertRow().appendChild(group);
+      var row = body.insertRow();
+      pair.forEach(function (dev) {
+        var cell = row.insertCell();
+        cell.textContent = value(dev);
+        cell.setAttribute('aria-label', dev.display_name + ' · ' + label + ' · ' + cell.textContent);
+      });
+    }
+    field('Status', function (dev) { return statusMeta[dev.public_status].label; });
+    field('Qualification', function (dev) { return dev.qualification.label; });
+    field('Modality', function (dev) { return dev.modality_label; });
+    field('Body site', function (dev) { return dev.body_sites.join(', ') || 'General'; });
+    field('Price', function (dev) { return dev.price_label; });
+    field('Transport', function (dev) { return dev.transport_labels.join(', '); });
+    field('Platforms', function (dev) { return dev.platforms.join(', '); });
+    field('Feedback loops', function (dev) {
+      return (dev.loops || []).map(function (loop) {
+        return loop.name + ' · ' + loop.role + '\n' + loop.requirement;
+      }).join('\n\n') || 'Not wired into a closed loop yet.';
+    });
+    field('Integration details', function (dev) { return dev.detail; });
+    panel.appendChild(table);
+    panel.showModal();
+    panel.scrollTop = 0;
+  }
+
+  function initComparison() {
+    if (!cardsEl || !panel.showModal) return;
+    panel.setAttribute('aria-label', 'Device comparison');
+    tray.hidden = true;
+    names.setAttribute('role', 'status');
+    review.type = clear.type = 'button';
+    review.addEventListener('click', showComparison);
+    clear.addEventListener('click', function () {
+      pair.length = 0;
+      updatePair();
+      searchEl.focus();
+    });
+    tray.appendChild(names);
+    tray.appendChild(review);
+    tray.appendChild(clear);
+    cardsEl.parentNode.appendChild(tray);
+    cardsEl.parentNode.appendChild(panel);
+  }
+
+  function fact(list, label, value) {
+    list.appendChild(el('dt', '', label));
+    list.appendChild(el('dd', '', value));
+  }
+
   function buildDeviceCard(dev, compact) {
     var deepCls = state.deepTarget === dev.device_type ? ' is-deep-target' : '';
     var card = el('article', 'dev-card' + deepCls);
@@ -170,16 +279,28 @@
     head.appendChild(el('span', 'dc ' + sm.cls, sm.label));
     card.appendChild(head);
 
-    var meta = el(
-      'p',
-      'dev-card-meta',
-      dev.modality_label +
-        ' · ' +
-        (dev.body_sites.length ? dev.body_sites.join(', ') : 'General') +
-        ' · ' +
-        dev.price_label
-    );
+    var meta = el('dl', 'dev-card-meta');
+    fact(meta, 'Signal', dev.modality_label);
+    if (dev.site_ids.length && window.FLUCTARA_SENSORY_CONTROLLER) {
+      meta.appendChild(el('dt', '', 'Map'));
+      var sites = el('dd', 'device-sites');
+      dev.site_ids.forEach(function (id, index) {
+        var button = el('button', 'device-site', dev.body_sites[index]);
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Show ' + dev.body_sites[index] + ' on map for ' + dev.display_name);
+        button.addEventListener('click', function () {
+          window.FLUCTARA_SENSORY_CONTROLLER.inspectDevice(dev.device_type, id, button);
+        });
+        sites.appendChild(button);
+      });
+      meta.appendChild(sites);
+    } else {
+      fact(meta, 'Site', dev.body_sites.join(', ') || 'General');
+    }
+    fact(meta, 'Price', dev.price_label);
     card.appendChild(meta);
+    card.appendChild(makeQualLadder(dev.qualification));
+    if (!compact && panel.showModal) card.appendChild(compareButton(dev));
 
     var vLink = makeVendorLink(dev);
     if (vLink) {
@@ -191,19 +312,18 @@
       card.appendChild(vWrap);
     }
 
-    card.appendChild(makeQualLadder(dev.qualification));
-
-    var transp = el(
-      'p',
-      'dev-card-transports',
-      'Transports: ' + dev.transport_labels.join(', ') + ' · Platforms: ' + dev.platforms.join(', ')
-    );
+    var transp = el('dl', 'dev-card-transports');
+    fact(transp, 'Transport', dev.transport_labels.join(', '));
+    fact(transp, 'Platforms', dev.platforms.join(', '));
     card.appendChild(transp);
 
     card.appendChild(makeLoopChips(dev));
 
     if (!compact) {
-      card.appendChild(el('p', 'dev-card-detail', dev.detail));
+      var integration = el('details', 'device-tech integration-notes');
+      integration.appendChild(el('summary', '', 'Integration details'));
+      integration.appendChild(el('p', 'dev-card-detail', dev.detail));
+      card.appendChild(integration);
       var det = el('details', 'device-tech');
       det.appendChild(el('summary', '', 'Technical identifiers'));
       det.appendChild(el('code', '', dev.technical_detail));
@@ -396,7 +516,8 @@
     var filtered = directory.filter(matchesDevice);
     if (countEl) {
       countEl.textContent =
-        'Showing ' + filtered.length + ' of ' + directory.length + ' catalogued devices';
+        'Showing ' + Math.min(filtered.length, state.limit) + ' of ' + filtered.length +
+        (filtered.length === directory.length ? ' catalogued devices' : ' matches');
     }
     cardsEl.textContent = '';
     if (filtered.length === 0) {
@@ -412,6 +533,7 @@
     slice.forEach(function (dev) {
       cardsEl.appendChild(buildDeviceCard(dev, false));
     });
+    updatePair();
     if (pagerEl && moreBtn) {
       var remaining = filtered.length - slice.length;
       pagerEl.hidden = remaining <= 0;
@@ -529,7 +651,7 @@
       wrapFold(
         document.getElementById('device-directory'),
         1,
-        'Browse & filter all 33 catalogued devices'
+        'Browse & filter all ' + directory.length + ' catalogued devices'
       ),
       wrapFold(
         document.getElementById('for-researchers'),
@@ -539,7 +661,7 @@
       wrapFold(
         document.querySelector('.table-section'),
         1,
-        'Show complete 19-site sensory interface inventory table'
+        'Show complete ' + snapshot.interfaces.length + '-site sensory interface inventory table'
       ),
     ].filter(Boolean);
 
@@ -702,6 +824,7 @@
 
   renderIosBleWorkaroundNote();
   initFacets();
+  initComparison();
   renderGoals();
   renderDirectory();
   enhanceMobileStructure();

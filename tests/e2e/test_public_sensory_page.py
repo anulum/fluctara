@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import gzip
+import json
 import re
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -26,6 +29,7 @@ from tools.public_sensory_content import (
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+from tests.unit.sensory_contracts import contract, validate_report
 
 if TYPE_CHECKING:
     from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request, Route
@@ -1849,13 +1853,33 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         page.get_by_label("Volume framing").select_option("torso")
         overlay = scene.locator("canvas").last
         overlay.scroll_into_view_if_needed()
-        page.wait_for_function("document.querySelector('.volume-scene canvas').width !== 300")
-        original = overlay.evaluate("node => node.toDataURL()")
+
+        # IntersectionObserver may deliver visibility after the first two frames.
+        # Require painted pixels, then a distinct non-empty image after rotation.
+        def rendered_sites(previous: str = "") -> str:
+            image = overlay.evaluate(
+                """async (canvas, previous) => {
+                    const deadline = performance.now() + 6000;
+                    const context = canvas.getContext('2d');
+                    do {
+                        await new Promise(done => requestAnimationFrame(done));
+                        if (!canvas.width || !canvas.height) continue;
+                        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+                        if (!pixels.some((v, i) => i % 4 === 3 && v)) continue;
+                        const image = canvas.toDataURL();
+                        if (image !== previous) return image;
+                    } while (performance.now() < deadline);
+                    throw Error(previous ? 'Site overlay did not rotate' : 'Empty site overlay');
+                }""",
+                previous,
+            )
+
+            assert isinstance(image, str) and image.startswith("data:image/png")
+            return image
+
+        original = rendered_sites()
         overlay.press("ArrowRight")
-        page.wait_for_function(
-            "src => document.querySelector('.volume-scene canvas:last-child').toDataURL() !== src",
-            arg=original,
-        )
+        assert rendered_sites(original) != original
         assert scene.evaluate("e => e.getBoundingClientRect().right <= innerWidth")
         scene.locator("canvas").first.evaluate(
             "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
@@ -1866,5 +1890,1363 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
             "e => e.classList.contains('is-selected')"
         )
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_thorax_atlas_is_local_optional_and_preserves_gates(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Switch projections in a real mobile WebGL context without changing route admission."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        requests: list[str] = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.locator(".volume-toggle").click()
+        toggle = page.get_by_role("button", name="Thorax atlas")
+        toggle.wait_for()
+        assert not any("sensory-thorax" in url for url in requests)
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        toggle.click()
+        structures = page.get_by_label("Thorax structures")
+        structures.wait_for()
+        assert toggle.get_attribute("aria-pressed") == "true"
+        assert sum("sensory-thorax-data.js" in url for url in requests) == 1
+        assert page.locator(".thorax-credit").is_visible()
+        assert page.locator(".thorax-layers input[type=checkbox]").count() == 9
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        assert scene.evaluate("el=>el.getBoundingClientRect().right<=innerWidth")
+        full = scene.screenshot()
+        structures.select_option("heart")
+        assert scene.screenshot() != full
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        assert page.locator(".trace-caption").inner_text() == "Output blocked"
+        assert page.locator("#loop-play-btn").is_disabled()
+        assert toggle.get_attribute("aria-pressed") == "true"
+        page.locator("#atlas-pathway").select_option("breath-pacer")
+        assert page.locator("#body-svg").get_attribute("data-blocked") == "no"
+        page.get_by_label("Inspect sensory site").select_option("scalp-eeg")
+        assert toggle.get_attribute("aria-pressed") == "false"
+        assert page.get_by_label("Volume layers").is_visible()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_thorax_missing_asset_keeps_volume_usable(public_page: Page, public_site_url: str) -> None:
+    """An interrupted optional download must preserve the illustration and selected interface."""
+    page, _, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.route("**/sensory-thorax-data.js", lambda route: route.abort())
+        page.locator(".volume-toggle").click()
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        toggle = page.get_by_role("button", name="Thorax atlas")
+        toggle.click()
+        page.get_by_text("Reference anatomy unavailable.", exact=False).wait_for()
+        assert toggle.is_enabled()
+        assert toggle.get_attribute("aria-pressed") == "false"
+        assert sites.input_value() == "chest-ecg"
+        page.get_by_label("Volume layers").select_option("neural")
+        assert page.locator(".volume-scene").is_visible()
+        assert page_errors == []
+        assert off_origin == []
+    finally:
+        page.context.close()
+
+
+def test_whole_body_landmarks_and_gates(public_page: Page, public_site_url: str) -> None:
+    """Check registered markers, independent downloads and refusal across the atlas views."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        requests: list[str] = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Thorax atlas").click()
+        page.get_by_label("Thorax structures").wait_for()
+        assert not any("sensory-head-data" in url or "sensory-body-data" in url for url in requests)
+        atlas = page.get_by_role("button", name="Body atlas")
+        atlas.click()
+        structures = page.get_by_label("Body structures")
+        structures.wait_for()
+        for pack in ("thorax", "head", "nerves", "body"):
+            assert sum(f"sensory-{pack}-data.js" in url for url in requests) == 1
+        assert page.locator(".thorax-layers input[type=checkbox]").count() == 39
+        region = page.get_by_label("Atlas region")
+        structures.select_option("peripheral")
+        assert region.input_value() == "arm"
+        for preset, count in (("arm", 6), ("legs", 6), ("limbs", 20)):
+            structures.select_option(preset)
+            assert page.locator(".thorax-layers input:checked").count() == count
+        structures.select_option("peripheral")
+        assert page.locator(".thorax-layers input:checked").count() == 8
+        structures.select_option("neural")
+        assert region.input_value() == "head"
+        cut = page.get_by_label("Cut depth from the front")
+        cut.press("Home")
+        region.select_option("left")
+        assert structures.input_value() == "all"
+        assert cut.input_value() == "24"
+        sites = page.get_by_label("Inspect sensory site")
+        ids = sites.locator("option").evaluate_all("opts=>opts.map(o=>o.value)")
+        assert len(ids) == 19
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        assert scene.evaluate("e=>e.getBoundingClientRect().right<=innerWidth")
+        for site in ids:
+            sites.select_option(site)
+            assert region.input_value() == "selected"
+            assert sites.input_value() == site
+            assert scene.locator("canvas").last.evaluate("""async c=>{
+              await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+              return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
+            }"""), site
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        for route in ("server-macro", "theta-gamma", "rsa-01hz", "sws-plas", "breath-pacer"):
+            page.locator("#atlas-pathway").select_option(route)
+            structures.select_option("ocular")
+            blocked = route != "breath-pacer"
+            assert page.locator("#loop-play-btn").is_disabled() == blocked
+            assert page.locator("#body-svg").get_attribute("data-blocked") == (
+                "yes" if blocked else "no"
+            )
+            assert atlas.get_attribute("aria-pressed") == "true"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_whole_body_failure_retains_thorax(public_page: Page, public_site_url: str) -> None:
+    """A missing head pack leaves the previously rendered atlas usable."""
+    page, _, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.route("**/sensory-head-data.js", lambda route: route.abort())
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Thorax atlas").click()
+        structures = page.get_by_label("Thorax structures")
+        structures.wait_for()
+        page.get_by_role("button", name="Body atlas").click()
+        page.get_by_text("Previous atlas retained.", exact=False).wait_for()
+        structures.select_option("heart")
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert not exceptions and not external
+    finally:
+        page.context.close()
+
+
+def test_whole_body_dispose_during_download(public_page: Page, public_site_url: str) -> None:
+    """A delayed download must never replace a newly mounted viewer."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        toggle = page.locator(".volume-toggle")
+        toggle.click()
+        button = page.get_by_role("button", name="Body atlas")
+
+        def unmount_before_delivery(route: Route) -> None:
+            toggle.click()
+            assert page.locator(".volume-scene").count() == 0
+            route.continue_()
+
+        page.route("**/sensory-body-data.js", unmount_before_delivery, times=1)
+        with page.expect_response("**/sensory-body-data.js"):
+            button.click()
+        toggle.click()
+        button.click()
+        page.get_by_label("Body structures").wait_for()
+        assert page.locator(".thorax-credit").count() == 1
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_reference_anatomy_and_depth(public_page: Page, public_site_url: str) -> None:
+    """Exercise reference-specific landmarks and the depth probe with a refused feedback path."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        urls: list[str] = []
+        page.on("request", lambda req: urls.append(req.url))
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        scene = page.locator(".volume-scene")
+        overlay = scene.locator("canvas").last
+        sites = page.get_by_label("Inspect sensory site")
+        for variant, count in (("female", 16), ("male", 15)):
+            ref.select_option(variant)
+            page.locator(".thorax-credit").get_by_text(
+                f"Human Reference Atlas · {variant.title()}", exact=False
+            ).wait_for()
+            assert page.locator(".thorax-layers input[type=checkbox]").count() == count
+            if variant == "female":
+                assert not any("sensory-male-data" in url for url in urls)
+            assert not any("sensory-thorax-data" in url for url in urls)
+            ids = sites.locator("option").evaluate_all("opts=>opts.map(o=>o.value)")
+            assert len(ids) == 19
+            scene.scroll_into_view_if_needed()
+            for site in ids:
+                sites.select_option(site)
+                assert page.get_by_label("Atlas region").input_value() == "selected"
+                assert overlay.evaluate("""async c=>{
+                  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+                  return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
+                }"""), site
+            structures = page.get_by_label("Body structures")
+            structures.select_option("pelvic")
+            assert page.get_by_label("Atlas region").input_value() == "pelvis"
+            assert page.locator(".thorax-layers input:checked").count() == (
+                3 if variant == "female" else 2
+            )
+            structures.select_option("surface")
+            page.get_by_label("Atlas region").select_option("chest")
+            page.get_by_role("button", name="Inspect depth").click()
+            report = page.locator(".atlas-depth")
+            report.get_by_text("Skin", exact=False).wait_for()
+            assert scene.evaluate("""node => {
+              const box = node.getBoundingClientRect();
+              const centre = box.top + box.height / 2;
+              return centre > 0 && centre < innerHeight;
+            }""")
+            overlay.click(position={"x": 3, "y": 3})
+            report.get_by_text("No enabled structure", exact=False).wait_for()
+            overlay.press("Escape")
+            assert report.is_hidden()
+            assert sites.input_value() == ids[-1]
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        for variant in ("female", "male", "bp3d"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                "()=>!document.querySelector('[aria-label=\"Reference anatomy\"]').disabled"
+            )
+            assert ref.input_value() == variant
+            for route in ("server-macro", "theta-gamma", "rsa-01hz", "sws-plas", "breath-pacer"):
+                page.locator("#atlas-pathway").select_option(route)
+                assert page.locator("#loop-play-btn").is_disabled() == (route != "breath-pacer")
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_reference_anatomy_rollback(public_page: Page, public_site_url: str) -> None:
+    """A failed switch preserves the active reference, selection and attribution."""
+    page, _, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.route("**/sensory-male-data.js", lambda route: route.abort())
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        ref.select_option("female")
+        page.get_by_label("Body structures").wait_for()
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        ref.select_option("male")
+        page.get_by_text("Previous atlas retained.", exact=False).wait_for()
+        assert ref.input_value() == "female"
+        assert "Female" in page.locator(".thorax-credit").inner_text()
+        assert sites.input_value() == "chest-ecg"
+        assert not exceptions and not external
+    finally:
+        page.context.close()
+
+
+def test_reference_comparison_preserves_probe_and_refusal(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Compare a refused route and verify custom layer fallbacks."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        ref.select_option("female")
+        structures = page.get_by_label("Body structures")
+        structures.select_option("pelvic")
+        scene = page.locator(".volume-scene")
+        overlay = scene.locator("canvas").last
+        overlay.press("ArrowLeft")
+        page.locator(".thorax-layers summary").click()
+        zoom = page.get_by_label("Atlas zoom")
+        zoom.press("End")
+        cut = page.get_by_label("Cut depth from the front")
+        cut.press("ArrowLeft")
+        page.get_by_role("button", name="Inspect depth").click()
+        overlay.press("Shift+ArrowLeft")
+        for target in ("male", "female"):
+            page.get_by_role("button", name=f"Compare {target}").click()
+            page.wait_for_function(
+                "v=>document.querySelector('[aria-label=\"Reference anatomy\"]').value===v",
+                arg=target,
+            )
+            assert page.get_by_label("Atlas region").input_value() == "pelvis"
+            assert structures.input_value() == "pelvic"
+            assert zoom.is_visible() and zoom.input_value() == "200"
+            assert cut.input_value() == "23"
+            assert page.locator(".atlas-depth").is_visible()
+            assert page.locator("#loop-play-btn").is_disabled()
+            assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
+            assert scene.evaluate("e=>e.getBoundingClientRect().right<=innerWidth")
+        overlay.press("Escape")
+        page.get_by_role("checkbox", name="Ovaries").uncheck()
+        assert structures.input_value() == "custom"
+        page.get_by_role("button", name="Compare male").click()
+        page.get_by_text("No selected layers in this reference.", exact=False).wait_for()
+        assert structures.input_value() == "all"
+        structures.select_option("pelvic")
+        page.get_by_role("checkbox", name="Urinary bladder").check()
+        page.get_by_role("button", name="Compare female").click()
+        page.get_by_text("Showing shared layers only.", exact=False).wait_for()
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert page.get_by_role("checkbox", name="Urinary bladder").is_checked()
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> None:
+    """Keep the probe independent of the layer mask, refusal and selected sensor."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        ref.select_option("female")
+        page.get_by_label("Atlas region").select_option("chest")
+        sites = page.get_by_label("Inspect sensory site")
+        before = sites.input_value()
+        scene = page.locator(".volume-scene")
+        page.get_by_role("button", name="Inspect depth").click()
+        report = page.locator(".atlas-depth")
+        report.get_by_text("Skin", exact=False).wait_for()
+        isolate = page.get_by_label("Isolate probed layer")
+        scene.scroll_into_view_if_needed()
+        full = scene.screenshot()
+        isolate.select_option("skin")
+        assert scene.screenshot() != full
+        assert page.locator(".thorax-layers input:checked").count() == 16
+        page.get_by_role("button", name="Compare male").click()
+        page.get_by_role("button", name="Compare female").wait_for()
+        assert isolate.input_value() == "skin"
+        assert page.locator("#loop-play-btn").is_disabled()
+        canvas = scene.locator("canvas").last
+        canvas.scroll_into_view_if_needed()
+        box = canvas.bounding_box()
+        assert box
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 2, box["y"] + 2, steps=6)
+        page.mouse.up()
+        report.get_by_text("No enabled structure", exact=False).wait_for()
+        assert isolate.input_value() == ""
+        assert page.get_by_role("button", name="Place on skin").is_disabled()
+        assert sites.input_value() == before
+        assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
+        canvas.press("Escape")
+        assert isolate.is_hidden()
+        assert page.locator(".thorax-layers input:checked").count() == 15
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_surface_section_tracks_registered_sites(public_page: Page, public_site_url: str) -> None:
+    """Verify the skin intersection, visible hit target and section share model coordinates."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        cut = page.get_by_label("Cut depth from the front")
+        sites = page.get_by_label("Inspect sensory site")
+        overlay = page.locator(".volume-scene canvas").last
+        probe = page.get_by_role("button", name="Inspect depth")
+        report = page.locator(".atlas-depth")
+        for variant in ("female", "male", "bp3d"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                "v=>document.querySelector('[aria-label=\"Reference anatomy\"]').value===v",
+                arg=variant,
+            )
+            sites.select_option("chest-ecg")
+            overlay.scroll_into_view_if_needed()
+            probe.click()
+            report.get_by_text("Skin", exact=False).wait_for()
+            cut.press("Home")
+            report.get_by_text("No enabled structure", exact=False).wait_for()
+            assert cut.get_attribute("aria-valuetext") == "Z -18 cm · Selected site outside cut"
+            overlay.press("Escape")
+            overlay.press("ArrowLeft")
+            assert overlay.evaluate("""async c=>{
+              await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+              return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]===0;
+            }""")
+            assert sites.input_value() == "chest-ecg"
+            cut.press("End")
+            assert overlay.evaluate("""async c=>{
+              await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+              return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
+            }""")
+            assert cut.get_attribute("aria-valuetext") == "Full view"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_skin_occlusion_follows_camera_and_layers(public_page: Page, public_site_url: str) -> None:
+    """A chest marker remains registered but lies behind the skin in the reverse view."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        sites = page.get_by_label("Inspect sensory site")
+        turn = page.get_by_role("button", name="Turn 180°")
+        message = page.get_by_text("Selected site behind skin", exact=False)
+        for variant in ("female", "male", "bp3d"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                "v=>document.querySelector('[aria-label=\"Reference anatomy\"]').value===v",
+                arg=variant,
+            )
+            sites.select_option("chest-ecg")
+            page.locator(".volume-scene").scroll_into_view_if_needed()
+            page.locator(".thorax-layers summary").click()
+            skin = page.get_by_role("checkbox", name="Skin", exact=True)
+            assert skin.is_checked()
+            turn.click()
+            message.wait_for()
+            skin.uncheck()
+            message.wait_for(state="hidden")
+            skin.check()
+            message.wait_for()
+            turn.click()
+            message.wait_for(state="hidden")
+            assert sites.input_value() == "chest-ecg"
+            assert page.get_by_label("Atlas region").input_value() == "selected"
+            page.locator(".thorax-layers summary").click()
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_calibrate_skin_site(public_page: Page, public_site_url: str) -> None:
+    """The placement follows only this sensor on this specimen."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Body atlas").click()
+        page.get_by_label("Body structures").wait_for()
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        page.get_by_role("button", name="Inspect depth").click()
+        canvas = page.locator(".volume-scene canvas").last
+        canvas.press("Shift+ArrowRight")
+        page.get_by_role("button", name="Place on skin").click(timeout=6000)
+        info = page.locator(".atlas-calibration")
+        info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
+        sites.select_option("chest-hr")
+        canvas.scroll_into_view_if_needed()
+        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        sites.select_option("chest-ecg")
+        canvas.scroll_into_view_if_needed()
+        info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
+        page.get_by_role("button", name="Reset site").click()
+        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_private_surface_profile(public_page: Page, public_site_url: str) -> None:
+    """Exercise file import, placement and restoration without network transfer."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        writes: list[str] = []
+        page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
+        scan = page.get_by_label("Body scan OBJ")
+        sample = b"v -330 415 140\nv 330 415 140\nv 330 -1305 140\nv -330 -1305 140\n"
+        sample += b"v 0 0 -140\nf 1 2 3\nf 1 3 4\nf 3 4 5\n"
+        scan.set_input_files({"name": "fragment.obj", "mimeType": "text/plain", "buffer": sample})
+        page.get_by_text("Missing surface bands", exact=False).wait_for()
+        # Exercise the actual reference surface in centimetres, including an unused outlier.
+        from fluctara.sensory_atlas import reference_pack
+
+        header, payload = reference_pack("body").split(b"\n", 1)
+        skin = json.loads(header)["layers"][-1]
+        assert skin["title"] == "Skin"
+        mesh = gzip.decompress(payload)
+        end = len(mesh) - 2 * skin["indices"]
+        vertices = mesh[end - 6 * skin["vertices"] : end]
+        lines = [
+            f"v {x / 160} {-y / 160} {z / 160}" for x, y, z in struct.iter_unpack("<hhh", vertices)
+        ]
+        lines.extend(
+            f"f {a + 1} {b + 1} {c + 1}" for a, b, c in struct.iter_unpack("<HHH", mesh[end:])
+        )
+        lines.extend(["v 900 900 900", "f -1 -1 -1"])
+        data = "\n".join(lines).encode()
+        scan.set_input_files({"name": "body.obj", "mimeType": "text/plain", "buffer": data})
+        page.get_by_text("1719 mm tall · OBJ units cm", exact=False).wait_for()
+        page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        page.get_by_role("button", name="Inspect depth").click()
+        page.locator(".volume-scene canvas").last.press("Shift+ArrowRight")
+        page.get_by_role("button", name="Place on skin").click()
+        with page.expect_download() as event:
+            page.get_by_role("button", name="Save calibration").click()
+        path = event.value.path()
+        assert path
+        saved = json.loads(path.read_bytes())
+        validate_report("sensory-calibration", saved)
+        assert list(saved["sites"]) == ["chest-ecg"]
+        # Reset in the same event turn, after the real File read has started.
+        profile = page.get_by_label("Calibration file")
+        profile.evaluate(
+            """input => input.addEventListener('change', () => {
+              const box = input.closest('.atlas-calibration');
+              [...box.querySelectorAll('button')].find(b => b.textContent === 'Reset site').click();
+            }, {once:true})"""
+        )
+        profile.set_input_files(path)
+        info = page.locator(".atlas-calibration")
+        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        page.get_by_role("button", name="Save calibration").click()
+        info.get_by_text("Place a sensor first").wait_for(timeout=3000)
+        profile.set_input_files(path)
+        page.get_by_text("Restored sites", exact=False).wait_for()
+        repeated = json.dumps(saved).replace(
+            '"chest-ecg":', '"chest-\\u0065cg":[1,2,3],"chest-ecg":'
+        )
+        profile.set_input_files(
+            {"name": "repeated.json", "mimeType": "application/json", "buffer": repeated.encode()}
+        )
+        page.get_by_text("No changes", exact=False).wait_for()
+        with page.expect_download() as after:
+            page.get_by_role("button", name="Save calibration").click()
+        assert json.loads(after.value.path().read_bytes()) == saved
+        profile.set_input_files(
+            {
+                "name": "unexpected.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(dict(saved, patient_id="unexpected")).encode(),
+            }
+        )
+        page.get_by_text("No changes", exact=False).wait_for()
+        assert page.get_by_role("button", name="Reset site").is_enabled()
+        profile.set_input_files(
+            {"name": "invalid.json", "mimeType": "application/json", "buffer": b"{}"}
+        )
+        page.get_by_text("No changes", exact=False).wait_for()
+        assert page.get_by_role("button", name="Reset site").is_enabled()
+        assert writes == []
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_registered_organ_surface(public_page: Page, public_site_url: str) -> None:
+    """Reimport the actual heart and skin in one frame and reject out-of-frame changes."""
+    from fluctara.sensory_atlas import reference_pack
+
+    rows = ["o FLUCTARA-Region"]
+    offset = 0
+    for name, index in (("body", -1), ("thorax", 0)):
+        header, payload = reference_pack(name).split(b"\n", 1)
+        layer = json.loads(header)["layers"][index]
+        mesh = gzip.decompress(payload)
+        if name == "thorax":
+            rows.append("o FLUCTARA-Heart")
+        size = layer["vertices"] * 6 + layer["indices"] * 2
+        part = mesh[:size] if index == 0 else mesh[-size:]
+        pivot = layer["vertices"] * 6
+        rows.extend(
+            f"v {x / 16} {-y / 16} {z / 16}" for x, y, z in struct.iter_unpack("<hhh", part[:pivot])
+        )
+        rows.extend(
+            f"f {a + offset + 1} {b + offset + 1} {c + offset + 1}"
+            for a, b, c in struct.iter_unpack("<HHH", part[pivot:])
+        )
+        offset += layer["vertices"]
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        scan = page.get_by_label("Body scan OBJ")
+        scan.set_input_files(
+            {"name": "organs.obj", "mimeType": "text/plain", "buffer": "\n".join(rows).encode()}
+        )
+        page.get_by_text("Regional scan", exact=False).wait_for()
+        assert page.get_by_label("Inspect sensory site").is_disabled()
+        page.locator(".thorax-layers summary").click()
+        page.get_by_label("Heart", exact=True).uncheck()
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        page.get_by_role("button", name="Inspect depth").click()
+        assert page.get_by_role("button", name="Place on skin").count() == 0
+
+        # Use separate, unequal surfaces within the actual registered body frame.
+        def bilateral(left_x: float, right_x: float) -> bytes:
+            parts = rows.copy()
+            for i, (side, x) in enumerate((("Left", left_x), ("Right", right_x))):
+                j = offset + 3 * i
+                parts.extend(
+                    [
+                        f"o FLUCTARA-{side}Kidney",
+                        f"v {x} 0 0",
+                        f"v {x} {3 + i} 0",
+                        f"v {x} 0 3",
+                        f"f {j + 1} {j + 2} {j + 3}",
+                    ]
+                )
+            return "\n".join(parts).encode()
+
+        scan.set_input_files(
+            {"name": "swapped.obj", "mimeType": "text/plain", "buffer": bilateral(-2, 3)}
+        )
+        page.get_by_text("Check left/right labels", exact=False).wait_for()
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert page.get_by_label("Inspect sensory site").is_disabled()
+        scan.set_input_files(
+            {"name": "paired.obj", "mimeType": "text/plain", "buffer": bilateral(2, -3)}
+        )
+        page.get_by_label("LeftKidney", exact=True).wait_for(state="attached")
+        assert page.get_by_label("RightKidney", exact=True).count() == 1
+        if not page.get_by_label("Heart", exact=True).is_visible():
+            page.locator(".thorax-layers summary").click()
+        page.get_by_label("Heart", exact=True).uncheck()
+        motion = ["o FLUCTARA-Motion50", *rows[1:]]
+        rows[rows.index("o FLUCTARA-Heart") + 1] = "v 1000 0 0"
+        scan.set_input_files(
+            {"name": "invalid.obj", "mimeType": "text/plain", "buffer": "\n".join(rows).encode()}
+        )
+        page.get_by_text("Organ outside skin bounds", exact=False).wait_for()
+        assert page.locator(".thorax-layers input:checked").count() == 3
+        scan.set_input_files(
+            {"name": "phase.obj", "mimeType": "text/plain", "buffer": "\n".join(motion).encode()}
+        )
+        page.get_by_text("Predicted phase 50", exact=False).wait_for()
+        assert page.get_by_label("Inspect sensory site").is_disabled()
+        assert page.get_by_role("button", name="Place on skin").count() == 0
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_volume_camera_presets(public_page: Page, public_site_url: str) -> None:
+    """Switch anatomical sides without resetting the layer, cut, framing or selection."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        page.get_by_label("Volume layers").select_option("neural")
+        page.get_by_label("Volume framing").select_option("torso")
+        cut = page.get_by_label("Cut depth from the front")
+        cut.fill("8")
+        panel = page.get_by_role("group", name="Anatomical camera")
+        for yaw, name in [(90, "Right"), (180, "Back"), (270, "Left"), (0, "Front")]:
+            button = panel.get_by_role("button", name=f"{name} camera view")
+            button.click()
+            panel.get_by_text(f"Yaw {yaw}° · Tilt 0°", exact=True).wait_for()
+            assert button.get_attribute("aria-pressed") == "true"
+            assert panel.locator('[aria-pressed="true"]').count() == 1
+            assert page.get_by_label("Volume framing").input_value() == "torso"
+            assert page.get_by_label("Volume layers").input_value() == "neural"
+            assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
+            assert cut.input_value() == "8"
+        page.locator(".volume-scene canvas").last.press("ArrowUp")
+        panel.get_by_text("Yaw 0° · Tilt 9°", exact=True).wait_for()
+        assert not panel.locator('[aria-pressed="true"]').count()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_camera_theme_keeps_anatomical_view(public_page: Page, public_site_url: str) -> None:
+    """Change the control palette without changing the anatomy, angle or sensor."""
+    from playwright.sync_api import expect
+
+    page = public_page
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(public_site_url + "/sensory/")
+    page.locator(".volume-toggle").click()
+    page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+    side = page.get_by_role("button", name="Right camera view")
+    side.click()
+    scene = page.locator(".volume-scene")
+    background = "e => getComputedStyle(e).background"
+    original = scene.evaluate(background)
+    expect(side).to_have_css("background-color", "rgb(16, 40, 47)")
+    toggle = page.locator(".theme-toggle")
+    toggle.click()
+    expect(side).to_have_css("background-color", "rgb(0, 108, 123)")
+    assert scene.evaluate(background) == original
+    assert side.get_attribute("aria-pressed") == "true"
+    assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
+    toggle.click()
+    expect(side).to_have_css("background-color", "rgb(16, 40, 47)")
+
+
+def test_open_matching_reference_section(public_page: Page, public_site_url: str) -> None:
+    """Open only the original HRA plane, retaining the site and camera in Sensory."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        launch = page.get_by_role("button", name="Open reference section")
+        assert launch.count() == 0
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        ref = page.get_by_label("Reference anatomy")
+        for model, height, expected in (
+            ("female", 4252, "Section 30 / 112"),
+            ("male", 4451, "Section 32 / 123"),
+        ):
+            ref.select_option(model)
+            page.locator(".thorax-credit").get_by_text(
+                f"Human Reference Atlas · {model.title()}", exact=False
+            ).wait_for()
+            side = page.get_by_role("button", name="Right camera view")
+            side.click()
+            with page.context.expect_page() as opened:
+                launch.click()
+            viewer = opened.value
+            viewer.locator("#wi").filter(has_text=expected).wait_for()
+            assert (
+                viewer.url
+                == f"{public_site_url}/human-holonomic-atlas/body.html#hra1/{model}/{height}"
+            )
+            contract("sensory-section-link").validate(viewer.evaluate("location.hash"))
+            assert viewer.evaluate("window.opener === null && document.referrer === ''")
+            assert viewer.locator("#ws").input_value() == model
+            assert viewer.locator("#wo").input_value() == "skin"
+            assert "Local calibration is excluded" in viewer.locator("#woriginText").inner_text()
+            viewer.locator("#ws").select_option("male" if model == "female" else "female")
+            viewer.locator("#wo").select_option("heart")
+            viewer.locator("#wreturn").click()
+            assert viewer.locator("#wi").inner_text() == expected
+            assert viewer.locator("#ws").input_value() == model
+            viewer.close()
+            assert sites.input_value() == "chest-ecg"
+            assert side.get_attribute("aria-pressed") == "true"
+        page.get_by_role("button", name="Thorax atlas").click()
+        page.locator(".thorax-credit").get_by_text("BodyParts3D", exact=False).first.wait_for()
+        assert launch.count() == 0
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize("width", [320, 1360])
+def test_device_pair_across_filters(public_page: Page, public_site_url: str, width: int) -> None:
+    """Compare two catalogue records without losing filters, keyboard focus or technical detail."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=width,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        if width == 320:
+            fold = page.locator("#device-directory summary.mobile-fold-summary")
+            assert f"all {len(DEVICE_CATALOG)} catalogued devices" in fold.inner_text()
+            fold.click()
+        shown = 6 if width == 320 else 24
+        assert (
+            f"showing {shown} of {len(DEVICE_CATALOG)}"
+            in page.locator("#dir-count").inner_text().lower()
+        )
+        search = page.locator("#guide-search")
+        cyton = page.get_by_role("button", name="Compare OpenBCI Cyton", exact=True)
+        cyton.press("Space")
+        tray = page.locator(".compare-tray")
+        compare = tray.get_by_role("button", name="Compare")
+        assert compare.is_disabled()
+        search.fill("polar")
+        polar = page.get_by_role("button", name="Compare Polar H10", exact=True)
+        polar.click()
+        assert compare.is_enabled()
+        search.fill("no matching adapter")
+        assert page.locator(".dir-empty").is_visible()
+        compare.press("Enter")
+        panel = page.get_by_role("dialog", name="Device comparison")
+        assert panel.locator("thead th").all_text_contents() == ["OpenBCI Cyton", "Polar H10"]
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        cells = panel.locator("tbody td").all_text_contents()
+        for column, title in enumerate(["OpenBCI Cyton", "Polar H10"]):
+            record = page.evaluate(
+                "name => window.FLUCTARA_BODY_MAP.guide.device_directory"
+                ".find(d => d.display_name === name)",
+                title,
+            )
+            values = cells[column::2]
+            assert record["qualification"]["label"] == values[1]
+            assert record["price_label"] == values[4]
+            assert ", ".join(record["platforms"]) == values[6]
+            assert all(item["requirement"] in values[7] for item in record["loops"])
+            assert values[8] == record["detail"]
+        page.keyboard.press("Escape")
+        assert compare.evaluate("el => document.activeElement === el")
+        page.locator("#facet-reset").click()
+        assert cyton.get_attribute("aria-pressed") == "true"
+        assert page.locator(".compare-toggle").first.is_disabled()
+        cyton.click()
+        assert compare.is_disabled()
+        cyton.click()
+        compare.click()
+        panel.get_by_role("button", name="Close").click()
+        tray.get_by_role("button", name="Clear").click()
+        assert tray.is_hidden()
+        assert search.evaluate("el => document.activeElement === el")
+        assert page.locator(".compare-toggle:disabled").count() == 0
+        first = page.locator("#device-cards .dev-card").first
+        first.get_by_text("Integration details", exact=True).click()
+        assert first.locator(".dev-card-detail").is_visible()
+        assert first.locator("details.qual-dossier").count() == 1
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url: str) -> None:
+    """Keep all five fields on screen and distinguish linked products from row activation."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        fold = page.locator(".table-section summary.mobile-fold-summary")
+        assert f"{len(INTERFACE_SPECS)}-site" in fold.inner_text()
+        fold.click()
+        wrap = page.locator(".table-section .table-wrap")
+        assert wrap.evaluate("el => el.scrollWidth <= el.clientWidth")
+        rows = page.locator("#inventory-tbody tr:not([hidden])")
+        assert rows.count() == len(INTERFACE_SPECS)
+        assert rows.evaluate_all(
+            """rows => rows.every(row => row.cells.length === 5 &&
+                [...row.cells].every(cell => cell.getBoundingClientRect().right <= innerWidth &&
+                    cell.scrollWidth <= cell.clientWidth + 1))"""
+        )
+        target = rows.nth(1)
+        name = target.locator("th").inner_text()
+        target.press("Enter")
+        assert page.locator("#inventory-tbody tr.is-selected:focus th").inner_text() == name
+        link = rows.first.locator("a").first
+        # Inspect the untrusted key's default action without navigating to a vendor.
+        assert link.evaluate(
+            """link => link.dispatchEvent(new KeyboardEvent('keydown',
+                {key:'Enter', bubbles:true, cancelable:true}))"""
+        )
+        assert page.locator("#inventory-tbody tr.is-selected th").inner_text() == name
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) -> None:
+    """Follow a second site, change anatomy views and get back to the filtered catalogue."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator('[data-dir="acts"]').click()
+        page.locator('[data-status="planned"]').click()
+        page.locator("#device-directory summary.mobile-fold-summary").click()
+        search = page.locator("#guide-search")
+        search.fill("muse")
+        card = page.locator('#device-cards [data-device-type="muse_2"]').first
+        card.locator(".compare-toggle").click()
+        launch = card.get_by_role("button", name="Show Forehead on map for Muse 2")
+        launch.press("Enter")
+        preview = page.locator(".device-preview")
+        assert preview.is_visible()
+        assert preview.locator("[data-preview-site]:focus").get_attribute("aria-pressed") == "true"
+        assert "temporarily widened" in preview.inner_text()
+        assert page.locator('.site-marker.is-selected[data-site-id="forehead-ppg"]').count() == 1
+        assert (
+            page.locator("#insp-devices .is-preview-device").get_attribute("data-device-type")
+            == "muse_2"
+        )
+        assert page.locator(".sensory-volume").count() == 0
+        page.locator(".volume-toggle").click()
+        picker = page.get_by_label("Inspect sensory site")
+        assert picker.input_value() == "forehead-ppg"
+        preview.locator('[data-preview-site="scalp-eeg"]').click()
+        assert picker.input_value() == "scalp-eeg"
+        routes = page.locator("#atlas-pathway")
+        assert routes.locator("option", has_text="This site").count() == 2
+        assert routes.input_value() == ""
+        routes.select_option("sws-plas")
+        page.get_by_label("Reference anatomy").select_option("male")
+        region = page.get_by_label("Atlas region")
+        region.select_option("chest")
+        preview.locator('[data-preview-site="head-imu"]').click()
+        assert picker.input_value() == "head-imu"
+        assert region.input_value() == "selected"
+        page.locator('[aria-label="Left camera view"][aria-pressed="true"]').wait_for()
+        assert (
+            page.get_by_label("Cut depth from the front").get_attribute("aria-valuetext")
+            == "Full view"
+        )
+        assert routes.input_value() == "sws-plas"
+        assert routes.locator("option", has_text="This site").count() == 0
+        preview.get_by_role("button", name="Back to device").click()
+        assert launch.evaluate("el => document.activeElement === el")
+        assert search.input_value() == "muse"
+        assert card.locator(".compare-toggle").get_attribute("aria-pressed") == "true"
+        assert page.locator('[data-dir="acts"]').get_attribute("aria-pressed") == "true"
+        assert page.locator('[data-status="planned"]').get_attribute("aria-pressed") == "true"
+        assert page.locator(".device-preview").count() == 0
+        assert page.locator(".volume-toggle").get_attribute("aria-pressed") == "true"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_calibration_interoperability(public_page: Page, public_site_url: str) -> None:
+    """Check all imported coordinates through the public inspector and actual download."""
+    path = Path(__file__).resolve().parents[2] / "tests/fixtures/sensory/calibration-v1.json"
+    profiles = json.loads(path.read_bytes())
+    assert sorted(profiles) == ["bp3d", "female", "male"]
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        reference = page.get_by_label("Reference anatomy")
+        sites = page.get_by_label("Inspect sensory site")
+        inspect = page.get_by_role("button", name="Inspect depth")
+        info = page.locator(".atlas-calibration")
+        profile = page.get_by_label("Calibration file")
+        canvas = page.locator(".volume-scene canvas").last
+        for model, data in profiles.items():
+            validate_report("sensory-calibration", data)
+            assert data["identity"] == model + "-v1"
+            assert set(data["sites"]) == {site.id for site in INTERFACE_SPECS}
+            reference.select_option(model)
+            page.wait_for_function(
+                "id => document.querySelector('[aria-label=\"Reference anatomy\"]').value === id",
+                arg=model,
+            )
+            if inspect.get_attribute("aria-pressed") != "true":
+                inspect.click()
+            profile.set_input_files(
+                {
+                    "name": "calibration.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(data).encode(),
+                }
+            )
+            info.get_by_text("Restored sites · 19").wait_for()
+            for site in data["sites"]:
+                sites.select_option(site)
+                label = sites.locator("option:checked").inner_text()
+                canvas.scroll_into_view_if_needed()
+                info.get_by_text(re.compile(rf"^{re.escape(label)} · [0-9.]+ mm offset")).wait_for(
+                    timeout=6000
+                )
+                assert info.get_by_role("button", name="Reset site").is_enabled()
+            wrong = profiles["female" if model == "male" else "male"]
+            profile.set_input_files(
+                {
+                    "name": "different.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(wrong).encode(),
+                }
+            )
+            info.get_by_text("No changes", exact=False).wait_for()
+            with page.expect_download() as event:
+                info.get_by_role("button", name="Save calibration").click()
+            exported = event.value.path()
+            assert exported and json.loads(exported.read_bytes()) == data
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> None:
+    """Keep a single live scene across phone rotation, probing and context loss."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_label("Reference anatomy").select_option("female")
+        page.get_by_role("button", name="Compare male").wait_for()
+        expand = page.get_by_role("button", name="Expand 3D")
+        dialog = page.get_by_role("dialog", name="Expanded anatomy")
+        canvas = page.locator(".volume-scene canvas").last
+        original = canvas.element_handle()
+        assert original is not None
+        expand.click()
+        dialog.wait_for()
+        assert canvas.evaluate("c => c === document.activeElement")
+        assert dialog.get_by_text("Female · Human Reference Atlas").is_visible()
+        for width, height in [(390, 844), (844, 390), (568, 320), (544, 320), (320, 568)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+            rect = canvas.bounding_box()
+            assert rect and rect["height"] > height * 0.5
+            assert 0 <= rect["y"] < rect["y"] + rect["height"] <= height
+            for side in ("Front", "Right", "Back", "Left"):
+                button = dialog.get_by_role("button", name=f"{side} camera view")
+                bounds = button.bounding_box()
+                assert bounds and bounds["height"] >= 44 and bounds["y"] < rect["y"]
+            zoom = dialog.get_by_label("Atlas zoom").bounding_box()
+            assert zoom and rect["y"] + rect["height"] <= zoom["y"] <= height - zoom["height"]
+        dialog.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        dialog.get_by_role("button", name="Right camera view").click()
+        dialog.get_by_text("Yaw 90° · Tilt 0°").wait_for()
+        dialog.get_by_label("Atlas zoom").press("End")
+        dialog.get_by_role("button", name="Front camera view").click()
+        dialog.get_by_text("Yaw 0° · Tilt 0°").wait_for()
+        assert dialog.get_by_label("Atlas zoom").input_value() == "200"
+        dialog.get_by_label("Cut depth from the front").press("ArrowLeft")
+        canvas.press("ArrowRight")
+        canvas.press("Escape")
+        dialog.wait_for(state="hidden")
+        assert expand.evaluate("b => document.activeElement === b")
+        assert canvas.evaluate("(c, old) => c === old", original)
+        assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
+        assert page.get_by_label("Cut depth from the front").input_value() == "23"
+        page.get_by_text("Yaw 10° · Tilt 0°").wait_for()
+        assert page.get_by_label("Atlas zoom").input_value() == "200"
+        assert page.locator(".thorax-layers").get_by_label("Atlas zoom").count() == 1
+        page.get_by_role("button", name="Inspect depth").click()
+        expand.click()
+        dialog.locator(".atlas-depth").wait_for()
+        canvas.press("Escape")
+        assert dialog.is_visible() and not dialog.locator(".atlas-depth").is_visible()
+        dialog.get_by_role("button", name="Close view").click()
+        assert page.locator(".volume-scene").count() == 1
+        expand.click()
+        dialog.locator("canvas").first.evaluate(
+            "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
+        )
+        page.locator(".volume-error").wait_for()
+        assert page.locator("#body-svg").is_visible()
+        assert not page.locator("dialog[open]").count()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize("width", [320, 390, 500, 501, 640, 641, 1360])
+def test_sensory_section_and_filter_reflow(
+    public_page: Page, public_site_url: str, width: int
+) -> None:
+    """Expose every section and filter without horizontal scrolling inside the toolbar."""
+    page, console, errors, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, width=width, reduced_motion="reduce"
+    )
+    try:
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        assert page.locator(".honesty-strip").evaluate("el => el.scrollWidth <= el.clientWidth")
+        links = page.locator(".sensory-jump a")
+        controls = page.locator(".sensory-toolbar button")
+        assert links.count() == 7
+        assert controls.count() == 11
+        for items in (links, controls):
+            assert items.evaluate_all(
+                """els => els.every(el => {
+                    const box = el.getBoundingClientRect();
+                    return box.left >= 0 && box.right <= innerWidth &&
+                        box.height >= (innerWidth <= 640 ? 44 : 34) &&
+                        el.scrollWidth <= el.clientWidth;
+                })"""
+            )
+        if width <= 640:
+            assert (
+                links.evaluate_all(
+                    "els => new Set(els.map(link => link.getBoundingClientRect().top)).size"
+                )
+                <= 2
+            )
+            assert (
+                controls.evaluate_all(
+                    "els => new Set(els.map(btn => btn.getBoundingClientRect().top)).size"
+                )
+                == 3
+            )
+        _click_and_wait_for_scroll_end(page, page.locator('.sensory-jump a[href="#loop-list"]'))
+        bottom, top = _jump_bar_bottom_and_loop_list_top(page)
+        assert 0 <= top - bottom <= 16, (width, bottom, top)
+        _assert_clean_audit(page, console, errors, external)
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize(
+    "width,height", [(320, 568), (390, 844), (568, 320), (844, 390), (1360, 900)]
+)
+def test_inline_volume_fits_on_open(
+    public_page: Page, public_site_url: str, width: int, height: int
+) -> None:
+    """Reveal the live canvas on entry without a manual scroll or an expanded dialog."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=width,
+        height=height,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator('.sensory-jump a[href="#body-atlas"]').click()
+        toggle = page.locator(".volume-toggle")
+        keyboard = width == 390
+        if keyboard:
+            toggle.press("Enter")
+        else:
+            toggle.click()
+        scene = page.locator(".sensory-volume > .volume-scene")
+        canvas = scene.locator("canvas").last
+        canvas.wait_for()
+        page.get_by_text("Yaw 0° · Tilt 0°", exact=True).wait_for()
+        rect = scene.bounding_box()
+        jump = page.locator(".sensory-jump").bounding_box()
+        assert rect and jump
+        top = max(64, jump["y"] + jump["height"])
+        assert rect["y"] >= top
+        assert rect["y"] + rect["height"] <= height
+        assert rect["height"] >= min(430, height * 0.52)
+        if height >= 720:
+            expand = page.get_by_role("button", name="Expand 3D").bounding_box()
+            assert expand and expand["y"] >= top
+        if keyboard:
+            assert canvas.evaluate("el => el === document.activeElement")
+            page.keyboard.press("ArrowRight")
+            page.get_by_text("Yaw 10° · Tilt 0°", exact=True).wait_for()
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_inline_volume_respects_navigation_during_import(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Keep the chosen section in view when the real volume module arrives late."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+
+        def read_inventory(route: Route) -> None:
+            page.locator('.sensory-jump a[href="#table-heading"]').click()
+            route.continue_()
+
+        page.route("**/sensory-volume.js", read_inventory, times=1)
+        page.locator(".volume-toggle").click()
+        page.locator(".volume-scene canvas").last.wait_for()
+        assert page.url.endswith("#table-heading")
+        heading = page.locator("#table-heading").bounding_box()
+        assert heading and 0 <= heading["y"] < 844
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_nerve_detail_preserves_thin_edges(public_page: Page, public_site_url: str) -> None:
+    """Read the actual opaque limb meshes before Chromium presents the resolved frame."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Body atlas", exact=True).click()
+        structures = page.get_by_label("Body structures")
+        structures.wait_for()
+        canvas = page.locator(".volume-scene canvas").first
+        canvas.scroll_into_view_if_needed()
+        canvas.evaluate("""canvas => {
+            const gl = canvas.getContext('webgl2');
+            const observer = new MutationObserver(() => {
+                const { width, height } = canvas;
+                if (width <= canvas.clientWidth) return;
+                const pixels = new Uint8Array(width * height * 4);
+                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                let solid = 0, edges = 0;
+                for (let i = 3; i < pixels.length; i += 4) {
+                    if (pixels[i] === 255) solid++;
+                    else if (pixels[i]) edges++;
+                }
+                window.nerveFrame = {solid, edges, error: gl.getError()};
+                observer.disconnect();
+            });
+            observer.observe(canvas, {attributes: true, attributeFilter: ['width']});
+        }""")
+        structures.select_option("limbs")
+        canvas.scroll_into_view_if_needed()
+        page.wait_for_function("() => window.nerveFrame")
+        frame = page.evaluate("window.nerveFrame")
+        assert frame["solid"] > 0 and frame["edges"] > 0 and frame["error"] == 0, frame
+        structures.select_option("all")
+        assert page.locator(".thorax-layers input:checked").count() == 27
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None:
+    """Keep expanded phase labels, keyboard selection and the decision gate in sync."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=568,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        expand = page.get_by_role("button", name="Expand 3D")
+        dialog = page.get_by_role("dialog", name="Expanded anatomy")
+        flow = dialog.get_by_role("region", name="Illustrative feedback path")
+        selector = page.locator("#atlas-pathway")
+        for value in selector.locator("option").evaluate_all(
+            "items=>items.map(i=>i.value).filter(Boolean)"
+        ):
+            selector.select_option(value)
+            expected = page.locator(".trace-phase").all_text_contents()
+            expand.click()
+            flow.wait_for()
+            assert dialog.evaluate("d=>d.scrollWidth<=d.clientWidth")
+            assert flow.locator("span").all_text_contents() == expected
+            for index in (0, 1, 2):
+                button = flow.get_by_role("button").nth(index)
+                button.press("Enter")
+                assert button.get_attribute("aria-pressed") == "true"
+                assert button.evaluate("b=>b===document.activeElement")
+            page.keyboard.press("Escape")
+            assert page.locator(".trace-phase").last.get_attribute("aria-pressed") == "true"
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        selector.select_option("rsa-01hz")
+        expand.click()
+        assert flow.get_by_text("Output blocked").is_visible()
+        assert flow.locator("button:disabled").count() == 3
+        assert flow.get_by_role("button").nth(1).get_attribute("aria-pressed") == "true"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: str) -> None:
+    """Check the actual controller and endpoint text bands on the canvas."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=1280,
+        height=800,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.get_by_role("button", name="Expand 3D").click()
+        stage = page.get_by_role("dialog", name="Expanded anatomy")
+        for view in ("Left", "Back", "Right", "Front"):
+            stage.get_by_role("button", name=f"{view} camera view").click()
+            page.wait_for_function(
+                """() => {
+                    const canvas = document.querySelector(
+                        '.volume-stage .volume-scene canvas[tabindex]'
+                    );
+                    const {width, height} = canvas;
+                    if (width < 640) return false;
+                    const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+                    // The pale names are distinct from the cyan and orange role headings.
+                    function rows(start, end) {
+                        let last = -20, count = 0;
+                        for (let y = 0; y < height; y++) {
+                            for (let x = Math.floor(start * width); x < end * width; x++) {
+                                const k = 4 * (y * width + x);
+                                if (pixels[k] < 220 || pixels[k+1] < 235 ||
+                                    pixels[k+2] < 240 || pixels[k+3] < 180) continue;
+                                if (y - last > 8) count++;
+                                last = y;
+                                break;
+                            }
+                        }
+                        return count;
+                    }
+                    return rows(.04, .39) === 1 && rows(.61, .99) === 3;
+                }"""
+            )
+        _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
