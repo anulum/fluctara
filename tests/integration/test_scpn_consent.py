@@ -445,8 +445,11 @@ def test_personalisation_withdrawal_invalidates_both_installed_passport_programm
 
     for purpose in ("PUR-PERSONALISE", "PUR-BIOMETRIC"):
         assert client.post(_CONSENT, json={"purpose": purpose, "granted": True}).status_code == 200
+    # The passport store outlives the per-test grant history, so write against the
+    # revision this account holds now, as every real client does.
+    current = client.get("/api/v1/calibration/passport").json()["passport"]
     profile = {
-        "expected_revision": 0,
+        "expected_revision": current["revision"] if current else 0,
         "idempotency_key": "runtime-passport",
         "components": {
             "iaf": {
