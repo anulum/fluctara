@@ -94,7 +94,7 @@ def test_scpn_audio() -> None:
 
 
 def test_scpn_sec() -> None:
-    """Evaluate the SEC Lyapunov functional after one solver step."""
+    """Evaluate the SEC functional after one solver step."""
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     client.post("/api/v1/scpn/step", params={"n_steps": 1})

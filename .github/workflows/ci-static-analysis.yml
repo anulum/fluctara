@@ -221,6 +221,32 @@ jobs:
           # tool names each library crate and fails unless every one was checked.
           python3 ../tools/check_rust_semver.py --baseline-rev "$API_BASE"
 
+  lean-proofs:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install checksum-verified Lean
+        run: |
+          version=4.36.0
+          grep -qx "leanprover/lean4:v$version" formal/lean/lean-toolchain
+          archive="lean-$version-linux.tar.zst"
+          curl --proto '=https' --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/leanprover/lean4/releases/download/v$version/$archive"
+          digest=2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check the proofs and the axioms they use
+        working-directory: formal/lean
+        run: lake build
+
   dockerfile-lint:
     runs-on: ubuntu-26.04
     steps:

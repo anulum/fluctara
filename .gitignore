@@ -69,3 +69,6 @@ archive/
 # storage is billed. tools/build_offer_previews.py renders it deterministically
 # and operations/deploy_media.sh publishes it to the media host.
 operations/media/
+
+# Lean build output
+/formal/lean/.lake/

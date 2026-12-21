@@ -11,7 +11,7 @@ What You'll Learn
 - Initialising the SCPN system
 - Stepping the UPDE integrator
 - Reading phase states and coherence
-- Computing the SEC Lyapunov functional
+- Computing the SEC functional
 - Mapping SCPN state to audio parameters
 - Streaming real-time state evolution via WebSocket
 
@@ -110,8 +110,8 @@ Response:
 
 - ``coherence_score`` = :math:`1 - V_{\text{norm}}` — higher is more
   coherent.
-- ``dv_dt`` < 0 indicates the system is converging toward coherence
-  (Lyapunov stability).
+- ``dv_dt`` < 0 means that the functional fell since the previous evaluation. It
+  does not show that the system converges.
 
 Step 5 — Map to Audio Parameters
 -----------------------------------

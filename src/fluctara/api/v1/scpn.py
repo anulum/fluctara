@@ -635,7 +635,7 @@ def scpn_sec(
     dt: float = 0.01,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Evaluate the SEC Lyapunov functional on the caller's active 16-layer state."""
+    """Evaluate the SEC functional on the caller's active 16-layer state."""
     slot = _registry.get_or_create(user_id)
     with _registry.using(user_id, slot):
         b = slot.bridge

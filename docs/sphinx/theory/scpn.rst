@@ -208,11 +208,11 @@ where :math:`R \in [0, 1]` is the **coherence magnitude**:
 Fluctara treats :math:`R > 0.95` as **theurgic mode** — the system has
 achieved maximal entrainment coherence.
 
-SEC Functional — Lyapunov Stability
--------------------------------------
+SEC Functional
+--------------
 
-The Sustainable Ethical Coherence (SEC) functional provides a Lyapunov
-stability guarantee for the SCPN dynamics. It is computed in
+The Sustainable Ethical Coherence (SEC) functional is a numerical score of the
+model's phases. It does not guarantee stability. It is computed in
 ``fluctara-rs/crates/fluctara-physics/src/sec_functional.rs``.
 
 .. math::
@@ -236,10 +236,10 @@ stability guarantee for the SCPN dynamics. It is computed in
 
 .. math::
 
-   V_{\text{entropy}} = -\lambda_S \sum_n \log(p_n + \varepsilon)
+   V_{\text{entropy}} = \lambda_S \left[\ln B + \sum_{b=1}^{B} p_b \ln p_b\right]
 
-where :math:`p_n` is the phase histogram probability and
-:math:`\varepsilon` is a small constant preventing log singularity.
+where :math:`p_b` is the share of phases in bin :math:`b` of a histogram with
+:math:`B = 16` bins, plus :math:`10^{-12}` so that the logarithm is defined.
 
 Default weights: :math:`\lambda_\omega = 0.1`, :math:`\lambda_S = 0.01`.
 
@@ -247,11 +247,30 @@ The **coherence score** is derived from normalised :math:`V`:
 
 .. math::
 
-   V_{\text{norm}} = \frac{V}{V_{\max}}, \qquad
+   V_{\text{norm}} = \min\left(1, \max\left(0, \frac{V}{V_{\max}}\right)\right), \qquad
    \text{CoherenceScore} = 1 - V_{\text{norm}}
 
-where :math:`V_{\max}` is the worst-case potential (all phases
-:math:`\pi` apart). Stability requires :math:`dV/dt \leq 0`.
+where :math:`V_{\max} = 2 \sum_{n,m} K_{nm}` bounds the coupling term. The other
+two terms can exceed it.
+
+What is proved
+~~~~~~~~~~~~~~
+
+``formal/lean/CouplingPotential.lean`` contains proofs, checked by Lean in CI,
+about the coupling term alone:
+
+- its factored form, which the engine evaluates, equals the sum over pairs;
+- it lies between 0 and :math:`V_{\max}` when no coupling is negative, and it is 0
+  when all phases are equal;
+- with symmetric couplings and **equal** natural frequencies, it never increases
+  along the noise-free coupled flow;
+- with different natural frequencies it can increase. The proof gives an example
+  with two oscillators.
+
+The layers of the catalogue have different natural frequencies and the solver
+adds noise, so the third statement does not apply to them. A negative
+:math:`dV/dt` describes the last step only; it does not show that the model
+converges.
 
 L16 Director Closure
 ---------------------

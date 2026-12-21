@@ -99,7 +99,7 @@ REST Endpoints
    * - GET
      - ``/sec``
      - Query params
-     - Evaluate the SEC (Sustainable Ethical Coherence) Lyapunov functional
+     - Evaluate the SEC (Sustainable Ethical Coherence) functional
        at the current state. Accepts optional ``dt`` (default 0.01). Returns
        coupling potential, frequency deviation, phase entropy, normalised
        potential, and coherence score.

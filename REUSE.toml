@@ -54,7 +54,13 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Strict JSON cannot carry comment headers without changing its wire format.
 [[annotations]]
-path = ["schemas/*.json", "tools/documentation-ceiling.json", ".devcontainer/devcontainer.json"]
+path = [
+    "schemas/*.json",
+    "tools/documentation-ceiling.json",
+    ".devcontainer/devcontainer.json",
+    "formal/lean/lake-manifest.json",
+    "formal/lean/lean-toolchain",
+]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 

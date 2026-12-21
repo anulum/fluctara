@@ -202,7 +202,7 @@ class UPDESnapshot:
 
 @dataclass
 class SECSnapshot:
-    """Observable values from the SEC Lyapunov functional.
+    """Observable values from the SEC functional.
 
     Attributes
     ----------
@@ -793,7 +793,7 @@ class CompiledKuramotoBridge:
         }
 
     def evaluate_sec(self, dt: float = 0.01) -> SECSnapshot:
-        """Evaluate the 16-layer SEC Lyapunov functional when available."""
+        """Evaluate the 16-layer SEC functional when available."""
         sec_dt = _require_positive_finite(dt, "dt")
         if self._sec is None:
             raise RuntimeError("SEC functional requires the 16-node Rust engine")
