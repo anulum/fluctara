@@ -1,0 +1,13 @@
+#!/bin/bash -eu
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Build the decoder fuzzer and its seed corpus for ClusterFuzzLite
+
+cd "$SRC/fluctara/tools/qualification"
+cargo fuzz build -O --fuzz-dir fuzz
+cp fuzz/target/x86_64-unknown-linux-gnu/release/compiled_decoder "$OUT/"
+zip -j "$OUT/compiled_decoder_seed_corpus.zip" fuzz/corpus/*.json

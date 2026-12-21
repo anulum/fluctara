@@ -103,7 +103,7 @@
       "taxonomy_category": 4,
       "workflow": ".github/workflows/defensive-testing.yml",
       "triggers": ["schedule", "workflow_dispatch"],
-      "jobs": ["compiled-decoder-properties", "compiled-decoder-fuzz", "mutation-ratchet"]
+      "jobs": ["compiled-decoder-properties", "compiled-decoder-fuzz", "continuous-fuzzing", "mutation-ratchet"]
     },
     {
       "id": "rust-validation",

@@ -85,9 +85,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluctara-dsp-core"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "serde",
+]
+
+[[package]]
 name = "fluctara-physics"
 version = "0.1.0"
 dependencies = [
+ "fluctara-dsp-core",
  "fluctara-types",
  "libm",
  "log",

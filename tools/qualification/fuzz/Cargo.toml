@@ -14,6 +14,10 @@ edition = "2024"
 publish = false
 license = "AGPL-3.0-or-later"
 
+# ClusterFuzzLite builds this crate with cargo-fuzz (.clusterfuzzlite/build.sh).
+[package.metadata]
+cargo-fuzz = true
+
 [dependencies]
 fluctara-physics = { path = "../../../fluctara-rs/crates/fluctara-physics" }
 libfuzzer-sys = "=0.4.13"

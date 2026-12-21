@@ -83,3 +83,15 @@ bash tools/qualification/fuzz/run.sh tools/qualification/fuzz/corpus/max-seed.js
 Reproduce on the failing revision first. Keep minimized synthetic
 regressions in the corpus with an explicit expected outcome. Never add
 recorded user sessions or calibration records.
+
+## Continuous fuzzing
+
+The `continuous-fuzzing` job of the same weekly workflow runs this target in
+ClusterFuzzLite batch mode for twenty minutes with AddressSanitizer.
+`.clusterfuzzlite/build.sh` builds it with `cargo fuzz build -O` in the pinned
+OSS-Fuzz Rust image and ships `corpus/` as the seed corpus. To reproduce that
+build locally, install cargo-fuzz and run, from `tools/qualification`:
+
+```sh
+cargo +nightly fuzz build -O --fuzz-dir fuzz
+```
