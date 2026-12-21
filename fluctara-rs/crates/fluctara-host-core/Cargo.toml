@@ -41,5 +41,13 @@ uniffi = "0.33.0"
 loom = "=0.7.3"
 
 [lints.rust]
+# Unsafe code is denied crate-wide and allowed only in the C ABI module and the tests
+# that call it; every unsafe block there carries a SAFETY comment and every unsafe
+# function a Safety section.
 unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fluctara_loom)"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"

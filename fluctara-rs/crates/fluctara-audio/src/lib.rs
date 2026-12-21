@@ -37,6 +37,7 @@
 //! ```
 
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 use once_cell::sync::Lazy;
 use std::f64::consts::TAU;

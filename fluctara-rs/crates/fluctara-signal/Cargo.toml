@@ -27,3 +27,9 @@ harness = false
 
 [lints.rust]
 unsafe_code = "deny"
+
+[lints.clippy]
+# The library forbids unsafe code; an allocation-counting test may use it, and every
+# unsafe block there carries a SAFETY comment.
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"

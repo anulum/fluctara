@@ -30,6 +30,8 @@ thread_local! {
     static ALLOC_COUNT: Cell<usize> = const { Cell::new(0) };
 }
 
+// SAFETY: every method forwards the caller's pointer and layout to `System` unchanged and only
+// counts calls, so `System` upholds the `GlobalAlloc` contract.
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let _ = COUNTING_ACTIVE.try_with(|active| {
@@ -37,6 +39,8 @@ unsafe impl GlobalAlloc for CountingAllocator {
                 let _ = ALLOC_COUNT.try_with(|count| count.set(count.get().saturating_add(1)));
             }
         });
+        // SAFETY: `layout` comes unchanged from the caller, who upholds `GlobalAlloc::alloc`'s
+        // contract.
         unsafe { System.alloc(layout) }
     }
 
@@ -46,6 +50,8 @@ unsafe impl GlobalAlloc for CountingAllocator {
                 let _ = ALLOC_COUNT.try_with(|count| count.set(count.get().saturating_add(1)));
             }
         });
+        // SAFETY: `layout` comes unchanged from the caller, who upholds
+        // `GlobalAlloc::alloc_zeroed`'s contract.
         unsafe { System.alloc_zeroed(layout) }
     }
 
@@ -55,10 +61,14 @@ unsafe impl GlobalAlloc for CountingAllocator {
                 let _ = ALLOC_COUNT.try_with(|count| count.set(count.get().saturating_add(1)));
             }
         });
+        // SAFETY: `ptr` was allocated by this allocator, that is by `System`, with `layout`, as the
+        // caller guarantees.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: `ptr` was allocated by this allocator, that is by `System`, with `layout`, as the
+        // caller guarantees.
         unsafe { System.dealloc(ptr, layout) }
     }
 }

@@ -27,3 +27,9 @@ serde = { version = "1", default-features = false, features = ["derive"], option
 [lints.rust]
 unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[lints.clippy]
+# The library forbids unsafe code; an allocation-counting test may use it, and every
+# unsafe block there carries a SAFETY comment.
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"

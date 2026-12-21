@@ -22,6 +22,7 @@
 //! consciousness, causation, hardware delivery or entrainment.
 
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 /// Online Artifact Subspace Reconstruction (ASR >= 8 ch), IMU-RLS motion cancellation,
 /// kurtosis/EMG micro-veto, and adaptive 50/60 Hz mains notch pipeline.

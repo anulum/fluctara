@@ -22,6 +22,7 @@
 // denial here: a scope that reaches zero closes permanently rather than staying
 // a figure someone has to re-check.
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 pub mod bayesian;
 pub mod kernel;

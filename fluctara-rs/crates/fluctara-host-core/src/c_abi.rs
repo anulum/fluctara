@@ -213,7 +213,8 @@ unsafe fn write_out_slice<T: Copy>(dst: *mut T, src: &[T]) -> FluctaraHostStatus
     if !is_aligned(dst) {
         return FluctaraHostStatus::InvalidArg;
     }
-    // SAFETY: `dst` is non-null and properly aligned for `T`; `src` is an internal initialized buffer
+    // SAFETY: `dst` is non-null and properly aligned for `T`; `src` is an internal initialized
+    // buffer
     // that cannot overlap caller storage; `copy_nonoverlapping` never forms `&mut [T]` over
     // uninitialized caller memory.
     unsafe { ptr::copy_nonoverlapping(src.as_ptr(), dst, src.len()) };
@@ -325,7 +326,8 @@ pub unsafe extern "C" fn fluctara_host_synth_generate_binaural(
             .0
             .generate_binaural_into(carrier_hz, beat_hz, amplitude, &mut scratch)
         {
-            // SAFETY: caller guarantees `out_interleaved_stereo` holds `2 * num_frames` writable floats.
+            // SAFETY: caller guarantees `out_interleaved_stereo` holds `2 * num_frames` writable
+            // floats.
             Ok(()) => unsafe { write_out_slice(out_interleaved_stereo, &scratch) },
             Err(e) => e.into(),
         }
@@ -836,6 +838,8 @@ pub unsafe extern "C" fn fluctara_host_sspe_update_batch(
         // SAFETY: caller guarantees `sample_count` readable, aligned `f64` values.
         let slice = unsafe { slice::from_raw_parts(samples, sample_count) };
         match sspe.0.update_batch(slice) {
+            // SAFETY: `out_forecast` was checked non-null and aligned above; the helper writes
+            // without reading.
             Ok(forecast) => unsafe { write_out_pod(out_forecast, forecast.into()) },
             Err(e) => e.into(),
         }
@@ -864,6 +868,8 @@ pub unsafe extern "C" fn fluctara_host_sspe_predict_horizon(
             return FluctaraHostStatus::InvalidArg;
         }
         match sspe.0.predict_horizon(horizon_s) {
+            // SAFETY: `out_forecast` was checked non-null and aligned above; the helper writes
+            // without reading.
             Ok(forecast) => unsafe { write_out_pod(out_forecast, forecast.into()) },
             Err(e) => e.into(),
         }
@@ -993,12 +999,15 @@ pub unsafe extern "C" fn fluctara_host_artifact_process_block_flat(
         } else {
             None
         };
-        // SAFETY: caller guarantees `n_channels * n_samples` initialized, aligned in-place `f64` values.
+        // SAFETY: caller guarantees `n_channels * n_samples` initialized, aligned in-place `f64`
+        // values.
         let eeg_slice = unsafe { slice::from_raw_parts_mut(eeg_flat_in_out, total_eeg) };
         match pipe
             .0
             .process_block_flat_in_place(eeg_slice, n_samples, imu_slice)
         {
+            // SAFETY: `out_report` was checked non-null and aligned above; the helper writes
+            // without reading.
             Ok(summary) => unsafe { write_out_pod(out_report, summary.into()) },
             Err(e) => e.into(),
         }

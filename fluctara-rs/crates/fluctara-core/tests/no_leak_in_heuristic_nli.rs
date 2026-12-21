@@ -45,11 +45,15 @@ struct Counting;
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALLOCATED.fetch_add(layout.size(), Ordering::Relaxed);
+        // SAFETY: `layout` comes unchanged from the caller, who upholds `GlobalAlloc::alloc`'s
+        // contract.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         FREED.fetch_add(layout.size(), Ordering::Relaxed);
+        // SAFETY: `ptr` was allocated by this allocator, that is by `System`, with `layout`, as the
+        // caller guarantees.
         unsafe { System.dealloc(ptr, layout) }
     }
 }

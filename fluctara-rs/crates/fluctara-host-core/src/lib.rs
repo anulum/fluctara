@@ -69,12 +69,14 @@ mod tests {
             closedloop_telemetry_len: 0,
         };
         assert_eq!(
+            // SAFETY: `info` is a live, exclusively borrowed struct of the type the call writes.
             unsafe { c_abi::fluctara_host_abi_info(&mut info) },
             FluctaraHostStatus::Ok
         );
         assert_eq!(info.abi_version, HOST_ABI_VERSION);
         assert_eq!(info.closedloop_telemetry_len, 16);
         assert_eq!(
+            // SAFETY: null is the refusal case the function checks before any write.
             unsafe { c_abi::fluctara_host_abi_info(core::ptr::null_mut()) },
             FluctaraHostStatus::NullPointer
         );
@@ -94,6 +96,8 @@ mod tests {
         let mut bin_c = vec![0.0_f32; 512];
         let mut iso_c = vec![0.0_f32; 256];
         assert_eq!(
+            // SAFETY: `synth_c` is a live handle; `bin_c` holds 512 `f32` values, two channels of
+            // 256 frames.
             unsafe {
                 c_abi::fluctara_host_synth_generate_binaural(
                     synth_c,
@@ -107,6 +111,7 @@ mod tests {
             FluctaraHostStatus::Ok
         );
         assert_eq!(
+            // SAFETY: `synth_c` is a live handle; `iso_c` holds 256 `f32` values, one per frame.
             unsafe {
                 c_abi::fluctara_host_synth_generate_isochronic(
                     synth_c,
@@ -122,6 +127,7 @@ mod tests {
         );
         assert_eq!(bin_u, bin_c);
         assert_eq!(iso_u, iso_c);
+        // SAFETY: `synth_c` is a live handle and is not used after this call.
         unsafe { c_abi::fluctara_host_synth_destroy(synth_c) };
 
         let lim_u = HostTruePeakLimiter::new(48_000, -1.0, 5.0, 50.0).expect("lim");
@@ -135,6 +141,7 @@ mod tests {
         let dc_c = c_abi::fluctara_host_dc_blocker_create(48_000, 10.0);
         let lim_c = c_abi::fluctara_host_limiter_create(48_000, -1.0, 5.0, 50.0);
         assert_eq!(
+            // SAFETY: `dc_c` is a live handle; `loud` holds 512 values, two channels of 256 frames.
             unsafe {
                 c_abi::fluctara_host_dc_blocker_process_interleaved(dc_c, loud.as_mut_ptr(), 256)
             },
@@ -142,12 +149,15 @@ mod tests {
         );
         assert_eq!(loud, dc_out_u);
         assert_eq!(
+            // SAFETY: `lim_c` is a live handle; `loud` holds 512 values, two channels of 256
+            // frames.
             unsafe {
                 c_abi::fluctara_host_limiter_process_interleaved(lim_c, loud.as_mut_ptr(), 256)
             },
             FluctaraHostStatus::Ok
         );
         assert_eq!(loud, lim_out_u);
+        // SAFETY: both handles are live and are not used after these calls.
         unsafe {
             c_abi::fluctara_host_dc_blocker_destroy(dc_c);
             c_abi::fluctara_host_limiter_destroy(lim_c);
@@ -166,10 +176,13 @@ mod tests {
 
         let cl_c = c_abi::fluctara_host_closedloop_create(48_000, 2);
         assert_eq!(
+            // SAFETY: `cl_c` is a live handle from `fluctara_host_closedloop_create`.
             unsafe { c_abi::fluctara_host_closedloop_set_route_profile(cl_c, 12.0, false, true) },
             FluctaraHostStatus::Ok
         );
         assert_eq!(
+            // SAFETY: `cl_c` is a live handle; zero frames write nothing, so the null buffer is
+            // never written.
             unsafe {
                 c_abi::fluctara_host_closedloop_render_interleaved(
                     cl_c,
@@ -181,6 +194,7 @@ mod tests {
             FluctaraHostStatus::Ok
         );
         assert_eq!(
+            // SAFETY: `cl_c` is a live handle; `rr` provides `rr.len()` readable `f64` values.
             unsafe {
                 c_abi::fluctara_host_closedloop_ingest_samples(
                     cl_c,
@@ -197,6 +211,8 @@ mod tests {
         );
         let mut pcm_c = vec![0.0_f32; 256];
         assert_eq!(
+            // SAFETY: `cl_c` is a live handle; `pcm_c` holds 256 `f32` values, two channels of 128
+            // frames.
             unsafe {
                 c_abi::fluctara_host_closedloop_render_interleaved(
                     cl_c,
@@ -209,11 +225,13 @@ mod tests {
         );
         let mut tel_c = FluctaraHostClosedLoopTelemetry { values: [0.0; 16] };
         assert_eq!(
+            // SAFETY: `cl_c` is a live handle; `tel_c` is an exclusively borrowed telemetry struct.
             unsafe { c_abi::fluctara_host_closedloop_telemetry(cl_c, &mut tel_c) },
             FluctaraHostStatus::Ok
         );
         assert_eq!(pcm_u, pcm_c);
         assert_eq!(tel_u.as_slice(), tel_c.values.as_slice());
+        // SAFETY: `cl_c` is a live handle and is not used after this call.
         unsafe { c_abi::fluctara_host_closedloop_destroy(cl_c) };
 
         // 4. Signal engine (SSPE + ArtifactPipeline) parity
@@ -243,6 +261,8 @@ mod tests {
         };
         let mut p_c = f_c;
         assert_eq!(
+            // SAFETY: `sspe_c` is a live handle; `samples` provides `samples.len()` readable values
+            // and `f_c` is exclusively borrowed.
             unsafe {
                 c_abi::fluctara_host_sspe_update_batch(
                     sspe_c,
@@ -254,6 +274,7 @@ mod tests {
             FluctaraHostStatus::Ok
         );
         assert_eq!(
+            // SAFETY: `sspe_c` is a live handle; `p_c` is exclusively borrowed.
             unsafe { c_abi::fluctara_host_sspe_predict_horizon(sspe_c, 0.02, &mut p_c) },
             FluctaraHostStatus::Ok
         );
@@ -265,6 +286,7 @@ mod tests {
             p_u.phase_variance_rad2.to_bits(),
             p_c.phase_variance_rad2.to_bits()
         );
+        // SAFETY: `sspe_c` is a live handle and is not used after this call.
         unsafe { c_abi::fluctara_host_sspe_destroy(sspe_c) };
 
         let art_u = HostArtifactPipeline::new(250.0, 4, 3, 0, 2).expect("art");
@@ -287,6 +309,8 @@ mod tests {
             micro_veto_mask: 99,
         };
         assert_eq!(
+            // SAFETY: `art_c` is a live handle; `eeg_c` holds 4 x 64 values, `imu` 3 x 64 and
+            // `rep_c` is exclusively borrowed.
             unsafe {
                 c_abi::fluctara_host_artifact_process_block_flat(
                     art_c,
@@ -301,6 +325,7 @@ mod tests {
         assert_eq!(out_u.cleaned_eeg_flat, eeg_c);
         assert_eq!(out_u.mode_code, rep_c.mode_code);
         assert_eq!(out_u.micro_veto_mask, rep_c.micro_veto_mask);
+        // SAFETY: `art_c` is a live handle and is not used after this call.
         unsafe { c_abi::fluctara_host_artifact_destroy(art_c) };
     }
 
@@ -310,10 +335,12 @@ mod tests {
         assert!(c_abi::fluctara_host_closedloop_create(48_000, 99).is_null());
         assert!(c_abi::fluctara_host_artifact_create(250.0, 4, 3, 9, 0).is_null());
         assert_eq!(
+            // SAFETY: null is the refusal case the function checks first.
             unsafe { c_abi::fluctara_host_synth_reset(core::ptr::null_mut()) },
             FluctaraHostStatus::NullPointer
         );
         assert_eq!(
+            // SAFETY: the null handle is refused before the null output buffer could be written.
             unsafe {
                 c_abi::fluctara_host_closedloop_render_interleaved(
                     core::ptr::null_mut(),
@@ -329,6 +356,8 @@ mod tests {
         assert!(!synth.is_null());
         let mut uninit_bin = [core::mem::MaybeUninit::<f32>::uninit(); 16];
         assert_eq!(
+            // SAFETY: `synth` is a live handle; eight frames write 16 `f32` values into
+            // `uninit_bin` without reading them.
             unsafe {
                 c_abi::fluctara_host_synth_generate_binaural(
                     synth,
@@ -343,20 +372,26 @@ mod tests {
         );
         let init_vals: Vec<f32> = uninit_bin
             .iter()
+            // SAFETY: the binaural call above initialised all 16 slots of `uninit_bin`.
             .map(|slot| unsafe { slot.assume_init() })
             .collect();
         assert!(init_vals.iter().all(|v| v.is_finite()));
         let mut raw_bytes = [0xA5_u8; 64];
+        // SAFETY: offset 1 stays inside the 64-byte `raw_bytes`; the pointer is only passed to a
+        // call that refuses it.
         let misaligned = unsafe { raw_bytes.as_mut_ptr().add(1).cast::<f32>() };
         assert_eq!(
+            // SAFETY: `synth` is a live handle; the misaligned pointer is refused before any write.
             unsafe {
                 c_abi::fluctara_host_synth_generate_binaural(synth, 200.0, 10.0, 0.4, 4, misaligned)
             },
             FluctaraHostStatus::InvalidArg
         );
+        // SAFETY: `synth` is a live handle and is not used after this call.
         unsafe { c_abi::fluctara_host_synth_destroy(synth) };
 
         // Safe null destroys must never crash
+        // SAFETY: a null handle is the documented no-op case of each destroy function.
         unsafe {
             c_abi::fluctara_host_synth_destroy(core::ptr::null_mut());
             c_abi::fluctara_host_limiter_destroy(core::ptr::null_mut());
