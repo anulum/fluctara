@@ -87,6 +87,20 @@ print(json.dumps([
     assert json.loads(result.stdout) == [True, 0.0, 0.019999999955263255, True, 0]
 
 
+def test_python_statistics_without_the_engine_in_this_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same fallback in the measured process, as an installation without the engine runs it.
+
+    The clean-interpreter test above runs outside coverage measurement. Here the optional
+    extension is absent for the import system, as it is when it was never installed.
+    """
+    monkeypatch.setitem(sys.modules, "fluctara_engine", None)
+    assert monitor._engine_function("py_std_dev") is None
+    assert monitor._mean(CANCELLING) == 0.0
+    assert monitor._std(CLOSE) == 0.019999999955263255
+
+
 def test_statistics_match_the_engine_arithmetic() -> None:
     """Both installations preserve left-to-right accumulation and cancellation."""
     assert monitor._mean(CANCELLING) == 0.0
