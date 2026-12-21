@@ -109,6 +109,9 @@ ruff check src/ tests/
 ruff format --check src/ tests/
 ```
 
+A change in behaviour adds or updates the tests that show it, and a fix adds a test
+that fails without it. CI refuses a change that lowers the coverage floor.
+
 CI runs the suite with a per-test limit (`--timeout=30` for the main run). A test
 that is still running after 360 s also has the stack of every thread written to
 stderr (`faulthandler_timeout` in `pyproject.toml`), so a hang that the per-test

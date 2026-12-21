@@ -31,6 +31,15 @@ and steps to reproduce. Do not open a public issue or discussion for a vulnerabi
 - Assessment: within 7 days
 - Fix: within 30 days for critical, 90 days for non-critical findings
 
+## Dependency and code findings
+
+- A known vulnerability in a locked dependency fails CI at any severity: `pip-audit`, `cargo audit` and OSV-Scanner
+  check every change. An accepted exception is an entry in `osv-scanner.toml` with its reason and an end date.
+- A Rust dependency under a licence that `fluctara-rs/deny.toml` does not allow fails CI. Licences of Python
+  dependencies are not checked automatically.
+- A Bandit finding of medium or higher severity fails CI. An accepted finding is marked at its line with the rule it accepts.
+- A release is cut only from a commit whose CI passed, so none of these findings can be open in it.
+
 ## Scope
 
 - The Python package (`src/fluctara/`) and the Rust crates (`fluctara-rs/`)
