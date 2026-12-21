@@ -305,6 +305,14 @@ ignore_missing_imports = true
 module = ["scipy", "scipy.signal", "scipy.special", "pylsl", "soundfile", "yaml"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# pydicom, nibabel and scikit-image belong to the offline anatomy build only: the scripts
+# under scripts/ that register CT and DICOM SEG volumes import them inside the functions
+# that read those files and return numpy arrays, and the tests that need them skip
+# without them. Neither the application nor the CI typing environment installs them.
+module = ["pydicom", "pydicom.*", "nibabel", "nibabel.*", "skimage", "skimage.*"]
+ignore_missing_imports = true
+
 [tool.pyright]
 # Second type checker next to mypy --strict (Tier 0 v2 row C25), in standard mode. Strict mode
 # would mostly report unknown types from untyped libraries, which mypy's overrides already govern.
