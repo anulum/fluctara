@@ -53,8 +53,13 @@ pub const SPEED_STEP_DAYS: f64 = 1.0 / 24.0;
 
 const J2000_JD: f64 = 2451545.0;
 const DAYS_PER_CENTURY: f64 = 36525.0;
-const LIGHT_AU_PER_DAY: f64 = 173.1446326846693;
-const AU_KM: f64 = 149597870.7;
+/// Speed of light in vacuum in metres per second (SI, exact; CODATA 2022).
+const SPEED_OF_LIGHT_M_S: f64 = 299_792_458.0;
+/// Astronomical unit in metres (exact; IAU 2012 Resolution B2).
+const ASTRONOMICAL_UNIT_M: f64 = 149_597_870_700.0;
+/// Light travel per day in astronomical units, derived exactly as `fluctara.constants` does.
+const LIGHT_AU_PER_DAY: f64 = SPEED_OF_LIGHT_M_S * 86_400.0 / ASTRONOMICAL_UNIT_M;
+const AU_KM: f64 = ASTRONOMICAL_UNIT_M / 1_000.0;
 const EARTH_MOON_MASS_RATIO: f64 = 81.30056;
 const OBLIQUITY_J2000_ARCSEC: f64 = 84381.448;
 const ARCSEC: f64 = PI / (180.0 * 3600.0);
@@ -580,6 +585,16 @@ pub fn approximate_states(jd_ut: f64) -> Vec<(&'static str, f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn light_time_and_astronomical_unit_match_the_python_constants() {
+        // fluctara.constants computes the same expressions; both must give these exact doubles.
+        assert_eq!(
+            LIGHT_AU_PER_DAY.to_bits(),
+            173.144_632_674_240_34_f64.to_bits()
+        );
+        assert_eq!(AU_KM.to_bits(), 149_597_870.7_f64.to_bits());
+    }
 
     fn state(states: &[(&'static str, f64, f64)], body: &str) -> (f64, f64) {
         let row = states
