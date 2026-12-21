@@ -111,7 +111,7 @@ flowchart LR
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, DSP kernels, SCPN physics, signal processing, closed loop, EVS, SSGF, consciousness metrics, stochastic computing, WebAssembly, native host core, local ONNX inference |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->67<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
-| **Test Coverage** | <!-- metric:total_tests -->18,000+<!-- /metric --> test functions (<!-- metric:python_tests -->17,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.94 %<!-- /metric --> combined coverage floor in CI |
+| **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->17,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.94 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context — see the [feature reference](docs/manual/theory/feature-reference.md) |
 
 ## Evidence and limitations
@@ -161,7 +161,7 @@ data goes and how it is protected.
 - **What runs today.** The backend serves [api.fluctara.com](https://api.fluctara.com/ready) and the web app at [app.fluctara.com](https://app.fluctara.com), both deployed from tagged releases after green CI; the public website is [fluctara.com](https://fluctara.com).
 - **How it integrates.** As a Python library, an embedded closed-loop SDK, a REST and WebSocket service, WebAssembly modules for the browser, or a native host core for desktop and mobile apps.
 - **How it is licensed.** Open source under AGPL-3.0-or-later, with commercial licences for proprietary use, OEM embedding and closed-source derivatives.
-- **How it is engineered.** <!-- metric:total_tests -->18,000+<!-- /metric --> test functions, a <!-- metric:coverage_floor -->99.94 %<!-- /metric --> coverage floor, hash-locked dependencies and published SBOMs — see [Security and supply chain](#security-and-supply-chain).
+- **How it is engineered.** <!-- metric:total_tests -->19,000+<!-- /metric --> test functions, a <!-- metric:coverage_floor -->99.94 %<!-- /metric --> coverage floor, hash-locked dependencies and published SBOMs — see [Security and supply chain](#security-and-supply-chain).
 - **What is still open.** Clinical validation, hardware qualification of the device adapters and regulatory clearance — see [Evidence and limitations](#evidence-and-limitations) and the [roadmap](ROADMAP.md).
 - **Contact.** protoscience@anulum.li · [www.anulum.li](https://www.anulum.li)
 
@@ -370,16 +370,16 @@ A device that cannot be connected is refused with its requirement; nothing falls
 
 ## Test Suite
 
-<!-- metric:total_tests -->18,000+<!-- /metric --> test functions across two languages:
+<!-- metric:total_tests -->19,000+<!-- /metric --> test functions across two languages:
 
 | Layer | At least | Framework |
 |-------|------:|-----------|
 | Rust (`#[test]` functions) | <!-- metric:rust_tests -->1,100+<!-- /metric --> | `cargo test` |
-| Python unit tests | <!-- metric:python_tests_unit -->9,700+<!-- /metric --> | pytest |
+| Python unit tests | <!-- metric:python_tests_unit -->9,800+<!-- /metric --> | pytest |
 | Python integration | <!-- metric:python_tests_integration -->7,700+<!-- /metric --> | pytest |
-| Python e2e | <!-- metric:python_tests_e2e -->200+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
+| Python e2e | <!-- metric:python_tests_e2e -->250+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->12<!-- /metric --> | pytest |
-| **Total** | **<!-- metric:total_tests -->18,000+<!-- /metric -->** | |
+| **Total** | **<!-- metric:total_tests -->19,000+<!-- /metric -->** | |
 
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.

@@ -8,12 +8,12 @@ at two significant digits); pytest collects more at runtime through parametrisat
 
 | Suite | At least | Scope |
 |-------|------:|-------|
-| Python unit | <!-- metric:python_tests_unit -->9,700+<!-- /metric --> | `pytest tests/unit/` |
+| Python unit | <!-- metric:python_tests_unit -->9,800+<!-- /metric --> | `pytest tests/unit/` |
 | Python integration | <!-- metric:python_tests_integration -->7,700+<!-- /metric --> | `pytest tests/integration/` |
-| Python e2e | <!-- metric:python_tests_e2e -->200+<!-- /metric --> | `pytest tests/e2e/` — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
+| Python e2e | <!-- metric:python_tests_e2e -->250+<!-- /metric --> | `pytest tests/e2e/` — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
 | Python, other | <!-- metric:python_tests_other -->12<!-- /metric --> | top-level test modules and support modules under `tests/` |
 | Rust | <!-- metric:rust_tests -->1,100+<!-- /metric --> | `cargo test --all` in `fluctara-rs/` |
-| **Total** | **<!-- metric:total_tests -->18,000+<!-- /metric -->** | |
+| **Total** | **<!-- metric:total_tests -->19,000+<!-- /metric -->** | |
 
 CI runs the whole Python suite (unit + integration + e2e) as a plain
 full-suite pass on Python 3.15, and on 3.14 as a fourteen-way sharded
