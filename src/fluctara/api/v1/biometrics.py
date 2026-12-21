@@ -49,13 +49,21 @@ router = APIRouter(prefix="/api/v1/biometrics", tags=["biometrics"])
 MAX_SIGNAL_SAMPLES = 65536
 
 
+analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
+loops: AccountState[ClosedLoopController] = AccountState(ClosedLoopController)
+
+
 @dataclass
 class _Window:
-    """Lazy per-account engines bound to a single eligible grant, or empty controls."""
+    """The eligible grant that an account's engines in :data:`analyzers` and :data:`loops` serve.
+
+    A window the registry has just created is not bound, so engines that outlived an expired
+    window are dropped instead of being reused under an unknown grant.
+    """
 
     sequence: int | None = None
-    analyzer: BiometricsAnalyzer | None = None
-    loop: ClosedLoopController | None = None
+    bound: bool = False
+    user_id: str = ""
 
 
 _windows = AccountState(_Window)
@@ -78,10 +86,16 @@ def forget_biometric_buffers(user_id: str, db: Session) -> int:
     """
     del db
     with score_write(user_id, False):
-        window = _windows.pop(user_id)
-        if window is None:
-            return 0
-        return int(window.analyzer is not None) + int(window.loop is not None)
+        _windows.discard(user_id)
+        held = (analyzers.pop(user_id), loops.pop(user_id))
+        return sum(engine is not None for engine in held)
+
+
+def _drop(user_id: str) -> None:
+    """Forget the account's grant binding and both of its engines."""
+    _windows.discard(user_id)
+    analyzers.discard(user_id)
+    loops.discard(user_id)
 
 
 def _decision(user_id: str, authorize: Callable[[str], None] | None) -> int | None:
@@ -92,7 +106,7 @@ def _decision(user_id: str, authorize: Callable[[str], None] | None) -> int | No
     try:
         authorize(user_id)
     except HTTPException:
-        _windows.discard(user_id)
+        _drop(user_id)
         raise
     return sequence
 
@@ -108,12 +122,13 @@ def _live_window(user_id: str, authorize: Callable[[str], None] | None = None) -
     with score_write(user_id, False):
         sequence = _decision(user_id, authorize)
         window = _windows.get(user_id)
-        if window.sequence != sequence:
-            window = _Window(sequence)
+        if not window.bound or window.sequence != sequence:
+            _drop(user_id)
+            window = _Window(sequence, bound=True, user_id=user_id)
             _windows.set(user_id, window)
         yield window
         if _decision(user_id, authorize) != sequence:
-            _windows.discard(user_id)
+            _drop(user_id)
             raise HTTPException(
                 403,
                 detail={
@@ -147,9 +162,7 @@ def _analyzer(window: _Window) -> BiometricsAnalyzer:
     creates no state.
     """
     try:
-        if window.analyzer is None:
-            window.analyzer = BiometricsAnalyzer()
-        return window.analyzer
+        return analyzers.get(window.user_id, BiometricsAnalyzer)
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
 
@@ -157,9 +170,7 @@ def _analyzer(window: _Window) -> BiometricsAnalyzer:
 def _loop(window: _Window) -> ClosedLoopController:
     """Return the caller's closed-loop controller; 503 when the engine is not installed."""
     try:
-        if window.loop is None:
-            window.loop = ClosedLoopController()
-        return window.loop
+        return loops.get(window.user_id, ClosedLoopController)
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
 
