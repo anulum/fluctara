@@ -7,8 +7,8 @@
 # Fluctara — OpenSSF Security Insights 2.2.0 record (tests/unit/test_security_insights.py checks it)
 header:
   schema-version: 2.2.0
-  last-updated: "2026-12-20"
-  last-reviewed: "2026-12-20"
+  last-updated: "2026-12-22"
+  last-reviewed: "2026-12-22"
   url: https://raw.githubusercontent.com/anulum/fluctara/main/SECURITY-INSIGHTS.yml
   comment: |
     Security metadata of the Fluctara backend in the OpenSSF Security Insights 2.2.0 form. Each document link names a
@@ -112,6 +112,14 @@ repository:
         comment: >-
           Scans every Python lock, Cargo.lock and the committed SBOMs against the OSV database; each accepted
           finding carries a reason and a review date.
+      - name: Semgrep
+        type: SAST
+        rulesets: ["p/default", "p/python", "p/security-audit"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: >-
+          Scans the sources with the public rule packs and fails on a finding that is not in
+          tools/semgrep_reviewed.json, where each reviewed finding has its reason.
       - name: CodeQL
         type: SAST
         rulesets: ["default"]

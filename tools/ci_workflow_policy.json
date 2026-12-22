@@ -66,7 +66,7 @@
       "taxonomy_category": 8,
       "workflow": ".github/workflows/ci-security.yml",
       "caller_needs": [],
-      "jobs": ["security-python", "security-rust", "rust-dependency-policy", "osv-scan", "secret-scan", "codeql", "dependency-review"]
+      "jobs": ["security-python", "security-rust", "rust-dependency-policy", "osv-scan", "semgrep", "secret-scan", "codeql", "dependency-review"]
     },
     {
       "id": "coverage-evidence",
@@ -173,6 +173,7 @@
     "security-rust",
     "rust-dependency-policy",
     "osv-scan",
+    "semgrep",
     "secret-scan",
     "codeql",
     "dependency-review"

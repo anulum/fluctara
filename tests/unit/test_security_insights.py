@@ -65,6 +65,7 @@ COMMANDS = {
         "osv-scan",
         '"$RUNNER_TEMP/osv-bin/osv-scanner" scan source --config osv-scanner.toml -r .',
     ),
+    "Semgrep": ("semgrep", 'python tools/check_semgrep.py "$RUNNER_TEMP/semgrep.json"'),
     "Gitleaks": (
         "secret-scan",
         '"$RUNNER_TEMP/gitleaks-bin/gitleaks" git --no-banner --redact '

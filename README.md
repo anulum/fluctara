@@ -455,7 +455,7 @@ when all of them pass.
 | Product validation | `studio-export-qualification`, `browser-smoke` | Studio export qualification and a Playwright browser smoke |
 | Experience bundles | `experience-bundles` | The packaged experience bundles |
 | Static analysis | `workflow-policy`, `python-lint`, `mypy`, `licence`, `rust-lint`, `dockerfile-lint`, `spelling`, `config-lint` | Workflow governance and preflight/CI parity, ruff, mypy strict, Pyright, REUSE, hadolint, typos, yamllint, Markdown lint and taplo |
-| Security | `security-python`, `security-rust`, `osv-scan`, `secret-scan` | pip-audit and bandit, cargo-audit, OSV-Scanner, gitleaks with a planted-secret negative control |
+| Security | `security-python`, `security-rust`, `osv-scan`, `semgrep`, `secret-scan` | pip-audit and bandit, cargo-audit, OSV-Scanner, Semgrep against a list of reviewed findings, gitleaks with a planted-secret negative control |
 | Documentation | `manual`, `sphinx`, `native-docs` | The strict MkDocs manual build, the Sphinx reference with warnings as errors, the native documentation |
 
 `pages.yml` validates and deploys the public website [fluctara.com](https://fluctara.com) from `docs/site/`.

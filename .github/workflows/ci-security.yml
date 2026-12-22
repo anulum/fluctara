@@ -106,6 +106,45 @@ jobs:
         run: |
           "$RUNNER_TEMP/osv-bin/osv-scanner" scan source --config osv-scanner.toml -r .
 
+  semgrep:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - name: Install the pinned Semgrep engine
+        # v1.182.1. Only the engine and its libraries are unpacked from the wheel; its Python
+        # command line and the packages that needs are not installed.
+        run: |
+          base=https://files.pythonhosted.org/packages/92/11
+          base+=/1bfd4abd746509ad90726397dd8e0d9e1150378ac329821757ea56d4ea4c
+          tags=cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314
+          digest=bba25e5a38db5061d725c0920699ecee3e8137026427e722a271bd9bb8d25a40
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            "$base/semgrep-1.182.1-$tags-none-manylinux_2_34_x86_64.whl" -o semgrep.whl
+          echo "$digest  semgrep.whl" | sha256sum --check
+          unzip -jq semgrep.whl '*semgrep/bin/semgrep-core' -d semgrep
+          unzip -jq semgrep.whl '*semgrep/bin/libs/*' -d semgrep/libs
+          mv semgrep/semgrep-core semgrep/osemgrep
+          chmod 755 semgrep/osemgrep
+          semgrep/osemgrep scan --experimental --version
+      - name: Scan the Python, JavaScript and shell sources
+        # The public rule packs are read from the registry, so a new rule applies at once.
+        run: |
+          "$RUNNER_TEMP/semgrep/osemgrep" scan --experimental --metrics off --jobs 4 \
+            --config p/default --config p/python --config p/security-audit --json \
+            src tools scripts benchmarks examples deploy > "$RUNNER_TEMP/semgrep.json"
+      - name: Fail on a finding that nobody has reviewed
+        run: python tools/check_semgrep.py "$RUNNER_TEMP/semgrep.json"
+
   secret-scan:
     runs-on: ubuntu-26.04
     steps:

@@ -1,0 +1,201 @@
+{
+  "schema": "fluctara.semgrep-reviewed.v1",
+  "rules_that_do_not_apply": {
+    "python.lang.compatibility.python37.python37-compatibility-importlib2": "The rule warns about Python 3.6; the package requires Python 3.14 or later.",
+    "python.lang.compatibility.python37.python37-compatibility-math1": "The rule warns about Python 3.6; the package requires Python 3.14 or later."
+  },
+  "findings": [
+    {
+      "path": "benchmarks/benchmark_ssgf.py",
+      "rule": "python.lang.security.audit.exec-detected.exec-detected",
+      "count": 1,
+      "reason": "Runs an earlier revision of this repository's own module, read from Git, to compare its speed."
+    },
+    {
+      "path": "src/fluctara/api/v1/audio_render_queue.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from the constant RENDER_ROUTE_MODULES."
+    },
+    {
+      "path": "src/fluctara/api/v1/registry.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from the router table in the source."
+    },
+    {
+      "path": "src/fluctara/api/v1/sdkcompat.py",
+      "rule": "python.django.security.injection.raw-html-format.raw-html-format",
+      "count": 2,
+      "reason": "html.escape has replaced the special characters of both request values, and the third is an enum member."
+    },
+    {
+      "path": "src/fluctara/audio/synthesizer.py",
+      "rule": "python.lang.security.dangerous-globals-use.dangerous-globals-use",
+      "count": 1,
+      "reason": "Callers pass the literal name of an engine class."
+    },
+    {
+      "path": "src/fluctara/audiovisual/__init__.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from the constant _EXPORTS; any other name raises AttributeError."
+    },
+    {
+      "path": "src/fluctara/contracts/__init__.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from the constant _EXPORTS; any other name raises AttributeError."
+    },
+    {
+      "path": "src/fluctara/db/_model_registry.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from a tuple of literals in the same statement."
+    },
+    {
+      "path": "src/fluctara/db/phi_reseal.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names are the engine modules found in the installed package."
+    },
+    {
+      "path": "src/fluctara/devices/cardiorespiratory/local_bcg.py",
+      "rule": "python.lang.security.audit.httpsconnection-detected.httpsconnection-detected",
+      "count": 1,
+      "reason": "The rule is about Python before 3.4.3; the supported versions verify certificates and host names by default."
+    },
+    {
+      "path": "src/fluctara/devices/neuro/lsl_xml.py",
+      "rule": "python.lang.security.use-defused-xml.use-defused-xml",
+      "count": 1,
+      "reason": "The parser refuses every document type and entity declaration and limits size, depth and element count."
+    },
+    {
+      "path": "src/fluctara/devices/ocular/pupil_lsl.py",
+      "rule": "python.lang.security.use-defused-xml.use-defused-xml",
+      "count": 1,
+      "reason": "The parser refuses every document type and entity declaration and limits size, depth and element count."
+    },
+    {
+      "path": "src/fluctara/evidence_findings/integrity.py",
+      "rule": "python.flask.security.audit.directly-returned-format-string.directly-returned-format-string",
+      "count": 1,
+      "reason": "The function returns a digest in hexadecimal form; it is not a web page."
+    },
+    {
+      "path": "src/fluctara/parity/harness.py",
+      "rule": "python.django.security.injection.command.subprocess-injection.subprocess-injection",
+      "count": 1,
+      "reason": "The child is this interpreter with fixed code and an argument list, without a shell; the request goes to its standard input."
+    },
+    {
+      "path": "src/fluctara/platform/breach_check.py",
+      "rule": "python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure",
+      "count": 2,
+      "reason": "The log line holds only the name of the exception class."
+    },
+    {
+      "path": "src/fluctara/platform/breach_check.py",
+      "rule": "python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1",
+      "count": 1,
+      "reason": "The breach service's range protocol is defined on SHA-1; stored passwords do not use it."
+    },
+    {
+      "path": "src/fluctara/platform/passkey_records.py",
+      "rule": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+      "count": 1,
+      "reason": "The statement contains one constant of the module, the empty authenticator identifier."
+    },
+    {
+      "path": "src/fluctara/platform/passkey_records.py",
+      "rule": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+      "count": 1,
+      "reason": "The statement contains one constant of the module, the empty authenticator identifier."
+    },
+    {
+      "path": "src/fluctara/platform/sqlite_paths.py",
+      "rule": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+      "count": 1,
+      "reason": "SQLite accepts no parameter in this PRAGMA; the value is the caller's integer timeout."
+    },
+    {
+      "path": "src/fluctara/platform/sqlite_paths.py",
+      "rule": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+      "count": 1,
+      "reason": "SQLite accepts no parameter in this PRAGMA; the value is the caller's integer timeout."
+    },
+    {
+      "path": "src/fluctara/platform/store.py",
+      "rule": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+      "count": 1,
+      "reason": "SQLite accepts no parameter in this PRAGMA; the value is a constant of the module."
+    },
+    {
+      "path": "src/fluctara/platform/store.py",
+      "rule": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+      "count": 1,
+      "reason": "SQLite accepts no parameter in this PRAGMA; the value is a constant of the module."
+    },
+    {
+      "path": "src/fluctara/privacy/biometric_retention.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from the retention table in the source."
+    },
+    {
+      "path": "src/fluctara/privacy/compat_memory_erasure.py",
+      "rule": "python.lang.security.audit.non-literal-import.non-literal-import",
+      "count": 1,
+      "reason": "The names come from the erasure table in the source."
+    },
+    {
+      "path": "src/fluctara/research/bids_validation.py",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "count": 2,
+      "reason": "The operator names the validator; it runs from an argument list without a shell and gets one resolved directory."
+    },
+    {
+      "path": "tools/check_docs_links.py",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "count": 1,
+      "reason": "A developer tool that runs the link checker it is given from an argument list, without a shell."
+    },
+    {
+      "path": "tools/check_rust_semver.py",
+      "rule": "trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal",
+      "count": 1,
+      "reason": "The archive comes from git archive on this repository, and the data filter refuses paths outside the folder."
+    },
+    {
+      "path": "tools/ci_test_shards.py",
+      "rule": "python.lang.security.use-defused-xml-parse.use-defused-xml-parse",
+      "count": 1,
+      "reason": "Reads the test reports that the same CI run wrote."
+    },
+    {
+      "path": "tools/ci_test_shards.py",
+      "rule": "python.lang.security.use-defused-xml.use-defused-xml",
+      "count": 1,
+      "reason": "Reads the test reports that the same CI run wrote."
+    },
+    {
+      "path": "tools/public_locale_site.py",
+      "rule": "python.lang.security.use-defused-xml-parse.use-defused-xml-parse",
+      "count": 2,
+      "reason": "Reads the sitemap that the site build wrote."
+    },
+    {
+      "path": "tools/public_locale_site.py",
+      "rule": "python.lang.security.use-defused-xml.use-defused-xml",
+      "count": 1,
+      "reason": "Reads the sitemap that the site build wrote."
+    },
+    {
+      "path": "tools/public_seo_site.py",
+      "rule": "python.lang.security.use-defused-xml.use-defused-xml",
+      "count": 2,
+      "reason": "Imports only the functions that escape text for XML output; it parses nothing."
+    }
+  ]
+}
