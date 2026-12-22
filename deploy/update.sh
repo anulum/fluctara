@@ -12,23 +12,11 @@
 # deploy/release.sh streams this script from the same commit; see deploy/README.md.
 #
 # The host keeps no Git checkout: APP_DIR holds the exact committed tree plus the runtime-only paths
-# listed in RUNTIME_EXCLUDES, which the sync never touches.
+# listed in RUNTIME_EXCLUDES (deploy/host_steps.sh), which the sync never touches.
+#
+# FLUCTARA_MOVE_PYTHON=1 lets a release that needs a newer interpreter build its environment
+# beside the running one and switch to it while the service is stopped.
 set -euo pipefail
-
-# The runtime dependency lock, relative to the application tree.
-RUNTIME_LOCK=docs/trust/sbom/requirements-runtime-py3.14.txt
-
-RUNTIME_EXCLUDES=(
-  --exclude=/.venv/
-  --exclude=/fluctara-rs/target/
-  --exclude=/DEPLOYED_SHA
-  --exclude=__pycache__/
-  --exclude=*.egg-info/
-)
-
-# The jobs that write to the databases beside the service; each has a timer and a service unit.
-WRITER_JOBS=(fluctara-mail-deliver fluctara-user-statistics fluctara-consent-proof-retention)
-PAUSED_TIMERS=()
 
 main() {
   echo "=== Fluctara Update ==="
@@ -50,22 +38,6 @@ main() {
   fi
   MANIFEST="${STAGED_TREE}.sha256"
 
-  APP_DIR="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
-  ENV_FILE="${FLUCTARA_ENV_FILE:-/etc/fluctara/fluctara.env}"
-  BACKUP_BASE="${FLUCTARA_BACKUP_BASE:-/var/backups/fluctara}"
-  STAGING_BASE="${FLUCTARA_STAGING_BASE:-/var/backups/fluctara/staging}"
-  APP_USER="${FLUCTARA_APP_USER:-fluctara}"
-  APP_HOME="${FLUCTARA_APP_HOME:-/home/${APP_USER}}"
-  SERVICE="${FLUCTARA_SERVICE:-fluctara}"
-  SYSTEMD_DIR="${FLUCTARA_SYSTEMD_DIR:-/etc/systemd/system}"
-  HEALTH_URL="${FLUCTARA_HEALTH_URL:-http://127.0.0.1:8000/ready}"
-  HEALTH_TIMEOUT="${FLUCTARA_HEALTH_TIMEOUT:-120}"
-  JOB_TIMEOUT="${FLUCTARA_JOB_TIMEOUT:-120}"
-  # The host is shared: the Rust build gets two jobs at low priority.
-  BUILD_JOBS="${FLUCTARA_CARGO_BUILD_JOBS:-2}"
-  RUST_PATH="export PATH=\"${APP_HOME}/.cargo/bin:\$PATH\";"
-  VENV="${APP_DIR}/.venv"
-
   # The staged tree must be byte for byte the tree release.sh exported from the selected commit.
   if [[ ! -f "${MANIFEST}" ]] \
       || ! (cd "${STAGED_TREE}" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) \
@@ -73,19 +45,39 @@ main() {
     echo "ABORT: the staged release tree differs from its manifest." >&2
     return 1
   fi
+  # shellcheck source=deploy/host_steps.sh
+  source "${STAGED_TREE}/deploy/host_steps.sh"
+  VENV="${APP_DIR}/.venv"
+  PREVIOUS_TREE="${APP_DIR}-previous"
+  local staging_base="${FLUCTARA_STAGING_BASE:-/var/backups/fluctara/staging}"
 
-  # The release must run on the interpreter of the live environment. Otherwise the
-  # sync below would leave the new tree beside a venv that cannot install it.
+  # The release is built in place when it runs on the interpreter of the live environment. One
+  # that needs another is built from the staged tree in an environment of its own, because the
+  # running service could not load the new source; that move has to be asked for.
   local required running
+  TREE="${APP_DIR}"
+  ENVIRONMENT="${VENV}"
+  MOVING=0
   required="$(sed -n 's/^requires-python = ">=\([0-9][0-9]*\.[0-9][0-9]*\)\(\.[0-9]*\)*"$/\1/p' \
     "${STAGED_TREE}/pyproject.toml")"
-  running="$(run_as_app "${VENV}/bin/python" -c \
-    'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+  running="$(python_version "${VENV}" || true)"
   if [[ -z "${required}" || "${running}" != "${required}" ]]; then
-    echo "ABORT: release ${release_sha:0:7} requires Python ${required:-(undeclared)}," \
-      "but ${VENV} runs Python ${running:-(unavailable)}." >&2
-    echo "Recreate the environment with that interpreter first (deploy/README.md)." >&2
-    return 1
+    # shellcheck source=deploy/python_environment.sh
+    source "${STAGED_TREE}/deploy/python_environment.sh"
+    KEPT_ENVIRONMENT="${APP_DIR}/.venv-${running}"
+    if [[ "${FLUCTARA_MOVE_PYTHON:-0}" != 1 || -z "${running}" || "${PRODUCTION_PYTHON%.*}" != "${required}" ]]; then
+      echo "ABORT: release ${release_sha:0:7} requires Python ${required:-(undeclared)}," \
+        "but ${VENV} runs Python ${running:-(unavailable)}." >&2
+      echo "FLUCTARA_MOVE_PYTHON=1 moves the host to Python ${PRODUCTION_PYTHON} (deploy/README.md)." >&2
+      return 1
+    fi
+    if [[ ! -L "${VENV}" && -e "${KEPT_ENVIRONMENT}" ]]; then
+      echo "ABORT: ${KEPT_ENVIRONMENT} exists already; the running environment would be kept there." >&2
+      return 1
+    fi
+    TREE="${STAGED_TREE}"
+    ENVIRONMENT="${APP_DIR}/.venv-${required}"
+    MOVING=1
   fi
   OLD_SHA="$(cat "${APP_DIR}/DEPLOYED_SHA" 2>/dev/null || echo unknown)"
 
@@ -94,35 +86,13 @@ main() {
   # release tree just verified against its manifest.
   # shellcheck source=deploy/env_file.sh
   source "${STAGED_TREE}/deploy/env_file.sh"
-  # shellcheck source=deploy/user_statistics_units.sh
-  source "${STAGED_TREE}/deploy/user_statistics_units.sh"
-  # shellcheck source=deploy/consent_proof_units.sh
-  source "${STAGED_TREE}/deploy/consent_proof_units.sh"
   load_systemd_env_file "${ENV_FILE}"
 
-  APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
-  AUTH_DB="${FLUCTARA_AUTH_DB_PATH:?FLUCTARA_AUTH_DB_PATH must be set}"
-  BILLING_DB="${FLUCTARA_BILLING_DB_PATH:?FLUCTARA_BILLING_DB_PATH must be set}"
-  MAIL_DB="${FLUCTARA_MAIL_DB_PATH:?FLUCTARA_MAIL_DB_PATH must be set}"
-  RIGHTS_DB="${FLUCTARA_RIGHTS_DB_PATH:?FLUCTARA_RIGHTS_DB_PATH must be set}"
-  DELIVERY_DB="${FLUCTARA_DELIVERY_DB_PATH:?FLUCTARA_DELIVERY_DB_PATH must be set}"
-  EVIDENCE_GRAPH_DB="${FLUCTARA_EVIDENCE_GRAPH_DB_PATH:?FLUCTARA_EVIDENCE_GRAPH_DB_PATH must be set}"
-  CLAIM_LIFECYCLE_DB="${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH:?FLUCTARA_CLAIM_LIFECYCLE_DB_PATH must be set}"
-  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-  DATABASES=(
-    --database "auth=${AUTH_DB}"
-    --database "billing=${BILLING_DB}"
-    --database "mail=${MAIL_DB}"
-    --database "rights=${RIGHTS_DB}"
-    --database "delivery=${DELIVERY_DB}"
-    --database "evidence-graph=${EVIDENCE_GRAPH_DB}"
-    --database "claim-lifecycle=${CLAIM_LIFECYCLE_DB}"
-    --database "app=${APP_DB}"
-  )
+  read_databases
   TRIAL_BACKUP="${BACKUP_BASE}/trial/${STAMP}"
-  PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
+  RESTORE_POINT="${BACKUP_BASE}/predeploy/${STAMP}"
   GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
-  GATE_STAGING="${STAGING_BASE}/${STAMP}"
+  GATE_STAGING="${staging_base}/${STAMP}"
 
   # Classify the release by content before anything is touched: an itemized line
   # starting with ">f" or "cf" is a file the sync would write, "*deleting" a path it
@@ -132,33 +102,43 @@ main() {
     | awk '/^[>c]f/ || /^\*deleting/ { sub(/^[^ ]+ +/, ""); print }')"
   echo "Release ${OLD_SHA:0:7} -> ${release_sha:0:7}: $(grep -c . <<< "${CHANGED}" || true) changed path(s)"
 
-  # Evidence and claim authorities are lazy. Materialize empty SQLite files
-  # before backup so a deployment with no traffic still protects the exact set.
+  # The service creates these four on first use. Create the missing ones before the backup, so
+  # that a deployment with no traffic still protects the exact set.
   run_as_app "${VENV}/bin/python" -c \
     'import sqlite3, sys; [sqlite3.connect(path).close() for path in sys.argv[1:]]' \
-    "${DELIVERY_DB}" "${EVIDENCE_GRAPH_DB}" "${CLAIM_LIFECYCLE_DB}"
+    "${FLUCTARA_RIGHTS_DB_PATH}" "${FLUCTARA_DELIVERY_DB_PATH}" \
+    "${FLUCTARA_EVIDENCE_GRAPH_DB_PATH}" "${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH}"
 
   # Try the backup while the service still runs and nothing has changed, so that a full disk
   # or an unreadable database stops the release here. The copies are taken one after another
   # under a writing service and may not fit together: never restore from this set.
-  backup_databases trial "${TRIAL_BACKUP}"
+  backup_databases trial "${VENV}"
+  keep_previous_tree
 
-  # Make the application tree equal to the staged tree; runtime-only paths stay.
-  run_as_app rsync -a --checksum --delete "${RUNTIME_EXCLUDES[@]}" "${STAGED_TREE}/" "${APP_DIR}/"
+  if [ "${MOVING}" = 1 ]; then
+    create_python_environment "${ENVIRONMENT}" "${APP_DIR}" "${STAGED_TREE}"
+    # The editable install is repeated from its final place while the service is stopped: fetch
+    # what that needs now, so that it depends on no network then.
+    BUILD_TOOLS="${ENVIRONMENT}/build-tools"
+    local declared build_requires
+    declared="$(python3 -c \
+      'import sys, tomllib; print(*tomllib.load(open(sys.argv[1], "rb"))["build-system"]["requires"], sep="\n")' \
+      "${STAGED_TREE}/pyproject.toml")"
+    mapfile -t build_requires <<< "${declared}"
+    run_as_app "${ENVIRONMENT}/bin/pip" download --quiet --dest "${BUILD_TOOLS}" "${build_requires[@]}" "editables~=0.3"
+  else
+    # Make the application tree equal to the staged tree; runtime-only paths stay.
+    sync_tree "${STAGED_TREE}" "${APP_DIR}"
+  fi
 
-  # Install the hash-pinned runtime dependency set the runtime SBOM describes, then
-  # refresh the editable install without resolving any version range anew.
-  cd "${APP_DIR}"
-  run_as_app "${VENV}/bin/pip" install --require-hashes -r "${RUNTIME_LOCK}" --quiet
-  run_as_app "${VENV}/bin/pip" install --no-deps -e . --quiet
+  install_release "${TREE}" "${ENVIRONMENT}"
 
-  # Rebuild the Rust extension only when its source moved.
-  if [ "${FLUCTARA_FORCE_RUST:-0}" != "1" ] && ! grep -q '^fluctara-rs/' <<< "${CHANGED}"; then
+  # Rebuild the Rust extension only when its source moved or the environment is new.
+  if [ "${FLUCTARA_FORCE_RUST:-0}" != "1" ] && [ "${MOVING}" = 0 ] \
+      && ! grep -q '^fluctara-rs/' <<< "${CHANGED}"; then
     echo "Rust source unchanged — skipping maturin"
   else
-    run_as_app bash -c "${RUST_PATH} cd '${APP_DIR}/fluctara-rs' \
-      && source '${VENV}/bin/activate' \
-      && CARGO_BUILD_JOBS='${BUILD_JOBS}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"
+    build_extension "${TREE}" "${ENVIRONMENT}"
   fi
 
   # Rehearse the migrations on restored copies, only when the migration tree moved; the DB is
@@ -168,71 +148,33 @@ main() {
     echo "Migrations unchanged — skipping rehearsal + alembic"
     migrate=0
   else
-    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && fluctara ops sqlite-safety-gate \
-      --reason premigration \
-      --backup-root '${GATE_BACKUP}' \
-      --staging-root '${GATE_STAGING}' \
-      --database 'auth=${AUTH_DB}' \
-      --database 'billing=${BILLING_DB}' \
-      --database 'mail=${MAIL_DB}' \
-      --database 'rights=${RIGHTS_DB}' \
-      --database 'delivery=${DELIVERY_DB}' \
-      --database 'evidence-graph=${EVIDENCE_GRAPH_DB}' \
-      --database 'claim-lifecycle=${CLAIM_LIFECYCLE_DB}' \
-      --database 'app=${APP_DB}' \
-      --migration-command 'alembic upgrade head' \
-      --smoke-command 'python validation/scripts/smoke_test.py'"
+    local entry gate=(fluctara ops sqlite-safety-gate --reason premigration
+      --backup-root "${GATE_BACKUP}" --staging-root "${GATE_STAGING}")
+    for entry in "${DATABASES[@]}"; do gate+=(--database "${entry}"); done
+    gate+=(--migration-command "alembic upgrade head" --smoke-command "python validation/scripts/smoke_test.py")
+    in_environment "${ENVIRONMENT}" "${TREE}" "${gate[@]}"
   fi
 
   # Validate the new code + extension + deps BEFORE touching the live service.
-  run_as_app "${VENV}/bin/python" -c "from fluctara.server import create_app; import fluctara; app = create_app(); print(f'dry-run OK: fluctara {fluctara.__version__}, {len(app.routes)} routes')"
+  run_as_app env --chdir="${TREE}" "${ENVIRONMENT}/bin/python" -c "from fluctara.server import create_app; import fluctara; app = create_app(); print(f'dry-run OK: fluctara {fluctara.__version__}, {len(app.routes)} routes')"
 
   # From here on nothing writes to the databases until the new release starts. One backup of
   # all eight stores now holds one moment: a restore cannot bring back what was erased meanwhile.
+  WHAT_FAILED=release
   pause_writers
-  backup_databases predeploy "${PREDEPLOY_BACKUP}"
+  backup_databases predeploy "${ENVIRONMENT}"
   run_as_app rm -rf -- "${TRIAL_BACKUP:?}"
+  if [ "${MOVING}" = 1 ]; then switch_environment; fi
   if [ "${migrate}" = 1 ]; then
-    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && alembic upgrade head"
+    in_environment "${VENV}" "${APP_DIR}" alembic upgrade head
   fi
 
-  # The daily statistics snapshot units: written from this release, so an existing
-  # host gets them on update as a fresh host gets them on setup.
-  write_user_statistics_units "${SYSTEMD_DIR}" "${APP_DIR}" "${ENV_FILE}" "$(dirname "${APP_DB}")"
-  write_consent_proof_units "${SYSTEMD_DIR}" "${APP_DIR}" "${ENV_FILE}" "$(dirname "${APP_DB}")"
-  systemctl daemon-reload
+  write_job_units "${APP_DIR}"
   systemctl enable --now fluctara-user-statistics.timer
   systemctl enable --now fluctara-consent-proof-retention.timer
 
-  # The tree now on disk is the release: record it before the restart.
-  printf '%s\n' "${release_sha}" | run_as_app tee "${APP_DIR}/DEPLOYED_SHA" >/dev/null
-
-  # Start the new release and wait out the cold start.
-  systemctl restart "${SERVICE}"
-  echo "Waiting for ${HEALTH_URL} (timeout ${HEALTH_TIMEOUT}s)"
-  DEADLINE=$((SECONDS + HEALTH_TIMEOUT))
-  until curl -fsS "${HEALTH_URL}" >/dev/null 2>&1; do
-    if [ "${SECONDS}" -ge "${DEADLINE}" ]; then
-      echo "ERROR: ${SERVICE} not healthy within ${HEALTH_TIMEOUT}s" >&2
-      systemctl status "${SERVICE}" --no-pager >&2 || true
-      exit 1
-    fi
-    sleep 3
-  done
-
-  # The service must report the release just recorded; any other answer means the
-  # process did not start from this tree.
-  local health served
-  health="$(curl -fsS "${HEALTH_URL}" || true)"
-  served="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1]).get("release", ""))' "${health}" || true)"
-  if [[ "${served}" != "${release_sha}" ]]; then
-    echo "ERROR: ${SERVICE} reports release ${served:-none}, not ${release_sha}" >&2
-    exit 1
-  fi
-
-  trap - EXIT
-  if [ "${#PAUSED_TIMERS[@]}" -gt 0 ]; then systemctl start "${PAUSED_TIMERS[@]}"; fi
-  echo "Service was stopped for $((SECONDS - PAUSED_AT))s"
+  start_release "${release_sha}"
+  resume_writers
 
   # The staged copy has served its purpose once the release is healthy.
   rm -rf -- "${STAGED_TREE:?}" "${MANIFEST:?}"
@@ -240,64 +182,45 @@ main() {
   echo "=== Update Complete ==="
   echo "Deployed: ${release_sha}"
   echo "Status: $(systemctl is-active "${SERVICE}")"
-  echo "Health: ${health}"
 }
 
-# Back up the eight databases, and the stores that the service creates beside them on first use,
-# as one verified set.
+# Keep the tree of the running release beside the application, for deploy/rollback.sh. A copy
+# that exists stays when an interrupted attempt may have mixed the new source into the
+# application, and when the running release does not answer and so is not one to return to.
+keep_previous_tree() {
+  if [[ "$(cat "${PREVIOUS_TREE}/DEPLOYED_SHA" 2>/dev/null || true)" == "${OLD_SHA}" ]]; then return 0; fi
+  if [[ "$(served_release || true)" != "${OLD_SHA}" ]]; then
+    echo "${SERVICE} does not report ${OLD_SHA}: ${PREVIOUS_TREE} stays as it is"
+    return 0
+  fi
+  install -d -o "${APP_USER}" -g "${APP_USER}" -m 0755 "${PREVIOUS_TREE}"
+  run_as_app rm -f -- "${PREVIOUS_TREE}/DEPLOYED_SHA"
+  sync_tree "${APP_DIR}" "${PREVIOUS_TREE}"
+  name_previous_environment "${VENV}"
+  # Written last: without it the copy counts as incomplete.
+  printf '%s\n' "${OLD_SHA}" | run_as_app tee "${PREVIOUS_TREE}/DEPLOYED_SHA" >/dev/null
+}
+
+# Record beside the previous tree which environment of the application it runs in.
 #
 # Arguments:
-#   $1  reason that the manifest records
-#   $2  directory for the set
-backup_databases() {
-  local data_dir store databases=("${DATABASES[@]}")
-  data_dir="$(dirname -- "${APP_DB}")"
-  for store in sessions outcomes arsis_profiles; do
-    if [ -f "${data_dir}/${store}.db" ]; then databases+=(--database "${store}=${data_dir}/${store}.db"); fi
-  done
-  run_as_app "${VENV}/bin/fluctara" ops sqlite-backup --reason "$1" --backup-root "$2" "${databases[@]}"
+#   $1  directory of the environment
+name_previous_environment() {
+  basename -- "$1" | run_as_app tee "${PREVIOUS_TREE}/.environment" >/dev/null
 }
 
-# Stop everything that writes to the databases: first the timers, then the service. A job that is
-# already running is left to finish, because a killed mail job may send a message twice.
-pause_writers() {
-  local job state deadline
-  for job in "${WRITER_JOBS[@]}"; do
-    if systemctl is-active --quiet "${job}.timer"; then PAUSED_TIMERS+=("${job}.timer"); fi
-  done
-  if [ "${#PAUSED_TIMERS[@]}" -gt 0 ]; then systemctl stop "${PAUSED_TIMERS[@]}"; fi
-  deadline=$((SECONDS + JOB_TIMEOUT))
-  for job in "${WRITER_JOBS[@]}"; do
-    while true; do
-      state="$(systemctl show --property=ActiveState --value "${job}.service")" || state=unknown
-      case "${state}" in inactive | failed) break ;; esac
-      if [ "${SECONDS}" -ge "${deadline}" ]; then
-        echo "ABORT: ${job}.service is still ${state} after ${JOB_TIMEOUT}s; ${SERVICE} was not stopped." >&2
-        if [ "${#PAUSED_TIMERS[@]}" -gt 0 ]; then systemctl start "${PAUSED_TIMERS[@]}"; fi
-        return 1
-      fi
-      sleep 1
-    done
-  done
-  trap report_pause EXIT
-  PAUSED_AT="${SECONDS}"
-  systemctl stop "${SERVICE}"
-}
-
-# On a failure after the stop, say what does not run and where the backup is.
-report_pause() {
-  local status=$?
-  if [ "${status}" -ne 0 ]; then
-    echo "The release failed after ${SERVICE} was stopped: see \"When a release fails\" in deploy/README.md." >&2
-    echo "Timers still stopped: ${PAUSED_TIMERS[*]:-none}. Backup: ${PREDEPLOY_BACKUP}" >&2
+# Put the staged tree and the environment built for it in place. The old environment keeps its
+# content under the name of its Python version, and the previous tree learns that name.
+switch_environment() {
+  sync_tree "${STAGED_TREE}" "${APP_DIR}"
+  if [ ! -L "${VENV}" ]; then run_as_app mv -T -- "${VENV}" "${KEPT_ENVIRONMENT}"; fi
+  if [[ "$(cat "${PREVIOUS_TREE}/.environment" 2>/dev/null || true)" == "$(basename -- "${VENV}")" ]]; then
+    name_previous_environment "${KEPT_ENVIRONMENT}"
   fi
-}
-
-# Run a command as the app user with the app user's HOME: runuser keeps the caller's
-# HOME, and cargo, rustup and pip resolve their state from it.
-run_as_app() {
-  local user="${APP_USER:-${FLUCTARA_APP_USER:-fluctara}}"
-  runuser -u "${user}" -- env HOME="${APP_HOME:-${FLUCTARA_APP_HOME:-/home/${user}}}" "$@"
+  run_as_app ln -sfT -- "$(basename -- "${ENVIRONMENT}")" "${VENV}"
+  run_as_app env --chdir="${APP_DIR}" PIP_NO_INDEX=1 PIP_FIND_LINKS="${BUILD_TOOLS}" \
+    "${VENV}/bin/pip" install --no-deps -e . --quiet
+  run_as_app rm -rf -- "${BUILD_TOOLS:?}"
 }
 
 main "$@"

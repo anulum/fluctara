@@ -85,9 +85,11 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
 2. makes a trial backup of all eight databases under `/var/backups/fluctara/trial/`,
    so that a full disk or an unreadable database stops the release before anything
    has changed. The service still writes at this point: never restore from this set;
-3. syncs the tree into `/opt/fluctara/app` as the service user; the runtime-only
-   paths `.venv/`, `fluctara-rs/target/`, `DEPLOYED_SHA`, `__pycache__/` and
-   `*.egg-info/` are never touched;
+3. copies the tree of the running release to `/opt/fluctara/app-previous` for
+   `deploy/rollback.sh`, provided the service reports that release as ready, then
+   syncs the new tree into `/opt/fluctara/app` as the service user; the runtime-only
+   paths `.venv`, `.venv-*/`, `fluctara-rs/target/`, `DEPLOYED_SHA`, `__pycache__/`
+   and `*.egg-info/` are never touched;
 4. installs the hash-pinned runtime dependency set
    (`pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt`) and refreshes the editable
    install without resolving anything anew (`pip install --no-deps -e .`);
@@ -137,61 +139,64 @@ release unit names the timers and the backup directory. Nothing is restored by i
 1. Read the error in `journalctl -u <unit>`.
 2. If the backup of step 8 failed, the databases are unchanged. Free the space or
    repair the cause and run the release again; the service stays down until then.
-3. If the migration failed or the new release does not become healthy, choose between
-   a corrected release and the previous one. The previous one needs the databases of
-   the restore point when the migration has changed them. With the service and the
-   timers stopped, check the set with `fluctara ops sqlite-verify-backup`, restore
-   every database of the manifest with `fluctara ops sqlite-restore --replace`, then release the
-   previous commit. The [database manual](../docs/manual/architecture/database.md)
-   shows both commands.
+3. If the migration failed or the new release does not become healthy, release a
+   corrected commit or return to the previous release as described below.
 4. After the service is healthy, start the timers that the journal named, for example
    `systemctl start fluctara-mail-deliver.timer`.
+
+### Returning to the previous release
+
+`deploy/rollback.sh` returns the host to the release that `deploy/update.sh` kept in
+`/opt/fluctara/app-previous`. Run it as root on the host:
+
+```bash
+FLUCTARA_RESTORE_BACKUP=/var/backups/fluctara/predeploy/<stamp> \
+  bash /opt/fluctara/app/deploy/rollback.sh
+```
+
+It verifies the named backup set, stops the timers and the service, saves the present
+databases under `/var/backups/fluctara/prerollback/`, restores the set, puts the
+previous tree and its environment back, starts the service and requires it to report
+the previous commit. What was written after the restore point is then only in the
+`prerollback` set.
+
+Without `FLUCTARA_RESTORE_BACKUP` the databases stay as they are. When the two
+releases have different migrations, the script refuses this until you confirm with
+`FLUCTARA_KEEP_DATABASES=1` that the previous release can run on the newer schema.
+The release notes say whether it can.
+
+The kept tree is always the last release that reported itself ready. If the script
+cannot run, restore by hand: the
+[database manual](../docs/manual/architecture/database.md) shows the commands.
 
 ## Moving the host to a new Python version
 
 The production interpreter is the floor in `pyproject.toml` (`requires-python`),
-at the patch level CI runs; `deploy/setup.sh` names it as `PRODUCTION_PYTHON`.
-`deploy/update.sh` compares the staged release's floor with the interpreter of
-`/opt/fluctara/app/.venv` before anything else and refuses a mismatch, so a release
-that raises the floor stops untouched until the environment has been rebuilt.
-Ubuntu 24.04 ships no CPython 3.14; the host takes it from uv, installed from the
-hash-locked `deploy/requirements-uv.txt`, and uv checks each interpreter download
-against its published digest.
-
-Move the host once, with the first release that raises the floor. Stage that
-release (`FLUCTARA_STAGE_ONLY=1`, as in first provisioning), then as root on the
-host, with `stage=/opt/fluctara/releases/<sha>`:
+at the patch level CI runs; `deploy/python_environment.sh` names it as
+`PRODUCTION_PYTHON`. `deploy/update.sh` compares the staged release's floor with the
+interpreter of `/opt/fluctara/app/.venv` before anything else and refuses a mismatch,
+so a release that raises the floor stops untouched until you ask for the move:
 
 ```bash
-systemctl start anulum-backup-dump.service           # host snapshot first
-uv_env=/home/fluctara/.local/share/fluctara-uv
-python_dir=/home/fluctara/.local/share/uv/python
-runuser -u fluctara -- python3 -m venv "$uv_env"
-runuser -u fluctara -- "$uv_env/bin/pip" install --require-hashes -r "$stage/deploy/requirements-uv.txt"
-runuser -u fluctara -- env UV_PYTHON_INSTALL_DIR="$python_dir" "$uv_env/bin/uv" python install 3.14.10
-
-timers="fluctara-mail-deliver.timer fluctara-user-statistics.timer fluctara-consent-proof-retention.timer"
-systemctl stop fluctara.service $timers
-mv /opt/fluctara/app/.venv /opt/fluctara/app/.venv-py312   # kept for a rollback
-runuser -u fluctara -- env UV_PYTHON_INSTALL_DIR="$python_dir" "$uv_env/bin/uv" venv --seed \
-  --python 3.14.10 /opt/fluctara/app/.venv
-runuser -u fluctara -- /opt/fluctara/app/.venv/bin/pip install maturin==1.16.0
-
-FLUCTARA_FORCE_RUST=1 FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE="$stage" \
-  bash "$stage/deploy/update.sh"
-systemctl start fluctara-mail-deliver.timer
+systemctl start anulum-backup-dump.service           # on the host: its snapshot first
+TMPDIR="$release_scratch" FLUCTARA_MOVE_PYTHON=1 FLUCTARA_RELEASE_SHA="$release_sha" deploy/release.sh
 ```
 
-The new environment holds no native extension yet, so `FLUCTARA_FORCE_RUST=1`
-rebuilds it for the new interpreter. The service is down from the stop until the
-update restarts it. `deploy/update.sh` enables the statistics and consent-proof
-timers again; the mail timer is started by hand.
+The release then differs from an ordinary one in these points:
 
-To roll back, stop the service and the timers, move `.venv` aside, move
-`.venv-py312` back to `.venv`, and release the last commit that required the old
-interpreter. If the failed release migrated the databases, restore them from its
-predeploy backup as for any release. Delete `.venv-py312` after the next
-successful release.
+- uv, installed from the hash-locked `deploy/requirements-uv.txt`, puts the
+  interpreter into `/opt/fluctara/python` and checks the download against its
+  published digest. Ubuntu 24.04 ships no CPython 3.14. The interpreter must not lie
+  under `/home`: the units set `ProtectHome=true`, so the service could not open it.
+- Dependencies, native extension, migration rehearsal and dry import run in a new
+  environment `/opt/fluctara/app/.venv-<version>` against the staged tree. The
+  service keeps running on its old source and its old interpreter meanwhile.
+- While the service is stopped, the old environment is renamed to
+  `.venv-<old version>`, the new tree is synced and `.venv` becomes a link to the
+  new environment. This needs no network and no build.
+
+`deploy/rollback.sh` points the link back to the old environment. Delete
+`.venv-<old version>` after the next successful release.
 
 ## First provisioning
 
@@ -206,7 +211,7 @@ ssh root@<host> "FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE=/opt/fluctara/r
 `deploy/setup.sh` refuses a host that already records `DEPLOYED_SHA`, then installs
 the build packages, the `fluctara` user, a Rust toolchain in that user's
 home, the application tree, the production CPython through the hash-locked uv
-described above, the venv with the native extension, the data, backup,
+described above in `/opt/fluctara/python`, the venv with the native extension, the data, backup,
 log and configuration directories, the environment file (if absent), the database
 schema, and the two systemd units with the limits above. It does not touch the TLS
 proxy, the firewall or DNS: the host operator installs the FLUCTARA Caddy site and
@@ -379,6 +384,8 @@ but performs **no** live send and refuses to run until the evidence files exist.
 | Code (exact release tree, no Git checkout) | `/opt/fluctara/app` |
 | Release record | `/opt/fluctara/app/DEPLOYED_SHA` |
 | Staged releases (removed after a healthy release) | `/opt/fluctara/releases` |
+| Previous release, for `deploy/rollback.sh` | `/opt/fluctara/app-previous` |
+| Production CPython, installed by uv | `/opt/fluctara/python` |
 | Persistent data | `/var/lib/fluctara` |
 | Paid media custody (`FLUCTARA_COMMERCE_ASSET_ROOT`, `root:fluctara` `0750`) | `/srv/fluctara-paid-media` |
 | Backups | `/var/backups/fluctara` |

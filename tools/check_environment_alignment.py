@@ -159,8 +159,9 @@ def python_runtime_set(root: Path) -> DeclarationSet:
         collected.declarations.append(Declaration("workflows (primary)", primary))
     for image in _find(_read(root, "Dockerfile"), r"FROM\s+python:([0-9][0-9.]*)"):
         collected.declarations.append(Declaration("Dockerfile", image))
-    for pin in _find(_read(root, "deploy/setup.sh"), r'^PRODUCTION_PYTHON="([0-9.]+)"'):
-        collected.declarations.append(Declaration("deploy/setup.sh", pin))
+    host = "deploy/python_environment.sh"
+    for pin in _find(_read(root, host), r'^PRODUCTION_PYTHON="([0-9.]+)"'):
+        collected.declarations.append(Declaration(host, pin))
     return collected
 
 

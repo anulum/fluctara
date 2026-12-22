@@ -16,16 +16,13 @@
 #     bash /opt/fluctara/releases/<sha>/deploy/setup.sh
 set -euo pipefail
 
-# The production interpreter: the floor in pyproject.toml, at the patch level CI runs.
-# uv installs it from the hash-locked deploy/requirements-uv.txt; Ubuntu 24.04 ships no
-# python3.14, and uv checks every interpreter download against its published digest.
-PRODUCTION_PYTHON="3.14.10"
 # The Rust installer. The digest is the one published beside the archive of this version;
 # to use another version, set both.
 RUSTUP_VERSION="${FLUCTARA_RUSTUP_VERSION:-1.29.4}"
 RUSTUP_SHA256="${FLUCTARA_RUSTUP_SHA256:-dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13}"
 RUNTIME_EXCLUDES=(
-  --exclude=/.venv/
+  --exclude=/.venv
+  --exclude=/.venv-*/
   --exclude=/fluctara-rs/target/
   --exclude=/DEPLOYED_SHA
   --exclude=__pycache__/
@@ -92,25 +89,15 @@ main() {
   install -d -o "${APP_USER}" -g "${APP_USER}" -m 0755 "${app_dir}"
   run_as_app rsync -a --delete "${RUNTIME_EXCLUDES[@]}" "${staged}/" "${app_dir}/"
 
-  echo "==> CPython ${PRODUCTION_PYTHON} for ${APP_USER}"
-  local uv_env="${app_home}/.local/share/fluctara-uv"
-  local python_dir="${app_home}/.local/share/uv/python"
-  if [[ ! -x "${uv_env}/bin/uv" ]]; then
-    run_as_app python3 -m venv "${uv_env}"
-    run_as_app "${uv_env}/bin/pip" install --require-hashes -r "${app_dir}/deploy/requirements-uv.txt"
-  fi
-  run_as_app env UV_PYTHON_INSTALL_DIR="${python_dir}" "${uv_env}/bin/uv" python install "${PRODUCTION_PYTHON}"
-
-  echo "==> Python environment and native extension"
-  run_as_app env UV_PYTHON_INSTALL_DIR="${python_dir}" "${uv_env}/bin/uv" venv --seed \
-    --python "${PRODUCTION_PYTHON}" "${app_dir}/.venv"
-  run_as_app "${app_dir}/.venv/bin/pip" install --upgrade pip
+  # shellcheck source=deploy/python_environment.sh
+  source "${staged}/deploy/python_environment.sh"
+  echo "==> CPython ${PRODUCTION_PYTHON}, Python environment and native extension"
+  create_python_environment "${app_dir}/.venv" "${app_dir}" "${app_dir}"
   # The hash-pinned runtime set the runtime SBOM describes, the project without
-  # resolving anything anew, and the pinned extension builder.
+  # resolving anything anew.
   run_as_app bash -c "cd '${app_dir}' \
     && '${app_dir}/.venv/bin/pip' install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt \
-    && '${app_dir}/.venv/bin/pip' install --no-deps -e . \
-    && '${app_dir}/.venv/bin/pip' install maturin==1.16.0"
+    && '${app_dir}/.venv/bin/pip' install --no-deps -e ."
   run_as_app bash -c "${rust_path} cd '${app_dir}/fluctara-rs' \
     && source '${app_dir}/.venv/bin/activate' \
     && CARGO_BUILD_JOBS='${build_jobs}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"
@@ -136,11 +123,11 @@ main() {
   load_systemd_env_file "${env_file}"
 
   echo "==> Databases"
-  # Evidence and claim authorities are lazy; materialize them so the first backup has the full set.
+  # The service creates these four on first use; create them now so the first backup has the full set.
   run_as_app "${app_dir}/.venv/bin/python" -c \
     'import sqlite3, sys; [sqlite3.connect(path).close() for path in sys.argv[1:]]' \
-    "${FLUCTARA_DELIVERY_DB_PATH:?}" "${FLUCTARA_EVIDENCE_GRAPH_DB_PATH:?}" \
-    "${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH:?}"
+    "${FLUCTARA_RIGHTS_DB_PATH:?}" "${FLUCTARA_DELIVERY_DB_PATH:?}" \
+    "${FLUCTARA_EVIDENCE_GRAPH_DB_PATH:?}" "${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH:?}"
   run_as_app bash -c "cd '${app_dir}' && '${app_dir}/.venv/bin/alembic' upgrade head"
 
   echo "==> systemd units"

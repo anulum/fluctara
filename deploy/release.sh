@@ -112,6 +112,7 @@ main() {
   local start="systemd-run --quiet --unit=${unit_q} --description=${description_q}"
   start+=" -p RemainAfterExit=yes -p Environment=HOME=/root"
   start+=" -p Environment=FLUCTARA_RELEASE_SHA=${release_sha} -p Environment=FLUCTARA_STAGED_TREE=${stage_q}"
+  if [[ "${FLUCTARA_MOVE_PYTHON:-0}" == "1" ]]; then start+=" -p Environment=FLUCTARA_MOVE_PYTHON=1"; fi
   start+=" /bin/bash ${stage_q}/deploy/update.sh"
   "${SSH[@]}" "${start}"
 

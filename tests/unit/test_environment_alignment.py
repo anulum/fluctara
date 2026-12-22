@@ -69,7 +69,7 @@ def _repo(
         f'[workspace.package]\nedition = "2024"\nrust-version = "{msrv}"\n', encoding="utf-8"
     )
     (root / "deploy").mkdir()
-    (root / "deploy" / "setup.sh").write_text(
+    (root / "deploy" / "python_environment.sh").write_text(
         f'#!/usr/bin/env bash\nPRODUCTION_PYTHON="{host_python}"\n', encoding="utf-8"
     )
     return root
@@ -140,7 +140,8 @@ def test_a_production_host_on_another_python_fails(tmp_path: Path) -> None:
 
     assert runtime.agrees is False
     assert runtime.values == {"3.14.9", "3.14.10"}
-    assert "deploy/setup.sh" in {declaration.where for declaration in runtime.declarations}
+    places = {declaration.where for declaration in runtime.declarations}
+    assert "deploy/python_environment.sh" in places
 
 
 def test_a_base_image_below_the_declared_msrv_is_reported_separately(tmp_path: Path) -> None:
@@ -258,7 +259,7 @@ def test_a_repository_whose_workflows_pin_no_python_reports_the_runtime_pins(
 
     runtime = python_runtime_set(root)
 
-    assert [d.where for d in runtime.declarations] == ["Dockerfile", "deploy/setup.sh"]
+    assert [d.where for d in runtime.declarations] == ["Dockerfile", "deploy/python_environment.sh"]
     assert runtime.agrees is True
 
 

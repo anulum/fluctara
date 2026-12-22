@@ -29,6 +29,7 @@ DEPLOY_FILES = (
     "release.sh",
     "update.sh",
     "env_file.sh",
+    "host_steps.sh",
     "user_statistics_units.sh",
     "consent_proof_units.sh",
 )
@@ -184,6 +185,8 @@ class ReleaseHarness:
             "  esac\n"
             "fi\n",
         )
+        # install -d -o <user> -g <group> -m <mode> <dir>: ownership is the host's job.
+        _write_stub(self.stub_bin / "install", 'mkdir -p "${@: -1}"\n')
         # Like the service, report the release recorded in the tree it started from.
         _write_stub(
             self.stub_bin / "curl",

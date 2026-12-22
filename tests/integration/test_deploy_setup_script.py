@@ -70,17 +70,13 @@ class SetupHarness:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content)
         (self.staged / "deploy").mkdir()
-        shutil.copyfile(
-            REPO_ROOT / "deploy" / "env_file.sh", self.staged / "deploy" / "env_file.sh"
-        )
-        shutil.copyfile(
-            REPO_ROOT / "deploy" / "user_statistics_units.sh",
-            self.staged / "deploy" / "user_statistics_units.sh",
-        )
-        shutil.copyfile(
-            REPO_ROOT / "deploy" / "consent_proof_units.sh",
-            self.staged / "deploy" / "consent_proof_units.sh",
-        )
+        for name in (
+            "consent_proof_units.sh",
+            "env_file.sh",
+            "python_environment.sh",
+            "user_statistics_units.sh",
+        ):
+            shutil.copyfile(REPO_ROOT / "deploy" / name, self.staged / "deploy" / name)
         self.manifest = tmp_path / "releases" / f"{SHA}.sha256"
         self.manifest.write_text(_manifest_of(self.staged))
 
@@ -130,7 +126,7 @@ class SetupHarness:
             + "PIP\n"
             + 'chmod +x "$3/bin/pip"\n',
         )
-        # uv: "python install" is logged; "venv --seed --python X DIR" creates the app venv.
+        # uv: "python install" is logged; "venv ... DIR" creates the app venv.
         self.uv_stub = self.tmp / "uv-stub"
         self.uv_stub.write_text(
             "#!/usr/bin/env bash\n"
@@ -208,15 +204,16 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     assert "alembic upgrade head" in calls
     assert f"DB={harness.data_dir}/app.db" in calls
     uv_env = harness.home / ".local" / "share" / "fluctara-uv"
-    assert f"pip install --require-hashes -r {harness.app_dir}/deploy/requirements-uv.txt" in calls
-    assert f"uv-env UV_PYTHON_INSTALL_DIR={harness.home}/.local/share/uv/python" in calls
-    assert f"uv venv --seed --python 3.14.10 {harness.app_dir}/.venv" in calls
+    assert f"--require-hashes -r {harness.app_dir}/deploy/requirements-uv.txt" in calls
+    # The units hide /home from the service, so its interpreter lies beside the application.
+    assert f"uv-env UV_PYTHON_INSTALL_DIR={harness.app_dir.parent}/python" in calls
+    assert f"--managed-python --python 3.14.10 {harness.app_dir}/.venv\n" in calls
     assert (uv_env / "bin" / "uv").exists()
     lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt"
     installs = [
+        calls.index("pip install --quiet maturin==1.16.0"),
         calls.index(lock),
         calls.index("pip install --no-deps -e ."),
-        calls.index("pip install maturin==1.16.0"),
         calls.index("maturin develop"),
     ]
     assert installs == sorted(installs)
@@ -226,7 +223,7 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
         calls.index("useradd"),
         calls.index("python3 -m venv"),
         calls.index("uv python install 3.14.10"),
-        calls.index("uv venv --seed --python 3.14.10"),
+        calls.index("uv venv --seed --clear --managed-python --python 3.14.10"),
         calls.index("maturin develop"),
         calls.index("alembic upgrade head"),
         calls.index("systemctl enable --now fluctara.service"),
@@ -388,6 +385,7 @@ def test_existing_env_file_and_user_and_toolchain_are_kept(tmp_path: Path) -> No
     harness.config_dir.mkdir(parents=True)
     prepared = (
         f"FLUCTARA_DB_PATH={harness.data_dir}/app.db\n"
+        f"FLUCTARA_RIGHTS_DB_PATH={harness.data_dir}/rights.db\n"
         f"FLUCTARA_DELIVERY_DB_PATH={harness.data_dir}/delivery.db\n"
         f"FLUCTARA_EVIDENCE_GRAPH_DB_PATH={harness.data_dir}/evidence-graph.db\n"
         f"FLUCTARA_CLAIM_LIFECYCLE_DB_PATH={harness.data_dir}/claim-lifecycle.db\n"

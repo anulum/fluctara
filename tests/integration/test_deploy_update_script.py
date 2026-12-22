@@ -30,9 +30,16 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SH = REPO_ROOT / "deploy" / "update.sh"
-ENV_FILE_SH = REPO_ROOT / "deploy" / "env_file.sh"
-STATS_UNITS_SH = REPO_ROOT / "deploy" / "user_statistics_units.sh"
-CONSENT_UNITS_SH = REPO_ROOT / "deploy" / "consent_proof_units.sh"
+# What the staged tree of a release brings for its own installation.
+DEPLOY_FILES = (
+    "consent_proof_units.sh",
+    "env_file.sh",
+    "host_steps.sh",
+    "python_environment.sh",
+    "requirements-uv.txt",
+    "rollback.sh",
+    "user_statistics_units.sh",
+)
 
 OLD_SHA = "a" * 40
 NEW_SHA = "b" * 40
@@ -42,6 +49,7 @@ BASE_TREE = {
     "README.md": "base\n",
     "fluctara-rs/src/lib.rs": "// base\n",
     "src/fluctara/db/migrations/env.py": "# base\n",
+    "src/fluctara/db/migrations/versions/a1_first.py": "# first\n",
     "validation/scripts/smoke_test.py": "print('smoke')\n",
 }
 
@@ -57,9 +65,8 @@ def _write_tree(root: Path, files: dict[str, str]) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content)
     (root / "deploy").mkdir(exist_ok=True)
-    shutil.copyfile(ENV_FILE_SH, root / "deploy" / "env_file.sh")
-    shutil.copyfile(STATS_UNITS_SH, root / "deploy" / "user_statistics_units.sh")
-    shutil.copyfile(CONSENT_UNITS_SH, root / "deploy" / "consent_proof_units.sh")
+    for name in DEPLOY_FILES:
+        shutil.copyfile(REPO_ROOT / "deploy" / name, root / "deploy" / name)
 
 
 def manifest_of(root: Path) -> str:
@@ -170,6 +177,8 @@ class UpdateHarness:
             self.stub_bin / "runuser",
             'while [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n',
         )
+        # install -d -o <user> -g <group> -m <mode> <dir>: ownership is the host's job.
+        _write_stub(self.stub_bin / "install", 'mkdir -p "${@: -1}"\n')
         _write_stub(
             self.stub_bin / "systemctl",
             f'echo "systemctl $*" >> "{self.call_log}"\n'
@@ -258,6 +267,11 @@ def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) ->
         assert f"--database {name}=" in calls
     assert "--database claim-lifecycle=" in calls
     assert "--database app=" in calls
+    # The four stores that the service creates on first use exist before the first backup.
+    created = calls.splitlines()[0]
+    assert created.startswith("python -c import sqlite3")
+    for name in ("rights", "delivery", "evidence-graph", "claim-lifecycle"):
+        assert f"{harness.tmp}/db/{name}.db" in created
     lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt --quiet"
     assert lock in calls
     assert "pip install --no-deps -e . --quiet" in calls
@@ -347,8 +361,11 @@ def test_the_restore_point_is_taken_while_nothing_writes(tmp_path: Path) -> None
         "curl -fsS",
         "systemctl start fluctara-mail-deliver.timer",
     )
-    # The two stop lines share their beginning, so the service is looked up exactly.
-    order[7] = harness.calls.splitlines().index("systemctl stop fluctara")
+    lines = harness.calls.splitlines()
+    # The two stop lines share their beginning, so the service is looked up exactly; the running
+    # release is asked for its readiness before the new one is.
+    order[7] = lines.index("systemctl stop fluctara")
+    order[11] = [i for i, line in enumerate(lines) if line.startswith("curl -fsS")][-1]
     assert order == sorted(order)
     assert "Service was stopped for" in result.stdout
 
@@ -593,6 +610,7 @@ def test_a_venv_on_another_python_refuses_before_anything_changes(tmp_path: Path
     assert result.returncode != 0
     assert "requires Python 3.14, but" in result.stderr
     assert "runs Python 3.12." in result.stderr
+    assert "FLUCTARA_MOVE_PYTHON=1 moves the host to Python 3.14.10" in result.stderr
     assert harness.calls == ""
     assert (harness.app_dir / "README.md").read_text() == "base\n"
     assert harness.deployed_sha() == OLD_SHA
