@@ -87,8 +87,10 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
         errors: list[str] = []
         requests: list[str] = []
         review.on("pageerror", lambda error: errors.append(str(error)))
-        review.on("request", lambda request: requests.append(request.url))
+        # The page may still ask for its fonts; from here on it works without the network.
         review.wait_for_load_state("load")
+        review.evaluate("() => document.fonts.ready.then(() => true)")
+        review.on("request", lambda request: requests.append(request.url))
         review.context.set_offline(True)
         ref = np.zeros((10, 10, 10), dtype=bool)
         ref[2:6, 2:6, 2:6] = True
