@@ -11,12 +11,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tools.public_topic_content import LENGTH_BANDS, PRICE_TAX_NOTE, TOPIC_PAGES
-from tools.public_topic_site import render
+from tools.public_topic_site import check, render
 
 from fluctara.commerce.purchase_policy import purchase_access_ends
 from fluctara.platform.membership import Tier, get_limits, get_tier_info
 
 SITE = Path(__file__).resolve().parents[2] / "docs/site"
+
+
+def test_the_committed_pages_match_their_source() -> None:
+    """A page edited by hand would lose the edit when the pages are next rendered."""
+    assert check(SITE) == []
 
 
 def test_membership_copy_matches_explicit_unlimited_policy() -> None:

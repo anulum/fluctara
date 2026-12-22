@@ -974,6 +974,7 @@ DEVELOPERS = TopicPage(
         "surface; the authoritative specification travels with the release you are using."
     ),
     related=(
+        ("https://fluctara.com/manual/", "Manual of each release"),
         ("/technology/", "What the engine generates"),
         ("/reliability/", "Published technical records"),
         ("/about/", "Licensing and contact"),
