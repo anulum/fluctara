@@ -80,6 +80,10 @@ cmp "$OUT/check/release/SBOM.sha256" "$RELEASE/SBOM.sha256"
 (cd "$OUT/check/source" && sha256sum --strict --check ../release/SBOM.sha256)
 ```
 
+The archive is an [RO-Crate 1.3](https://www.researchobject.org/ro-crate/specification/1.3/). Its
+`ro-crate-metadata.json` names the release, the licence and every file, with a description, the size and
+the SHA-256. A research archive can read it without knowing this project. It repeats facts and adds none.
+
 Review `index.json` for the application, package URLs and advisory paths. Compare each included document
 with its approved original. Retain the release signatures and provenance alongside the archive.
 The ZIP has its own internal checksums. Signing and publication of the ZIP require separate authorization.

@@ -23,12 +23,13 @@ from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 from tools.release_advisories import collect
+from tools.release_crate import CHECKSUMS_NAME, METADATA_NAME, crate_metadata
 from tools.release_inventory import inventory
 from tools.release_lifecycle import declaration
 
 
-def _check_lifecycle(product: str, tag: str, data: bytes) -> None:
-    """Recreate the complete per-release profile and check its identity and ordering."""
+def _check_lifecycle(product: str, tag: str, data: bytes) -> str:
+    """Recreate the complete per-release profile, check it and return the publication time."""
     doc = json.loads(data)
     events = doc.get("events") if isinstance(doc, dict) else None
     if not isinstance(events, list) or len(events) not in (1, 2):
@@ -38,9 +39,11 @@ def _check_lifecycle(product: str, tag: str, data: bytes) -> None:
         ended = events[0]
         previous = ended["versions"][0]["range"].split("/", 1)[-1]
         replacement = ["v" + previous, ended["effective"], ended["published"]]
-    expected = declaration(product, tag, events[-1]["published"], replacement)
+    published = str(events[-1]["published"])
+    expected = declaration(product, tag, published, replacement)
     if data != (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode():
         raise ValueError("Lifecycle declaration does not match the release")
+    return published
 
 
 def _archive(output: Path, files: dict[str, bytes]) -> None:
@@ -49,7 +52,7 @@ def _archive(output: Path, files: dict[str, bytes]) -> None:
         f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())
     )
     with ZipFile(output, "x", compression=ZIP_STORED) as archive:
-        for name, content in sorted({**files, "SHA256SUMS": sums.encode()}.items()):
+        for name, content in sorted({**files, CHECKSUMS_NAME: sums.encode()}.items()):
             entry = ZipInfo(name)
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
@@ -80,7 +83,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("provide --schemas exactly when including advisory pairs")
 
     lifecycle = args.lifecycle.read_bytes()
-    _check_lifecycle(args.product, args.tag, lifecycle)
+    published = _check_lifecycle(args.product, args.tag, lifecycle)
     release = inventory(args.product, args.tag, args.source, args.release)
     files = {**release.documents, "lifecycle.cle.json": lifecycle}
     notices = collect(release.product, args.pair or [], args.schemas)
@@ -92,6 +95,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "advisories": sorted(notices),
     }
     files["index.json"] = (json.dumps(index, sort_keys=True, indent=2) + "\n").encode()
+    files[METADATA_NAME] = crate_metadata(args.product, release.product, args.tag, published, files)
     _archive(args.output, files)
 
 
