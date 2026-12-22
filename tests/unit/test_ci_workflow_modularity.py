@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import runpy
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -359,6 +361,118 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     assert modularity.audit_ci_workflow_modularity(policy) == []
     assert modularity.main() == 0
     assert "stable required-gate" in capsys.readouterr().out
+
+
+def _run_step(job: str, name: str, cwd: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    """Run the script of one release step as the hosted runner does."""
+    path = inventory.workflow_path_for_job(job)
+    steps = yaml.load(path.read_text(), Loader=yaml.BaseLoader)["jobs"][job]["steps"]
+    script = next(step["run"] for step in steps if step.get("name") == name)
+    return subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=cwd,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _compared_release(root: Path) -> None:
+    """Pass two equal sets of small builds through the comparison and inventory steps."""
+    repository = inventory.REPOSITORY_ROOT
+    head = ["git", "rev-parse", "HEAD"]
+    commit = subprocess.check_output(head, cwd=repository, text=True)
+    app = tomllib.loads((repository / "pyproject.toml").read_text())["project"]["version"]
+    cargo = tomllib.loads((repository / "fluctara-rs/Cargo.toml").read_text())
+    engine = f"fluctara_python-{cargo['workspace']['package']['version']}"
+    builds = {
+        "source-distributions": [
+            f"fluctara-{app}-py3-none-any.whl",
+            f"fluctara-{app}.tar.gz",
+            f"{engine}.tar.gz",
+        ]
+    }
+    for machine in ("x86_64", "aarch64"):
+        builds[f"native-{machine}"] = [
+            f"{engine}-{abi}-manylinux_2_39_{machine}.whl"
+            for abi in ("cp314-cp314", "cp314-cp314t", "cp315-cp315")
+        ]
+    for prefix in ("fluctara", "fluctara-rebuild"):
+        for target, names in builds.items():
+            build = root / "inputs" / f"{prefix}-{target}"
+            (build / "dist").mkdir(parents=True)
+            (build / "checks").mkdir()
+            (build / "checks/environment.txt").write_text(commit)
+            for name in names:
+                (build / "dist" / name).write_text(f"content of {name}")
+            digests = subprocess.check_output(["sha256sum", "--", *names], cwd=build / "dist")
+            (build / "dist/SHA256SUMS").write_bytes(digests)
+    subprocess.run(
+        ["bash", "tools/compare_release_builds.sh", root / "inputs", root / "release"],
+        cwd=repository,
+        env={
+            **{key: value for key, value in os.environ.items() if not key.startswith("GITHUB_")},
+            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+        },
+        check=True,
+        capture_output=True,
+    )
+    for inventory_file in ("app.cdx.json", "rust/engine.cdx.json"):
+        target_file = root / "docs/trust/sbom" / inventory_file
+        target_file.parent.mkdir(parents=True, exist_ok=True)
+        target_file.write_text("{}")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
+    subprocess.run([*git, "commit", "--quiet", "--allow-empty", "-m", "t"], cwd=root, check=True)
+    bound = _run_step(
+        "compare-release",
+        "Bind the source inventories to the compared release",
+        root,
+        GITHUB_SHA=subprocess.check_output(head, cwd=root, text=True).strip(),
+    )
+    assert bound.returncode == 0, bound.stderr
+
+
+def test_the_signer_takes_the_compared_release_and_refuses_any_other(tmp_path: Path) -> None:
+    """The first tagged release failed here: the step counted the files of an older Python set."""
+    _compared_release(tmp_path)
+    release = tmp_path / "release"
+    check = ("sign-release", "Check the downloaded release digests", tmp_path)
+    accepted = _run_step(*check)
+    assert accepted.returncode == 0, accepted.stderr
+
+    wheel = next(release.glob("fluctara_python-*.whl"))
+    content = wheel.read_bytes()
+    wheel.write_bytes(content + b"changed")
+    assert _run_step(*check).returncode != 0
+    wheel.unlink()
+    assert _run_step(*check).returncode != 0
+    wheel.write_bytes(content)
+    assert _run_step(*check).returncode == 0
+    (release / "added.whl").write_text("not compared")
+    assert _run_step(*check).returncode != 0
+
+
+def test_the_signer_keeps_a_release_only_with_every_signature(tmp_path: Path) -> None:
+    """The bundle joins the release when each file, the inventory and the list are signed."""
+    release = tmp_path / "release"
+    release.mkdir()
+    for name in ("a.whl", "a.tar.gz", "SBOM.sha256", "SHA256SUMS"):
+        (release / name).write_text(name)
+        (release / f"{name}.sigstore.json").write_text("{}")
+    bundle = tmp_path / "bundle.jsonl"
+    bundle.write_text("{}")
+    collect = (
+        "sign-release",
+        "Collect the provenance bundle and check each signature is present",
+        tmp_path,
+    )
+    collected = _run_step(*collect, BUNDLE=str(bundle))
+    assert collected.returncode == 0, collected.stderr
+    assert (release / "provenance.jsonl").read_text() == "{}"
+    (release / "a.whl.sigstore.json").unlink()
+    assert _run_step(*collect, BUNDLE=str(bundle)).returncode != 0
 
 
 def test_only_verified_rebuilds_can_reach_release_signing() -> None:

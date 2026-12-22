@@ -193,9 +193,8 @@ jobs:
         run: |
           cd release
           export LC_ALL=C
-          files=(*.whl *.tar.gz)
-          test "${#files[@]}" = 15
-          sha256sum -- "${files[@]}" SBOM.sha256 | cmp - SHA256SUMS
+          # The comparison job names every file; one more, one fewer or another content differs here.
+          sha256sum -- *.whl *.tar.gz SBOM.sha256 | cmp - SHA256SUMS
       - name: Sign and verify each file with Sigstore
         uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
         with:
