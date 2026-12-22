@@ -684,6 +684,7 @@ flowchart LR
 | `dependency-canary.yml` | Dependency Canary | its own triggers |
 | `dependency-review.yml` | Dependency Review | its own triggers |
 | `image-security.yml` | Container Image Security | its own triggers |
+| `manual.yml` | Publish Manual | its own triggers |
 | `pages.yml` | Deploy Site | its own triggers |
 | `release-packaging.yml` | Release packaging | its own triggers |
 | `release-provenance.yml` | Release provenance | its own triggers |
