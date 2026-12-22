@@ -157,3 +157,43 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = ["docs/site/js/sensory-nerves-data.js"]
 SPDX-FileCopyrightText = "Z-Anatomy, Gauthier Kervyn, Kousaku Okubo and BodyParts3D, The Database Center for Life Science"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The atlas pages embed adapted study data and anatomy beside Fluctara's own code. Each file
+# keeps its own header; these entries add the holders and licences of the adapted parts.
+[[annotations]]
+path = [
+    "docs/site/human-holonomic-atlas/body.html",
+    "docs/site/human-holonomic-atlas/offline/body.html.txt",
+    "docs/site/js/atlas-body.js",
+    "scripts/atlas/body.html",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Kristen Browne and Heidi Schlehlein, HuBMAP"
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
+
+[[annotations]]
+path = [
+    "docs/site/human-holonomic-atlas/index.html",
+    "docs/site/js/atlas-index.js",
+    "scripts/atlas/atlas.js",
+    "scripts/atlas/index.html",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "2025 Otto Kangasmaa",
+    "2018 Ilkka Laakso and Tuukka Lehtinen",
+    "2025 O. Kangasmaa, I. Laakso and G. Schmid",
+    "2021 C. Aydinalp, S. Joof and T. Yilmaz",
+]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0 AND CC-BY-SA-4.0"
+
+[[annotations]]
+path = [
+    "docs/site/human-holonomic-atlas/conditions.html",
+    "docs/site/human-holonomic-atlas/offline/conditions.html.txt",
+    "docs/site/js/atlas-conditions.js",
+    "scripts/atlas/conditions.html",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2020 Morin et al.", "2019 S. Ley et al."]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
