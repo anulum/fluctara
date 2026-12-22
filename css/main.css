@@ -841,8 +841,7 @@ section > .container { position: relative; z-index: 1; }
 
 @media (max-width: 768px) {
   .hero { min-height: 92vh; padding-top: var(--nav-height); }
-  .footer-grid-expanded { grid-template-columns: 1fr; }
-  .footer-grid-expanded > div:first-child { grid-column: auto; }
+  .footer-grid-expanded { grid-template-columns: 1fr 1fr; }
   .footer-bottom { flex-direction: column; }
   .demo-static span { width: 68vw; }
   .route-main { padding-top: var(--nav-height); }
