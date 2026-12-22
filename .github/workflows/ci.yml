@@ -49,6 +49,8 @@ jobs:
   coverage-evidence:
     needs: [unit-quality, integration-runtime, compiler-ffi, product-validation]
     uses: ./.github/workflows/ci-coverage-evidence.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   required-gate:
     needs:

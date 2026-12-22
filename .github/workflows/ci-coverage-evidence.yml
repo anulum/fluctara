@@ -9,6 +9,9 @@ name: CI / Coverage Evidence
 
 on:
   workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -65,6 +68,7 @@ jobs:
           # Enforce 100.00% statement and branch coverage on every graduated module group.
           python tools/verify_full_coverage_modules.py
           coverage report --show-missing --precision=2 --fail-under=99.94
+          coverage xml -o coverage-combined.xml --fail-under=0
       - name: Keep the combined coverage report
         if: ${{ !cancelled() && hashFiles('coverage-combined.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -73,3 +77,13 @@ jobs:
           path: coverage-combined.json
           retention-days: 30
           if-no-files-found: error
+      - name: Publish the combined coverage
+        # The floors above decide; this only shows the result in public. A pull request
+        # from a fork gets no token, so only a push publishes.
+        if: github.event_name == 'push'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-combined.xml
+          disable_search: true
+          fail_ci_if_error: true
