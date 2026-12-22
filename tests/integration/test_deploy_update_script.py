@@ -16,10 +16,17 @@ protection of runtime-only paths are exercised as on the host.
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import shutil
+import sqlite3
 import subprocess
+import sys
+import time
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SH = REPO_ROOT / "deploy" / "update.sh"
@@ -136,7 +143,12 @@ class UpdateHarness:
             f'HOME=$HOME JOBS=${{CARGO_BUILD_JOBS:-unset}}" >> "{self.call_log}"\n'
         )
         for name in ("pip", "fluctara", "maturin", "alembic"):
-            _write_stub(self.venv_bin / name, logger)
+            _write_stub(
+                self.venv_bin / name,
+                logger
+                + 'call="$(basename "$0") $*"\n'
+                + '[[ -z "${FLUCTARA_TEST_FAIL:-}" || "$call" != "$FLUCTARA_TEST_FAIL"* ]]\n',
+            )
         # The interpreter probe answers with FLUCTARA_TEST_VENV_PYTHON and is not logged.
         probe = (
             '[[ "$*" == *version_info* ]] && '
@@ -159,7 +171,17 @@ class UpdateHarness:
         )
         _write_stub(
             self.stub_bin / "systemctl",
-            f'echo "systemctl $*" >> "{self.call_log}"\n',
+            f'echo "systemctl $*" >> "{self.call_log}"\n'
+            'case "$1 ${*: -1}" in\n'
+            '  "is-active "*.timer) [[ " $FLUCTARA_TEST_TIMERS " == *" ${*: -1} "* ]] ;;\n'
+            # A job reports "activating" as often as the test asks for, then "inactive".
+            '  "show fluctara-mail-deliver.service")\n'
+            f'    asked="$(grep -c "^systemctl show .*mail-deliver" "{self.call_log}")"\n'
+            '    if [[ "$asked" -gt "${FLUCTARA_TEST_MAIL_JOB_POLLS:-0}" ]]; then\n'
+            "      echo inactive; else echo activating; fi ;;\n"
+            '  "show "*) echo inactive ;;\n'
+            '  "stop fluctara") eval "${FLUCTARA_TEST_ON_STOP:-:}" ;;\n'
+            "esac\n",
         )
         _write_stub(
             self.stub_bin / "curl",
@@ -183,6 +205,8 @@ class UpdateHarness:
                 "FLUCTARA_BACKUP_BASE": str(self.tmp / "backups"),
                 "FLUCTARA_STAGING_BASE": str(self.tmp / "staging"),
                 "FLUCTARA_HEALTH_TIMEOUT": "4",
+                "FLUCTARA_JOB_TIMEOUT": "4",
+                "FLUCTARA_TEST_TIMERS": "fluctara-mail-deliver.timer",
                 "FLUCTARA_RELEASE_SHA": NEW_SHA,
                 "FLUCTARA_STAGED_TREE": str(self.staged),
                 "FLUCTARA_SYSTEMD_DIR": str(self.systemd_dir),
@@ -288,6 +312,192 @@ def test_rust_and_migration_change_runs_full_path(tmp_path: Path) -> None:
     assert calls.index("sqlite-backup") < calls.index("maturin") < calls.index("alembic")
     assert calls.index("alembic") < calls.index("systemctl restart")
     assert "2 changed path(s)" in result.stdout
+
+
+MIGRATION = {"src/fluctara/db/migrations/env.py": "# changed\n"}
+
+
+def _positions(calls: str, *expected: str) -> list[int]:
+    """Line number of the first call that starts with each text; a missing one fails."""
+    lines = calls.splitlines()
+    return [next(i for i, line in enumerate(lines) if line.startswith(text)) for text in expected]
+
+
+def test_the_restore_point_is_taken_while_nothing_writes(tmp_path: Path) -> None:
+    """Preparation runs beside the service; backup and migration run after it has stopped."""
+    harness = UpdateHarness(tmp_path, {**MIGRATION, "fluctara-rs/src/lib.rs": "// changed\n"})
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    order = _positions(
+        harness.calls,
+        "fluctara ops sqlite-backup --reason trial",
+        "pip install --no-deps",
+        "maturin develop",
+        "fluctara ops sqlite-safety-gate",
+        "python -c from fluctara.server import create_app",
+        "systemctl stop fluctara-mail-deliver.timer",
+        "systemctl show --property=ActiveState --value fluctara-mail-deliver.service",
+        "systemctl stop fluctara",
+        "fluctara ops sqlite-backup --reason predeploy",
+        "alembic upgrade head",
+        "systemctl restart fluctara",
+        "curl -fsS",
+        "systemctl start fluctara-mail-deliver.timer",
+    )
+    # The two stop lines share their beginning, so the service is looked up exactly.
+    order[7] = harness.calls.splitlines().index("systemctl stop fluctara")
+    assert order == sorted(order)
+    assert "Service was stopped for" in result.stdout
+
+
+def test_a_running_mail_job_may_finish_first(tmp_path: Path) -> None:
+    """The service stops only after the job has ended, so no message is cut off or sent twice."""
+    harness = UpdateHarness(tmp_path)
+
+    result = harness.run({"FLUCTARA_TEST_MAIL_JOB_POLLS": "2"})
+
+    assert result.returncode == 0, result.stderr
+    lines = harness.calls.splitlines()
+    polls = [i for i, line in enumerate(lines) if line.endswith("fluctara-mail-deliver.service")]
+    assert len(polls) == 3
+    assert polls[-1] < lines.index("systemctl stop fluctara")
+
+
+def test_a_job_that_does_not_end_leaves_the_service_running(tmp_path: Path) -> None:
+    """The release gives up, starts the timer again and never stops the service."""
+    harness = UpdateHarness(tmp_path, MIGRATION)
+
+    result = harness.run({"FLUCTARA_TEST_MAIL_JOB_POLLS": "99", "FLUCTARA_JOB_TIMEOUT": "1"})
+
+    assert result.returncode != 0
+    assert "fluctara-mail-deliver.service is still activating after 1s" in result.stderr
+    lines = harness.calls.splitlines()
+    assert lines[-1] == "systemctl start fluctara-mail-deliver.timer"
+    assert "systemctl stop fluctara" not in lines
+    assert "--reason predeploy" not in harness.calls
+    assert not [line for line in lines if line.startswith("alembic")]
+    assert harness.deployed_sha() == OLD_SHA
+
+
+def test_a_stopped_timer_stays_stopped(tmp_path: Path) -> None:
+    """A timer the operator had stopped before the release is not started by it."""
+    harness = UpdateHarness(tmp_path)
+
+    result = harness.run({"FLUCTARA_TEST_TIMERS": ""})
+
+    assert result.returncode == 0, result.stderr
+    assert "systemctl start" not in harness.calls
+    assert "systemctl stop fluctara\n" in harness.calls
+
+
+def test_a_failed_trial_backup_changes_nothing(tmp_path: Path) -> None:
+    """A backup that cannot be made stops the release while the service still runs."""
+    harness = UpdateHarness(tmp_path, {"README.md": "docs only\n"})
+
+    result = harness.run({"FLUCTARA_TEST_FAIL": "fluctara ops sqlite-backup --reason trial"})
+
+    assert result.returncode != 0
+    assert "systemctl" not in harness.calls
+    assert (harness.app_dir / "README.md").read_text() == "base\n"
+    assert harness.deployed_sha() == OLD_SHA
+
+
+@pytest.mark.parametrize(
+    "step", ["fluctara ops sqlite-backup --reason predeploy", "alembic upgrade head"]
+)
+def test_a_failure_after_the_stop_says_what_is_down(tmp_path: Path, step: str) -> None:
+    """The new release does not start, and the message names the timer and the backup."""
+    harness = UpdateHarness(tmp_path, MIGRATION)
+
+    result = harness.run({"FLUCTARA_TEST_FAIL": step})
+
+    assert result.returncode != 0
+    assert "failed after fluctara was stopped" in result.stderr
+    assert "Timers still stopped: fluctara-mail-deliver.timer. Backup: " in result.stderr
+    assert "systemctl restart" not in harness.calls
+    assert harness.deployed_sha() == OLD_SHA
+    assert harness.staged.exists()
+
+
+WRITER = """
+import signal, sqlite3, sys
+stopped = []
+signal.signal(signal.SIGTERM, lambda *_: stopped.append(1))
+stores = [sqlite3.connect(path, isolation_level=None) for path in sys.argv[1:]]
+for store in stores:
+    store.execute("PRAGMA journal_mode=WAL")
+    store.execute("PRAGMA synchronous=OFF")
+    store.execute("CREATE TABLE marker (value INTEGER)")
+    store.execute("INSERT INTO marker VALUES (0)")
+value = 0
+while not stopped:
+    value += 1
+    for store in stores:
+        store.execute("UPDATE marker SET value = ?", (value,))
+"""
+
+
+def _tables(path: Path) -> int:
+    """Count the tables of one store."""
+    with contextlib.closing(sqlite3.connect(path)) as store:
+        return int(store.execute("SELECT count(*) FROM sqlite_master").fetchone()[0])
+
+
+def _markers(paths: list[Path]) -> list[int]:
+    """Read the marker of every store."""
+    values = []
+    for path in paths:
+        with contextlib.closing(sqlite3.connect(path)) as store:
+            values.append(store.execute("SELECT value FROM marker").fetchone()[0])
+    return values
+
+
+def test_all_eight_stores_of_the_restore_point_hold_one_moment(tmp_path: Path) -> None:
+    """The real backup command runs beside a process that writes to all stores in turn."""
+    harness = UpdateHarness(tmp_path)
+    _write_stub(
+        harness.venv_bin / "fluctara",
+        f"PYTHONPATH={REPO_ROOT / 'src'} exec {sys.executable} -c "
+        "'import sys; from fluctara.cli import main; sys.exit(main())' \"$@\"\n",
+    )
+    names = [
+        "app",
+        "auth",
+        "billing",
+        "mail",
+        "rights",
+        "delivery",
+        "evidence-graph",
+        "claim-lifecycle",
+    ]
+    live = [tmp_path / "db" / f"{name}.db" for name in names]
+    live[0].parent.mkdir()
+    writer = subprocess.Popen([sys.executable, "-c", WRITER, *map(str, live)])
+    try:
+        deadline = time.monotonic() + 30
+        while not live[-1].exists() or _tables(live[-1]) == 0 or min(_markers(live)) < 1:
+            assert writer.poll() is None and time.monotonic() < deadline
+            time.sleep(0.05)
+        # As systemd does, stopping the service signals the process and waits for its end.
+        stop = f"kill -TERM {writer.pid}; while [ -d /proc/{writer.pid}/fd ] && "
+        stop += f'[ -n "$(ls /proc/{writer.pid}/fd 2>/dev/null)" ]; do sleep 0.1; done'
+        result = harness.run({"FLUCTARA_TEST_ON_STOP": stop})
+    finally:
+        writer.terminate()
+        writer.wait(timeout=30)
+
+    assert result.returncode == 0, result.stderr
+    (restore_point,) = (tmp_path / "backups" / "predeploy").iterdir()
+    manifest = json.loads((restore_point / "manifest.json").read_text())
+    saved = _markers(
+        [restore_point / Path(entry["backup_path"]).name for entry in manifest["entries"]]
+    )
+    assert len(saved) == 8
+    assert set(saved) == set(_markers(live))
+    assert len(set(saved)) == 1
+    assert not list((tmp_path / "backups" / "trial").iterdir())
 
 
 def test_removed_rust_source_still_rebuilds(tmp_path: Path) -> None:

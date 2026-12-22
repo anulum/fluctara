@@ -206,6 +206,8 @@ Alembic migrations separately to upgrade existing tables.
 
 Production SQLite databases must be backed up through the operator CLI before deployments and migrations. The CLI uses SQLite's online backup API, not raw file copying, so a running service can continue to hold read/write connections while the backup receives a consistent snapshot.
 
+The snapshot is consistent within each database. The databases are copied one after another, so a set made beside a running service can hold a different moment of each. A restore from such a set could bring back data that a person had erased from one of the others. The deployment therefore stops the service and its timers before it makes the restore point.
+
 Create a pre-deploy backup:
 
 ``` bash

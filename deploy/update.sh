@@ -6,7 +6,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production update script
-# Fluctara Production Update — apply a staged release tree: verify, backup, sync, build, migrate, restart.
+# Fluctara Production Update — apply a staged release tree: verify, sync, build, stop, backup, migrate, start.
 # Run as root on the host with FLUCTARA_RELEASE_SHA (full green-CI commit ID) and FLUCTARA_STAGED_TREE
 # (the directory deploy/release.sh staged from that commit, named after it, with its manifest beside it).
 # deploy/release.sh streams this script from the same commit; see deploy/README.md.
@@ -25,6 +25,10 @@ RUNTIME_EXCLUDES=(
   --exclude=__pycache__/
   --exclude=*.egg-info/
 )
+
+# The jobs that write to the databases beside the service; each has a timer and a service unit.
+WRITER_JOBS=(fluctara-mail-deliver fluctara-user-statistics fluctara-consent-proof-retention)
+PAUSED_TIMERS=()
 
 main() {
   echo "=== Fluctara Update ==="
@@ -56,6 +60,7 @@ main() {
   SYSTEMD_DIR="${FLUCTARA_SYSTEMD_DIR:-/etc/systemd/system}"
   HEALTH_URL="${FLUCTARA_HEALTH_URL:-http://127.0.0.1:8000/ready}"
   HEALTH_TIMEOUT="${FLUCTARA_HEALTH_TIMEOUT:-120}"
+  JOB_TIMEOUT="${FLUCTARA_JOB_TIMEOUT:-120}"
   # The host is shared: the Rust build gets two jobs at low priority.
   BUILD_JOBS="${FLUCTARA_CARGO_BUILD_JOBS:-2}"
   RUST_PATH="export PATH=\"${APP_HOME}/.cargo/bin:\$PATH\";"
@@ -104,6 +109,17 @@ main() {
   EVIDENCE_GRAPH_DB="${FLUCTARA_EVIDENCE_GRAPH_DB_PATH:?FLUCTARA_EVIDENCE_GRAPH_DB_PATH must be set}"
   CLAIM_LIFECYCLE_DB="${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH:?FLUCTARA_CLAIM_LIFECYCLE_DB_PATH must be set}"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+  DATABASES=(
+    --database "auth=${AUTH_DB}"
+    --database "billing=${BILLING_DB}"
+    --database "mail=${MAIL_DB}"
+    --database "rights=${RIGHTS_DB}"
+    --database "delivery=${DELIVERY_DB}"
+    --database "evidence-graph=${EVIDENCE_GRAPH_DB}"
+    --database "claim-lifecycle=${CLAIM_LIFECYCLE_DB}"
+    --database "app=${APP_DB}"
+  )
+  TRIAL_BACKUP="${BACKUP_BASE}/trial/${STAMP}"
   PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
   GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
   GATE_STAGING="${STAGING_BASE}/${STAMP}"
@@ -122,18 +138,10 @@ main() {
     'import sqlite3, sys; [sqlite3.connect(path).close() for path in sys.argv[1:]]' \
     "${DELIVERY_DB}" "${EVIDENCE_GRAPH_DB}" "${CLAIM_LIFECYCLE_DB}"
 
-  # Backup before the release touches the application tree.
-  run_as_app "${VENV}/bin/fluctara" ops sqlite-backup \
-    --reason predeploy \
-    --backup-root "${PREDEPLOY_BACKUP}" \
-    --database "auth=${AUTH_DB}" \
-    --database "billing=${BILLING_DB}" \
-    --database "mail=${MAIL_DB}" \
-    --database "rights=${RIGHTS_DB}" \
-    --database "delivery=${DELIVERY_DB}" \
-    --database "evidence-graph=${EVIDENCE_GRAPH_DB}" \
-    --database "claim-lifecycle=${CLAIM_LIFECYCLE_DB}" \
-    --database "app=${APP_DB}"
+  # Try the backup while the service still runs and nothing has changed, so that a full disk
+  # or an unreadable database stops the release here. The copies are taken one after another
+  # under a writing service and may not fit together: never restore from this set.
+  backup_databases trial "${TRIAL_BACKUP}"
 
   # Make the application tree equal to the staged tree; runtime-only paths stay.
   run_as_app rsync -a --checksum --delete "${RUNTIME_EXCLUDES[@]}" "${STAGED_TREE}/" "${APP_DIR}/"
@@ -153,10 +161,12 @@ main() {
       && CARGO_BUILD_JOBS='${BUILD_JOBS}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"
   fi
 
-  # Rehearse + run migrations only when the migration tree moved; the DB is
+  # Rehearse the migrations on restored copies, only when the migration tree moved; the DB is
   # already at head otherwise and the rehearsal restore costs minutes.
+  local migrate=1
   if [ "${FLUCTARA_FORCE_MIGRATE:-0}" != "1" ] && ! grep -q '^src/fluctara/db/migrations/' <<< "${CHANGED}"; then
     echo "Migrations unchanged — skipping rehearsal + alembic"
+    migrate=0
   else
     run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && fluctara ops sqlite-safety-gate \
       --reason premigration \
@@ -172,11 +182,19 @@ main() {
       --database 'app=${APP_DB}' \
       --migration-command 'alembic upgrade head' \
       --smoke-command 'python validation/scripts/smoke_test.py'"
-    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && alembic upgrade head"
   fi
 
   # Validate the new code + extension + deps BEFORE touching the live service.
   run_as_app "${VENV}/bin/python" -c "from fluctara.server import create_app; import fluctara; app = create_app(); print(f'dry-run OK: fluctara {fluctara.__version__}, {len(app.routes)} routes')"
+
+  # From here on nothing writes to the databases until the new release starts. One backup of
+  # all eight stores now holds one moment: a restore cannot bring back what was erased meanwhile.
+  pause_writers
+  backup_databases predeploy "${PREDEPLOY_BACKUP}"
+  run_as_app rm -rf -- "${TRIAL_BACKUP:?}"
+  if [ "${migrate}" = 1 ]; then
+    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && alembic upgrade head"
+  fi
 
   # The daily statistics snapshot units: written from this release, so an existing
   # host gets them on update as a fresh host gets them on setup.
@@ -189,7 +207,7 @@ main() {
   # The tree now on disk is the release: record it before the restart.
   printf '%s\n' "${release_sha}" | run_as_app tee "${APP_DIR}/DEPLOYED_SHA" >/dev/null
 
-  # Restart and wait out the cold start.
+  # Start the new release and wait out the cold start.
   systemctl restart "${SERVICE}"
   echo "Waiting for ${HEALTH_URL} (timeout ${HEALTH_TIMEOUT}s)"
   DEADLINE=$((SECONDS + HEALTH_TIMEOUT))
@@ -211,6 +229,10 @@ main() {
     exit 1
   fi
 
+  trap - EXIT
+  if [ "${#PAUSED_TIMERS[@]}" -gt 0 ]; then systemctl start "${PAUSED_TIMERS[@]}"; fi
+  echo "Service was stopped for $((SECONDS - PAUSED_AT))s"
+
   # The staged copy has served its purpose once the release is healthy.
   rm -rf -- "${STAGED_TREE:?}" "${MANIFEST:?}"
 
@@ -218,6 +240,50 @@ main() {
   echo "Deployed: ${release_sha}"
   echo "Status: $(systemctl is-active "${SERVICE}")"
   curl -fsS "${HEALTH_URL}" | python3 -m json.tool
+}
+
+# Back up all eight databases as one verified set.
+#
+# Arguments:
+#   $1  reason that the manifest records
+#   $2  directory for the set
+backup_databases() {
+  run_as_app "${VENV}/bin/fluctara" ops sqlite-backup --reason "$1" --backup-root "$2" "${DATABASES[@]}"
+}
+
+# Stop everything that writes to the databases: first the timers, then the service. A job that is
+# already running is left to finish, because a killed mail job may send a message twice.
+pause_writers() {
+  local job state deadline
+  for job in "${WRITER_JOBS[@]}"; do
+    if systemctl is-active --quiet "${job}.timer"; then PAUSED_TIMERS+=("${job}.timer"); fi
+  done
+  if [ "${#PAUSED_TIMERS[@]}" -gt 0 ]; then systemctl stop "${PAUSED_TIMERS[@]}"; fi
+  deadline=$((SECONDS + JOB_TIMEOUT))
+  for job in "${WRITER_JOBS[@]}"; do
+    while true; do
+      state="$(systemctl show --property=ActiveState --value "${job}.service")" || state=unknown
+      case "${state}" in inactive | failed) break ;; esac
+      if [ "${SECONDS}" -ge "${deadline}" ]; then
+        echo "ABORT: ${job}.service is still ${state} after ${JOB_TIMEOUT}s; ${SERVICE} was not stopped." >&2
+        if [ "${#PAUSED_TIMERS[@]}" -gt 0 ]; then systemctl start "${PAUSED_TIMERS[@]}"; fi
+        return 1
+      fi
+      sleep 1
+    done
+  done
+  trap report_pause EXIT
+  PAUSED_AT="${SECONDS}"
+  systemctl stop "${SERVICE}"
+}
+
+# On a failure after the stop, say what does not run and where the backup is.
+report_pause() {
+  local status=$?
+  if [ "${status}" -ne 0 ]; then
+    echo "The release failed after ${SERVICE} was stopped: see \"When a release fails\" in deploy/README.md." >&2
+    echo "Timers still stopped: ${PAUSED_TIMERS[*]:-none}. Backup: ${PREDEPLOY_BACKUP}" >&2
+  fi
 }
 
 # Run a command as the app user with the app user's HOME: runuser keeps the caller's

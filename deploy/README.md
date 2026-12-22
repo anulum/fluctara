@@ -82,8 +82,9 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
 
 1. re-checks the staged tree against its manifest and classifies the release by
    content (`rsync --checksum --dry-run`);
-2. backs up all eight databases with `fluctara ops sqlite-backup` under
-   `/var/backups/fluctara/predeploy/`;
+2. makes a trial backup of all eight databases under `/var/backups/fluctara/trial/`,
+   so that a full disk or an unreadable database stops the release before anything
+   has changed. The service still writes at this point: never restore from this set;
 3. syncs the tree into `/opt/fluctara/app` as the service user; the runtime-only
    paths `.venv/`, `fluctara-rs/target/`, `DEPLOYED_SHA`, `__pycache__/` and
    `*.egg-info/` are never touched;
@@ -92,15 +93,23 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
    install without resolving anything anew (`pip install --no-deps -e .`);
 5. rebuilds the Rust extension only when something under `fluctara-rs/` changed
    (two cargo jobs at `nice 15`, because the host is shared);
-6. rehearses Alembic against restored staging copies and runs the live migration
-   only when `src/fluctara/db/migrations/` changed;
-7. dry-imports the app before touching the service, records `DEPLOYED_SHA`,
-   restarts, polls `/ready` through the cold start, requires it to report
-   that commit as its `release`, and removes the staged tree.
+6. rehearses Alembic against restored staging copies, only when
+   `src/fluctara/db/migrations/` changed, and dry-imports the app;
+7. stops the timers of the mail, statistics and consent-proof jobs, lets a job that
+   is already running finish (`FLUCTARA_JOB_TIMEOUT`, 120 seconds by default), and
+   stops the service. From here until step 9 the API is down;
+8. backs up all eight databases with `fluctara ops sqlite-backup` under
+   `/var/backups/fluctara/predeploy/`, deletes the trial set, and runs the live
+   migration when step 6 rehearsed one. Nothing writes meanwhile, so the backup holds
+   one moment of all eight databases: this is the restore point of the release;
+9. records `DEPLOYED_SHA`, starts the service, polls `/ready` through the cold start
+   and requires it to report that commit as its `release`;
+10. starts the timers it stopped, prints how long the service was stopped, and
+    removes the staged tree.
 
 `FLUCTARA_FORCE_RUST=1` and `FLUCTARA_FORCE_MIGRATE=1` override the two skips.
-A failed dry-run stops before the restart and leaves `DEPLOYED_SHA` unchanged; an
-unhealthy service, or one that reports another release or none, fails the run and
+A failure up to step 6, or a job that does not finish in step 7, leaves the old
+service running, its timers active and `DEPLOYED_SHA` unchanged; an unhealthy service, or one that reports another release or none, fails the run and
 keeps the staged tree for inspection. The service reads `DEPLOYED_SHA` once, at
 start, from the root of the tree it was installed from (`FLUCTARA_RELEASE_RECORD`
 names another path), and reports `unrecorded` without a well-formed record. The
@@ -117,6 +126,24 @@ backup.
 
 Take a host snapshot before a release that touches data
 (`systemctl start anulum-backup-dump.service`, owned by the host operator).
+
+### When a release fails
+
+A failure after step 7 leaves the service or its timers stopped. The journal of the
+release unit names the timers and the backup directory. Nothing is restored by itself:
+
+1. Read the error in `journalctl -u <unit>`.
+2. If the backup of step 8 failed, the databases are unchanged. Free the space or
+   repair the cause and run the release again; the service stays down until then.
+3. If the migration failed or the new release does not become healthy, choose between
+   a corrected release and the previous one. The previous one needs the databases of
+   the restore point when the migration has changed them. With the service and the
+   timers stopped, check the set with `fluctara ops sqlite-verify-backup`, restore all
+   eight databases with `fluctara ops sqlite-restore --replace`, then release the
+   previous commit. The [database manual](../docs/manual/architecture/database.md)
+   shows both commands.
+4. After the service is healthy, start the timers that the journal named, for example
+   `systemctl start fluctara-mail-deliver.timer`.
 
 ## Moving the host to a new Python version
 
