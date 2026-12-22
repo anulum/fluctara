@@ -862,6 +862,43 @@ def test_blinded_study_columns_are_added_once_and_removed_on_downgrade() -> None
         command.check(cfg)
 
 
+def test_a_downgrade_without_the_blinded_study_columns_changes_nothing() -> None:
+    """A database stamped with b7c8d9e0f1a2 but without its columns still goes back."""
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-unblinded-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "unblinded.db"))
+        cfg = alembic_config(db_url)
+        command.upgrade(cfg, "f9a0b1c2d3e4")
+        engine = create_engine(db_url)
+        before = inspect(engine).get_columns("self_tracking_studies")
+        command.stamp(cfg, "b7c8d9e0f1a2")
+        command.downgrade(cfg, "f9a0b1c2d3e4")
+        after = inspect(engine).get_columns("self_tracking_studies")
+        with engine.connect() as conn:
+            revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        engine.dispose()
+    assert [c["name"] for c in after] == [c["name"] for c in before]
+    assert revision == "f9a0b1c2d3e4"
+
+
+def test_the_alignment_migration_accepts_a_database_the_application_created() -> None:
+    """Tables that already carry every notification column are aligned without a second copy."""
+    from fluctara.db.models import Base
+
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-current-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "current.db"))
+        cfg = alembic_config(db_url)
+        engine = create_engine(db_url)
+        Base.metadata.create_all(bind=engine)
+        before = {c["name"] for c in inspect(engine).get_columns("notifications")}
+        command.stamp(cfg, "c3d4e5f6a7b9")
+        command.upgrade(cfg, "f9a0b1c2d3e4")
+        after = [c["name"] for c in inspect(engine).get_columns("notifications")]
+        engine.dispose()
+        assert set(after) == before and len(after) == len(before)
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+
+
 def test_check_alembic_drift_cli_reports_clean_and_drifted_revisions(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

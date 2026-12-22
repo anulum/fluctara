@@ -151,6 +151,17 @@ def test_a_main_thread_connection_is_closed_by_an_explicit_release() -> None:
     release_thread_connection(local)
 
 
+def test_a_connection_that_was_never_adopted_is_closed_by_a_release_too() -> None:
+    """State that holds only a connection, without a pending close, is still released."""
+    local = threading.local()
+    connection = sqlite3.connect(":memory:")
+    local.conn = connection
+    release_thread_connection(local)
+    assert (local.conn, local.release) == (None, None)
+    with pytest.raises(sqlite3.ProgrammingError):
+        connection.execute("SELECT 1")
+
+
 @pytest.mark.usefixtures("tracked")
 @pytest.mark.parametrize("build", _FILE_STORES, ids=lambda build: build.__name__)
 def test_a_store_dropped_in_the_main_thread_closes_its_connection(

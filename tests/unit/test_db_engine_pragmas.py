@@ -30,7 +30,7 @@ import sqlalchemy
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import SAWarning
-from sqlalchemy.orm import DeclarativeBase, Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from fluctara.db import engine as engine_mod
 from tests.conftest import _sqlite_database_url
@@ -679,3 +679,33 @@ def test_pragma_module_restores_the_process_engine() -> None:
     """
     assert engine_mod._engine is _MODULE_START["engine"]
     assert engine_mod._SessionLocal is _MODULE_START["factory"]
+
+
+def test_a_schema_is_created_inside_a_transaction_the_driver_already_opened(
+    tmp_path: Path,
+) -> None:
+    """A driver that opens its transactions itself gets no second BEGIN."""
+    engine = create_engine(
+        _sqlite_database_url(tmp_path / "implicit.db"), connect_args={"autocommit": False}
+    )
+    try:
+        with engine.connect() as connection:
+            driver = connection.connection.dbapi_connection
+            assert driver is not None and driver.in_transaction
+        engine_mod._create_schema(engine, _Tables.metadata)
+        with engine.connect() as connection:
+            tables = connection.exec_driver_sql("SELECT name FROM sqlite_master").scalars().all()
+        assert "implicit_transaction_probe" in tables
+    finally:
+        engine.dispose()
+
+
+class _Tables(DeclarativeBase):
+    """The schema of the test above."""
+
+
+class _Probe(_Tables):
+    """One table to create."""
+
+    __tablename__ = "implicit_transaction_probe"
+    id: Mapped[int] = mapped_column(primary_key=True)

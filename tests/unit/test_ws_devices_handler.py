@@ -274,6 +274,31 @@ def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> No
     assert start_drain is False
 
 
+def test_connect_physical_without_a_capability_service_is_refused() -> None:
+    """A connectable device and a granted choice do not suffice without the discovery records."""
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.privacy.registry import notice_version_for
+
+    account = "no-capability-records"
+    get_rights_store().record_grant(
+        account,
+        "PUR-DEVICE",
+        notice_version_for("PUR-DEVICE"),
+        granted=True,
+        decision_code="test.granted",
+    )
+    owned: set[str] = set()
+    responses, start_drain = _handle_action(
+        DeviceOrchestrator(),
+        account,
+        {"action": "connect", "device_type": "muse_2", "discovery_device_id": "device_alpha"},
+        owned,
+    )
+    assert responses == [{"type": "error", "msg": "capability service unavailable"}]
+    assert start_drain is False
+    assert owned == set()
+
+
 def test_connect_manager_error_returns_error() -> None:
     """A manager error becomes an error answer."""
     stub = _StubManager()
