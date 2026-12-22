@@ -607,7 +607,7 @@ class TestProductionRulesReadTheRightMetrics:
         """A resonance rhythm keeps the coherence rule quiet; beat-to-beat alternation fires it."""
         resonant = _real_loop()
         assert all(resonant.evaluate_ingested({"hr_rr_ms": rr}, None) is None for rr in rhythm(60))
-        coherence = resonant._rule_metrics(None, {}, None)["coherence"]
+        coherence = resonant._rule_metrics(None, None)["coherence"]
         assert coherence is not None and coherence > 0.6
 
         irregular = _real_loop()
@@ -625,13 +625,12 @@ class TestProductionRulesReadTheRightMetrics:
         for rr in rhythm(60):
             coordinator.evaluate_ingested({"hr_rr_ms": rr}, None)
         coordinator.start()
-        assert coordinator._rule_metrics(None, {}, None)["coherence"] is None
+        assert coordinator._rule_metrics(None, None)["coherence"] is None
 
     def test_unusable_inputs_are_unavailable(self) -> None:
         coordinator = _real_loop()
-        metrics = coordinator._rule_metrics(
-            "810", {"alpha": math.nan, "theta": True}, {"rmssd_ms": math.inf}
-        )
+        coordinator.evaluate_ingested({"hr_rr_ms": "810"}, None)
+        metrics = coordinator._rule_metrics({"rmssd_ms": math.inf, "mean_hr_bpm": True}, None)
         assert metrics == {"stress": None, "coherence": None, "focus": None, "arousal": None}
 
 

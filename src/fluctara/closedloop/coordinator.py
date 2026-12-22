@@ -28,7 +28,6 @@ from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.state_metrics import (
     RULE_METRICS,
     arousal_from_heart_rate,
-    focus_from_bands,
     stress_from_rmssd,
 )
 from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
@@ -1080,7 +1079,7 @@ class ClosedLoopCoordinator:
             self._last_combination = combination
         hrv = bio.analyze_hrv() if bio is not None else None
         focus = None if combination is None else combination.get("focus")
-        metrics = self._rule_metrics(None, {}, hrv, focus=focus)
+        metrics = self._rule_metrics(hrv, focus)
         if combination is not None and combination.get("contributors"):
             evs_score = self._combined_evs_score(combination, keys, evs_score)
         outcomes = []
@@ -1382,13 +1381,13 @@ class ClosedLoopCoordinator:
         for w in windows:
             # Alignment only matters between streams: a lone stream defines the clock.
             reason = combo.timing_exclusion(w, clock, newest) if len(windows) > 1 else None
-            profile = None if reason is not None else combo.stream_profile(bio, w)
-            if reason is None and profile is None:
+            if reason is None:
+                profile = combo.stream_profile(bio, w)
+                if profile is not None:
+                    profiles[w.stream] = profile
+                    continue
                 reason = "quality_no_usable_channels"
-            if reason is not None:
-                reasons[w.stream] = reason
-            elif profile is not None:
-                profiles[w.stream] = profile
+            reasons[w.stream] = reason
         with self._lock:
             contributing = self._update_membership_unlocked(profiles, reasons)
         chosen = [profiles[label] for label in contributing]
@@ -1581,32 +1580,23 @@ class ClosedLoopCoordinator:
         return deepcopy(retained)
 
     def _rule_metrics(
-        self,
-        rr_ms: Any,
-        bands: dict[str, Any],
-        hrv: dict[str, Any] | None,
-        *,
-        focus: float | None = None,
+        self, hrv: dict[str, Any] | None, focus: float | None
     ) -> dict[str, float | None]:
         """Return the state estimates the adaptation rules read, in their units (0–1).
 
         The default rules index their input as stress, coherence, focus and arousal
         (:data:`RULE_METRICS`). Stress comes from RMSSD and arousal from mean heart
-        rate, focus from the alpha and theta band powers, and coherence is the spectral
-        HRV coherence of the RR intervals received in the last 64 s. An estimate whose
-        inputs are missing, or a coherence window still under 25 s, is ``None``.
+        rate, and coherence is the spectral HRV coherence of the RR intervals received
+        in the last 64 s. An estimate whose inputs are missing, or a coherence window
+        still under 25 s, is ``None``.
 
         Parameters
         ----------
-        rr_ms : Any
-            The packet's RR interval in milliseconds, if it carried one.
-        bands : dict[str, Any]
-            EEG band powers of the latest full window, or an empty mapping.
         hrv : dict[str, Any] | None
             The biometrics analyzer's HRV metrics, or ``None`` before it has enough beats.
         focus : float | None
             The tick's combined focus (relative powers pooled over every contributing
-            channel); when given it replaces the focus computed from ``bands``.
+            channel), or ``None`` when no EEG channel contributed.
 
         Returns
         -------
@@ -1621,21 +1611,12 @@ class ClosedLoopCoordinator:
 
         rmssd = finite(hrv.get("rmssd_ms")) if hrv else None
         heart_rate = finite(hrv.get("mean_hr_bpm")) if hrv else None
-        alpha, theta = finite(bands.get("alpha")), finite(bands.get("theta"))
-        if isinstance(rr_ms, list):
-            chunk = valid_rr_chunk(rr_ms) if rr_ms else None
-        else:
-            chunk = valid_rr_chunk([rr_ms]) if rr_ms is not None else None
         with self._lock:
-            if chunk:
-                extend_rr_window(self._rr_window, chunk)
             coherence = window_coherence(self._rr_window)
         return {
             "stress": None if rmssd is None else stress_from_rmssd(rmssd),
             "coherence": coherence,
-            "focus": focus
-            if focus is not None
-            else (None if alpha is None or theta is None else focus_from_bands(alpha, theta)),
+            "focus": focus,
             "arousal": None if heart_rate is None else arousal_from_heart_rate(heart_rate),
         }
 
@@ -1690,10 +1671,3 @@ class ClosedLoopCoordinator:
             target = round(clamped, 3)
             return f"adjust_frequency:{target}", delta, target
         return "no_action", None, current
-
-    def _interpret_outcomes(self, outcomes: list[dict[str, Any]]) -> str:
-        with self._lock:
-            action, delta, _target = self._plan_outcomes_unlocked(outcomes)
-            if delta is not None:
-                self._apply_frequency_delta_unlocked(delta)
-            return action
