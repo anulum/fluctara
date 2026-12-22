@@ -8,6 +8,7 @@
 """Exercise the offline release builder with the real web atlas and a second export."""
 
 import hashlib
+import re
 import runpy
 import shutil
 import sys
@@ -15,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from scripts.build_sensory_atlas import SITE, main
+from scripts.build_sensory_atlas import MENU, MENU_START, SITE, apply_menu, main
 
 
 def test_atlas_release(
@@ -53,7 +54,7 @@ def test_atlas_release(
     ("old", "new", "message"),
     [
         ('href="./validation.html"', 'href="./missing.html"', "Unknown offline link"),
-        ('href="./validation.html"', 'href="./cohort.html"', "Disconnected navigation"),
+        ('href="./validation.html"', 'href="./cohort.html"', "Incomplete menu in cohort.html"),
         ("<script>", "<script defer>", "Expected one inline script"),
         ("<script>", "<script> ", "Stale script policy"),
         ("<style>", "<style> ", "Stale style policy"),
@@ -99,7 +100,39 @@ def test_release_from_synchronised_devices(tmp_path: Path, monkeypatch: pytest.M
     source = tmp_path / "source"
     shutil.copytree(SITE, source)
     index = source / "index.html"
-    a = '<a href="./body.html">'
+    a = "<span>Research atlas</span>"
     index.write_text(index.read_text(encoding="utf-8").replace(a, a + a), encoding="utf-8")
     with pytest.raises(ValueError, match="Expected one atlas marker"):
         build_sensory_atlas.build(source)
+
+
+def test_every_page_has_the_menu_and_the_heading_named_in_it() -> None:
+    """A link in the menu and the page behind it carry the same words."""
+    for name, label in MENU[1:]:
+        page = (SITE / name).read_text(encoding="utf-8")
+        assert apply_menu(page, name) == page
+        assert page.count(f'<a href="./{name}" aria-current="page">{label}</a>') == 1
+        heading = re.search(r"<h[12][^>]*>(.*?)</h[12]>", page.split("<body>")[1])
+        assert heading is not None
+        assert heading[1] == label
+
+
+def test_the_first_page_introduces_every_other_page() -> None:
+    """The overview has one described link for each page of the atlas."""
+    index = (SITE / "index.html").read_text(encoding="utf-8")
+    for name, label in MENU[1:]:
+        assert (
+            len(
+                re.findall(
+                    f'<a href="./{name}"><strong>{label}</strong><span>[^<]+</span></a>', index
+                )
+            )
+            == 1
+        )
+
+
+@pytest.mark.parametrize("page", ["<body></body>", f"{MENU_START}</nav>{MENU_START}</nav>"])
+def test_a_page_needs_exactly_one_place_for_the_menu(page: str) -> None:
+    """A page without the menu or with two of them is refused."""
+    with pytest.raises(ValueError, match="Expected one atlas menu in body.html"):
+        apply_menu(page, "body.html")

@@ -87,7 +87,8 @@ Local landmark cohort validation. -->
 </nav>
 <main id="main-content" class="atlas-workspace">
 
-<nav><a href="./validation.html">← Phase mask comparison</a><a href="./offline/cohort.html.txt" download="cohort.html">Save viewer offline</a></nav>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html" aria-current="page">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
+<p class="atlas-save"><a href="./offline/cohort.html.txt" download="cohort.html">Save viewer offline</a></p>
 <h1>Landmark error by scan pair</h1>
 <p>How closely do predictions match the observed surface or internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
 <div class="tools cohort-tools"><button type="button" id="load" disabled>Open cohort</button><input hidden id="file" disabled type="file" accept=".json" aria-label="Cohort JSON"><button type="button" id="example" disabled>Try synthetic example</button><button type="button" hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>

@@ -12,6 +12,8 @@ from __future__ import annotations
 import cmath
 from typing import TYPE_CHECKING
 
+import pytest
+
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 from tests.unit.sensory_contracts import contract
@@ -84,6 +86,17 @@ def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#hzHuman").is_visible()
 
 
+@pytest.mark.parametrize("name", ["motion", "interior", "validation", "cohort", "review"])
+def test_a_viewer_is_marked_in_the_menu(public_page: Page, public_site_url: str, name: str) -> None:
+    """The menu of a viewer marks the open page with the words of its heading."""
+    page = public_page
+    page.goto(f"{public_site_url}/human-holonomic-atlas/{name}.html")
+    menu = page.get_by_role("navigation", name="Human Holonomic Atlas")
+    current = menu.locator("[aria-current=page]")
+    assert current.get_attribute("href") == f"./{name}.html"
+    assert current.inner_text() == page.locator("h1").inner_text()
+
+
 def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     """Exercise the shipped section viewer with both source geometries and narrow reflow."""
     page = public_page
@@ -111,7 +124,7 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#wprev").is_disabled()
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.get_by_role("link", name="Forearm and tissue studies").click()
+    page.get_by_role("link", name="Overview").click()
     assert page.locator("#hzHuman").is_visible()
 
 
@@ -312,7 +325,7 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
-    _open_viewer(page, "Compare phase masks")
+    _open_viewer(page, "Motion against phase masks")
     page.set_viewport_size({"width": 360, "height": 800})
 
     def model(value: float) -> dict[str, float | dict[str, float]]:
@@ -440,7 +453,7 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
-    _open_viewer(page, "Compare scan pairs")
+    _open_viewer(page, "Landmark error by scan pair")
     metric = dict(mean=1, rms=2, p95=3, max=5)
     cases = [
         dict(points=50, status="pose", rigid=None, local=None),

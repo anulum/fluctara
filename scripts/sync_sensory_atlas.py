@@ -23,6 +23,7 @@ if TYPE_CHECKING or __package__:
         SITE,
         app_copy,
         app_index,
+        apply_menu,
         digest,
         replace_one,
     )
@@ -42,6 +43,7 @@ else:
         SITE,
         app_copy,
         app_index,
+        apply_menu,
         digest,
         replace_one,
     )
@@ -92,7 +94,7 @@ def main() -> None:
             result = (
                 viewer()
                 if name == ROUTE.name
-                else apply_theme(path.read_text(encoding="utf-8"), theme)
+                else apply_menu(apply_theme(path.read_text(encoding="utf-8"), theme), name)
             )
             files[path] = result.encode("utf-8")
         if args.app:

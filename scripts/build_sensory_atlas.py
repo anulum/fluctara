@@ -25,16 +25,19 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent / "atlas"
-PAGES = (
-    "index.html",
-    "body.html",
-    "conditions.html",
-    "motion.html",
-    "interior.html",
-    "validation.html",
-    "cohort.html",
-    "review.html",
+#: Every page with its name in the menu, which is also its heading.
+MENU = (
+    ("index.html", "Overview"),
+    ("body.html", "Whole-body sections"),
+    ("conditions.html", "Hydration and temperature"),
+    ("motion.html", "Motion across phases"),
+    ("interior.html", "Organ motion by slice"),
+    ("validation.html", "Motion against phase masks"),
+    ("cohort.html", "Landmark error by scan pair"),
+    ("review.html", "CT surface review"),
 )
+PAGES = tuple(name for name, _ in MENU)
+MENU_START = '<nav class="atlas-menu" aria-label="Human Holonomic Atlas">'
 
 
 def replace_one(text: str, before: str, after: str) -> str:
@@ -42,6 +45,16 @@ def replace_one(text: str, before: str, after: str) -> str:
     if text.count(before) != 1:
         raise ValueError(f"Expected one atlas marker: {before}")
     return text.replace(before, after)
+
+
+def apply_menu(page: str, current: str) -> str:
+    """Write the one menu of the atlas into a page and mark the page that is open."""
+    links = "".join(f'<a href="./{name}">{label}</a>' for name, label in MENU)
+    links = replace_one(links, f'"./{current}"', f'"./{current}" aria-current="page"')
+    before, found, rest = page.partition(MENU_START)
+    if not found or MENU_START in rest:
+        raise ValueError(f"Expected one atlas menu in {current}")
+    return f"{before}{MENU_START}{links}{rest[rest.index('</nav>') :]}"
 
 
 def digest(content: str) -> str:
@@ -66,8 +79,8 @@ def app_index(site: Path) -> str:
     page = replace_one(page, 'href="/sensory/"', 'href="/devices/"')
     return replace_one(
         page,
-        '<a href="./body.html">',
-        '<a href="./index.html" download="index.html">Save offline</a>　<a href="./body.html">',
+        "<span>Research atlas</span>",
+        '<a href="./index.html" download="index.html">Save offline</a>',
     )
 
 
@@ -119,13 +132,13 @@ def app_copy(page: str) -> str:
 
 
 def check_pages(pages: dict[str, str]) -> None:
-    """Verify script and style integrity and a path back from every research page."""
-    links = {}
+    """Verify script and style integrity and a link to every other page on each page."""
     for name, page in pages.items():
         parser = PageLinks()
         parser.feed(page)
         parser.close()
-        links[name] = parser.links
+        if parser.links | {name} != set(PAGES):
+            raise ValueError(f"Incomplete menu in {name}")
         for tag in ("style", "script"):
             start, end = f"<{tag}>", f"</{tag}>"
             if page.count(start) != 1 or page.count(end) != 1:
@@ -133,15 +146,6 @@ def check_pages(pages: dict[str, str]) -> None:
             block = page.split(start)[1].split(end)[0]
             if f"{tag}-src '{digest(block)}'" not in parser.policy:
                 raise ValueError(f"Stale {tag} policy in {name}")
-    for source in pages:
-        seen = set()
-        todo = {source}
-        while todo:
-            page = todo.pop()
-            seen.add(page)
-            todo.update(links[page] - seen)
-        if seen != set(PAGES):
-            raise ValueError(f"Disconnected navigation from {source}")
 
 
 def build(site: Path, app_atlas: Path | None = None) -> bytes:
@@ -157,14 +161,6 @@ def build(site: Path, app_atlas: Path | None = None) -> bytes:
         '<a href="/devices/">← FLUCTARA</a>',
         '<a href="./index.html">FLUCTARA</a>',
     )
-    pages["review.html"] = replace_one(
-        pages["review.html"], "<header>FLUCTARA ", '<header><a href="./index.html">← FLUCTARA</a> '
-    )
-    review = pages["review.html"]
-    css = review.split("<style>")[1].split("</style>")[0]
-    styled = "header a{color:inherit}\n" + css
-    review = replace_one(review, css, styled)
-    pages["review.html"] = replace_one(review, digest(css), digest(styled))
     check_pages(pages)
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:

@@ -13,6 +13,12 @@ import argparse
 import base64
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING or __package__:
+    from scripts.build_sensory_atlas import apply_menu
+else:
+    from build_sensory_atlas import apply_menu
 
 HERE = Path(__file__).resolve().parent
 ROUTE = Path("human-holonomic-atlas/review.html")
@@ -52,6 +58,7 @@ def viewer() -> str:
             raise ValueError("Review template changed")
         result = result.replace(marker, source.split(start)[1].split(end)[0])
     result = result.replace("/*LOCAL_JSON*/", shared_reader())
+    result = apply_menu(result, ROUTE.name)
     result = result.replace("</style>", shared_theme() + "</style>")
     for tag in ("script", "style"):
         content = result.split(f"<{tag}>")[1].split(f"</{tag}>")[0]

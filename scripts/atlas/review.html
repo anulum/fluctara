@@ -11,7 +11,7 @@ Fluctara — Offline segmentation surface review -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XtnEJFy7mt8jepsxokkDKLn/RkKzObb/zH8Txzbi+Sw='; style-src 'sha256-EFu1bCJIKFbGLymQYuQW610DkPfIncNCRCUyomarsA0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XtnEJFy7mt8jepsxokkDKLn/RkKzObb/zH8Txzbi+Sw='; style-src 'sha256-zzLTMh1r4/sc9HVvIS2ROf3iDmiXQstmN8Mh65G8KUw='; base-uri 'none'; form-action 'none'">
 <title>CT surface review · Human Holonomic Atlas · FLUCTARA</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1250px;padding:2.5vw;background:#08131d;color:#ecf7fa;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -84,7 +84,12 @@ body > nav a, body > main > nav a {
   font-size: 14px;
 }
 body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-body nav a[download] { color: var(--atlas-link); }
+body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+body nav.atlas-menu a { margin: 0; color: var(--atlas-muted); }
+body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+body nav.atlas-menu a:hover { color: white; }
+body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
+body :is(.atlas-menu,#whole,#conditions) { max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 body a { text-underline-offset: .22em; }
@@ -134,9 +139,11 @@ body :is(#wb,#wx,#muscleMap) {
 @media(max-width:740px){
   body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
   body > nav a, body > main > nav a { font-size: 13px; }
+  body nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 </style>
-<header>FLUCTARA <small>HUMAN HOLONOMIC ATLAS · LOCAL REVIEW</small></header>
+<body>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html" aria-current="page">CT surface review</a></nav>
 <h1>CT surface review</h1>
 <section id="intro">
 <h2>Compare a proposed organ mask with its reference</h2>

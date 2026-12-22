@@ -71,9 +71,7 @@ def render(name: str) -> dict[Path, str]:
     else:
         css = source.split("<style>")[1].split("</style>")[0]
         js = source.split("<script>")[1].split("</script>")[0]
-        article = source.split("<header>" if key == "review" else "<body>")[1].split("<script>")[0]
-        if key == "review":
-            article = "<header>" + article
+        article = source.split("<body>")[1].split("<script>")[0]
     # The public page parses its controls before the deferred viewer attaches
     # handlers. A file change during that window cannot be replayed safely.
     controls = {

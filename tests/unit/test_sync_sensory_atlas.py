@@ -13,17 +13,19 @@ import sys
 from pathlib import Path
 
 import pytest
+from scripts import build_sensory_review
 from scripts import sync_sensory_atlas as sync
 from scripts.build_sensory_atlas import APP_POLICY, SITE, app_copy
 from scripts.build_sensory_review import SCAN, shared_reader
 
 
 def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse a missing or stale peer without editing its files in check mode."""
+    """Both scripts start by path; a missing or stale peer is refused without an edit."""
     argv = ["sync_sensory_atlas", "--check"]
     monkeypatch.setattr(sys, "argv", argv)
     monkeypatch.syspath_prepend(str(Path(sync.__file__).parent))
-    runpy.run_path(sync.__file__, run_name="__main__")
+    for script in (sync, build_sensory_review):
+        runpy.run_path(script.__file__, run_name="__main__")
     peer = tmp_path / "public/human-holonomic-atlas"
     peer.mkdir(parents=True)
     shutil.copytree(SITE, tmp_path / "standalone")

@@ -7,7 +7,6 @@
 # Fluctara — Test the review document builder
 """Exercise the isolated review generator on both source and Devices targets."""
 
-import runpy
 import shutil
 import sys
 from pathlib import Path
@@ -19,7 +18,7 @@ from scripts import build_sensory_review as review
 def test_review_build_and_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Check the shipped file without writes and recover a damaged app copy."""
     monkeypatch.setattr(sys, "argv", ["build_sensory_review", "--check"])
-    runpy.run_path(review.__file__, run_name="__main__")
+    review.main()
     source = tmp_path / "scripts"
     shutil.copytree(review.HERE / "atlas", source / "atlas")
     for name in ("sensory_surface_map.html", "sensory_review.html"):
