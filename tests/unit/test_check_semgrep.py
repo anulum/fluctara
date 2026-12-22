@@ -10,12 +10,11 @@
 from __future__ import annotations
 
 import json
-import runpy
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-import pytest
 from tools import check_semgrep
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,23 +88,29 @@ def test_a_scan_of_nothing_is_refused() -> None:
     assert check_semgrep.problems(scan, REVIEWED) == ["the scan covered no file"]
 
 
-def test_the_command_reports_and_fails(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _command(report: Path) -> subprocess.CompletedProcess[str]:
+    """Run the command as the workflow does."""
+    return subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "check_semgrep.py"), str(report)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_command_reports_and_fails(tmp_path: Path) -> None:
     """The exit status follows the comparison, and engine errors are shown."""
     scan = _reviewed_scan()
     report = tmp_path / "scan.json"
-    report.write_text(json.dumps(scan), encoding="utf-8")
-    assert check_semgrep.main([str(report)]) == 0
-    assert capsys.readouterr().out == f"1 files, {len(scan['results'])} findings\n"
-    report.write_text(json.dumps(_scan(("r", "b.py", 3), errors=("a.py",))), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["check_semgrep.py", str(report)])
-    with pytest.raises(SystemExit) as stopped:
-        runpy.run_path(str(ROOT / "tools" / "check_semgrep.py"), run_name="__main__")
-    assert stopped.value.code == 1
-    output = capsys.readouterr()
-    assert "note: a.py: Timeout on a.py\n" in output.out
-    assert "b.py:[3]: r matches 1 times, 0 reviewed" in output.err
+    report.write_bytes(json.dumps(scan).encode())
+    clean = _command(report)
+    assert (clean.returncode, clean.stderr) == (0, "")
+    assert clean.stdout == f"1 files, {len(scan['results'])} findings\n"
+    report.write_bytes(json.dumps(_scan(("r", "b.py", 3), errors=("a.py",))).encode())
+    refused = _command(report)
+    assert refused.returncode == 1
+    assert "note: a.py: Timeout on a.py\n" in refused.stdout
+    assert "b.py:[3]: r matches 1 times, 0 reviewed" in refused.stderr
 
 
 def test_every_entry_has_a_reason_and_names_a_file_once() -> None:
