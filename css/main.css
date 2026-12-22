@@ -85,6 +85,10 @@ h1, h2 {
   font-weight: 400;
 }
 
+/* Links without a style of their own. ":where" has no weight, so every other link rule wins. */
+:where(a) { color: var(--accent-cyan); text-underline-offset: 0.2em; }
+:where(a:hover) { color: var(--accent-cyan-hover); }
+
 .container { max-width: var(--container-max); margin: 0 auto; padding: 0 24px; }
 
 /* ── Nav ── */
