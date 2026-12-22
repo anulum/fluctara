@@ -2,6 +2,7 @@
   "schema": "fluctara.ci-command-parity.v1",
   "ci_only": {
     "bash tools/compare_release_builds.sh inputs release": "Requires two independent source builds and both pairs of native architecture artifacts from hosted release jobs.",
+    "bash tools/publish_site_branch.sh $RUNNER_TEMP/fluctara-pages": "Commits the built website to the public gh-pages branch, which only the deploy job may do. The unit tests run the script against a repository on disk.",
     "bash tools/qualification/fuzz/run.sh": "The scheduled or manually dispatched Defensive Testing job uses a pinned nightly Rust toolchain and an isolated AddressSanitizer build. The runner retains failing synthetic decoder inputs for replay.",
     "bash tools/run_release_packaging.sh source $(command -v python) $RUNNER_TEMP/release-packaging": "Builds and installs release candidates with the separately hash-locked packaging tools and replays the packaged Alembic migrations.",
     "bash tools/run_release_packaging.sh native $(command -v python) $RUNNER_TEMP/release-packaging": "Builds and audits the release wheel ABI matrix on the matching Ubuntu 24.04 architecture and verifies each installed wheel against the glibc 2.39 ABI.",

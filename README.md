@@ -458,7 +458,7 @@ when all of them pass.
 | Security | `security-python`, `security-rust`, `osv-scan`, `semgrep`, `secret-scan` | pip-audit and bandit, cargo-audit, OSV-Scanner, Semgrep against a list of reviewed findings, gitleaks with a planted-secret negative control |
 | Documentation | `manual`, `sphinx`, `native-docs` | The strict MkDocs manual build, the Sphinx reference with warnings as errors, the native documentation |
 
-`pages.yml` validates and deploys the public website [fluctara.com](https://fluctara.com) from `docs/site/`.
+`pages.yml` validates and publishes the public website [fluctara.com](https://fluctara.com) from `docs/site/` on the `gh-pages` branch.
 
 ## Releases and versioning
 

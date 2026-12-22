@@ -32,6 +32,7 @@ on:
       - 'tools/public_structured_data.py'
       - 'tools/public_search_operations.py'
       - 'tools/public_site_gate.py'
+      - 'tools/publish_site_branch.sh'
       # Modules the validators above import, directly or not; the unit test
       # tests/unit/test_pages_workflow_triggers.py derives this list from the steps.
       - 'tools/export_offer_skus.py'
@@ -44,22 +45,16 @@ on:
       - 'operations/search/**'
       - 'docs/trust/search-conversion-operations.md'
       - '.github/workflows/pages.yml'
-  # Manual dispatch: while the repository is private the Actions billing block
-  # creates no push-triggered runs, so a workflow change can land on origin
-  # without ever deploying — the site then keeps serving a stale artifact
-  # (this is how openapi.json outlived its 2026-07-13 withdrawal). During a
-  # public CI window `gh workflow run pages.yml` flushes the served artifact
-  # without a dummy commit.
+  # Manual dispatch publishes the current main again without a dummy commit.
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
+# A newer commit replaces an older run, so an old site never lands on top of a new one.
+concurrency:
+  group: site
+  cancel-in-progress: true
 jobs:
-  # Build and deploy are separate jobs, as in GitHub's Pages starter workflow. Since the
-  # language editions (a 1.6 MB artifact), deploy-pages running in the uploading job saw no
-  # artifact a second after its upload ("Found 0 artifact(s)") in three runs; a deploy job
-  # that starts after the build job has finished reads the committed artifact.
+  # Only the deploy job may write, and it runs none of the build's third-party packages.
   site-build:
     runs-on: ubuntu-26.04
     steps:
@@ -126,24 +121,38 @@ jobs:
           "$RUNNER_TEMP/site-env/bin/python" -m unittest discover -s tests/website
           "$RUNNER_TEMP/site-env/bin/python" -m tools.public_locale_site --output "$RUNNER_TEMP/fluctara-pages"
           "$RUNNER_TEMP/site-env/bin/python" -m tools.public_site_links "$RUNNER_TEMP/fluctara-pages"
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: website
           path: ${{ runner.temp }}/fluctara-pages
-          # v5 drops dot-directories by default; /.well-known/tdmrep.json carries
+          if-no-files-found: error
+          retention-days: 7
+          # Dot-directories are left out by default; /.well-known/tdmrep.json carries
           # the text and data mining reservation and must be published.
           include-hidden-files: true
+  # GitHub Pages serves the gh-pages branch. The site has the root of the branch and the
+  # releases keep the versioned manual below manual/.
   deploy:
     needs: site-build
     runs-on: ubuntu-26.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website
+          path: ${{ runner.temp }}/fluctara-pages
+      - name: Publish the site branch
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bash tools/publish_site_branch.sh "$RUNNER_TEMP/fluctara-pages"

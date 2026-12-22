@@ -6,9 +6,10 @@
   crates.io (0 results for `fluctara*`) — verified 2026-07-12. There are no
   GitHub Releases with binary artefacts. Consequently there are no release
   attestations yet — there is nothing to attest.
-- The only automated publish pipeline is GitHub Pages (`pages.yml`): the
-  static docs site + regenerated OpenAPI schema, deployed via GitHub's OIDC
-  (`id-token: write`) — no long-lived deploy credentials.
+- The public website is published automatically (`pages.yml`). A build job
+  without write access validates and assembles it. A second job commits the
+  result to the `gh-pages` branch, which GitHub Pages serves. It uses the
+  short-lived token of the run; there are no long-lived deploy credentials.
 - Production deploy is a push of a published `main` commit from the
   canonical checkout with `deploy/release.sh`: the commit must be the tip of
   `origin/main`; its exact tree is streamed with `git archive` over key-only

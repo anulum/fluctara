@@ -116,15 +116,31 @@ def test_the_closure_follows_imports_beyond_the_first_level() -> None:
 
 
 def test_the_deploy_job_publishes_only_the_finished_build() -> None:
-    """Deploy waits for the build job and only deploys, so it reads a committed artifact."""
-    jobs = _workflow()["jobs"]
+    """Only the deploy job may write, and it runs nothing but the publication script."""
+    workflow = _workflow()
+    jobs = workflow["jobs"]
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "permissions" not in jobs["site-build"]
+    assert jobs["deploy"]["permissions"] == {"contents": "write"}
     assert jobs["deploy"]["needs"] == "site-build"
     assert [step.get("uses", "").split("@")[0] for step in jobs["deploy"]["steps"]] == [
         "step-security/harden-runner",
-        "actions/deploy-pages",
+        "actions/checkout",
+        "actions/download-artifact",
+        "",
     ]
-    uploads = [step.get("uses", "") for step in jobs["site-build"]["steps"]]
-    assert any(use.startswith("actions/upload-pages-artifact@") for use in uploads)
+    script = "tools/publish_site_branch.sh"
+    assert jobs["deploy"]["steps"][-1]["run"] == f'bash {script} "$RUNNER_TEMP/fluctara-pages"'
+    assert script in _trigger_paths(workflow)
+    upload = jobs["site-build"]["steps"][-1]
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["with"]["name"] == jobs["deploy"]["steps"][2]["with"]["name"]
+    assert upload["with"]["include-hidden-files"] is True
+
+
+def test_an_older_site_never_replaces_a_newer_one() -> None:
+    """Runs of the site share one group, and a newer run cancels the older."""
+    assert _workflow()["concurrency"] == {"group": "site", "cancel-in-progress": True}
 
 
 def test_publication_checks_the_generated_and_offline_atlas() -> None:
@@ -139,7 +155,7 @@ def test_publication_checks_the_generated_and_offline_atlas() -> None:
     upload = next(
         i
         for i, step in enumerate(steps)
-        if step.get("uses", "").startswith("actions/upload-pages-artifact@")
+        if step.get("uses", "").startswith("actions/upload-artifact@")
     )
     commands = [
         line.strip()
