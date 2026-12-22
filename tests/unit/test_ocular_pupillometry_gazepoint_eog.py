@@ -486,6 +486,23 @@ def test_gazepoint_v2_vendor_vectors_visual_angle_and_host_validation() -> None:
             validate_local_gazepoint_host(bad_host)
 
 
+def test_gazepoint_refuses_a_pupil_that_is_finite_only_in_metres() -> None:
+    """A diameter too large for millimetres is refused, and the mean of two huge ones is finite."""
+
+    def record(left: str, right: str) -> str:
+        return (
+            '<REC TIME="1" FPOGX="0.5" FPOGY="0.5" FPOGV="1" '
+            f'LPUPILD="{left}" LPUPILV="1" RPUPILD="{right}" RPUPILV="1" />'
+        )
+
+    for left, right, key in (("1e306", "0.003", "LPUPILD"), ("0.003", "1e306", "RPUPILD")):
+        for decode in (parse_gazepoint_eye_3d_pupil_mm, parse_gazepoint_rec_line):
+            with pytest.raises(ValueError, match=f"'{key}' must be finite"):
+                decode(record(left, right))
+    huge = parse_gazepoint_rec_line(record("1.7e305", "1.7e305"))
+    assert huge.pupil_diameter_mm == 1.7e305 * 1000
+
+
 def test_gazepoint_enable_enforcing_loopback_tcp_and_production_guard(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

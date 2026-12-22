@@ -98,6 +98,14 @@ def _parse_float_attr(attrs: dict[str, str], key: str) -> float:
     return val
 
 
+def _pupil_mm(diameter_m: float, key: str) -> float:
+    """Convert a pupil diameter from metres to millimetres; refuse one too large to convert."""
+    diameter_mm = diameter_m * 1000.0
+    if not math.isfinite(diameter_mm):
+        raise ValueError(f"Gazepoint attribute {key!r} must be finite.")
+    return diameter_mm
+
+
 def parse_gazepoint_eye_3d_pupil_mm(line: str) -> tuple[float | None, float | None]:
     """Decode left and/or right 3D eye pupil diameters in millimetres from an Open Gaze v2.0 record.
 
@@ -135,14 +143,14 @@ def parse_gazepoint_eye_3d_pupil_mm(line: str) -> tuple[float | None, float | No
         lpupild_m = _parse_float_attr(attrs, "LPUPILD")
         lpupilv = _parse_float_attr(attrs, "LPUPILV")
         if lpupilv >= 0.5 and lpupild_m > 0.0:
-            left_mm = lpupild_m * 1000.0
+            left_mm = _pupil_mm(lpupild_m, "LPUPILD")
 
     right_mm: float | None = None
     if has_right:
         rpupild_m = _parse_float_attr(attrs, "RPUPILD")
         rpupilv = _parse_float_attr(attrs, "RPUPILV")
         if rpupilv >= 0.5 and rpupild_m > 0.0:
-            right_mm = rpupild_m * 1000.0
+            right_mm = _pupil_mm(rpupild_m, "RPUPILD")
 
     return left_mm, right_mm
 
@@ -243,11 +251,12 @@ def parse_gazepoint_rec_line(
 
     valid_pupils_mm: list[float] = []
     if lpupilv >= 0.5 and (lpv is None or lpv >= 0.5) and lpupild_m > 0.0:
-        valid_pupils_mm.append(lpupild_m * 1000.0)
+        valid_pupils_mm.append(_pupil_mm(lpupild_m, "LPUPILD"))
     if rpupilv >= 0.5 and (rpv is None or rpv >= 0.5) and rpupild_m > 0.0:
-        valid_pupils_mm.append(rpupild_m * 1000.0)
+        valid_pupils_mm.append(_pupil_mm(rpupild_m, "RPUPILD"))
 
-    pupil_mm = sum(valid_pupils_mm) / len(valid_pupils_mm) if valid_pupils_mm else 0.0
+    # Each share is divided first, so the sum of two finite diameters cannot overflow.
+    pupil_mm = sum((mm / len(valid_pupils_mm) for mm in valid_pupils_mm), 0.0)
     confidence = 1.0 if (fpogv >= 0.5 and valid_pupils_mm) else 0.0
 
     if geom is not None:
