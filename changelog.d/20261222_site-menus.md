@@ -12,3 +12,4 @@ Fluctara — Changelog fragment
 
 - The top menu links the Human Holonomic Atlas and marks the page that is open.
 - The footer links the atlas, the prices, the terms of sale and the statutory rights. The site check now refuses a published page that the footer omits.
+- On a phone the footer links stand in two columns, so the page is shorter.

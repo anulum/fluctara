@@ -1260,7 +1260,7 @@ body.landing-page {
   }
 
   .landing-page .footer-grid-expanded {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
   }
 }
 
