@@ -5,27 +5,24 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — I18n Accessibility Suite
-"""i18n & accessibility suite: translations, accessibility profiles, WCAG audit, ARIA.
+"""i18n & accessibility suite: translations, accessibility profiles, contrast, ARIA.
 
 The mutable state is persistent: the suite composes
 :class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"i18n"``).
 Translations are stored one entity per locale (``translations`` entity, id =
 locale, payload = the key→record map), so a locale's key set and insertion
 order survive; accessibility profiles are one ``profile`` entity per user
-(owner-scoped by the user-keyed id); WCAG audit results accumulate in a single
-append-ordered ``audits`` entity, whose ``[-limit:]`` read keeps chronological
-order. Writes run through the mixin's atomic ``_mutate``/lock. With ``db=None``
-the in-memory fallback applies (tests/CLI). The language catalogue, ARIA
-config, colour-blind / contrast-mode catalogues and the contrast-ratio
-calculator are stateless reference data.
+(owner-scoped by the user-keyed id). Writes run through the mixin's atomic
+``_mutate``/lock. With ``db=None`` the in-memory fallback applies (tests/CLI).
+The language catalogue, ARIA config, colour-blind / contrast-mode catalogues
+and the contrast-ratio calculator are stateless reference data.
 """
 
 from __future__ import annotations
 
-import hashlib
 import math
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -49,14 +46,6 @@ class TextDirection(StrEnum):
 
     LTR = "ltr"
     RTL = "rtl"
-
-
-class WCAGLevel(StrEnum):
-    """Supported WCAG conformance audit levels."""
-
-    A = "A"
-    AA = "AA"
-    AAA = "AAA"
 
 
 class ColorBlindMode(StrEnum):
@@ -206,48 +195,6 @@ class AccessibilityProfile:
     updated_at: str = ""
 
 
-@dataclass
-class WCAGAuditResult:
-    """Recorded output of a deterministic WCAG checklist evaluation."""
-
-    audit_id: str
-    target_level: str
-    passed: bool
-    score: float
-    violations: list[dict[str, Any]] = field(default_factory=list)
-    warnings: list[dict[str, Any]] = field(default_factory=list)
-    timestamp: str = ""
-
-
-WCAG_CRITERIA: dict[str, list[dict[str, Any]]] = {
-    "A": [
-        {"id": "1.1.1", "name": "Non-text Content", "weight": 1.0},
-        {"id": "1.3.1", "name": "Info and Relationships", "weight": 1.0},
-        {"id": "2.1.1", "name": "Keyboard", "weight": 1.0},
-        {"id": "2.4.1", "name": "Bypass Blocks", "weight": 0.8},
-        {"id": "3.1.1", "name": "Language of Page", "weight": 0.6},
-        {"id": "4.1.1", "name": "Parsing", "weight": 0.8},
-        {"id": "4.1.2", "name": "Name, Role, Value", "weight": 1.0},
-    ],
-    "AA": [
-        {"id": "1.4.3", "name": "Contrast (Minimum)", "weight": 1.0},
-        {"id": "1.4.4", "name": "Resize Text", "weight": 0.8},
-        {"id": "1.4.5", "name": "Images of Text", "weight": 0.6},
-        {"id": "2.4.5", "name": "Multiple Ways", "weight": 0.7},
-        {"id": "2.4.6", "name": "Headings and Labels", "weight": 0.8},
-        {"id": "3.2.3", "name": "Consistent Navigation", "weight": 0.9},
-        {"id": "3.2.4", "name": "Consistent Identification", "weight": 0.9},
-    ],
-    "AAA": [
-        {"id": "1.4.6", "name": "Contrast (Enhanced)", "weight": 1.0},
-        {"id": "1.4.8", "name": "Visual Presentation", "weight": 0.7},
-        {"id": "2.1.3", "name": "Keyboard (No Exception)", "weight": 1.0},
-        {"id": "2.4.9", "name": "Link Purpose (Link Only)", "weight": 0.8},
-        {"id": "3.1.5", "name": "Reading Level", "weight": 0.6},
-        {"id": "3.2.5", "name": "Change on Request", "weight": 0.7},
-    ],
-}
-
 DEFAULT_ARIA_CONFIG = {
     "live_regions": True,
     "landmark_roles": True,
@@ -260,7 +207,7 @@ DEFAULT_ARIA_CONFIG = {
 
 
 class I18nAccessibilitySuite(PersistentEngineMixin):
-    """Persistent i18n & accessibility suite: translations, profiles, WCAG audits, ARIA."""
+    """Persistent i18n & accessibility suite: translations, profiles, contrast, ARIA."""
 
     _engine_name = "i18n"
     _seal_at_rest = True
@@ -376,77 +323,6 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         result.setdefault("language", None)
         result.setdefault("presentation_lens", PresentationLens.CONTEMPLATIVE.value)
         return result
-
-    # --- WCAG audit ---
-
-    def run_audit(
-        self, target_level: str = "AA", components: list[str] | None = None
-    ) -> WCAGAuditResult:
-        """Run a deterministic WCAG checklist evaluation for ``target_level`` and persist it."""
-        del components
-        try:
-            validated_level = WCAGLevel(target_level).value
-        except ValueError as exc:
-            raise I18nValidationError("Invalid WCAG target level") from exc
-
-        levels_to_check = ["A"]
-        if validated_level in ("AA", "AAA"):
-            levels_to_check.append("AA")
-        if validated_level == "AAA":
-            levels_to_check.append("AAA")
-
-        violations = []
-        warnings = []
-        total_weight = 0.0
-        passed_weight = 0.0
-
-        for level in levels_to_check:
-            for criterion in WCAG_CRITERIA[level]:
-                total_weight += criterion["weight"]
-                # Deterministic simulated criterion check: A at 90%, AA at 80%, AAA at 70%.
-                pass_rate = {"A": 0.90, "AA": 0.80, "AAA": 0.70}[level]
-                crit_hash = hashlib.sha256(criterion["id"].encode("utf-8")).digest()[0] % 100
-                if crit_hash < pass_rate * 100:
-                    passed_weight += criterion["weight"]
-                else:
-                    entry = {
-                        "criterion": criterion["id"],
-                        "name": criterion["name"],
-                        "level": level,
-                    }
-                    if crit_hash < (pass_rate + 0.1) * 100:
-                        warnings.append(entry)
-                        passed_weight += criterion["weight"] * 0.5
-                    else:
-                        violations.append(entry)
-
-        score = round(100 * passed_weight / total_weight, 1)
-        passed = len(violations) == 0
-
-        result = WCAGAuditResult(
-            audit_id=uuid.uuid4().hex[:12],
-            target_level=validated_level,
-            passed=passed,
-            score=score,
-            violations=violations,
-            warnings=warnings,
-            timestamp=datetime.now(UTC).isoformat(),
-        )
-
-        def _apply(state: dict[str, Any]) -> dict[str, Any]:
-            state["results"].append(asdict(result))
-            return state
-
-        self._mutate("audits", "log", _apply, create_default=lambda: {"results": []})
-        return result
-
-    def list_audits(self, limit: int = 20) -> list[dict[str, Any]]:
-        """Return up to the newest ``limit`` recorded WCAG audit entries in append order."""
-        if limit <= 0:
-            return []
-        state = self._load("audits", "log")
-        results: list[dict[str, Any]] = state["results"] if state else []
-        return [dict(a) for a in results[-limit:]]
 
     # --- ARIA ---
 

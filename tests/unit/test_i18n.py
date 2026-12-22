@@ -119,25 +119,6 @@ def test_update_accessibility_profile_ignores_unknown_setting() -> None:
     assert not hasattr(updated, "not_a_real_field")
 
 
-def test_run_wcag_audit() -> None:
-    eng = I18nAccessibilitySuite()
-    result = eng.run_audit("AA")
-    assert result.audit_id
-    assert result.target_level == "AA"
-    assert 0 <= result.score <= 100
-
-
-def test_list_audits() -> None:
-    eng = I18nAccessibilitySuite()
-    assert eng.list_audits() == []
-    eng.run_audit("A")
-    eng.run_audit("AA")
-    audits = eng.list_audits()
-    assert len(audits) == 2
-    assert eng.list_audits(limit=0) == []
-    assert eng.list_audits(limit=-3) == []
-
-
 def test_get_aria_config() -> None:
     eng = I18nAccessibilitySuite()
     config = eng.get_aria_config()

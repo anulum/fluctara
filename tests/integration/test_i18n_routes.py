@@ -237,29 +237,10 @@ class TestAccessibilityProfile:
 
 
 class TestAudit:
-    def test_run_then_list_audit(self, client: TestClient) -> None:
-        run = client.post(f"{_BASE}/audit", json={"target_level": "AA"})
-        assert run.status_code == 200
-        body = run.json()
-        assert body["target_level"] == "AA"
-        assert 0.0 <= body["score"] <= 100.0
-        assert isinstance(body["violations"], list)
-
-        aaa = client.post(f"{_BASE}/audit", json={"target_level": "AAA"})
-        assert aaa.status_code == 200
-        assert aaa.json()["target_level"] == "AAA"
-        aaa_repeat = client.post(f"{_BASE}/audit", json={"target_level": "AAA"})
-        assert aaa.json()["score"] == aaa_repeat.json()["score"]
-
-        bad_level = client.post(f"{_BASE}/audit", json={"target_level": "AAAA"})
-        assert bad_level.status_code == 400
-        assert bad_level.json()["detail"] == "Invalid WCAG target level"
-
-        assert client.get(f"{_BASE}/audits?limit=0").status_code == 422
-
-        audits = client.get(f"{_BASE}/audits").json()["audits"]
-        assert len(audits) == 3
-        assert audits[0]["audit_id"] == body["audit_id"]
+    def test_no_route_answers_with_an_accessibility_score(self, client: TestClient) -> None:
+        """Nothing here inspects a page, so no address may give a score or a list of scores."""
+        assert client.post(f"{_BASE}/audit", json={"target_level": "AA"}).status_code == 404
+        assert client.get(f"{_BASE}/audits").status_code == 404
 
 
 class TestAccessibilityDescriptors:

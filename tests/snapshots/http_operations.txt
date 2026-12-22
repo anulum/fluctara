@@ -421,7 +421,6 @@ GET /api/v1/hub/templates list_templates_api_v1_hub_templates_get 200
 GET /api/v1/hub/templates/{template_id} get_template_api_v1_hub_templates__template_id__get 200
 GET /api/v1/hub/webhooks/{partner_id} list_webhooks_api_v1_hub_webhooks__partner_id__get 200
 GET /api/v1/i18n/aria aria_config_api_v1_i18n_aria_get 200
-GET /api/v1/i18n/audits list_audits_api_v1_i18n_audits_get 200
 GET /api/v1/i18n/color-blind-modes color_blind_modes_api_v1_i18n_color_blind_modes_get 200
 GET /api/v1/i18n/contrast-modes contrast_modes_api_v1_i18n_contrast_modes_get 200
 GET /api/v1/i18n/languages list_languages_api_v1_i18n_languages_get 200
@@ -1716,7 +1715,6 @@ POST /api/v1/hrv/scan scan_hrv_api_v1_hrv_scan_post 200
 POST /api/v1/hub/partners register_partner_api_v1_hub_partners_post 200
 POST /api/v1/hub/partners/{partner_id}/api-key/rotate rotate_partner_key_api_v1_hub_partners__partner_id__api_key_rotate_post 200
 POST /api/v1/hub/webhooks create_webhook_api_v1_hub_webhooks_post 200
-POST /api/v1/i18n/audit run_audit_api_v1_i18n_audit_post 200
 POST /api/v1/i18n/contrast-check check_contrast_api_v1_i18n_contrast_check_post 200
 POST /api/v1/i18n/profiles set_profile_api_v1_i18n_profiles_post 200
 POST /api/v1/i18n/translations set_translation_api_v1_i18n_translations_post 200

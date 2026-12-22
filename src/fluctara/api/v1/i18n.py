@@ -5,11 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — I18n
-"""REST endpoints for i18n & accessibility (translations, profiles, WCAG, contrast).
+"""REST endpoints for i18n & accessibility (translations, profiles, contrast).
 
 Persistence
 -----------
-Translations, accessibility profiles and WCAG audit results are ORM-backed
+Translations and accessibility profiles are ORM-backed
 (``GenericStore``, engine ``"i18n"``): every route resolves a request-scoped
 ``I18nAccessibilitySuite`` behind ``Depends(get_db)``, so this state survives
 restarts. The former module-global in-memory suite is gone. The language,
@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -71,13 +71,6 @@ class ProfileRequest(BaseModel):
     """Request payload for updating the caller's accessibility profile."""
 
     settings: dict[str, Any]
-
-
-class AuditRequest(BaseModel):
-    """Request payload for executing a WCAG conformance audit."""
-
-    target_level: str = "AA"
-    components: list[str] | None = None
 
 
 class ContrastRequest(BaseModel):
@@ -162,21 +155,6 @@ def get_profile(
         # unset profile as an error.
         return asdict(AccessibilityProfile(profile_id="", user_id=user_id))
     return p
-
-
-@router.post("/audit")
-def run_audit(req: AuditRequest, suite: I18nAccessibilitySuite = Depends(_suite)) -> Any:
-    """Execute and persist a deterministic WCAG conformance audit."""
-    return asdict(_guard(lambda: suite.run_audit(req.target_level, req.components)))
-
-
-@router.get("/audits")
-def list_audits(
-    limit: int = Query(20, ge=1, le=200),
-    suite: I18nAccessibilitySuite = Depends(_suite),
-) -> Any:
-    """Return recent persisted WCAG audit entries up to ``limit``."""
-    return {"audits": suite.list_audits(limit)}
 
 
 @router.get("/aria")

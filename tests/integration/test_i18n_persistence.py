@@ -135,15 +135,3 @@ class TestRestartSurvival:
         # The second update merged onto the first — both flags persist.
         assert revived["high_contrast"] is True
         assert revived["reduced_motion"] is True
-
-    def test_audits_accumulate_across_instances(self) -> None:
-        auditor = _as("auditor")
-        auditor.post(f"{_BASE}/audit", json={"target_level": "AA"})
-        auditor.post(f"{_BASE}/audit", json={"target_level": "AAA"})
-
-        with _TestSession() as fresh_db:
-            audits = I18nAccessibilitySuite(db=fresh_db).list_audits()
-        assert len(audits) == 2
-        # Append order survives: the AA audit was recorded first.
-        assert audits[0]["target_level"] == "AA"
-        assert audits[1]["target_level"] == "AAA"
