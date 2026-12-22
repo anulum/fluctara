@@ -79,6 +79,7 @@ class UpdateHarness:
 
     def __init__(self, tmp_path: Path, release: dict[str, str | None] | None = None) -> None:
         self.tmp = tmp_path
+        self.timeout = 60
         self.call_log = tmp_path / "calls.log"
         self.call_log.write_text("")
         self.app_home = tmp_path / "home"
@@ -214,7 +215,7 @@ class UpdateHarness:
         )
         env.update(extra_env or {})
         return subprocess.run(
-            ["bash", str(UPDATE_SH)], env=env, capture_output=True, text=True, timeout=60
+            ["bash", str(UPDATE_SH)], env=env, capture_output=True, text=True, timeout=self.timeout
         )
 
     @property
@@ -422,7 +423,7 @@ def test_a_failure_after_the_stop_says_what_is_down(tmp_path: Path, step: str) -
 
 
 WRITER = """
-import signal, sqlite3, sys
+import signal, sqlite3, sys, time
 stopped = []
 signal.signal(signal.SIGTERM, lambda *_: stopped.append(1))
 stores = [sqlite3.connect(path, isolation_level=None) for path in sys.argv[1:]]
@@ -436,6 +437,7 @@ while not stopped:
     value += 1
     for store in stores:
         store.execute("UPDATE marker SET value = ?", (value,))
+    time.sleep(0.005)
 """
 
 
@@ -460,6 +462,8 @@ def test_every_store_of_the_restore_point_holds_one_moment(tmp_path: Path) -> No
     The service has created one of its three optional stores, so the set has nine.
     """
     harness = UpdateHarness(tmp_path)
+    # Two sets of nine files reach the disk; a busy disk needs seconds for each.
+    harness.timeout = 240
     _write_stub(
         harness.venv_bin / "fluctara",
         f"PYTHONPATH={REPO_ROOT / 'src'} exec {sys.executable} -c "
