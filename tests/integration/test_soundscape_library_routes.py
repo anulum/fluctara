@@ -116,6 +116,55 @@ def test_environmental_receipt_qualifies_exact_library_package(
     assert passport["carrier_integrity"]["receipt_sha256"] == receipt["receipt_sha256"]
     assert passport["rust_build_manifest"]["source_pcm_sha256"] == receipt["current_source_sha256"]
 
+    # The receipt is genuine, but it proves the rain mix, not a package of the ocean.
+    other = render_client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-ocean",
+            "source_version": "1.0.0",
+            "sample_rate_hz": 8_000,
+            "duration_seconds": 0.1,
+            "purpose": "programme_mix",
+            "environmental_mix_receipt": receipt,
+        },
+        headers={"Idempotency-Key": "receipt-other-source"},
+    )
+    assert (other.status_code, other.json()) == (
+        422,
+        {"detail": "carrier integrity receipt does not bind this source build"},
+    )
+
+
+@pytest.mark.parametrize(
+    "extremes",
+    [
+        {"carrier_hz": 20.0, "modulation_hz": 100.0, "phase_offset": -6.283185307179586},
+        {"carrier_amplitude": 1e-300, "seed": 18_446_744_073_709_551_615, "bed_gain_db": 0.0},
+        {"true_peak_ceiling_dbtp": -60.0, "min_spectral_margin_db": 120.0},
+        {"true_peak_ceiling_dbtp": 0.0, "min_spectral_margin_db": -60.0, "bed_gain_db": -120.0},
+        {"protocol_type": "isochronic", "duty_cycle": 1e-300, "edge_samples": 4_410},
+        {"protocol_type": "isochronic", "duty_cycle": 1.0, "min_temporal_margin_db": 120.0},
+        {"spectral_half_width_hz": 0.0, "sample_rate": 192_000, "carrier_hz": 20_000.0},
+        {"spectral_half_width_hz": 100.0, "min_temporal_margin_db": -60.0, "seed": 0},
+    ],
+)
+def test_the_mixer_accepts_the_limits_of_every_mix_parameter(
+    render_client: TestClient, extremes: dict[str, Any]
+) -> None:
+    """The request limits lie inside the mixer's, so none of them ends as a general refusal.
+
+    The mix is rendered, or its receipt states which margin was missed.
+    """
+    pytest.importorskip("fluctara_engine")
+    response = render_client.post(
+        "/api/v1/audio/environmental-mix",
+        json={"duration_s": 0.1, "sample_rate": 8_000, **extremes},
+        headers={"Idempotency-Key": "mix-limits"},
+    )
+    if response.status_code != 200:
+        assert response.status_code == 422
+        assert response.json()["detail"]["environmental_mix_receipt"]["passed"] is False
+
 
 def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
     render_client: TestClient,

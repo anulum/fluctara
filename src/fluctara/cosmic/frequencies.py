@@ -87,7 +87,8 @@ def _pulsar_reference(key: str, catalogue_key: str) -> FrequencyReference:
 def _schumann_reference(order: int, display_name: str) -> FrequencyReference:
     """Build a reference for one Schumann mode from the module that holds them all."""
     entry = schumann_mode(order)
-    if entry is None:
+    # Invariant: this module asks for modes one to three, and all three are published.
+    if entry is None:  # pragma: no cover - the table holds every mode asked for here
         raise LookupError(f"Missing published Schumann mode {order}")
     low, high = entry.published_range_hz
     return FrequencyReference(

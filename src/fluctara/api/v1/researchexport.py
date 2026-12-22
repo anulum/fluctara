@@ -190,7 +190,9 @@ def export_data(
         )
     except RequestRefusal as exc:
         raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc.detail}") from exc
-    except ValueError:
+    # Invariant: the parser and the enum lookup turn every ValueError into a RequestRefusal,
+    # and ExportConfig stores its fields without checking them.
+    except ValueError:  # pragma: no cover - every known failure is a RequestRefusal
         raise HTTPException(400, "Invalid parameter: check the export options") from None
     try:
         result = service.export_data(config, request.data, user_id=user_id)

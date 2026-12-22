@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.clinicalvalidation.research_export_compat as export_module
+from fluctara.api.v1.researchexport import ExportPayload
 from fluctara.clinicalvalidation.research_export_compat import (
     DataType,
     Deidentifier,
@@ -374,6 +375,18 @@ def test_export_refusals_name_the_field_without_echoing_the_input(
         {"detail": f"Invalid parameter: {detail}"},
     )
     assert "errors.pydantic.dev" not in response.text
+
+
+@pytest.mark.parametrize("field", [name for name in ExportPayload.model_fields if name != "data"])
+@pytest.mark.parametrize("value", [{"a": 1}, [], "\x00", "9" * 400, -1e308])
+def test_every_unusable_option_is_refused_by_name(
+    client: TestClient, field: str, value: object
+) -> None:
+    """No option value ends as the general refusal: it is accepted or named in the answer."""
+    response = client.post("/api/v2/research-export/export", json={field: value, "data": {}})
+    if response.status_code != 200:
+        assert response.status_code == 400
+        assert response.json()["detail"].startswith(f"Invalid parameter: {field}")
 
 
 def test_export_refuses_an_unknown_data_type_with_the_known_ones(client: TestClient) -> None:

@@ -799,7 +799,8 @@ def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
             refusal = f"{reason}:{probe.probe_id}"
             if exc.args == (refusal,):
                 raise HTTPException(422, refusal) from None
-        raise HTTPException(
+        # Invariant: the request model bounds every other value as tightly as the mixer does.
+        raise HTTPException(  # pragma: no cover - the model refuses these values first
             status_code=422, detail=refusal_detail(exc, "Invalid environmental mix parameters")
         ) from exc
     except RuntimeError as exc:
@@ -964,7 +965,9 @@ async def generate_chaos(req: ChaosRequest) -> RenderedStreamResponse:
         )
     except ChaosDivergence as exc:
         raise HTTPException(422, str(exc)) from exc
-    except ValueError:
+    # Invariant: only an unknown attractor name raises a plain ValueError here, and the
+    # request model accepts exactly the names the integrator knows.
+    except ValueError:  # pragma: no cover - the model admits known names only
         raise HTTPException(422, "Invalid attractor parameters") from None
     return _wav_stream(stream)
 

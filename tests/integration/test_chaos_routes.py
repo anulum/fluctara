@@ -9,11 +9,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from fluctara.api.v1.audio import AttractorName
+from fluctara.audio.chaos import MAX_STABLE_DT
 
 
 def _registered_paths(app: FastAPI) -> set[str]:
@@ -62,6 +65,21 @@ def test_chaos_returns_wav_on_numpy_floor(
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
     assert resp.content[:4] == b"RIFF"
+
+
+@pytest.mark.parametrize("name", get_args(AttractorName))
+def test_every_attractor_a_request_may_name_is_rendered(
+    render_client: TestClient, name: str
+) -> None:
+    """The request model admits exactly the names the integrator knows."""
+    assert set(get_args(AttractorName)) == set(MAX_STABLE_DT)
+    response = render_client.post(
+        "/api/v1/audio/chaos",
+        json={"attractor_type": name, "dt": MAX_STABLE_DT[name], "duration_s": 0.1},
+        headers={"Idempotency-Key": f"chaos-{name}"},
+    )
+    assert response.status_code == 200
+    assert response.content[:4] == b"RIFF"
 
 
 def test_chaos_returns_wav_with_rust(render_client: TestClient) -> None:
