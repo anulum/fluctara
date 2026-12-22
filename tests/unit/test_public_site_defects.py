@@ -26,6 +26,18 @@ def _linear_channel(channel: int) -> float:
     return u / 12.92 if u <= 0.04045 else ((u + 0.055) / 1.055) ** 2.4
 
 
+def _luminance(hex_colour: str) -> float:
+    r = _linear_channel(int(hex_colour[1:3], 16))
+    g = _linear_channel(int(hex_colour[3:5], 16))
+    b = _linear_channel(int(hex_colour[5:7], 16))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(fg: str, bg: str) -> float:
+    l1, l2 = _luminance(fg), _luminance(bg)
+    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+
 def test_every_public_html_page_has_clean_landmarks_csp_and_no_raw_markdown() -> None:
     """Every shipped HTML page passes strict landmark, CSP3, and Markdown-free invariants."""
     html_files = sorted(p for p in SITE.rglob("*.html") if not p.name.startswith("google"))
@@ -785,16 +797,6 @@ def test_footer_bottom_meets_wcag_aa_contrast_in_both_themes() -> None:
     for block in blocks:
         assert "opacity:" not in block, f".footer-bottom must not dim text below WCAG AA: {block}"
 
-    def _luminance(hex_colour: str) -> float:
-        r = _linear_channel(int(hex_colour[1:3], 16))
-        g = _linear_channel(int(hex_colour[3:5], 16))
-        b = _linear_channel(int(hex_colour[5:7], 16))
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-    def _contrast(fg: str, bg: str) -> float:
-        l1, l2 = _luminance(fg), _luminance(bg)
-        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-
     dark_root = re.search(r":root\s*\{([^}]*)\}", main_css)
     light_root = re.search(r':root\[data-theme="light"\]\s*\{([^}]*)\}', main_css)
     assert dark_root is not None and light_root is not None
@@ -804,6 +806,25 @@ def test_footer_bottom_meets_wcag_aa_contrast_in_both_themes() -> None:
         assert fg_m is not None and bg_m is not None, label
         ratio = _contrast(fg_m.group(1), bg_m.group(1))
         assert ratio >= 4.5, f"{label} footer contrast {ratio:.2f}:1 < 4.5:1"
+
+
+def test_links_without_their_own_style_take_the_palette_and_stay_readable() -> None:
+    """A link in running text has a palette colour with >= 4.5:1 on every page background."""
+    main_css = (SITE / "css/main.css").read_text(encoding="utf-8")
+    themes = (
+        re.search(r"^:root \{(.*?)^\}", main_css, re.M | re.S),
+        re.search(r'^:root\[data-theme="light"\] \{(.*?)^\}', main_css, re.M | re.S),
+    )
+
+    for state in ("a", "a:hover"):
+        rule = re.search(rf"^:where\({state}\) \{{ color: var\((--[a-z-]+)\);", main_css, re.M)
+        assert rule, f"no weightless rule for {state}"
+        for theme in themes:
+            assert theme
+            tokens = dict(re.findall(r"(--[a-z-]+): (#[0-9a-f]{6});", theme.group(1)))
+            for background in ("--bg-primary", "--bg-secondary", "--bg-card"):
+                ratio = _contrast(tokens[rule.group(1)], tokens[background])
+                assert ratio >= 4.5, f"{state} on {background}: {ratio:.2f}:1"
 
 
 def test_topic_breadcrumbs_and_sensory_anchor_scroll_clearance_css() -> None:
