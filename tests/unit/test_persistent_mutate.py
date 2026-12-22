@@ -305,6 +305,31 @@ class TestConcurrentMutate:
             rival.rollback()
             assert store._load("c", "k") == {"n": 0}
 
+    def test_a_database_that_disappears_is_not_mistaken_for_a_busy_one(
+        self, tmp_path: Path
+    ) -> None:
+        """A connection that cannot be opened for the write fails at once, without a retry."""
+        folder = tmp_path / "store"
+        folder.mkdir()
+        maker = _file_sessionmaker(folder)
+        with maker() as seed:
+            _Engine(seed)._store("c", "k", {"n": 0})
+        moved = tmp_path / "moved"
+        seen: list[int] = []
+
+        def lose_the_folder(row: dict[str, Any]) -> dict[str, Any]:
+            """Move the database away after it was read and before it is written."""
+            seen.append(row["n"])
+            folder.rename(moved)
+            return {"n": row["n"] + 1}
+
+        with maker() as session, pytest.raises(OperationalError, match="unable to open") as lost:
+            _Engine(session)._mutate("c", "k", lose_the_folder)
+        assert lost.value.statement != "BEGIN IMMEDIATE"
+        assert seen == [0]
+        with _file_sessionmaker(moved)() as kept:
+            assert _Engine(kept)._load("c", "k") == {"n": 0}
+
     def test_read_only_database_never_replays_a_callback(self, tmp_path: Path) -> None:
         """A permanent SQLite denial must not enter the busy retry path."""
         maker = _file_sessionmaker(tmp_path)

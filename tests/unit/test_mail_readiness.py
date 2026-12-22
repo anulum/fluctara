@@ -21,6 +21,7 @@ from typing import Self
 
 import pytest
 
+from fluctara.ops import mail_readiness
 from fluctara.ops.mail_readiness import (
     DigDnsResolver,
     MailReadinessCheck,
@@ -651,3 +652,40 @@ def test_a_peer_that_resets_instead_of_answering_is_a_readiness_finding() -> Non
     finally:
         thread.join(timeout=2.0)
         listener.close()
+
+
+def test_a_server_that_never_accepts_is_reported_as_a_timeout() -> None:
+    """A listener whose queue is full drops the handshake, so the connection only times out."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(0)
+        address = ("127.0.0.1", int(listener.getsockname()[1]))
+        waiting: list[socket.socket] = []
+        try:
+            for _ in range(4):
+                client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                client.setblocking(False)
+                client.connect_ex(address)
+                waiting.append(client)
+            with pytest.raises(MailReadinessError, match=r"IMAP connection to .* timed out"):
+                SocketTlsProbe(timeout_s=0.3).imap_tls(*address)
+        finally:
+            for client in waiting:
+                client.close()
+
+
+def test_a_server_that_stops_reading_is_reported_as_a_timeout() -> None:
+    """A command larger than the buffers of a peer that never reads cannot be sent in time."""
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        ours.settimeout(0.2)
+        with pytest.raises(MailReadinessError, match="timed out while receiving"):
+            mail_readiness._write_line(ours, "x" * 8_000_000)
+
+
+def test_a_command_to_a_server_that_hung_up_is_a_readiness_finding() -> None:
+    """A peer that closed its end before the command is reported, not raised as an OSError."""
+    ours, theirs = socket.socketpair()
+    theirs.close()
+    with ours, pytest.raises(MailReadinessError, match="SMTP socket write failed"):
+        mail_readiness._write_line(ours, "EHLO probe.example.test")

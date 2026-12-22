@@ -44,6 +44,14 @@ def test_stream_memory_is_constant_size() -> None:
     assert not hasattr(stream, "_history")
 
 
+def test_the_numpy_floor_refuses_a_negative_sample_count_itself() -> None:
+    """The generator used without the compiled engine keeps the engine's own refusal."""
+    generator = synthesizer._PythonNoiseGenerator(seed=7)
+    with pytest.raises(ValueError, match="n_samples must be non-negative"):
+        generator.generate("white", 0.2, -1)
+    assert generator.generate("white", 0.2, 0).size == 0
+
+
 def test_negative_sample_count_fails_closed() -> None:
     with pytest.raises(ValueError, match="non-negative"):
         synthesizer.NoiseStream(synthesizer.NoiseParams()).generate(-1)
