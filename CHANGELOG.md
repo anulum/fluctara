@@ -15,6 +15,2059 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-22
+
+A sensory atlas, privacy and verification release. The body map opens in three dimensions and compares
+devices, reference sections and local scans. People can run a double-blind personal study of a beat
+against a matched sham. More results that describe a body are kept or computed only under the person's
+own choice. The service needs Python 3.14, and a release can move a host to it and return.
+
+### Before you upgrade
+
+- **Python 3.14.** The service, its container and its wheels need CPython 3.14 or newer; 3.11, 3.12 and
+  3.13 are no longer supported. On a host that runs an older Python, deploy with
+  `FLUCTARA_MOVE_PYTHON=1`; `deploy/README.md` describes the move and the way back.
+- **Downtime.** A release stops the service before it makes its restore point and starts it again when
+  the new version is ready.
+- **Database.** The update runs two new migrations, `b7c8d9e0f1a2` and `f9a0b1c2d3e4`.
+  `deploy/rollback.sh` returns to the previous release.
+- **Privacy choices.** Routes that take or return body data now need the person's biometric choice:
+  EVS and individual alpha frequency, calibration, sleep, mood, questionnaires, wellness, tracker entries,
+  the voice twin, readings in personal studies, measured SCIP synchrony, fNIRS mapping and stateless
+  statistics. GENUS cognitive results need the new purpose `PUR-COGNITIVE`. Without the choice the
+  answer is `403` with `privacy_choice_required`.
+- **Consent notices.** A decision counts only under the present notice version of its own purpose. A
+  decision made under an earlier notice is reported as `missing`.
+- **Requests.** Many routes now refuse unknown fields, text or booleans in place of numbers, and values
+  out of range with `422`. Both washout peak routes take `peak_evs` in a JSON body.
+- **Removed.** `POST /api/v1/i18n/audit` and `GET /api/v1/i18n/audits` returned invented scores.
+- **Python callers.** The generators of the compiled engine return `array('d')` buffers.
+  `validate_registry_versions` needs `purpose_id`. `register_mobile_device` and the two washout functions
+  take a request model. `genus.erase_user_data` and `personalization.submit_questionnaire` are gone.
+
+### Security (2026-12-22 — Atlas file names)
+
+- The anatomy endpoint reads the name of an atlas file from a fixed table and
+  no longer builds it from the requested name. Unknown names were already
+  refused before any file was opened.
+
+### Added (2026-12-22 — Benchmark uncertainty)
+
+- Benchmarks that repeat a timing record the mean with its standard and expanded
+  uncertainty, evaluated as a GUM Type A uncertainty with 95 % coverage. The
+  stored device record gained these values from the samples it retains.
+
+### Added (2026-12-22 — Coupling potential proofs)
+
+- Lean proofs in `formal/lean` show that the coupling term of the SEC functional
+  equals its factored form, lies within its bounds and cannot increase when all
+  natural frequencies are equal. CI checks the proofs and the axioms they use.
+
+### Security (2026-12-22 — Docutils security update)
+
+- The documentation and release tools use docutils 0.23.1, which fixes script
+  injection through image text (GHSA-v94f-35v7-v735) and TeX injection through
+  image addresses (GHSA-c3cf-rq9c-2hg9). Sphinx 9.2.0 and its theme 3.1.1 accept
+  the new version.
+
+### Fixed (2026-12-22 — Comparisons of unlike quantities)
+
+- The effectiveness score no longer states a percentage change between the
+  gamma power of the baseline and the entrainment ratio of the session. The
+  two are different quantities, and a baseline holds no entrainment ratio,
+  so the metric now has no baseline value and no change.
+- A recorded session rating no longer stores the session's duration as a
+  number of training epochs; the duration is kept under its own name.
+
+### Changed (2026-12-22 — Evidence for API fields without a fixed unit)
+
+- No numeric API field is without a statement of its unit any more. Of the
+  sixty-six older fields marked undeclared, twenty-three now state the unit
+  that the code uses. Fifteen are marked relative, because only the ratio of
+  the supplied values counts, and twenty-eight are marked uninterpreted,
+  because the service never calculates with them. Tests show both through
+  the API, and no field may be marked undeclared again.
+
+### Fixed (2026-12-22 — Home page translations)
+
+- The research atlas sentence on the home page is present in all nine language
+  tables. Its absence had stopped the deployment of the public site since
+  2026-12-21.
+
+### Changed (2026-12-22 — Moving the host to a newer Python)
+
+- A release that needs a newer Python builds its environment beside the running
+  service. Set `FLUCTARA_MOVE_PYTHON=1` to ask for it. The old environment stays
+  for a rollback.
+- The production CPython is installed in `/opt/fluctara/python`. The earlier
+  guide placed it under `/home`, which the systemd units hide from the service.
+
+### Added (2026-12-22 — Return to the previous release)
+
+- `deploy/rollback.sh` returns the production host to the previous release. It
+  saves the present databases, restores a named backup set on request, and
+  requires a decision when the two releases have different migrations.
+
+### Removed (2026-12-22 — Invented accessibility scores)
+
+- `POST /api/v1/i18n/audit` and `GET /api/v1/i18n/audits`. The score came from a
+  hash of each criterion's number; no page was ever inspected. The contrast
+  check and the list of success criteria stay.
+
+### Fixed (2026-12-22 — Licence of JSON files)
+
+- Every JSON file added since 2026-10-01 has its licence and copyright in a
+  file beside it, because JSON has no comments.
+
+### Fixed (2026-12-22 — Migration rehearsal)
+
+- `fluctara ops sqlite-safety-gate` now points the claim-lifecycle database at
+  its restored copy too. The migration and the smoke test of a rehearsal ran
+  with the setting of the live database.
+
+### Added (2026-12-22 — Mix peak proofs)
+
+- Lean proofs in `formal/lean` show that the peak rule for a bed under a carrier
+  keeps every sample of the mix within the ceiling. CI checks the proofs and the
+  axioms they use.
+
+### Added (2026-12-22 — OSPS Baseline record)
+
+- `docs/trust/osps-baseline.md` compares the project with each of the 62 level 3
+  requirements of the OpenSSF OSPS Baseline and names the eight that are not met.
+- `SECURITY.md` states which dependency and code findings fail CI, and
+  `CONTRIBUTING.md` states when a change needs tests.
+
+### Fixed (2026-12-22 — Passkey settings of a new installation)
+
+- `deploy/setup.sh` writes the passkey domain and origin that production
+  requires. The server of a new installation refused to start without them.
+  Existing environment files stay as they are.
+
+### Security (2026-12-22 — Pinned build and setup inputs)
+
+- The container image names its Python and Rust base images by digest and
+  installs maturin from the hash-locked list. Dependabot proposes newer digests
+  each week.
+- `deploy/setup.sh` downloads one version of the Rust installer and runs it only
+  when its SHA-256 matches. It used to run the script of the day from the
+  network.
+
+### Added (2026-12-22 — Public coverage report)
+
+- CI publishes the combined statement and branch coverage on Codecov after
+  its own floors pass.
+
+### Changed (2026-12-22 — Approved removals of public Python names)
+
+- The interface check accepts a removed public Python name only when
+  `tools/python_api_removals.toml` lists it with a reason. Every other removal
+  or change still fails, and so does a comparison that did not finish.
+
+### Added (2026-12-22 — DOI of the archived releases)
+
+- The README and the citation file name the DOI under which Zenodo archives the releases since 0.3.2.
+
+### Added (2026-12-22 — Release evidence as an RO-Crate)
+
+- The release evidence archive carries `ro-crate-metadata.json` (RO-Crate 1.3). It names the release,
+  the licence and every file, with a description, the size and the SHA-256, so that a research
+  archive can read the evidence without knowing this project.
+
+### Fixed (2026-12-22 — Restore point of a release)
+
+- A release now stops the service and its timers before it makes the backup it
+  can be restored from. The eight databases were copied one after another
+  beside the running service, so a restore could have brought back data that a
+  person had erased meanwhile. The API is down from that stop until the new
+  release is ready.
+- The restore point also holds the session, outcome and profile stores that the
+  service creates beside the main database. Earlier release backups did not contain them.
+- A trial backup, the installation, the build and the migration rehearsal run
+  before the stop. A failure there leaves the old service running.
+
+### Fixed (2026-12-22 — SEC functional claims)
+
+- The documentation no longer says that the SEC functional guarantees stability.
+  With different natural frequencies, which the layer catalogue has, the coupling
+  term can increase. The documented entropy term and maximum now match the code.
+
+### Security (2026-12-22 — Semgrep scan of the sources)
+
+- CI scans the Python, JavaScript and shell sources with the public Semgrep rule packs. A
+  finding fails the run unless `tools/semgrep_reviewed.json` lists it with the reason why it
+  is safe.
+- The session, MFA, passkey and account stores use fixed SQL statements where they had
+  assembled them from column names.
+
+### Added (2026-12-22 — supply-chain scorecard)
+
+- OpenSSF Scorecard rates the default branch after every push and weekly, and publishes the result.
+
+### Fixed (2026-12-22 — credits for adapted data and fonts)
+
+- `NOTICE.md` names the source, holder, licence and files of all adapted anatomy, study data
+  and fonts. `REUSE.toml` now states the CC BY and CC BY-SA parts of the atlas pages, which
+  it had listed as AGPL only.
+
+### Fixed (2026-12-22 — provenance page and threat model)
+
+- The provenance page and the threat model describe the public repository and its source releases. They
+  had still called the repository private and said that nothing is released.
+
+### Added (2026-12-22 — Manual of each release)
+
+- Each release publishes its manual at `fluctara.com/manual/`, beside the
+  manuals of earlier releases. `latest` leads to the current one.
+- The published pages load nothing from another host. The formula renderer
+  comes with the manual and the pages use the reader's own fonts.
+
+### Changed (2026-12-22 — website publication)
+
+- The website is published on the `gh-pages` branch, where releases can add the versioned manual beside it.
+- The website workflow requests the GitHub Pages build itself, because a push made with the workflow token does not start one.
+
+### Added (2026-12-21 — Approval snapshots)
+
+- Tests hold the canonical loopback timing report and the table of all
+  2,465 documented HTTP operations to approved snapshots, so a changed
+  report byte or an added, removed or renamed endpoint shows up as a
+  reviewed diff. Set FLUCTARA_UPDATE_SNAPSHOTS=1 to approve a change.
+
+### Added (2026-12-21 — Privacy choice state machine)
+
+- The weekly defensive tests drive the privacy choice journal through
+  generated sequences of grants, withdrawals, restrictions and purges and
+  compare it with a model after every step, including that a new decision
+  never reuses an earlier sequence number.
+
+### Fixed (2026-12-21 — Physical constants)
+
+- Physical constants now come from one module with named sources: SI and
+  CODATA 2022 exact values, the IAU 2012 astronomical unit and a stated
+  speed-of-sound convention. The ephemeris light-time constant is derived
+  from them; it had been taken from an older astronomical unit than the
+  one the same module used (a relative difference of 6e-11).
+
+### Added (2026-12-21 — Continuous fuzzing)
+
+- The weekly defensive tests fuzz the compiled program decoder with
+  ClusterFuzzLite for twenty minutes under AddressSanitizer, seeded with the
+  existing corpus. The decoder fuzzer's lock file now includes the DSP core
+  crate the physics crate depends on, so its locked build works again.
+
+### Added (2026-12-21 — Units of API fields)
+
+- The OpenAPI document states the UCUM unit of every numeric field and
+  query parameter as x-unit. Values whose unit their own record carries are
+  marked contextual. Sixty-six older fields that never stated a unit are
+  marked undeclared, and a new field without a unit is refused.
+
+### Security (2026-12-21 — Rust unsafe code policy)
+
+- Every Rust library now forbids unsafe code except the C ABI crate, where
+  Clippy refuses an unsafe block without a SAFETY comment and an unsafe
+  function without a Safety section. Allocation-counting tests that need
+  unsafe code follow the same rule.
+
+### Added (2026-12-20 — Anatomy delivery)
+
+- Include the anatomy pack request in the application operation ledger.
+
+### Changed (2026-12-20 — Atlas build checks)
+
+- Verify the standalone CT review viewer and the Devices copy with
+  `python scripts/build_sensory_review.py --check --app ../fluctara-app`.
+  Enforce branch coverage for five Atlas publishing tools in CI.
+
+### Fixed (2026-12-20 — Whole-body projection orientation)
+
+- Align whole-body rotation with the Sensory camera. Choose the front, right,
+  back or left view without rotating the transverse section. Anatomical
+  side labels stay fixed on the section in the web and offline viewers.
+- Repeat the live scale bar length as readable text below the section.
+
+### Changed (2026-12-20 — Human Holonomic Atlas)
+
+- Link the research tools from the atlas overview and share their visual
+  theme offline. Choose a forearm section in the anatomical overview and
+  switch between depth shading and the original whole-body contours.
+
+### Added (2026-12-20 — Anatomical reference integrity)
+
+- Verify installed reference assets during release packaging. Verify each
+  response before caching it and return a non-cacheable 503 if the local
+  reference is unavailable or differs from its published digest.
+
+### Changed (2026-12-20 — Atlas publication)
+
+- Verify the published Atlas against its source and build the offline edition
+  before uploading the site. Run the Atlas browser checks alongside Sensory.
+
+### Changed (2026-12-20 — Research themes)
+
+- Follow the site theme in the eight Atlas viewers and Sensory 3D controls.
+  Keep anatomical images and charts on their original dark backgrounds.
+
+### Changed (2026-12-20 — Research pages)
+
+- Use the site navigation across eight Human Holonomic Atlas pages. Keep
+  the standalone viewers available for offline use and exclude the local
+  review page from search indexing.
+
+### Fixed (2026-12-20 — audio storage restart tests)
+
+- Audio restart tests now stop the original workers before changing the shared
+  storage budget. ZIP retries verify that the refused key stays closed and a
+  fresh key consumes exactly one operation after capacity increases.
+
+### Fixed (2026-12-20 — audio allowance rollover test)
+
+- The rollover test reserves time for 100 ledger writes before checking refusal
+  in the final eight seconds of the window. It verifies the retry delay against
+  the actual request interval and keeps the previous receipts after rollover.
+
+### Fixed (2026-12-20 — Biometric processing across workers)
+
+- After a change of biometric consent on another worker, the next request
+  discards the previous heart-rate variability buffer and closed-loop
+  controller. A change during signal processing prevents the old result from
+  being returned. Synthetic demonstrations keep their separate buffer.
+
+### Fixed (2026-12-20 — Breathing session consent)
+
+- A withdrawal on another worker now removes earlier heart scores from
+  subsequent breathing session responses and socket updates. Renewing consent
+  starts a fresh beat window. A decision that changes during scoring prevents
+  the server from returning the old score. Pacing continues without heart data.
+
+### Added (2026-12-20 — Reference calibration interoperability)
+
+- Verify that the body map imports and re-exports all 19 sensor positions
+  on each of three reference surfaces without changing their coordinates.
+
+### Added (2026-12-20 — Sensory camera)
+
+- Centre a catalogue site and check its line of sight against the visible skin before switching to a clear camera preset.
+
+### Changed (2026-12-20 — CI dependency files)
+
+- Moved CI dependency inputs and hash-locked requirements into
+  `requirements/ci/`. For example, install the Python 3.14 environment with
+  `python -m pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt`.
+  Package versions and hashes are unchanged.
+
+### Added (2026-12-20 — Reference-only landmark plans)
+
+- Record the planned fitting rows before target coordinates are available.
+  Check the complete batch against that record before comparing optical,
+  CT or MRI landmarks. The Atlas report format stays unchanged.
+
+### Changed (2026-12-20 — Landmark comparison view)
+
+- Show the reason for each rejected scan pair, the number of held-out
+  matches used and signed changes on a shared scale. Explore a labelled
+  synthetic example without loading a report. Keep each pair together
+  on narrow screens and distinguish small changes from ties.
+
+### Added (2026-12-20 — Compiled decoder conformance)
+
+- Added a bounded libFuzzer and AddressSanitizer check for compiled Kuramoto programs to Defensive Testing. The `tools/qualification/fuzz/README.md` guide documents the synthetic corpus and single-input replay.
+
+### Changed (2026-12-20 — unit and documentation coverage)
+
+- The unit coverage minimum rises from 99.75 % to 99.76 % in CI and local preflight.
+  The combined minimum stays at 99.94 %. The documentation minimum rises from
+  88.982712 % to 89.736186 % based on 15,851 documented items out of 17,664
+  in run 50566706179 at `61027a98`.
+
+### Added (2026-12-20 — coverage evidence)
+
+- CI records exact unit, combined and documentation counts. On a clean checkout
+  of the latest successful main push, run `python tools/coverage_ratchet.py`
+  with authenticated GitHub CLI access to print a reviewable patch for higher
+  floors. Missing counts stop the proposal. No files are written.
+
+### Added (2026-12-20 — Declared landmark cohorts)
+
+- Check declared scan and participant separation before fitting 32 preselected landmarks per pair. Show the protocol in the Atlas and offline viewer while retaining v1 reports.
+- Enable the sample picker after the study controls have loaded, so an early
+  selection survives slow script delivery.
+
+### Changed (2026-12-20 — deterministic sampling)
+
+- Kuramoto V1, Kuramoto V2 and Tonnetz harmony now share one random number
+  generator. Each engine keeps its existing seed handling and draw order so
+  saved programs replay the same oscillator trajectories and audio samples.
+- Corrected the four-organ Kuramoto benchmark to use the slow delay buffer
+  only for the two low-frequency sources that meet its phase error limit.
+
+### Added (2026-12-20 — Sensory device comparison)
+
+- Compare two devices across catalogue searches, including qualification,
+  body sites, feedback requirements, prices and platform support. Selections
+  stay in the current page and are cleared when the page reloads.
+- Show the number of visible devices separately from the number of matches.
+  The mobile directory and interface headings follow the published data.
+- On narrow screens, group inventory routes under each body site. Keyboard
+  selection keeps focus on the chosen row and leaves product links usable.
+
+### Fixed (2026-12-20 — Device command validation)
+
+- Malformed WebSocket commands now return an error without dropping an active device stream. REST and WebSocket connections reject quoted or numeric qualification flags and require positive finite numbers for synthetic signal rates.
+
+### Changed (2026-12-20 — Python documentation)
+
+- Documented the remaining public Python entry points and aligned parameter,
+  return and exception descriptions with the code. CI now checks public
+  docstrings, NumPy formatting and signature consistency separately.
+
+### Fixed (2026-12-20 — evidence graph transactions)
+
+- Evidence graph corrections now check the stored history before appending a revision.
+  If verification fails during creation or correction, the database rolls back the entire write.
+
+### Added (2026-12-20 — Expanded sensory anatomy)
+
+- Expand the live 3D view to the viewport. Keep the selected sensor, camera,
+  anatomy, depth probe and cut when returning to the map.
+
+### Changed (2026-12-20 — Motion registration)
+
+- Check the residual derivative over the full spatial domain when the first
+  Gaussian bound is inconclusive. Keep the original motion fit and reject
+  unresolved fields in the exporter and both validation commands.
+
+### Changed (2026-12-20 — Expanded sensory feedback)
+
+- Follow sensor inputs, the controller and outputs inside expanded 3D anatomy.
+  Selecting a phase pauses the illustration and keeps the inline view in sync.
+  A closed decision gate disables stepping and identifies the blocked output.
+
+### Changed (2026-12-20 — Sensory section contracts)
+
+- Validate reference links against the specimen's height range. Reject
+  reordered or displaced sections and malformed base64 in section packs.
+- Enable local file selection when the public Atlas viewer is ready to
+  handle the file, including on slow connections.
+
+### Fixed (2026-12-20 — Inline Sensory volume)
+
+- Show the whole 3D canvas when opening the Sensory volume on phones and
+  desktops. Open with the keyboard to rotate immediately with the arrow keys.
+  A delayed load respects navigation to another section.
+
+### Fixed (2026-12-20 — backup integrity and export evidence)
+
+- Validate the SQLite snapshot before replacing a restore target. Recheck
+  staged databases after each rehearsal command to catch invalid stored rows.
+- Preserve competing evidence files and close temporary file descriptors even
+  when JSON publication fails. Include export conflicts and missing native
+  audio support in coverage measurements.
+
+### Added (2026-12-20 — Kuramoto V2 benchmark)
+
+- The new `compiled_kuramoto_v2_n20_4organ_pac_h2` benchmark adds
+  phase-to-amplitude coupling from node 6 to node 2 and second-harmonic
+  coupling from node 6 to node 1. Before timing, it checks each effect
+  against a first-harmonic control with the same gain and delay.
+- The original `compiled_kuramoto_v2_n20_4organ` benchmark retains its
+  108 local connections for comparisons with previous runs.
+
+### Fixed (2026-12-20 — Closed-loop sensor bindings)
+
+- A rejected `attach_kuramoto` request on `/ws/closedloop` now leaves the current bridge and sensor bindings intact, even when the invalid entry follows valid ones.
+
+### Added (2026-12-20 — Landscape camera controls)
+
+- Keep all four views and atlas zoom visible on short landscape screens.
+
+### Fixed (2026-12-20 — Sensory reference navigation)
+
+- Follow updated Sensory links and browser history in the open atlas.
+  Show the vertical offset from the original site on the same reference.
+  Switching specimens suppresses the comparison until the reference matches.
+
+### Changed (2026-12-20 — Feedback path layout)
+
+- Keep the controller on the same side of the anatomy as the camera turns.
+  Separate nearby signal paths and label visible endpoints on wider screens.
+
+### Added (2026-12-20 — Application API methods)
+
+- Synchronise the maintained client snapshot and require a concrete
+  matching server method for every app operation.
+
+### Changed (2026-12-20 — Middleware documentation coverage)
+
+- CI requires full docstring coverage in `fluctara.middleware`. The new documentation explains how JSON bodies are replayed, how rate limits are charged and when a WebSocket frame must be refused.
+
+### Fixed (2026-12-20 — Motion evidence checks)
+
+- Reject repeated landmark pairs in one cohort, including reversed or
+  reordered copies. Warn when phases share the same selected label mask.
+  Use `--require-distinct-masks` to reject such matches.
+
+### Fixed (2026-12-20 — competing updates)
+
+- Competing SQLite updates now wait for a busy writer and reload the record
+  before retrying. Repeated conflicts use the observed transaction time to
+  pace retries within the existing attempt limit.
+
+### Changed (2026-12-20 — Nerve detail in the anatomy viewer)
+
+- Refine fine branches in nerve and eye views after movement stops.
+  The viewer keeps the same source meshes, sensor positions and depth
+  controls. Hardware without compatible multisampling uses the existing
+  single-sample renderer.
+
+### Changed (2026-12-20 — offline atlas)
+
+- Build all eight research pages into a reproducible offline ZIP and check
+  them against the Devices atlas. Verify rendered sensors before rotation.
+- Include the CC BY-SA 4.0 licence for the nerve layer and distinguish asset
+  attribution strings from the licence of the surrounding Python source.
+
+### Changed (2026-12-20 — Compact reference sections)
+
+- Reduce the size of the whole-body viewer by 888 bytes while retaining
+  every section and contour in both reference models.
+
+### Fixed (2026-12-20 — Calibration passport consent)
+
+- A change to biometric or personalisation consent during EEG analysis now
+  prevents the result from entering the calibration passport.
+- Saving a revision that retains a measured breathing rate also requires
+  active biometric consent, even when the passport contains no alpha
+  frequency.
+
+### Changed (2026-12-20 — privacy rights journal)
+
+- Separated processing decisions, consent proof retention, subject choices and legal evidence
+  from job execution. The public rights API and SQLite schema are unchanged. All operations
+  still share one connection and lock.
+
+### Changed (2026-12-20 — probe routing)
+
+- The server matches `/live`, `/ready` and `/health` before scanning application
+  routes. The probes retain their dependency checks and response formats.
+- The closed-loop concurrency test checks that a health response arrives while
+  another process holds the account lock. It records individual request times,
+  event-loop delay, CPU time and full garbage collections.
+
+### Changed (2026-12-20 — Python module commands)
+
+- Run the offer builders, catalogue exports, figure sweep and public site
+  generators from the repository root as modules, for example
+  `python -m tools.build_offer_videos --help`. The tools no longer modify
+  the Python import path.
+- Statistics load the SciPy implementation on demand when the compiled
+  engine is unavailable.
+
+### Changed (2026-12-20 — realtime space weather)
+
+- Separated space-weather collection and observation reporting from astronomical calculations.
+  Existing imports from `fluctara.cosmic.realtime` continue to work. The live-feed switch,
+  cache expiry and reporting of unavailable measurements are unchanged.
+
+### Changed (2026-12-20 — Database upgrades)
+
+- When upgrading an older database through revision `f9a0b1c2d3e4`, fill
+  missing values without updating complete rows in the generic store,
+  notification escalation policies and questionnaire responses. Databases
+  already at or beyond this revision need no additional migration.
+
+### Fixed (2026-12-20 — Resonance test withdrawal)
+
+- Withdrawing biometric consent now clears heart-beat intervals, coherence
+  scores and the optimum from active and finished REST breathing tests.
+- A change of consent during scoring prevents stale results from becoming
+  a saved rate or calibration entry. Manually entered rates remain available.
+
+### Fixed (2026-12-20 — HTTP error details)
+
+- API requests that fail inside a library now receive an operation-specific
+  message; explicit validation rules still explain which input to change.
+  For example, malformed soundscape receipts no longer expose native decoder
+  diagnostics.
+- HTTP status codes are unchanged.
+
+### Added (2026-12-20 — Local scan geometry)
+
+- Document the shared scan reader’s layer metadata, units, triangle indices
+  and vertex normals for the website and device viewer.
+
+### Fixed (2026-12-20 — Bilateral scan orientation)
+
+- Reject reversed or indistinguishable lung and kidney surface centres in
+  registered scans and predicted phases. Preserve the current model and
+  its layer selection when an import fails. A single organ remains usable
+  without inventing the opposite side.
+
+### Fixed (2026-12-20 — initial SQLite schema creation)
+
+- New databases create ORM tables and indexes in one transaction, reducing
+  startup writes. A failed index no longer leaves a partial schema or replaces
+  an active engine.
+
+### Fixed (2026-12-20 — SCPN calibration consent)
+
+- REST and WebSocket compilation now exclude stored alpha frequencies and
+  measured breathing rates when only personalisation is allowed.
+- Hearing gains and manually entered breathing preferences remain available.
+- Changing consent during compilation prevents installation of a stale program.
+
+### Fixed (2026-12-20 — SCPN runtime consent)
+
+- A running Kuramoto solver now checks consent changes made on another worker.
+- A stale programme stops returning results, even after permission is granted
+  again. The same protection applies to sensors added after compilation.
+
+### Added (2026-12-20 — Sensory reference sections)
+
+- Open the closest sampled section of the same female or male reference
+  in a separate Atlas tab. Show the distance to the selected plane and
+  keep local scans and personal adjustments out of the link.
+
+### Changed (2026-12-20 — Whole-body sections)
+
+- Show which sampled sections contain the selected structure and navigate
+  directly between them. Keep the full section slider, improve mobile
+  projection layout and limit contour selection to the visible area.
+
+### Changed (2026-12-20 — Atlas reproducibility)
+
+- Rebuild both sets of transverse sections from the shipped reference meshes
+  using the Python standard library. Verify the result before website publication.
+
+### Added (2026-12-20 — Atlas section contract)
+
+- Define the grid, physical units, reference layers and binary ordering of
+  the shared transverse sections. Check both exported representations.
+
+### Changed (2026-12-20 — security metadata)
+
+- Recorded Rust dependency policy and the public CodeQL, dependency review
+  and runtime image checks in the Security Insights inventory.
+
+### Changed (2026-12-20 — sensor fixtures)
+
+- Use multimodal and thermal names for sensor fixture generation and verification.
+  Existing Python imports, keyword arguments, fixture filenames and JSON bytes
+  remain compatible. Route documentation describes the functions directly.
+
+### Fixed (2026-12-20 — Local calibration)
+
+- Keep the latest placement, reset or file choice when calibration reads
+  overlap. Reject unexpected profile fields without replacing existing sites.
+
+### Added (2026-12-20 — Sensory workflow coverage)
+
+- Check Python scripts in the Makefile, preflight and CI lint commands.
+  Include the landmark cohort command in the Atlas branch coverage gate.
+- Run the Atlas section, page and offline archive checks in local preflight.
+  Route the three additional Atlas browser modules to the browser lane.
+
+### Changed (2026-12-20 — registration contracts)
+
+- Add seven standalone schemas for local landmark inputs and registration
+  reports. Rigid registration now rejects extra fields, booleans and numeric
+  strings. All three landmark readers reject duplicate JSON member names.
+
+### Changed (2026-12-20 — Sensory body map)
+
+- Bring the figure closer to the map controls, separate local scan tools and
+  label the selected site when space allows. Switch between four anatomical
+  views without changing the section, framing, selection or layers.
+
+### Added (2026-12-20 — Explore device sites)
+
+- Open any mapped site from a device or goal recommendation, switch between
+  the device's sites on the 2D or 3D atlas, and return to the card without
+  losing the catalogue search or comparison. The pathway menu identifies
+  loops that include the selected site. These are catalogue associations
+  and do not imply a published hardware qualification.
+
+### Added (2026-12-20 — Reference site height)
+
+- Keep the original Sensory height visible on the body and section strip
+  while browsing other planes. Hide the markers on a different reference.
+
+### Changed (2026-12-20 — environmental mixing)
+
+- Separated request validation, integrity probes and gain balancing from the soundscape mixer.
+  Offline mirrored filtering now lives alongside streaming convolution. The ultrasonic guard
+  retains its original precision, buffer thresholds and endpoint handling.
+
+### Added (2026-12-20 — Expanded camera controls)
+
+- Switch anatomical viewpoints, read yaw and tilt and adjust atlas zoom
+  in the expanded view. Keep the same camera and magnification on return.
+
+### Added (2026-12-20 — Local Atlas imports)
+
+- Reject ambiguous JSON keys and malformed UTF-8 in local reports and
+  sensor calibration files. Preserve existing placements on refusal.
+- Show extreme cohort errors with a warning when a fit moves a point
+  beyond the original coordinate range.
+
+### Changed (2026-12-20 — tactile profiles)
+
+- Split the tactile catalogue, biquad filters, vibration dose tracking, shaping and bone
+  conduction routing into separate modules. Named specification fields replace positional
+  catalogue entries. Existing Rust imports and profile identifiers remain available.
+
+### Fixed (2026-12-20 — Sensory navigation on small screens)
+
+- Reach every Sensory section and choose the map, session preview, direction,
+  status and motion settings on a phone without scrolling sideways.
+
+### Changed (2026-12-20 — WebAssembly bindings)
+
+- Grouped the WebAssembly wrappers by domain, keeping the existing crate exports and JavaScript
+  entry points for audio, convolution, harmony, physics, sensors, loopback and tactile devices.
+
+### Changed (2026-12-20 — browser engine rebuild)
+
+- Rebuilt the browser and audio worklet WebAssembly modules from the reorganised
+  Rust sources. The JavaScript bindings, TypeScript declarations and exported
+  interface remain unchanged. The audio worklet binary remains 118,523 bytes.
+
+### Changed (2026-12-20 — deterministic browser sampling)
+
+- Rebuilt the browser and audio worklet WebAssembly modules with the shared
+  random number generator. The JavaScript bindings, TypeScript declarations
+  and exported interfaces are unchanged. The worklet now uses 118,926 bytes.
+
+### Changed (2026-12-20 — WebSocket documentation coverage)
+
+- CI now checks every Python module in `fluctara.ws` for full docstring coverage. The check includes private functions and nested callbacks that handle sensor data, room membership and connection shutdown.
+
+### Fixed (2026-12-19 — CLI module discovery and IMAP intake)
+
+- Importing the CLI entry module during store discovery no longer parses the
+  caller's arguments or exits the process.
+- IMAP intake requires a readiness report for the configured host and port.
+  Regenerate older reports with `ops mail-readiness` before polling. For a
+  custom server, set `FLUCTARA_IMAP_HOST` and `FLUCTARA_IMAP_PORT` to match
+  the probe. The default remains `mail.webhouse.sk:993`.
+
+### Changed (2026-12-19 — lint every tracked Dockerfile)
+
+- CI and local preflight run Hadolint 2.16.1 on all tracked Dockerfiles, including the development container.
+  Run `bash tools/lint_dockerfiles.sh` to reproduce the check locally.
+
+### Changed (2026-12-19 — separate collaboration stores)
+
+- Each `ResearchCollabSuite` now keeps agreements, access requests, comments, dataset versions and sites
+  in separate stores that write to one activity feed. Existing imports from
+  `fluctara.researchcollab.suite` and the public method signatures are unchanged.
+
+### Added (2026-12-19 — interactive sensory atlas)
+
+- Explore sensory pathways on the public body map in two or three dimensions.
+  Direction arrows and labels distinguish illustrative feedback from blocked
+  paths. The diagram remains available when 3D rendering is unavailable.
+
+### Changed (2026-12-19 — therapy modules)
+
+- Separated scripted sessions, profiles and mood history, text analysis,
+  exercise recommendations, content and questionnaire scoring into dedicated
+  modules. Existing callers can continue to use `fluctara.therapy.suite` and
+  `TherapySuite`. The stored session and profile formats are unchanged.
+
+### Changed (2026-12-18 — the server's copy of the app's consumption snapshot follows the app's client split)
+
+- `src/fluctara/api/v1/app_api_consumption.json` is copied again from the app's
+  `config/api-consumption.json` at each step of the app's backend client split. That split
+  moved the client out of `src/lib/api.ts` into one module per domain under
+  `src/lib/api-client/`. The copies were taken at app commits `d118e23`, `bf9bec0` and
+  `ed79315`, and at `be689e1`, which gave the context readiness evaluation its own module.
+  `surface_ledger.py` records `be689e12d37dae63c8baf3ff0a2e12494c3a358d`. Each operation is now
+  attributed to its domain module. No operation or method was added or removed.
+
+### Changed (2026-12-18 — the command line is organised by area)
+
+- `fluctara.cli` is now a package. `fluctara ops` has one module per area in
+  `fluctara.cli.ops`: SQLite safeguards, disaster recovery, audio routing, the evidence
+  store, mail and stored-data maintenance. Each area registers its own subcommands and
+  handlers. `generate` and `calibrate` live in `fluctara.cli.session`, `conformance` and
+  `edge-sync` in `fluctara.cli.replay`, and the artefact writer in
+  `fluctara.cli.artefacts`.
+- Every command, option, default and help text is unchanged, and so is
+  `python -m fluctara.cli`. An ops command now imports only its own area's operations
+  modules; the shared error handling still imports the SQLAlchemy, SQLite backup, safety
+  gate, evidence-store and PHI seal error types for every ops command.
+
+### Changed (2026-12-18 — the closed-loop engine's trust gate, RR baseline and slow-wave state get their own modules)
+
+- Inside the Rust closed-loop engine, four parts move into modules of their own: the trust
+  gate, the adaptive RR baseline, the slow-wave sleep stimulation state and the default
+  oscillator programme. Behaviour does not change.
+- The shipped WebAssembly engines are rebuilt from the reorganised sources with the recorded
+  toolchain: the worklet engine is 118,490 bytes, still under its 120,000-byte budget. A
+  clean rebuild reproduces both byte for byte.
+
+### Changed (2026-12-18 — the closed-loop engine renders each quantum in named stages)
+
+- The Rust closed-loop engine's render step is divided into one method per stage: the sensor
+  readout, the route refusal, one renderer per mode, the phase advance, the oscillator twin
+  and the safety scale. The rendered audio and telemetry are unchanged bit for bit.
+- The shipped WebAssembly engines are rebuilt from these sources: the worklet engine is
+  118,523 bytes, under its 120,000-byte budget. The worklet quantum benchmarks are re-measured
+  as base/head pairs in the closed-loop benchmark page.
+
+### Changed (2026-12-18 — the coverage and docstring floors rise to the last green measurement)
+
+- The combined coverage floor rises from 99.87 % to 99.94 %: run 50250787526 at 39843cb8
+  measured 162,579 of 162,665 statements and branches (99.9471 %).
+- The unit-lane floor rises from 99.73 % to 99.75 %, under the 99.76 % that the same run
+  reported at two decimals. `make coverage` uses the same floor.
+- The interrogate docstring floor rises from 87.978618 % to 88.65754 % (15,414 of 17,386
+  items). The target is 100 %: every green run that measures more raises a floor again,
+  and no floor is ever lowered.
+
+### Changed (2026-12-18 — the docstring floor rises to the share the last green run measured)
+
+- The interrogate docstring floor rises from 88.65754 % to 88.982712 %: 15,596 of 17,527 items at `a94b6367`, whose run 50323370340 was green and reported 89.0 %. The documented wearables bridges brought most of the gain. The target stays 100 %, and no floor is ever lowered.
+
+### Fixed (2026-12-18 — an experience import from a changed account is refused cleanly)
+
+- `POST /api/v1/studio/experience-bundles/import` now applies its expected-account check (`X-Fluctara-Account-ID`) after the whole upload has been read. It used to refuse first and close the connection with upload bytes still unsent. A proxy writing those bytes then reported a connection reset, and the app showed its generic failure instead of "The project, reference or retry identity changed". The answer is still 409 with the same detail.
+- Because the check now waits for the whole upload, a request from a changed
+  account that has another fault gets that fault's answer first. That means 415
+  for a file that is not ZIP, 413 or 422 for a declared or read length outside
+  its bound, or the processing timeout. The 409 also comes after the server has
+  created the signed-in owner's private working directory, if it was missing,
+  and spooled the upload into private temporary custody. That custody is closed
+  on the refusal, and nothing is imported or saved.
+
+### Fixed (2026-12-18 — a group session socket that moves to another room leaves the previous one)
+
+- A `/ws/group` socket that created or joined another room stayed registered in the room it came from:
+  - it kept receiving that room's presence frames;
+  - it kept the room's backplane channel open;
+  - it lingered there after disconnecting.
+- Moving now releases the previous room exactly as a disconnect does: the seat stays, and the others hear `participant_left`.
+  - A refused create or join leaves the socket where it was.
+  - Joining the same room releases nothing.
+  - A membership the room had already dropped is cleared without a second announcement.
+  - Another socket of the same account keeps its own presence.
+
+### Fixed (2026-12-18 — an ops artefact path held by a dangling link is refused before any work)
+
+- Every `fluctara ops` command that writes an evidence artefact checks the artefact path,
+  and its temporary file, before it starts. That check used `Path.exists()`, which reports
+  a symbolic link to a missing target as absent. A migration, rollback, drill, probe,
+  re-seal or partner-key run therefore did all of its work and was refused only at the end,
+  when the final hard link could not replace the link. The check now counts any link as
+  existing, so the command stops before the work with the same "refusing to overwrite
+  evidence artefact" message and leaves the link alone.
+
+### Changed (2026-12-18 — the protocols router is organised by protocol family)
+
+- `fluctara.api.v1.protocols` is now a package with one module per protocol family:
+  generated audio, protocol information, templates, individual alpha frequency,
+  theta-gamma coupling, the autonomic nervous system, the breath pacer and generic
+  sessions. The pieces they share are in `fluctara.api.v1.protocols.routing`. Each
+  family registers on its own router under `/api/v1/protocols`, and the package's
+  `router` includes them in the former order.
+- Every route, request model, response and OpenAPI operation is unchanged, and so are
+  the four queued audio generators and the template audio render. The package
+  re-exports every name the former module defined.
+
+### Fixed (2026-12-18 — the Rust public API comparison checks every library crate)
+
+- The CI step that compares the public Rust APIs with their Git base checked
+  nothing. `cargo semver-checks --workspace` skips every crate with
+  `publish = false`, and every crate in the workspace is unpublished, so the
+  step cloned the base and exited 0 without a single check. The new
+  `tools/check_rust_semver.py` names each library crate explicitly. It reads
+  the library crates of both revisions from `cargo metadata`, the base's from
+  its own copy of the workspace taken from Git, so a member anywhere counts
+  and a binary-only package counts on neither side. It fails unless the
+  report shows every named crate checked, when the comparison fails, when
+  nothing is left to compare, and when a library crate present at the base
+  has gone. A crate added since the base is listed and not compared.
+- The gate now fails on real breaks. Run against 2026-12-04, it reports 19
+  crates checked, the new worklet crate listed, and several breaking
+  changes, among them a removed function and enum variants added. Those
+  changes landed while the step was empty. Against the main commit of
+  2026-12-18 it checks 20 of 20 crates and passes. A deliberate breaking change
+  to a crate's public API now needs a new version of that crate.
+
+### Changed (2026-12-18 — the theta-gamma session domain leaves the router)
+
+- The theta-gamma session domain moved from `fluctara.api.v1.thetagamma` to the new
+  package `fluctara.protocols.theta_gamma_sessions`. It covers the coupling modes,
+  cognitive targets and phases, the parameter, protocol and session records, the six
+  cited protocols, the IAF personaliser, the session manager and the coupling service.
+- `fluctara.api.v1.thetagamma` keeps the process-wide service, the request models and
+  the routes, and re-exports every name it defined. The routes, their OpenAPI operations
+  and the session limits are unchanged, and the package imports nothing heavy.
+
+### Fixed (2026-12-18 — the wearables compatibility surface keeps its pre-split public names)
+
+- The split of the wearables compatibility service into one bridge per provider (`d1f77ef4..cb5e1394`) removed 158 public Python names. CI run 50307851213 on `cb5e1394` failed its public API comparison for that reason. They are importable again:
+  - `fluctara.devices.wearables_compat` again exports the Terra constants, the two webhook errors, `reset_terra_replay_cache` and the six records.
+  - Its `WearablesCompatibilityService` again has all 67 provider methods by their old names. Each delegates unchanged to its bridge.
+  - `fluctara.api.v1.wearablescompat` again exports every route function and request model.
+- New code calls the bridges (`service.apple_watch.status()`) and imports from the provider modules.
+
+### Added (2026-12-17 — the development container is built and checked in CI)
+
+- A new CI job, `development-container`, uses the container the way an editor does:
+  - it builds the image from `.devcontainer` with its pinned base images;
+  - it runs the post-create command as the non-root development user over the checkout;
+  - it then runs the environment checks CONTRIBUTING lists (`fluctara --version`, `ruff --version` and the `fluctara-types` Rust tests).
+- Until now the container was only checked by a one-off replay on real hardware.
+- A test keeps the job, `devcontainer.json`, the Dockerfile and CONTRIBUTING in step.
+
+### Changed (2026-12-17 — fNIRS mapping and the v3 clinical statistics under the biometric choice)
+
+- `POST /api/v1/fnirs/mapping/activation` and `POST /api/v1/fnirs/mapping/heatmap`
+  map supplied values that may be brain readings, so they now require the
+  caller's `PUR-BIOMETRIC` choice and answer 403 `privacy_choice_required`
+  without it (owner decision 2026-12-16). Their `GET` forms map a fixed example
+  and stay open.
+- `POST /api/v3/clinical/statistics/effect-size`, `/t-test` and
+  `/responder-rate` require the same choice, like their
+  `/api/v1/clinicalvalidation/statistics/*` twins. Nothing these routes receive
+  is stored.
+
+### Added (2026-12-17 — Pyright as a second type checker)
+
+- CI's mypy job now also runs Pyright 1.1.414 over `src/fluctara`, in standard mode, and preflight runs it too.
+  - The configuration lives in `[tool.pyright]`.
+  - Pyright comes from a new hash-locked set, `requirements-ci-pyright-py3.14.txt`.
+- Getting to zero errors took 266 fixes. None changes behaviour, and no suppression comment was added:
+  - Optional imports are declared for type checkers through `TYPE_CHECKING`: the engine, pylsl, Prometheus, OpenTelemetry, BrainFlow, Bleak, Sentry, Redis and others.
+  - Protocol methods get stub bodies.
+  - Narrowing is made explicit where library annotations are incomplete.
+- Three small robustness fixes came out of it:
+  - The audio admission answers 429 instead of risking a NameError.
+  - The password-breach check and the S3 recovery export import their clients before the `try` whose handlers name them.
+
+### Added (2026-12-17 — ShellCheck for every tracked shell script)
+
+- The configuration lint job now runs ShellCheck 0.11.0 over every tracked shell script.
+  - It covers the deployment, development-container, operations and tool scripts: 19 today.
+  - Before, ShellCheck only checked workflow run blocks.
+  - The release comes from the hash-locked lint set (shellcheck-py 0.11.0.1). The step refuses an older copy on the runner.
+- A frozen pre-commit hook runs the same release on staged scripts.
+- All 19 scripts already pass the default rules, so no script changed.
+
+### Added (2026-12-17 — tactile transducer profiles and the vibration-dose limiter)
+
+- `fluctara-audio` gains `tactile_profiles`: primary-source calibration profiles for 17
+  vibroacoustic transducers. They cover Woojer, SUBPAC, Dayton Audio, Clark Synthesis,
+  ButtKicker, Sensiks, Razer and a generic bounded profile, plus Shokz air+bone phase routing.
+- The profiles shape tactile output inside `[25, 80] Hz` and at or below `-12 dBFS`, ahead of
+  a single physiological-safety scale point. Unpublished vendor figures stay explicitly
+  `Unknown`.
+- ISO 2631-1 (`W_k`, `W_d`) and ISO 5349-1 (`W_h`) vibration-dose tracking with a monotonic
+  cosine taper. An uncalibrated transducer's dose carries a digital-proxy authority label.
+- `fluctara.contracts.actuation` and the Python bindings expose the profiles, the shaper and the
+  weighting.
+- The worklet engine (`fluctara_worklet_wasm_bg.wasm`) gains a sample-accurate dose limiter
+  (`tactile_dose_*`, 11 tests). It counts each sample with the level, the safety scale and the
+  ceiling applied, then scales the sample by the taper. The taper never rises and reaches exact
+  silence at the exposure limit value. Counting before the taper bounds the delivered dose from
+  above, and counting stops once output is silent.
+- The worklet binary stays under its `120,000`-byte budget (`118,443` bytes, no JavaScript
+  imports).
+- Both WebAssembly binaries were rebuilt with the recorded recipe on Rust 1.100.1. The
+  provenance record matches the app's copy, and `wasm_provenance.py rebuild` reproduces every
+  artefact byte for byte.
+
+### Fixed (2026-12-16 — background drains and the in-memory auth database)
+
+- With the auth stores in memory (the dev and test default), the security-notice
+  worker and the passkey recovery drain no longer read the stores' one shared
+  SQLite connection from their own threads. A store reset that closed that
+  connection under a running drain crashed the interpreter with a segmentation
+  fault. Requests still drain such a database; a named auth database, as in
+  production, is drained in the background as before.
+
+### Added (2026-12-16 — double-blind active versus sham personal studies)
+
+- Personal studies can be created with `masking` `double_blind_active_sham`
+  and an audio preset (`carrier_hz` 100-1000 Hz and `beat_hz` 1-30 Hz in 0.5 Hz
+  steps, `session_minutes` 5-60) instead of two programmes. Arm A plays the
+  binaural beat, arm B a matched sham without a beat; both are 20 s seamless
+  loops at -16 LUFS within 0.05 LU and at most -1 dBTP true peak.
+- The allocation is drawn with the system's cryptographic random generator,
+  stored sealed, and committed to in the protocol, whose intervention periods
+  read `concealed`. Snapshots, analyses and exports reveal it with its nonce
+  once the study is completed or stopped; until then the analysis has no
+  analysable period.
+- New routes issue today's opaque playback ticket, return the period's sound
+  without naming its arm, and confirm the playback, which the period's
+  observation now needs. A database migration adds the sealed allocation and
+  playback columns.
+
+### Security (2026-12-16 — runtime image shadow-utils)
+
+- The runtime image installs Debian's fixed shadow-utils packages, `login.defs`
+  and `passwd` 1:4.17.5-0+deb13u1, for CVE-2026-150246; the base image still
+  carried 1:4.17.4-2.
+
+### Changed (2026-12-16 — SCIP synchrony and stateless statistics under the biometric choice)
+
+- The stateless statistics that take numbers which may be body readings now
+  require the caller's `PUR-BIOMETRIC` choice before they compute and answer 403
+  `privacy_choice_required` without it (owner decision 2026-12-16):
+  `/api/v3/research-core/analysis/ttest` and `/analysis/anova`,
+  `/api/v1/clinicalvalidation/statistics/effect-size`, `/t-test` and
+  `/responder-rate`, and `/api/v1/federated/stats/private`. Nothing they receive
+  is stored.
+- A SCIP session record (`POST /api/v3/scip/sessions/{session_id}/record`) that
+  carries measured synchrony (`pre_session_r_global`, `post_session_r_global`,
+  `peak_r_global`) needs the `PUR-BIOMETRIC` choice; a record of settings alone
+  does not. The SCIP reads (timeline, history, recommendations, predictions,
+  optimisation and protocol analytics) show the synchrony only while the choice
+  allows collection; the right-of-access export still returns what is held.
+- Withdrawing `PUR-BIOMETRIC` clears the synchrony of the account's SCIP session
+  records and keeps the sessions and their settings.
+
+### Changed (2026-12-16 — personal study health records under the biometric choice)
+
+- Personal self-tracking studies keep observations, deviations and the text of
+  adverse events and stops only while `PUR-BIOMETRIC` allows collection.
+  Without it, recording an observation, a deviation or an adverse event below
+  the stop threshold answers `403` `privacy_choice_required`.
+- A manual stop, or an adverse event at or above the stop threshold, always
+  stops the study. Without the choice only a fixed sentence is kept; an adverse
+  event becomes a service-recorded safety stop with no description and no
+  severity.
+- Without the choice, study lists, snapshots, analyses and exports leave the
+  observations, deviations and reported text out.
+- Withdrawing or refusing `PUR-BIOMETRIC` deletes these health records and
+  reduces stops to their fixed sentences; protocol, schedule, status and safety
+  vetoes stay, so a study can continue after a new grant.
+
+### Changed (2026-12-15 — GENUS cognitive results kept only under their own choice)
+
+- A new optional purpose, `PUR-COGNITIVE` (explicit grant, notice version
+  `2026-12-15.1`), governs the GENUS cognitive battery's results, as the owner
+  decided for health data under GDPR Article 9. Every `/api/v1/genus/assess/*`
+  and `/api/v1/genus/score/*` route answers 403 `privacy_choice_required`
+  without it and keeps nothing.
+- Kept results are stored, sealed at rest, survive a restart and remain the
+  baseline of later results of the same test. They were held in process memory
+  before and lost on every restart.
+- Withdrawing or refusing `PUR-COGNITIVE` deletes the stored results
+  (`RET-COGNITIVE`, retention registry `2026-12-15.1`); account erasure deletes
+  them too. Each kept and erased result appears in `GET /api/v1/privacy/audit`
+  without any score.
+- `GET /api/v1/genus/results` now also names each result's `phase`.
+- The purpose registry version is `2026-12-15.1`; clients sending context events
+  read it from the context schema as before. Decisions for the other purposes
+  keep their notice versions and stay valid.
+- The group research export tool asks the processing gate with each purpose's
+  own notice version instead of the registry version, so a current grant still
+  counts after the registry version moved.
+- `fluctara.api.v1.genus.erase_user_data` is removed: GENUS keeps no process
+  memory, and account erasure deletes the stored results with the generic store.
+
+### Changed (2026-12-15 — consent for EVS and individual alpha frequency)
+
+- EVS and IAF inputs require biometric consent, including one-time calculations. Withdrawal removes scores and derived state while preserving separate session fields and safety flags.
+- Clients must now post a JSON body containing `peak_evs` to both washout peak routes. A query value alone returns 422.
+
+### Fixed (2026-12-15 — linear-time scans of card text and LSL headers)
+
+- The resonance-card privacy scan matches e-mail addresses with bounded
+  repetitions, and the LSL header reader strips comments and splits tags in one
+  pass. Crafted input could make both take quadratic time.
+- An LSL header with a `<` that is never closed is refused as malformed; it was
+  skipped.
+
+### Fixed (2026-12-15 — LSL header tags are parsed in one pass)
+
+- The LSL header reader splits each tag into its parts with one forward scan.
+  A tag with a long run of spaces could make the former pattern take
+  quadratic time. Accepted and refused tags are unchanged.
+
+### Changed (2026-12-15 — mail readiness probes require TLS 1.2)
+
+- The SMTP and IMAP readiness probes set TLS 1.2 as the lowest protocol version
+  they accept, instead of relying on the interpreter default.
+
+### Changed (2026-12-15 — profile import reasons never echo decoder errors)
+
+- A profile document that cannot be read is answered with a reason worded by
+  the importer: the JSON position, or a fixed sentence when a decoder fails.
+  The text of a library exception is no longer returned.
+
+### Changed (2026-12-15 — each processing purpose has its own notice version)
+
+- Every purpose in the privacy registry carries a `notice_version`, published
+  in `GET /api/v1/privacy/registry`. A consent decision is current only under
+  the version of its purpose, so revising one notice leaves the decisions for
+  the other purposes in force.
+- `POST /api/v1/privacy/consent` and `/processing/check` accept a request
+  without `notice_version` and use the purpose's current one; a request naming
+  an earlier version is refused as before.
+- `GET /api/v1/privacy/consent` adds `current_notice_version` and reports a
+  decision taken under an earlier notice as `missing`. It reported such a
+  decision as `granted`.
+- A `privacy_choice_required` refusal names the purpose's `notice_version`.
+- A body-profile revision is checked against the notice version of its own
+  purpose.
+
+### Changed (2026-12-15 — dependency floors and typing objects for Python 3.14)
+
+- The lowest supported pydantic is 2.12.1, NumPy 2.3.2 and SQLAlchemy 2.0.41:
+  the first releases that install and run on CPython 3.14. pydantic 2.10 needs
+  a pydantic-core that does not build for 3.14 and 2.12.0 cannot build one of
+  the models; NumPy 1.26 does not build for 3.14; SQLAlchemy before 2.0.31
+  fails on import and before 2.0.41 cannot build the mapped models.
+- Public type aliases (`FrameEnvelope`, `ActuationContract`,
+  `ActiveSensingContract`, `ParameterValue`, `ParameterPoint`,
+  `ChannelSamples`, `EvidenceValue`, `MessageClass`,
+  `OptionalMailPurpose`) are `type` statements, and `BaseRepository` and
+  `AccountState` declare their type parameters in the class header instead
+  of subclassing `typing.Generic`; the module-level `TypeVar` objects `T`
+  and `Result` they replaced are gone. Code that subscripts these names in
+  annotations is unaffected.
+
+### Changed (2026-12-15 — Python 3.14 in production, 3.15 as the next version)
+
+- Fluctara requires CPython 3.14 or newer (`requires-python = ">=3.14"`).
+  Production, the container image, the dev container, coverage and every
+  quality gate run 3.14.10; CI runs the full suite on 3.15.2 as the next
+  version. CPython 3.11, 3.12 and 3.13 are no longer supported, and their
+  locks, wheels and CI lanes are removed.
+- The native engine wheels are built for CPython 3.14, free-threaded 3.14
+  and 3.15.
+- `deploy/setup.sh` installs the production interpreter through uv from the
+  hash-locked `deploy/requirements-uv.txt`, because Ubuntu 24.04 ships no
+  CPython 3.14. `deploy/update.sh` refuses, before any change, a release whose
+  Python floor differs from the interpreter of the live environment;
+  `deploy/README.md` describes moving an existing host.
+- On CPython 3.15 the HDF5 test extra builds h5py 3.16.0 from its hash-locked
+  source distribution, since no 3.15 wheel is published.
+
+### Fixed (2026-12-14 — account stores can be dropped by any thread)
+
+- An account store dropped by another thread than the one that opened a
+  connection closes that connection.
+
+### Fixed (2026-12-14 — account stores close their worker connections)
+
+- The refresh-token, MFA, e-mail verification and passkey stores and the
+  login and MFA attempt guards close a worker thread's SQLite connection when
+  that thread exits, as the user store does.
+- `LoginGuard`, `MFAAttemptGuard` and `AuthAuditStore` gain `close()`, and
+  `reset_user_store()` closes them with the other account stores.
+
+### Fixed (2026-12-14 — account stores no longer crash the interpreter when dropped)
+
+- Creating and dropping account stores in the main thread while other threads
+  used stores of their own could end the process with a segmentation fault.
+  The defect was introduced on 2026-12-14 and never released.
+
+### Fixed (2026-12-14 — account stores close a main-thread connection when dropped)
+
+- An account store built and dropped in the main thread without `close()`
+  closes that thread's SQLite connection when the store is dropped.
+
+### Fixed (2026-12-14 — Alembic schema parity alignment and CI gate)
+
+- Added reversible head migration `f9a0b1c2d3e4` creating `notification_preferences` and `notification_rules`, adding the seven extended `notifications` columns, backfilling and enforcing `nullable=False` on legacy server-defaulted columns across `generic_store`, `notification_escalation_policies`, and `questionnaire_responses`, and aligned ORM index declarations in `commerce.py` and `personalisation.py` so `alembic check` passes cleanly.
+- Added `tools/check_alembic_drift.py` and wired it into `tools/preflight.py` and `.github/workflows/ci-static-analysis.yml` (plus live PostgreSQL verification in `tests/integration/test_postgres_parity.py`) so unmigrated ORM schema drift fails locally and in CI.
+
+### Fixed (2026-12-14 — Audiovisual encoder timeout and subprocess tests)
+
+- Wait on `encode_phase_cycle` with a validated positive finite `timeout_seconds` deadline before reading diagnostic `stderr` so stalled encoders cannot block indefinitely while holding `stderr` open, while preserving `close_process_pipes` cleanup and child reaping across broken pipes, partial scans, and timeouts.
+- Replaced patched subprocess stubs in `tests/unit/test_programme_video_media.py` with real executable subprocess boundary, small-frame dead-encoder, and file-descriptor leak checks, completed audiovisual media docstrings, and documented audiovisual subprocess transport in `docs/manual/api/programmes.md` and `docs/sphinx/api/programmes.rst`.
+
+### Fixed (2026-12-14 — resetting the account stores closes them)
+
+- `reset_user_store()` closes the user, refresh-token, MFA, e-mail
+  verification and passkey stores it drops: the calling thread's connection,
+  and the shared connection of an in-memory store.
+
+### Fixed (2026-12-14 — billing and export stores close when dropped)
+
+- The listening store, the resource ledger, queue and results, and the Studio
+  export store close their SQLite connection when the store is dropped
+  without `close()`.
+
+### Added (2026-12-14 — Live Redis service container job in integration CI)
+
+- Added a pinned `redis:7.4-alpine` service container job (`redis`) to `.github/workflows/ci-integration-runtime.yml`, registered it in `tools/ci_workflow_policy.json` and `tools/ci_command_parity.json`, and added `tests/integration/test_redis_service_parity.py` to exercise shared counters, webhook replay storage, safety flight-bundle storage and cross-worker WebSocket pub/sub against live Redis without skip markers.
+
+### Fixed (2026-12-14 — film renderers close the encoder's pipes)
+
+- The film and programme-video renderers close the encoder's pipes and wait
+  for the process on every path. A refused or interrupted encode left the
+  error pipe open.
+
+### Fixed (2026-12-14 — the ephemeris file is closed with its reader)
+
+- `SpkEphemeris` closes its JPL file when the reader goes away, including when
+  the process-wide cache that holds it is cleared, and gains `close()`.
+
+### Changed (2026-12-14 — output generators return owned double buffers)
+
+- `RustNoiseGenerator.generate`, `RustBinauralGenerator.generate`,
+  `RustIsochronicGenerator.generate` and `RustGenerativeEngine.generate` of the
+  compiled engine return an owned `array('d')` per channel instead of a Python
+  list (a pair of arrays for the binaural generator). The samples are the same
+  values. Code that needs a list calls `list(channel)`.
+- Measured on one workstation core of a shared host: a call takes 20 to 72 %
+  less processor time across 65,536 to 4,194,304 frames; at two million samples
+  other Python threads pause for 11 to 13 ms (27 to 64 ms with the lists).
+
+### Added (2026-12-14 — Hypothesis property qualification for DSP, privacy and billing)
+
+- Added deterministic Hypothesis property suites in `tools/qualification/test_dsp_invariants_properties.py`, `tools/qualification/test_privacy_invariants_properties.py` and `tools/qualification/test_billing_invariants_properties.py` covering compiled DSP bounds and spectral/eigendecomposition invariants, minimised consent-proof isolation and retention expiry, offline Ed25519 listening leases, durable grant authority transitions and Standard Webhooks Polar signature verification.
+- Wired all three property suites into `.github/workflows/defensive-testing.yml` under `mypy --strict` and `pytest --hypothesis-show-statistics`.
+
+### Security (2026-12-14 — runtime image raises fixable system packages)
+
+- The runtime image installs the fixed Debian revisions of the C library,
+  OpenSSL and Zstandard. The base image carried nine fixable high severity
+  findings.
+
+### Fixed (2026-12-14 — in-memory stores close their shared connection when dropped)
+
+- An in-memory account, audit, claim, delivery-receipt, evidence-graph,
+  closed-loop mirror or shared-counter store closes its shared SQLite
+  connection when the store is dropped without `close()`.
+
+### Changed (2026-12-14 — language drafts follow the privacy policy)
+
+- The nine draft language tables (de, sk, fr, it, cs, pl, ru, zh-Hans, ja)
+  carry the privacy policy's current retention paragraph, with the sentences on
+  the three-year proof of consent decisions, and its current date. Every
+  translatable string of the site has a draft in every table again.
+- The editions stay unpublished: a language is built for the public site only
+  after a reviewer records its approval.
+
+### Fixed (2026-12-14 — mail readiness probe reports connection failures)
+
+- The SMTP and IMAP readiness probes report a refused, reset or timed-out
+  connection, and a failed SMTP write, as a readiness finding. They raised
+  the socket error itself, which ended the whole readiness run.
+
+### Fixed (2026-12-14 — manual index for language models is current)
+
+- `docs/manual/llms.txt` matches the manual again.
+
+### Changed (2026-12-14 — runtime lock follows the refresh)
+
+- The runtime requirement lock that the container and the deployment scripts
+  install, and its SBOM, are regenerated at the refreshed versions. The
+  generators move to uv 0.13.15 and cyclonedx-bom 9.0.2.
+
+### Added (2026-12-14 — WebAssembly target build and tests in Rust validation CI)
+
+- Added a `wasm32` mode to `tools/run_rust_validation.sh` that runs the `fluctara-wasm` and `fluctara-worklet-wasm` library unit tests, builds both crates for `wasm32-unknown-unknown --release --locked`, checks their WebAssembly v1 binary headers and writes a verified `wasm32-validation.json` summary.
+- Enrolled `wasm32` in the `native-checks` matrix of `.github/workflows/rust-validation.yml` with the pinned Rust 1.100.1 `wasm32-unknown-unknown` target, backed by unit tests in `tests/unit/test_run_rust_validation.py`.
+
+### Added (2026-12-14 — Safety-module mutation testing and ratchet)
+
+- Expanded scheduled mutation testing to cover the Python safety flight-recorder module (`src/fluctara/safety/flight_recorder.py`, 189/207 viable Python mutants caught alongside `embed/contract.py`) and the Rust physiological safety supervisor (`fluctara-closedloop/src/safety_supervisor/mod.rs`, 87/154 viable Rust safety mutants caught).
+- Extended `tools/mutation_ratchet.py` and `tools/mutation_baseline.json` to fail closed on `safety_rust` regressions or missing reports, wired the supervisor mutation step into `.github/workflows/defensive-testing.yml`, and added full-coverage unit suites for the ratchet and daemon-free flight-chain verification.
+
+### Fixed (2026-12-14 — single-connection stores close when dropped)
+
+- The billing, mail, inbound-mail, session, outcome, adverse-event, ARSIS
+  profile, rights-job, replay and flight-bundle stores close their SQLite
+  connection when the store is dropped without `close()`.
+
+### Fixed (2026-12-13 — Adaptive session identifiers)
+
+- Reject empty identifiers, URL dot segments, slashes and ASCII control
+  characters before allocating an adaptive session. Clients can still
+  use names containing spaces and Unicode by encoding each path segment.
+
+### Fixed (2026-12-13 — Session blueprint ratings)
+
+- Session recommendations and rating summaries rank completed sessions
+  before rounding. Incomplete sessions remain in history.
+- Plan context and template overrides reject body readings. Record them
+  with consent in outcome metrics instead.
+- Concurrent plan and template requests respect the account limits.
+
+### Fixed (2026-12-13 — Session analytics)
+
+- Session analytics now order history and group days in UTC. Lifetime
+  reports include all retained sessions. Charts and trends honour the
+  selected metric and improvement uses paired ratings.
+- Biometric comparisons follow observation time even when sessions arrive
+  out of order. Invalid intervals and nonnumeric readings are refused
+  before storage.
+
+### Fixed (2026-12-13 — ANS session completion)
+
+- ANS sessions retain their first completion time and final readings across
+  repeated end and advance requests. Updates after completion or with an
+  earlier elapsed time return HTTP 409. Send elapsed seconds as a JSON
+  number. Booleans and numeric strings now return HTTP 422.
+
+### Changed (2026-12-13 — Fail-closed app API consumption snapshot check)
+
+- `tools/check_app_api_consumption.py` now fails closed with exit status `1`
+  and writes a diagnostic to standard error when the sibling `fluctara-app`
+  checkout or its `config/api-consumption.json` snapshot is absent, rather than
+  printing a notice and exiting `0`. Both check mode and `--update` fail closed
+  without modifying the local copy; callers with the sibling repository at a
+  different path pass `--app-root`.
+- Updated the API surface ledger manual and Sphinx reference pages alongside
+  unit tests to document and enforce the fail-closed contract.
+
+### Fixed (2026-12-13 — Chakra assessment sessions)
+
+- Closing an assessment preserves the first result. Later log entries and
+  repeated completion requests return HTTP 409. Withdrawing biometric
+  consent still clears readings from completed sessions.
+- Invalid frequencies, durations, chakra numbers and malformed layer
+  lists now return HTTP 422 before storage. Send biofeedback readings
+  as finite JSON numbers.
+
+### Fixed (2026-12-13 — Body atlas catalogue)
+
+- Pass a meridian ID from the catalogue directly to the acupoint filter.
+  Both atlas paths accept IDs and abbreviations regardless of case and
+  publish the same response schemas in OpenAPI.
+
+### Fixed (2026-12-13 — Personal audio schedule strict contracts and solar week validation)
+
+- Hardened `SchedulePreferences` and `build_week()` in `src/fluctara/scheduling/audio_schedule.py` to enforce strict integer, boolean, string, wall-time, and finite paired coordinate inputs; reject unpaired or out-of-range coordinate overrides and non-boolean `include_brac`; ignore boolean and non-finite (`NaN`/`inf`) tracker readings during daily trend aggregation; and normalise legacy stored rule payloads (including `rules: null` and retired keys) in `AudioScheduleStore.get()`.
+- Completed remaining docstrings across `fluctara.scheduling.audio_schedule` and `tests/integration/test_audio_schedule.py`, replaced patched environment variables with standard-library environment management, raised `audio_schedule.py` scoped coverage from 94% to 100% dual-environment statement and branch coverage, and updated `docs/manual/api/audio-schedule.md` and `docs/sphinx/api/audio-schedule.rst` with SPDX headers, heading parity, and Sphinx `automodule` coverage.
+
+### Fixed (2026-12-13 — Audiovisual film timeline finite and boolean validation)
+
+- Hardened `src/fluctara/audiovisual/film_timeline.py` so `CaptionCue`, `FilmProfile`, `four_oscillator_profile()`, `app_trailer_profile()`, `coherence_control()`, `order_parameter()`, `oscillator_frame()`, and `srt_timestamp()` fail closed with `TimelineError` on booleans, non-integer dimensions/frame rates/indices, non-finite (`NaN`/`inf`) floats, zero/negative film durations, non-boolean orientation flags, and non-tuple or non-`CaptionCue` caption collections.
+- Completed remaining docstrings across `fluctara.audiovisual.film_timeline`, `tests/unit/test_programme_video_audio.py`, `tests/unit/test_programme_video_manifest.py`, and `tests/unit/test_programme_video_plan_visuals.py` at 100% dual-environment statement and branch coverage, and documented channel film timelines with Sphinx `automodule` coverage in parity across `docs/manual/operations/public-storefront.md` and `docs/sphinx/operations/public-storefront.rst`.
+
+### Fixed (2026-12-13 — BIDS recording identity)
+
+- EEG exports reject conflicting participant IDs and recognise matching
+  fields in any letter case. Session zero and an unlabelled session now
+  produce separate BIDS runs.
+
+### Fixed (2026-12-13 — BIDS sample timing)
+
+- EEG exports read timestamps without a time zone as UTC, keeping run
+  order and sample rates consistent across servers. Conversion refuses
+  timing values that cannot be stored in the BrainVision recording.
+
+### Fixed (2026-12-13 — BrainVision labels)
+
+- BrainVision now keeps channel names aligned with their samples even
+  when header entries are out of order. Channel names and marker
+  descriptions retain commas. Duplicate or missing channel numbers
+  stop the import.
+
+### Fixed (2026-12-13 — BrainVision amplitude scaling)
+
+- Imported EEG values now reflect each BrainVision channel's resolution.
+  The reader rejects invalid scales and samples that would overflow or
+  silently round to zero during conversion.
+
+### Fixed (2026-12-13 — BrainVision recording integrity)
+
+- BrainVision rejects samples that would overflow or round to zero and
+  checks marker timing before replacing recording files. The writer
+  packs one frame at a time and the reader decodes blocks of frames.
+
+### Fixed (2026-12-13 — CGP enhanced forecast contracts)
+
+- `POST /api/v2/cgp-enhanced/daily-forecast` now enforces strict JSON types,
+  rejects unknown fields and non-finite `transits` values with HTTP 422, and
+  filters `current_retrogrades` to trimmed, deduplicated retrograde-capable
+  planets (`mercury` to `pluto`), excluding non-retrograde luminaries.
+- `/api/v2/cgp-enhanced/*` path lookups now trim outer whitespace, return
+  detached deep-copied catalogue snapshots, publish strict OpenAPI schemas,
+  and are documented in both cosmic-ephemeris API guides.
+
+### Changed (2026-12-13 — ShellCheck in workflow linting and Python full-coverage check)
+
+- Extracted the 160 graduated 100.00% module coverage checks from `.github/workflows/ci-coverage-evidence.yml` into `tools/verify_full_coverage_modules.py`, loading the combined `.coverage` database once and reporting every failing or unmatched group in one pass.
+- Re-enabled ShellCheck inside Actionlint in `.github/workflows/ci-static-analysis.yml` and `tools/preflight.py` now that the large inline coverage shell block is no longer embedded in YAML.
+- Added `tools/verify_full_coverage_modules.py` to the workflow-governance 100.00% coverage gate in `.github/workflows/ci-static-analysis.yml` and recorded the command parity entries in `tools/ci_command_parity.json`.
+
+### Fixed (2026-12-13 — Cloud protocol visibility)
+
+- Only the owner can rate a private or friends-only cloud protocol. Other
+  accounts receive the same 404 as for a missing protocol. Logging out now
+  closes access to backups, sharing and rating in one operation.
+
+### Fixed (2026-12-13 — Data collection)
+
+- The bundled Data & GDPR panel now loads consents, exports JSON and
+  deletes collection records for the signed-in account. It explains
+  which consent proofs remain and clears the form after deletion.
+- Send scores as JSON numbers and ratings as integers. Quoted numbers,
+  boolean scores or ratings and non-finite readings now return 422.
+  The panel rejects fractional ratings instead of truncating them.
+
+### Changed (2026-12-13 — dependency and toolchain refresh)
+
+- Every hash-locked Python profile is regenerated at the newest releases older
+  than one day: 33 packages move, among them FastAPI 0.168.0, cryptography
+  51.0.1, SQLAlchemy 2.1.10, uvicorn 0.56.0 and the OpenTelemetry 1.46 line.
+  The exact pins move to mypy 2.4.1, maturin 1.16.0, ruff 0.17.7, Playwright
+  1.66.0, Hypothesis 6.173.2, mutmut 3.10.0, pip 26.3.1 and reuse 6.3.0.
+- The Rust lock takes 46 compatible crate updates, and the shipped WebAssembly
+  engine and the per-crate SBOMs are rebuilt from it with cargo-cyclonedx
+  0.5.10.
+- CI installs uv 0.13.15 through setup-uv 10.4.2, and cargo-audit 0.23.0; the
+  CodeQL and Rust toolchain actions move to their current revisions.
+- The wasm-bindgen family stays at 0.2.129 and the Stripe SDK used for type
+  checking at 15.6.1.
+
+### Fixed (2026-12-13 — Discovery request validation)
+
+- Reject invalid scores, elapsed times and non-finite washout inputs
+  before calculation or storage. Both washout URL forms use the
+  authenticated account and share the same validation.
+- Correct the insights URL and the examples in both API references.
+  Exercise biometric consent and withdrawal through the privacy API.
+
+### Fixed (2026-12-13 — Encrypted edge runtime store custody)
+
+- Hardened `EdgeRuntimeStore` constructor and query contracts: `runtime_id` now validates against the closed `Identifier` grammar (`1–128` lowercase ASCII characters), `max_pending_events` and `pending_events(..., limit)` reject boolean arguments, `redact_with_deletion_receipt()` validates a 64-character lowercase SHA-256 `receipt_sha256` digest, and constructor validation executes before directory creation or SQLite file initialisation.
+- Hardened `EdgeRuntimeStore.verify_integrity()` and record decryption to authenticate every stored package row with its monotonic `1..N` predecessor chain and metadata bindings, enforce contiguous `1..N` event sequence integrity and valid header/state flags, reject unacknowledged deletion tombstones and non-bytes ciphertext envelopes with `EdgeStoreError`, complete docstrings and full statement/branch coverage across `fluctara.edge_runtime.store` and its unit suite, and update the manual and Sphinx edge runtime guides in parity.
+
+### Fixed (2026-12-13 — Device routers defer the device stack again)
+
+- Importing the device HTTP and WebSocket routers no longer loads the device
+  catalogue, the orchestrator and the BrainFlow adapter at server start. The
+  BrainFlow ExG montage request models moved to `fluctara.contracts.exg_montage`;
+  `fluctara.devices.exg_montage` still exports them and keeps the function that
+  applies a montage. The two startup tests that guard deferred device imports
+  pass again.
+
+### Fixed (2026-12-13 — Expansion inputs)
+
+- Expansion session starts now require a catalogue protocol and finite
+  numbers in settings. Score updates require JSON numbers from 0 to 10.
+  Send `{"score":4.5}` instead of `{"score":"4.5"}`.
+- Parameter previews reject intensities outside the 0 to 1 interval.
+  Invalid inputs return HTTP 422 before changing session records.
+
+### Fixed (2026-12-13 — Federated rounds)
+
+- Federated rounds preserve finite weighted means even when intermediate
+  products overflow. Submitting a member update no longer loads every
+  participant record. Membership and revocation checks remain in force.
+- Send nonnegative integer sample counts and a positive participant
+  minimum. Numeric strings, booleans in numeric fields, blank labels and
+  mixed protocol batches return 422. Unrepresentable private releases
+  return 400.
+
+### Fixed (2026-12-13 — GENUS cognitive assessment and scoring contracts)
+
+- Hardened `/api/v1/genus` request and scoring contracts: `CognitiveScoreRequest`, `CognitiveAssessmentRequest`, and `GenusSessionRequest` now enforce `extra="forbid"`, strict integer/number/boolean validation (refusing coerced booleans and non-boolean Shulman flags), non-negative counts and timings, positive `total` and `duration_s`, trail version `A`/`B`, and `n_level` in `1–9`; `POST /api/v1/genus/score/face-name` enforces `correct <= total`, `POST /api/v1/genus/score/n-back` enforces `total > hits + misses`, and `POST /api/v1/genus/score/verbal-fluency` honours explicit `duration_s`.
+- Returned detached deep copies from `GET /api/v1/genus/protocol`, replaced truthiness fallbacks with explicit `None` checks across GENUS scorers, completed docstrings and 100% dual-environment statement/branch coverage across `fluctara.api.v1.genus` and `test_genus_routes.py`, and restored manual/Sphinx parity in `docs/manual/api/clinical.md` and `docs/sphinx/api/clinical.rst` with `.. automodule:: fluctara.api.v1.genus`.
+
+### Fixed (2026-12-13 — GENUS session tracking)
+
+- GENUS v5 now records each session result once. Repeated completion
+  requests return HTTP 409 and leave the original result intact.
+- Qualifying sessions on the same UTC date count as one streak day.
+  The next qualifying session after a missed day starts a new streak.
+
+### Fixed (2026-12-13 — Group room completion)
+
+- Repeated and simultaneous requests to end a room keep its first completion
+  time, including when the host already left. Retries return the latest
+  room snapshot without writing another version.
+
+### Fixed (2026-12-13 — Integration hub contracts)
+
+- Integration hub partner and webhook registration payloads now enforce strict
+  JSON string types, reject unknown fields, validate optional `local@domain`
+  contact addresses, and require `http` or `https` callback URLs with
+  explicit hostnames before mutating stored records.
+- Integration hub path identifiers, tier query parameters, webhook event lists,
+  and explicit template category filters now reject blank, whitespace, and
+  control-character values with HTTP 422, with matching constraints published
+  in OpenAPI and both operator guides.
+
+### Fixed (2026-12-13 — Partner webhook rosters)
+
+- Webhook lists now skip entries owned by another partner. The hub
+  fetches up to 500 records per query in roster order. Edits to returned
+  partner and event lists no longer change stored subscriptions.
+- Partner key migration reports count only successful conversions and
+  preserve a concurrent operator's replacement key.
+
+### Fixed (2026-12-13 — Immersive sessions)
+
+- Concurrent first requests now share one journey catalogue in each
+  server process, so a journey ID remains valid on the next request.
+- Immersive sessions reject non-finite numbers in nested spatial and
+  noise settings before saving them.
+
+### Fixed (2026-12-13 — Protocol intelligence request contracts)
+
+- Typed `/api/v1/intelligence` optimiser and monitor request models now reject
+  unknown optimisation goals, non-numeric or non-finite outcome parameters,
+  empty or unpaired biometric state transitions, blank monitoring session IDs
+  or sources, and negative monitoring metrics with HTTP 422 instead of 500 or
+  silent Q-table skips.
+- Updated both `/api/v1/intelligence` API guides so `/monitor/start` documents
+  bearer-token identity and the request examples match the validated schemas.
+
+### Fixed (2026-12-13 — Knowledge-base search contracts)
+
+- Protect lazy initialisation of the offline knowledge-base store in `/api/v1/knowledge` with a module lock while preserving deferred engine loading at startup.
+- Enforce strict request validation across `GET /api/v1/knowledge/search`, `POST /api/v1/knowledge/search`, and `GET /api/v1/knowledge/{entry_id}`: forbid unknown JSON body keys, enforce strict string types and length bounds, and reject blank categories, blank entry identifiers, and ASCII control characters with `422`.
+
+### Fixed (2026-12-13 — L16 recovery score saturates on overflow)
+
+- A finite alignment difference whose square overflows `f64` scored a flat
+  `1.0` in `compute_h_rec`, so a misalignment of `1.35e154` scored about 300
+  orders of magnitude below one of `1e150`. Because the refusal engages while
+  the score keeps rising, that drop cleared the refusal at the point of largest
+  divergence. The overflow now saturates the score to `f64::MAX`; the bounded
+  `1.0` penalty remains for non-finite entries only. Finite inputs that do not
+  overflow give bit-identical results.
+
+### Fixed (2026-12-13 — Lazarus simulator controls)
+
+- The Lazarus page now loads the server catalogue, starts the selected
+  simulation and shows its current and final coherence. Refresh to recover
+  after a connection loss. Steps send no biometric data.
+- Unknown start fields such as `track_id` return HTTP 422 without replacing
+  the current run. Send `target` with an identifier from `GET /api/v1/lazarus/targets`.
+
+### Fixed (2026-12-13 — Lesson progress)
+
+- The V1 education API counts each lesson once. Retrying preserves the
+  original completion time and any existing grade unless a new score is
+  supplied. The old `intro` ID maps to `intro_brainwaves`.
+- Completing a missing lesson returns 404. Non-finite scores and values
+  outside the inclusive range from 0 to 1 return 422.
+- Python callers receive independent lesson copies and immutable progress
+  records. Invalid completions raise `KeyError` for missing lessons or
+  `ValueError` for invalid scores before any record changes.
+
+### Fixed (2026-12-13 — Closed-loop calibration)
+
+- The v2 closed loop preserves the current session on invalid starts. Send
+  0.1–100 Hz and amplitude and aggressiveness in 0.1–1. Tuning rejects NaN.
+- Empty and metadata-only packets no longer advance calibration. Start and
+  ingest reject unknown keys and coerced types with HTTP 422. Send JSON
+  numbers, use nonnegative readings except for temperature, and keep
+  coherence and quality in [0, 1].
+
+### Fixed (2026-12-13 — Membership catalogue)
+
+- Membership catalogue responses now publish their fields, nullable plan
+  limits and unknown-tier results in OpenAPI. Both Pro examples match the
+  live limits response.
+- Supply a decoded absolute path to the membership path comparison.
+  Ambiguous paths and full URLs now return 422. Account permissions and
+  plan prices stay unchanged.
+
+### Fixed (2026-12-13 — Mobile quick timer)
+
+- Open `/static/mobile/index.html` once online to cache the quick timer
+  and its three presets. The worker leaves account and API data uncached.
+- Mobile PWA registration now stores devices and tokens in the owner's
+  mobile registry. Repeat registration replaces the token and omitting it
+  clears it. Use `ios`, `android` or `web`, a device ID of up to 256
+  characters and an optional token of up to 4096 characters. Invalid
+  requests return 422. The configuration reports push and haptics as
+  unavailable.
+
+### Fixed (2026-12-13 — HTTP parity comparisons)
+
+- The parity report distinguishes booleans from numbers and preserves
+  large integer differences. Numeric tolerance also applies inside arrays
+  and objects. Invalid tolerances and duplicate case names are rejected.
+- Standalone requests travel through standard input so large batches
+  avoid command line size limits. The import probe reports unavailable
+  interpreters and timeouts.
+
+### Fixed (2026-12-13 — Personalization flags)
+
+- The condition screen now recognises all five IDs shown by the catalogue.
+  Reported flags remain active when a second spelling is false. The profile
+  review and recommendations now include all five saved flags.
+- Send JSON booleans for condition flags. Invalid switches and unknown
+  screening IDs return 422.
+
+### Fixed (2026-12-13 — Protocol session retries)
+
+- Repeating `next` or `stop` after a v2 protocol session ends now
+  returns the original final state. A late request can no longer
+  advance a stopped session or replace its end time.
+
+### Fixed (2026-12-13 — Clinical protocol route contracts)
+
+- Hardened `/api/v1/protocols` request and query contracts: `POST /breath/start` now validates cited breathing patterns with HTTP 422 instead of raising HTTP 500 on unknown patterns; `POST /sessions/start` validates built-in `protocol_type` values and finite JSON `config`; `POST /ans/select` enforces non-negative strict numeric HRV inputs; `POST /iaf/estimate`, `POST /iaf/from-eeg`, `POST /theta-gamma/pac`, `/…/generate`, `/templates/{protocol_id}/audio`, and `BreathHRVRequest` reject extra fields and coerced types with HTTP 422; `GET /templates/popular` validates `limit` in 1–50; and `GET /templates/search` refuses blank queries with HTTP 422.
+- Served reference metadata cards for all eight built-in protocol types on `GET /api/v1/protocols/info/{protocol_type}` while returning HTTP 404 for unknown types, replaced the `TYPE_CHECKING` import guard with structural `Protocol` interfaces preserving lazy startup imports, replaced the consent override in `test_protocols_routes.py` with isolated rights-store grants, and updated the manual and Sphinx protocol guides in parity.
+
+### Fixed (2026-12-13 — Replay readers)
+
+- Hardened `fluctara.replay.edf.EdfReader` and `fluctara.replay.wfdb.WfdbReader` to validate EDF/WFDB header invariants (`header_bytes`, signal count, record/sample count, finite positive duration/sample rate, positive `samples_per_record`, finite physical ranges and gains), reject multi-file WFDB headers with `NotImplementedError`, reject out-of-range or boolean channel indices and boolean window bounds with `ValueError`, and fail closed with `ValueError` on truncated `.dat` sample payloads.
+- Documented all public and private symbols and unit tests across `src/fluctara/replay/{edf,wfdb}.py` and `tests/unit/test_replay_{edf,wfdb}.py`, replaced the NumPy `memmap` global override in `test_replay_edf.py` with direct weakref observation, and updated the acquisition manual and Sphinx API reference in parity.
+
+### Fixed (2026-12-13 — Reporting suite custody and lifecycle contracts)
+
+- Hardened `ReportingSuite` in `src/fluctara/reporting/suite.py`: deep-copied nested report metadata and returned detached snapshots from `generate_report()`, `create_schedule()`, and `create_submission()` so caller mutations cannot corrupt internal state; rejected boolean `limit` values in `list_reports()`; enforced non-blank `tenant_id` on schedules and non-blank `authority` on regulatory submissions; refused resubmission of decided (`approved`/`rejected`) submissions; and kept `submitted_at` and `response_at` timestamps consistent across status transitions.
+- Completed docstrings across `fluctara.reporting.suite` and `tests/unit/test_reporting.py` with 100% dual-environment statement/branch coverage, corrected stale `/api/v1/reporting` type/dashboard descriptions in `docs/manual/api/analytics.md` and `docs/sphinx/api/analytics.rst` in parity, and added `.. automodule:: fluctara.reporting.suite`.
+
+### Fixed (2026-12-13 — Repository transaction checks)
+
+- The Python repository rejects invalid insert and update targets before
+  committing unrelated changes. A failed lookup during deletion now rolls
+  back the transaction so callers can reuse the session.
+- `BaseRepository.list_all` accepts integer limits from 1 to 200 and
+  nonnegative signed 64-bit offsets. Invalid pages raise `ValueError`.
+  The default page still contains up to 100 rows in descending ID order.
+
+### Fixed (2026-12-13 — Research consent)
+
+- Participant and study IDs containing colons now keep separate consent
+  records. Granting consent for another pair no longer restores withdrawn
+  rows. Python exports also reject an empty participant list.
+
+### Changed (2026-12-13 — Research studies)
+
+- The research API reference now describes all study operations and
+  request models, including the saved IRB dates and measurement quality.
+- Both guides clarify who can update a study, which status labels it
+  accepts and what happens to observations after participant withdrawal.
+
+### Fixed (2026-12-13 — Research export privacy)
+
+- Research ZIP metadata and Python export results now report
+  `participant_filter_applied` instead of exposing the selected IDs.
+  The filter excludes rows naming anyone outside the selection and
+  rejects blank choices. Numeric ID zero now receives a pseudonym.
+
+### Fixed (2026-12-13 — Research archive selection)
+
+- An empty participant filter now returns HTTP 400 instead of exporting
+  every supplied record. Place all export options together and keep
+  `data` at the top level. Ambiguous requests no longer consume a unit.
+
+### Changed (2026-12-13 — Research core API)
+
+- The research core API reference now explains study ownership, enrolment
+  and the export receipt. The manual distinguishes these temporary studies
+  from the research management records.
+- The one-way ANOVA operation includes example responses distinguishing
+  undefined F and p values from an infinite F with a zero p value.
+
+### Fixed (2026-12-13 — SCPN knowledge store)
+
+- `KnowledgeStore.retrieve` now matches mixed-case fact keys case-insensitively
+  while preserving display casing, folds blank queries to `None`, and rejects
+  non-string, blank, or control-character fact keys and values.
+- `KnowledgeStore.load_from_catalogue` now reads UTF-8 JSON explicitly, accepts
+  an optional `catalogue_path`, validates catalogue structures, falls back to
+  parameter IDs on blank names, omits empty parentheses for value-only entries,
+  and is documented across both SCPN API guides.
+
+### Fixed (2026-12-13 — SDK Admin licensing)
+
+- SDK Admin saves the selected tier and contact email. Organisation cards
+  display names as text and require confirmation before replacing a licence.
+- The V1 SDK rejects unknown registration fields and tiers, incomplete
+  contacts, blank required values and non-finite settings with HTTP 422.
+  A rejected tier change preserves the current license and key.
+
+### Added (2026-12-13 — Sensorics golden vector parity and drift guard)
+
+- Added `fluctara.devices.golden_parity` to derive the T8 ocular, sEMG,
+  Movella DOT, RIP, capnography, local BCG, greenTEG CORE and Cosinuss
+  thermal/BLE golden fixtures and refusal checks directly from the backend
+  device profiles and parsers.
+- Added `tests/unit/test_sensorics_golden_drift.py` to fail backend CI on
+  any parser, profile, constant or refusal drift and to verify read-only
+  byte parity with sibling `fluctara-app` golden fixtures when present.
+
+### Fixed (2026-12-13 — Session persistence and recording contracts)
+
+- Typed `/api/v1/sessions` request models now enforce strict JSON types and
+  reject blank `protocol_id` or `phase_name` strings, unknown `evs_grade`
+  values outside `A`, `B`, `C`, `D`, and `F`, out-of-range `0–100` EVS scores,
+  negative durations or telemetry readings, out-of-range `0–1` intensity
+  values, and empty recording batches with HTTP 422.
+- Updated both `/api/v1/sessions` API guides to list all four recording
+  endpoints, use the `0–100` EVS scale in `UpdateSessionRequest`, and document
+  `RecordingBatchRequest` and the validation contract.
+
+### Fixed (2026-12-13 — Sleep debt tracker arithmetic and bounds)
+
+- Fix double-subtraction in `SleepDebtTracker.log_sleep` so oversleep nights recover `0.7` times the surplus above `target_hours` down to a `0.0` floor rather than subtracting `1.7` times the surplus.
+- Reject booleans, non-numeric values, non-finite floats, and out-of-range `target_hours` (`(0, 24]`), `decay_rate` (`[0, 1]`), and `hours` (`[0, 24]`) in `SleepDebtTracker` with `ValueError`, and type `recommended_session_adjustment()` via `SessionAdjustment`.
+
+### Added (2026-12-13 — Software safety chaos harness and replay timing qualification drills)
+
+- Added `tools/hil_metrology/chaos_harness.py` executing six real-surface software fault-injection drills (BrainFlow synthetic disconnect, in-process LSL stall loss, `SharedArrayBuffer` lock-free ring overflow into the AudioWorklet WebAssembly engine, audio output route hot-swap refusal across Bluetooth A2DP and unmeasured sinks, physiological safety supervisor immediate `0 ms` optical cutoff with `3.0 s` grounding ramp and verified SHA-256 flight chain, and replay `TimingQualificationReport` timing all five software stages with observed host monotonic ticks and live fault-detection receipts) and emitting SHA-256-digested `fluctara.safety-chaos-report.v1` evidence bundles.
+- Added integration tests in `tests/integration/test_safety_chaos_harness.py`, aligned `docs/manual/api/timing_qualification.md` and `docs/sphinx/api/timing_qualification.rst`, and documented the software chaos boundary alongside physical instrumentation separation.
+
+### Fixed (2026-12-13 — SSGF preview integrity)
+
+- The V3 SSGF preview preserves the last valid state after rejected commands.
+  Single steps advance the phase even at the largest unsigned 64-bit seed.
+  Clients must send JSON numbers and booleans of the documented types.
+  Unknown fields, seeds outside the unsigned 64-bit range and blank decoder
+  names or names longer than 64 characters after trimming now return HTTP 422.
+
+### Changed (2026-12-13 — Application startup measurements)
+
+- Measure server import, first application construction and repeated construction separately with the Python startup profiler. Both manuals now explain how to compare wall and CPU time with and without coverage and which limits the startup tests enforce.
+- Defer storage imports until application lifespan entry so importing the server leaves the database and mail packages unloaded.
+
+### Fixed (2026-12-13 — Telemetry metrics validation and request tracing spans)
+
+- Hardened `MetricsRegistry` in `src/fluctara/telemetry/metrics.py` to reject boolean and non-integer inputs for `max_routes`, HTTP `status` (`100`–`599`), WebSocket drop counts, Studio export utilisation gauges, and database pool counts; require boolean `alert_opened`; and reject boolean or non-finite (`NaN`/`inf`) durations while clamping negative request durations to `0.0` so histogram totals stay intact.
+- Hardened `init_tracing` and `TracingMiddleware` in `src/fluctara/telemetry/tracing.py` to strip whitespace endpoints, treat whitespace-only endpoints as disabled, reject non-HTTP(S) endpoint schemes and blank `service_name` values, and tag spans with the matched route template and HTTP status `500` in a `finally` block when a downstream route raises an unhandled exception.
+- Completed remaining telemetry docstrings across `fluctara.telemetry.metrics`, `fluctara.telemetry.tracing`, `tests/unit/test_metrics_endpoint.py`, and `tests/unit/test_metrics_middleware.py`; replaced the simulated OTLP setup and skipped tests with loopback OTLP/HTTP export and standard-library module isolation at 100% dual-environment statement/branch coverage; and updated `docs/manual/operations/service-level-objectives.md` and `docs/sphinx/operations/service-level-objectives.rst` in parity with Sphinx `automodule` references.
+
+### Fixed (2026-12-13 — Typed request interpretation)
+
+- The V2 text interpreter recognises whole words and phrases in English,
+  Slovak, German, French and Spanish. Asking for a recommendation no longer
+  matches the stop keyword inside the word “recommend”.
+- Each account keeps up to 50 conversations with 100 complete turns each.
+  Concurrent requests preserve prompt and reply pairs.
+- Unsupported languages, blank prompts, invalid conversation identifiers
+  and incorrectly typed duration or intensity values now return HTTP 422.
+
+### Fixed (2026-12-13 — VIBRANA session summaries)
+
+- VIBRANA reports the highest coherence reached during each session.
+  Invalid updates leave the previous mode and pattern intact, and the
+  WebSocket accepts the next request after an invalid message.
+
+### Fixed (2026-12-13 — WebSocket compatibility)
+
+- Legacy sockets reject malformed actions and non-finite numbers without
+  closing the connection or saving invalid settings.
+- Send coherence and stress index as numbers from 0 to 1. An invalid
+  reading leaves the whole sample unchanged, including on reconnect.
+- Audio playback no longer converts booleans or fractions to chakra IDs.
+
+### Fixed (2026-12-12 — One-way ANOVA)
+
+- Identical constant samples now return null F and p values with
+  `significant` set to false. The research API rejects nonfinite samples
+  and rescales measurements before computing the F ratio.
+
+### Added (2026-12-12 — Audio reservation checks)
+
+- Verify that an unchanged audio reservation survives a polling timeout, that a second reader sees its release, and that capacity returns after reconciliation.
+
+### Changed (2026-12-12 — Cosmic observations)
+
+- Ignore invalid seismic magnitudes and oversized numeric inputs. A feed
+  without usable magnitudes now leaves the seismic index unavailable.
+- The combined context now reports the sky snapshot time, including on
+  cache hits. Python callers can reuse one context for multiple settings
+  without fetching the feeds again.
+
+### Changed (2026-12-12 — Biometrics processing and session timing)
+
+- Documented which beat intervals the analyser keeps, how it compares
+  signals and how session transitions interact with rule cooldowns.
+
+### Changed (2026-12-12 — Session blueprints)
+
+- Rank protocol goals from one read of the account's session reports.
+  Completed reports beyond the previous million-row cutoff now count.
+- Require positive whole seconds for plans and nonnegative whole seconds
+  for elapsed time. Reject invalid template weights with HTTP 422 before
+  saving a template or generating a plan from an existing one.
+
+### Fixed (2026-12-12 — Session blueprint timing)
+
+- Generated plans now preserve the requested duration across stages for
+  built-in profiles and templates with nonnegative weights and a positive
+  total. Previously each stage lost its fractional seconds. A 103-second
+  focus plan could finish three seconds early.
+
+### Changed (2026-12-12 — Clinical trial records)
+
+- Documented how the in-memory suite stores local submissions and counts
+  enrollments without retaining participant details.
+- Added regression checks for the enrollment limit and for changes to event
+  snapshots that could otherwise alter trial metrics.
+- The in-memory trial manager now assigns event IDs and timestamps itself.
+  Edits to report inputs or receipts leave stored events unchanged. A supplied
+  `serious` flag must be a boolean.
+
+### Changed (2026-12-12 — Clinical core API)
+
+- Check EEG peak amplitude without copying every sample into a second
+  list. Document how study IDs, consent, export receipts and validation
+  thresholds work in the clinical core API.
+
+### Fixed (2026-12-12 — Closed-loop commands)
+
+- Release account database connections when their worker exits, including
+  after a WebSocket closes. Reuse the connection while the worker runs.
+- Verify that malformed acknowledgements preserve the last accepted target,
+  that a second socket can stop an adaptation before delivery and that a
+  restarted demonstration rejects the earlier session's acknowledgement.
+
+### Fixed (2026-12-12 — Closed-loop command dispatch)
+
+- Cancel a pending frequency change if restoring an earlier revision removes
+  the proposal while leaving the session running. Reject its late reply.
+- Prevent a nested session transition from waiting on its own account lock.
+- Integration tests check that a local stop, a replacement session or a database
+  restore cancels a pending frequency change after publication. They also verify
+  delivery and acknowledgement when the session stays current.
+
+### Fixed (2026-12-12 — Closed-loop scoring)
+
+- Restarting a closed loop clears the previous headset’s partial EVS window.
+  A packet still being processed cannot seed the next headset’s first score.
+- Verify the score reported by a closed-loop adaptation with concurrent
+  256 Hz and 512 Hz streams, a flat electrode and a late headset. Check
+  that invalid rates and unlabelled packets cannot dilute a named stream.
+
+### Fixed (2026-12-12 — Closed-loop history retention)
+
+- Rebinding a used coordinator no longer exposes the previous session’s
+  history on an empty account. Editing a returned event leaves the stored
+  record intact. Nonpositive Python history limits return no events.
+- An integration test checks that the coordinator and a reopened SQLite
+  mirror retain the same 200 most recent adaptations in order after
+  repeated overflow.
+
+### Fixed (2026-12-12 — Closed-loop recovery)
+
+- A late stop no longer recreates an account’s loop after a database restore
+  removes its session. Restarting on the same coordinator rejects replies
+  from the lost session.
+
+### Fixed (2026-12-12 — Closed-loop withdrawal)
+
+- Withdrawing biometric consent clears the last acknowledged command and restores the base frequency on retained closed-loop coordinators. A worker restarting a session can no longer restore erased adaptation history.
+
+### Changed (2026-12-12 — Lazarus session continuity)
+
+- Clarified how REST and WebSocket requests share live simulation state
+  and how an owner resumes a stored session after restart.
+- Added database tests for the next simulation step after restoration,
+  per-owner erasure and recovery after an invalid target request.
+
+### Changed (2026-12-12 — Collaboration API)
+
+- OpenAPI now describes all 28 collaboration operations, including who can
+  edit, pin and archive, how presence lookups work and which notifications
+  callers receive by default.
+
+### Fixed (2026-12-12 — Standalone cymatic stills)
+
+- Render actual PNGs for standalone generation, image downloads and
+  presets. Match the requested resolution and share the six study
+  palettes across all three routes.
+- Reject non-finite frequency lookups before computing mode indices.
+
+### Fixed (2026-12-12 — OpenBCI Cyton and Daisy product link)
+
+- The sensory guide now links to the manufacturer’s 16-channel Cyton and Daisy product page. Hardware qualification remains pending.
+
+### Fixed (2026-12-12 — EEG configuration)
+
+- Both Python EEG constructors now raise `ValueError` for invalid sampling
+  rates and FFT window sizes before the engine builds a plan.
+
+### Added (2026-12-12 — Evidence migration)
+
+- An integration test verifies that losing a frame during migration fails the
+  cutover, preserves another tenant's data and allows a clean retry.
+
+### Fixed (2026-12-12 — exact paired study results)
+
+- Count tied sign assignments exactly in Experiment Studio. Rescaling measurements without rounding now preserves the paired randomisation result.
+- Record the calculation version in new analyses and v2 exports. Preserve SHA-256 verification of archived v1 exports.
+
+### Fixed (2026-12-12 — Expansion sessions)
+
+- Documented how the expansion suite stores settings, filters sessions by
+  owner and records separate pain and anxiety scores.
+- Added regression tests for concurrent score updates and for reusing a
+  configuration across sessions.
+- Prevented edits to returned expansion sessions and catalogue entries from
+  changing stored settings, score histories or shared references in memory.
+
+### Added (2026-12-12 — Frequency API checks)
+
+- Check theta and gamma frequency limits, state requests after session completion, the crown layer mapping and individual alpha frequency estimates through the API.
+
+### Changed (2026-12-12 — Regional settings)
+
+- Region updates now enforce the same display name length as registration
+  (1 to 200 characters). An invalid name returns HTTP 422 and leaves all
+  settings unchanged. A null name keeps the current name.
+
+### Changed (2026-12-12 — Immersive scene and session documentation)
+
+- Document the units and limits of spatial cues, how journey copies behave, and how scene sessions retain their owner after completion.
+
+### Changed (2026-12-12 — Accessibility profiles)
+
+- Validate accessibility profile updates before saving them. Invalid
+  modes and malformed preferences now return 422 without changing the
+  profile. Valid partial updates preserve unrelated preferences.
+
+### Changed (2026-12-12 — Marketplace API)
+
+- OpenAPI describes the marketplace catalogue, developer accounts, reviews
+  and collections. The manual explains how to retrieve more than the first
+  20 results and how ranking works.
+
+### Changed (2026-12-12 — Notification inbox)
+
+- Count inbox states in the database and mark unread deliveries in one
+  update. Preserve earlier read times on migrated messages. Support the
+  documented `unread` filter alongside `delivered`.
+- Validate alert conditions and metrics before writing a rule or starting
+  a cooldown. Use finite JSON numbers for thresholds.
+- Correct the account-scoped API paths, status filters and examples.
+
+### Changed (2026-12-12 — Parameter catalogue)
+
+- Document all 17 parameter catalogue operations, including high gamma,
+  the scope of the export and how to reconcile parameter counts.
+  Band summaries now use the sorted endpoints for their bounds.
+
+### Added (2026-12-12 — Privacy job recovery)
+
+- Withdrawing biometric consent now clears only optimiser profiles that
+  used session scores. Account erasure counts unrelated profiles separately.
+- Integration tests verify export receipts across replay and profile changes,
+  concurrent job ownership, recovery after a worker stops mid-export,
+  rejection of late writes, retry after a blocked profile write, audit
+  history and account-wide processing restrictions.
+
+### Changed (2026-12-12 — Session blueprint generation)
+
+- Documented template scaling, owner checks and how completed self-reports
+  contribute to a goal score. The confidence field reflects sample count.
+- Added tests for shared template reuse, plan ownership and score filtering.
+
+### Fixed (2026-12-12 — personal questionnaire responses)
+
+- Saving personal questionnaire answers, reading them and recommending a follow-up questionnaire now require biometric consent. Withdrawal deletes the signed-in account's responses, including answers saved without a session ID. Templates remain available.
+
+### Added (2026-12-12 — Release evidence)
+
+- Bind the Python and Rust inventories to the release checksums. Collect lifecycle records and reviewed advisory pairs alongside API and web inventories.
+
+### Fixed (2026-12-12 — Python release packages)
+
+- Include the engine type declarations in the source archive and a project description in both Python distributions.
+- Build application packages from tracked files so local WebAssembly output cannot enter the release.
+- Check installed wheels on Linux x86-64 and ARM64, including free-threaded Python 3.14.
+
+### Added (2026-12-12 — release verification)
+
+- Compare two independent builds of every Python distribution before signing a public version tag.
+- Normalise native build paths and wheel timestamps while preserving the embedded dependency graph.
+- Retain Sigstore signatures, checksums and build provenance with the verified packages.
+
+### Fixed (2026-12-12 — personal state reports)
+
+- Protocol generation and exercise recommendations now check consent before using personal state reports. You can still browse by goal or framework.
+- If a session report is refused, you can finish the session without submitting feedback.
+
+### Fixed (2026-12-12 — Research registration fields)
+
+- Keep submitted directory details, study targets, approval expiry dates,
+  observation quality and publication identifiers. Study owners can read
+  back the latest IRB record. Quality scores outside 0–1 now return HTTP 422.
+
+### Fixed (2026-12-12 — Research result limits)
+
+- Apply research filters before limiting lists, so newer unrelated records
+  cannot hide matching studies, participants, measurements, researchers or
+  publications. The dashboard counts all owned studies and shows the latest 50.
+
+### Fixed (2026-12-12 — biometric consent for SCPN calibration)
+
+- Require an explicit biometric choice for personal calibration inputs, empirical weights and socket observations. Default simulations remain available.
+- Discard compiled programmes on open sockets after withdrawal and prevent a pending compilation from reinstating a discarded programme.
+
+### Fixed (2026-12-12 — session scores)
+
+- Saving an EVS score now requires biometric permission. You can still save progress without a score.
+- Withdrawing permission clears the session scores and their linked learning while preserving duration, protocol and personal ratings.
+
+### Fixed (2026-12-12 — sleep history consent)
+
+- The sleep debt calculator checks biometric consent before using any supplied nights. An empty list remains available after sign-in. Each night accepts 0 to 24 hours and a quality multiplier from 0 to 1. The calculator rejects invalid values without echoing the input.
+
+### Fixed (2026-12-12 — service restart)
+
+- The recovery and notification workers close their SQLite connections on shutdown. After the last server stops, restarting in the same process uses the newly configured database directory.
+
+### Changed (2026-12-12 — In-memory tenant records)
+
+- Documented how tenant updates merge branding, what membership and usage
+  records deletion removes, and which reads return independent snapshots.
+- Added regression tests for users with memberships in multiple tenants and
+  for edits to returned branding and audit records.
+
+### Fixed (2026-12-12 — Tenant usage persistence)
+
+- The v1 tenant usage endpoint now saves increments and returns the updated
+  totals. Counters and the latest 500 usage events survive restarts.
+  Deleting the tenant removes both. Nonfinite totals return HTTP 422.
+
+### Fixed (2026-12-12 — mood journal and questionnaire choices)
+
+- Recording or reading mood and questionnaire results requires biometric consent in both therapy APIs. Without it, the profile and tracker omit diary entries.
+- Declining or withdrawing removes those reports while keeping session history and preferences. Crisis resources and the questionnaire catalogue remain available.
+- PostgreSQL now confirms a first insert from the returned row, preventing duplicate first entries in journals and assessment histories.
+- Therapy session audit events fit PostgreSQL while retaining the full unique part of the session identifier.
+
+### Fixed (2026-12-12 — tracker self-reports)
+
+- Manual tracker entries require permission for biometric processing. Refusal or withdrawal removes these entries, including their notes, while preserving separately imported observations.
+- Weekly plans and tracker trends exclude manual reports when processing is restricted.
+
+### Changed (2026-12-12 — Tuning sessions)
+
+- Keep only the latest settings and adjustment count during protocol tuning.
+  Discard raw readings after scoring and enforce the 20-session limit across
+  concurrent starts for the same account.
+- Compute the profile mean from the latest 500 ratings. Reject booleans
+  and oversized integers in protocol settings with HTTP 400.
+
+### Fixed (2026-12-12 — digital twin privacy)
+
+- The voice panel checks permission before sending personal levels. Both v1 voice twin paths and v3 digital twin creation and recommendations require an active `PUR-BIOMETRIC` grant. A missing or withdrawn choice returns HTTP 403 with `privacy_choice_required`.
+- Withdrawing consent removes the account's stored levels, compatibility profiles and learned recommendations. Granting consent again starts with an empty twin.
+
+### Fixed (2026-12-12 — personal wellness reports)
+
+- Both wellness APIs check the account's biometric consent for ratings, stored history and derived results. Withdrawal removes the account's saved series and in-process compatibility records.
+- The standalone panel checks permission before sending personal ratings, clears displayed values on withdrawal and labels neutral score examples.
+
+### Added (2026-12-10 — a reproducible backend development environment)
+
+- Open the backend in a development container with the pinned Python and Rust toolchains and hash-locked Python packages.
+- Preview dated changelog fragments in the existing Unreleased section before preparing a release.
+
+### Fixed (2026-12-10 — align Python dependency floors with server startup)
+
+- Require Starlette 1.7.0 for group WebSocket disconnect handling and Uvicorn 0.50.2 for the default SansIO WebSocket backend.
+- Document the full API server install and exercise it against the lowest compatible direct dependencies.
+
+### Changed (2026-12-10 — exercise Python runtime contracts and documented examples)
+
+- Treat Python test warnings as errors and run the embed, edge and EDF contracts in randomized order with runtime type checking.
+- Document the sequence and NumPy array inputs accepted by the embed and edge stream methods.
+- Execute the packaged EDF example and run the quickstart notebook in an isolated development kernel.
+
 ### Changed (2026-12-10 — native PCM return buffers)
 
 - The long-sample spatial, stereo effects, true-peak, and grain bindings return native-endian `array('d')` buffers. The audio synthesizer converts these buffers directly to its public NumPy float32 output.

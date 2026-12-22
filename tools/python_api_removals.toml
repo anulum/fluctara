@@ -9,35 +9,3 @@
 # One [[removed]] table for each public name that was removed on purpose: its full "name" and
 # the "reason" with the date of the decision. tools/check_python_api.py refuses every other
 # removal. The release that ships the removals empties the list.
-
-[[removed]]
-name = "fluctara.api.v1.i18n.AuditRequest"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.api.v1.i18n.list_audits"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.api.v1.i18n.run_audit"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.i18n.suite.I18nAccessibilitySuite.list_audits"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.i18n.suite.I18nAccessibilitySuite.run_audit"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.i18n.suite.WCAG_CRITERIA"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.i18n.suite.WCAGAuditResult"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."
-
-[[removed]]
-name = "fluctara.i18n.suite.WCAGLevel"
-reason = "It returned a score made from a hash and inspected nothing. Removed by decision of 2026-12-22."

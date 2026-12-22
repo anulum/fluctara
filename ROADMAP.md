@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-09. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-22. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -60,8 +60,8 @@ A consolidation release:
 Carried forward from v0.2.0:
 
 - MkDocs migration — the manual is converted, builds under `mkdocs build --strict`
-  and is gated in CI; accepting the conversion (and retiring the reStructuredText
-  tree) is planned for v0.4.0
+  and is gated in CI; v0.4.0 publishes it with each release. Retiring the
+  reStructuredText tree is not yet scheduled
 - Auth hardening — browser passkey controls shipped in v0.3.0; OpenBao key storage
   is planned for v0.8.0
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring — not yet scheduled
@@ -102,6 +102,20 @@ A privacy, correctness and repository-hygiene release:
 - Coverage floor 99.87 %, with a unit-lane gate; six more packages fully documented
 - Linters in CI and pre-commit: hadolint, OSV-Scanner, typos, yamllint, pymarkdown and taplo, plus a Conventional Commits subject check
 - Repository metadata (codemeta, Security Insights, maintainers) and an `llms.txt` for the manual
+
+## v0.4.0 — Released 2026-12-22
+
+A sensory atlas, privacy and verification release:
+
+- The sensory atlas: the body map in two and three dimensions, a comparison of devices, reference sections and nerves, landmark cohorts and local scan geometry, with an offline viewer
+- Double-blind personal studies of a beat against a matched sham, with a sealed allocation that is revealed with its nonce at the end
+- Calibration profiles for 17 tactile transducers and a limiter for the vibration dose
+- Privacy: biometric choices for more analyses, a separate purpose for cognitive results, and a notice version for each purpose
+- Python 3.14 in production and 3.15 as the next version, wheels for the free-threaded build, and declared units on the numeric API fields
+- Deployment: a restore point made with the service stopped, a way back to the previous release, and a move to a newer Python beside the running service
+- Verification: Lean proofs of the mix peak rule and the coupling potential, continuous fuzzing, property tests, mutation testing of the safety modules, and a combined coverage floor of 99.95 %
+- Supply chain: base images and installers pinned by digest, CodeQL, Semgrep and dependency review in CI, OpenSSF Scorecard, and release evidence as an RO-Crate
+- The manual of each release at `fluctara.com/manual/`
 
 ## Next
 
