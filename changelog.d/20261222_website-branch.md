@@ -11,3 +11,4 @@ Fluctara — Changelog fragment
 # Changed (2026-12-22 — website publication)
 
 - The website is published on the `gh-pages` branch, where releases can add the versioned manual beside it.
+- The website workflow requests the GitHub Pages build itself, because a push made with the workflow token does not start one.

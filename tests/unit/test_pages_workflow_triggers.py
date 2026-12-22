@@ -116,21 +116,24 @@ def test_the_closure_follows_imports_beyond_the_first_level() -> None:
 
 
 def test_the_deploy_job_publishes_only_the_finished_build() -> None:
-    """Only the deploy job may write, and it runs nothing but the publication script."""
+    """Only the deploy job may write; it publishes the branch and then requests its build."""
     workflow = _workflow()
     jobs = workflow["jobs"]
     assert workflow["permissions"] == {"contents": "read"}
     assert "permissions" not in jobs["site-build"]
-    assert jobs["deploy"]["permissions"] == {"contents": "write"}
+    assert jobs["deploy"]["permissions"] == {"contents": "write", "pages": "write"}
     assert jobs["deploy"]["needs"] == "site-build"
     assert [step.get("uses", "").split("@")[0] for step in jobs["deploy"]["steps"]] == [
         "step-security/harden-runner",
         "actions/checkout",
         "actions/download-artifact",
         "",
+        "",
     ]
     script = "tools/publish_site_branch.sh"
-    assert jobs["deploy"]["steps"][-1]["run"] == f'bash {script} "$RUNNER_TEMP/fluctara-pages"'
+    publish, request = jobs["deploy"]["steps"][-2:]
+    assert publish["run"] == f'bash {script} "$RUNNER_TEMP/fluctara-pages"'
+    assert request["run"] == 'gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"'
     assert script in _trigger_paths(workflow)
     upload = jobs["site-build"]["steps"][-1]
     assert upload["uses"].startswith("actions/upload-artifact@")

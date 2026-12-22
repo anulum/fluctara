@@ -138,6 +138,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      pages: write
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -156,3 +157,10 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: bash tools/publish_site_branch.sh "$RUNNER_TEMP/fluctara-pages"
+      # A push made with the workflow token starts no Pages build, so the build is requested.
+      # It is requested for an unchanged branch too: a run repeated after a failed request
+      # finds the branch already published.
+      - name: Request the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
