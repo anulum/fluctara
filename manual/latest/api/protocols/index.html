@@ -1,0 +1,6040 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Rust-first SCPN audio engine with biometric feedback and per-session verification — binaural and isochronic protocols from a 16-layer coupled oscillator model, measured by the EVS engine.">
+      
+      
+      
+        <link rel="canonical" href="https://fluctara.com/manual/latest/api/protocols/">
+      
+      
+        <link rel="prev" href="../clinical/">
+      
+      
+        <link rel="next" href="../entrainment/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Clinical Protocols - Fluctara</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../assets/accessibility.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#clinical-protocols" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Fluctara" class="md-header__button md-logo" aria-label="Fluctara" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Fluctara
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Clinical Protocols
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/overview/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../theory/scpn/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Theory & Science
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../architecture/overview/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../authentication/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../userguide/cli/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../operations/commerce-fulfilment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/binaural-session/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../benchmarks/coverage/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Performance
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Fluctara" class="md-nav__button md-logo" aria-label="Fluctara" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Fluctara
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview — What Fluctara Is and Who It's For
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your First Scored Session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Theory & Science
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Theory & Science
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/scpn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SCPN — Self-Consistent Phenomenological Network
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/clinical-protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Protocols
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/evs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EVS — Entrainment Verification Score
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/ssgf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSGF — Spectral Sampling Gradient Field
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/consciousness-gates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consciousness Gates — TCBO & PGBO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/audio-synthesis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Synthesis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/lif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normalised LIF model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/feature-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Feature Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/rust-crates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust Workspace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/audio-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Audio Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/entrainment-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Entrainment Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/ssgf-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native SSGF Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/signal-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Signal Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/physics-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Physics Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/python-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database Layer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/middleware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Middleware Stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/lazy-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lazy Router Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/api-surface-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Surface Ledger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/granular-ambience/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Granular Ambience
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/native-documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native documentation contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/type-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native interchange types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & User Management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../audio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../audio-schedule/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal Audio Schedule
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../biometrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Biometrics & Closed-Loop Control
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wellness-tracker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal Wellness Tracker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clinical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Outcomes, Certification & Validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Protocols
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Protocols
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Endpoints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#request-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Request Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#generated-audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated audio
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Generated audio">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#vagal-rhythm-delivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vagal rhythm delivery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#breath-pacer-hrv-coherence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breath pacer: HRV coherence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ans-sessions-apiv1ans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ANS sessions: /api/v1/ans
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ANS sessions: /api/v1/ans">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cardiorespiratory-sensorics-apiv1anscardiorespiratory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cardiorespiratory sensorics: /api/v1/ans/cardiorespiratory
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#standalone-protocol-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standalone protocol sessions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../entrainment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Entrainment Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../closedloop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Closed-Loop Coordinator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Entrainment Verification Score (EVS)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scpn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SCPN — Live Physics Bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices & Hardware Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capability Discovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../active_sensing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Active Sensing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../device_conformance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapter Replay Conformance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../device_bench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Device Bench Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acquisition/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Acquisition Provenance and Quality
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../optical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Optical fNIRS and HD-DOT
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../closed-loop-shadow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Closed-Loop Admission and Shadow Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../embed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Embeddable Regulation SDK
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../edge_runtime/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy-Sovereign Edge Runtime
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../edge_sync/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Smartwatch Edge Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qualification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Qualification Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../measure_qualification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measure and Setup Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../timing_qualification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-End Timing Truth Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../outcome_registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outcome and Endpoint Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../self_tracking_studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    N-of-1 Experiment Studio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../causal_adaptation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Causal Adaptation and Randomisation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../programmes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Programme Catalogue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../catalogue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public Catalogue Projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commerce/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One-Time Commerce
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commerce-checkout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commerce Checkout and Fulfilment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commerce-delivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Secure Commerce Delivery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protocol_packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protocol Packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sessions & Orchestrator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analytics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analytics, Reporting & Data Collection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../intelligence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intelligence, Advanced AI, Personalisation & Predictive Health
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sleep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sleep, Circadian & Dream Protocols
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../community/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community & Social
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gamification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rewards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../progress/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Progress overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../marketplace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Marketplace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../enterprise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Enterprise, Multi-Tenant & Membership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../research/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy & Notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../body-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Body and Sensory Profiles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../calibration-passport/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration Passport
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../context-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Time-varying Context Profiles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../profile-io/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Profile Export and Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../personal-constraint-compiler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal Constraint Compiler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accessibility-substitution-atlas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accessibility Substitution Atlas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-sovereignty/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Sovereignty
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../delivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delivery Receipts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session History and Recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workspace-references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workspace References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evidence_graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intervention Evidence Graph API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evidence_findings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evidence Findings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../claim-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accountable Claim Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mail/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mail Preferences
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../billing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Billing & Subscriptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../visual-gallery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visual Capability Gallery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../membership-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Membership Access and Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../spaceweather/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Space Weather & HRV Correlation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cosmic-ephemeris/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    COSMIC Ephemeris
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cosmic-sonification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    COSMIC Sonification Compiler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cosmic-lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    COSMIC Experimental Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Learn Library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sdk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    White-Label SDK & Developer Portal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integration-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Service Integration Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Internationalization & Accessibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cymatics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cymatics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single-neuron simulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../websockets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WebSocket Endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../remaining-endpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Additional API Domains
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../discovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Discovery API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../public-statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public Statistics API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/studio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Studio projects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../studio-exports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saved Studio audio export API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../experience-bundles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portable experience bundle API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/neuron-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single-neuron workspace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/arsis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARSIS editorial listening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/ssgf-workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSGF geometry lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/sleep-journal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sleep and dream journal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/progress/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Progress overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/evidence_findings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evidence findings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Device Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../userguide/protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protocol Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/commerce-fulfilment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commerce Fulfilment Recovery Runbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/commerce-delivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Secure Delivery Recovery Runbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/public-storefront/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Direct-download Public Storefront
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/evidence-store-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evidence-store migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/observability-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operational observability and reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/service-level-objectives/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Service Health Metrics and SLOs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/product-grants/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Product-grant operator recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/public-reliability-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public reliability and correction ledger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/disaster-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Disaster recovery and provider exit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/audio-render-capacity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio render capacity and result storage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/audio-routing-calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical Multichannel Audio Routing Calibration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/ambient-grain-libraries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building and Auditioning Ambient Grain Libraries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/binaural-session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: Binaural Beat Session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/closed-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: Closed-Loop Feedback
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/clinical-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: Clinical Protocol Session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/scpn-exploration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: SCPN Exploration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Performance
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmark Coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/startup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Startup Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/audio-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Generation Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/cosmic-backends/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cosmic Kernel Backends
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/protocol-engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protocol Engine Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/consciousness-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consciousness Gate Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/closed-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Closed-Loop Control Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/contract-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contract Types Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/load-baseline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load Baseline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Endpoints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#request-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Request Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#generated-audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated audio
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Generated audio">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#vagal-rhythm-delivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vagal rhythm delivery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#breath-pacer-hrv-coherence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breath pacer: HRV coherence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ans-sessions-apiv1ans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ANS sessions: /api/v1/ans
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ANS sessions: /api/v1/ans">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cardiorespiratory-sensorics-apiv1anscardiorespiratory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cardiorespiratory sensorics: /api/v1/ans/cardiorespiratory
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#standalone-protocol-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standalone protocol sessions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — protocols documentation
+-->
+
+<h1 id="clinical-protocols">Clinical Protocols<a class="headerlink" href="#clinical-protocols" title="Permanent link">&para;</a></h1>
+<p><strong>Module:</strong> <code>src/fluctara/api/v1/protocols/</code> (one module per protocol family) <strong>Prefix:</strong> <code>/api/v1/protocols</code></p>
+<p>The protocols API generates clinically referenced audio stimulation and manages protocol sessions. It covers eight protocol types: gamma entrainment (40 Hz), vagus nerve stimulation (SSP-inspired), HRV biofeedback breathing guides, tinnitus therapy (notched music, residual inhibition), individual alpha frequency (IAF) personalisation, theta-gamma coupling, autonomic nervous system (ANS) protocol selection, and breath pacing.</p>
+<p>The four <code>/…/generate</code> routes return WAV audio through the durable render queue (see <a href="#generated-audio">Generated audio</a>); session lifecycle management uses the ORM-backed <code>ORMProtocolSessionStore</code>.</p>
+<p>For the underlying clinical evidence and protocol design rationale, see <a href="../../theory/clinical-protocols/">Clinical Protocols</a>.</p>
+<h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Request Model</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POST</td>
+<td><code>/gamma/generate</code></td>
+<td><code>GammaRequest</code></td>
+<td>Queued. WAV of a carrier amplitude-modulated at 40 Hz, stereo with a 40 Hz binaural beat unless <code>include_binaural</code> is false. The result names its carrier and the level it is delivered at: <code>X-Fluctara-Carrier-Hz</code> and <code>X-Fluctara-Carrier-Level-dBFS</code> (per ear the loudest Hann-weighted 100 ms sine-equivalent level over the first 10 s, never above the ear's sample peak, the louder ear counting; <code>silent</code> for a silent render), so a player can target a level above the listener's hearing threshold.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/vagus/generate</code></td>
+<td><code>VagusRequest</code></td>
+<td>Queued. WAV of the mode's rhythm on a <code>carrier_hz</code> tone (default 432 Hz), amplitude-modulated or binaural, peaking at <code>intensity</code>. The result names its carrier and delivered level like <code>/gamma/generate</code>.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/hrv/generate</code></td>
+<td><code>HRVRequest</code></td>
+<td>Queued. Mono WAV breathing pacer gliding 300–400 Hz once per breath at <code>breathing_rate</code> breaths/min.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/tinnitus/generate</code></td>
+<td><code>TinnitusRequest</code></td>
+<td>Queued. Mono WAV of notched pink noise, pink masking noise, residual-inhibition bursts or brown noise.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/info/{protocol_type}</code></td>
+<td>—</td>
+<td>Retrieve protocol metadata (<code>name</code>, <code>duration_minutes</code>, clinical <code>references</code>, and protocol-specific fields) for all eight built-in protocol types. Unknown types return HTTP 404.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/types</code></td>
+<td>—</td>
+<td>List all available protocol types: <code>gamma</code>, <code>vagus</code>, <code>hrv</code>, <code>tinnitus</code>, <code>iaf</code>, <code>theta_gamma</code>, <code>ans</code>, <code>breath_pacer</code>.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/templates</code></td>
+<td>—</td>
+<td>List all built-in phase-scheduled protocol templates with their canonical <code>template_sha256</code> digests.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/templates/categories</code></td>
+<td>—</td>
+<td>List protocol template categories and counts.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/templates/popular</code></td>
+<td>—</td>
+<td>List the most popular protocol templates (<code>limit</code> query parameter 1–50, default 10; values outside 1–50 return HTTP 422).</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/templates/search</code></td>
+<td>—</td>
+<td>Search protocol templates with a non-blank query <code>q</code> (1–128 characters; empty or whitespace-only queries return HTTP 422).</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/templates/category/{category}</code></td>
+<td>—</td>
+<td>List protocol templates in one category (unknown category returns HTTP 404).</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/templates/{protocol_id}</code></td>
+<td>—</td>
+<td>Fetch one protocol template by identifier with its <code>template_sha256</code> digest (unknown identifier returns HTTP 404).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/templates/{protocol_id}/audio</code></td>
+<td><code>TemplateAudioBody</code></td>
+<td>Queued. Stream a phase-scheduled WAV render of the named template (<code>extra="forbid"</code>, unknown identifier returns HTTP 404 before admission).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/templates/{protocol_id}/session/start</code></td>
+<td>—</td>
+<td>Start a persisted, owner-scoped guided template session (<code>POST /session/start/{protocol_id}</code> is the standalone alias; unknown template returns HTTP 404).</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/session/{session_id}</code></td>
+<td>—</td>
+<td>Return the caller's own guided template session state (<code>GET /templates/session/{session_id}</code> alias; unknown or foreign sessions return HTTP 404).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/session/{session_id}/next</code></td>
+<td>—</td>
+<td>Advance the caller's own guided template session to its next phase (<code>POST /templates/session/{session_id}/next</code> alias; unknown or foreign sessions return HTTP 404).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/session/{session_id}/stop</code></td>
+<td>—</td>
+<td>Stop the caller's own guided template session (<code>POST /templates/session/{session_id}/stop</code> alias; unknown or foreign sessions return HTTP 404).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/iaf/estimate</code></td>
+<td><code>IAFEstimateRequest</code></td>
+<td>Estimate individual alpha frequency from age and traits. Returns <code>iaf_hz</code>, personalised band boundaries, and an entrainment recommendation for the given cognitive state.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/iaf/from-eeg</code></td>
+<td><code>IAFFromEEGRequest</code></td>
+<td>Detect IAF from a raw EEG signal of 1–65 536 finite numeric samples with <code>sample_rate</code> above 0 and at most 100 000 Hz (default 256 Hz; booleans, empty/oversized signals, or out-of-range rates are 422, since 2026-11-24): the alpha peak above the 1/f background (see Clinical Protocols → IAF). Returns <code>iaf_hz</code>, bands, and confidence. Keeps nothing; the recording is biometric, so it needs the explicit <code>PUR-BIOMETRIC</code> choice (403 <code>privacy_choice_required</code> without it, since 2026-11-21).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/theta-gamma/pac</code></td>
+<td><code>PACRequest</code></td>
+<td>Measure phase-amplitude coupling (PAC) between theta phase and gamma amplitude via the scale-invariant Tort et al. (2010) 18-bin KL-divergence Modulation Index (<code>modulation_index</code> and <code>coupling_strength</code> in <code>[0, 1]</code>, rounded to 6 decimals) alongside raw Canolty et al. (2006) Mean Vector Length (<code>raw_mvl</code>) in an EEG signal of 1–65 536 finite numeric samples with <code>sample_rate</code> above 0 and at most 100 000 Hz and <code>theta_hz</code>, <code>gamma_hz</code>, <code>bandwidth</code> (theta half-width, default <code>2.0</code> Hz), and optional <code>gamma_bandwidth</code> (amplitude half-width, default <code>theta_hz + 4.0</code> Hz so <code>gamma_hz ± theta_hz</code> modulation sidebands stay inside the band; explicit values <code>&lt;= theta_hz</code> are refused with 422) above 0 and at most 50 000 Hz (booleans or out-of-range values are 422, since 2026-11-24). Finite-length uncoupled noise carries a small positive bias (at <code>n = 1024</code> samples, white-noise median MI ≈ <code>0.0014</code>, 95th percentile ≈ <code>0.0027</code>; at <code>n = 4096</code>, median ≈ <code>0.0004</code>, 95th percentile ≈ <code>0.0006</code>), so values near <code>0.001</code> on short windows should not be treated as coupling without a longer window or surrogate control. Signed in; the signal is a reading, so it needs the explicit <code>PUR-BIOMETRIC</code> choice (403 <code>privacy_choice_required</code> without it, since 2026-11-22).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/theta-gamma/demo/pac</code></td>
+<td><code>DemoPACRequest</code></td>
+<td>Demonstration: the server makes four seconds of a synthetic theta–gamma signal at 256 Hz from <code>theta_hz</code> (≤ 12), <code>gamma_hz</code> (≤ 100) and <code>coupling</code> (0–1) and measures it with the same estimator, both bands <code>theta_hz + 4</code> Hz wide on either side. Returns <code>source: "synthetic"</code> with the PAC result. Signed-in callers only; takes no reading (any other field is a 422) and needs no choice (since 2026-11-22).</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/theta-gamma/modes</code></td>
+<td>—</td>
+<td>List available theta-gamma coupling modes with their default configurations.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/ans/select</code></td>
+<td><code>ANSSelectRequest</code></td>
+<td>Select the optimal ANS protocol based on HRV metrics (RMSSD, SDNN, LF/HF) and the user's goal (balance, activation, or calming). Keeps nothing; the metrics are biometric, so it needs the explicit <code>PUR-BIOMETRIC</code> choice (403 <code>privacy_choice_required</code> without it, since 2026-11-19).</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/ans/protocols</code></td>
+<td>—</td>
+<td>List all ANS protocol definitions with their parameters and target autonomic effects.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/breath/start</code></td>
+<td><code>BreathStartRequest</code></td>
+<td>Create a breath pacer session with the specified breathing pattern (<code>coherence</code>, <code>box</code>, <code>relaxation_478</code>, <code>physiological_sigh</code>); the session carries the pattern's ordered <code>phases</code>.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/breath/patterns</code></td>
+<td>—</td>
+<td>List the breathing patterns: ordered <code>phases</code> in seconds, rate, name, <code>citation</code>, <code>timing_source</code> and <code>source_protocol</code>.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/sessions/start</code></td>
+<td><code>SessionStartRequest</code></td>
+<td>Start an ORM-persisted protocol session with the given type and optional configuration override.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/sessions/{session_id}/stop</code></td>
+<td>—</td>
+<td>Stop a running protocol session. Returns 404 if the session is not found.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/sessions</code></td>
+<td>—</td>
+<td>List recent protocol sessions. Accepts optional <code>limit</code> query parameter (1–200, default 20).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="request-models">Request Models<a class="headerlink" href="#request-models" title="Permanent link">&para;</a></h2>
+<p><strong>GammaRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">30.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"carrier_frequency"</span><span class="p">:</span><span class="w"> </span><span class="mf">250.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"modulation_depth"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"include_binaural"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><strong>VagusRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">30.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ssp_inspired"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"intensity"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.7</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"carrier_hz"</span><span class="p">:</span><span class="w"> </span><span class="mi">432</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"delivery"</span><span class="p">:</span><span class="w"> </span><span class="s2">"amplitude_modulation"</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><strong>HRVRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">30.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"breathing_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">6.0</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><strong>TinnitusRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">30.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"protocol"</span><span class="p">:</span><span class="w"> </span><span class="s2">"notched_music"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"tinnitus_frequency"</span><span class="p">:</span><span class="w"> </span><span class="mf">4000.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"notch_width"</span><span class="p">:</span><span class="w"> </span><span class="mf">500.0</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Supported <code>protocol</code> values: <code>notched_music</code>, <code>residual_inhibition</code>, <code>masking</code>. <code>neuromodulation</code> is refused with 422 and its reason: no cited protocol for sound aimed at the tinnitus pitch has been approved (since 2026-11-25).</p>
+<h3 id="generated-audio">Generated audio<a class="headerlink" href="#generated-audio" title="Permanent link">&para;</a></h3>
+<p>The four generate routes are queued generators under the admission and recovery contract of the <a href="../audio/#audio-operation-admission-and-recovery">audio API</a>: an Idempotency-Key is required, each new render reserves one <code>audio_generations</code> unit, and the answer is 200 with the WAV, 202 while rendering, 409 for a reused key with changed parameters, 428 without a key or 429 at capacity. Every render is 44.1 kHz 16-bit PCM, faded linearly over up to 30 s at each end (half the render when it is shorter) and rendered block by block. <code>duration_s</code> is greater than 0 and at most 3600.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Parameters and bounds</th>
+<th>Signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gamma</code></td>
+<td><code>carrier_frequency</code> 20–16 000 Hz, <code>modulation_depth</code> 0–1, <code>include_binaural</code></td>
+<td><code>carrier · ½(1 + depth · sin 2π·40t)</code>; binaural adds the carrier left and a tone 40 Hz higher right at 0.3 each. Both ears share one scale, peak 0.8.</td>
+</tr>
+<tr>
+<td><code>vagus</code></td>
+<td><code>mode</code>, <code>intensity</code> above 0 and at most 1 (output peak), <code>carrier_hz</code> whole hertz 100–600 (default 432), <code>delivery</code> <code>amplitude_modulation</code> (default) or <code>binaural</code></td>
+<td>The mode's rhythm on the carrier, see <a href="#vagal-rhythm-delivery">Vagal rhythm delivery</a>. Amplitude modulation is mono; binaural is stereo with both ears on one scale.</td>
+</tr>
+<tr>
+<td><code>hrv</code></td>
+<td><code>breathing_rate</code> 3–12 breaths/min</td>
+<td>Tone gliding from 300 Hz up to 400 Hz and back once per breath, peak 0.3.</td>
+</tr>
+<tr>
+<td><code>tinnitus</code></td>
+<td><code>protocol</code>, <code>tinnitus_frequency</code> 250–16 000 Hz, <code>notch_width</code> 50–2000 Hz; for <code>notched_music</code> the notch must stay above 0 Hz (<code>tinnitus_frequency − notch_width/2 &gt; 0</code>), else 422</td>
+<td><code>notched_music</code>: pink noise with <code>tinnitus_frequency ± notch_width/2</code> removed, peak 0.6. <code>masking</code>: pink noise and <code>residual_inhibition</code>: pink noise for the first 10 s of every 30 s; these two peak at 0.3. <code>neuromodulation</code>: 422 with its reason, before anything is queued or charged.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="vagal-rhythm-delivery">Vagal rhythm delivery<a class="headerlink" href="#vagal-rhythm-delivery" title="Permanent link">&para;</a></h4>
+<p>The vagal rhythms lie below the audible band, so a tone at the rhythm frequency would not be heard. Each rhythm is carried by an audible tone of <code>carrier_hz</code> (c), and is described by its phase φ(t):</p>
+<table>
+<thead>
+<tr>
+<th><code>mode</code></th>
+<th>Rhythm</th>
+<th>φ(t)</th>
+<th>Gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ssp_inspired</code></td>
+<td>0.1 Hz</td>
+<td>2π·0.1t</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>low_frequency</code></td>
+<td>1 Hz</td>
+<td>2π·1t</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>anti_stress</code></td>
+<td>25 ± 1.5 Hz, one glide every 10 s</td>
+<td>2π·25t + 15(1 − cos 2π·0.1t)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>anti_inflammatory</code></td>
+<td>10 Hz</td>
+<td>2π·10t</td>
+<td>sounds while sin 2π·0.5t &gt; 0, one second in two</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong><code>amplitude_modulation</code></strong> (mono): <code>sin(2π·c·t) · ½(1 + sin φ(t))</code>. The rhythm is the loudness envelope of the sound, audible from loudspeakers and headphones; the spectrum holds the carrier and sidebands at c ± rhythm.</li>
+<li><strong><code>binaural</code></strong> (stereo): left <code>sin(2π·c·t)</code>, right <code>sin(2π·c·t + φ(t))</code>. Each ear hears a steady tone; the right ear's instantaneous frequency is c + φ′(t)/2π, so the rhythm is the frequency difference between the ears — for example 432 Hz left and 442 Hz right for 10 Hz. The rhythm is in neither channel alone and forms only when each ear receives its own channel, so binaural delivery requires headphones. A difference below about 1 Hz (<code>ssp_inspired</code>) is heard as a slow drift of the tone between the ears rather than as a beat.</li>
+</ul>
+<p>Both deliveries start with the ears in phase and are normalised to the same output peak, <code>intensity</code>; at equal peak the binaural tone is 4.26 dB louder in RMS than the amplitude-modulated one, because the envelope ½(1 + sin φ) has a mean square of 3/8 (RMS 0.303 against 0.495 at <code>intensity</code> 0.7, measured). The file name carries the choice, for example <code>protocol_vagus_anti_inflammatory_432hz_binaural_30.0s.wav</code>. The same definitions drive the in-browser vagal player, so a live preview and a rendered file sound alike.</p>
+<p>These routes produce sound; they make no clinical-outcome claim. Their signals follow the CCW Phase 36 engine the routes were migrated from, which the migration had reduced to returning peak statistics without audio.</p>
+<p><strong>IAFEstimateRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"age"</span><span class="p">:</span><span class="w"> </span><span class="mi">35</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"meditation_experience"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"cognitive_state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"resting"</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>age</code> must be a strict integer from 5 to 100, <code>meditation_experience</code> must be a strict boolean, and unknown fields are rejected with HTTP 422 (<code>extra="forbid"</code>). <code>cognitive_state</code> (1–64 characters, default <code>resting</code>, which yields <code>"recommendation": null</code>) returns a target recommendation for <code>relaxation</code>, <code>meditation</code>, <code>focus</code>, <code>creativity</code>, <code>sleep</code>, and <code>memory</code>.</p>
+<p><strong>IAFFromEEGRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"signal"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.12</span><span class="p">,</span><span class="w"> </span><span class="mf">-0.05</span><span class="p">,</span><span class="w"> </span><span class="mf">0.33</span><span class="p">,</span><span class="w"> </span><span class="s2">"..."</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"sample_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">256.0</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Unknown fields are rejected with HTTP 422 (<code>extra="forbid"</code>).</p>
+<p><strong>PACRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"signal"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.12</span><span class="p">,</span><span class="w"> </span><span class="mf">-0.05</span><span class="p">,</span><span class="w"> </span><span class="mf">0.33</span><span class="p">,</span><span class="w"> </span><span class="s2">"..."</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"sample_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">256.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"theta_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">6.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"gamma_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">40.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"bandwidth"</span><span class="p">:</span><span class="w"> </span><span class="mf">2.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"gamma_bandwidth"</span><span class="p">:</span><span class="w"> </span><span class="mf">10.0</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>gamma_bandwidth</code> is optional and defaults to <code>theta_hz + 4.0</code> Hz so amplitude modulation sidebands at <code>gamma_hz ± theta_hz</code> remain inside the gamma band while theta stays at <code>theta_hz ± bandwidth</code>. Explicit <code>gamma_bandwidth &lt;= theta_hz</code> and unknown fields (<code>extra="forbid"</code>) are refused with HTTP 422.</p>
+<p><strong>ANSSelectRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"rmssd_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">42.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"sdnn_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">55.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"lf_power"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.35</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"hf_power"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.25</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"goal"</span><span class="p">:</span><span class="w"> </span><span class="s2">"balance"</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>rmssd_ms</code>, <code>sdnn_ms</code>, <code>lf_power</code>, and <code>hf_power</code> must be finite non-negative JSON numbers (<code>&gt;= 0</code>, rejecting booleans and numeric strings), <code>goal</code> must be a non-empty string (1–64 characters), and unknown fields are rejected with HTTP 422 (<code>extra="forbid"</code>).</p>
+<p><strong>BreathStartRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"coherence"</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Caller identity is bound from the bearer token rather than the request body. <code>pattern</code> must be one of <code>coherence</code>, <code>box</code>, <code>relaxation_478</code>, or <code>physiological_sigh</code>; unknown patterns or extra fields return HTTP 422 (<code>BreathHRVRequest</code> likewise requires a strict positive finite <code>ibi_ms</code> with <code>extra="forbid"</code>).</p>
+<p><strong>SessionStartRequest:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"protocol_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gamma"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"config"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"carrier_frequency"</span><span class="p">:</span><span class="w"> </span><span class="mf">300.0</span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>protocol_type</code> must be one of the eight built-in protocol types listed by <code>GET /types</code>, <code>config</code> accepts optional finite JSON key-value settings, and unknown fields are rejected with HTTP 422 (<code>extra="forbid"</code>). The four <code>/…/generate</code> models (<code>GammaRequest</code>, <code>VagusRequest</code>, <code>HRVRequest</code>, <code>TinnitusRequest</code>) and <code>TemplateAudioBody</code> also enforce <code>extra="forbid"</code> (and strict boolean <code>include_binaural</code> on <code>GammaRequest</code>).</p>
+<h2 id="breath-pacer-hrv-coherence">Breath pacer: HRV coherence<a class="headerlink" href="#breath-pacer-hrv-coherence" title="Permanent link">&para;</a></h2>
+<p>The breath-pacer sessions and resonance tests under <code>/api/v2/breath-pacer</code> (and the native socket <code>/ws/breath-pacer/{session_id}</code>) accept RR intervals while the user breathes, and answer with coherence from 0 to 1. The measure is described under <a href="../../theory/clinical-protocols/#breath-pacer">Clinical Protocols → Breath Pacer</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Body</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POST</td>
+<td><code>/api/v2/breath-pacer/session/{session_id}/hrv</code></td>
+<td><code>{"rr_intervals": [ms, …]}</code></td>
+<td>Adds beats to the session's window; returns <code>coherence</code>, <code>coherence_avg</code> (last ten scores), <code>coherence_level</code> and <code>sample_count</code> (HRV updates so far).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/v2/breath-pacer/resonance/test/{test_id}/hrv</code></td>
+<td><code>{"rr_intervals": [ms, …]}</code></td>
+<td>Adds beats to the current phase's window; returns <code>phase</code>, <code>current_coherence</code>, <code>current_frequency_idx</code> and <code>optimal_frequency</code>.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Input.</strong> At least two finite values (422 otherwise), each a positive number of milliseconds; anything else is refused with 400 <code>RR intervals must be finite positive milliseconds</code> and does not enter the window. On the native socket the <code>hrv</code> action answers coherence 0 and <code>resonance_hrv</code> answers that message as <code>error</code>.</li>
+<li><strong>Window.</strong> Each session keeps the last 64 s of beats received (at most 256), so beats may arrive in chunks of any size. Until the window spans 25 s and holds ten beats, coherence is 0 and no score is recorded; session averages and summaries count recorded scores only.</li>
+<li><strong>Resonance tests.</strong> The window restarts when the baseline ends and whenever the test moves to the next frequency, so each frequency is scored only from beats breathed at it. The optimal frequency is the one with the highest mean coherence. If no frequency measured any coherence, <code>optimal_frequency</code> is <code>null</code> and a stored resonance frequency is left unchanged. A completed sweep in which every tested frequency was measured also becomes the <code>measured_hrv_sweep</code> breathing anchor of the <a href="../calibration-passport/">calibration passport</a>, when the caller holds <code>PUR-BIOMETRIC</code> and <code>PUR-PERSONALISE</code>. The optimum is derived from heart beats, so it is kept as the account's resonance frequency (for a test started with <code>user_id</code>) only with those two choices, recorded with its source; withdrawing <code>PUR-BIOMETRIC</code> deletes it, while a frequency set through <code>/resonance/user/{user_id}</code> is the user's own entry and stays.</li>
+<li><strong>Biometric choice.</strong> Heart beats are biometric. <code>POST /session/{session_id}/hrv</code> and the native socket's <code>hrv</code> and <code>resonance_hrv</code> actions need the explicit <code>PUR-BIOMETRIC</code> choice: the route answers 403 <code>privacy_choice_required</code> and the socket answers an <code>error</code> with code <code>privacy_choice_required</code> (since 2026-11-19). <code>POST /resonance/test/{test_id}/hrv</code> needs it too (403 <code>privacy_choice_required</code>, since 2026-11-22); with it but without the personalisation choice the sweep can still score beats in memory. It cannot save a measured rate or passport entry. Withdrawing <code>PUR-BIOMETRIC</code> clears beat windows and coherence for the caller's sessions and tests. A finished session then reports the same summary as a session without heart data.</li>
+<li><strong>Session continuity.</strong> Each REST session and native socket sweep uses a fresh beat window after a new biometric decision, including withdrawal followed by renewed consent on another worker. The next state read, compatibility socket update, stop summary or sweep advance excludes earlier scores. Breathing patterns, clocks and the current step continue. If the decision changes during scoring, the server discards the result and returns HTTP 403 or a socket <code>privacy_choice_required</code> error. Send new beats only after consent is active.</li>
+<li><strong>REST sweep progress.</strong> Withdrawal preserves the phase, timing and frequency labels even for a test started without <code>user_id</code>. Each score in <code>results_so_far</code> returns to zero and <code>optimal_frequency</code> becomes <code>null</code>. Other accounts keep their results. A new biometric decision starts a fresh window on the next read or update, including on another worker. A decision change during scoring causes HTTP 403 (<code>withdrawn</code> after withdrawal or <code>choice_changed</code> after renewal). Start a new sweep to measure every frequency again.</li>
+</ul>
+<h2 id="ans-sessions-apiv1ans">ANS sessions: <code>/api/v1/ans</code><a class="headerlink" href="#ans-sessions-apiv1ans" title="Permanent link">&para;</a></h2>
+<p><strong>Module:</strong> <code>src/fluctara/api/v1/ans.py</code></p>
+<p><code>GET /protocols</code>, <code>GET /protocols/{protocol_type}</code>, <code>POST /recommend</code>, <code>POST /session/start</code>, <code>POST /session/update</code>, <code>POST /session/{id}/advance</code>, <code>GET /session/{id}/status</code>, <code>POST /session/{id}/end</code>, <code>GET /breath-patterns</code> and <code>POST /classify</code> (body <code>{"lf_hf_ratio", "rmssd", "heart_rate"}</code>; readings never travel in the URL, so they stay out of proxy and access logs — the former <code>GET /classify?…</code> answers 405). A session belongs to the account that started it; another account's session answers 404 like a missing one. Sessions live in the serving process. <code>GET /breath-patterns</code> lists the cited breathing patterns of <a href="../../theory/clinical-protocols/#breath-pacer">Clinical Protocols → Breath Pacer</a>: each with <code>breathing_rate_bpm</code>, <code>inhalation_seconds</code> (every inhale, the second inhale of cyclic sighing included), <code>exhalation_seconds</code>, ordered <code>phases</code>, <code>citation</code>, <code>timing_source</code> and <code>source_protocol</code>. The former <code>standard</code>, <code>relaxing</code> and <code>vagal</code> entries are gone: <code>standard</code> repeated <code>coherence</code>, and the other two had no source for their timing.</p>
+<p><strong>Session timing and retries.</strong> Send <code>elapsed_seconds</code> as a nonnegative,
+finite JSON number to <code>POST /session/update</code>. A boolean or numeric string
+returns 422. During an active session you can correct the latest reading
+at the same elapsed time. An older reading returns 409 and leaves the
+accepted sample unchanged.</p>
+<p>Each <code>POST /session/{id}/advance</code> moves one phase while active. Check
+<code>GET /session/{id}/status</code> before retrying an advance. Advancing past the
+last phase or calling <code>POST /session/{id}/end</code> completes the session.
+The first completion fixes the end time and final state. Further advances
+return the completed snapshot and repeated ends return the same summary.
+A metric update after completion returns 409. Concurrent requests within
+the serving process see a consistent phase and measurement snapshot.</p>
+<p><strong>Biometric choice.</strong> LF/HF power, RMSSD, coherence, heart rate and breathing rate are biometric, so a session started with <code>initial_metrics</code>, <code>POST /session/update</code>, <code>POST /recommend</code> with <code>current_metrics</code> and <code>POST /classify</code> need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</code>); a session without metrics and a goal-only recommendation do not. Withdrawing <code>PUR-BIOMETRIC</code> drops the caller's sessions with their metrics. Until 2026-11-19 these requests used and kept the metrics without checking the choice.</p>
+<h3 id="cardiorespiratory-sensorics-apiv1anscardiorespiratory">Cardiorespiratory sensorics: <code>/api/v1/ans/cardiorespiratory</code><a class="headerlink" href="#cardiorespiratory-sensorics-apiv1anscardiorespiratory" title="Permanent link">&para;</a></h3>
+<p><strong>Module:</strong> <code>src/fluctara/api/v1/ans_cardiorespiratory.py</code> (library package <code>fluctara.devices.cardiorespiratory</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Request Model</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/v1/ans/cardiorespiratory/profiles</code></td>
+<td>—</td>
+<td>Return reference hardware profiles with honest transport status: dual-band RIP belts (<code>4</code> profiles), nasal capnographs (<code>3</code> profiles), and cloud-only Emfit QS BCG are marked <code>NOT_INTEGRATED</code> (no hardware reader yet); the generic local-LAN JSON BCG bridge (<code>local_lan_json_bcg</code>) is marked <code>ADAPTER_IMPLEMENTED_UNQUALIFIED</code>.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/v1/ans/cardiorespiratory/rip</code></td>
+<td><code>DualRipRequest</code></td>
+<td>Compute Konno–Mead thoracoabdominal phase angle (<code>0°</code> synchronous to <code>180°</code> paradoxical), asynchrony index, paradox ratio, demeaned <code>weighted_rip_sum</code> in input waveform units (uncalibrated with default <code>0.5 / 0.5</code> weights; physical volume only after QDC or isovolume calibration against spirometry), and dominant breathing rate. Requires <code>PUR-BIOMETRIC</code>.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/v1/ans/cardiorespiratory/capnography-guard</code></td>
+<td><code>CapnographyGuardRequest</code></td>
+<td>Extract end-tidal CO2 (<code>EtCO2</code>, <code>mmHg</code>) from a capnogram waveform (or accept a scalar <code>etco2_mmhg</code> reading) and return a deterministic advisory slowed target-cadence ceiling (<code>effective_bpm &lt;= requested_bpm</code>) whenever <code>EtCO2</code> falls below the configured threshold (<code>30.0 mmHg</code> default; resting normocapnia <code>35–45 mmHg</code>). Requires <code>PUR-BIOMETRIC</code>.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/v1/ans/cardiorespiratory/scg-ptt</code></td>
+<td><code>ScgPttRequest</code></td>
+<td>Pair ECG R-peak timestamps with sternal dorsoventral MEMS seismocardiography (<code>scg_z_g</code>) for the <code>R–AO</code> interval (<code>30–220 ms</code>, a PEP surrogate shorter than Q-onset PEP by the Q–R duration) and/or distal photoplethysmography (<code>ppg_signal</code>) intersecting-tangent systolic foot for Pulse Arrival Time (<code>PAT = PEP + PTT</code>, <code>50–500 ms</code>); when both waveforms are supplied, also returns beat-by-beat true vascular Pulse Transit Time (<code>PTT = t_PPG_foot − t_AO</code>, <code>20–450 ms</code>). Requires <code>PUR-BIOMETRIC</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Generic local-LAN JSON BCG polling (<code>fluctara.devices.cardiorespiratory.local_bcg</code>) strictly requires local hardware transport mode (<code>local_hardware_transports_enabled()</code>), refuses hosted-production calls with <code>LocalHardwareRuntimeRequiredError</code>, restricts HTTP/HTTPS connections to loopback or RFC 1918 private LAN addresses without automatic redirect following, and caps responses at 1 MiB. Emfit QS cloud APIs (<code>emfit_qs_bcg</code>) remain <code>NOT_INTEGRATED</code>.</p>
+<h2 id="standalone-protocol-sessions">Standalone protocol sessions<a class="headerlink" href="#standalone-protocol-sessions" title="Permanent link">&para;</a></h2>
+<p>The standalone catalogue lives at <code>/api/v2/protocols</code>. Sign in to read
+<code>GET /status</code>, <code>GET /list</code>, <code>GET /categories</code> or <code>GET /{protocol_id}</code>.
+Use <code>GET /popular?limit=10</code> for descending popularity (1 to 50 results),
+<code>GET /category/{category}</code> for a case-insensitive category, and
+<code>GET /search?q=alpha</code> to match names, descriptions and tags with at
+least two characters.</p>
+<p><code>POST /session/start/{protocol_id}</code> starts at phase zero. Use the returned
+identifier with <code>GET /session/{session_id}</code>. Only the account that started
+the session can read or change it. Missing and foreign sessions return 404.
+These sessions live in the server process and disappear on restart.</p>
+<p><code>POST /session/{session_id}/next</code> advances one phase. Advancing past the
+last phase sets <code>status</code> to <code>completed</code> and clears <code>current_phase</code>.
+<code>POST /session/{session_id}/stop</code> sets <code>status</code> to <code>stopped</code> and retains
+the current phase. Once either action ends the session, both return the
+same final state and <code>stopped_at</code> time. If a response is lost while the
+session is active, read its phase before retrying an advance.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 1996–2026 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available · ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/anulum/fluctara" target="_blank" rel="noopener" title="Fluctara on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.top", "navigation.sections", "navigation.indexes", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../assets/mathjax/tex-svg.js"></script>
+      
+    
+  </body>
+</html>
