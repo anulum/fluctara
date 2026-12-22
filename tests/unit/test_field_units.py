@@ -18,15 +18,13 @@ import pytest
 
 from fluctara.api.field_units import (
     REGISTRY_PATH,
+    FieldUnits,
     UnknownUnitError,
     annotate_units,
     field_units,
     numeric_fields,
 )
 from fluctara.server import create_app
-
-UNDECLARED_CEILING = 66
-"""Fields without a stated unit when the registry was introduced; the number may only fall."""
 
 
 @pytest.fixture(scope="module")
@@ -54,12 +52,15 @@ def test_representative_units_are_stated(document: dict[str, Any]) -> None:
         ("SweatRequest", "sweat_rate_ml_h"): "mL/h",
         ("HRVUpdate", "rr_intervals"): "ms",
         ("ByteRange", "end"): "By",
+        ("PACRequest", "signal"): "uV",
+        ("StateResponse", "time"): "s",
     }
     for (owner, name), unit in expected.items():
         assert schemas[owner]["properties"][name]["x-unit"] == unit, (owner, name)
     assert schemas["PhysicalQuantity"]["properties"]["value"]["x-unit-status"] == "contextual"
+    assert schemas["MbllRequest"]["properties"]["intensities"]["x-unit-status"] == "relative"
     assert schemas["PlayRecordRequest"]["properties"]["duration_listened"]["x-unit-status"] == (
-        "undeclared"
+        "uninterpreted"
     )
 
 
@@ -72,13 +73,16 @@ def test_the_registry_names_only_existing_fields_once(document: dict[str, Any]) 
     by_name += raw["contextual"] + raw["dimensionless"]
     assert [name for name, count in Counter(by_name).items() if count > 1] == []
     assert set(by_name) - names == set()
-    assert (set(raw["qualified"]) | set(raw["undeclared"])) - qualified == set()
-    assert set(raw["qualified"]) & set(raw["undeclared"]) == set()
+    by_owner = [*raw["qualified"], *raw["relative"], *raw["uninterpreted"]]
+    assert [key for key, count in Counter(by_owner).items() if count > 1] == []
+    assert set(by_owner) - qualified == set()
 
 
-def test_undeclared_units_only_decrease() -> None:
-    """The list of fields without a unit is a debt that may shrink but not grow."""
-    assert len(field_units().undeclared) <= UNDECLARED_CEILING
+def test_no_field_is_left_undeclared() -> None:
+    """The mark stays readable for users of the module, and no field may carry it again."""
+    assert field_units().undeclared == frozenset()
+    units = FieldUnits({}, {}, (), frozenset(), undeclared=frozenset({"Old.value"}))
+    assert units.annotation("Old", "value") == {"x-unit-status": "undeclared"}
 
 
 def test_units_are_plain_ucum_terms() -> None:

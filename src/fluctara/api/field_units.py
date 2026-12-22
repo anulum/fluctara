@@ -14,8 +14,13 @@ and query parameter, and :func:`annotate_units` writes the answer into the OpenA
 * ``x-unit`` holds the UCUM unit, ``1`` for a dimensionless number;
 * ``x-unit-status: contextual`` marks a value whose unit its own record carries, such as the
   ``value`` beside a ``unit`` or ``metric``;
-* ``x-unit-status: undeclared`` marks a field that neither its name, its documentation nor
-  the code that reads it gives a unit. These are open defects, listed one by one.
+* ``x-unit-status: relative`` marks a value on a linear scale of the caller's choice, the
+  same for every field so marked in one request. The results do not depend on that scale;
+  a result that returns the signal itself is on the caller's scale too;
+* ``x-unit-status: uninterpreted`` marks a value the service accepts, and may store or return
+  unchanged, but never calculates with;
+* ``x-unit-status: undeclared`` marks a value whose unit nobody has looked up. No field is
+  so marked, and a test keeps it that way.
 
 A field is looked up by its owner and name, then by its name, then by a unit suffix such as
 ``_hz``. A numeric field that none of these settle is refused, so a new field cannot enter
@@ -34,6 +39,8 @@ from typing import Any
 REGISTRY_PATH = Path(__file__).with_name("field_units.json")
 CONTEXTUAL = "contextual"
 UNDECLARED = "undeclared"
+RELATIVE = "relative"
+UNINTERPRETED = "uninterpreted"
 
 
 class UnknownUnitError(LookupError):
@@ -49,6 +56,8 @@ class FieldUnits:
     suffixes: tuple[tuple[str, str], ...]
     contextual: frozenset[str]
     undeclared: frozenset[str]
+    relative: frozenset[str] = frozenset()
+    uninterpreted: frozenset[str] = frozenset()
 
     def annotation(self, owner: str, name: str) -> dict[str, str]:
         """Return the OpenAPI extension that states one field's unit.
@@ -73,6 +82,10 @@ class FieldUnits:
         key = f"{owner}.{name}"
         if key in self.undeclared:
             return {"x-unit-status": UNDECLARED}
+        if key in self.relative:
+            return {"x-unit-status": RELATIVE}
+        if key in self.uninterpreted:
+            return {"x-unit-status": UNINTERPRETED}
         unit = self.qualified.get(key) or self.named.get(name)
         if unit is not None:
             return {"x-unit": unit}
@@ -96,6 +109,8 @@ def field_units() -> FieldUnits:
         suffixes=tuple(sorted(raw["suffixes"].items(), key=lambda item: -len(item[0]))),
         contextual=frozenset(raw["contextual"]),
         undeclared=frozenset(raw["undeclared"]),
+        relative=frozenset(raw["relative"]),
+        uninterpreted=frozenset(raw["uninterpreted"]),
     )
 
 
