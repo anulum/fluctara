@@ -9,19 +9,25 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
-from collections.abc import Iterator
-from contextlib import closing
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from fluctara.api.v1 import auth_email_change
 from fluctara.api.v1 import billing as billing_routes
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.mail.provider import reset_mail_provider
-from fluctara.platform.auth import CSRF_COOKIE
+from fluctara.platform.auth import CSRF_COOKIE, create_token, get_auth_secret
+from fluctara.platform.login_guard import BASE_LOCKOUT_S, MAX_FAILURES
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
 
@@ -332,3 +338,232 @@ def test_email_change_shares_the_authentication_rate_budget(
     headers = {"X-CSRF-Token": client.cookies[CSRF_COOKIE]}
     assert client.post(route, json=payload, headers=headers).status_code == 401
     assert client.post(route, json=payload, headers=headers).status_code == 429
+
+
+_CHANGE = "/api/v1/auth/email/change"
+_PASSWORD = "valid-password"
+
+
+def _sign_in(client: TestClient, email: str) -> dict[str, str]:
+    """Sign in through the public route and return the header a cookie client must send."""
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": _PASSWORD})
+    assert response.status_code == 200
+    return {"X-CSRF-Token": client.cookies[CSRF_COOKIE]}
+
+
+def _mailed_proof(mail_db: Path, address: str) -> str:
+    """Read the proof from the confirmation mail queued for ``address``."""
+    with closing(sqlite3.connect(mail_db)) as conn:
+        (text,) = conn.execute(
+            "SELECT text_body FROM mail_outbox WHERE to_email = ? "
+            "AND template_key = 'account.email_change_confirmation'",
+            (address,),
+        ).fetchone()
+    return parse_qs(urlsplit(text.split()[-1]).query)["token"][0]
+
+
+def _change_address(client: TestClient, mail_db: Path, old: str, new: str) -> None:
+    """Move the signed-in account to ``new`` with the proof from its mail."""
+    headers = _sign_in(client, old)
+    requested = client.post(
+        f"{_CHANGE}/request", json={"new_email": new, "password": _PASSWORD}, headers=headers
+    )
+    assert requested.status_code == 202
+    confirmed = client.post(
+        f"{_CHANGE}/confirm",
+        json={"new_email": new, "token": _mailed_proof(mail_db, new)},
+        headers=headers,
+    )
+    assert confirmed.status_code == 200
+
+
+@contextmanager
+def _operator(user_id: str) -> Iterator[None]:
+    """Configure one operator for the block, as the host's settings do."""
+    before = os.environ.get(OPERATOR_ENV)
+    os.environ[OPERATOR_ENV] = user_id
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ[OPERATOR_ENV]
+        else:
+            os.environ[OPERATOR_ENV] = before
+
+
+def _audited(auth_db: Path, event: str) -> list[str]:
+    """Return the recorded outcomes of ``event``, oldest first."""
+    with closing(sqlite3.connect(auth_db)) as conn:
+        rows = conn.execute(
+            "SELECT outcome FROM auth_audit_events WHERE event_type = ? ORDER BY rowid", (event,)
+        ).fetchall()
+    return [str(row[0]) for row in rows]
+
+
+def test_a_session_from_before_the_change_cannot_ask_for_another(
+    email_change_client: tuple[TestClient, Path, Path],
+) -> None:
+    """A confirmed change ends every earlier token, also on the routes that check it themselves."""
+    client, _, mail_db = email_change_client
+    user = get_user_store().create_user("first@example.test", "Owner", _PASSWORD)
+    earlier = create_token(user.id, get_auth_secret())
+    _change_address(client, mail_db, user.email, "second@example.test")
+
+    refused = TestClient(client.app, base_url="https://testserver").post(
+        f"{_CHANGE}/request",
+        json={"new_email": "third@example.test", "password": _PASSWORD},
+        headers={"Authorization": f"Bearer {earlier}"},
+    )
+
+    assert refused.status_code == 401
+    assert refused.json()["detail"] == "Invalid or expired session"
+
+
+def test_a_bearer_client_asks_without_a_csrf_token(
+    email_change_client: tuple[TestClient, Path, Path],
+) -> None:
+    """The CSRF value protects cookies; a client that sends its token itself has none."""
+    client, _, mail_db = email_change_client
+    user = get_user_store().create_user("bearer@example.test", "Owner", _PASSWORD)
+
+    accepted = client.post(
+        f"{_CHANGE}/request",
+        json={"new_email": "bearer-new@example.test", "password": _PASSWORD},
+        headers={"Authorization": f"Bearer {create_token(user.id, get_auth_secret())}"},
+    )
+
+    assert accepted.status_code == 202
+    assert _mailed_proof(mail_db, "bearer-new@example.test")
+
+
+def test_a_valid_token_without_an_account_changes_nothing(
+    email_change_client: tuple[TestClient, Path, Path],
+) -> None:
+    """A signed token of an id that has no account row is refused and recorded."""
+    client, auth_db, _ = email_change_client
+
+    refused = client.post(
+        f"{_CHANGE}/request",
+        json={"new_email": "nobody@example.test", "password": _PASSWORD},
+        headers={"Authorization": f"Bearer {create_token('no-such-account', get_auth_secret())}"},
+    )
+
+    assert refused.status_code == 401
+    assert refused.headers["X-Fluctara-Auth-Error"] == "step_up_failed"
+    assert _audited(auth_db, "email_change_request") == ["denied"]
+
+
+def test_repeated_wrong_passwords_lock_the_request(
+    email_change_client: tuple[TestClient, Path, Path],
+) -> None:
+    """The route shares the account lock of the sign-in, also for a correct password."""
+    client, auth_db, _ = email_change_client
+    user = get_user_store().create_user("locked@example.test", "Owner", _PASSWORD)
+    headers = {"Authorization": f"Bearer {create_token(user.id, get_auth_secret())}"}
+
+    def ask(password: str) -> tuple[int, str | None]:
+        """Ask for a change and return the status and the waiting time."""
+        response = client.post(
+            f"{_CHANGE}/request",
+            json={"new_email": "locked-new@example.test", "password": password},
+            headers=headers,
+        )
+        return response.status_code, response.headers.get("Retry-After")
+
+    assert [ask("wrong-password") for _ in range(MAX_FAILURES - 1)] == [(401, None)] * (
+        MAX_FAILURES - 1
+    )
+    assert ask("wrong-password") == (429, str(BASE_LOCKOUT_S))
+    status, wait = ask(_PASSWORD)
+    assert status == 429
+    assert wait is not None and 0 < int(wait) <= BASE_LOCKOUT_S + 1
+    assert _audited(auth_db, "email_change_request") == ["denied"] * (MAX_FAILURES - 1) + [
+        "locked",
+        "locked",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("route", "detail"),
+    [
+        ("approve-role", "Operator-role approval could not be applied"),
+        ("approve-grant", "Product-grant approval could not be applied"),
+        ("approve-grant-revoke", "Product-grant revocation approval could not be applied"),
+    ],
+)
+def test_an_approval_needs_a_hold_that_is_still_set(
+    email_change_client: tuple[TestClient, Path, Path], route: str, detail: str
+) -> None:
+    """An approval that finds its hold already released reports a conflict, not a success."""
+    client, auth_db, mail_db = email_change_client
+    users = get_user_store()
+    user = users.create_user("held@example.test", "Member", _PASSWORD)
+    operator = users.create_user("operator@example.test", "Operator", _PASSWORD)
+    _change_address(client, mail_db, user.email, "held-new@example.test")
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
+        conn.execute(
+            "UPDATE users SET grant_suspended = 0, operator_suspended = 0 WHERE id = ?", (user.id,)
+        )
+
+    with _operator(operator.id):
+        refused = TestClient(client.app, base_url="https://testserver").post(
+            f"{_CHANGE}/{route}",
+            json={"target_user_id": user.id},
+            headers={"Authorization": f"Bearer {create_token(operator.id, get_auth_secret())}"},
+        )
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == detail
+
+
+@pytest.mark.parametrize(
+    "approve",
+    [
+        auth_email_change.approve_product_grant,
+        auth_email_change.approve_product_grant_revocation,
+    ],
+    ids=["transfer", "revoke"],
+)
+def test_a_transition_that_ends_during_an_approval_is_not_applied(
+    email_change_client: tuple[TestClient, Path, Path],
+    approve: Callable[[auth_email_change.EmailChangeApproval, Request], dict[str, bool]],
+) -> None:
+    """Another process ends the change between the operator check and the billing step.
+
+    SQLite reports each statement of the store's own connection as it starts, so the second
+    process writes exactly before the transition is read again. The route runs in the test's
+    thread because the store keeps one connection per thread.
+    """
+    client, auth_db, mail_db = email_change_client
+    users = get_user_store()
+    user = users.create_user("moving@example.test", "Member", _PASSWORD)
+    operator = users.create_user("operator@example.test", "Operator", _PASSWORD)
+    _change_address(client, mail_db, user.email, "moving-new@example.test")
+    token = create_token(operator.id, get_auth_secret())
+    request = Request({"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())]})
+    reads: list[str] = []
+
+    def end_before_the_second_read(statement: str) -> None:
+        """Release the reservation from a second connection when it is read again."""
+        if "FROM email_change_reservations r" not in statement:
+            return
+        reads.append(statement)
+        if len(reads) == 2:
+            with closing(sqlite3.connect(auth_db)) as other, other:
+                other.execute(
+                    "UPDATE email_change_reservations SET released_at = '2026-12-22T00:00:00Z' "
+                    "WHERE user_id = ?",
+                    (user.id,),
+                )
+
+    connection = users._get_conn()
+    connection.set_trace_callback(end_before_the_second_read)
+    try:
+        with _operator(operator.id), pytest.raises(HTTPException) as refused:
+            approve(auth_email_change.EmailChangeApproval(target_user_id=user.id), request)
+    finally:
+        connection.set_trace_callback(None)
+
+    assert (refused.value.status_code, refused.value.detail) == (409, "Identity transition changed")
+    assert len(reads) == 2
+    assert users.has_grant_suspension(user.id)
