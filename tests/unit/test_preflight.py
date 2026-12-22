@@ -147,7 +147,7 @@ class TestGateRoster:
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
         """The coverage gate enforces the CI unit-lane floor at two decimals."""
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=99.76" in cmd
+        assert "--cov-fail-under=99.81" in cmd
         assert "--cov-precision=2" in cmd
 
 
@@ -214,8 +214,9 @@ class TestCoverageFloorAgreement:
         assert precision >= floor_decimals
         assert should_fail_under(floor - 0.01, floor, precision)
         assert not should_fail_under(floor, floor, precision)
-        assert not should_fail_under(floor + 0.01, floor, precision)
+        # A floor of 100 leaves no total above it.
         near = [round(floor + step / 100, 2) for step in range(-50, 51)]
+        near = [total for total in near if total <= 100]
         assert all(should_fail_under(total, floor, precision) == (total < floor) for total in near)
 
     def test_rust_gates_run_in_the_workspace(self) -> None:
@@ -380,7 +381,7 @@ class TestMain:
         assert len(pytest_calls) == 4
         assert "--randomly-seed=default" in pytest_calls[0]
         assert "--doctest-modules" in pytest_calls[1]
-        assert "--cov-fail-under=99.76" in pytest_calls[2]
+        assert "--cov-fail-under=99.81" in pytest_calls[2]
         assert pytest_calls[3].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(

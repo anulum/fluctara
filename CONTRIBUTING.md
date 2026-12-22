@@ -162,7 +162,7 @@ pymarkdown, ShellCheck and taplo, at the releases CI runs. The taplo hook uses t
 
 ```bash
 make preflight    # tools/preflight.py: every CI gate a checkout can run, then the suite
-make coverage     # the same, with the suite under CI's 99.76 % unit-lane coverage floor
+make coverage     # the same, with the suite under CI's 99.81 % unit-lane coverage floor
 python tools/preflight.py --no-tests   # the static, documentation and site gates only
 ```
 
@@ -458,7 +458,7 @@ functions above ten or existing functions above their recorded scores. Use
 lower recorded limits as functions improve.
 
 Interrogate counts private and public definitions across the production
-Python package. The package floor (89.963935%) rises after verified main runs.
+Python package. The package floor (89.970118%) rises after verified main runs.
 Both the middleware and WebSocket packages must stay at 100%. The native
 documentation audit also tracks the absolute public docstring debt.
 
