@@ -32,7 +32,7 @@ _PACKS: dict[Pack, tuple[str, str]] = {
 }
 _ROOT = Path(__file__).resolve().parent
 _ASSETS = _ROOT / "atlas_data"
-if not _ASSETS.is_dir():
+if not _ASSETS.is_dir():  # pragma: no branch - only an installed package holds atlas_data
     _ASSETS = _ROOT.parents[1] / "docs/site/js"
 
 

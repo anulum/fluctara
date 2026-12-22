@@ -84,6 +84,8 @@ def test_a_channel_with_missing_or_zero_band_powers_is_unusable() -> None:
     """A band the analyser does not report, or no power at all, makes the channel unusable."""
     missing = {k: v for k, v in POWERS.items() if k != "beta"}
     assert combo.channel_relative_powers(_FixedAnalyzer(missing), WINDOW, 256.0) is None
+    without_smr = {k: v for k, v in POWERS.items() if k != "smr"}
+    assert combo.channel_relative_powers(_FixedAnalyzer(without_smr), WINDOW, 256.0) is None
     zero = dict.fromkeys(POWERS, 0.0)
     assert combo.channel_relative_powers(_FixedAnalyzer(zero), WINDOW, 256.0) is None
 

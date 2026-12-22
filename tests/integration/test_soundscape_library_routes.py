@@ -351,6 +351,27 @@ def test_environmental_mix_isochronic_and_nyquist_probe_band_refusal(
     assert nyquist_probe.status_code == 422
     assert "probe_band_exceeds_nyquist" in str(nyquist_probe.json()["detail"])
 
+    # The left ear's band ends below 4 kHz, the right ear's, 40 Hz higher, does not.
+    second_ear = render_client.post(
+        "/api/v1/audio/environmental-mix",
+        json={
+            "protocol_type": "binaural",
+            "soundscape_source_id": "procedural-gentle-rain",
+            "sample_rate": 8_000,
+            "duration_s": 0.1,
+            "bit_depth": 16,
+            "carrier_hz": 3930.0,
+            "modulation_hz": 40.0,
+            "spectral_half_width_hz": 50.0,
+            "bed_gain_db": -36.0,
+        },
+        headers={"Idempotency-Key": "nyquist-second-ear-mix"},
+    )
+    assert (second_ear.status_code, second_ear.json()) == (
+        422,
+        {"detail": "secondary_probe_band_exceeds_nyquist:api-binaural-carrier"},
+    )
+
 
 def test_malformed_mix_receipt_keeps_native_decoder_details_private(
     render_client: TestClient,

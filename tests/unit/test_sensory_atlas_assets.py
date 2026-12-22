@@ -12,10 +12,14 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+import runpy
+import shutil
 import struct
 from pathlib import Path
 
 import pytest
+
+from fluctara import sensory_atlas
 
 ASSETS = Path(__file__).resolve().parents[2] / "docs/site/js"
 
@@ -159,3 +163,14 @@ def test_z_anatomy_nerve_pack() -> None:
     size = sum(6 * layer["vertices"] + 2 * layer["indices"] for layer in layers[:8])
     assert raw[:size] == prefix[:size]
     _check_geometry(source, layers, ((-50, 50), (-50, 135), (-35, 35)))
+
+
+def test_an_installed_package_reads_the_reference_from_its_own_folder(tmp_path: Path) -> None:
+    """An installed package holds ``atlas_data`` beside the module; the bytes are the same."""
+    module = shutil.copy(str(sensory_atlas.__file__), tmp_path / "sensory_atlas.py")
+    (tmp_path / "atlas_data").mkdir()
+    shutil.copy(ASSETS / "sensory-thorax-data.js", tmp_path / "atlas_data")
+    installed = runpy.run_path(str(module))
+    assert installed["reference_pack"]("thorax") == sensory_atlas.reference_pack("thorax")
+    with pytest.raises(installed["ReferencePackUnavailable"], match="head"):
+        installed["reference_pack"]("head")

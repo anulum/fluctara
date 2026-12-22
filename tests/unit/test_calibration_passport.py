@@ -112,6 +112,21 @@ def test_revisions_are_numbered_and_stale_writes_are_refused() -> None:
     assert service.current("bob") is None
 
 
+@pytest.mark.parametrize("stored", [False, True], ids=["memory", "database"])
+def test_every_accepted_write_returns_its_revision(stored: bool) -> None:
+    """A first write, a repeated one and a measured one each answer with a passport."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine)() as db:
+        service = CalibrationPassportService(db if stored else None)
+        measured = _iaf(IafProvenance.MEASURED_EEG)
+        assert service.record_measured("alice", iaf=measured, now=NOW).revision == 1
+        request = _input(revision=1, iaf=measured, breath_resonance=_breath())
+        assert [_record(service, request).revision for _ in range(2)] == [2, 2]
+        assert service.record_measured("alice", iaf=measured, now=NOW).revision == 3
+    engine.dispose()
+
+
 def test_an_idempotency_key_replays_and_cannot_be_reused() -> None:
     """The same key and body replay the first result; another body with that key is refused."""
     service = CalibrationPassportService()

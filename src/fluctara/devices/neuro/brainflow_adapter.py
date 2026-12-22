@@ -821,7 +821,9 @@ def _board_presets(board_id: int, presets: Collection[int] | None) -> list[int]:
     raw_presets: list[int] = [0]
     try:
         candidate = BoardShim.get_board_presets(board_id)
-        if isinstance(candidate, Sequence) and not isinstance(candidate, (str, bytes)):
+        # Invariant: BrainFlow answers with a list of numbers for every board it knows.
+        listed = isinstance(candidate, Sequence) and not isinstance(candidate, (str, bytes))
+        if listed:  # pragma: no branch - see the invariant above
             ints = [int(p) for p in candidate if isinstance(p, int) and not isinstance(p, bool)]
             raw_presets = sorted(set(ints or [0]), key=lambda p: (0 if p == 0 else 1, p))
     except Exception as exc:
@@ -890,7 +892,8 @@ def describe_brainflow_presets(
                 exc,
             )
             continue
-        if not isinstance(descr, Mapping):
+        # Invariant: BrainFlow describes every preset of every board as a mapping.
+        if not isinstance(descr, Mapping):  # pragma: no cover - see the invariant above
             continue
         assignments = exg_montage.for_preset(preset) if exg_montage is not None else None
         layout = parse_brainflow_descriptor(

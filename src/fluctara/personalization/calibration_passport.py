@@ -194,7 +194,8 @@ class CalibrationPassportService(PersistentEngineMixin):
             user_id=owner_id,
             create_default=create,
         )
-        if record is None:
+        # Invariant: a mutation with a default whose callback returns a record is always stored.
+        if record is None:  # pragma: no cover - see the invariant above
             raise CalibrationPassportConflictError("passport write produced no revision")
         return self._passport(record["results"][request.idempotency_key])
 
@@ -272,7 +273,8 @@ class CalibrationPassportService(PersistentEngineMixin):
             user_id=owner_id,
             create_default=create,
         )
-        if record is None:
+        # Invariant: a mutation with a default whose callback returns a record is always stored.
+        if record is None:  # pragma: no cover - see the invariant above
             raise CalibrationPassportConflictError("passport write produced no revision")
         return self._passport(record["passport"])
 
