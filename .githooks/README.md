@@ -88,7 +88,10 @@ history keeps its original subjects.
 
 `pre-push` reads every native four-field stdin record. Existing refs inspect all
 commits reachable from the local tip but not the exact supplied remote object;
-merge side parents are included. New refs inspect their entire ancestry.
+merge side parents are included. New refs inspect every commit that the `main` of
+the receiving remote does not hold; the hook asks that remote during the push, and
+no answer, or a `main` this clone does not have, holds the push. A remote without
+`main` receives an inspection of the entire ancestry.
 Unrelated cached remote refs never imply clearance. Local replacement refs and
 legacy grafts cannot substitute stored messages or hide stored parents. Shallow
 repositories are refused because their complete ancestry is unavailable. Each
@@ -108,20 +111,19 @@ Historical messages remain preserved. No date exemption, historical waiver or
 history rewrite is performed, and a good child message cannot repair a bad
 ancestor. A passing hook grants no permission to push or publish.
 
-### Publishing a new branch
+### Publishing a tag or a new branch
 
-Because a new ref is checked over its whole ancestry, pushing a fresh branch whose
-history includes older commits without current attribution holds, even when those
-commits are already on the remote `main`. The gate is kept as it is: a cached
-remote ref is not proof of what the remote holds. Create the branch on the remote
-at the published `main` commit first, then push the branch head; the push is then
-an update of an existing ref and only the new commits are inspected:
+A tag on a published commit introduces no commit, although older commits below it
+lack the current attribution. A cached remote ref is not proof of what the remote
+holds, so the hook reads the remote's own `main` when the push starts:
 
 ```sh
-base=$(git ls-remote origin refs/heads/main | cut -f1)
-gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/<branch> -f sha="$base"
-git push origin <head>:refs/heads/<branch>
+git fetch origin
+git push origin refs/tags/<tag>
 ```
+
+A hook installed before 22 December 2026 does not pass the remote's address on and
+still inspects the entire ancestry of a new ref. Install the current copy.
 
 ## Verify locally
 
@@ -132,7 +134,8 @@ The public CLI permits read-only message checks:
 ```
 
 The dedicated tests use real temporary native Git objects, installed hooks and
-normal commits. They never push or fetch. Run them with the existing toolchain
+normal commits. The only remote is a second repository in the same temporary
+directory. Run them with the existing toolchain
 and a fresh temporary directory on the working disk:
 
 ```sh

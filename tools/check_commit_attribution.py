@@ -12,7 +12,8 @@ form check applies to the message being written, never to published history.
 
 Outbound rejection is a publication review hold, including historical or human
 messages lacking current attribution. It does not diagnose past authorship or
-policy violations, exempt history, fetch objects or rewrite messages.
+policy violations, exempt history, fetch objects or rewrite messages. A new ref
+introduces only what the remote's own ``main``, asked during the push, lacks.
 """
 
 from __future__ import annotations
@@ -159,7 +160,26 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-def audit_updates(repo: Path, updates: str) -> list[str]:
+def _published_main(repo: Path, remote_url: str) -> list[str]:
+    """Ask a remote for the commit its ``main`` holds at this moment.
+
+    Parameters
+    ----------
+    repo : pathlib.Path
+        Repository whose Git configuration applies to the connection.
+    remote_url : str
+        Address that Git hands to the hook for this push.
+
+    Returns
+    -------
+    list of str
+        The full commit ID, or nothing when the remote has no ``main`` yet.
+    """
+    answer = _git(repo, "ls-remote", "--", remote_url, "refs/heads/main")
+    return [line.split("\t")[0] for line in answer.splitlines()]
+
+
+def audit_updates(repo: Path, updates: str, remote_url: str | None = None) -> list[str]:
     """Check every unique commit introduced by native pre-push stdin.
 
     Parameters
@@ -170,6 +190,10 @@ def audit_updates(repo: Path, updates: str) -> list[str]:
         Four-field native records: local ref/object and remote ref/object.
         Empty input and deletion introduce no commits. A new ref audits its
         full ancestry; unrelated cached remote refs provide no exemption.
+    remote_url : str or None
+        Address of the remote that receives the push. A new ref then skips the
+        commits that the ``main`` of this remote holds when it is asked. The
+        remote's answer is used, never a local copy of it.
 
     Returns
     -------
@@ -181,7 +205,8 @@ def audit_updates(repo: Path, updates: str) -> list[str]:
     ValueError
         Malformed record or attribution requiring publication review.
     subprocess.SubprocessError
-        Missing objects, non-commit ancestry, failed Git walk or timeout.
+        Missing objects, non-commit ancestry, failed Git walk or timeout, or a
+        remote that gives no answer or holds a ``main`` absent from this clone.
     OSError
         Git cannot execute. No refs, index or worktree are mutated.
     """
@@ -210,6 +235,8 @@ def audit_updates(repo: Path, updates: str) -> list[str]:
                 repo, "rev-parse", "--verify", "--end-of-options", remote + "^{commit}"
             ).strip()
             exclusions = ["--not", base]
+        elif remote_url is not None:
+            exclusions = ["--not", *_published_main(repo, remote_url)]
         for commit in _git(repo, "rev-list", tip, *exclusions, "--").splitlines():
             if commit in seen:
                 continue
@@ -240,7 +267,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     modes = parser.add_subparsers(dest="mode", required=True)
     message = modes.add_parser("message", help="validate a commit message file")
     message.add_argument("path", type=Path)
-    modes.add_parser("pre-push", help="inspect native Git stdin update records")
+    push = modes.add_parser("pre-push", help="inspect native Git stdin update records")
+    push.add_argument("name", nargs="?", help="name of the remote, as Git passes it")
+    push.add_argument("url", nargs="?", help="address of the remote, as Git passes it")
     args = parser.parse_args(argv)
     try:
         if args.mode == "message":
@@ -248,7 +277,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             check_message(text)
             check_subject(text)
         else:
-            commits = audit_updates(args.repo, sys.stdin.buffer.read().decode("utf-8"))
+            updates = sys.stdin.buffer.read().decode("utf-8")
+            commits = audit_updates(args.repo, updates, args.url)
             print(f"Validated {len(commits)} outbound commits")
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         print(f"Attribution review hold: {error}", file=sys.stderr)

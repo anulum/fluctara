@@ -17,7 +17,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tools.tests.test_commit_attribution import GOOD, ROOT, _object, _record, _repo, _run
+from tools.tests.test_commit_attribution import (
+    GOOD,
+    ROOT,
+    _object,
+    _record,
+    _remote,
+    _repo,
+    _run,
+)
 
 
 def _install(repo: Path) -> subprocess.CompletedProcess[str]:
@@ -30,6 +38,7 @@ def _install(repo: Path) -> subprocess.CompletedProcess[str]:
 def test_native_installation_preserves_config_and_post_hooks(tmp_path: Path) -> None:
     """Both wrappers execute while the existing native post-commit remains active."""
     repo = _repo(tmp_path)
+    remote = str(_remote(repo))
     config = repo / ".git/config"
     before = config.read_bytes()
     post = repo / ".git/hooks/post-commit"
@@ -48,12 +57,9 @@ def test_native_installation_preserves_config_and_post_hooks(tmp_path: Path) -> 
     assert (repo / "post-hook-receipt").read_text() == "retained"
     tip = _run(["git", "rev-parse", "HEAD"], repo).stdout.strip()
     hook = repo / ".git/hooks/pre-push"
-    assert _run([str(hook), "origin", "unused-local-transport"], repo, _record(tip)).returncode == 0
+    assert _run([str(hook), "origin", remote], repo, _record(tip)).returncode == 0
     bad = _object(repo, "missing attribution\n", (tip,))
-    assert (
-        _run([str(hook), "origin", "unused-local-transport"], repo, _record(bad, tip)).returncode
-        == 2
-    )
+    assert _run([str(hook), "origin", remote], repo, _record(bad, tip)).returncode == 2
 
 
 def test_normal_git_commit_refuses_bad_message_without_advancing_head(tmp_path: Path) -> None:
@@ -79,7 +85,8 @@ def test_installed_pre_push_refuses_original_final_seat_padding(tmp_path: Path) 
     tip = _object(repo, message)
     assert _run(["git", "cat-file", "commit", tip], repo).stdout.split("\n\n", 1)[1] == message
     before = _run(["git", "status", "--porcelain"], repo).stdout
-    result = _run([str(repo / ".git/hooks/pre-push"), "origin", "unused"], repo, _record(tip))
+    hook = str(repo / ".git/hooks/pre-push")
+    result = _run([hook, "origin", str(_remote(repo))], repo, _record(tip))
     assert result.returncode == 2
     assert tip in result.stderr
     assert _run(["git", "status", "--porcelain"], repo).stdout == before

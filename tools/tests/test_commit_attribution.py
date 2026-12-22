@@ -7,8 +7,9 @@
 # Fluctara — Real Git attribution CLI contracts
 """Exercise message files and actual native Git objects through the public CLI.
 
-Fixture repositories have only their initial main branch. No remote transport,
-history rewriting, fake Git, mocked subprocess or private production call runs.
+Fixture repositories have only their initial main branch. The one remote is a second
+repository on the same disk. No history rewriting, fake Git, mocked subprocess or
+private production call runs.
 """
 
 from __future__ import annotations
@@ -84,8 +85,8 @@ def _message(tmp_path: Path, text: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _audit(repo: Path, updates: str) -> subprocess.CompletedProcess[str]:
-    """Submit actual Git pre-push records through the public process CLI."""
+def _audit(repo: Path, updates: str, *remote: str) -> subprocess.CompletedProcess[str]:
+    """Submit actual Git pre-push records, and a remote if given, through the public CLI."""
     return _run(
         [
             sys.executable,
@@ -93,6 +94,7 @@ def _audit(repo: Path, updates: str) -> subprocess.CompletedProcess[str]:
             "--repo",
             str(repo),
             "pre-push",
+            *remote,
         ],
         repo,
         updates,
@@ -241,6 +243,77 @@ def test_new_ref_does_not_borrow_cached_remote_clearance(tmp_path: Path) -> None
     result = _audit(repo, _record(_object(repo, parents=(base,))))
     assert result.returncode == 2
     assert base in result.stderr
+
+
+def _remote(repo: Path) -> Path:
+    """Create an empty bare repository beside the checkout and name it origin."""
+    remote = repo.parent / "remote.git"
+    for args in (
+        ["git", "init", "--bare", "--initial-branch=main", str(remote)],
+        ["git", "remote", "add", "origin", str(remote)],
+        ["git", "-C", str(remote), "config", "user.name", "Miroslav Šotek"],
+        ["git", "-C", str(remote), "config", "user.email", "protoscience@anulum.li"],
+    ):
+        assert _run(args, repo).returncode == 0
+    return remote
+
+
+def _published(tmp_path: Path) -> tuple[Path, Path, str]:
+    """Return a checkout, its remote and the old commit that the remote's main holds."""
+    repo = _repo(tmp_path)
+    remote = _remote(repo)
+    old = _object(repo, "historical commit without attribution\n")
+    assert _run(["git", "push", "origin", old + ":refs/heads/main"], repo).returncode == 0
+    shutil.copy2(repo / ".githooks/pre-push", repo / ".git/hooks/pre-push")
+    return repo, remote, old
+
+
+def test_a_tag_on_a_published_commit_is_pushed_through_the_hook(tmp_path: Path) -> None:
+    """The remote already holds the whole ancestry, so the tag introduces no commit."""
+    repo, remote, old = _published(tmp_path)
+    assert _run(["git", "tag", "-a", "v1", old, "-m", "Release"], repo).returncode == 0
+    pushed = _run(["git", "push", "origin", "refs/tags/v1"], repo)
+    assert pushed.returncode == 0, pushed.stderr
+    assert "Validated 0 outbound commits" in pushed.stdout + pushed.stderr
+    held = _run(["git", "rev-parse", "refs/tags/v1^{commit}"], remote)
+    assert held.stdout.strip() == old
+
+
+def test_a_tag_on_an_unpublished_commit_is_held_by_the_hook(tmp_path: Path) -> None:
+    """What the remote's main lacks is still inspected, whatever a cached ref says."""
+    repo, remote, old = _published(tmp_path)
+    new = _object(repo, "unpublished commit without attribution\n", (old,))
+    assert _run(["git", "update-ref", "refs/remotes/origin/main", new], repo).returncode == 0
+    assert _run(["git", "tag", "v2", new], repo).returncode == 0
+    pushed = _run(["git", "push", "origin", "refs/tags/v2"], repo)
+    assert pushed.returncode != 0
+    assert new in pushed.stderr and old not in pushed.stderr
+    assert _run(["git", "tag", "--list"], remote).stdout == ""
+
+
+def test_a_new_ref_for_an_empty_remote_is_audited_in_full(tmp_path: Path) -> None:
+    """A remote without main clears nothing."""
+    repo, remote, old = _published(tmp_path)
+    assert _run(["git", "update-ref", "-d", "refs/heads/main"], remote).returncode == 0
+    pushed = _run(["git", "push", "origin", old + ":refs/heads/main"], repo)
+    assert pushed.returncode != 0
+    assert old in pushed.stderr
+
+
+@pytest.mark.parametrize("gone", [True, False], ids=["no-answer", "unknown-main"])
+def test_a_new_ref_is_held_when_the_remote_main_cannot_be_compared(
+    tmp_path: Path, gone: bool
+) -> None:
+    """A silent remote, or a main this clone does not have, is no clearance."""
+    repo, remote, old = _published(tmp_path)
+    if gone:
+        remote.rename(tmp_path / "moved.git")
+    else:
+        other = _object(remote, "commit made elsewhere\n", (old,))
+        assert _run(["git", "update-ref", "refs/heads/main", other], remote).returncode == 0
+    result = _audit(repo, _record(old), "origin", str(remote))
+    assert result.returncode == 2
+    assert "Attribution review hold" in result.stderr
 
 
 def test_merge_second_parent_is_audited(tmp_path: Path) -> None:

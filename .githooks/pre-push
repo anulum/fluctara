@@ -8,4 +8,4 @@
 # Fluctara — Complete outbound commit attribution hook
 set -eu
 root=$(git rev-parse --show-toplevel)
-exec "${FLUCTARA_HOOK_PYTHON:-python3}" "$root/tools/check_commit_attribution.py" --repo "$root" pre-push
+exec "${FLUCTARA_HOOK_PYTHON:-python3}" "$root/tools/check_commit_attribution.py" --repo "$root" pre-push "$@"
