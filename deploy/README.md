@@ -101,7 +101,9 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
 8. backs up all eight databases with `fluctara ops sqlite-backup` under
    `/var/backups/fluctara/predeploy/`, deletes the trial set, and runs the live
    migration when step 6 rehearsed one. Nothing writes meanwhile, so the backup holds
-   one moment of all eight databases: this is the restore point of the release;
+   one moment of all databases: this is the restore point of the release. Both backups
+   also hold `sessions.db`, `outcomes.db` and `arsis_profiles.db` when the service has
+   created them beside `app.db`;
 9. records `DEPLOYED_SHA`, starts the service, polls `/ready` through the cold start
    and requires it to report that commit as its `release`;
 10. starts the timers it stopped, prints how long the service was stopped, and
@@ -138,8 +140,8 @@ release unit names the timers and the backup directory. Nothing is restored by i
 3. If the migration failed or the new release does not become healthy, choose between
    a corrected release and the previous one. The previous one needs the databases of
    the restore point when the migration has changed them. With the service and the
-   timers stopped, check the set with `fluctara ops sqlite-verify-backup`, restore all
-   eight databases with `fluctara ops sqlite-restore --replace`, then release the
+   timers stopped, check the set with `fluctara ops sqlite-verify-backup`, restore
+   every database of the manifest with `fluctara ops sqlite-restore --replace`, then release the
    previous commit. The [database manual](../docs/manual/architecture/database.md)
    shows both commands.
 4. After the service is healthy, start the timers that the journal named, for example

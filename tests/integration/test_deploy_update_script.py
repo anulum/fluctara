@@ -314,7 +314,7 @@ def test_rust_and_migration_change_runs_full_path(tmp_path: Path) -> None:
     assert "2 changed path(s)" in result.stdout
 
 
-MIGRATION = {"src/fluctara/db/migrations/env.py": "# changed\n"}
+MIGRATION: dict[str, str | None] = {"src/fluctara/db/migrations/env.py": "# changed\n"}
 
 
 def _positions(calls: str, *expected: str) -> list[int]:
@@ -454,8 +454,11 @@ def _markers(paths: list[Path]) -> list[int]:
     return values
 
 
-def test_all_eight_stores_of_the_restore_point_hold_one_moment(tmp_path: Path) -> None:
-    """The real backup command runs beside a process that writes to all stores in turn."""
+def test_every_store_of_the_restore_point_holds_one_moment(tmp_path: Path) -> None:
+    """The real backup command runs beside a process that writes to all stores in turn.
+
+    The service has created one of its three optional stores, so the set has nine.
+    """
     harness = UpdateHarness(tmp_path)
     _write_stub(
         harness.venv_bin / "fluctara",
@@ -471,6 +474,7 @@ def test_all_eight_stores_of_the_restore_point_hold_one_moment(tmp_path: Path) -
         "delivery",
         "evidence-graph",
         "claim-lifecycle",
+        "outcomes",
     ]
     live = [tmp_path / "db" / f"{name}.db" for name in names]
     live[0].parent.mkdir()
@@ -494,7 +498,8 @@ def test_all_eight_stores_of_the_restore_point_hold_one_moment(tmp_path: Path) -
     saved = _markers(
         [restore_point / Path(entry["backup_path"]).name for entry in manifest["entries"]]
     )
-    assert len(saved) == 8
+    assert {entry["role"] for entry in manifest["entries"]} == set(names)
+    assert len(saved) == 9
     assert set(saved) == set(_markers(live))
     assert len(set(saved)) == 1
     assert not list((tmp_path / "backups" / "trial").iterdir())

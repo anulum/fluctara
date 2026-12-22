@@ -242,13 +242,19 @@ main() {
   curl -fsS "${HEALTH_URL}" | python3 -m json.tool
 }
 
-# Back up all eight databases as one verified set.
+# Back up the eight databases, and the stores that the service creates beside them on first use,
+# as one verified set.
 #
 # Arguments:
 #   $1  reason that the manifest records
 #   $2  directory for the set
 backup_databases() {
-  run_as_app "${VENV}/bin/fluctara" ops sqlite-backup --reason "$1" --backup-root "$2" "${DATABASES[@]}"
+  local data_dir store databases=("${DATABASES[@]}")
+  data_dir="$(dirname -- "${APP_DB}")"
+  for store in sessions outcomes arsis_profiles; do
+    if [ -f "${data_dir}/${store}.db" ]; then databases+=(--database "${store}=${data_dir}/${store}.db"); fi
+  done
+  run_as_app "${VENV}/bin/fluctara" ops sqlite-backup --reason "$1" --backup-root "$2" "${databases[@]}"
 }
 
 # Stop everything that writes to the databases: first the timers, then the service. A job that is
