@@ -112,7 +112,7 @@ flowchart LR
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, DSP kernels, SCPN physics, signal processing, closed loop, EVS, SSGF, consciousness metrics, stochastic computing, WebAssembly, native host core, local ONNX inference |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->67<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
-| **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->17,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.94 %<!-- /metric --> combined coverage floor in CI |
+| **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->17,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.95 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context — see the [feature reference](docs/manual/theory/feature-reference.md) |
 
 ## Evidence and limitations
@@ -155,14 +155,14 @@ data goes and how it is protected.
 - **Pinned dependencies.** Every CI and runtime environment installs from hash-locked requirement files, and the Rust workspace builds from its committed `Cargo.lock`.
 - **Scanning in CI.** pip-audit over every committed lock, bandit (medium severity and above), cargo-audit, OSV-Scanner, and a gitleaks whole-history secret scan that must catch a planted secret before it is trusted.
 - **Static analysis in CI.** ruff, mypy in strict mode, Pyright as a second type checker, cargo clippy with zero warnings, actionlint, hadolint, ShellCheck on every shell script, REUSE licence compliance, typos, yamllint, Markdown lint and TOML formatting.
-- **Coverage.** The combined Python coverage of the unit, integration and native-runtime lanes must stay at or above <!-- metric:coverage_floor -->99.94 %<!-- /metric -->.
+- **Coverage.** The combined Python coverage of the unit, integration and native-runtime lanes must stay at or above <!-- metric:coverage_floor -->99.95 %<!-- /metric -->.
 
 ## For partners and investors
 
 - **What runs today.** The backend serves [api.fluctara.com](https://api.fluctara.com/ready) and the web app at [app.fluctara.com](https://app.fluctara.com), both deployed from tagged releases after green CI; the public website is [fluctara.com](https://fluctara.com).
 - **How it integrates.** As a Python library, an embedded closed-loop SDK, a REST and WebSocket service, WebAssembly modules for the browser, or a native host core for desktop and mobile apps.
 - **How it is licensed.** Open source under AGPL-3.0-or-later, with commercial licences for proprietary use, OEM embedding and closed-source derivatives.
-- **How it is engineered.** <!-- metric:total_tests -->19,000+<!-- /metric --> test functions, a <!-- metric:coverage_floor -->99.94 %<!-- /metric --> coverage floor, hash-locked dependencies and published SBOMs — see [Security and supply chain](#security-and-supply-chain).
+- **How it is engineered.** <!-- metric:total_tests -->19,000+<!-- /metric --> test functions, a <!-- metric:coverage_floor -->99.95 %<!-- /metric --> coverage floor, hash-locked dependencies and published SBOMs — see [Security and supply chain](#security-and-supply-chain).
 - **What is still open.** Clinical validation, hardware qualification of the device adapters and regulatory clearance — see [Evidence and limitations](#evidence-and-limitations) and the [roadmap](ROADMAP.md).
 - **Contact.** protoscience@anulum.li · [www.anulum.li](https://www.anulum.li)
 
@@ -387,7 +387,7 @@ collects more instances because many are parametrised.
 
 CI runs the unit + integration suite as a plain full-suite pass on Python 3.15
 in eight shards, and on 3.14 as a fourteen-way sharded coverage run whose partials are
-combined and gated at <!-- metric:coverage_floor -->99.94 %<!-- /metric -->; the whole suite runs once more on 3.14 against the
+combined and gated at <!-- metric:coverage_floor -->99.95 %<!-- /metric -->; the whole suite runs once more on 3.14 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 The Python test extra installs HTTPX2 for Starlette's `TestClient`. To run the
@@ -451,7 +451,7 @@ when all of them pass.
 |----------|------|----------------|
 | Unit quality | `host-core`, `native-wheels`, `python`, `python-gates`, `storefront-coverage`, `coverage`, `shard-timings`, `rust` | Plain full-suite pass on 3.15 in eight duration-balanced shards; the 3.14 coverage run in fourteen shards; exact-coverage gates; cargo fmt, clippy (zero warnings) and test |
 | Compiler and FFI | `native-runtime`, `python-with-rust`, `python-with-rust-suite`, `rust-shard-timings` | The suite against the shared maturin-built Rust extension, in eight shards, and the Rust-runtime coverage artifact |
-| Coverage evidence | `coverage-gate` | Holds the unit shards to 99.76 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->99.94 %<!-- /metric --> floor on the union; a push then shows the result on [Codecov](https://codecov.io/gh/anulum/fluctara) |
+| Coverage evidence | `coverage-gate` | Holds the unit shards to 99.76 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->99.95 %<!-- /metric --> floor on the union; a push then shows the result on [Codecov](https://codecov.io/gh/anulum/fluctara) |
 | Integration runtime | `postgres`, `browser-fixture-lifetime` | PostgreSQL migrations and stores; the disposable browser fixture lifetime |
 | Product validation | `studio-export-qualification`, `browser-smoke` | Studio export qualification and a Playwright browser smoke |
 | Experience bundles | `experience-bundles` | The packaged experience bundles |

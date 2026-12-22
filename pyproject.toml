@@ -248,7 +248,7 @@ markers = [
 [tool.interrogate]
 # tools/coverage_ratchet.py derives the floor from exact Interrogate counts
 # in green main CI. Round down to six decimal places and only raise toward 100 %.
-fail_under = 89.736186
+fail_under = 89.963935
 
 [tool.importlinter]
 root_package = "fluctara"
@@ -352,7 +352,7 @@ plugins.md049.enabled = false
 [tool.coverage.report]
 # tools/coverage_ratchet.py combines statement and branch counts from green
 # main CI. Round down to two decimals. All coverage floors only rise toward 100 %.
-fail_under = 99.94
+fail_under = 99.95
 # Compare and report the total at two decimals, as the combined CI gate does.
 # Since 7.17.1 coverage.py compares at no fewer decimals than the floor carries;
 # before it, the default precision of 0 rounded the total first, so a total on

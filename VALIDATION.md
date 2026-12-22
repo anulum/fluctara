@@ -17,7 +17,7 @@ at two significant digits); pytest collects more at runtime through parametrisat
 
 CI runs the whole Python suite (unit + integration + e2e) as a plain
 full-suite pass on Python 3.15, and on 3.14 as a fourteen-way sharded
-coverage run whose partials are combined and gated at <!-- metric:coverage_floor -->99.94 %<!-- /metric -->; the whole suite
+coverage run whose partials are combined and gated at <!-- metric:coverage_floor -->99.95 %<!-- /metric -->; the whole suite
 runs once more on 3.14 with the compiled Rust extension; Rust tests run on
 Ubuntu stable.
 
