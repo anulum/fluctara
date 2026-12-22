@@ -56,7 +56,7 @@ contacting the remote. Set `release_scratch` to that absolute path and
 `release_sha` to the full 40-character commit ID. From the canonical checkout:
 
 ```bash
-TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" deploy/release.sh
+TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" bash deploy/release.sh
 ```
 
 `deploy/release.sh`:
@@ -179,7 +179,7 @@ so a release that raises the floor stops untouched until you ask for the move:
 
 ```bash
 systemctl start anulum-backup-dump.service           # on the host: its snapshot first
-TMPDIR="$release_scratch" FLUCTARA_MOVE_PYTHON=1 FLUCTARA_RELEASE_SHA="$release_sha" deploy/release.sh
+TMPDIR="$release_scratch" FLUCTARA_MOVE_PYTHON=1 FLUCTARA_RELEASE_SHA="$release_sha" bash deploy/release.sh
 ```
 
 The release then differs from an ordinary one in these points:
@@ -203,7 +203,7 @@ The release then differs from an ordinary one in these points:
 On a host without FLUCTARA, stage the tree and run the setup from it:
 
 ```bash
-TMPDIR="$release_scratch" FLUCTARA_STAGE_ONLY=1 FLUCTARA_RELEASE_SHA="$release_sha" deploy/release.sh
+TMPDIR="$release_scratch" FLUCTARA_STAGE_ONLY=1 FLUCTARA_RELEASE_SHA="$release_sha" bash deploy/release.sh
 ssh root@<host> "FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE=/opt/fluctara/releases/<sha> \
   bash /opt/fluctara/releases/<sha>/deploy/setup.sh"
 ```
