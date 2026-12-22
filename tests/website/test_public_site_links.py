@@ -34,3 +34,15 @@ class ArtifactLinksTest(unittest.TestCase):
             home.write_text('<link rel="alternate" href="/topic/">')
             with self.assertRaisesRegex(ValueError, "no navigation path"):
                 check_links(root)
+
+    def test_only_the_address_of_the_released_manual_may_lead_out_of_the_build(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "index.html"
+            home.write_text(
+                '<a href="https://fluctara.com/manual/">Manual</a><a href="/manual/#x">Again</a>'
+            )
+            self.assertEqual(check_links(home.parent), (1, 2))
+            for guess in ("/manual/0.4.1/", "/manual", "/manual/../manuals/"):
+                home.write_text(f'<a href="{guess}">Manual</a>')
+                with self.assertRaisesRegex(ValueError, "missing /manual"):
+                    check_links(home.parent)

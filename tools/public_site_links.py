@@ -16,6 +16,10 @@ from bs4 import BeautifulSoup
 
 from tools.public_seo_site import BASE_URL, VERIFICATION_FILE
 
+# The releases publish the versioned manual here, beside the site, and the address leads to the
+# latest one. The build must not contain it (publish_site_branch.sh), so it cannot be looked up.
+RELEASED_MANUAL = "/manual/"
+
 
 def check_links(site: Path) -> tuple[int, int]:
     """Resolve local references and require a navigation path to every canonical page."""
@@ -47,6 +51,8 @@ def check_links(site: Path) -> tuple[int, int]:
                         references.append((path, url, element.name == "a"))
     errors = set()
     for source, url, link in references:
+        if url.path == RELEASED_MANUAL:
+            continue
         dest = (site / unquote(url.path).lstrip("/")).resolve()
         if dest.is_dir():
             dest = dest / "index.html"
