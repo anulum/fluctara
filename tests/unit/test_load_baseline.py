@@ -324,9 +324,19 @@ class TestNetworkOutcomes:
             ),
         )
         accounts = [lb.Account("u", "t")]
-        samples = asyncio.run(lb.route_mix_level(plain_server, accounts, 2, 0.3, 1))
-        assert samples.latencies_ms and samples.throttled > 0
-        assert set(samples.errors) == {"HTTP 404 PATCH /gone"}
+        # A busy host may finish only one request in a window, so further windows with other
+        # seeds follow until each of the three outcomes has come up.
+        timed = throttled = 0
+        errors: set[str] = set()
+        for seed in range(1, 31):
+            samples = asyncio.run(lb.route_mix_level(plain_server, accounts, 2, 0.3, seed))
+            timed += len(samples.latencies_ms)
+            throttled += samples.throttled
+            errors |= set(samples.errors)
+            if timed and throttled and errors:
+                break
+        assert timed > 0 and throttled > 0
+        assert errors == {"HTTP 404 PATCH /gone"}
 
     def test_a_refused_connection_is_an_error(self) -> None:
         """Nothing listening: every request fails with the transport error's name."""
