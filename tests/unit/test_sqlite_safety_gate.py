@@ -122,6 +122,7 @@ def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
         "rights": live_root / "rights.db",
         "delivery": live_root / "delivery.db",
         "evidence-graph": live_root / "evidence-graph.db",
+        "claim-lifecycle": live_root / "claim-lifecycle.db",
     }
     for path in live.values():
         _create_db(path)
@@ -142,11 +143,13 @@ def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
                 "os.environ['FLUCTARA_RIGHTS_DB_PATH']"
                 ", os.environ['FLUCTARA_DELIVERY_DB_PATH']"
                 ", os.environ['FLUCTARA_EVIDENCE_GRAPH_DB_PATH']"
+                ", os.environ['FLUCTARA_CLAIM_LIFECYCLE_DB_PATH']"
                 "]; "
                 "assert all(pathlib.Path(p).parent.name == 'staging' for p in paths); "
                 "assert [pathlib.Path(p).name for p in paths] == "
                 "['app.sqlite3', 'auth.sqlite3', 'billing.sqlite3', 'mail.sqlite3', "
-                "'rights.sqlite3', 'delivery.sqlite3', 'evidence-graph.sqlite3']; "
+                "'rights.sqlite3', 'delivery.sqlite3', 'evidence-graph.sqlite3', "
+                "'claim-lifecycle.sqlite3']; "
                 f"pathlib.Path({str(marker)!r}).write_text('\\n'.join(paths))\""
             )
         ],
@@ -160,6 +163,7 @@ def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
         str(tmp_path / "staging" / "rights.sqlite3"),
         str(tmp_path / "staging" / "delivery.sqlite3"),
         str(tmp_path / "staging" / "evidence-graph.sqlite3"),
+        str(tmp_path / "staging" / "claim-lifecycle.sqlite3"),
     ]
 
 

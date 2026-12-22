@@ -218,6 +218,7 @@ fluctara ops sqlite-backup \
   --database rights=/var/lib/fluctara/rights.db \
   --database delivery=/var/lib/fluctara/delivery.db \
   --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
+  --database claim-lifecycle=/var/lib/fluctara/claim-lifecycle.db \
   --database app=/var/lib/fluctara/app.db
 ```
 
@@ -253,6 +254,7 @@ fluctara ops sqlite-restore \
   --target rights=/tmp/fluctara-restore/rights.db \
   --target delivery=/tmp/fluctara-restore/delivery.db \
   --target evidence-graph=/tmp/fluctara-restore/evidence-graph.db \
+  --target claim-lifecycle=/tmp/fluctara-restore/claim-lifecycle.db \
   --target app=/tmp/fluctara-restore/app.db
 ```
 
@@ -273,16 +275,17 @@ fluctara ops sqlite-safety-gate \
   --database rights=/var/lib/fluctara/rights.db \
   --database delivery=/var/lib/fluctara/delivery.db \
   --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
+  --database claim-lifecycle=/var/lib/fluctara/claim-lifecycle.db \
   --database app=/var/lib/fluctara/app.db \
   --migration-command "alembic upgrade head" \
   --smoke-command "python validation/scripts/smoke_test.py"
 ```
 
-The gate restores the latest backup into staging files; maps the application, auth, billing, mail, rights, delivery, and evidence-graph environment variables to those restored files; and runs migration rehearsal there. A failed rehearsal blocks the live migration and leaves the source databases untouched.
+The gate restores the latest backup into staging files; maps the application, auth, billing, mail, rights, delivery, evidence-graph, and claim-lifecycle environment variables to those restored files; and runs migration rehearsal there. A failed rehearsal blocks the live migration and leaves the source databases untouched.
 
 ## Rollback and Restore Reconciliation
 
-The rights schema uses additive tables and nullable columns. A code rollback may leave newer schema objects in place; older code must ignore them rather than attempting a destructive down-migration. Restore a pre-deploy snapshot only as a deliberate recovery action after verifying its manifest and rehearsing the exact seven-database set through `sqlite-safety-gate`.
+The rights schema uses additive tables and nullable columns. A code rollback may leave newer schema objects in place; older code must ignore them rather than attempting a destructive down-migration. Restore a pre-deploy snapshot only as a deliberate recovery action after verifying its manifest and rehearsing the exact eight-database set through `sqlite-safety-gate`.
 
 Before restored application or auxiliary data becomes available to users, run backup-tombstone reconciliation from the restored rights authority. The reconciliation action records a controlled authority code. If tombstones cannot be applied completely, keep the restored service unavailable and escalate to an operator; do not silently resurrect erased subject data.
 
