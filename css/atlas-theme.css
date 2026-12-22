@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Shared public Atlas theme. Offline documents retain their own palette. */
+
+:root[data-theme="light"] main.atlas-workspace {
+  color-scheme: light;
+  --atlas-bg: var(--bg-primary);
+  --atlas-card: var(--bg-card);
+  --atlas-line: var(--border-subtle);
+  --atlas-link: var(--accent-cyan);
+  --atlas-muted: var(--text-secondary);
+  --atlas-edge: #71898c;
+  background: var(--atlas-bg);
+  color: var(--text-primary);
+
+  & :is(#whole, #conditions, #human, #mat, #motion, h1, h2, h3, header, #coordinates) {
+    color: var(--text-primary);
+  }
+  & :is(#whole, #conditions, #human, #mat, #motion, #intro, .atlas-page) :is(p, label),
+  & :is(p, label, dt, small, #moDetail) { color: var(--text-secondary); }
+  & :is(#human, #mat, #conditions, #whole, #motion) :is(small, a, summary),
+  & :is(a, summary, #source, #moSource, .observed) { color: var(--atlas-link); }
+  & nav a:hover, & a:focus-visible {
+    color: var(--accent-cyan-hover);
+    background: var(--surface-mid);
+    text-decoration: underline;
+  }
+  & :is(#intro, .conditionsCard, .hcard, .mtcard, .wp, aside, details),
+  & section:not(#human, #mat, #conditions, #whole, #motion) {
+    background: var(--bg-card);
+    border-color: var(--atlas-line);
+  }
+  & :is(#whole, #conditions, #human, #mat, #motion) :is(button, select, textarea),
+  & :is(button, select, textarea) {
+    background: var(--bg-card);
+    border-color: var(--atlas-edge);
+    color: var(--text-primary);
+  }
+  & :is(#whole, #conditions, #human, #mat, #motion) button[aria-pressed=true],
+  & :is(#load, #peak, button[aria-pressed=true]) {
+    color: var(--on-accent);
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+  }
+  & :is(input, progress) { accent-color: var(--atlas-link); }
+  & :is(#message, #notice, #moError, .warn, .estimated),
+  & #human :is(#hzRead, output), & #mat #mtError, & #conditions output, & #whole output {
+    color: #8c4300;
+  }
+  & #moDetail { background: var(--bg-card); border-color: var(--atlas-link); }
+  & #wlist button span {
+    display: inline-grid;
+    place-items: center;
+    background: #061015;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 50%;
+    margin-right: .35em;
+  }
+  & #conditions .contextLimit { color: #713c00; background: #fff1d8; }
+  & #humanResults div:nth-child(1) { color: #006957; }
+  & #humanResults div:nth-child(2) { color: #6542a3; }
+  & #humanResults div:nth-child(3) { color: #8c4300; }
+  & #mat tr.mtActive, & tr[aria-current] { background: var(--surface-mid); }
+
+  /* Preserve authored plot colours, their legends and image contrast. */
+  & :is(canvas, svg, #mtKey) {
+    background-color: #061015;
+    border-radius: 4px;
+    color: #eef7f5;
+  }
+  & #mtKey { padding: 8px; }
+  & article { color: #eef7f5; }
+  & :is(canvas, svg, article button):focus-visible { outline: 3px solid #007382; outline-offset: 3px; }
+}

@@ -1,0 +1,72 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Bilateral surface relief, clipped by the selected anatomical outline
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 760">
+  <defs>
+    <linearGradient id="rim">
+      <stop stop-color="#8cf9ff"/>
+      <stop offset=".1" stop-color="#39879f"/>
+      <stop offset=".28" stop-color="#184961"/>
+      <stop offset=".62" stop-color="#0e263e"/>
+      <stop offset=".9" stop-color="#326f86"/>
+      <stop offset="1" stop-color="#88defa"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".34" cy=".23" r=".8">
+      <stop stop-color="#a0f6ff" stop-opacity=".7"/>
+      <stop offset=".35" stop-color="#5196b8" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#031426" stop-opacity=".16"/>
+    </radialGradient>
+    <radialGradient id="core">
+      <stop stop-color="#08182b"/>
+      <stop offset=".74" stop-color="#12304b"/>
+      <stop offset="1" stop-color="#3c809a"/>
+    </radialGradient>
+    <pattern id="cells" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r=".68" fill="#bdffff" opacity=".36"/>
+    </pattern>
+    <g id="half">
+      <path fill="url(#rim)" d="M230 109H209Q222 148 196 154L147 171 159 241Q190 310 151 377L230 394Z"/>
+      <path fill="url(#core)" d="M230 124Q202 162 166 168L183 243Q204 300 168 359L230 390Z"/>
+      <path fill="url(#rim)" d="M156 158L75 373 79 482 111 453 135 339 171 193Z"/>
+      <path fill="url(#rim)" d="M148 345L157 521 159 751H230V367Z"/>
+      <g fill="url(#light)" stroke="#8ee5ef" stroke-opacity=".28" stroke-width=".85">
+        <path d="M205 108Q216 136 229 173L209 157Q210 136 193 123Z"/>
+        <path d="M226 174Q186 146 145 178Q164 182 180 173Q200 167 226 174Z"/>
+        <path d="M176 164Q137 156 136 227Q156 221 163 198Q164 184 176 164Z"/>
+        <path d="M170 182Q192 169 227 181L226 223Q210 234 185 224L168 210Z"/>
+        <path d="M179 228Q197 246 209 240L185 264Z"/>
+        <path d="M184 267L203 251 194 296 177 300Z"/>
+        <path d="M186 304Q207 321 227 359Q202 333 171 325Z"/>
+        <path d="M157 210Q127 230 125 289Q131 302 144 277Z"/>
+        <path d="M120 273Q129 284 120 326L99 391Q95 343 120 273Z"/>
+        <path d="M139 288Q141 315 109 386L121 333Z"/>
+        <path d="M100 388L115 401 92 456 77 426Z"/>
+        <path d="M170 326Q207 349 214 448L202 510Q162 430 170 326Z"/>
+        <path d="M179 334Q206 359 224 372L223 481Q211 412 179 334Z"/>
+        <path d="M161 375Q159 434 192 507Q178 444 161 375Z"/>
+        <path d="M219 446Q226 485 211 520Q197 501 219 446Z"/>
+        <path d="M188 517Q199 508 211 521L207 545Q191 555 188 517Z"/>
+        <path d="M184 539Q170 603 200 679Q198 584 184 539Z"/>
+        <path d="M210 546Q182 560 211 647Q222 593 210 546Z"/>
+        <path d="M198 671Q213 688 216 720L188 720Z"/>
+      </g>
+      <g fill="none" stroke="#a3edff" stroke-opacity=".37" stroke-width=".9">
+        <path d="M201 127Q218 149 224 175M155 178Q145 203 138 251L127 288M127 307L106 383M111 402L98 445M103 402L91 439"/>
+        <path d="M167 326Q171 378 191 447L198 506M185 564Q194 606 202 688M210 548Q204 605 211 660"/>
+        <path d="M191 195Q204 185 229 185M185 202Q204 194 229 194M182 211Q199 202 229 203M182 220Q203 211 229 212M185 229Q201 222 229 221M189 238Q204 231 229 230"/>
+      </g>
+    </g>
+  </defs>
+  <path fill="#123751" d="M0 0H460V760H0Z"/>
+  <use href="#half"/>
+  <use href="#half" transform="translate(460 0) scale(-1 1)"/>
+  <ellipse cx="230" cy="87" rx="37" ry="48" fill="url(#rim)"/>
+  <ellipse cx="230" cy="84" rx="31" ry="40" fill="url(#light)"/>
+  <path fill="url(#cells)" d="M0 0H460V760H0Z"/>
+</svg>

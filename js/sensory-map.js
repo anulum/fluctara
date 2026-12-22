@@ -1,0 +1,2183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Interactive anatomical sensory body map controller (strict CSP, zero network calls)
+(function () {
+  'use strict';
+
+  var snapshot = window.FLUCTARA_BODY_MAP;
+  var bodySvg = document.getElementById('body-svg');
+  var markersLayer = document.getElementById('markers-layer');
+  var loopTracksLayer = document.getElementById('loop-tracks-layer');
+  var loopLayer = document.getElementById('loop-layer');
+  if (!snapshot || !markersLayer || !loopLayer) {
+    return;
+  }
+  if (!loopTracksLayer) {
+    loopTracksLayer = loopLayer;
+  }
+
+  var loopListEl = document.getElementById('loop-list');
+  var loopStepperEl = document.getElementById('loop-stepper');
+  var clearLoopBtn = document.getElementById('clear-loop-btn');
+  var stepperTextEl = document.getElementById('stepper-text');
+  var stepperGateEl = document.getElementById('stepper-gate');
+  var loopPlayBtn = document.getElementById('loop-play-btn');
+  var tbodyEl = document.getElementById('inventory-tbody');
+  var visibleCountEl = document.getElementById('visible-count');
+  var waveCanvas = document.getElementById('wave-canvas');
+  var motionBtn = document.getElementById('motion-toggle');
+
+  var motionMedia = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+  var state = {
+    surface: 'site',
+    scenario: 'rsa_active',
+    view: 'front',
+    figureId: 'neutral',
+    proportionId: 'standard',
+    scaleX: 1.0,
+    showInternal: true,
+    dirFilter: 'all',
+    statusFilter: 'all',
+    selectedId: 'chest-ecg',
+    activeLoopId: null,
+    loopStep: 0,
+    loopPlaying: false,
+    reducedMotion: Boolean(motionMedia && motionMedia.matches),
+    labSim: null,
+    rigSites: null,
+  };
+
+  var loopRuntime = {
+    rafId: null,
+    timeouts: [],
+    packets: [],
+    ripples: [],
+    nodeBox: null,
+    segDoms: [],
+    measSeg: null,
+    actSegs: [],
+    startTs: 0,
+    nextMeasAt: 0,
+    nextRsaDecideAt: 0,
+    beatCount: 0,
+  };
+
+  var byId = Object.create(null);
+  snapshot.interfaces.forEach(function (item) {
+    byId[item.id] = item;
+  });
+
+  var byExtId = Object.create(null);
+  if (snapshot.insets && Array.isArray(snapshot.insets.regional_sites)) {
+    snapshot.insets.regional_sites.forEach(function (item) {
+      byExtId[item.id] = item;
+    });
+  }
+
+  var loopById = Object.create(null);
+  snapshot.loops.forEach(function (loop) {
+    loopById[loop.id] = loop;
+  });
+
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) {
+        el.setAttribute(key, String(attrs[key]));
+      });
+    }
+    return el;
+  }
+
+  function scaleXPos(rawX) {
+    return Math.round((230 + (rawX - 230) * state.scaleX) * 10) / 10;
+  }
+
+  function resolvePlacement(item, view) {
+    if (!item) {
+      return null;
+    }
+    var byFig = item.pos_by_figure && item.pos_by_figure[state.figureId];
+    if (byFig && byFig[view]) {
+      return byFig[view];
+    }
+    return item.pos ? item.pos[view] || null : null;
+  }
+
+  function usesSite(loop, id) {
+    return loop.from === id || loop.to === id ||
+      loop.secondary_from === id || loop.secondary_to === id;
+  }
+
+  function matchesDirection(item) {
+    if (state.dirFilter === 'measures' && item.direction !== 'measures') {
+      return false;
+    }
+    if (state.dirFilter === 'acts' && item.direction !== 'acts') {
+      return false;
+    }
+    if (state.dirFilter === 'loop') {
+      var inAnyLoop = snapshot.loops.some(function (loop) {
+        return usesSite(loop, item.id);
+      });
+      if (!inAnyLoop) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function matchesFilters(item) {
+    if (!matchesDirection(item)) return false;
+    if (state.statusFilter !== 'all') {
+      var counts = item.status_counts || {};
+      if (!counts[state.statusFilter]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function devicesForActiveFilter(item) {
+    if (state.statusFilter === 'all') {
+      return item.devices;
+    }
+    return item.devices.filter(function (dev) {
+      return dev.public_status === state.statusFilter;
+    });
+  }
+
+  function liveStatusFor(itemId) {
+    if (state.surface !== 'app') {
+      return null;
+    }
+    var sc = snapshot.live_scenarios[state.scenario];
+    if (!sc) {
+      return 'idle';
+    }
+    if (sc.refused && Object.prototype.hasOwnProperty.call(sc.refused, itemId)) {
+      return 'refused';
+    }
+    if (sc.simulated.indexOf(itemId) !== -1) {
+      return 'simulated';
+    }
+    if (sc.active.indexOf(itemId) !== -1) {
+      return 'active';
+    }
+    return 'idle';
+  }
+
+  function renderMarkers() {
+    var activeEl = document.activeElement;
+    var refocusSiteId = null;
+    if (
+      activeEl &&
+      typeof markersLayer.contains === 'function' &&
+      markersLayer.contains(activeEl) &&
+      typeof activeEl.getAttribute === 'function'
+    ) {
+      refocusSiteId = activeEl.getAttribute('data-site-id');
+    }
+
+    markersLayer.textContent = '';
+    var loop = state.activeLoopId ? loopById[state.activeLoopId] : null;
+    var loopNodes = null;
+    if (loop) {
+      loopNodes = [loop.from, loop.to, loop.secondary_to, loop.secondary_from].filter(Boolean);
+    }
+
+    var toRefocus = null;
+
+    snapshot.interfaces.forEach(function (item) {
+      var p = resolvePlacement(item, state.view);
+      if (!p) {
+        return;
+      }
+
+      var visible = matchesFilters(item);
+      var liveState = liveStatusFor(item.id);
+      var effStatus = liveState === 'simulated' ? 'simulated' : item.status;
+      var statusInfo = snapshot.status_labels[effStatus];
+
+      var classes = [
+        'site-marker',
+        'dir-' + item.direction,
+        'status-' + effStatus,
+      ];
+      var sc = typeof p.scale === 'number' && p.scale > 0 ? p.scale : 1.0;
+      if (sc < 0.9) {
+        classes.push('is-head-marker');
+      }
+      if (!visible) {
+        classes.push('is-dimmed');
+      }
+      if (state.selectedId === item.id) {
+        classes.push('is-selected');
+      }
+      if (liveState === 'active') {
+        classes.push('live-active');
+      } else if (liveState === 'idle') {
+        classes.push('is-idle');
+      } else if (liveState === 'refused') {
+        classes.push('live-refused');
+      }
+      if (loopNodes) {
+        if (loopNodes.indexOf(item.id) !== -1) {
+          classes.push('in-loop');
+        } else if (state.surface === 'site') {
+          classes.push('is-idle');
+        }
+      }
+      if (state.rigSites && state.rigSites.indexOf(item.id) !== -1) {
+        classes.push('in-rig');
+      }
+
+      var breakdownLabel = item.status_breakdown || statusInfo.label;
+      var labelId = 'site-marker-label-' + item.id;
+      var statusId = 'site-marker-status-' + item.id;
+      var descriptionId = 'site-marker-description-' + item.id;
+      var description =
+        item.site +
+        ': ' +
+        item.modality +
+        ', ' +
+        (item.direction === 'measures' ? 'Measures' : 'Acts') +
+        ', ' +
+        (liveState ? 'Live state ' + liveState + ', ' : '') +
+        breakdownLabel;
+
+      var g = svgEl('g', {
+        class: classes.join(' '),
+        tabindex: visible ? '0' : '-1',
+        role: 'button',
+        'data-site-id': item.id,
+        'aria-pressed': state.selectedId === item.id ? 'true' : 'false',
+        'aria-labelledby': labelId + ' ' + statusId,
+        'aria-describedby': descriptionId,
+      });
+
+      var titleEl = svgEl('title', {});
+      titleEl.textContent = item.site + ' — ' + item.modality + ' (' + breakdownLabel + ')';
+      g.appendChild(titleEl);
+      var descEl = svgEl('desc', { id: descriptionId });
+      descEl.textContent = description;
+      g.appendChild(descEl);
+
+      var ax = scaleXPos(p.x);
+      var ax2 = typeof p.x2 === 'number' ? scaleXPos(p.x2) : null;
+      var polyPoints;
+      if (Array.isArray(p.waypoints) && p.waypoints.length > 0) {
+        var pts = [ax + ',' + p.y];
+        p.waypoints.forEach(function (wp) {
+          var wx = wp[0] >= 60 && wp[0] <= 400 ? scaleXPos(wp[0]) : wp[0];
+          pts.push(wx + ',' + wp[1]);
+        });
+        pts.push(p.lx + ',' + p.ly);
+        polyPoints = pts.join(' ');
+      } else {
+        var elbowX =
+          p.align === 'end' ? Math.min(ax - 16, p.lx + 24) : Math.max(ax + 16, p.lx - 24);
+        polyPoints = ax + ',' + p.y + ' ' + elbowX + ',' + p.ly + ' ' + p.lx + ',' + p.ly;
+      }
+      g.appendChild(
+        svgEl('polyline', {
+          class: 'callout-line',
+          points: polyPoints,
+        })
+      );
+
+      var labelX = p.align === 'end' ? p.lx - 6 : p.lx + 6;
+      var lbl = svgEl('text', {
+        id: labelId,
+        class: 'callout-label',
+        x: labelX,
+        y: p.ly - 3,
+        'text-anchor': p.align,
+      });
+      lbl.textContent = item.short_label;
+      g.appendChild(lbl);
+
+      var stText = svgEl('text', {
+        id: statusId,
+        class: 'callout-status',
+        x: labelX,
+        y: p.ly + 12,
+        'text-anchor': p.align,
+      });
+      if (liveState === 'refused') {
+        stText.textContent = '✕ REFUSED';
+      } else if (liveState === 'active') {
+        stText.textContent = '● ACTIVE';
+      } else if (liveState === 'simulated') {
+        stText.textContent = '◈ SIMULATED';
+      } else {
+        stText.textContent = item.callout_status || statusInfo.glyph + ' ' + statusInfo.label;
+      }
+      g.appendChild(stText);
+
+      var hitR = Math.round(Math.max(10, 15 * sc) * 10) / 10;
+      var pulseR = Math.round(12 * sc * 10) / 10;
+      var focusR = Math.round(15 * sc * 10) / 10;
+      var ringR = Math.round(11.5 * sc * 10) / 10;
+      var coreR = Math.round(7.5 * sc * 10) / 10;
+      var ringD = Math.round(12.5 * sc * 10) / 10;
+      var coreD = Math.round(8.5 * sc * 10) / 10;
+      var coords = ax2 !== null ? [[ax, p.y], [ax2, p.y2]] : [[ax, p.y]];
+      coords.forEach(function (pair) {
+        var cx = pair[0];
+        var cy = pair[1];
+        g.appendChild(svgEl('circle', { class: 'marker-hit', cx: cx, cy: cy, r: hitR }));
+        g.appendChild(svgEl('circle', { class: 'live-pulse', cx: cx, cy: cy, r: pulseR }));
+        g.appendChild(svgEl('circle', { class: 'marker-focus', cx: cx, cy: cy, r: focusR }));
+
+        if (item.direction === 'measures') {
+          g.appendChild(svgEl('circle', { class: 'marker-ring', cx: cx, cy: cy, r: ringR }));
+          g.appendChild(svgEl('circle', { class: 'marker-core', cx: cx, cy: cy, r: coreR }));
+        } else {
+          var ptsRing =
+            cx + ',' + (cy - ringD) + ' ' +
+            (cx + ringD) + ',' + cy + ' ' +
+            cx + ',' + (cy + ringD) + ' ' +
+            (cx - ringD) + ',' + cy;
+          var ptsCore =
+            cx + ',' + (cy - coreD) + ' ' +
+            (cx + coreD) + ',' + cy + ' ' +
+            cx + ',' + (cy + coreD) + ' ' +
+            (cx - coreD) + ',' + cy;
+          g.appendChild(svgEl('polygon', { class: 'marker-ring', points: ptsRing }));
+          g.appendChild(svgEl('polygon', { class: 'marker-core', points: ptsCore }));
+        }
+
+        var glyphEl = svgEl('text', {
+          class: 'marker-glyph',
+          x: cx,
+          y: cy + 0.5,
+          'aria-hidden': 'true',
+        });
+        glyphEl.textContent = liveState === 'refused' ? '✕' : statusInfo.glyph;
+        g.appendChild(glyphEl);
+      });
+
+      g.addEventListener('click', function () {
+        selectSite(item.id);
+      });
+      g.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          selectSite(item.id, true);
+        } else if (
+          event.key === 'ArrowRight' ||
+          event.key === 'ArrowDown' ||
+          event.key === 'ArrowLeft' ||
+          event.key === 'ArrowUp'
+        ) {
+          event.preventDefault();
+          var list = Array.prototype.slice.call(
+            markersLayer.querySelectorAll('.site-marker:not(.is-dimmed)')
+          );
+          var idx = list.indexOf(g);
+          if (idx >= 0 && list.length > 1) {
+            var delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+            var nextNode = list[(idx + delta + list.length) % list.length];
+            var nextId = nextNode.getAttribute('data-site-id');
+            selectSite(nextId, true);
+          }
+        }
+      });
+
+      if (refocusSiteId && refocusSiteId === item.id && visible) {
+        toRefocus = g;
+      }
+
+      markersLayer.appendChild(g);
+    });
+
+    if (toRefocus && typeof toRefocus.focus === 'function') {
+      toRefocus.focus();
+    }
+  }
+
+  function nowMs() {
+    if (window.performance && typeof window.performance.now === 'function') {
+      return window.performance.now();
+    }
+    return Date.now();
+  }
+
+  function scheduleLoopTimeout(fn, delayMs) {
+    var tid = window.setTimeout(function () {
+      var idx = loopRuntime.timeouts.indexOf(tid);
+      if (idx !== -1) {
+        loopRuntime.timeouts.splice(idx, 1);
+      }
+      fn();
+    }, delayMs);
+    loopRuntime.timeouts.push(tid);
+    return tid;
+  }
+
+  function clearLoopAnimation() {
+    if (loopRuntime.rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(loopRuntime.rafId);
+    }
+    loopRuntime.rafId = null;
+    if (loopRuntime.nodeBox) {
+      loopRuntime.nodeBox.classList.remove('flash');
+    }
+    loopRuntime.timeouts.forEach(function (tid) {
+      window.clearTimeout(tid);
+    });
+    loopRuntime.timeouts = [];
+    loopRuntime.packets.forEach(function (pk) {
+      if (pk.g && pk.g.parentNode) {
+        pk.g.parentNode.removeChild(pk.g);
+      }
+    });
+    loopRuntime.packets = [];
+    loopRuntime.ripples.forEach(function (rp) {
+      if (rp.el && rp.el.parentNode) {
+        rp.el.parentNode.removeChild(rp.el);
+      }
+    });
+    loopRuntime.ripples = [];
+  }
+
+  function pointsToPathD(pts) {
+    var parts = ['M ' + pts[0][0] + ' ' + pts[0][1]];
+    for (var i = 1; i < pts.length; i += 1) {
+      parts.push('L ' + pts[i][0] + ' ' + pts[i][1]);
+    }
+    return parts.join(' ');
+  }
+
+  var narrowStage = window.matchMedia ? window.matchMedia('(max-width: 640px)') : null;
+  if (narrowStage && narrowStage.addEventListener) {
+    narrowStage.addEventListener('change', renderLoopOverlay);
+  }
+
+  // Dock the controller beside the knee on narrow screens. Only the ports move,
+  // so the sensor and actuator anchors still follow the selected figure.
+  function dockController(route) {
+    var left = route.node[0] < 0;
+    var x = left ? 10 : 300;
+    var y = route.node[1] + 22;
+    var segments = route.segments.map(function (segment) {
+      if (segment.branch_from) {
+        return segment;
+      }
+      var points = segment.pts.slice();
+      var inbound = segment.stage === 0;
+      var outer = inbound === left;
+      points[inbound ? points.length - 1 : 0] = [x + (outer ? 57 : 93), y - 4];
+      return Object.assign({}, segment, { pts: points });
+    });
+    return { node: [x, y, route.node[2], route.node[3]], segments: segments };
+  }
+
+  function resolveRouteState(loopId) {
+    var chor = snapshot.loop_choreography;
+    if (!chor || !chor.loops || !chor.loops[loopId]) {
+      return null;
+    }
+    var byFig = chor.loops[loopId].by_figure;
+    if (!byFig) {
+      return null;
+    }
+    var figMap = byFig[state.figureId] || byFig.neutral;
+    if (!figMap) {
+      return null;
+    }
+    var propMap = figMap[state.proportionId] || figMap.standard;
+    if (!propMap) {
+      return null;
+    }
+    var route = propMap[state.view] || propMap.front || null;
+    return route && narrowStage && narrowStage.matches ? dockController(route) : route;
+  }
+
+  function resolveRhythm(loopId) {
+    var chor = snapshot.loop_choreography;
+    return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
+  }
+
+  function ensureStepperRhythmEl() {
+    var existing = document.getElementById('stepper-rhythm');
+    if (existing) {
+      return existing;
+    }
+    if (!loopStepperEl) {
+      return null;
+    }
+    var p = document.createElement('p');
+    p.id = 'stepper-rhythm';
+    p.className = 'stepper-rhythm';
+    var meta =
+      typeof loopStepperEl.querySelector === 'function'
+        ? loopStepperEl.querySelector('.stepper-meta')
+        : null;
+    if (meta && typeof loopStepperEl.insertBefore === 'function') {
+      loopStepperEl.insertBefore(p, meta);
+    } else {
+      loopStepperEl.appendChild(p);
+    }
+    return p;
+  }
+
+  // Keep the trace on the figure when the inspector is below the mobile viewport.
+  var volume = null;
+
+  function traceLabels(loop) {
+    function endpoints(first, companion) {
+      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
+    }
+    return [
+      endpoints(loop.from, loop.secondary_from),
+      loop.decision_title,
+      endpoints(loop.to, loop.secondary_to),
+    ];
+  }
+
+  function selectTracePhase(index) {
+    if (state.activeLoopId && !resolveSimRefusal()) {
+      activateLoop(state.activeLoopId, index, false);
+    }
+  }
+
+  function syncVolume() {
+    if (!volume) return;
+    var loop = loopById[state.activeLoopId];
+    var members = loop ? [loop.from, loop.to, loop.secondary_from, loop.secondary_to] : [];
+    var blocked = Boolean(loop && resolveSimRefusal());
+    volume.update({
+      selected: state.selectedId,
+      focusRequest: preview && preview.focusRequest,
+      sites: snapshot.interfaces.filter(function (item) {
+        return matchesFilters(item) || members.indexOf(item.id) >= 0;
+      }).map(function (item) {
+        return {
+          id: item.id,
+          label: item.short_label,
+          output: item.direction === 'acts',
+          route: members.indexOf(item.id) >= 0,
+          refused: liveStatusFor(item.id) === 'refused',
+        };
+      }),
+      controller: loop && loop.decision_title,
+      onPhase: selectTracePhase,
+      phases: loop && traceLabels(loop),
+      phase: blocked ? 1 : state.loopStep,
+      blocked: blocked,
+      playing: state.loopPlaying && !blocked,
+      reduced: state.reducedMotion,
+      back: state.view === 'back',
+      scale: state.scaleX,
+      bpm: state.labSim ? state.labSim.breathBpm : 6,
+    });
+  }
+
+  function mountVolumeSwitch(bar) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'volume-toggle';
+    button.textContent = '3D volume';
+    button.setAttribute('aria-pressed', 'false');
+    var status = document.createElement('span');
+    status.className = 'volume-error';
+    status.setAttribute('role', 'status');
+    status.hidden = true;
+    function close(unavailable) {
+      if (volume) volume.dispose();
+      volume = null;
+      button.textContent = '3D volume';
+      button.setAttribute('aria-pressed', 'false');
+      status.textContent = unavailable ? '3D unavailable. The 2D atlas is active.' : '';
+      status.hidden = !unavailable;
+    }
+    button.addEventListener('click', async function (event) {
+      if (volume) {
+        close(false);
+        return;
+      }
+      var startY = window.scrollY;
+      button.disabled = true;
+      status.hidden = true;
+      try {
+        var module = await import('./sensory-volume.js');
+        volume = module.mountVolume(bodySvg.parentNode, function (id) {
+          selectSite(id, false);
+        }, function () { close(true); });
+        button.textContent = '2D atlas';
+        button.setAttribute('aria-pressed', 'true');
+        syncVolume();
+        // A late import must not take focus or scroll back from another section.
+        if (window.scrollY !== startY) return;
+        if (document.activeElement !== document.body && document.activeElement !== button) return;
+        var scene = bodySvg.parentNode.querySelector('.sensory-volume > .volume-scene');
+        if (!scene) return;
+        scene.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        if (event.detail === 0) {
+          scene.querySelector('canvas[tabindex]').focus({ preventScroll: true });
+        }
+      } catch {
+        close(true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    bar.appendChild(button);
+    bar.appendChild(status);
+  }
+
+  var trace = null;
+  function mountTrace() {
+    if (!bodySvg || !bodySvg.parentNode) {
+      return;
+    }
+    var bar = document.createElement('div');
+    bar.className = 'atlas-trace';
+    mountVolumeSwitch(bar);
+    var selector = document.createElement('select');
+    selector.setAttribute('aria-label', 'Trace a feedback loop');
+    selector.id = 'atlas-pathway';
+    var empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = 'Explore pathways';
+    selector.appendChild(empty);
+    snapshot.loops.forEach(function (loop) {
+      var option = document.createElement('option');
+      option.value = loop.id;
+      option.textContent = loop.name;
+      selector.appendChild(option);
+    });
+    selector.addEventListener('change', function () {
+      if (selector.value) {
+        activateLoop(selector.value, 0, true);
+      } else {
+        clearActiveLoop();
+      }
+    });
+    bar.appendChild(selector);
+    var caption = document.createElement('span');
+    caption.className = 'trace-caption';
+    bar.appendChild(caption);
+    var steps = ['Measure', 'Decide', 'Act'].map(function (label, index) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'trace-phase';
+      button.setAttribute('data-phase', index);
+      button.addEventListener('click', function () {
+        selectTracePhase(index);
+      });
+      bar.appendChild(button);
+      return { button: button, label: label };
+    });
+    var play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'trace-play';
+    play.addEventListener('click', function () {
+      loopPlayBtn.click();
+    });
+    bar.appendChild(play);
+    bodySvg.parentNode.parentNode.insertBefore(bar, bodySvg.parentNode);
+    trace = { selector: selector, steps: steps, caption: caption, play: play };
+    syncTrace();
+  }
+
+  function syncTrace() {
+    syncVolume();
+    if (!trace) {
+      return;
+    }
+    var loop = loopById[state.activeLoopId];
+    var blocked = Boolean(loop && resolveSimRefusal());
+    var phase = blocked ? 1 : state.loopStep;
+    bodySvg.setAttribute('data-phase', loop ? String(phase) : 'none');
+    bodySvg.setAttribute('data-blocked', blocked ? 'yes' : 'no');
+    trace.selector.value = state.activeLoopId || '';
+    trace.caption.hidden = Boolean(loop && !blocked);
+    trace.caption.textContent = blocked ? 'Output blocked' : 'Illustrative signal flow';
+    trace.play.hidden = !loop || blocked || state.reducedMotion;
+    trace.play.textContent = state.loopPlaying ? 'Pause' : 'Play';
+    trace.play.setAttribute('aria-label', state.loopPlaying ? 'Pause pathway' : 'Play pathway');
+    if (!loop) {
+      trace.steps.forEach(function (step) { step.button.hidden = true; });
+      return;
+    }
+    var labels = traceLabels(loop);
+    trace.steps.forEach(function (step, index) {
+      step.button.hidden = blocked;
+      step.button.textContent = labels[index];
+      step.button.setAttribute('aria-label', step.label + ' · ' + labels[index]);
+      step.button.setAttribute('aria-pressed', phase === index ? 'true' : 'false');
+    });
+  }
+
+  function applyStageHighlight(stageIdx) {
+    state.loopStep = stageIdx;
+    syncTrace();
+    loopRuntime.segDoms.forEach(function (entry) {
+      var active =
+        (entry.seg.stage === 0 && (stageIdx === 0 || stageIdx === 1)) ||
+        (entry.seg.stage === 2 && stageIdx === 2);
+      if (entry.el && entry.el.classList) {
+        entry.el.classList.toggle('is-active', active);
+      }
+    });
+    if (loopRuntime.nodeBox && loopRuntime.nodeBox.classList) {
+      loopRuntime.nodeBox.classList.toggle('is-active', stageIdx === 1);
+    }
+    var activeLoop = state.activeLoopId ? loopById[state.activeLoopId] : null;
+    if (activeLoop) {
+      document.querySelectorAll('.step-tab').forEach(function (tb) {
+        tb.setAttribute(
+          'aria-pressed',
+          Number(tb.getAttribute('data-step')) === stageIdx ? 'true' : 'false'
+        );
+      });
+      if (stepperTextEl) {
+        stepperTextEl.textContent = activeLoop.steps[stageIdx];
+      }
+    }
+  }
+
+  function flashDecisionNode() {
+    var box = loopRuntime.nodeBox;
+    if (!box || !box.classList) {
+      return;
+    }
+    box.classList.add('flash');
+    scheduleLoopTimeout(function () {
+      if (box.classList) {
+        box.classList.remove('flash');
+      }
+    }, 240);
+  }
+
+  function spawnRipple(pt, kindKey) {
+    if (!pt || state.reducedMotion) {
+      return;
+    }
+    var cls =
+      kindKey === 'secondary' ? 'rp rp-sec' : kindKey === 'act' ? 'rp rp-act' : 'rp rp-meas';
+    var circle = svgEl('circle', {
+      class: cls,
+      cx: pt.x.toFixed(1),
+      cy: pt.y.toFixed(1),
+      r: '4',
+      opacity: '0.85',
+    });
+    loopLayer.appendChild(circle);
+    loopRuntime.ripples.push({ el: circle, startTs: nowMs(), dur: 460 });
+  }
+
+  function spawnPacket(segEntry, durationMs, initialOffsetMs, onArrive) {
+    if (!segEntry || !segEntry.el || state.reducedMotion) {
+      return;
+    }
+    var kind = segEntry.seg.kind;
+    var kindCls =
+      kind === 'secondary' ? 'pk-sec' : kind === 'act' ? 'pk-act' : 'pk-meas';
+    var g = svgEl('g', { class: 'pk ' + kindCls });
+    var radii = [5, 3.6, 2.6, 1.7];
+    var dots = [];
+    for (var i = 0; i < radii.length; i += 1) {
+      var dot = svgEl('circle', {
+        class: 'pk-dot pk-' + i,
+        cx: segEntry.startPt[0],
+        cy: segEntry.startPt[1],
+        r: String(radii[i]),
+        opacity: i === 0 && initialOffsetMs > 0 ? '0.9' : '0',
+      });
+      g.appendChild(dot);
+      dots.push(dot);
+    }
+    loopLayer.appendChild(g);
+    loopRuntime.packets.push({
+      g: g,
+      dots: dots,
+      segEntry: segEntry,
+      startTs: nowMs() - (initialOffsetMs || 0),
+      dur: durationMs,
+      onArrive: onArrive || null,
+      arrived: false,
+    });
+  }
+
+  function dispatchActBurst(loopId, rhythm) {
+    if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+      return;
+    }
+    applyStageHighlight(1);
+    flashDecisionNode();
+    var pulses = rhythm && rhythm.pulses ? rhythm.pulses : {};
+    var actKind = pulses.act || 'cue';
+    var latency = typeof pulses.latency_ms === 'number' ? pulses.latency_ms : 60;
+    var actSegs = loopRuntime.actSegs;
+
+    function fireOnePass(passDur) {
+      if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+        return;
+      }
+      applyStageHighlight(2);
+      actSegs.forEach(function (entry) {
+        var stagger = entry.seg.branch_from ? 240 : 0;
+        var launch = function () {
+          if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+            return;
+          }
+          spawnPacket(entry, passDur, 0, function () {
+            if (typeof entry.el.getPointAtLength === 'function') {
+              spawnRipple(entry.el.getPointAtLength(entry.len), entry.seg.kind);
+            }
+          });
+        };
+        if (stagger > 0) {
+          scheduleLoopTimeout(launch, stagger);
+        } else {
+          launch();
+        }
+      });
+    }
+
+    if (actKind === 'burst-pair') {
+      var gap = typeof pulses.burst_gap_ms === 'number' ? pulses.burst_gap_ms : 140;
+      scheduleLoopTimeout(function () {
+        fireOnePass(520);
+      }, latency);
+      scheduleLoopTimeout(function () {
+        fireOnePass(520);
+      }, latency + gap);
+    } else if (actKind === 'gamma-train') {
+      var count = typeof pulses.train === 'number' ? pulses.train : 5;
+      var tGap = typeof pulses.train_gap_ms === 'number' ? pulses.train_gap_ms : 90;
+      for (var k = 0; k < count; k += 1) {
+        (function (idx) {
+          scheduleLoopTimeout(function () {
+            fireOnePass(480);
+          }, latency + idx * tGap);
+        })(k);
+      }
+    } else {
+      scheduleLoopTimeout(function () {
+        fireOnePass(actKind === 'ramp' ? 880 : 720);
+      }, latency);
+    }
+  }
+
+  function spawnMeasureBeat(loopId, rhythm, initialOffsetMs) {
+    if (!loopRuntime.measSeg || !state.loopPlaying || state.reducedMotion) {
+      return;
+    }
+    loopRuntime.beatCount += 1;
+    var beatNum = loopRuntime.beatCount;
+    var pulses = rhythm && rhythm.pulses ? rhythm.pulses : {};
+    var decideEvery = typeof pulses.decide_every === 'number' ? pulses.decide_every : 0;
+    var shouldDecide =
+      decideEvery === 1 || (decideEvery > 1 && (beatNum === 1 || beatNum % decideEvery === 0));
+    applyStageHighlight(0);
+    spawnPacket(loopRuntime.measSeg, 640, initialOffsetMs || 0, function () {
+      if (shouldDecide) {
+        dispatchActBurst(loopId, rhythm);
+      } else {
+        flashDecisionNode();
+      }
+    });
+  }
+
+  function resolveSimRefusal() {
+    var scenario = state.surface === 'app' && snapshot.live_scenarios[state.scenario];
+    var loop = loopById[state.activeLoopId];
+    if (!loop) {
+      return null;
+    }
+    if (scenario && scenario.refused) {
+      var refused = [loop.from, loop.to, loop.secondary_from, loop.secondary_to].find(function (id) {
+        return id && Object.prototype.hasOwnProperty.call(scenario.refused, id);
+      });
+      if (refused) {
+        return scenario.refused[refused];
+      }
+    }
+    var sim = state.labSim;
+    if (!sim || !sim.enabled) {
+      return null;
+    }
+    var simCfg = snapshot.lab && snapshot.lab.loop_simulator ? snapshot.lab.loop_simulator : null;
+    var qGate = simCfg && typeof simCfg.quality_admit_threshold === 'number'
+      ? simCfg.quality_admit_threshold
+      : 0.55;
+    if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
+      return (
+        'REFUSED (bluetooth_a2dp_refused): 180 ms wireless A2DP exceeds 40 ms Tier-1 ' +
+        'phase-lock limit — ControlTrustGate latched safe-zero.'
+      );
+    }
+    if (typeof sim.quality === 'number' && sim.quality < qGate) {
+      return (
+        'REFUSED (quality_below_gate): signal quality ' +
+        Math.round(sim.quality * 100) +
+        '% < ' +
+        Math.round(qGate * 100) +
+        '% gate (sigma_phi >= pi/6 rad) — ControlTrustGate holding safe-zero.'
+      );
+    }
+    return null;
+  }
+
+  function startLoopAnimation(loopId) {
+    clearLoopAnimation();
+    if (state.reducedMotion || !state.loopPlaying || !loopRuntime.measSeg || resolveSimRefusal()) {
+      return;
+    }
+    var rhythm = resolveRhythm(loopId);
+    var pulses = rhythm && rhythm.pulses ? rhythm.pulses : {};
+    var t0 = nowMs();
+    loopRuntime.startTs = t0;
+    loopRuntime.beatCount = 0;
+    loopRuntime.nextRsaDecideAt = t0 + 900;
+
+    spawnMeasureBeat(loopId, rhythm, 90);
+    var firstDelay =
+      typeof pulses.measure_every_ms === 'number' ? pulses.measure_every_ms : 900;
+    loopRuntime.nextMeasAt = t0 + firstDelay;
+
+    var baseOpacities = [1.0, 0.72, 0.45, 0.22];
+
+    function stepFrame(ts) {
+      if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+        loopRuntime.rafId = null;
+        return;
+      }
+      if (document.hidden) {
+        loopRuntime.rafId = null;
+        return;
+      }
+
+      if (ts >= loopRuntime.nextMeasAt) {
+        spawnMeasureBeat(loopId, rhythm, 0);
+        var bpmScale =
+          state.labSim && state.labSim.enabled && state.labSim.breathBpm > 0
+            ? 6.0 / state.labSim.breathBpm
+            : 1.0;
+        if (loopId === 'rsa-01hz') {
+          var minMs = typeof pulses.beat_ms_min === 'number' ? pulses.beat_ms_min : 760;
+          var maxMs = typeof pulses.beat_ms_max === 'number' ? pulses.beat_ms_max : 1080;
+          var mid = (minMs + maxMs) / 2;
+          var amp = (maxMs - minMs) / 2;
+          var rsaPeriod = Math.max(4000, Math.round(10000 * bpmScale));
+          var phase = ((ts - loopRuntime.startTs) % rsaPeriod) / rsaPeriod;
+          loopRuntime.nextMeasAt = ts + mid - amp * Math.cos(phase * Math.PI * 2);
+        } else {
+          var stepMs =
+            typeof pulses.measure_every_ms === 'number' ? pulses.measure_every_ms : 1200;
+          var mult = loopId === 'breath-pacer' ? bpmScale : 1.0;
+          loopRuntime.nextMeasAt = ts + Math.round(stepMs * mult);
+        }
+      }
+
+      if (loopId === 'rsa-01hz' && ts >= loopRuntime.nextRsaDecideAt) {
+        dispatchActBurst(loopId, rhythm);
+        var decMs = typeof pulses.decide_every_ms === 'number' ? pulses.decide_every_ms : 5000;
+        loopRuntime.nextRsaDecideAt = ts + decMs;
+      }
+
+      var keptPackets = [];
+      for (var p = 0; p < loopRuntime.packets.length; p += 1) {
+        var pk = loopRuntime.packets[p];
+        var u = (ts - pk.startTs) / pk.dur;
+        if (u >= 1 && !pk.arrived) {
+          pk.arrived = true;
+          if (pk.onArrive) {
+            pk.onArrive();
+          }
+        }
+        if (u >= 1.16) {
+          if (pk.g && pk.g.parentNode) {
+            pk.g.parentNode.removeChild(pk.g);
+          }
+          continue;
+        }
+        var elPath = pk.segEntry.el;
+        var hasGeom = typeof elPath.getPointAtLength === 'function' && pk.segEntry.len > 0;
+        for (var d = 0; d < pk.dots.length; d += 1) {
+          var du = u - d * 0.038;
+          var dot = pk.dots[d];
+          if (du <= 0 || du >= 1) {
+            dot.setAttribute('opacity', '0');
+            continue;
+          }
+          var edge = Math.min(1, du / 0.06, (1 - du) / 0.08);
+          var op = Math.max(0, Math.min(1, baseOpacities[d] * edge));
+          if (hasGeom) {
+            var pt = elPath.getPointAtLength(du * pk.segEntry.len);
+            dot.setAttribute('cx', pt.x.toFixed(1));
+            dot.setAttribute('cy', pt.y.toFixed(1));
+          }
+          dot.setAttribute('opacity', op.toFixed(3));
+        }
+        keptPackets.push(pk);
+      }
+      loopRuntime.packets = keptPackets;
+
+      var keptRipples = [];
+      for (var r = 0; r < loopRuntime.ripples.length; r += 1) {
+        var rp = loopRuntime.ripples[r];
+        var ru = Math.max(0, (ts - rp.startTs) / rp.dur);
+        if (ru >= 1) {
+          if (rp.el && rp.el.parentNode) {
+            rp.el.parentNode.removeChild(rp.el);
+          }
+          continue;
+        }
+        rp.el.setAttribute('r', (4 + ru * 16).toFixed(1));
+        rp.el.setAttribute('opacity', ((1 - ru) * 0.82).toFixed(3));
+        keptRipples.push(rp);
+      }
+      loopRuntime.ripples = keptRipples;
+
+      if (typeof window.requestAnimationFrame === 'function') {
+        loopRuntime.rafId = window.requestAnimationFrame(stepFrame);
+      }
+    }
+
+    if (typeof window.requestAnimationFrame === 'function') {
+      loopRuntime.rafId = window.requestAnimationFrame(stepFrame);
+    }
+  }
+
+  function renderLoopOverlay() {
+    clearLoopAnimation();
+    loopTracksLayer.textContent = '';
+    loopLayer.textContent = '';
+    loopRuntime.nodeBox = null;
+    loopRuntime.segDoms = [];
+    loopRuntime.measSeg = null;
+    loopRuntime.actSegs = [];
+
+    syncTrace();
+    var isLoopActive = Boolean(state.activeLoopId);
+    if (bodySvg) {
+      if (bodySvg.classList) {
+        bodySvg.classList.toggle('loop-on', isLoopActive);
+      }
+      bodySvg.setAttribute('data-loop-active', isLoopActive ? '1' : '0');
+    }
+    if (
+      window.FLUCTARA_ANATOMY_CONTROLLER &&
+      typeof window.FLUCTARA_ANATOMY_CONTROLLER.syncViewBox === 'function'
+    ) {
+      window.FLUCTARA_ANATOMY_CONTROLLER.syncViewBox();
+    }
+
+    if (!state.activeLoopId) {
+      return;
+    }
+    var loop = loopById[state.activeLoopId];
+    var routeState = resolveRouteState(state.activeLoopId);
+    if (!loop || !routeState) {
+      return;
+    }
+
+    var simRefusal = resolveSimRefusal();
+    if (simRefusal) {
+      state.loopStep = 1;
+      stopAutoStep();
+    }
+    var step = state.loopStep;
+    routeState.segments.forEach(function (seg) {
+      var d = pointsToPathD(seg.pts);
+      loopTracksLayer.appendChild(svgEl('path', { class: 'lt-bg', d: d }));
+      var active =
+        (seg.stage === 0 && (step === 0 || step === 1)) || (seg.stage === 2 && step === 2);
+      var tr = svgEl('path', {
+        class: 'lt lt-' + seg.kind + (active ? ' is-active' : ''),
+        d: d,
+        'data-stage': seg.stage,
+        'data-kind': seg.kind,
+      });
+      if (seg.arrow) {
+        tr.setAttribute('marker-end', 'url(#loop-arrow)');
+      }
+      loopTracksLayer.appendChild(tr);
+      var len = typeof tr.getTotalLength === 'function' ? tr.getTotalLength() : 100;
+      var entry = { seg: seg, el: tr, len: len, startPt: seg.pts[0] };
+      loopRuntime.segDoms.push(entry);
+      if (seg.stage === 0) {
+        loopRuntime.measSeg = entry;
+      } else {
+        loopRuntime.actSegs.push(entry);
+      }
+    });
+
+    var node = routeState.node;
+    var bx = node[0];
+    var by = node[1];
+    var boxW = node[2];
+    var boxH = node[3];
+    var nodeGroup = svgEl('g', { class: 'loop-node', 'data-loop-id': state.activeLoopId });
+    var boxEl = svgEl('rect', {
+      class: 'ln-box' + (simRefusal ? ' is-refused' : step === 1 ? ' is-active' : ''),
+      x: bx,
+      y: by,
+      width: boxW,
+      height: boxH,
+      rx: '6',
+    });
+    nodeGroup.appendChild(boxEl);
+    loopRuntime.nodeBox = boxEl;
+
+    var t1 = svgEl('text', { class: 'ln-title', x: bx + boxW / 2, y: by + 18 });
+    t1.textContent = loop.decision_title;
+    nodeGroup.appendChild(t1);
+
+    var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
+    t2.textContent = simRefusal ? 'SAFE-ZERO REFUSED' : loop.decision_sub;
+    nodeGroup.appendChild(t2);
+    loopLayer.appendChild(nodeGroup);
+
+    if (state.loopPlaying && !state.reducedMotion && !simRefusal) {
+      startLoopAnimation(state.activeLoopId);
+    }
+  }
+
+  function drawIllustrativeWave(item, liveState) {
+    if (!waveCanvas || !waveCanvas.getContext) {
+      return;
+    }
+    var ctx = waveCanvas.getContext('2d');
+    if (!ctx) {
+      return;
+    }
+    var w = waveCanvas.width;
+    var h = waveCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    var cs = window.getComputedStyle ? window.getComputedStyle(document.documentElement) : null;
+    function readVar(name, fallback) {
+      var val = cs ? cs.getPropertyValue(name).trim() : '';
+      return val || fallback;
+    }
+
+    var simRefusal = resolveSimRefusal();
+    var simActive = Boolean(state.labSim && state.labSim.enabled && state.activeLoopId);
+    var effectiveRefused = liveState === 'refused' || Boolean(simRefusal);
+    var color =
+      effectiveRefused
+        ? readVar('--state-refused', '#ff6b7a')
+        : item.direction === 'acts'
+          ? readVar('--dir-act', '#ffbd72')
+          : item.status === 'simulated' || liveState === 'simulated'
+            ? readVar('--state-simulated', '#c4a7ff')
+            : readVar('--dir-measure', '#54dcee');
+    var axis = readVar('--border-subtle', 'rgba(149, 213, 221, 0.2)');
+
+    ctx.strokeStyle = axis;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    var waveLabel = document.getElementById('wave-label');
+    var waveStamp = document.getElementById('wave-stamp');
+    if (waveLabel) {
+      waveLabel.textContent = item.modality + ' · schematic signature';
+    }
+    if (waveStamp) {
+      waveStamp.textContent =
+        effectiveRefused
+          ? 'REFUSED — safe-zero flatline'
+          : simActive
+            ? 'Interactive simulation — not live telemetry'
+            : 'Illustrative schematic (not measurement)';
+    }
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+
+    var freqScale =
+      simActive && state.labSim.breathBpm > 0 ? state.labSim.breathBpm / 6.0 : 1.0;
+    var ampScale = simActive ? 0.35 + 0.65 * state.labSim.quality : 1.0;
+    var noiseAmt = simActive ? state.labSim.noise : 0;
+
+    for (var x = 0; x <= w; x += 2) {
+      var rawT = x / w;
+      var t = simActive ? (rawT * freqScale) % 1 : rawT;
+      var y = 0;
+      if (effectiveRefused) {
+        y = 0;
+      } else if (item.wave_kind === 'ecg') {
+        var ph = (t * 4) % 1;
+        y =
+          ph > 0.14 && ph < 0.2
+            ? -0.14 * Math.sin(((ph - 0.14) / 0.06) * Math.PI)
+            : ph > 0.24 && ph < 0.27
+              ? 0.22
+              : ph >= 0.27 && ph < 0.31
+                ? -0.88
+                : ph >= 0.31 && ph < 0.34
+                  ? 0.3
+                  : ph > 0.42 && ph < 0.56
+                    ? -0.26 * Math.sin(((ph - 0.42) / 0.14) * Math.PI)
+                    : 0;
+      } else if (item.wave_kind === 'eeg') {
+        y =
+          0.42 * Math.sin(t * Math.PI * 10) +
+          0.24 * Math.sin(t * Math.PI * 26 + 0.7) +
+          0.14 * Math.sin(t * Math.PI * 52);
+      } else if (item.wave_kind === 'binaural') {
+        y = 0.78 * (0.5 + 0.5 * Math.sin(t * Math.PI * 6)) * Math.sin(t * Math.PI * 44);
+      } else if (item.wave_kind === 'tactile') {
+        y = 0.76 * Math.max(0, Math.sin(t * Math.PI * 4)) * Math.sin(t * Math.PI * 30);
+      } else if (item.wave_kind === 'breath') {
+        y = 0.72 * Math.sin(t * Math.PI * 4 - Math.PI / 2);
+      } else if (item.wave_kind === 'ppg') {
+        var pph = (t * 5) % 1;
+        y =
+          -(
+            0.78 * Math.exp(-Math.pow((pph - 0.22) / 0.1, 2)) +
+            0.34 * Math.exp(-Math.pow((pph - 0.48) / 0.14, 2))
+          ) + 0.35;
+      } else if (item.wave_kind === 'eda') {
+        y =
+          -0.35 * Math.exp(-Math.pow((t - 0.35) / 0.18, 2)) -
+          0.22 * Math.exp(-Math.pow((t - 0.72) / 0.22, 2)) +
+          0.2;
+      } else if (item.wave_kind === 'cymatics') {
+        y = 0.72 * Math.cos(t * Math.PI * 8) * Math.cos(t * Math.PI * 2);
+      } else if (item.wave_kind === 'step') {
+        y = (Math.floor(t * 6) % 2 === 0 ? -0.45 : 0.45) * (t > 0.15 && t < 0.85 ? 1 : 0.3);
+      } else if (item.wave_kind === 'motion') {
+        y = 0.55 * Math.sin(t * Math.PI * 14) * Math.exp(-Math.pow((t - 0.5) / 0.32, 2));
+      } else if (item.wave_kind === 'pupil') {
+        y =
+          -0.48 * Math.exp(-Math.pow((t - 0.32) / 0.14, 2)) +
+          0.22 * Math.sin(t * Math.PI * 4) +
+          0.12;
+      } else if (item.wave_kind === 'semg') {
+        var burst = Math.exp(-Math.pow((t - 0.45) / 0.14, 2));
+        y = (0.12 + 0.72 * burst) * Math.sin(t * Math.PI * 64) * Math.cos(t * Math.PI * 23);
+      } else if (item.wave_kind === 'capno') {
+        var cph = (t * 3) % 1;
+        y =
+          cph < 0.18
+            ? 0.45
+            : cph < 0.28
+              ? 0.45 - ((cph - 0.18) / 0.1) * 0.95
+              : cph < 0.78
+                ? -0.5 - ((cph - 0.28) / 0.5) * 0.14
+                : -0.64 + ((cph - 0.78) / 0.22) * 1.09;
+      } else if (item.wave_kind === 'scg') {
+        var sph = (t * 4) % 1;
+        y =
+          0.76 *
+            Math.exp(-Math.pow((sph - 0.26) / 0.05, 2)) *
+            Math.sin((sph - 0.26) * Math.PI * 36) +
+          0.32 *
+            Math.exp(-Math.pow((sph - 0.62) / 0.06, 2)) *
+            Math.sin((sph - 0.62) * Math.PI * 28);
+      } else if (item.wave_kind === 'egg') {
+        y = 0.62 * Math.sin(t * Math.PI * 6 - 0.4) + 0.14 * Math.sin(t * Math.PI * 12);
+      } else if (item.wave_kind === 'cop') {
+        y = 0.46 * Math.sin(t * Math.PI * 5) + 0.28 * Math.cos(t * Math.PI * 9 + 0.6);
+      } else if (item.wave_kind === 'bcg') {
+        var bph = (t * 4) % 1;
+        y =
+          (0.68 * Math.exp(-Math.pow((bph - 0.3) / 0.045, 2)) -
+            0.42 * Math.exp(-Math.pow((bph - 0.22) / 0.04, 2)) -
+            0.35 * Math.exp(-Math.pow((bph - 0.39) / 0.045, 2))) *
+            -1 +
+          0.16 * Math.sin(t * Math.PI * 2);
+      } else {
+        y = 0.38 * Math.sin(t * Math.PI * 3) + 0.14 * Math.cos(t * Math.PI * 7);
+      }
+      if (!effectiveRefused && simActive) {
+        var ripple =
+          noiseAmt *
+          0.45 *
+          (Math.sin(rawT * Math.PI * 73) * 0.6 + Math.cos(rawT * Math.PI * 131) * 0.4);
+        y = Math.max(-1, Math.min(1, y * ampScale + ripple));
+      }
+      var py = h / 2 + y * (h * 0.42);
+      if (x === 0) {
+        ctx.moveTo(x, py);
+      } else {
+        ctx.lineTo(x, py);
+      }
+    }
+    ctx.stroke();
+  }
+
+  function renderInspector() {
+    var item = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
+    if (!item) {
+      return;
+    }
+    var liveState = liveStatusFor(item.id);
+    var effStatus = liveState === 'simulated' ? 'simulated' : item.status;
+    var statusInfo = snapshot.status_labels[effStatus];
+
+    var badges = document.getElementById('insp-badges');
+    badges.textContent = '';
+
+    var dirPill = document.createElement('span');
+    dirPill.className = 'pill ' + (item.direction === 'measures' ? 'pill-measures' : 'pill-acts');
+    dirPill.textContent = item.direction === 'measures' ? '● Measures (Input)' : '◆ Acts (Output)';
+    badges.appendChild(dirPill);
+
+    var stPill = document.createElement('span');
+    stPill.className =
+      'pill ' +
+      (effStatus === 'works_today'
+        ? 'pill-works'
+        : effStatus === 'simulated'
+          ? 'pill-simulated'
+          : 'pill-planned');
+    stPill.textContent = item.status_breakdown || statusInfo.glyph + ' ' + statusInfo.label;
+    badges.appendChild(stPill);
+
+    if (liveState) {
+      var lp = document.createElement('span');
+      lp.className =
+        'pill ' +
+        (liveState === 'refused'
+          ? 'pill-refused'
+          : liveState === 'active'
+            ? 'pill-loop'
+            : liveState === 'simulated'
+              ? 'pill-simulated'
+              : 'pill-planned');
+      lp.textContent =
+        liveState === 'refused'
+          ? '✕ Live: Refused'
+          : liveState === 'active'
+            ? '● Live: Active'
+            : liveState === 'simulated'
+              ? '◈ Live: Simulated'
+              : '○ Live: Idle';
+      badges.appendChild(lp);
+    }
+
+    document.getElementById('insp-title').textContent = item.modality;
+    document.getElementById('insp-site').textContent =
+      'Body site: ' + item.site + ' · Views: ' + item.views.join(' / ');
+    document.getElementById('insp-desc').textContent = item.summary;
+
+    var devEl = document.getElementById('insp-devices');
+    devEl.textContent = '';
+    var statusBadgeMap = {
+      works_today: ['s-works', '✓ Works today'],
+      partial: ['s-partial', '◐ Partial'],
+      simulated: ['s-sim', '◈ Simulated'],
+      planned: ['s-planned', '○ Planned'],
+    };
+
+    var visibleDevices = devicesForActiveFilter(item);
+    var listToRender = visibleDevices.length > 0 ? visibleDevices : item.devices;
+
+    listToRender.forEach(function (dev) {
+      var li = document.createElement('li');
+      li.className = 'device-row';
+      if (dev.device_type) {
+        li.setAttribute('data-device-type', dev.device_type);
+      }
+      li.setAttribute('data-public-status', dev.public_status);
+      li.setAttribute('data-integration', dev.integration);
+
+      var nm = document.createElement('span');
+      nm.className = 'device-name';
+      nm.textContent = dev.name;
+
+      var st = document.createElement('span');
+      var entry = statusBadgeMap[dev.public_status] || ['s-planned', '○ Planned'];
+      st.className = 'device-cat-status ' + entry[0];
+      st.textContent = dev.status_plain ? entry[1] + ' · ' + dev.status_plain : entry[1];
+
+      var det = document.createElement('span');
+      det.className = 'device-detail';
+      det.textContent = dev.detail;
+
+      li.appendChild(nm);
+      li.appendChild(st);
+      if (dev.manufacturer && dev.manufacturer.url) {
+        li.appendChild(createManufacturerLink(dev));
+        if (dev.manufacturer.model_note) {
+          var mNote = document.createElement('span');
+          mNote.className = 'mn';
+          mNote.textContent = dev.manufacturer.model_note;
+          li.appendChild(mNote);
+        }
+      }
+      li.appendChild(det);
+      if (dev.technical_detail) {
+        var tech = document.createElement('details');
+        tech.className = 'device-tech';
+        var sum = document.createElement('summary');
+        sum.textContent = 'Technical identifiers';
+        var code = document.createElement('code');
+        code.textContent = dev.technical_detail;
+        tech.appendChild(sum);
+        tech.appendChild(code);
+        li.appendChild(tech);
+      }
+      devEl.appendChild(li);
+    });
+
+    var noteEl = document.getElementById('insp-note');
+    var inspEl = document.getElementById('inspector');
+    if (inspEl && snapshot.manufacturer_disclaimer && !document.getElementById('insp-disclaimer')) {
+      var disc = document.createElement('p');
+      disc.id = 'insp-disclaimer';
+      disc.className = 'mfr-disclaimer';
+      disc.textContent = snapshot.manufacturer_disclaimer;
+      if (typeof inspEl.insertBefore === 'function' && noteEl) {
+        inspEl.insertBefore(disc, noteEl);
+      } else {
+        inspEl.appendChild(disc);
+      }
+    }
+    if (liveState === 'refused') {
+      noteEl.className = 'inspector-note is-refused';
+      noteEl.textContent = snapshot.live_scenarios[state.scenario].refused[item.id];
+    } else {
+      noteEl.className = 'inspector-note';
+      noteEl.textContent = item.note;
+    }
+
+    drawIllustrativeWave(item, liveState);
+  }
+
+  function renderLoops() {
+    if (!loopListEl) {
+      return;
+    }
+    loopListEl.textContent = '';
+    snapshot.loops.forEach(function (loop) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'loop-btn';
+      btn.id = 'loop-' + loop.id;
+      btn.setAttribute('data-loop-id', loop.id);
+      btn.setAttribute('aria-pressed', state.activeLoopId === loop.id ? 'true' : 'false');
+
+      var titleSpan = document.createElement('span');
+      titleSpan.className = 'loop-btn-title';
+      titleSpan.textContent = loop.name;
+
+      var subSpan = document.createElement('span');
+      subSpan.className = 'loop-btn-sub';
+      subSpan.textContent = loop.badge;
+
+      btn.appendChild(titleSpan);
+      btn.appendChild(subSpan);
+      btn.addEventListener('click', function () {
+        if (state.activeLoopId === loop.id) {
+          clearActiveLoop();
+        } else {
+          activateLoop(loop.id, 0, !state.reducedMotion);
+        }
+      });
+      loopListEl.appendChild(btn);
+    });
+
+    var active = state.activeLoopId ? loopById[state.activeLoopId] : null;
+    if (loopStepperEl) {
+      loopStepperEl.hidden = !active;
+    }
+    if (clearLoopBtn) {
+      clearLoopBtn.hidden = !active;
+    }
+    if (active) {
+      var simRefusalText = resolveSimRefusal();
+      document.querySelectorAll('.step-tab').forEach(function (tb) {
+        tb.disabled = Boolean(simRefusalText);
+        tb.setAttribute(
+          'aria-pressed',
+          Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
+        );
+      });
+      if (stepperTextEl) {
+        stepperTextEl.textContent = simRefusalText ? 'Decision gate closed. Output stopped.' : active.steps[state.loopStep];
+      }
+      if (stepperGateEl) {
+        stepperGateEl.textContent = simRefusalText || active.gate;
+      }
+      var rhythmEl = ensureStepperRhythmEl();
+      var rhythm = resolveRhythm(active.id);
+      if (rhythmEl) {
+        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
+      }
+      if (loopPlayBtn) {
+        loopPlayBtn.disabled = Boolean(simRefusalText);
+        var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);
+        loopPlayBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+        loopPlayBtn.textContent = playing ? 'Pause' : 'Play';
+      }
+    }
+  }
+
+  function activateLoop(loopId, stepIdx, autoPlay) {
+    clearLoopAnimation();
+    state.activeLoopId = loopId;
+    state.loopStep = stepIdx;
+    state.loopPlaying = Boolean(autoPlay && !state.reducedMotion);
+    var loop = loopById[loopId];
+    if (loop && (!byId[loop.from].pos[state.view] || !byId[loop.to].pos[state.view])) {
+      setBodyView('front');
+    }
+    if (loop) {
+      if (stepIdx === 0) {
+        state.selectedId = loop.from;
+      } else if (stepIdx === 2) {
+        state.selectedId = loop.to;
+      }
+    }
+    syncAll();
+  }
+
+  function clearActiveLoop() {
+    stopAutoStep();
+    state.activeLoopId = null;
+    syncAll();
+  }
+
+  function stopAutoStep() {
+    clearLoopAnimation();
+    state.loopPlaying = false;
+    if (loopPlayBtn) {
+      loopPlayBtn.setAttribute('aria-pressed', 'false');
+      loopPlayBtn.textContent = 'Play';
+    }
+  }
+
+  function renderLiveBar() {
+    var liveBar = document.getElementById('live-bar');
+    if (!liveBar) {
+      return;
+    }
+    liveBar.hidden = state.surface !== 'app';
+    if (state.surface !== 'app') {
+      return;
+    }
+    var sc = snapshot.live_scenarios[state.scenario];
+    if (!sc) {
+      return;
+    }
+    document.querySelectorAll('.scenario-btn').forEach(function (btn) {
+      btn.setAttribute(
+        'aria-pressed',
+        btn.getAttribute('data-scenario') === state.scenario ? 'true' : 'false'
+      );
+    });
+    ['bus', 'worklet', 'audio', 'tactile'].forEach(function (key) {
+      var el = document.getElementById('tele-' + key);
+      if (el) {
+        el.textContent = sc[key];
+        el.className = 'tele-v ' + (sc.classes[key] || '');
+      }
+    });
+  }
+
+  function createManufacturerLink(dev) {
+    var mfr = dev.manufacturer;
+    var labelBase = dev.display_name || dev.name;
+    var a = document.createElement('a');
+    a.className = 'mfr-link';
+    a.href = mfr.url;
+    a.rel = 'noopener';
+    a.target = '_blank';
+    a.setAttribute('aria-label', labelBase + ' — ' + mfr.manufacturer + ' (' + mfr.hint + ')');
+    a.appendChild(document.createTextNode(mfr.manufacturer + ' '));
+    var hint = document.createElement('span');
+    hint.className = 'mfr-hint';
+    hint.textContent = '(' + mfr.hint + ')';
+    a.appendChild(hint);
+    return a;
+  }
+
+  function renderTable() {
+    if (!tbodyEl) {
+      return;
+    }
+    tbodyEl.textContent = '';
+    var shown = 0;
+    var seenIds = Object.create(null);
+    snapshot.interfaces.forEach(function (item) {
+      var visible = matchesFilters(item);
+      if (visible) {
+        shown += 1;
+      }
+      var statusInfo = snapshot.status_labels[item.status];
+      var tr = document.createElement('tr');
+      tr.hidden = !visible;
+      if (state.selectedId === item.id) {
+        tr.className = 'is-selected';
+      }
+      tr.tabIndex = 0;
+
+      var c1 = document.createElement('th');
+      c1.scope = 'row';
+      c1.textContent = item.site;
+
+      var c2 = document.createElement('td');
+      c2.className = 'td-mono';
+      c2.textContent = item.direction === 'measures' ? '● Measures' : '◆ Acts';
+
+      var c3 = document.createElement('td');
+      c3.textContent = item.modality;
+
+      var c4 = document.createElement('td');
+      var devList = document.createElement('div');
+      devList.className = 'tbl-dev-list';
+      var chipClassMap = {
+        works_today: 's-works',
+        simulated: 's-sim',
+        planned: 's-planned',
+      };
+      var rowDevices = devicesForActiveFilter(item);
+      rowDevices.forEach(function (d) {
+        var row = document.createElement('span');
+        row.className = 'tbl-dev';
+        if (d.device_type) {
+          row.setAttribute('data-device-type', d.device_type);
+          if (!seenIds[d.device_type]) {
+            seenIds[d.device_type] = true;
+            row.id = d.device_type;
+          }
+        }
+        row.setAttribute('data-public-status', d.public_status);
+        row.setAttribute('data-integration', d.integration);
+
+        var nameSpan = document.createElement('span');
+        nameSpan.className = 'tbl-dev-name';
+        nameSpan.textContent = d.name;
+        row.appendChild(nameSpan);
+
+        var dStatusInfo = snapshot.status_labels[d.public_status] || snapshot.status_labels.planned;
+        var chip = document.createElement('span');
+        chip.className = 'device-cat-status ' + (chipClassMap[d.public_status] || 's-planned');
+        chip.textContent = dStatusInfo.glyph + ' ' + dStatusInfo.label;
+        row.appendChild(document.createTextNode(' '));
+        row.appendChild(chip);
+
+        if (d.manufacturer && d.manufacturer.url) {
+          row.appendChild(document.createTextNode(' '));
+          var link = createManufacturerLink(d);
+          link.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+          });
+          row.appendChild(link);
+          if (d.manufacturer.model_note) {
+            row.appendChild(document.createTextNode(' '));
+            var tNote = document.createElement('span');
+            tNote.className = 'mn';
+            tNote.textContent = d.manufacturer.model_note;
+            row.appendChild(tNote);
+          }
+        }
+        devList.appendChild(row);
+      });
+      c4.appendChild(devList);
+
+      var c5 = document.createElement('td');
+      c5.className = 'td-mono';
+      if (state.statusFilter !== 'all') {
+        var fInfo = snapshot.status_labels[state.statusFilter] || statusInfo;
+        c5.textContent = fInfo.glyph + ' ' + rowDevices.length + ' ' + fInfo.label.toLowerCase();
+      } else {
+        c5.textContent = item.status_breakdown || statusInfo.glyph + ' ' + statusInfo.label;
+      }
+
+      tr.appendChild(c1);
+      tr.appendChild(c2);
+      tr.appendChild(c3);
+      tr.appendChild(c4);
+      tr.appendChild(c5);
+
+      tr.addEventListener('click', function () {
+        selectSite(item.id);
+      });
+      tr.addEventListener('keydown', function (event) {
+        // A manufacturer link owns its own keyboard activation.
+        if (event.target !== tr) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          selectSite(item.id);
+          // Selection rebuilds the table. Keep the keyboard on the replacement row.
+          var selected = tbodyEl.querySelector('tr.is-selected');
+          if (selected) selected.focus({ preventScroll: true });
+        }
+      });
+      tbodyEl.appendChild(tr);
+    });
+
+    if (visibleCountEl) {
+      visibleCountEl.textContent =
+        'Showing ' + shown + ' of ' + snapshot.interfaces.length + ' interfaces';
+    }
+  }
+
+  // A catalogue route is a reference association, never a personal placement.
+  var preview = null;
+
+  function setMapFilters(direction, status) {
+    state.dirFilter = direction;
+    state.statusFilter = status;
+    document.querySelectorAll('[data-dir]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.dir === direction));
+    });
+    document.querySelectorAll('[data-status]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.status === status));
+    });
+  }
+
+  function labelPathways(siteId) {
+    var count = 0;
+    Array.from(trace.selector.options).forEach(function (option) {
+      var loop = loopById[option.value];
+      if (!loop) return;
+      var match = siteId && usesSite(loop, siteId);
+      if (match) count += 1;
+      var text = loop.name + (match ? ' · This site' : '');
+      if (option.textContent !== text) option.textContent = text;
+    });
+    return count;
+  }
+
+  function syncPreview() {
+    if (!preview) return;
+    preview.bar.querySelectorAll('[data-preview-site]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.previewSite === state.selectedId));
+    });
+    var adjusted = state.dirFilter !== preview.direction || state.statusFilter !== preview.status;
+    var onSite = preview.sites.indexOf(state.selectedId) >= 0;
+    var count = labelPathways(onSite ? state.selectedId : '');
+    var message = 'No pathways use this site.';
+    if (!onSite) message = 'Viewing another site.';
+    else if (count === 1) message = 'One pathway uses this site.';
+    else if (count) message = count + ' pathways use this site.';
+    preview.note.textContent = message + ' Catalogue mapping only.' +
+      (adjusted ? ' Map filters temporarily widened.' : '');
+    document.querySelectorAll('#insp-devices .device-row').forEach(function (row) {
+      row.classList.toggle('is-preview-device', row.dataset.deviceType === preview.device);
+    });
+  }
+
+  function previewSite(id) {
+    var direction = matchesDirection(byId[id]) ? state.dirFilter : 'all';
+    var status = state.statusFilter === preview.publicStatus ? state.statusFilter : 'all';
+    setMapFilters(direction, status);
+    preview.focusRequest = { siteId: id };
+    selectSite(id, false);
+  }
+
+  function returnToDevice() {
+    var previous = preview;
+    preview = null;
+    previous.bar.remove();
+    labelPathways('');
+    setMapFilters(previous.direction, previous.status);
+    if (previous.selected && byId[state.selectedId] && !matchesFilters(byId[state.selectedId])) {
+      selectSite(previous.selected, false);
+    } else {
+      syncAll();
+    }
+    var origin = previous.origin;
+    if (!origin.isConnected || !origin.getClientRects().length) {
+      origin = document.getElementById('guide-search');
+      var fold = origin.closest('details.mobile-fold');
+      if (fold) fold.open = true;
+    }
+    origin.focus({ preventScroll: true });
+    origin.scrollIntoView({ block: 'center' });
+  }
+
+  function inspectDevice(deviceType, siteId, origin) {
+    if (!origin || !origin.isConnected || !snapshot.guide) return false;
+    var dev = snapshot.guide.device_directory.find(function (entry) {
+      return entry.device_type === deviceType;
+    });
+    if (!dev || dev.site_ids.indexOf(siteId) < 0 || !byId[siteId]) return false;
+    var traceBar = document.querySelector('.atlas-trace');
+    if (!traceBar) return false;
+    var bar = document.createElement('section');
+    bar.className = 'device-preview';
+    bar.setAttribute('aria-label', 'Catalogue sites for ' + dev.display_name);
+    var title = document.createElement('strong');
+    title.textContent = dev.display_name;
+    bar.appendChild(title);
+    var tabs = document.createElement('div');
+    tabs.className = 'preview-sites';
+    dev.site_ids.forEach(function (id) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.previewSite = id;
+      button.textContent = byId[id].short_label;
+      button.addEventListener('click', function () { previewSite(id); });
+      tabs.appendChild(button);
+    });
+    bar.appendChild(tabs);
+    var back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'device-return';
+    back.textContent = 'Back to device';
+    back.addEventListener('click', returnToDevice);
+    bar.appendChild(back);
+    var note = document.createElement('span');
+    note.setAttribute('role', 'status');
+    bar.appendChild(note);
+    if (preview) preview.bar.remove();
+    preview = {
+      device: deviceType, sites: dev.site_ids, publicStatus: dev.public_status,
+      bar: bar, origin: origin, note: note,
+      direction: preview ? preview.direction : state.dirFilter,
+      status: preview ? preview.status : state.statusFilter,
+      selected: preview ? preview.selected : state.selectedId,
+    };
+    traceBar.before(bar);
+    previewSite(siteId);
+    bar.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    bar.scrollIntoView({ block: 'start' });
+    return true;
+  }
+
+  function selectSite(id, focusMarker) {
+    var item = id ? byId[id] || byExtId[id] : null;
+    if (!item) {
+      return;
+    }
+    state.selectedId = id;
+    if (item.pos && !item.pos[state.view] && Array.isArray(item.views) && item.views[0]) {
+      setBodyView(item.views[0]);
+    }
+    syncAll();
+    if (focusMarker && byId[id] && typeof markersLayer.querySelector === 'function') {
+      var target = markersLayer.querySelector('.site-marker[data-site-id="' + id + '"]');
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+      }
+    }
+  }
+
+  function setBodyView(view) {
+    state.view = view;
+    var frontEl = document.getElementById('view-front');
+    var backEl = document.getElementById('view-back');
+    var frontBtn = document.getElementById('view-front-btn');
+    var backBtn = document.getElementById('view-back-btn');
+    var readoutEl = document.getElementById('view-readout');
+
+    if (frontEl) {
+      frontEl.classList.toggle('is-current', view === 'front');
+    }
+    if (backEl) {
+      backEl.classList.toggle('is-current', view === 'back');
+    }
+    if (frontBtn) {
+      frontBtn.setAttribute('aria-pressed', view === 'front' ? 'true' : 'false');
+    }
+    if (backBtn) {
+      backBtn.setAttribute('aria-pressed', view === 'back' ? 'true' : 'false');
+    }
+    if (readoutEl) {
+      readoutEl.textContent =
+        view === 'front'
+          ? 'Anterior (Front) · Anatomical Reference'
+          : 'Posterior (Back) · Occipital & Dorsal Tactile Reference';
+    }
+    if (
+      window.FLUCTARA_ANATOMY_CONTROLLER &&
+      typeof window.FLUCTARA_ANATOMY_CONTROLLER.syncView === 'function'
+    ) {
+      window.FLUCTARA_ANATOMY_CONTROLLER.syncView(view);
+    }
+  }
+
+  function syncMotionUI() {
+    document.documentElement.setAttribute(
+      'data-motion',
+      state.reducedMotion ? 'reduced' : 'normal'
+    );
+    if (motionBtn) {
+      motionBtn.setAttribute('aria-pressed', state.reducedMotion ? 'true' : 'false');
+      motionBtn.textContent = state.reducedMotion ? 'Reduced motion: On' : 'Reduced motion: Off';
+    }
+    if (state.reducedMotion) {
+      stopAutoStep();
+    }
+  }
+
+  function syncAll() {
+    renderLiveBar();
+    renderMarkers();
+    renderLoopOverlay();
+    renderLoops();
+    renderInspector();
+    renderTable();
+    syncPreview();
+    if (typeof CustomEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
+    }
+  }
+
+  var modeSiteBtn = document.getElementById('mode-site-btn');
+  var modeAppBtn = document.getElementById('mode-app-btn');
+  if (modeSiteBtn && modeAppBtn) {
+    modeSiteBtn.addEventListener('click', function () {
+      state.surface = 'site';
+      modeSiteBtn.setAttribute('aria-pressed', 'true');
+      modeAppBtn.setAttribute('aria-pressed', 'false');
+      syncAll();
+    });
+    modeAppBtn.addEventListener('click', function () {
+      state.surface = 'app';
+      modeSiteBtn.setAttribute('aria-pressed', 'false');
+      modeAppBtn.setAttribute('aria-pressed', 'true');
+      var sc = snapshot.live_scenarios[state.scenario];
+      if (sc) {
+        state.activeLoopId = sc.loop;
+        state.loopStep = 1;
+      }
+      syncAll();
+    });
+  }
+
+  document.querySelectorAll('.scenario-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.scenario = btn.getAttribute('data-scenario') || 'rsa_active';
+      var sc = snapshot.live_scenarios[state.scenario];
+      if (sc) {
+        state.activeLoopId = sc.loop;
+        state.loopStep = 1;
+        var refusedKeys = Object.keys(sc.refused || {});
+        state.selectedId = refusedKeys[0] || sc.active[0] || 'chest-ecg';
+      }
+      syncAll();
+    });
+  });
+
+  document.querySelectorAll('[data-dir]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.dirFilter = btn.getAttribute('data-dir') || 'all';
+      if (preview) preview.direction = state.dirFilter;
+      document.querySelectorAll('[data-dir]').forEach(function (other) {
+        other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+      });
+      if (state.dirFilter === 'loop' && !state.activeLoopId) {
+        state.activeLoopId = 'rsa-01hz';
+        state.loopStep = 0;
+      }
+      syncAll();
+    });
+  });
+
+  document.querySelectorAll('[data-status]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.statusFilter = btn.getAttribute('data-status') || 'all';
+      if (preview) preview.status = state.statusFilter;
+      document.querySelectorAll('[data-status]').forEach(function (other) {
+        other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+      });
+      syncAll();
+    });
+  });
+
+  var viewFrontBtn = document.getElementById('view-front-btn');
+  var viewBackBtn = document.getElementById('view-back-btn');
+  var overlayToggleBtn = document.getElementById('overlay-toggle-btn');
+  if (viewFrontBtn) {
+    viewFrontBtn.addEventListener('click', function () {
+      setBodyView('front');
+      syncAll();
+    });
+  }
+  if (viewBackBtn) {
+    viewBackBtn.addEventListener('click', function () {
+      setBodyView('back');
+      syncAll();
+    });
+  }
+  if (overlayToggleBtn) {
+    overlayToggleBtn.addEventListener('click', function () {
+      state.showInternal = !state.showInternal;
+      overlayToggleBtn.setAttribute('aria-pressed', state.showInternal ? 'true' : 'false');
+      document.querySelectorAll('[data-internal="1"]').forEach(function (el) {
+        el.classList.toggle('is-hidden', !state.showInternal);
+      });
+      if (typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
+      }
+    });
+  }
+
+  document.querySelectorAll('.step-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      if (!state.activeLoopId || resolveSimRefusal()) {
+        return;
+      }
+      activateLoop(state.activeLoopId, Number(tab.getAttribute('data-step')), false);
+    });
+  });
+
+  if (clearLoopBtn) {
+    clearLoopBtn.addEventListener('click', clearActiveLoop);
+  }
+
+  if (loopPlayBtn) {
+    loopPlayBtn.addEventListener('click', function () {
+      if (!state.activeLoopId) {
+        return;
+      }
+      if (state.loopPlaying) {
+        stopAutoStep();
+        applyStageHighlight(state.loopStep);
+        return;
+      }
+      if (state.reducedMotion) {
+        return;
+      }
+      state.loopPlaying = true;
+      loopPlayBtn.setAttribute('aria-pressed', 'true');
+      loopPlayBtn.textContent = 'Pause';
+      startLoopAnimation(state.activeLoopId);
+      syncTrace();
+    });
+  }
+
+  if (motionBtn) {
+    motionBtn.addEventListener('click', function () {
+      state.reducedMotion = !state.reducedMotion;
+      syncMotionUI();
+      syncAll();
+    });
+  }
+
+  if (motionMedia && motionMedia.addEventListener) {
+    motionMedia.addEventListener('change', function (event) {
+      state.reducedMotion = Boolean(event.matches);
+      syncMotionUI();
+      syncAll();
+    });
+  }
+
+  if (typeof MutationObserver === 'function') {
+    var themeObserver = new MutationObserver(function () {
+      var selected = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
+      if (selected) {
+        drawIllustrativeWave(selected, liveStatusFor(selected.id));
+      }
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+  }
+
+  window.addEventListener('pagehide', stopAutoStep);
+  if (document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        clearLoopAnimation();
+      } else if (state.activeLoopId && state.loopPlaying && !state.reducedMotion) {
+        startLoopAnimation(state.activeLoopId);
+      }
+    });
+  }
+
+  window.FLUCTARA_SENSORY_CONTROLLER = Object.freeze({
+    inspectDevice: inspectDevice,
+    selectSite: function (siteId) {
+      if (byId[siteId] || byExtId[siteId]) {
+        if (byId[siteId]) {
+          setMapFilters('all', 'all');
+        }
+        selectSite(siteId, false);
+        return true;
+      }
+      return false;
+    },
+    selectLoop: function (loopId) {
+      if (loopById[loopId]) {
+        activateLoop(loopId, 0, !state.reducedMotion);
+        return true;
+      }
+      return false;
+    },
+    setAnatomyFrame: function (figureId, scaleX, proportionId) {
+      var nextFig = typeof figureId === 'string' && figureId ? figureId : state.figureId;
+      var nextScale = typeof scaleX === 'number' && scaleX > 0 ? scaleX : state.scaleX;
+      var nextProp =
+        typeof proportionId === 'string' && proportionId ? proportionId : state.proportionId;
+      if (
+        state.figureId === nextFig &&
+        state.scaleX === nextScale &&
+        state.proportionId === nextProp
+      ) {
+        return false;
+      }
+      state.figureId = nextFig;
+      state.scaleX = nextScale;
+      state.proportionId = nextProp;
+      renderMarkers();
+      renderLoopOverlay();
+      return true;
+    },
+    setLabSimulation: function (cfg) {
+      if (!cfg || !cfg.enabled) {
+        state.labSim = null;
+      } else {
+        state.labSim = {
+          enabled: true,
+          breathBpm: typeof cfg.breathBpm === 'number' ? cfg.breathBpm : 6.0,
+          quality: typeof cfg.quality === 'number' ? cfg.quality : 0.9,
+          noise: typeof cfg.noise === 'number' ? cfg.noise : 0.1,
+          a2dpWireless: Boolean(cfg.a2dpWireless),
+        };
+      }
+      renderLoopOverlay();
+      renderLoops();
+      renderInspector();
+      if (typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
+      }
+      return true;
+    },
+    setRigHighlight: function (siteIds) {
+      state.rigSites = Array.isArray(siteIds) && siteIds.length > 0 ? siteIds.slice() : null;
+      renderMarkers();
+      return true;
+    },
+    getState: function () {
+      return {
+        selectedId: state.selectedId,
+        activeLoopId: state.activeLoopId,
+        view: state.view,
+        figureId: state.figureId,
+        proportionId: state.proportionId,
+        reducedMotion: state.reducedMotion,
+        showInternal: state.showInternal,
+        labSim: state.labSim
+          ? {
+              enabled: true,
+              breathBpm: state.labSim.breathBpm,
+              quality: state.labSim.quality,
+              noise: state.labSim.noise,
+              a2dpWireless: state.labSim.a2dpWireless,
+            }
+          : null,
+      };
+    },
+  });
+
+  mountTrace();
+  syncMotionUI();
+  syncAll();
+})();

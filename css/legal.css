@@ -1,0 +1,60 @@
+/*
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Standalone legal document styles
+*/
+
+.legal-back {
+  display: inline-block;
+  padding: 1rem 1.5rem;
+  color: var(--accent-cyan);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.legal-back:hover,
+.legal-back:focus-visible {
+  color: var(--accent-cyan-hover);
+  text-decoration: underline;
+}
+
+.legal {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+  line-height: 1.7;
+}
+
+.legal h1 {
+  margin-bottom: 0.5rem;
+}
+
+.legal .updated {
+  color: var(--text-secondary);
+  margin-bottom: 2rem;
+}
+
+.legal h2 {
+  margin-top: 2rem;
+}
+
+.legal p,
+.legal li {
+  margin-bottom: 0.75rem;
+}
+
+.legal ul {
+  padding-left: 1.25rem;
+}
+
+.legal a {
+  color: var(--accent-cyan);
+}
+
+.legal code {
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Language editions: the language selector and the type of translated pages.
+   Linked only by tools/public_locale_site.py on pages that carry the selector. */
+
+nav[aria-label="Languages"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  align-items: center;
+}
+nav[aria-label="Languages"] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+}
+nav[aria-label="Languages"] [aria-current="page"] { font-weight: 700; }
+
+html:lang(ja) body {
+  font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans CJK JP", system-ui, sans-serif;
+}
+html:lang(zh-Hans) body {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+}
+
+@media (max-width: 600px) {
+  html:not(:lang(en)) body { overflow-wrap: anywhere; hyphens: auto; }
+  html:not(:lang(en)) .btn { max-width: 100%; white-space: normal; }
+}

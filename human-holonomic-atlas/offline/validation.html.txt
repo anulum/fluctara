@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local phase mask validation. -->
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
+<title>Motion against phase masks — Human Holonomic Atlas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+a,summary,h2,#source{color:#86edda}
+nav{justify-content:space-between;margin-bottom:2rem}
+h1{font-size:clamp(30px,5vw,48px);font-weight:550;line-height:1.1;letter-spacing:-.03em}
+h2{font-size:1.25rem;margin-top:0}
+p{max-width:78ch;color:#c2dadd}
+button,select,input{font:inherit;max-width:100%;accent-color:#86edda}
+button,select{background:#15353e;color:inherit;border:1px solid #54777e;padding:.6em;border-radius:8px}
+button,select,summary{cursor:pointer}
+#load{background:#86edda;color:#06242c;font-weight:700}
+#message,.warn{color:#ffd08d}
+section,details{background:#0b242c;border:1px solid #315259;border-radius:14px;padding:clamp(12px,2vw,24px);margin:18px 0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;margin:1.4em 0}
+dt{font-size:.88em;color:#b2d0d6}
+dd{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #315259}
+th:first-child{text-align:left}
+tr[aria-current]{color:#86edda;background:#15353e}
+#chart div{display:grid;grid-template-columns:7em 1fr 6em;gap:12px;align-items:center;padding:8px 0}
+progress{accent-color:#82e4d2;width:100%;min-width:0}
+#chart strong{text-align:right}
+#chart div:nth-child(2) progress{accent-color:#9abbee}
+#chart div:first-child progress{accent-color:#ffc07d}
+label{max-width:100%}
+@media(max-width:570px){
+#chart div{grid-template-columns:1fr auto;gap:4px}
+progress{grid-row:2;grid-column:1/-1}
+table{font-size:14px}td,th{padding:9px 3px}
+}
+/* Shared atlas theme. Also embedded in standalone viewers. */
+:root {
+  color-scheme: dark;
+  --atlas-bg: #05090b;
+  --atlas-card: #0c171c;
+  --atlas-line: #22353c;
+  --atlas-link: #54dcee;
+  --atlas-muted: #a2b6bb;
+  --atlas-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+html body {
+  background-color: var(--atlas-bg);
+  background-image: linear-gradient(90deg, #95d5dd09 1px, transparent 1px);
+  background-size: 96px 100%;
+  color: #eef7f5;
+  font: 16px/1.55 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 clamp(16px, 4vw, 48px) 64px;
+  margin: auto;
+  max-width: 1220px;
+  box-sizing: border-box;
+}
+body > nav, body > main > nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  margin: 0 auto 30px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+body > nav a, body > main > nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--atlas-muted);
+  font-size: 14px;
+}
+body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
+body nav a[download] { color: var(--atlas-link); }
+body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
+body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
+body a { text-underline-offset: .22em; }
+body h1, #whole h2, #conditions h2 {
+  font-size: clamp(1.85rem, 4vw, 2.9rem);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1.14;
+  margin: 20px 0 14px;
+  text-wrap: balance;
+}
+body :is(#human,#whole,#mat,#conditions) :is(p, label), body p { color: #b7c8cb; }
+body :is(#human,#whole,#mat,#conditions) :is(a,summary), body a { color: var(--atlas-link); }
+body :is(#human .cap,#whole > small,#conditions > small,.atlas-kicker) {
+  font: 600 12px/1.55 var(--atlas-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--atlas-link);
+}
+body :is(.hcard,.mtcard,.wp,.conditionsCard),body #intro {
+  border: 1px solid var(--atlas-line);
+  border-radius: 6px;
+  background: var(--atlas-card);
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select,textarea), html body :is(button,select) {
+  color: #e2f6f8;
+  background: #102128;
+  border: 1px solid #37525c;
+  min-height: 42px;
+  border-radius: 4px;
+}
+body :is(#human,#whole,#conditions,#mat) :is(button,select):hover,
+html body :is(button,select):focus-visible { border-color: var(--atlas-link); }
+body :is(#human,#whole,#conditions,#mat) button[aria-pressed=true] {
+  border-color: var(--atlas-link);
+  background: #12333b;
+}
+html body input[type=range], body :is(#whole,#human,#conditions) input { accent-color: var(--atlas-link); }
+body :is(#whole,#human,#conditions,#mat) output { font-variant-numeric: tabular-nums; }
+body summary { cursor: pointer; padding-block: 10px; }
+body :is(#wb,#wx,#muscleMap) {
+  border-radius: 4px;
+  background-color: #061015;
+  background-image: linear-gradient(#54dcee0a 1px, transparent 1px),linear-gradient(90deg,#54dcee0a 1px,transparent 1px);
+  background-size: 24px 24px;
+}
+@media(max-width:740px){
+  body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
+  body > nav a, body > main > nav a { font-size: 13px; }
+}
+</style></head>
+<body>
+<nav><a href="./motion.html">← Motion across phases</a><a href="./cohort.html">Compare scan pairs</a><a href="./validation.html" download="validation.html">Save viewer offline</a></nav>
+<h1>Motion against phase masks</h1>
+<p>Compare predicted boundaries with the visible interfaces in each target mask. Lower distances indicate closer agreement. The target masks do not train the model.</p>
+<div class="tools"><button id="load">Open comparison</button><input hidden id="file" type="file" accept=".json" aria-label="Comparison JSON"><button hidden id="clear">Clear comparison</button><span>Local JSON · up to 256 KiB</span></div>
+<p id="message" role="alert"></p>
+<div id="review" hidden>
+<p id="source"></p>
+<p class="warn" id="edge"></p>
+<div class="tools"><label>Measure <select id="metric"><option value="mean_mm">Mean boundary distance</option><option value="hd95_mm">HD95 boundary distance</option><option value="held_out_mean_mm">Mean held-out point error</option></select></label>
+<label>Target phase <select id="phase"></select></label></div>
+<dl id="stats"></dl>
+<section><h2 id="heading"></h2>
+<div id="chart"></div>
+<p id="sample"></p></section>
+<section><h2>By target phase · mm</h2><div class="scroll"><table><thead><tr><th>Phase</th><th>Unchanged</th><th>Rigid</th><th>Rigid + local</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="result" aria-live="polite"></p></section>
+</div>
+<details><summary>How to interpret this comparison</summary>
+<p>Generate a report with <code>scripts/validate_sensory_motion.py</code>. Select the same structure in the reference and target masks. Use the same physical grid and landmark frame. This viewer checks report consistency in memory. It cannot verify identity or segmentation quality.</p>
+<p>Every boundary sample lies between adjacent voxels with different membership in the selected label. No surface is invented at the image edge. The edge margin excludes query points near the original grid limits. Each query matches the nearest observed interface in the opposite set. Samples are equally weighted regardless of face area.</p>
+<p>Mean distance averages the two directions. HD95 uses the larger directional 95th percentile. Held-out points are excluded from the fit. Summary values give each target phase equal weight. These measurements cannot establish internal tissue correspondence or sensor accuracy.</p></details>
+<script>
+'use strict';
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
+const get=id=>document.getElementById(id);
+const models=['unchanged','rigid','rigid_plus_local'],names=['Unchanged','Rigid','Rigid + local'];
+const assert=ok=>{if(!ok)throw Error('invalid')};
+const count=n=>Number.isSafeInteger(n)&&n>0;
+const distance=n=>Number.isFinite(n)&&n>=0&&n<1e9;
+const phaseKey=k=>typeof k==='string'&&/^[0-9]{2}$/.test(k);
+const validBoundary=b=>count(b.faces)&&b.faces<=2000000&&count(b.scored)&&b.scored<=b.faces&&typeof b.touches_edge==='boolean';
+function validate(d){
+ assert(d.schema==='fluctara.motion.validation.v1'&&phaseKey(d.reference)&&count(d.label));
+ assert(distance(d.margin_mm)&&d.margin_mm>0&&validBoundary(d.source));
+ const held=d.held_out;
+ assert(Array.isArray(held)&&held.length>0&&held.length<=96&&held.every(i=>count(i)&&i<=100)&&new Set(held).size===held.length);
+ const keys=Object.keys(d.phases).sort();
+ assert(keys.length>0&&keys.length<12);
+ for(const key of keys){
+  const p=d.phases[key];
+  assert(phaseKey(key)&&key!==d.reference&&validBoundary(p.target));
+  for(const m of models){
+   const a=p.models[m],f=a.forward,r=a.reverse;
+   assert([a.mean_mm,a.hd95_mm,a.held_out_mean_mm,f.mean_mm,f.p95_mm,r.mean_mm,r.p95_mm].every(distance));
+   assert(Math.abs((f.mean_mm+r.mean_mm)/2-a.mean_mm)<1e-9);
+   assert(Math.max(f.p95_mm,r.p95_mm)===a.hd95_mm);
+  }
+ }
+ return keys;
+}
+let report,keys,version=0;
+function render(){
+ const field=get('metric').value,phase=get('phase').value;
+ const values=k=>models.map(m=>report.phases[k].models[m][field]);
+ const series=keys.map(values);
+ const means=models.map((_,j)=>series.reduce((sum,row)=>sum+row[j],0)/keys.length);
+ get('stats').replaceChildren(...means.map((value,j)=>{
+  const box=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent=names[j]+' · phase average';dd.textContent=value.toFixed(3)+' mm';
+  box.append(dt,dd);return box;
+ }));
+ get('heading').textContent='Phase '+phase+' · '+get('metric').selectedOptions[0].text;
+ const max=Math.max(...series.flat())||1;
+ get('chart').replaceChildren(...values(phase).map((v,i)=>{
+  const line=document.createElement('div'),label=document.createElement('span'),num=document.createElement('strong'),bar=document.createElement('progress');
+  label.textContent=names[i];num.textContent=v.toFixed(3)+' mm';bar.max=max;bar.value=v;
+  bar.setAttribute('aria-label',names[i]+' distance in mm');
+  line.append(label,bar,num);return line;
+ }));
+ const t=report.phases[phase].target,s=report.source;
+ get('sample').textContent=field==='held_out_mean_mm'?report.held_out.length+' check points per phase.':
+  'Boundary queries · reference '+s.scored+' of '+s.faces+' · target '+t.scored+' of '+t.faces;
+ get('rows').replaceChildren(...series.map((row,i)=>{
+  const tr=document.createElement('tr'),th=document.createElement('th');
+  th.scope='row';th.textContent=keys[i];tr.append(th);
+  if(keys[i]===phase)tr.setAttribute('aria-current','true');
+  for(const value of row)tr.insertCell().textContent=value.toFixed(3);
+  return tr;
+ }));
+ const gap=means[2]-means[1];
+ get('result').textContent='Rigid + local vs rigid · '+(Math.abs(gap)<.0005?'averages differ by less than 0.0005 mm.':Math.abs(gap).toFixed(3)+' mm '+(gap>0?'higher':'lower')+' on average.');
+}
+function show(d){
+ keys=validate(d);report=d;
+ get('phase').replaceChildren(...keys.map(k=>new Option(k,k)));
+ get('source').textContent='Reference '+d.reference+' · label '+d.label+' · '+keys.length+' target phase(s) · '+d.margin_mm+' mm edge margin';
+ get('edge').textContent=d.source.touches_edge||keys.some(k=>d.phases[k].target.touches_edge)?
+ 'The selected region reaches the image edge. Interpret only the visible boundaries.':'';
+ get('review').hidden=false;get('clear').hidden=false;render();
+}
+function reset(){
+ version++;report=null;keys=null;
+ get('review').hidden=get('clear').hidden=true;
+ get('file').value='';get('metric').selectedIndex=0;
+ for(const id of ['phase','source','edge','stats','heading','chart','sample','rows','result','message'])get(id).replaceChildren();
+}
+get('load').onclick=()=>get('file').click();
+get('clear').onclick=()=>{reset();get('load').focus()};
+get('metric').onchange=get('phase').onchange=render;
+get('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ reset();const ticket=version;get('clear').hidden=false;
+ try{
+  assert(file.size>0&&file.size<=262144);
+  const text=await localText(file);
+  if(version!==ticket)return;
+  show(localJSON(text));get('metric').focus();
+ }catch{
+  if(version===ticket){reset();get('message').textContent='Invalid comparison. Check the phase report and file size.'}
+ }
+};
+window.addEventListener('pagehide',reset);
+reset();
+</script></body></html>
