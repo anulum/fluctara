@@ -127,6 +127,13 @@
       "jobs": ["release-provenance"]
     },
     {
+      "id": "supply-chain-scorecard",
+      "taxonomy_category": 8,
+      "workflow": ".github/workflows/scorecard.yml",
+      "triggers": ["push", "schedule", "branch_protection_rule", "workflow_dispatch"],
+      "jobs": ["scorecard"]
+    },
+    {
       "id": "site-deployment",
       "taxonomy_category": 10,
       "workflow": ".github/workflows/pages.yml",

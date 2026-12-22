@@ -688,6 +688,7 @@ flowchart LR
 | `release-packaging.yml` | Release packaging | its own triggers |
 | `release-provenance.yml` | Release provenance | its own triggers |
 | `rust-validation.yml` | Rust Validation | its own triggers |
+| `scorecard.yml` | Scorecard | its own triggers |
 <!-- ecosystem:end workflows -->
 
 The public Python compatibility matrix installs the locked CPython 3.14 and
@@ -707,6 +708,11 @@ See the [local quality commands](CONTRIBUTING.md#api-imports-and-quality-ratchet
 The scheduled Dependency Review workflow retains Python dependency and
 unused-code reports and a Rust dependency report. Review findings with
 the corresponding package or interface owner. [Local review commands](CONTRIBUTING.md#dependency-and-unused-code-reports)
+
+The Scorecard workflow rates the default branch with [OpenSSF Scorecard](https://scorecard.dev)
+after every push to `main` and weekly. The [public result](https://scorecard.dev/viewer/?uri=github.com/anulum/fluctara)
+and the findings under code scanning come from the same run. The service accepts a
+result only from a job without shell steps.
 
 The Rust Validation workflow runs the pinned compiler matrix, native
 sanitizers, Loom, Miri, Kani, Cargo Careful and workspace coverage.
