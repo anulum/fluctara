@@ -1520,6 +1520,14 @@ class TestForgetEvs:
             ]
         assert mgr.forget_evs("u1") == 0
 
+    def test_a_room_without_the_account_keeps_its_scores(self) -> None:
+        """Removing an account's scores leaves a room where it has no seat as it was."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"u2": ("room", 40.0), "u3": ("host", 60.0)})
+        before = mgr.get_room(rid)
+        assert mgr.forget_evs("u1") == 0
+        assert mgr.get_room(rid) == before
+
     def test_resets_a_sharing_choice_even_without_a_score(self) -> None:
         """A withdrawn choice also takes back the sharing scope."""
         mgr = GroupRoomManager()
