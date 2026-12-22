@@ -9,8 +9,8 @@ Fluctara — Human Holonomic Atlas research viewer
 Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. doi:10.3390/s19071707. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-768NfetXSVsc40gTaxJX9s4hIkqpCJ3LikU9wfaxsVQ='; style-src 'sha256-svivCMj4x5Y4iBKqd0IojDKccN7wncY3/w1asTi6Yy4='; form-action 'none'; base-uri 'none'">
-<title>Hydration and temperature — Human Holonomic Atlas</title><style>#conditions{max-width:1060px;margin:auto;color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-768NfetXSVsc40gTaxJX9s4hIkqpCJ3LikU9wfaxsVQ='; style-src 'sha256-5bV99Sy6Rm0x548Dc3oziSYiW/SzPQOfSw99F14YMYM='; form-action 'none'; base-uri 'none'">
+<title>Hydration and temperature — Human Holonomic Atlas</title><style>#conditions{color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #conditions [hidden]{display:none!important}
 #conditions h2{font-size:clamp(27px,4vw,43px);font-weight:500;margin:10px 0;line-height:1.2}
 #conditions small,#conditions a,#conditions output{color:#88ead6}
@@ -30,7 +30,7 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
 #fitAxis{text-align:center;font-size:14px}
 #localSummary p{padding:10px 0;border-bottom:1px solid #395059;white-space:pre-line}
 @media(max-width:720px){#conditions .panes{grid-template-columns:1fr}.conditionsCard{padding:14px}}
-body{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}nav{display:flex;gap:20px;flex-wrap:wrap;max-width:1060px;margin:0 auto 25px}a{color:#88ead6}
+body{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}a{color:#88ead6}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :root {
   color-scheme: dark;
@@ -71,13 +71,9 @@ body > nav a, body > main > nav a {
   color: var(--atlas-muted);
   font-size: 14px;
 }
-body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
 body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
-body nav.atlas-menu a { margin: 0; color: var(--atlas-muted); }
 body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
-body nav.atlas-menu a:hover { color: white; }
 body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
-body :is(.atlas-menu,#whole,#conditions) { max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 body a { text-underline-offset: .22em; }

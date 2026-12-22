@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local phase mask validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-4w07d7ZIwSSXVdo4LDI4i5frklGSffmDgUJgJFG82tY='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-sNYvX/iefg58+B/O1jt2Uz82KLtMMngPqdEou17fEMY='; form-action 'none'; base-uri 'none'">
 <title>Motion against phase masks — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -85,13 +85,9 @@ body > nav a, body > main > nav a {
   color: var(--atlas-muted);
   font-size: 14px;
 }
-body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
 body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
-body nav.atlas-menu a { margin: 0; color: var(--atlas-muted); }
 body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
-body nav.atlas-menu a:hover { color: white; }
 body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
-body :is(.atlas-menu,#whole,#conditions) { max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 body a { text-underline-offset: .22em; }

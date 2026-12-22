@@ -12,7 +12,7 @@ section { padding:0; }
 p, dl { margin-block:1em; }
 h2 { margin-block:.83em; }
 h3 { margin-block:1em; }
-#conditions{max-width:1060px;margin:auto;color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+#conditions{color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #conditions [hidden]{display:none!important}
 #conditions h2{font-size:clamp(27px,4vw,43px);font-weight:500;margin:10px 0;line-height:1.2}
 #conditions small,#conditions a,#conditions output{color:#88ead6}
@@ -32,7 +32,7 @@ h3 { margin-block:1em; }
 #fitAxis{text-align:center;font-size:14px}
 #localSummary p{padding:10px 0;border-bottom:1px solid #395059;white-space:pre-line}
 @media(max-width:720px){#conditions .panes{grid-template-columns:1fr}.conditionsCard{padding:14px}}
-:scope{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}nav{display:flex;gap:20px;flex-wrap:wrap;max-width:1060px;margin:0 auto 25px}a{color:#88ead6}
+:scope{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}a{color:#88ead6}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :scope {
   color-scheme: dark;
@@ -73,13 +73,9 @@ h3 { margin-block:1em; }
   color: var(--atlas-muted);
   font-size: 14px;
 }
-:scope > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
 :scope nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
-:scope nav.atlas-menu a { margin: 0; color: var(--atlas-muted); }
 :scope nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
-:scope nav.atlas-menu a:hover { color: white; }
 :scope > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
-:scope :is(.atlas-menu,#whole,#conditions) { max-width: none; }
 :scope nav a:hover, :scope a:focus-visible { color: white; text-decoration: underline; }
 :scope :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 :scope a { text-underline-offset: .22em; }
