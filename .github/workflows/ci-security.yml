@@ -37,8 +37,7 @@ jobs:
         run: |
           git ls-files -z -- '*requirements*.txt' |
           while IFS= read -r -d '' lock; do
-            pip-audit --disable-pip --no-deps --require-hashes \
-              --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$lock"
+            pip-audit --disable-pip --no-deps --require-hashes --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$lock"
           done
       - name: bandit (medium+ severity gate)
         # Baseline audited 2026-07-12: 2 HIGH + 4 MEDIUM resolved at source

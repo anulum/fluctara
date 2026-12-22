@@ -55,7 +55,8 @@ PUBLIC_ONLY = "toJSON(github.event.repository.private) == 'false'"
 COMMANDS = {
     "pip-audit": (
         "security-python",
-        'pip-audit --disable-pip --no-deps --require-hashes -r "$lock"',
+        "pip-audit --disable-pip --no-deps --require-hashes "
+        '--ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$lock"',
     ),
     "Bandit": ("security-python", "bandit -r src --severity-level medium"),
     "cargo-audit": ("security-rust", "cd fluctara-rs && cargo audit"),

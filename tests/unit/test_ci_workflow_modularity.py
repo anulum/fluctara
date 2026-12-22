@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import runpy
 import subprocess
 import tomllib
@@ -25,7 +26,7 @@ from tools.ci_workflow_inventory import ArtifactFlow, WorkflowPolicy
 _ACTION_SHA = "0123456789abcdef0123456789abcdef01234567"
 
 
-def test_every_committed_dependency_lock_has_an_unfiltered_blocking_audit() -> None:
+def test_every_committed_dependency_lock_has_a_blocking_audit_with_dated_exceptions() -> None:
     """Pin advisory audits for the actual committed Python and Cargo locks.
 
     Every Python lock is discovered from Git, including runtime and auxiliary
@@ -66,7 +67,17 @@ def test_every_committed_dependency_lock_has_an_unfiltered_blocking_audit() -> N
     ]
     assert len(audits) == 1
     assert "if" not in audits[0] and "continue-on-error" not in audits[0]
-    assert audits[0]["run"] == (
+    # An advisory may be passed over only while osv-scanner.toml accepts it, with a reason and an
+    # end date; after that date the OSV scan of the same locks fails.
+    accepted = {
+        entry["id"]
+        for entry in tomllib.loads((root / "osv-scanner.toml").read_text(encoding="utf-8"))[
+            "IgnoredVulns"
+        ]
+        if entry["reason"] and entry["effectiveUntil"]
+    }
+    assert set(re.findall(r" --ignore-vuln (\S+)", audits[0]["run"])) <= accepted
+    assert re.sub(r" --ignore-vuln \S+", "", audits[0]["run"]) == (
         "git ls-files -z -- '*requirements*.txt' |\n"
         "while IFS= read -r -d '' lock; do\n"
         '  pip-audit --disable-pip --no-deps --require-hashes -r "$lock"\n'

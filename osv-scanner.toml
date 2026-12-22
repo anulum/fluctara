@@ -13,5 +13,5 @@ reason = "basic-toml is unmaintained and no fixed release exists. It reaches the
 
 [[IgnoredVulns]]
 id = "GHSA-rr9w-vmjp-9cg9"
-effectiveUntil = 2027-03-22
+effectiveUntil = 2027-01-22
 reason = "Pillow's ImageMath can crash the process when it divides the smallest 32-bit integer by -1. No fixed release exists. Only the tools that draw the share cards of the public site use Pillow; they never call ImageMath and open no image from outside the repository. Review again by the date, or earlier when a fixed Pillow is released."
