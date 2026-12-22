@@ -15,7 +15,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tools.public_site_gate import SiteParser, parse_csp_policy, validate_page_basics
+from tools.public_site_gate import (
+    SiteParser,
+    pages_missing_from_footer,
+    parse_csp_policy,
+    validate_page_basics,
+)
+from tools.public_site_shell import PRIMARY_NAVIGATION, footer
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "docs" / "site"
@@ -825,6 +831,21 @@ def test_links_without_their_own_style_take_the_palette_and_stay_readable() -> N
             for background in ("--bg-primary", "--bg-secondary", "--bg-card"):
                 ratio = _contrast(tokens[rule.group(1)], tokens[background])
                 assert ratio >= 4.5, f"{state} on {background}: {ratio:.2f}:1"
+
+
+def test_the_footer_links_every_published_page_or_the_page_above_it() -> None:
+    """A page of the sitemap that the footer omits is named, and none is omitted now."""
+    sitemap = (SITE / "sitemap.xml").read_text(encoding="utf-8")
+    links = footer(0).split('<div class="footer-bottom"')[0]
+    assert pages_missing_from_footer(sitemap, links) == []
+
+    atlas = '<a href="/human-holonomic-atlas/">Human Holonomic Atlas</a>'
+    assert atlas in links
+    missing = pages_missing_from_footer(sitemap, links.replace(atlas, ""))
+    assert "/human-holonomic-atlas/" in missing
+    assert "/human-holonomic-atlas/body.html" in missing
+    assert all(route.startswith("/human-holonomic-atlas/") for route in missing)
+    assert ("/human-holonomic-atlas/", "Atlas") in PRIMARY_NAVIGATION
 
 
 def test_topic_breadcrumbs_and_sensory_anchor_scroll_clearance_css() -> None:

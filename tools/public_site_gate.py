@@ -1138,6 +1138,22 @@ def validate_explore_page(site_root: Path, path: Path, parser: SiteParser, html:
     return errors
 
 
+def pages_missing_from_footer(sitemap: str, footer: str) -> list[str]:
+    """Return the published routes that the footer neither links nor covers by a parent page."""
+    linked = {
+        "/" + href.lstrip("/")
+        for href in re.findall(r'href="([^"]+)"', footer)
+        if not urlparse(href).scheme
+    }
+    parents = tuple(route for route in linked if route.endswith("/"))
+    routes = [urlparse(loc).path for loc in re.findall(r"<loc>([^<]+)</loc>", sitemap)]
+    return [
+        route
+        for route in routes
+        if route != "/" and route not in linked and not route.startswith(parents)
+    ]
+
+
 def validate(site_root: Path) -> list[str]:
     errors: list[str] = []
     index = site_root / "index.html"
@@ -1324,6 +1340,11 @@ def validate(site_root: Path) -> list[str]:
     if len(footers) > 1:
         variants = sorted(sorted(pages)[0] for pages in footers.values())
         errors.append(f"footer site map differs between pages: {', '.join(variants)}")
+    sitemap = (site_root / "sitemap.xml").read_text(encoding="utf-8")
+    errors.extend(
+        f"footer site map has no link to {route}"
+        for route in pages_missing_from_footer(sitemap, " ".join(footers))
+    )
 
     for relative, budget in BYTE_BUDGETS.items():
         size = (site_root / relative).stat().st_size

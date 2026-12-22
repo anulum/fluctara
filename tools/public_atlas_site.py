@@ -118,7 +118,7 @@ def render(name: str) -> dict[Path, str]:
         [
             head,
             f"<!-- {header} -->",
-            navigation(),
+            navigation(f"/{ROUTE}/" if key == "index" else ""),
             '<main id="main-content" class="atlas-workspace">',
             article,
             footer(1, canonical).rstrip(),

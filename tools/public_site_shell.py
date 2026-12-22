@@ -48,14 +48,16 @@ PRIMARY_NAVIGATION: tuple[tuple[str, str], ...] = (
     ("/technology/", "Technology"),
     ("/sessions/", "Sessions"),
     ("/sensory/", "Sensory"),
+    ("/human-holonomic-atlas/", "Atlas"),
     ("/evidence-architecture/", "Evidence"),
     ("/safety/", "Safety"),
     ("/programmes/", "Programmes"),
     ("/pricing/", "Pricing"),
 )
 
-#: Footer map: heading -> ((href, label), ...). This is the complete public
-#: surface, and it is what a crawler follows from any page on the site.
+#: Footer map: heading -> ((href, label), ...). With the help and legal column in
+#: `footer`, it links every public page or the page above it, and it is what a
+#: crawler follows from any page on the site. The site gate refuses an omission.
 FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "System",
@@ -64,6 +66,7 @@ FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("/technology/", "Signal technology"),
             ("/sessions/", "Sessions and limits"),
             ("/sensory/", "Sensory body map"),
+            ("/human-holonomic-atlas/", "Human Holonomic Atlas"),
             ("/visual/", "Visual layer"),
             ("/developers/", "For developers"),
         ),
@@ -72,6 +75,7 @@ FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         "Catalogue",
         (
             ("/programmes/", "Programmes"),
+            ("/pricing/", "Pricing"),
             (PURCHASE_RECOVERY_URL, "My purchases"),
             ("/collections/", "Collections"),
             ("/licence/", "File licence"),
@@ -384,7 +388,9 @@ def footer(depth: int, canonical: str = "https://fluctara.com/") -> str:
         'href="/statistics/">Statistics</a><a href="/faq/">FAQ</a><a '
         f'href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}'
         f'accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy '
-        f'Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>\n'
+        f'Policy</a><a href="{prefix}terms.html">Terms of Service</a><a '
+        'href="/terms-of-sale/">Terms of sale</a><a '
+        'href="/statutory-rights/">Statutory rights</a></div>\n'
         "    </div>\n"
         '    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; '
         "2026</span><span>English source &middot; German publication pending reviewed "
