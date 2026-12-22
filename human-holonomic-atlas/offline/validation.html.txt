@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local phase mask validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-sNYvX/iefg58+B/O1jt2Uz82KLtMMngPqdEou17fEMY='; form-action 'none'; base-uri 'none'">
 <title>Motion against phase masks — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -85,8 +85,9 @@ body > nav a, body > main > nav a {
   color: var(--atlas-muted);
   font-size: 14px;
 }
-body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-body nav a[download] { color: var(--atlas-link); }
+body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 body a { text-underline-offset: .22em; }
@@ -136,10 +137,12 @@ body :is(#wb,#wx,#muscleMap) {
 @media(max-width:740px){
   body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
   body > nav a, body > main > nav a { font-size: 13px; }
+  body nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 </style></head>
 <body>
-<nav><a href="./motion.html">← Motion across phases</a><a href="./cohort.html">Compare scan pairs</a><a href="./validation.html" download="validation.html">Save viewer offline</a></nav>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html" aria-current="page">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
+<p class="atlas-save"><a href="./validation.html" download="validation.html">Save viewer offline</a></p>
 <h1>Motion against phase masks</h1>
 <p>Compare predicted boundaries with the visible interfaces in each target mask. Lower distances indicate closer agreement. The target masks do not train the model.</p>
 <div class="tools"><button id="load">Open comparison</button><input hidden id="file" type="file" accept=".json" aria-label="Comparison JSON"><button hidden id="clear">Clear comparison</button><span>Local JSON · up to 256 KiB</span></div>

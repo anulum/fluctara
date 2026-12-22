@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Synthetic motion demonstration. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SnLfKk0kKKSoF907V7au/KNNWmJPCjoyJ+dsCuoFSYs='; style-src 'sha256-AOxDH7/VflygPYqaA0vG0bXgQs2T1O3avQvp1ZhjBms='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SnLfKk0kKKSoF907V7au/KNNWmJPCjoyJ+dsCuoFSYs='; style-src 'sha256-+PIXJtbQ/HLAnHa4iej9LXNgjNeSeUv+htZfAbD+H2I='; form-action 'none'; base-uri 'none'">
 <title>Motion across phases — Human Holonomic Atlas</title><style>.moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
 .moGrid>div{min-width:0}
 #moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}
@@ -76,8 +76,9 @@ body > nav a, body > main > nav a {
   color: var(--atlas-muted);
   font-size: 14px;
 }
-body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-body nav a[download] { color: var(--atlas-link); }
+body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 body a { text-underline-offset: .22em; }
@@ -127,9 +128,11 @@ body :is(#wb,#wx,#muscleMap) {
 @media(max-width:740px){
   body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
   body > nav a, body > main > nav a { font-size: 13px; }
+  body nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 </style></head>
-<body><nav><a href="./index.html">← Forearm and tissue studies</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Compare phase masks</a><a href="./motion.html" download="motion.html">Save motion offline</a></nav>
+<body><nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html" aria-current="page">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
+<p class="atlas-save"><a href="./motion.html" download="motion.html">Save motion offline</a></p>
 <main id="motion">
 <h1>Motion across phases</h1>
 <p id="moSource"></p>

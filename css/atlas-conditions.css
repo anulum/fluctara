@@ -9,7 +9,10 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
-#conditions{max-width:1060px;margin:auto;color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
+#conditions{color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #conditions [hidden]{display:none!important}
 #conditions h2{font-size:clamp(27px,4vw,43px);font-weight:500;margin:10px 0;line-height:1.2}
 #conditions small,#conditions a,#conditions output{color:#88ead6}
@@ -29,7 +32,7 @@ section { padding:0; }
 #fitAxis{text-align:center;font-size:14px}
 #localSummary p{padding:10px 0;border-bottom:1px solid #395059;white-space:pre-line}
 @media(max-width:720px){#conditions .panes{grid-template-columns:1fr}.conditionsCard{padding:14px}}
-:scope{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}nav{display:flex;gap:20px;flex-wrap:wrap;max-width:1060px;margin:0 auto 25px}a{color:#88ead6}
+:scope{background:#07191f;color:#daf0f5;font:16px/1.5 system-ui;margin:0;padding:clamp(12px,4vw,46px)}a{color:#88ead6}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :scope {
   color-scheme: dark;
@@ -70,8 +73,9 @@ section { padding:0; }
   color: var(--atlas-muted);
   font-size: 14px;
 }
-:scope > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-:scope nav a[download] { color: var(--atlas-link); }
+:scope nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+:scope nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+:scope > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 :scope nav a:hover, :scope a:focus-visible { color: white; text-decoration: underline; }
 :scope :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 :scope a { text-underline-offset: .22em; }
@@ -121,6 +125,7 @@ section { padding:0; }
 @media(max-width:740px){
   :scope > nav, :scope > .atlas-page > nav { gap: 2px 16px; margin-bottom: 20px; }
   :scope > nav a, :scope > .atlas-page > nav a { font-size: 13px; }
+  :scope nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 
 }

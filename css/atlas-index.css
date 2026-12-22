@@ -9,6 +9,9 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 /* SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
 © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
@@ -78,7 +81,7 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
   letter-spacing: .09em;
 }
 .atlas-entry span {
-  font: 11px/1.55 var(--atlas-mono);
+  font: 12px/1.55 var(--atlas-mono);
   color: var(--atlas-muted);
   text-transform: uppercase;
   letter-spacing: .14em;
@@ -90,21 +93,25 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 .atlas-title p { font-size: clamp(.95rem,1.5vw,1.1rem); margin: 14px 0 0; }
 :scope > .atlas-page > nav.atlas-sections {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0,1fr));
-  gap: 0 20px;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  align-items: start;
+  gap: 0 40px;
   border-block: 1px solid var(--atlas-line);
-  padding-block: 6px;
+  padding-block: 22px;
   margin: 0 0 32px;
 }
-:scope nav.atlas-sections a {
+.atlas-sections h2 { font-size: 1.1rem; font-weight: 600; margin: 0 0 8px; }
+.atlas-sections p { font-size: 14px; margin: 0 0 8px; }
+:scope > .atlas-page > nav.atlas-sections a {
+  display: grid;
+  gap: 2px;
   margin: 0;
-  justify-content: space-between;
-  padding-inline: 6px;
-  border-radius: 4px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--atlas-line);
   color: #c5d6d9;
   font-size: 14px;
 }
-:scope nav.atlas-sections a:hover { color: var(--atlas-link); }
+.atlas-sections strong { color: var(--atlas-link); font-size: 15px; font-weight: 600; }
 #human h2, #mat h2 {
   font-size: clamp(1.45rem,3vw,2rem);
   font-weight: 550;
@@ -123,8 +130,7 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 #human :is(th,td), #mat :is(th,td) { border-color: var(--atlas-line); }
 #human :is(input,select), #mat :is(input,select) { min-height: 32px; }
 @media(max-width:740px) {
-  :scope nav.atlas-sections a { font-size: 13px; }
-  .atlas-entry span { font-size: 10px; }
+  :scope > .atlas-page > nav.atlas-sections { grid-template-columns: minmax(0,1fr); gap: 24px; }
   #human #humanResults strong { font-size: 13px; }
 }
 .atlas-title {
@@ -140,13 +146,11 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
   cursor: pointer;
   flex: none;
 }
-:scope nav.atlas-sections a::after { content: "↗" / ""; color: var(--atlas-link); }
 :scope nav.atlas-sections a:hover { background: #102128; }
 @media (max-width: 820px) {
   .atlas-title { display: block; padding-block: 20px; }
   #armStack { width: 238px; max-width: 100%; margin: 8px auto 0; }
   #armStack:not([hidden]) { display: block; }
-  :scope > .atlas-page > nav.atlas-sections { grid-template-columns: 1fr 1fr; gap: 0 10px; }
 }
 
 /* Shared atlas theme. Also embedded in standalone viewers. */
@@ -189,8 +193,9 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
   color: var(--atlas-muted);
   font-size: 14px;
 }
-:scope > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-:scope nav a[download] { color: var(--atlas-link); }
+:scope nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+:scope nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+:scope > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 :scope nav a:hover, :scope a:focus-visible { color: white; text-decoration: underline; }
 :scope :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 :scope a { text-underline-offset: .22em; }
@@ -240,6 +245,7 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 @media(max-width:740px){
   :scope > nav, :scope > .atlas-page > nav { gap: 2px 16px; margin-bottom: 20px; }
   :scope > nav a, :scope > .atlas-page > nav a { font-size: 13px; }
+  :scope nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 
 }

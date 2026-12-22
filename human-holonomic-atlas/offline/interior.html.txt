@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local predicted organ motion review. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IWqgHC1Bs4Mhq9fe6XsG0+rgFlViiEf/TJNtk/l/ggY='; style-src 'sha256-dCdQ9CzXlMfM76qjLzw+M2i/6lZO+ylFUfa5UoqGOG4='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IWqgHC1Bs4Mhq9fe6XsG0+rgFlViiEf/TJNtk/l/ggY='; style-src 'sha256-Og8HfUeDoFPCRVZQCF3GF9e/89aCrakmROkBaRJNeX8='; form-action 'none'; base-uri 'none'">
 <title>Organ motion by slice — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -73,8 +73,9 @@ body > nav a, body > main > nav a {
   color: var(--atlas-muted);
   font-size: 14px;
 }
-body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-body nav a[download] { color: var(--atlas-link); }
+body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 body a { text-underline-offset: .22em; }
@@ -124,10 +125,12 @@ body :is(#wb,#wx,#muscleMap) {
 @media(max-width:740px){
   body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
   body > nav a, body > main > nav a { font-size: 13px; }
+  body nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 </style></head>
 <body>
-<nav><a href="./motion.html">← Motion across phases</a><a href="./interior.html" download="interior.html">Save viewer offline</a></nav>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html" aria-current="page">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
+<p class="atlas-save"><a href="./interior.html" download="interior.html">Save viewer offline</a></p>
 <h1>Organ motion by slice</h1>
 <p>Explore predicted motion inside a segmented volume. Compare how far each layer moves and how much of it lies beyond the landmarks used to fit the model.</p>
 <div class="tools"><button id="load">Open motion report</button><input hidden type="file" id="file" aria-label="Motion report JSON" accept=".json"><button hidden id="clear">Clear report</button><span>Local JSON · up to 24 MiB</span></div>

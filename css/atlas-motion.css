@@ -9,6 +9,9 @@ Synthetic motion demonstration. */
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 .moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
 .moGrid>div{min-width:0}
 #moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}
@@ -75,8 +78,9 @@ p{color:#bcd2d6}#moSource{color:var(--a)}#moError{overflow-wrap:anywhere}
   color: var(--atlas-muted);
   font-size: 14px;
 }
-:scope > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-:scope nav a[download] { color: var(--atlas-link); }
+:scope nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
+:scope nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+:scope > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 :scope nav a:hover, :scope a:focus-visible { color: white; text-decoration: underline; }
 :scope :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
 :scope a { text-underline-offset: .22em; }
@@ -126,6 +130,7 @@ p{color:#bcd2d6}#moSource{color:var(--a)}#moError{overflow-wrap:anywhere}
 @media(max-width:740px){
   :scope > nav, :scope > .atlas-page > nav { gap: 2px 16px; margin-bottom: 20px; }
   :scope > nav a, :scope > .atlas-page > nav a { font-size: 13px; }
+  :scope nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 }
 
 }
