@@ -78,7 +78,7 @@ def _kernels() -> dict[str, Callable[[], float]]:
     }
 
 
-def _time(call: Callable[[], float], calls: int, repeats: int) -> dict[str, float]:
+def _time(call: Callable[[], float], calls: int, repeats: int) -> dict[str, Any]:
     """Median, minimum and maximum nanoseconds per call over ``repeats`` batches."""
     per_call = []
     for _ in range(repeats):
