@@ -10,9 +10,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import cast
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import Table, create_engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -92,7 +93,7 @@ def test_only_an_erasure_that_removed_something_is_audited(db: Session) -> None:
 def test_an_erasure_that_cannot_be_audited_removes_nothing(db: Session) -> None:
     """Without its audit table the erasure fails and the stored results stay."""
     kept = record_cognitive_result(db, _ACCOUNT, "score", _face_name, _allowed)
-    AuditEntry.__table__.drop(db.get_bind())
+    cast(Table, AuditEntry.__table__).drop(db.get_bind())
 
     with pytest.raises(DBAPIError):
         forget_cognitive_results(_ACCOUNT, db)

@@ -359,7 +359,7 @@ def _mailed_proof(mail_db: Path, address: str) -> str:
             "AND template_key = 'account.email_change_confirmation'",
             (address,),
         ).fetchone()
-    return parse_qs(urlsplit(text.split()[-1]).query)["token"][0]
+    return str(parse_qs(urlsplit(text.split()[-1]).query)["token"][0])
 
 
 def _change_address(client: TestClient, mail_db: Path, old: str, new: str) -> None:

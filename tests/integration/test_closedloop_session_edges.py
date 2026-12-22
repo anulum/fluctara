@@ -15,7 +15,7 @@ engine or a mirror that acts at that moment and then does its normal work.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -112,7 +112,7 @@ class _RatelessScorer:
         self._scorer = EVSScorer()
         self.read = 0
 
-    def add_sample(self, voltage: float) -> dict[str, Any] | None:
+    def add_sample(self, voltage: float) -> Mapping[str, Any] | None:
         """Count one sample and score it."""
         self.read += 1
         return self._scorer.add_sample(voltage)
