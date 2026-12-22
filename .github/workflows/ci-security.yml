@@ -32,10 +32,13 @@ jobs:
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
       - run: pip install -e . --no-deps
       - name: Audit every committed Python dependency lock
+        # osv-scanner.toml gives the reason for the ignored advisory and the date
+        # by which it is reviewed again.
         run: |
           git ls-files -z -- '*requirements*.txt' |
           while IFS= read -r -d '' lock; do
-            pip-audit --disable-pip --no-deps --require-hashes -r "$lock"
+            pip-audit --disable-pip --no-deps --require-hashes \
+              --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$lock"
           done
       - name: bandit (medium+ severity gate)
         # Baseline audited 2026-07-12: 2 HIGH + 4 MEDIUM resolved at source

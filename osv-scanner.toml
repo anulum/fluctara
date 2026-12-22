@@ -10,3 +10,8 @@
 id = "RUSTSEC-2026-0374"
 effectiveUntil = 2027-03-08
 reason = "basic-toml is unmaintained and no fixed release exists. It reaches the build only through uniffi 0.33, the host core's binding generator, and parses no untrusted input there. cargo audit reports the same advisory as an allowed warning. Review again by the date, or earlier when a uniffi release drops basic-toml."
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+effectiveUntil = 2027-03-22
+reason = "Pillow's ImageMath can crash the process when it divides the smallest 32-bit integer by -1. No fixed release exists. Only the tools that draw the share cards of the public site use Pillow; they never call ImageMath and open no image from outside the repository. Review again by the date, or earlier when a fixed Pillow is released."
