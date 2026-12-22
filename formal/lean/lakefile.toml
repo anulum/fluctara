@@ -6,8 +6,12 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Lake package for the machine-checked proofs
 name = "fluctara_formal"
-defaultTargets = ["CouplingPotential"]
+defaultTargets = ["CouplingPotential", "MixPeak"]
 
 [[lean_lib]]
 name = "CouplingPotential"
+leanOptions = { warningAsError = true }
+
+[[lean_lib]]
+name = "MixPeak"
 leanOptions = { warningAsError = true }

@@ -93,7 +93,9 @@ The soundscape catalogue defines seven `2.0.0` granular source entries (`granula
 
 ## Bed level in a mix
 
-The peak policy constrains the **sum** of the carrier's peak and the bed's peak against a fixed ceiling. Two consequences follow for a granular source and neither is obvious from the contract alone.
+The peak policy constrains the **sum** of the carrier's peak and the bed's peak against a fixed ceiling. `formal/lean/MixPeak.lean` contains proofs, checked by Lean in CI, that this sum bounds every sample of the mix, that it is enough to evaluate the carrier at the knots of its gain curves, and that a bed within the remaining headroom keeps the mix within the ceiling. The proofs are about samples; the peak between two samples and the rounding of floating-point numbers are outside them.
+
+Two consequences follow for a granular source and neither is obvious from the contract alone.
 
 First, a bed gain expressed as attenuation is relative to the source's own stored level, and the two source forms do not store at the same level. A gain that gives an audible procedural bed gives a considerably quieter granular one.
 
