@@ -112,7 +112,8 @@ jobs:
           if [[ -z "$API_BASE" || "$API_BASE" == 0000000000000000000000000000000000000000 ]]; then
             API_BASE=$(git rev-parse HEAD^)
           fi
-          griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
+          python tools/check_python_api.py "$API_BASE"
+          python -m pytest -q tools/qualification/test_check_python_api.py
       - name: Enforce service import boundaries
         working-directory: src
         env:

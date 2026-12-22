@@ -425,10 +425,15 @@ target commit or the preceding push. The public CI window runs the same check
 across every default-feature Rust library crate. Pass the same Git revision as
 `API_BASE` to reproduce the comparison locally.
 
+`tools/check_python_api.py` runs Griffe and fails on every removed or changed
+public name. A name that was removed on purpose needs an entry with its reason
+in `tools/python_api_removals.toml`, in the same commit as the removal. The
+release that ships the removals empties that list.
+
 ```bash
 python -m pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt \
   -r requirements/ci/requirements-ci-quality-ratchets-py3.14.txt
-griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
+python tools/check_python_api.py "$API_BASE"
 (cd fluctara-rs && python ../tools/check_rust_semver.py --baseline-rev "$API_BASE")
 (cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
 python tools/check_complexity.py
