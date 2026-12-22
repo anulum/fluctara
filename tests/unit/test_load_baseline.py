@@ -785,3 +785,9 @@ def test_production_env_url_opens_the_database_path_despite_url_delimiters(tmp_p
     finally:
         engine.dispose()
     assert Path(str(attached)).samefile(env["FLUCTARA_DB_PATH"])
+
+
+def test_the_socket_url_keeps_the_transport_security_of_the_base_url() -> None:
+    """An https server is reached over wss, never over an unencrypted socket."""
+    assert lb._ws_url("http://127.0.0.1:80", "t") == "ws://127.0.0.1:80/ws/group?token=t"
+    assert lb._ws_url("https://host", "t") == "wss://host/ws/group?token=t"

@@ -89,10 +89,8 @@ class PasskeyChallenge:
 
 def _column_names(conn: sqlite3.Connection, table: str) -> set[str]:
     """Return column names present on ``table``."""
-    return {
-        str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
-        for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
-    }
+    rows = conn.execute("SELECT name FROM pragma_table_info(?)", (table,)).fetchall()
+    return {str(row[0]) for row in rows}
 
 
 def ensure_passkey_schema(conn: sqlite3.Connection) -> None:

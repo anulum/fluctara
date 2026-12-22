@@ -512,7 +512,8 @@ async def route_mix_level(
 
 def _ws_url(base_url: str, token: str) -> str:
     """The group-session socket URL for ``token``."""
-    return base_url.replace("http://", "ws://", 1) + f"/ws/group?token={token}"
+    # http becomes ws, and https becomes wss.
+    return f"ws{base_url.removeprefix('http')}/ws/group?token={token}"
 
 
 async def _recv_type(ws: Any, wanted: str, timeout_s: float) -> dict[str, Any]:

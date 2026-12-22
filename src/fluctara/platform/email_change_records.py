@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS email_change_approvals (
 )
 """
 
+_ADD_USER_COLUMNS = {
+    "security_epoch": "ALTER TABLE users ADD COLUMN security_epoch INTEGER NOT NULL DEFAULT 0",
+    "operator_suspended": (
+        "ALTER TABLE users ADD COLUMN operator_suspended INTEGER NOT NULL DEFAULT 0"
+    ),
+    "grant_suspended": "ALTER TABLE users ADD COLUMN grant_suspended INTEGER NOT NULL DEFAULT 0",
+}
+"""The statement that adds each account column a table from an earlier release lacks."""
+
 
 @dataclass(frozen=True)
 class IssuedEmailChange:
@@ -102,9 +111,9 @@ def ensure_email_change_schema(conn: sqlite3.Connection) -> None:
     """Add identity holds and change records in the same transaction as the users table."""
     with user_schema_transaction(conn):
         columns = user_column_names(conn)
-        for name in ("security_epoch", "operator_suspended", "grant_suspended"):
+        for name, statement in _ADD_USER_COLUMNS.items():
             if name not in columns:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
+                conn.execute(statement)
         conn.execute(_CREATE_REQUESTS)
         conn.execute(_CREATE_RESERVATIONS)
         conn.execute(_CREATE_APPROVALS)

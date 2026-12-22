@@ -201,6 +201,13 @@ def _match_recovery_index(codes: list[str], candidate: str) -> int | None:
     return None
 
 
+_RESEAL_STATEMENTS = {
+    "secret": "UPDATE mfa SET secret_sealed = ?, secret_version = ? WHERE user_id = ?",
+    "pending": "UPDATE mfa SET pending_sealed = ?, pending_version = ? WHERE user_id = ?",
+}
+"""The statement that stores a resealed secret, for each column that holds one."""
+
+
 class MFAStore:
     """SQLite-backed per-user TOTP/MFA state (shares the auth database)."""
 
@@ -805,14 +812,8 @@ class MFAStore:
         return resealed, unreadable
 
     def _migrate_secret_column(self, user_id: str, column: str, raw_secret: str) -> None:
-        if column not in {"secret", "pending"}:
+        if column not in _RESEAL_STATEMENTS:
             raise ValueError("unknown MFA secret column")
         conn = self._conn()
-        # {column} is validated against {"secret", "pending"} above, so the
-        # interpolation is a fixed allowlist, not user input.
-        set_clause = f"{column}_sealed = ?, {column}_version = ?"
-        conn.execute(
-            f"UPDATE mfa SET {set_clause} WHERE user_id = ?",  # nosec B608
-            (_seal(raw_secret), MFA_SECRET_VERSION, user_id),
-        )
+        conn.execute(_RESEAL_STATEMENTS[column], (_seal(raw_secret), MFA_SECRET_VERSION, user_id))
         conn.commit()

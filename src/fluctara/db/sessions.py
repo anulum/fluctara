@@ -345,34 +345,25 @@ class SessionStore:
         Only non-``None`` arguments are written; ``updated_at`` is always
         refreshed. Returns ``None`` when the session does not exist.
         """
-        sets = ["UPDATE sessions SET updated_at = ?"]
-        vals: list[Any] = [datetime.now(UTC).isoformat()]
-
-        if duration_s is not None:
-            sets.append("duration_s = ?")
-            vals.append(duration_s)
-        if evs_grade is not None:
-            sets.append("evs_grade = ?")
-            vals.append(evs_grade)
-        if evs_avg is not None:
-            sets.append("evs_avg = ?")
-            vals.append(evs_avg)
-        if evs_peak is not None:
-            sets.append("evs_peak = ?")
-            vals.append(evs_peak)
-        if state is not None:
-            sets.append("state_json = ?")
-            vals.append(json.dumps(state))
-
-        vals.append(session_id)
+        state_json = None if state is None else json.dumps(state)
         with self._locked() as conn:
             if self.get(session_id) is None:
                 return None
             standalone = not conn.in_transaction
             conn.execute(
-                # Column fragments are fixed literals; all values are ?-parameterised.
-                ", ".join(sets) + " WHERE id = ?",
-                vals,
+                "UPDATE sessions SET updated_at = ?, duration_s = COALESCE(?, duration_s), "
+                "evs_grade = COALESCE(?, evs_grade), evs_avg = COALESCE(?, evs_avg), "
+                "evs_peak = COALESCE(?, evs_peak), state_json = COALESCE(?, state_json) "
+                "WHERE id = ?",
+                (
+                    datetime.now(UTC).isoformat(),
+                    duration_s,
+                    evs_grade,
+                    evs_avg,
+                    evs_peak,
+                    state_json,
+                    session_id,
+                ),
             )
             if standalone:
                 conn.commit()
