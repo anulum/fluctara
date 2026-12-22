@@ -2,10 +2,16 @@
 
 ## Current state (honest)
 
-- **Nothing is released.** No package exists on PyPI (`fluctara` → 404) or
-  crates.io (0 results for `fluctara*`) — verified 2026-07-12. There are no
-  GitHub Releases with binary artefacts. Consequently there are no release
-  attestations yet — there is nothing to attest.
+- **Releases are source releases.** Every version since 0.2.0 has a
+  [GitHub release](https://github.com/anulum/fluctara/releases), and Zenodo
+  archives them since 0.3.2 ([DOI](https://doi.org/10.5281/zenodo.24985458)).
+  They carry no built packages, and `fluctara` is on neither PyPI nor
+  crates.io (checked 2026-12-22).
+- **Built packages are prepared, not yet published.** On a version tag,
+  `release-provenance.yml` builds the source distributions and the native
+  wheels twice, compares both builds byte for byte, signs each file with
+  Sigstore and attests its origin. No tag has run this workflow yet, so
+  there are no attestations to verify today.
 - The public website is published automatically (`pages.yml`). A build job
   without write access validates and assembles it. A second job commits the
   result to the `gh-pages` branch, which GitHub Pages serves. It uses the
@@ -27,26 +33,27 @@
 
 | Control | Where |
 | --- | --- |
-| GitHub Actions SHA-pinned (all 13 `uses:`, tag-resolved + source-verified) | `ci.yml`, `pages.yml` |
+| Every GitHub Action pinned to a full commit, held by a CI check | `.github/workflows/`, `tools/audit_ci_workflow_modularity.py` |
 | Hash-locked CI dependency installs (`--require-hashes`) | `requirements/ci/requirements-ci-py3.{14,15}.txt` |
 | Committed `Cargo.lock` (exact Rust dependency inventory) | `fluctara-rs/Cargo.lock` |
-| Toolchain pins: `maturin==1.12.6`, `mypy==1.20.1`, `bandit==1.9.4`, ruff lockstep | `pyproject.toml`, `.pre-commit-config.yaml` |
+| Exact versions of the build and analysis tools, among them maturin, mypy, bandit and ruff | `pyproject.toml`, `.pre-commit-config.yaml` |
 | Dependency auditing in CI: `pip-audit`, `cargo audit`, `bandit` medium+ gate | `ci.yml` |
 | Secret scan on every push: gitleaks v8.30.1 (pinned revision, Go checksum database) over the whole history, a planted-secret negative control; staged changes scanned by the tracked pre-commit hook | `ci-security.yml`, `.gitleaks.toml`, `.pre-commit-config.yaml` |
 | Release-pinned linters verified at their published digest: hadolint 2.16.1 (all tracked Dockerfiles, including the development container) and typos 1.53.0 (spelling, with the same release frozen in the pre-commit hook) | `ci-static-analysis.yml`, `.pre-commit-config.yaml`, `.typos.toml` |
-| Fleet Tier-0 rule: any digest/CVE/version pin is verified at source before landing, with a `Verified:` commit trailer | commit discipline + local hook |
+| Every digest, advisory and version pin is checked at its source before it lands | commit messages |
 
-## Policy for the first release (activates then, not before)
+## Policy for published packages
 
-1. Build artefacts (wheels via maturin, sdist) are produced only in CI from
-   a protected tag, never from a developer machine.
-2. Each artefact gets GitHub build provenance via
-   `actions/attest-build-provenance` (SLSA provenance predicate), and the
-   attestation link ships in the release notes.
-3. The release SBOMs (Python + per-crate Rust, see [sbom/](sbom/)) are
-   regenerated at the release commit and attached to the release.
-4. Tags are protected; the release workflow is SHA-pinned like the rest.
-5. PyPI publication uses Trusted Publishing (OIDC) — no API tokens at rest.
+1. Packages are built only in CI from a version tag, never on a developer
+   machine.
+2. Each file gets a Sigstore signature and a GitHub build attestation. The
+   [verification commands](../../CONTRIBUTING.md#verify-release-packages)
+   check both.
+3. The inventories of the Python and Rust components (see [sbom/](sbom/))
+   belong to the release commit, and their digests are signed with it.
+4. Every action of the release workflow is pinned to a commit.
+5. A package index would receive the files through Trusted Publishing, with
+   no API token at rest. PyPI publication will not start before version 1.0.
 
-Until a release exists, the verifiable provenance story is: private repo,
-push deploy of published `main` commits, hash-locked dependencies, pinned actions.
+The [release evidence page](release-evidence.md) describes the support
+record and the security documents that accompany a release.

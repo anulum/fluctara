@@ -13,11 +13,11 @@ These are accepted, tracked, and owner-gated — not silently absent:
 | # | Gap | Severity | Status |
 | --- | --- | --- | --- |
 | G1 | **Compat-surface mock-PHI in process memory.** `therapycompat`, `healthanalyticscompat`, `clinicalcorecompat` (plus smaller stores in clinical compat and the per-account simulated CGM stream) hold clinical-shaped data in unencrypted in-process dicts — no persistence, no encryption at rest, no audit trail, lost on restart. | High for real-PHI use; the platform is NOT cleared for real patient data (see README disclaimer) | Architectural capstone pending owner design decision |
-| G2 | **Complete API schema is public.** GitHub Pages of this private repo serves `fluctara.com/openapi.json` — the full route map and model schemas republish on every push. Discloses the feature map, not data. | Medium (IP/recon) | Owner decision pending (keep / curated subset / drop) |
+| G2 | **The API surface is public.** The source is public, so the route map and the model schemas are too. The website and the production host serve no OpenAPI document (`/openapi.json` and `/docs` answer 404, checked 2026-12-22). This discloses the feature map, not data; access control must never rely on an unknown route. | Low | Accepted; the owner published the repository |
 | G3 | **Cross-tenant authorisation (BOLA)** on per-object compat surfaces keyed by a caller-supplied id — an *authenticated* caller acting on another tenant's object. The global `AuthMiddleware` authenticates every non-exempt route (so none of these are anonymously reachable — verified), but it does NOT check ownership. Confirmed + fixed: `partnerscompat` (any authed caller could rotate another partner's API key — owner-scoped 2026-07-13), `collabmsgcompat GET /presence/{user_id}` (channel-scoped 2026-07-13). Marketplace `helpful` vote-stuffing (abuse-control, not BOLA) remediated 2026-07-13: the native route dedups one vote per user per review (token-bound voter, `review_vote` claim entity, voters never serialised) and a shared per-IP rate limit throttles BOTH the native and the contract-locked compat vote routes at transport level. NOT gaps: tenant-global operator config (`globalcompat`, `notificationscompat` templates/escalation) is authenticated-by-design and shared; `webxr`/`hub` rooms are intentionally shared among authenticated holders of the opaque id (documented contract); compat `collections` mirror body-attribution by contract while the native route binds the curator from the token. | Medium (authenticated BOLA only) | Confirmed per-object surfaces owner-scoped; identity-only surfaces need no further gate |
 | G4 | `scipcompat` is an intentionally PHI-insecure contract shim (documented in its module docstring). | High if misused | Do not deploy for real patient data; inherited caveat |
 | G5 | Server bind default is `0.0.0.0` (deploy default; reviewed bandit B104 with reason). Production binds uvicorn to 127.0.0.1 behind Caddy+TLS on the same host. | Low | Accepted with nosec reason |
-| G6 | No release provenance/attestations yet — nothing is released to any registry (verified: PyPI 404, crates.io 0 results). | Low today | Policy in [provenance.md](provenance.md) activates with the first release |
+| G6 | No signed packages yet: releases carry source only and no package index holds `fluctara` (checked 2026-12-22). | Low today | The signing workflow in [provenance.md](provenance.md) runs with the next version tag |
 
 ## Assets
 
@@ -28,8 +28,9 @@ These are accepted, tracked, and owner-gated — not silently absent:
    Terra webhook signing secret — all environment-only, root-owned
    `/etc/fluctara/fluctara.env` on the host; never in the repo (grep-gated at
    commit time).
-3. **Proprietary engine**: the 16-crate Rust workspace (audio synthesis, SCPN
-   physics, EVS scoring) — private, unpublished.
+3. **Integrity of the engine**: the Rust workspace (audio synthesis, SCPN
+   physics, EVS scoring) is public under AGPL-3.0-or-later. What needs
+   protection is that the code people run is the code that was reviewed.
 4. **Availability** of the production API (`api.fluctara.com`).
 
 ## Adversaries and controls
