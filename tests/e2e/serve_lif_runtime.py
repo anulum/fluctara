@@ -26,7 +26,8 @@ def main() -> None:
     state path supplied by the local test harness; none are printed. Production
     routes, computation, owner persistence and authentication are not replaced.
     Separate account pairs keep model/player and ARSIS journeys from sharing
-    the real Free listening allowance in the combined browser suite.
+    the real Free listening allowance in the combined browser suite. The last
+    account holds the operator role, so reviews by a second person are real too.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from tests.e2e.disposable_runtime import disposable_runtime
@@ -65,7 +66,7 @@ def main() -> None:
         from fluctara.server import create_app
 
         sessions = []
-        for name in ("alice", "bob", "carol", "dave"):
+        for name in ("alice", "bob", "carol", "dave", "erin"):
             password = secrets.token_urlsafe(32)
             user = get_user_store().create_user(
                 f"lif-{name}@fluctara.test", f"Model {name}", password
@@ -78,6 +79,7 @@ def main() -> None:
                     "user": {"id": user.id, "email": user.email, "display_name": user.display_name},
                 }
             )
+        os.environ["FLUCTARA_OPERATOR_USERS"] = user.id
         json.dump(sessions, state)
         state.flush()
         uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
