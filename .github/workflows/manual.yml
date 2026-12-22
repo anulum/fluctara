@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Publish the manual of a release below fluctara.com/manual/
+name: Publish Manual
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+# Releases follow one another; a second one waits for the first.
+concurrency:
+  group: manual
+  cancel-in-progress: false
+jobs:
+  # Only the deploy job may write, and it runs none of the build's third-party packages.
+  release-manual-build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - name: Require the version that the tag names
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml
+      - name: Install the documentation tools and the formula renderer
+        run: |
+          pip install --require-hashes -r requirements/ci/requirements-ci-docs-versioning-py3.14.txt
+          bash tools/install_manual_assets.sh
+      - name: Build this version beside the published ones
+        run: |
+          bash tools/publish_manual_branch.sh previous "$RUNNER_TEMP/previous.bundle"
+          previous=()
+          [ ! -e "$RUNNER_TEMP/previous.bundle" ] || previous=("$RUNNER_TEMP/previous.bundle")
+          bash tools/build_versioned_manual.sh "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/manual" "${previous[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: versioned-manual
+          path: ${{ runner.temp }}/manual/site
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+  release-manual-deploy:
+    needs: release-manual-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: versioned-manual
+          path: ${{ runner.temp }}/manual
+      - name: Publish the version on the site branch
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bash tools/publish_manual_branch.sh publish "$RUNNER_TEMP/manual" "${GITHUB_REF_NAME#v}"
+      # A push made with the workflow token starts no Pages build, so the build is requested.
+      - name: Request the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

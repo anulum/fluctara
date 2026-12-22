@@ -15,9 +15,13 @@ site_description: >-
   verification — binaural and isochronic protocols from a 16-layer coupled
   oscillator model, measured by the EVS engine.
 site_url: https://fluctara.com/manual/
-repo_url: https://github.com/anulum/fluctara
-repo_name: anulum/fluctara
-edit_uri: edit/main/docs/manual/
+# No repo_url: the theme would ask api.github.com for figures in every reader's browser.
+# The footer links to the repository instead.
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/anulum/fluctara
+      name: Fluctara on GitHub
 
 # docs/ also holds the deployed marketing site, the private internal lane and
 # shared assets. The manual is given its own directory rather than an exclusion
@@ -29,6 +33,8 @@ site_dir: build/manual
 
 theme:
   name: material
+  # The reader's own fonts; the theme's default loads them from Google.
+  font: false
   palette:
     - scheme: default
       primary: indigo
@@ -63,23 +69,25 @@ markdown_extensions:
   - toc:
       permalink: true
 
+# A mapping, so that mkdocs.versioned.yml can add to it.
 plugins:
-  - search
+  search: {}
   # Replaces Sphinx autodoc. Griffe reads the source statically rather than
   # importing it, so building the manual runs none of the package's own code.
-  - mkdocstrings:
-      handlers:
-        python:
-          paths: [src]
-          options:
-            docstring_style: numpy
-            members_order: source
-            show_root_heading: true
-            show_signature_annotations: true
-            separate_signature: true
+  mkdocstrings:
+    handlers:
+      python:
+        paths: [src]
+        options:
+          docstring_style: numpy
+          members_order: source
+          show_root_heading: true
+          show_signature_annotations: true
+          separate_signature: true
 
 extra_javascript:
-  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+  # tools/install_manual_assets.sh puts the pinned file there; no page loads it from another host.
+  - assets/mathjax/tex-svg.js
 
 # Every internal link is resolved and every page must appear in the navigation;
 # a broken cross-reference fails the build rather than reaching a reader.

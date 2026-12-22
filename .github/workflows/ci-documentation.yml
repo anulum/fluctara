@@ -80,6 +80,8 @@ jobs:
             echo "::error::the manual must build from docs/manual, not from docs/"
             exit 1
           }
+      - name: Put the pinned formula renderer beside the manual
+        run: bash tools/install_manual_assets.sh
       - name: Build the manual with every link resolved
         # --strict: an unresolved cross-reference or a page missing from the
         # navigation fails here rather than reaching a reader. The retained Sphinx tree

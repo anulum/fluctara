@@ -45,6 +45,8 @@ screenshots/
 
 # Docs build
 docs/sphinx/_build/
+# The pinned formula renderer, fetched by tools/install_manual_assets.sh
+docs/manual/assets/mathjax/
 
 # Internal docs (private plans, not for public repo)
 docs/internal/

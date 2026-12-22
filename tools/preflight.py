@@ -122,6 +122,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ),
     ("documentation ceilings", [_PY, "tools/documentation_audit.py"], ROOT),
     ("native docs self-test", [_PY, "tools/native_doc_gate.py", "--self-test"], ROOT),
+    ("manual formula renderer", ["bash", "tools/install_manual_assets.sh"], ROOT),
     ("product manual", [_PY, "-m", "mkdocs", "build", "--strict"], ROOT),
     ("manual llms.txt", [_PY, "tools/manual_llms_txt.py", "--check"], ROOT),
     ("dated changelog preview", [_PY, "tools/render_changelog.py", "--check"], ROOT),

@@ -341,7 +341,7 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
     assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 42
-    assert len(policy["standalone_workflows"]) == 9
+    assert len(policy["standalone_workflows"]) == 10
     assert inventory.workflow_path_for_job("redis").name == "ci-integration-runtime.yml"
     assert inventory.workflow_path_for_job("python-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-review").name == "dependency-review.yml"
@@ -479,7 +479,7 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert inventory.workflow_path_for_job("deploy").name == "pages.yml"
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
-    assert [path.name for path in paths[-9:]] == [
+    assert [path.name for path in paths[-10:]] == [
         "image-security.yml",
         "dependency-canary.yml",
         "dependency-review.yml",
@@ -489,6 +489,7 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
         "release-provenance.yml",
         "scorecard.yml",
         "pages.yml",
+        "manual.yml",
     ]
     assert len(inventory.reusable_workflow_paths()) == 9
     with pytest.raises(KeyError):

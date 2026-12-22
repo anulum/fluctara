@@ -35,6 +35,11 @@ fi
 
 cd "$(git rev-parse --show-toplevel)"
 grep -qx 'docs_dir: docs/manual' mkdocs.yml
+renderer=docs/manual/assets/mathjax
+if [[ ! -s $renderer/tex-svg.js ]]; then
+    echo "Run tools/install_manual_assets.sh first: the manual needs its formula renderer" >&2
+    exit 2
+fi
 mkdir -p -- "$(dirname "$output")"
 workspace=$(mktemp -d)
 staging=$(mktemp -d "$(dirname "$output")/.manual-release.XXXXXXXX")
@@ -44,6 +49,7 @@ git ls-files --cached --others --exclude-standard -z -- \
     mkdocs.yml mkdocs.versioned.yml docs/manual src/fluctara \
     | tar --null --files-from=- -cf - \
     | tar -xf - -C "$workspace"
+cp -r -- "$renderer" "$workspace/docs/manual/assets/"
 
 (
     cd "$workspace"

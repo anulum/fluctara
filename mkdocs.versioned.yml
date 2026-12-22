@@ -7,6 +7,10 @@
 # Fluctara — Version selector for release documentation
 
 INHERIT: mkdocs.yml
+plugins:
+  mike:
+    # Search engines are led to the current release, not to every version of a page.
+    canonical_version: latest
 extra:
   version:
     provider: mike

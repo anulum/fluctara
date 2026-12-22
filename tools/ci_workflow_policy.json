@@ -139,6 +139,13 @@
       "workflow": ".github/workflows/pages.yml",
       "triggers": ["push", "workflow_dispatch"],
       "jobs": ["site-build", "deploy"]
+    },
+    {
+      "id": "release-manual",
+      "taxonomy_category": 10,
+      "workflow": ".github/workflows/manual.yml",
+      "triggers": ["push"],
+      "jobs": ["release-manual-build", "release-manual-deploy"]
     }
   ],
   "job_order": [

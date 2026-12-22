@@ -24,10 +24,27 @@ if TYPE_CHECKING:
     from playwright.sync_api import Browser, Route
 
 ROUTES = {
-    "manual": ("/", "/getting-started/overview/", "/api/acquisition/", "/benchmarks/coverage/"),
+    "manual": (
+        "/",
+        "/getting-started/overview/",
+        "/theory/scpn/",
+        "/api/acquisition/",
+        "/benchmarks/coverage/",
+    ),
     "sphinx": ("/", "/api/acquisition.html", "/userguide/cli.html"),
     "site": ("/", "/accessibility.html", "/sensory/"),
 }
+
+# Readers open these surfaces on fluctara.com, whose privacy policy rules out remote fonts and
+# scripts. The Sphinx reference is built for the repository only.
+PUBLISHED = ("manual", "site")
+
+# A page that carries no formula has nothing to wait for.
+FORMULAS_QUERY = """async () => {
+    const formulas = [...document.querySelectorAll(".arithmatex")];
+    if (formulas.length) await window.MathJax?.startup?.promise;
+    return formulas.filter(formula => !formula.querySelector("mjx-container")).length;
+}"""
 
 AXE_QUERY = """() => window.axe.run({
     runOnly: {type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]},
@@ -58,22 +75,25 @@ def serve(directory: Path) -> Iterator[str]:
 
 def audit(
     browser: Browser, directory: Path, routes: tuple[str, ...], axe: Path
-) -> dict[str, dict[str, object]]:
+) -> dict[str, dict[str, Any]]:
     """Return axe results from the actual HTML pages and their built assets."""
-    results: dict[str, dict[str, object]] = {}
+    results: dict[str, dict[str, Any]] = {}
     with serve(directory) as origin:
+        foreign: set[str] = set()
 
         def only_local(route: Route) -> None:
-            """Keep the browser pass deterministic and on the local build."""
+            """Keep the browser pass on the local build and note what it would have fetched."""
             if route.request.url.startswith(f"{origin}/"):
                 route.continue_()
             else:
+                foreign.add(route.request.url)
                 route.abort()
 
         with browser.new_context(viewport={"width": 1280, "height": 900}) as context:
             context.route("**/*", only_local)
             page = context.new_page()
             for route in routes:
+                foreign.clear()
                 target = directory / route.removeprefix("/")
                 if route.endswith("/"):
                     target /= "index.html"
@@ -82,13 +102,47 @@ def audit(
                 response = page.goto(origin + route, wait_until="load")
                 if response is None or not response.ok:
                     raise RuntimeError(f"Failed to open rendered page {target}")
+                unrendered = page.evaluate(FORMULAS_QUERY)
                 page.evaluate(axe.read_text(encoding="utf-8"))
                 result = page.evaluate(AXE_QUERY)
                 results[route] = {
                     "violations": result["violations"],
                     "incomplete": result["incomplete"],
+                    "foreign_requests": sorted(foreign),
+                    "unrendered_formulas": unrendered,
                 }
     return results
+
+
+def failures(result: dict[str, dict[str, dict[str, Any]]]) -> list[str]:
+    """Name every accessibility violation and every page the public could not read as built.
+
+    Parameters
+    ----------
+    result : dict[str, dict[str, dict[str, Any]]]
+        The findings of :func:`audit` by surface and route.
+
+    Returns
+    -------
+    list[str]
+        One line for each finding that fails the check.
+    """
+    lines: list[str] = []
+    for surface, routes in result.items():
+        for route, findings in routes.items():
+            page = f"{surface}{route}"
+            lines += [
+                f"{page}: {violation['id']} ({len(violation['nodes'])} nodes)"
+                for violation in findings["violations"]
+            ]
+            if surface not in PUBLISHED:
+                continue
+            lines += [
+                f"{page}: asks another host for {url}" for url in findings["foreign_requests"]
+            ]
+            if findings["unrendered_formulas"]:
+                lines.append(f"{page}: {findings['unrendered_formulas']} formulas are not rendered")
+    return lines
 
 
 def main() -> int:
@@ -109,16 +163,10 @@ def main() -> int:
     arguments.report.parent.mkdir(parents=True, exist_ok=True)
     arguments.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
-    failures = 0
-    for surface, audited_routes in result.items():
-        for route, findings in audited_routes.items():
-            violations = findings["violations"]
-            assert isinstance(violations, list)
-            for violation in violations:
-                print(f"{surface}{route}: {violation['id']} ({len(violation['nodes'])} nodes)")
-            failures += len(violations)
-    print(f"Checked {sum(map(len, result.values()))} rendered pages. {failures} violations.")
-    return int(failures > 0)
+    found = failures(result)
+    print(*found, sep="\n")
+    print(f"Checked {sum(map(len, result.values()))} rendered pages. {len(found)} findings.")
+    return int(bool(found))
 
 
 if __name__ == "__main__":

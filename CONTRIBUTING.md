@@ -522,16 +522,24 @@ compiled host ABI.
 
 Use the hash-locked documentation and versioning environments when building
 release documentation. The local version build takes the version, a new output
-directory and an optional bundle from the previous build. It produces
-`site/manual/` with a stable version and a `latest` alias, plus the bundle for
-subsequent releases. Inspect the output before scheduling a publication.
+directory and an optional bundle of the published versions. It produces
+`site/manual/` with a stable version and a `latest` alias.
 
 ```bash
 python -m pip install --require-hashes -r requirements/ci/requirements-ci-docs-versioning-py3.14.txt
-bash tools/build_versioned_manual.sh 0.3.3 build/manual-release-0.3.3
-bash tools/build_versioned_manual.sh 0.3.4 build/manual-release-0.3.4 \
-  build/manual-release-0.3.3/manual-versions.bundle
+bash tools/install_manual_assets.sh
+bash tools/publish_manual_branch.sh previous build/published-manual.bundle
+bash tools/build_versioned_manual.sh "$VERSION" "build/manual-release-$VERSION" build/published-manual.bundle
 ```
+
+Leave the last argument out while no version is published. A release tag runs the
+same steps in `.github/workflows/manual.yml`, which adds the version to the
+`gh-pages` branch below `manual/`. A published version is final.
+
+The published pages load nothing from another host: `install_manual_assets.sh`
+fetches the pinned MathJax once per build, and the theme uses the reader's own
+fonts. The browser check fails when a page of the manual or the website asks
+another host for a file, or when a formula is not rendered.
 
 The documentation preflight builds the manual and Sphinx reference and checks
 the resulting links, prose and representative browser accessibility routes.
