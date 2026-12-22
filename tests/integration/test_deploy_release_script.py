@@ -174,7 +174,9 @@ class ReleaseHarness:
         _write_stub(
             self.stub_bin / "systemctl",
             f'echo "systemctl $*" >> "{self.call_log}"\n'
-            'if [[ "$1" == show ]]; then\n'
+            # The mail, statistics and consent-proof jobs of the host are not running.
+            'if [[ "$2" == --property=ActiveState ]]; then echo inactive\n'
+            'elif [[ "$1" == show ]]; then\n'
             '  unit="${!#}"\n'
             '  case "$3" in\n'
             f'    SubState) cat "{self.units}/$unit.state" 2>/dev/null || echo dead ;;\n'
@@ -269,7 +271,8 @@ def test_published_commit_is_staged_verified_and_applied(tmp_path: Path) -> None
     assert "finished successfully" in result.stdout
     assert (harness.app_dir / "README.md").read_text() == "release notes\n"
     assert harness.deployed_sha() == sha
-    assert "systemctl restart fluctara" in harness.calls
+    lines = harness.calls.splitlines()
+    assert lines.index("systemctl stop fluctara") < lines.index("systemctl restart fluctara")
     assert f"systemd-run fluctara-release-{sha[:12]}-" in harness.calls
     assert f"systemctl stop fluctara-release-{sha[:12]}-" in harness.calls
     assert not (harness.stage_root / sha).exists()
