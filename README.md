@@ -5,10 +5,12 @@
 </p>
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/anulum/fluctara/branch/main/graph/badge.svg?precision=2)](https://codecov.io/gh/anulum/fluctara)
 [![Version](https://img.shields.io/badge/version-0.3.3-blue)](https://github.com/anulum/fluctara/releases)
 [![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara)](https://api.reuse.software/info/github.com/anulum/fluctara)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/anulum/fluctara/badge)](https://scorecard.dev/viewer/?uri=github.com/anulum/fluctara)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24985458.svg)](https://doi.org/10.5281/zenodo.24985458)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
