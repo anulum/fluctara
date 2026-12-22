@@ -26,6 +26,7 @@ from fluctara.platform.mfa_store import (
     _seal_legacy,
     _unseal,
 )
+from fluctara.platform.store import UserStore
 
 
 def _store() -> MFAStore:
@@ -270,6 +271,25 @@ def test_recovery_codes_are_one_time() -> None:
         s._conn().commit()
 
     assert s.consume_recovery("u1", "regen-2") is True
+
+
+def test_every_change_ends_the_sessions_before_any_passkey_was_used(tmp_path: Path) -> None:
+    """On a new installation nothing but this store has opened the tables of the passkeys yet."""
+    path = tmp_path / "auth.db"
+    users = UserStore(db_path=path)
+    user = users.create_user("new@fluctara.test", "New", "a password of a new account")
+    s = MFAStore(db_path=path)
+    enrollment = s.start_enrollment(user.id, "SECRETSECRET")
+    first = s.confirm_enrollment(
+        user.id, ["aaaa-bbbb"], expected_enrollment_id=enrollment, rotate_sessions=True
+    )
+    second = s.regenerate_recovery_codes(user.id, ["cccc-dddd"], rotate_sessions=True)
+    third = s.disable(user.id, rotate_sessions=True)
+    assert [first, second, third] == [1, 2, 3]
+    assert users.session_epoch(user.id) == 3
+    assert not s.is_enabled(user.id)
+    s.close()
+    users.close()
 
 
 def test_disable_wipes_everything(tmp_path: Path) -> None:

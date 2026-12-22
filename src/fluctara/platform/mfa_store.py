@@ -45,6 +45,7 @@ from fluctara.platform.auth_tx import (
     ensure_security_notice_outbox,
     rotate_security_epoch_and_revoke_in_tx,
 )
+from fluctara.platform.passkey_records import ensure_passkey_schema
 from fluctara.platform.sqlite_paths import (
     adopt_thread_connection,
     close_with_owner,
@@ -266,6 +267,8 @@ class MFAStore:
         )
         conn.execute(_CREATE_MFA_USED_CHALLENGES)
         ensure_security_notice_outbox(conn)
+        # A change of the second factor also ends the pending passkey ceremonies of the account.
+        ensure_passkey_schema(conn)
         conn.commit()
 
     def close(self) -> None:
