@@ -15,8 +15,8 @@ The harness starts the API the way production runs it:
 
 The environment mirrors the template in `deploy/setup.sh`, and a test keeps the two in step.
 
-`FLUCTARA_WEBAUTHN_RP_ID` and `FLUCTARA_WEBAUTHN_ORIGIN` are required in production but not written by the template, so
-the harness sets neutral values for them.
+The harness uses its own test domain for passkeys and logs warnings only. The template names the public domain and logs
+at `INFO`.
 
 It then creates a pool of verified accounts in that directory, mints their access tokens, starts a fresh server process per scenario (writing `server_<scenario>.log` so one scenario's failure level never carries over into the next), checks that every route in the
 mix answers 2xx once on the first server, and drives each scenario at increasing concurrency until it fails or the levels run out.

@@ -159,7 +159,7 @@ main() {
   echo "  3. Check: curl -fsS http://127.0.0.1:8000/ready"
 }
 
-# Write the first environment file: generated secrets, data paths and safe mail defaults.
+# Write the first environment file: generated secrets, data paths, passkey domain and safe mail defaults.
 #
 # Arguments:
 #   $1  environment file path
@@ -190,6 +190,9 @@ FLUCTARA_RIGHTS_DB_PATH=$2/rights.db
 FLUCTARA_DELIVERY_DB_PATH=$2/delivery.db
 FLUCTARA_EVIDENCE_GRAPH_DB_PATH=$2/evidence-graph.db
 FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=$2/claim-lifecycle.db
+# Passkeys belong to this domain. A later change makes every registered passkey unusable.
+FLUCTARA_WEBAUTHN_RP_ID=app.fluctara.com
+FLUCTARA_WEBAUTHN_ORIGIN=https://app.fluctara.com
 FLUCTARA_MAIL_TRANSPORT=sink
 FLUCTARA_MAIL_ALLOW_REAL_SEND=false
 FLUCTARA_IMAP_ALLOW_REAL_POLL=false

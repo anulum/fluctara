@@ -184,8 +184,10 @@ proxy, the firewall or DNS: the host operator installs the FLUCTARA Caddy site a
 points `app.fluctara.com` and `api.fluctara.com` at the host.
 
 The generated environment file (`root:fluctara`, mode 600) holds separate
-32-byte auth, privacy-HMAC and PHI encryption keys, the eight database paths and
-safe mail defaults. Store `FLUCTARA_PHI_ENCRYPTION_KEY` in the protected vault
+32-byte auth, privacy-HMAC and PHI encryption keys, the eight database paths, the
+passkey domain and safe mail defaults. For a service on another domain, set
+`FLUCTARA_WEBAUTHN_RP_ID` and `FLUCTARA_WEBAUTHN_ORIGIN` before the first person
+registers a passkey. A later change makes registered passkeys unusable. Store `FLUCTARA_PHI_ENCRYPTION_KEY` in the protected vault
 separately from the database backups and the other keys. Use the original PHI
 key when restoring encrypted records. Provisioning keeps any existing
 environment file and key. Production startup rejects a missing or blank PHI

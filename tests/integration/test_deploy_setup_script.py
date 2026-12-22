@@ -231,6 +231,29 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     assert "Setup Complete" in result.stdout
 
 
+def _run_with_written_environment(
+    harness: SetupHarness, script: str
+) -> subprocess.CompletedProcess[str]:
+    """Run ``script`` with only the settings that the setup wrote."""
+    return subprocess.run(
+        [
+            "bash",
+            "-ec",
+            'source "$1"; load_systemd_env_file "$2"; exec "$3" -c "$4"',
+            "--",
+            str(REPO_ROOT / "deploy" / "env_file.sh"),
+            str(harness.env_file),
+            sys.executable,
+            script,
+        ],
+        cwd=harness.tmp,
+        env={"PATH": os.defpath, "PYTHONPATH": str(REPO_ROOT / "src")},
+        capture_output=True,
+        text=True,
+        timeout=45,
+    )
+
+
 def test_environment_template_has_fresh_secrets_paths_and_grant_names(tmp_path: Path) -> None:
     """The first env file is root-only, with independent keys and named grants."""
     harness = SetupHarness(tmp_path)
@@ -281,24 +304,24 @@ with get_session() as db:
     reopened = GroupRoomManager(db=db).refresh_room(room.room_id)
     assert reopened is not None and reopened.host_user_id == "setup-test-user"
 """
-    probe = subprocess.run(
-        [
-            "bash",
-            "-ec",
-            'source "$1"; load_systemd_env_file "$2"; exec "$3" -c "$4"',
-            "--",
-            str(REPO_ROOT / "deploy" / "env_file.sh"),
-            str(harness.env_file),
-            sys.executable,
-            script,
-        ],
-        cwd=tmp_path,
-        env={"PATH": os.defpath, "PYTHONPATH": str(REPO_ROOT / "src")},
-        capture_output=True,
-        text=True,
-        timeout=45,
-    )
+    probe = _run_with_written_environment(harness, script)
     assert probe.returncode == 0, probe.stderr
+
+
+def test_fresh_environment_names_the_passkey_domain_and_origin(tmp_path: Path) -> None:
+    """The settings that production requires for passkeys are in the written file."""
+    harness = SetupHarness(tmp_path)
+    result = harness.run()
+    assert result.returncode == 0, result.stderr
+    script = """
+from fluctara.config import is_production, webauthn_origin, webauthn_rp_id
+
+assert is_production()
+print(webauthn_rp_id(), webauthn_origin())
+"""
+    probe = _run_with_written_environment(harness, script)
+    assert probe.returncode == 0, probe.stderr
+    assert probe.stdout.split() == ["app.fluctara.com", "https://app.fluctara.com"]
 
 
 def test_setup_keeps_failed_environment_preparation_unpublished(tmp_path: Path) -> None:

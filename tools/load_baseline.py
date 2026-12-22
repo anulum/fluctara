@@ -222,19 +222,13 @@ def find_knee(levels: Sequence[LevelResult]) -> int | None:
     return None
 
 
-#: Production keys the server requires that ``deploy/setup.sh`` does not write (set by hand
-#: on the host); the harness gives them neutral values.
-REQUIRED_BEYOND_SETUP = ("FLUCTARA_WEBAUTHN_RP_ID", "FLUCTARA_WEBAUTHN_ORIGIN")
-
-
 def production_env(
     data_dir: Path, auth_secret: str, privacy_key: str, phi_key: str
 ) -> dict[str, str]:
     """The environment ``deploy/setup.sh`` writes for production, rooted at ``data_dir``.
 
-    Mail stays a sink, as in production. Only the data paths and secrets differ, plus the
-    keys in :data:`REQUIRED_BEYOND_SETUP`, which production mode requires but the template
-    lacks.
+    Mail stays a sink, as in production. Only the data paths, the secrets, the log level and
+    the passkey domain differ.
     """
     from fluctara.db.engine import sqlite_url_for_path
 
