@@ -190,8 +190,8 @@ def record_session(
     )
     eng.log_training_run(
         req.protocol,
-        req.duration,
-        {"effectiveness": req.effectiveness},
+        1,
+        {"effectiveness": req.effectiveness, "duration": req.duration},
         user_id=user_id,
     )
     return {"status": "recorded"}

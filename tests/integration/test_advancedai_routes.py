@@ -18,6 +18,7 @@ as an unhandled 500.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cache
 from uuid import uuid4
 
@@ -25,6 +26,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from fluctara.advancedai.orm_models import ORMModelStore
+from fluctara.db.deps import get_db
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -178,6 +181,15 @@ class TestLearningAndCoachRoutes:
         r2 = c.get("/api/v1/advancedai/learn/patterns")
         assert r2.status_code == 200
         assert r2.json()["sessions"] >= 1
+
+    def test_a_rating_is_one_training_pass_and_keeps_its_duration(self) -> None:
+        c = _client("adv_learn_stored")
+        body = {"goal": "focus", "protocol": "p", "effectiveness": 0.8, "duration": 30}
+        assert c.post("/api/v1/advancedai/learn/session", json=body).status_code == 200
+        with contextmanager(get_db)() as db:
+            stored = ORMModelStore(db=db).list_training_runs(user_id="adv_learn_stored")
+        assert stored[0]["epochs"] == 1
+        assert stored[0]["metrics"] == {"effectiveness": 0.8, "duration": 30}
 
     def test_learn_session_effectiveness_out_of_range_is_422(self) -> None:
         c = _client("adv_learn_bad")

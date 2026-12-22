@@ -505,8 +505,9 @@ class EffectivenessCompatibilityService:
                 aggregated.coherence_ratio_avg,
                 "Higher coherence reflects stronger heart-brain synchrony.",
             ),
+            # A baseline holds no entrainment ratio, so there is nothing to compare this with.
             "entrainment_quality": (
-                baseline.gamma_power,
+                None,
                 aggregated.entrainment_ratio_avg * 100.0,
                 "Higher entrainment ratio indicates tighter synchronization to the target.",
             ),
