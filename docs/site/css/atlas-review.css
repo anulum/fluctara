@@ -8,6 +8,9 @@ Fluctara — Offline segmentation surface review */
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 
 *{box-sizing:border-box}:scope{margin:auto;max-width:1250px;padding:2.5vw;background:#08131d;color:#ecf7fa;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}

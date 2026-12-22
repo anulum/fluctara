@@ -10,6 +10,9 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 #whole{max-width:1100px;margin:auto;color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole p{color:#bdd2dc;margin:12px 0}
 #whole a,#whole summary,#whole small{color:#86e4d3}

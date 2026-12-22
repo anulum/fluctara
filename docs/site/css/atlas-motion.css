@@ -9,6 +9,9 @@ Synthetic motion demonstration. */
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 .moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
 .moGrid>div{min-width:0}
 #moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}

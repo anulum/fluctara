@@ -9,6 +9,9 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 /* SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
 © Concepts 1996–2026 Miroslav Šotek. All rights reserved.

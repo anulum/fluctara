@@ -9,6 +9,9 @@ Local phase mask validation. */
 main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
 @scope (.atlas-workspace) {
 section { padding:0; }
+p, dl { margin-block:1em; }
+h2 { margin-block:.83em; }
+h3 { margin-block:1em; }
 
 *{box-sizing:border-box}
 :scope{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}

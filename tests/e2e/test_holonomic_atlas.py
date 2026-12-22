@@ -97,6 +97,20 @@ def test_a_viewer_is_marked_in_the_menu(public_page: Page, public_site_url: str,
     assert current.inner_text() == page.locator("h1").inner_text()
 
 
+@pytest.mark.parametrize("name", ["motion", "interior", "validation", "cohort"])
+def test_a_viewer_keeps_space_around_its_text(
+    public_page: Page, public_site_url: str, name: str
+) -> None:
+    """No paragraph touches the controls below it."""
+    page = public_page
+    page.goto(f"{public_site_url}/human-holonomic-atlas/{name}.html")
+    margins = page.locator("main p:not(.atlas-save):visible").evaluate_all(
+        "all => all.map(p => parseFloat(getComputedStyle(p).marginBlockEnd))"
+    )
+    assert margins
+    assert min(margins) >= 8
+
+
 def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     """Exercise the shipped section viewer with both source geometries and narrow reflow."""
     page = public_page

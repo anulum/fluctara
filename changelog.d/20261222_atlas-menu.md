@@ -12,4 +12,4 @@ Fluctara — Changelog fragment
 
 - Every page of the atlas has the same menu, which marks the open page. The surface review had no link back.
 - The first page introduces each page in one sentence and separates the reference data from the tools that need a report of your own.
-- Links and pages carry the same names.
+- Links and pages carry the same names. Text no longer touches the controls below it.

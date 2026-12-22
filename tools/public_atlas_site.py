@@ -131,7 +131,11 @@ def render(name: str) -> dict[Path, str]:
         f"/* {header} */\n"
         "main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }\n"
         "@scope (.atlas-workspace) {\n"
-        "section { padding:0; }\n" + css + "\n}\n"
+        "section { padding:0; }\n"
+        # The site clears every margin. The viewers rely on those of the browser.
+        "p, dl { margin-block:1em; }\nh2 { margin-block:.83em; }\nh3 { margin-block:1em; }\n"
+        + css
+        + "\n}\n"
     )
     result[Path("js") / f"atlas-{key}.js"] = f"/* {header} */\n{js.rstrip()}\n"
     return result
