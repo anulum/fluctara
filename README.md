@@ -23,7 +23,7 @@ adjusts the session while it runs.
 
 **[Website](https://fluctara.com)** · **[Web app](https://app.fluctara.com)** ·
 [Developers](https://fluctara.com/developers/) · [Evidence](https://fluctara.com/evidence/) ·
-[Safety](https://fluctara.com/safety/) · [Manual](docs/manual/index.md) · [System map](ECOSYSTEM.md) ·
+[Safety](https://fluctara.com/safety/) · [Manual](https://fluctara.com/manual/) · [System map](ECOSYSTEM.md) ·
 [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 > **Active development.** The Rust audio engine (<!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->24<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
@@ -400,7 +400,8 @@ application and its own `TestClient` dependencies there.
 
 ## Documentation
 
-The product manual in [`docs/manual/`](docs/manual/index.md) is organised by topic:
+The manual of each release is at [fluctara.com/manual](https://fluctara.com/manual/). Its source in
+[`docs/manual/`](docs/manual/index.md) describes the present `main` and is organised by topic:
 
 | Section | Covers |
 |---------|--------|
