@@ -20,6 +20,12 @@ if TYPE_CHECKING:
     from playwright.sync_api import Page
 
 
+def _open_viewer(page: Page, link: str) -> None:
+    """Follow a link and wait until the viewer's script accepts a file."""
+    page.get_by_role("link", name=link).click()
+    page.locator("#file:enabled").wait_for(state="attached")
+
+
 def _repeat_field(page: Page, payload: str, key: str, selector: str = "#file") -> None:
     """Prepend an escaped duplicate that native JSON parsing would silently drop."""
     import json
@@ -74,7 +80,7 @@ def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.goto(public_site_url + "/sensory/")
-    page.get_by_role("link", name="Human Holonomic Atlas").click()
+    page.locator("main").get_by_role("link", name="Human Holonomic Atlas").click()
     assert page.locator("#hzHuman").is_visible()
 
 
@@ -228,7 +234,7 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
-    page.get_by_role("link", name="Organ motion by slice").click()
+    _open_viewer(page, "Organ motion by slice")
     page.set_viewport_size({"width": 360, "height": 800})
     shared = dict(
         voxels=4,
@@ -306,7 +312,7 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
-    page.get_by_role("link", name="Compare phase masks").click()
+    _open_viewer(page, "Compare phase masks")
     page.set_viewport_size({"width": 360, "height": 800})
 
     def model(value: float) -> dict[str, float | dict[str, float]]:
@@ -434,7 +440,7 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
-    page.get_by_role("link", name="Compare scan pairs").click()
+    _open_viewer(page, "Compare scan pairs")
     metric = dict(mean=1, rms=2, p95=3, max=5)
     cases = [
         dict(points=50, status="pose", rigid=None, local=None),
