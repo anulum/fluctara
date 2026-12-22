@@ -7,4 +7,4 @@
 # Fluctara — Init
 """Fluctara — Rust-first SCPN audio engine with biometric feedback and Python."""
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"

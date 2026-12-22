@@ -15,6 +15,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-22
+
+The packages of this release are signed. The service is the one of 0.4.0: read its
+"Before you upgrade" below when you come from 0.3.3 or older.
+
+### Fixed
+
+- The release workflow signs the compared Python packages again. Its last step still expected the fifteen
+  files of an earlier set of Python versions and refused the nine that a release holds now. The tag
+  `v0.4.0` therefore has no signed packages; use `v0.4.1` instead.
+- The release evidence tool accepts the packages of a present release. It still asked for native wheels of
+  CPython 3.11, 3.12 and 3.13, which are no longer built.
+
 ## [0.4.0] — 2026-12-22
 
 A sensory atlas, privacy and verification release. The body map opens in three dimensions and compares

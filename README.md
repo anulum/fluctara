@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/anulum/fluctara/branch/main/graph/badge.svg?precision=2)](https://codecov.io/gh/anulum/fluctara)
-[![Version](https://img.shields.io/badge/version-0.4.0-blue)](https://github.com/anulum/fluctara/releases)
+[![Version](https://img.shields.io/badge/version-0.4.1-blue)](https://github.com/anulum/fluctara/releases)
 [![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara)](https://api.reuse.software/info/github.com/anulum/fluctara)
@@ -28,7 +28,7 @@ adjusts the session while it runs.
 
 > **Active development.** The Rust audio engine (<!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->24<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
-**Version:** 0.4.0<br>
+**Version:** 0.4.1<br>
 **Status:** <!-- metric:python_tests -->17,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,300+<!-- /metric --> Python modules across <!-- metric:python_packages -->120+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->39<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->17<!-- /metric --> with an unqualified local adapter)
 
 _Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._

@@ -117,6 +117,11 @@ A sensory atlas, privacy and verification release:
 - Supply chain: base images and installers pinned by digest, CodeQL, Semgrep and dependency review in CI, OpenSSF Scorecard, and release evidence as an RO-Crate
 - The manual of each release at `fluctara.com/manual/`
 
+## v0.4.1 — Released 2026-12-22
+
+- Signed Python packages: the signing job of v0.4.0 had stopped, so that tag has none
+- Combined coverage floor 100.00 % of the Python statements and branches
+
 ## Next
 
 - v0.7.0: TimescaleDB support for biometric time-series; native iOS/Android SDK and client
