@@ -9,13 +9,13 @@
 
 Each kernel is called through its public function, first with the compiled engine and then
 with every ``engine_function`` lookup answering ``None``, which is how the modules behave
-without the engine. For each backend the script reports the median, minimum and maximum of
+without the engine. For each backend the script reports the median, range and uncertainty of
 ``--repeats`` timed batches of ``--calls`` calls, in nanoseconds per call, and checks that both
 backends return the same value within the tolerance the tests use.
 
 Run from the backend checkout with the compiled engine installed::
 
-    .venv/bin/python benchmarks/python/bench_cosmic_backends.py --output report.json
+    .venv/bin/python -m benchmarks.python.bench_cosmic_backends --output report.json
 
 Timings depend on the host, its load and the engine build; record them with the report's
 host section and compare only runs made under the same conditions.
@@ -35,6 +35,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from benchmarks.uncertainty import mean_uncertainty
 
 from fluctara.cosmic import astrology, cgp, ephemeris, geometry
 
@@ -86,6 +88,7 @@ def _time(call: Callable[[], float], calls: int, repeats: int) -> dict[str, floa
         per_call.append((time.perf_counter_ns() - start) / calls)
     return {
         "median_ns": statistics.median(per_call),
+        "uncertainty_ns": mean_uncertainty(per_call),
         "min_ns": min(per_call),
         "max_ns": max(per_call),
     }

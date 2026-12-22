@@ -32,6 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Protocol, cast
 
+from benchmarks.uncertainty import mean_uncertainty
 from fluctara.scpn.ssgf import SSGFBridge
 from fluctara.scpn.ssgf_types import NativeSSGFEngine
 
@@ -108,7 +109,7 @@ def measure(call: Callable[[], object]) -> int:
     return time.perf_counter_ns() - started
 
 
-def summarise(samples: list[int]) -> dict[str, int | float]:
+def summarise(samples: list[int]) -> dict[str, object]:
     """Report retained samples in microseconds, with a nearest-rank p95.
 
     Parameters
@@ -118,13 +119,14 @@ def summarise(samples: list[int]) -> dict[str, int | float]:
 
     Returns
     -------
-    dict[str, int | float]
-        Count, median, p95, minimum and maximum; no confidence interval.
+    dict[str, object]
+        Count, median, p95, minimum, maximum and the uncertainty of the mean.
     """
     ordered = sorted(samples)
     return {
         "samples": len(samples),
         "median_us": statistics.median(samples) / 1000,
+        "uncertainty_us": mean_uncertainty([sample / 1000 for sample in samples]),
         "p95_us": ordered[(95 * len(ordered) + 99) // 100 - 1] / 1000,
         "min_us": min(samples) / 1000,
         "max_us": max(samples) / 1000,
@@ -194,7 +196,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     baseline = cast(type[BaselineBridge], module.__dict__["SSGFBridge"])
     constructor = cast(type[NativeSSGFEngine], RustSSGFEngine)
     load_before = os.getloadavg()
-    series: dict[str, dict[str, int | float]] = {}
+    series: dict[str, dict[str, object]] = {}
     for operation, count, default_samples in [
         ("init", 0, 250),
         ("step", 1, 120),

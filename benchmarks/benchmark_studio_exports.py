@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 
+from benchmarks.uncertainty import mean_uncertainty
 from fluctara.studio.export_identity import studio_renderer_identity
 from fluctara.studio.export_streams import (
     NoiseColour,
@@ -118,6 +119,7 @@ def measure_studio_stream_cost(*, repeats: int = 5, frames: int = 48000) -> dict
                     "pcm_sha256": digest,
                     "elapsed_ns": timings,
                     "median_ns": statistics.median(timings),
+                    "uncertainty_ns": mean_uncertainty(timings),
                     "min_ns": min(timings),
                     "max_ns": max(timings),
                 }

@@ -22,7 +22,7 @@ The host was shared: the baseline one-minute load was 27.11–29.75 and the corr
 
 .. code-block:: bash
 
-   .venv/bin/python benchmarks/python/bench_cosmic_backends.py --calls 2000 --repeats 15 --output report.json
+   .venv/bin/python -m benchmarks.python.bench_cosmic_backends --calls 2000 --repeats 15 --output report.json
 
 Current Python/backend comparison
 ---------------------------------

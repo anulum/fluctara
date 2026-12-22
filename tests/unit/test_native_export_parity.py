@@ -329,12 +329,12 @@ def test_cosmic_benchmark_exercises_valid_period_extremes(tmp_path: Path) -> Non
         Isolated pytest output directory for the actual JSON benchmark report.
     """
     output = tmp_path / "cosmic.json"
-    benchmark = Path(__file__).resolve().parents[2] / "benchmarks/python/bench_cosmic_backends.py"
     subprocess.run(
         [
             sys.executable,
             "-B",
-            str(benchmark),
+            "-m",
+            "benchmarks.python.bench_cosmic_backends",
             "--calls",
             "5",
             "--repeats",
@@ -342,6 +342,7 @@ def test_cosmic_benchmark_exercises_valid_period_extremes(tmp_path: Path) -> Non
             "--output",
             str(output),
         ],
+        cwd=Path(__file__).resolve().parents[2],
         capture_output=True,
         text=True,
         timeout=10,

@@ -100,7 +100,7 @@ Browser `transport_bytes` captures are evaluated without Python replay until the
 
 ## Performance
 
-`benchmarks/benchmark_device_bench.py` times every stage an operator runs on a deterministic ten-minute Cyton session: parse and validate the capture, replay, conformance receipt, evaluation and record validation. It merges the Rust `fluctara-types` criterion estimates for validating the same capture file. The recorded run, with its host, load and isolation, is `benchmarks/results/device_bench.json`.
+`benchmarks/benchmark_device_bench.py` times every stage an operator runs on a deterministic ten-minute Cyton session: parse and validate the capture, replay, conformance receipt, evaluation and record validation. It merges the Rust `fluctara-types` criterion estimates for validating the same capture file. The recorded run, with its host, load and isolation, is `benchmarks/results/device_bench.json`. `uncertainty_s` gives each stage's mean with its standard and expanded uncertainty (95 % coverage) from repetition on that host; it does not cover other hosts.
 
 ## Python API
 

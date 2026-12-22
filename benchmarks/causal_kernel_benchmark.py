@@ -18,6 +18,7 @@ import statistics
 import time
 from collections.abc import Sequence
 
+from benchmarks.uncertainty import mean_uncertainty
 from fluctara.causal.native import KernelBackend, kernel_backend, wcls_constant_effect
 
 
@@ -36,7 +37,7 @@ def _measure(
     *,
     rounds: int,
     iterations: int,
-) -> tuple[float, float]:
+) -> tuple[list[float], float]:
     timings: list[float] = []
     checksum = 0.0
     for _ in range(rounds):
@@ -49,7 +50,7 @@ def _measure(
                 backend=backend,
             ).effect
         timings.append((time.perf_counter_ns() - started) / iterations)
-    return statistics.median(timings), checksum
+    return timings, checksum
 
 
 def benchmark(decisions: int, rounds: int, iterations: int) -> dict[str, object]:
@@ -70,8 +71,11 @@ def benchmark(decisions: int, rounds: int, iterations: int) -> dict[str, object]
         hac_lag=3,
         backend="rust",
     )
-    python_ns, python_checksum = _measure("python", inputs, rounds=rounds, iterations=iterations)
-    rust_ns, rust_checksum = _measure("rust", inputs, rounds=rounds, iterations=iterations)
+    python_timings, python_checksum = _measure(
+        "python", inputs, rounds=rounds, iterations=iterations
+    )
+    rust_timings, rust_checksum = _measure("rust", inputs, rounds=rounds, iterations=iterations)
+    python_ns, rust_ns = statistics.median(python_timings), statistics.median(rust_timings)
     return {
         "benchmark": "constant_effect_wcls_with_newey_west_uncertainty",
         "isolation": "loaded_host_non_isolated",
@@ -85,6 +89,8 @@ def benchmark(decisions: int, rounds: int, iterations: int) -> dict[str, object]
         "iterations_per_round": iterations,
         "python_median_ns": python_ns,
         "rust_pyo3_median_ns": rust_ns,
+        "python_uncertainty_ns": mean_uncertainty(python_timings),
+        "rust_pyo3_uncertainty_ns": mean_uncertainty(rust_timings),
         "rust_speedup": python_ns / rust_ns,
         "effect_absolute_difference": abs(python_result.effect - rust_result.effect),
         "standard_error_absolute_difference": abs(

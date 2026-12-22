@@ -204,7 +204,7 @@ benchmarks/results/ssgf_native_control.json. Reproduce the Python comparison
 from the repository root:
 
 ```bash
-.venv/bin/python benchmarks/benchmark_ssgf.py \
+.venv/bin/python -m benchmarks.benchmark_ssgf \
   --baseline-revision 50822e7c901268ad5be8e2c4d0945d605a5f3555 \
   --output benchmarks/results/ssgf_runtime.json
 ```
@@ -219,8 +219,8 @@ from the repository root:
 | Five steps plus audio | 120 | 664.23 | 699.96 | 645.12 |
 
 The paired step/audio case compares the recorded separate calls with the
-current atomic advance. Python observations have no estimated confidence
-interval and exclude ASGI, networking and rendering. They do not establish
+current atomic advance. These Python observations predate the uncertainty
+that the benchmark now records, and exclude ASGI, networking and rendering. They do not establish
 service capacity or latency guarantees.
 
 The native comparison measures the old kernel at 3317169 and the corrected

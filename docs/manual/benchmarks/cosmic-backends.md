@@ -21,7 +21,7 @@ The compiled column includes the public Python facade and its scalar PyO3 call. 
 The host was shared: the baseline one-minute load was 27.11–29.75 and the corrected runs recorded 34.27–34.56. Unchanged kernels also varied substantially. The validation adds a reciprocal finiteness check before backend selection; these three samples do not isolate its cost from scheduling noise or establish a stable speedup or regression.
 
 ```bash
-.venv/bin/python benchmarks/python/bench_cosmic_backends.py --calls 2000 --repeats 15 --output report.json
+.venv/bin/python -m benchmarks.python.bench_cosmic_backends --calls 2000 --repeats 15 --output report.json
 ```
 
 ## Current Python/backend comparison

@@ -19,6 +19,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from benchmarks.uncertainty import mean_uncertainty
 from fluctara.api.v1.lif import LIFNeuronConfig, LIFNeuronEntrainment
 
 
@@ -47,14 +48,16 @@ def measure(repeats: int) -> dict[str, object]:
         "noisy_0.2s": (0.2, 0.3),
         "quiet_1s": (1.0, 0.0),
     }
-    timings: dict[str, float] = {}
+    timings: dict[str, dict[str, float | int | None]] = {}
     for name, (duration, noise) in cases.items():
         neuron = LIFNeuronEntrainment(LIFNeuronConfig(noise_std=noise))
         neuron.simulate_entrainment(10.0, duration_s=duration)
-        start = time.perf_counter()
+        samples: list[float] = []
         for _ in range(repeats):
+            start = time.perf_counter()
             neuron.simulate_entrainment(10.0, duration_s=duration)
-        timings[name] = (time.perf_counter() - start) / repeats
+            samples.append(time.perf_counter() - start)
+        timings[name] = mean_uncertainty(samples)
     root = Path(__file__).resolve().parents[1]
     sources = [
         root / "src/fluctara/api/v1/lif.py",
@@ -70,7 +73,8 @@ def measure(repeats: int) -> dict[str, object]:
         "machine": platform.machine(),
         "host_load_average": os.getloadavg(),
         "method": {"repeats": repeats, "warmup": 1, "frequency_hz": 10.0, "cases": cases},
-        "seconds_per_call": timings,
+        "seconds_per_call": {name: summary["mean"] for name, summary in timings.items()},
+        "uncertainty_s": timings,
         "source_sha256": {
             str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in sources

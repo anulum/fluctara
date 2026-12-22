@@ -44,7 +44,8 @@
   "samples_per_stage": 5,
   "warmup_runs": 1,
   "method": "perf_counter_ns around each real call; the whole pipeline runs once per sample, stages in operator order; allocations included; Rust estimates are criterion medians of parse-and-validate on the same capture file and the shared fixtures",
-  "limitations": "One host, no confidence interval, no service capacity or latency claim; the capture is synthetic and ideal, so every required check passes and the verdict is incomplete by authority; BrainFlow parsing of a live board is not timed",
+  "uncertainty_derivation": "Computed on 2026-12-22 from the retained samples_s by benchmarks/uncertainty.py; nothing was measured again",
+  "limitations": "One host, the uncertainty covers repetition on this host only, no service capacity or latency claim; the capture is synthetic and ideal, so every required check passes and the verdict is incomplete by authority; BrainFlow parsing of a live board is not timed",
   "python_results": {
     "stages": {
       "parse_capture": {
@@ -56,6 +57,14 @@
           0.416616267
         ],
         "median_s": 0.416616267,
+        "uncertainty_s": {
+          "count": 5,
+          "mean": 0.4406460514,
+          "standard_uncertainty": 0.025590927509599952,
+          "coverage_factor": 2.7764451051977934,
+          "coverage_probability": 0.95,
+          "expanded_uncertainty": 0.07105180542150034
+        },
         "min_s": 0.399592486,
         "max_s": 0.540847271
       },
@@ -68,6 +77,14 @@
           3.269021901
         ],
         "median_s": 3.164851673,
+        "uncertainty_s": {
+          "count": 5,
+          "mean": 3.1992027292,
+          "standard_uncertainty": 0.13149427791235038,
+          "coverage_factor": 2.7764451051977934,
+          "coverage_probability": 0.95,
+          "expanded_uncertainty": 0.3650866442712635
+        },
         "min_s": 2.928305289,
         "max_s": 3.662360067
       },
@@ -80,6 +97,14 @@
           5.82944813
         ],
         "median_s": 4.654964987,
+        "uncertainty_s": {
+          "count": 5,
+          "mean": 4.7883029084,
+          "standard_uncertainty": 0.2782545339397738,
+          "coverage_factor": 2.7764451051977934,
+          "coverage_probability": 0.95,
+          "expanded_uncertainty": 0.7725584387561782
+        },
         "min_s": 4.291264812,
         "max_s": 5.82944813
       },
@@ -92,6 +117,14 @@
           1.348373882
         ],
         "median_s": 0.94770448,
+        "uncertainty_s": {
+          "count": 5,
+          "mean": 1.0115565396,
+          "standard_uncertainty": 0.08853077042263213,
+          "coverage_factor": 2.7764451051977934,
+          "coverage_probability": 0.95,
+          "expanded_uncertainty": 0.24580082419930657
+        },
         "min_s": 0.832537795,
         "max_s": 1.348373882
       },
@@ -104,6 +137,14 @@
           0.000292946
         ],
         "median_s": 0.000175141,
+        "uncertainty_s": {
+          "count": 5,
+          "mean": 0.00019507299999999998,
+          "standard_uncertainty": 2.4817313450492575e-05,
+          "coverage_factor": 2.7764451051977934,
+          "coverage_probability": 0.95,
+          "expanded_uncertainty": 6.890390845377947e-05
+        },
         "min_s": 0.000154723,
         "max_s": 0.000292946
       }

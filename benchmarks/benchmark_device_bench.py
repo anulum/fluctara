@@ -40,6 +40,7 @@ from typing import Any
 import numpy as np
 from brainflow.board_shim import BoardShim
 
+from benchmarks.uncertainty import mean_uncertainty
 from fluctara.contracts.device_bench import (
     BenchTarget,
     CaptureAuthority,
@@ -374,6 +375,7 @@ def _summary(values: list[float]) -> dict[str, Any]:
     return {
         "samples_s": values,
         "median_s": statistics.median(values),
+        "uncertainty_s": mean_uncertainty(values),
         "min_s": min(values),
         "max_s": max(values),
     }

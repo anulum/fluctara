@@ -26,6 +26,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 
+from benchmarks.uncertainty import mean_uncertainty
+
 
 class ReferenceOnly(importlib.abc.MetaPathFinder):
     """Refuse actual native module imports in an isolated reference-only process."""
@@ -39,8 +41,8 @@ class ReferenceOnly(importlib.abc.MetaPathFinder):
         return None
 
 
-def measure(operation: Callable[[], object]) -> float:
-    """Return median seconds per request over five ten-request groups after warmup."""
+def measure(operation: Callable[[], object]) -> list[float]:
+    """Return seconds per request of five ten-request groups after warmup."""
     operation()
     samples = []
     for _ in range(5):
@@ -48,7 +50,7 @@ def measure(operation: Callable[[], object]) -> float:
         for _ in range(10):
             operation()
         samples.append((time.perf_counter() - started) / 10)
-    return statistics.median(samples)
+    return samples
 
 
 def main() -> int:
@@ -89,6 +91,7 @@ def main() -> int:
             str(p): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in Path(fluctara_engine.__file__).parent.glob("*.so")
         }
+    samples = {name: measure(call) for name, call in operations.items()}
     result = {
         "measured_at": datetime.now(UTC).isoformat(),
         "mode": "python-only" if args.python_only else "native",
@@ -114,7 +117,8 @@ def main() -> int:
         "rayon_num_threads": os.environ.get("RAYON_NUM_THREADS", "unspecified"),
         "rustc": subprocess.check_output(["rustc", "--version"], text=True).strip(),
         "method": "Warmup then five groups of ten real requests; median seconds/request",
-        "seconds_per_request": {name: measure(call) for name, call in operations.items()},
+        "seconds_per_request": {name: statistics.median(group) for name, group in samples.items()},
+        "uncertainty_s": {name: mean_uncertainty(group) for name, group in samples.items()},
         "process_max_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
     }
     args.output.write_text(json.dumps(result, indent=2) + "\n")
