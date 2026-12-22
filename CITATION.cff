@@ -11,6 +11,10 @@ authors:
     affiliation: Anulum
 repository-code: "https://github.com/anulum/fluctara"
 url: "https://fluctara.com"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24985458
+    description: "All archived versions; resolves to the newest one"
 license: AGPL-3.0-or-later
 version: 0.3.3
 date-released: "2026-12-09"

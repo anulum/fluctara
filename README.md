@@ -9,6 +9,7 @@
 [![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara)](https://api.reuse.software/info/github.com/anulum/fluctara)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24985458.svg)](https://doi.org/10.5281/zenodo.24985458)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-anulum-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/anulum)
@@ -491,12 +492,17 @@ The PROTOSCIENCE and ANULUM marks in `docs/assets/brand/` are owner-supplied bra
   author = {Sotek, Miroslav},
   title = {Fluctara: Rust-First SCPN Audio Engine},
   year = {2026},
+  doi = {10.5281/zenodo.24985458},
   url = {https://github.com/anulum/fluctara},
   license = {AGPL-3.0-or-later}
 }
 ```
 
 See [CITATION.cff](CITATION.cff) for the machine-readable format, including the current version.
+
+Zenodo archives every release since 0.3.2. The DOI above always leads to the newest version; cite the DOI of a
+single version, listed on [the same page](https://doi.org/10.5281/zenodo.24985458), to name exactly the code
+you used.
 
 ## Disclaimer
 
