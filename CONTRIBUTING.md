@@ -321,7 +321,7 @@ PATH="$PWD/.tmp/release-tools/bin:$PATH" \
 
 For a native replay, run the same command on the corresponding Ubuntu 24.04
 architecture with `native` in place of `source`. The native command installs
-the six pinned CPython interpreters in the output directory. Use a fresh
+the pinned CPython interpreters in the output directory. Use a fresh
 checkout and output directory for each run. Rust remaps local source and
 toolchain paths. The build uses the Git commit time for wheel timestamps,
 checks the original RECORD and replaces checkout paths in the embedded
@@ -333,8 +333,8 @@ Download the six build artifacts for the same commit into `inputs/`, keeping
 each artifact's name as its directory and its `checks/` and `dist/` children
 intact. Run `bash tools/compare_release_builds.sh inputs release` from that
 checkout with Python 3.14.10. The comparison checks both inventories and
-their digests before copying the three source job outputs and twelve native
-wheels to a new `release/` directory. Retain all fifteen files and their
+their digests before copying the source job outputs and every native wheel
+to a new `release/` directory. Retain all of these files and their
 `SHA256SUMS` together.
 
 The release-provenance workflow calls release-packaging on public version

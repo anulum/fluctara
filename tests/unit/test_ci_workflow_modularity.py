@@ -14,16 +14,20 @@ import json
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 import yaml
 from tools import audit_ci_workflow_modularity as modularity
 from tools import ci_workflow_inventory as inventory
 from tools.ci_workflow_inventory import ArtifactFlow, WorkflowPolicy
+from tools.release_evidence import main as collect_evidence
+from tools.release_lifecycle import main as record_lifecycle
 
 _ACTION_SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -418,10 +422,7 @@ def _compared_release(root: Path) -> None:
         check=True,
         capture_output=True,
     )
-    for inventory_file in ("app.cdx.json", "rust/engine.cdx.json"):
-        target_file = root / "docs/trust/sbom" / inventory_file
-        target_file.parent.mkdir(parents=True, exist_ok=True)
-        target_file.write_text("{}")
+    shutil.copytree(repository / "docs/trust/sbom", root / "docs/trust/sbom")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
     subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
     subprocess.run([*git, "commit", "--quiet", "--allow-empty", "-m", "t"], cwd=root, check=True)
@@ -452,6 +453,28 @@ def test_the_signer_takes_the_compared_release_and_refuses_any_other(tmp_path: P
     assert _run_step(*check).returncode == 0
     (release / "added.whl").write_text("not compared")
     assert _run_step(*check).returncode != 0
+
+
+def test_the_evidence_archive_takes_the_compared_release(tmp_path: Path) -> None:
+    """The evidence tool expects the very set of packages that the comparison lets through."""
+    _compared_release(tmp_path)
+    release = tmp_path / "release"
+    project = tomllib.loads((inventory.REPOSITORY_ROOT / "pyproject.toml").read_text())["project"]
+    tag = f"v{project['version']}"
+    record = tmp_path / "lifecycle.json"
+    output = tmp_path / "evidence.zip"
+    record_lifecycle(["api", tag, "2026-12-22T18:00:00Z", str(record)])
+    command = ["api", tag, str(inventory.REPOSITORY_ROOT), str(release), str(record)]
+    collect_evidence([*command, str(output), "--no-public-advisories"])
+    with ZipFile(output) as archive:
+        for name in ("SHA256SUMS", "SBOM.sha256"):
+            assert archive.read(f"release/{name}") == (release / name).read_bytes()
+
+    next(release.glob("*-cp314t-*.whl")).unlink()
+    refused = tmp_path / "refused.zip"
+    with pytest.raises(ValueError, match="nonempty regular distribution"):
+        collect_evidence([*command, str(refused), "--no-public-advisories"])
+    assert not refused.exists()
 
 
 def test_the_signer_keeps_a_release_only_with_every_signature(tmp_path: Path) -> None:

@@ -17,7 +17,7 @@ Work outside the checkout for all inputs and outputs. Set `SOURCE` to the absolu
 tagged checkout, `RELEASE` to the verified download directory and `TAG` to the stable version tag including `v`.
 
 - For `PRODUCT=api`, follow [the verification commands](../../CONTRIBUTING.md) for both source distributions,
-  the application wheel and twelve native wheels. Check the [Python and Rust inventories](sbom/README.md).
+  the application wheel and every native wheel. Check the [Python and Rust inventories](sbom/README.md).
 - For `PRODUCT=web`, follow the web repository's `docs/operations/WEB_RESILIENCE_RUNBOOK.md` for the static archive.
   Run `pnpm runtime-sbom` in the matching web checkout to compare its inventory to the production lockfile.
 

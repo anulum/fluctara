@@ -73,7 +73,7 @@ def _api_files(version: str, root: Path) -> list[str]:
     workspace = tomllib.loads((root / "fluctara-rs/Cargo.toml").read_text("utf-8"))
     engine = workspace["workspace"]["package"]["version"]
     stable_version(f"v{engine}")
-    abis = ("311", "312", "313", "314", "314t", "315")
+    abis = ("314", "314t", "315")
     wheels = [
         f"fluctara_python-{engine}-cp{abi.rstrip('t')}-cp{abi}-manylinux_2_39_{arch}.whl"
         for abi in abis
