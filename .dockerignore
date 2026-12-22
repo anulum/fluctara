@@ -11,6 +11,7 @@
 !deploy/container-start.sh
 !privacy/profile_field_taxonomy_v1.json
 !docs/trust/sbom/requirements-runtime-py3.14.txt
+!requirements/ci/requirements-ci-python-matrix-builder.txt
 
 fluctara-rs/target/
 **/.env*

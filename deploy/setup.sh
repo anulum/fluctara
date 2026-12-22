@@ -20,6 +20,10 @@ set -euo pipefail
 # uv installs it from the hash-locked deploy/requirements-uv.txt; Ubuntu 24.04 ships no
 # python3.14, and uv checks every interpreter download against its published digest.
 PRODUCTION_PYTHON="3.14.10"
+# The Rust installer. The digest is the one published beside the archive of this version;
+# to use another version, set both.
+RUSTUP_VERSION="${FLUCTARA_RUSTUP_VERSION:-1.29.4}"
+RUSTUP_SHA256="${FLUCTARA_RUSTUP_SHA256:-dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13}"
 RUNTIME_EXCLUDES=(
   --exclude=/.venv/
   --exclude=/fluctara-rs/target/
@@ -81,7 +85,7 @@ main() {
 
   echo "==> Rust toolchain for ${APP_USER}"
   if [[ ! -x "${app_home}/.cargo/bin/cargo" ]]; then
-    run_as_app sh -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+    install_rustup
   fi
 
   echo "==> Application tree ${release_sha:0:12}"
@@ -290,6 +294,21 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 MAILTIMEREOF
+}
+
+# Install Rust for the app user. The installer runs only when its digest is the pinned one.
+install_rustup() {
+  local url="https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
+  # shellcheck disable=SC2016  # the inner shell expands its own variables
+  run_as_app sh -c '
+    set -eu
+    dir="$(mktemp -d)"
+    trap "rm -rf -- \"${dir:?}\"" EXIT
+    curl --proto "=https" --tlsv1.2 -fsS -o "${dir}/rustup-init" "$1"
+    printf "%s  %s\n" "$2" "${dir}/rustup-init" | sha256sum --check --quiet
+    chmod +x "${dir}/rustup-init"
+    "${dir}/rustup-init" -y --profile minimal
+  ' install-rustup "${url}" "${RUSTUP_SHA256}"
 }
 
 # Run a command as the app user with the app user's HOME: runuser keeps the caller's

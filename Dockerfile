@@ -1,9 +1,10 @@
+# The digests name the exact base images; Dependabot proposes newer ones.
 # Stage 1: the pinned Rust toolchain. The wheel builder below copies it, so the
 # extension compiles against the same CPython as the runtime.
-FROM rust:1.100.1-slim AS rust-toolchain
+FROM rust:1.100.1-slim@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS rust-toolchain
 
 # Stage 2: build the native engine wheel for CPython 3.14 from the locked crate graph.
-FROM python:3.14.10-slim AS wheel-builder
+FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS wheel-builder
 
 # The C and C++ toolchain (ONNX Runtime links the C++ standard library) and the
 # OpenSSL headers for the crates that link it. Debian 13 (trixie) versions are pinned,
@@ -27,15 +28,16 @@ ENV RUSTUP_HOME=/usr/local/rustup \
 
 WORKDIR /build
 COPY fluctara-rs/ fluctara-rs/
+COPY requirements/ci/requirements-ci-python-matrix-builder.txt /tmp/requirements-builder.txt
 
-RUN pip install --no-cache-dir maturin==1.16.0 \
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-builder.txt \
     && maturin build --release --locked \
         --manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml \
         --interpreter python3.14 --out /wheels
 
 # Stage 3: the runtime. Install the application in editable mode with the
 # dependencies pinned and hash-checked by the lock the runtime SBOM describes.
-FROM python:3.14.10-slim
+FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 # FFmpeg encodes Studio audio and video exports. Pinned like the builder's packages.
 # The base image lags Debian's security archive: the C library, OpenSSL, Zstandard and

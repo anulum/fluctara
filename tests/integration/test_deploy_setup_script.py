@@ -16,6 +16,7 @@ literal environment loading and the refusals are exercised without root.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -98,15 +99,18 @@ class SetupHarness:
         )
         # install -d [-o u -g g] -m mode dir: create the directory, ownership is the host's job.
         _write_stub(self.stub_bin / "install", log + 'mkdir -p "${@: -1}"\n')
-        # The rustup download: a script that installs a cargo binary into $HOME.
+        # The rustup download: an installer that puts a cargo binary into $HOME.
+        self.rustup = self.tmp / "rustup-init"
         _write_stub(
-            self.stub_bin / "curl",
+            self.rustup,
             log
-            + "cat <<'RUSTUP'\n"
             + 'mkdir -p "$HOME/.cargo/bin"\n'
             + "printf '#!/bin/sh\\n' > \"$HOME/.cargo/bin/cargo\"\n"
-            + 'chmod +x "$HOME/.cargo/bin/cargo"\n'
-            + "RUSTUP\n",
+            + 'chmod +x "$HOME/.cargo/bin/cargo"\n',
+        )
+        _write_stub(
+            self.stub_bin / "curl",
+            log + 'while [ "$1" != "-o" ]; do shift; done\n' + f'cat "{self.rustup}" > "$2"\n',
         )
         venv_logger = (
             'echo "$(basename "$0") $* HOME=$HOME JOBS=${CARGO_BUILD_JOBS:-unset} '
@@ -152,6 +156,7 @@ class SetupHarness:
         env = os.environ.copy()
         env["PATH"] = f"{self.stub_bin}:{env['PATH']}"
         env["FLUCTARA_TEST_UV_STUB"] = str(self.uv_stub)
+        env["FLUCTARA_RUSTUP_SHA256"] = hashlib.sha256(self.rustup.read_bytes()).hexdigest()
         env.update(
             {
                 "FLUCTARA_RELEASE_SHA": SHA,
@@ -191,6 +196,8 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     calls = harness.calls
     assert "apt-get install -y" in calls and " rsync" in calls
     assert "useradd -r -m -d" in calls
+    assert "/rustup/archive/1.29.4/x86_64-unknown-linux-gnu/rustup-init" in calls
+    assert "rustup-init -y --profile minimal" in calls
     assert (harness.home / ".cargo" / "bin" / "cargo").exists()
     assert (harness.app_dir / "README.md").read_text() == "release\n"
     assert (harness.app_dir / "DEPLOYED_SHA").read_text() == SHA + "\n"
@@ -229,6 +236,19 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     assert "systemctl enable --now fluctara-user-statistics.timer" in calls
     assert "systemctl enable --now fluctara-consent-proof-retention.timer" in calls
     assert "Setup Complete" in result.stdout
+
+
+def test_a_rust_installer_with_another_digest_never_runs(tmp_path: Path) -> None:
+    """The setup stops before the application tree when the download is not the pinned one."""
+    harness = SetupHarness(tmp_path)
+
+    result = harness.run({"FLUCTARA_RUSTUP_SHA256": "0" * 64})
+
+    assert result.returncode != 0
+    assert "rustup-init: FAILED" in result.stdout
+    assert "rustup-init -y" not in harness.calls
+    assert not (harness.home / ".cargo").exists()
+    assert not harness.app_dir.exists()
 
 
 def _run_with_written_environment(
@@ -383,7 +403,7 @@ def test_existing_env_file_and_user_and_toolchain_are_kept(tmp_path: Path) -> No
     assert harness.env_file.read_text() == prepared
     assert "SECRET=p?@ss~word*$!" in harness.calls
     assert "useradd" not in harness.calls
-    assert "sh.rustup.rs" not in harness.calls
+    assert "rustup" not in harness.calls
 
 
 def test_provisioned_host_refuses_before_any_change(tmp_path: Path) -> None:

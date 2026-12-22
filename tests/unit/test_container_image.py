@@ -65,12 +65,11 @@ def _ignored(path: str) -> bool:
 
 def test_the_build_has_three_stages_and_the_wheel_builder_uses_the_runtime_python() -> None:
     """Toolchain, wheel builder, runtime: the wheel is built on the runtime's Python image."""
-    stages = _stages()
-    assert [stage.splitlines()[0] for stage in stages] == [
-        "FROM rust:1.100.1-slim AS rust-toolchain",
-        "FROM python:3.14.10-slim AS wheel-builder",
-        "FROM python:3.14.10-slim",
-    ]
+    toolchain, builder, runtime = (stage.splitlines()[0] for stage in _stages())
+    digest = "@sha256:[0-9a-f]{64}"
+    assert re.fullmatch(f"FROM rust:1\\.100\\.1-slim{digest} AS rust-toolchain", toolchain)
+    assert re.fullmatch(f"FROM python:3\\.14\\.10-slim{digest}", runtime)
+    assert builder == f"{runtime} AS wheel-builder"
 
 
 def test_no_build_step_hides_a_failure() -> None:
@@ -87,7 +86,10 @@ def test_no_build_step_hides_a_failure() -> None:
 def test_the_engine_wheel_is_built_for_the_runtime_interpreter_from_the_locked_graph() -> None:
     """maturin builds the extension crate from Cargo.lock for CPython 3.14."""
     builder = " ".join(_instructions(_stages()[1]))
-    assert "pip install --no-cache-dir maturin==1.16.0" in builder
+    lock = "requirements/ci/requirements-ci-python-matrix-builder.txt"
+    assert f"COPY {lock} /tmp/requirements-builder.txt" in builder
+    assert "pip install --no-cache-dir --require-hashes -r /tmp/requirements-builder.txt" in builder
+    assert "maturin==1.16.0 " in (ROOT / lock).read_text(encoding="utf-8")
     assert (
         "maturin build --release --locked "
         "--manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml "

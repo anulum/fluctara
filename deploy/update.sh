@@ -222,8 +222,9 @@ main() {
 
   # The service must report the release just recorded; any other answer means the
   # process did not start from this tree.
-  local served
-  served="$(curl -fsS "${HEALTH_URL}" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("release", ""))' || true)"
+  local health served
+  health="$(curl -fsS "${HEALTH_URL}" || true)"
+  served="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1]).get("release", ""))' "${health}" || true)"
   if [[ "${served}" != "${release_sha}" ]]; then
     echo "ERROR: ${SERVICE} reports release ${served:-none}, not ${release_sha}" >&2
     exit 1
@@ -239,7 +240,7 @@ main() {
   echo "=== Update Complete ==="
   echo "Deployed: ${release_sha}"
   echo "Status: $(systemctl is-active "${SERVICE}")"
-  curl -fsS "${HEALTH_URL}" | python3 -m json.tool
+  echo "Health: ${health}"
 }
 
 # Back up the eight databases, and the stores that the service creates beside them on first use,
