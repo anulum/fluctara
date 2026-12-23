@@ -20,20 +20,19 @@ from __future__ import annotations
 import argparse
 import base64
 import gzip
-import hashlib
 import json
-import struct
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import fast_simplification
 import numpy as np
 
-DIGESTS = {
-    "female": "95f0c3d2f918582608692ca1139e8bdb18c147a16470e9ee9af8b276bd77c422",
-    "male": "fae3ac193835e9e24cd13a0d0f11e6788183b290b0691b9b83ec81d907d94581",
-}
+if TYPE_CHECKING or __package__:
+    from scripts.hubmap_models import DIGESTS, ORIGINS, URL, ReferenceBody
+else:
+    from hubmap_models import DIGESTS, ORIGINS, URL, ReferenceBody
+
 DOIS = {"female": "HBM637.DWBM.744", "male": "HBM833.WZWN.425"}
-URL = "https://cdn.humanatlas.io/digital-objects/ref-organ/united-{sex}/v1.10/assets/3d-vh-{initial}-united.glb"
 # Stable layer key, label, colour, triangle budget, source subtree in each pinned scene.
 GROUPS = [
     ("heart", "Heart", "#f5695c", 12000, 715, 677),
@@ -77,56 +76,19 @@ def reduce_mesh(
 
 def build(source: Path, output: Path, sex: str) -> None:
     """Map source world coordinates to centimetres relative to the chest."""
-    raw = (source / f"{sex}.glb").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != DIGESTS[sex]:
-        raise ValueError(f"Unexpected {sex} source")
-    length = struct.unpack_from("<I", raw, 12)[0]
-    gltf = json.loads(raw[20 : 20 + length])
-    nodes = gltf["nodes"]
+    body = ReferenceBody(source / f"{sex}.glb", DIGESTS[sex], ORIGINS[sex])
     female = sex == "female"
-
-    def read(index: int) -> np.ndarray:
-        a = gltf["accessors"][index]
-        view = gltf["bufferViews"][a["bufferView"]]
-        dtype = {5126: "<f4", 5123: "<u2", 5125: "<u4"}[a["componentType"]]
-        stride = 3 if a["type"] == "VEC3" else 1
-        offset = 28 + length + view.get("byteOffset", 0) + a.get("byteOffset", 0)
-        return np.frombuffer(raw, dtype, a["count"] * stride, offset).reshape(-1, 3)
-
-    def members(index: int) -> list[int]:
-        node = nodes[index]
-        found = [index] if "mesh" in node else []
-        for child in node.get("children", []):
-            found.extend(members(child))
-        return found
-
     packed = bytearray()
     layers = []
     for key, title, colour, target, f, m in GROUPS:
         root = f if female else m
         if root is None:
             continue
-        parts = members(root)
-        primitives = [gltf["meshes"][nodes[i]["mesh"]]["primitives"][0] for i in parts]
-        total = sum(gltf["accessors"][p["indices"]]["count"] for p in primitives)
+        surfaces = [body.surface(node) for node in body.members(root)]
+        total = sum(faces.size for _points, faces in surfaces)
         vertices = bytearray()
         indices = bytearray()
-        for i, primitive in zip(parts, primitives, strict=True):
-            points = read(primitive["attributes"]["POSITION"]).astype(np.float64)
-            faces = read(primitive["indices"])
-            node = nodes[i]
-            points *= node.get("scale", 1)
-            if "rotation" in node:
-                rotation = np.asarray(node["rotation"])
-                x, y, z, w = rotation / np.linalg.norm(rotation)
-                cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-                points = points @ (np.eye(3) + 2 * (w * cross + cross @ cross)).T
-            points += node.get("translation", 0)
-            points = (
-                points * [100, -100, 100] + [0, 44, 5]
-                if female
-                else points * [100, -100, 100] + [0, 47, 0]
-            )
+        for points, faces in surfaces:
             points, faces = reduce_mesh(points, faces, max(32, round(target * faces.size / total)))
             offset = len(vertices) // 6
             quantized = np.rint(points * 160)
@@ -139,7 +101,7 @@ def build(source: Path, output: Path, sex: str) -> None:
                 key=key,
                 title=title,
                 colour=colour,
-                source=nodes[root]["name"],
+                source=body.name(root),
                 vertices=len(vertices) // 6,
                 indices=len(indices) // 2,
             )
