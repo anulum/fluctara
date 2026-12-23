@@ -31,6 +31,12 @@ Measured types are readings of metrics the product already defines — the 0–1
 | GET | `/consents` | Every consent the caller holds, granted or withdrawn, oldest first. |
 | DELETE | `/consents/{id}` | Withdraw one consent. The answer states plainly that this **stops further imports and deletes nothing**, counts visible stored observations, and names the erasure route. |
 
+The tracker checks consent before waiting to save a report and again
+after it reserves the account's storage. If the owner withdraws consent
+and grants it again during the wait, the earlier submission returns
+`403` with reason `choice_changed`. Submit a new report under the new
+grant. Renewing consent without a withdrawal leaves queued reports valid.
+
 ## Time windows
 
 Use an ISO 8601 timestamp with Z or a numeric offset for `since` and `until`. An invalid timestamp or missing offset returns 400. Both bounds include the instant they name. For example, `02:45+02:00` occurs before `02:15+01:00` on the same date.

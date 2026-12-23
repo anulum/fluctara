@@ -40,6 +40,46 @@ class ProcessingGate:
         """Evaluate grants and restrictions for one processing request."""
         if requested_subject_id is not None and requested_subject_id != subject_id:
             return self._deny(purpose_id, action, "subject_mismatch")
+        refusal = self._policy_refusal(purpose_id, notice_version, action)
+        if refusal is not None:
+            return refusal
+        restriction = self._store.active_restriction(subject_id, purpose_id)
+        status = None
+        if restriction is None and PURPOSES[purpose_id].optional:
+            status = self._store.grant_status(subject_id, purpose_id, notice_version)
+        return self._decision(purpose_id, action, restriction, status)
+
+    def biometric_write(
+        self, subject_id: str, notice_version: str
+    ) -> tuple[ProcessingDecision, int | None]:
+        """Evaluate a biometric upload and identify the last withdrawal or denial.
+
+        Parameters
+        ----------
+        subject_id : str
+            Authenticated account submitting the readings.
+        notice_version : str
+            Notice version for the submitted operation.
+
+        Returns
+        -------
+        tuple[ProcessingDecision, int | None]
+            Processing decision and the last denial sequence for this account.
+        """
+        purpose_id = "PUR-BIOMETRIC"
+        action = ProcessingAction.COLLECT
+        refusal = self._policy_refusal(purpose_id, notice_version, action)
+        if refusal is not None:
+            return refusal, None
+        status, restriction, denial = self._store.write_choice(
+            subject_id, purpose_id, notice_version
+        )
+        return self._decision(purpose_id, action, restriction, status), denial
+
+    def _policy_refusal(
+        self, purpose_id: str, notice_version: str, action: ProcessingAction
+    ) -> ProcessingDecision | None:
+        """Check the registry before consulting an account's journal."""
         purpose = PURPOSES.get(purpose_id)
         if purpose is None:
             return self._deny(purpose_id, action, "unknown_purpose")
@@ -50,17 +90,25 @@ class ProcessingGate:
         retention = RETENTION_PROFILES[purpose.retention_profile]
         if purpose.optional and not retention.approved:
             return self._deny(purpose_id, action, "unapproved_retention")
-        restriction = self._store.active_restriction(subject_id, purpose_id)
+        return None
+
+    @staticmethod
+    def _decision(
+        purpose_id: str,
+        action: ProcessingAction,
+        restriction: str | None,
+        grant_status: GrantStatus | None,
+    ) -> ProcessingDecision:
+        """Apply restrictions before evaluating the current grant."""
         if restriction is not None:
-            return self._deny(purpose_id, action, restriction)
-        if purpose.optional:
-            grant_status = self._store.grant_status(subject_id, purpose_id, notice_version)
+            return ProcessingGate._deny(purpose_id, action, restriction)
+        if grant_status is not None:
             if grant_status == GrantStatus.WITHDRAWN:
-                return self._deny(purpose_id, action, "withdrawn")
+                return ProcessingGate._deny(purpose_id, action, "withdrawn")
             if grant_status == GrantStatus.EXPIRED:
-                return self._deny(purpose_id, action, "expired")
+                return ProcessingGate._deny(purpose_id, action, "expired")
             if grant_status == GrantStatus.MISSING:
-                return self._deny(purpose_id, action, "missing_grant")
+                return ProcessingGate._deny(purpose_id, action, "missing_grant")
         return ProcessingDecision(True, "allow", purpose_id, action.value)
 
     @staticmethod

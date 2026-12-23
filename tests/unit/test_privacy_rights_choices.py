@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 
@@ -203,3 +204,40 @@ def test_rejected_choice_purge_keeps_grants_and_restrictions_together(tmp_path: 
     assert len(store.latest_grants("subject-a")) == 1
     assert len(store.latest_restrictions("subject-a")) == 1
     store.close()
+
+
+def test_biometric_write_uses_uninterrupted_consent(tmp_path: Path) -> None:
+    """Same-time decisions, renewals and other purposes cannot mask a withdrawal."""
+    purpose = "PUR-BIOMETRIC"
+    version = notice_version_for(purpose)
+    user = "subject-a"
+    path = tmp_path / "rights.db"
+    with closing(open_store(path, ManualClock())) as store:
+        gate = ProcessingGate(store)
+        assert gate.biometric_write(user, "stale")[0].reason == "missing_or_stale_notice"
+        assert gate.biometric_write(user, version)[0].reason == "missing_grant"
+        _grant(store, granted=True, purpose_id=purpose)
+        _grant(store, granted=False)
+        assert gate.biometric_write(user, version)[1] is None
+        _grant(store, granted=False, purpose_id=purpose)
+        blocked, boundary = gate.biometric_write(user, version)
+        assert blocked.reason == "withdrawn" and boundary is not None
+        for _ in range(2):
+            _grant(store, granted=True, purpose_id=purpose)
+            allowed, latest = gate.biometric_write(user, version)
+            assert allowed.allowed and latest == boundary
+        for scope, kind, active, reason in [
+            ("*", "objection", True, "objected"),
+            (purpose, "restriction", True, "restricted"),
+            (purpose, "restriction", False, "objected"),
+            ("*", "objection", False, "allow"),
+        ]:
+            store.set_restriction(user, scope, kind, active=active, decision_code="user.choice")
+            decision, latest = gate.biometric_write(user, version)
+            assert decision.reason == reason and latest == boundary
+            assert decision == gate.check(user, purpose, version, ProcessingAction.COLLECT)
+    with closing(open_store(path)) as reopened:
+        _grant(reopened, granted=False, purpose_id=purpose)
+        _grant(reopened, granted=True, purpose_id=purpose)
+        allowed, latest = ProcessingGate(reopened).biometric_write(user, version)
+        assert allowed.allowed and latest is not None and latest > boundary

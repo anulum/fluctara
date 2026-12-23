@@ -139,6 +139,8 @@ class RightsDatabase:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rights_grants_subject_purpose
                     ON rights_grants(subject_id, purpose_id, sequence DESC);
+                CREATE INDEX IF NOT EXISTS idx_rights_denials
+                    ON rights_grants(subject_id, purpose_id, sequence DESC) WHERE granted=0;
                 CREATE TABLE IF NOT EXISTS rights_restrictions (
                     restriction_id TEXT PRIMARY KEY,
                     subject_id TEXT NOT NULL,

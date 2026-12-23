@@ -31,9 +31,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.datacompat import ERASURE_ROUTE
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.db.deps import Session, get_db
 from fluctara.health_data.consent import ConsentRefused
 from fluctara.health_data.observations import (
@@ -186,8 +187,7 @@ def list_types() -> dict[str, Any]:
 @router.post("/observations", status_code=201)
 def record_observation(request: SelfReportRequest, user_id: UserId, store: Store) -> dict[str, Any]:
     """Accept a report only with current consent, then check its type and bounds."""
-    reserve_tracker(store, user_id)
-    require_biometric_choice(user_id)
+    reserve_biometric_write(user_id, lambda: reserve_tracker(store, user_id))
     try:
         return store.record_self_report(
             user_id,

@@ -136,6 +136,10 @@ class SubjectChoices(RightsDatabase):
                 """,
                 (subject_id, purpose_id),
             ).fetchone()
+        return self._status(row, notice_version)
+
+    def _status(self, row: sqlite3.Row | None, notice_version: str) -> GrantStatus:
+        """Apply the same notice and expiry rules to ordinary and reserved writes."""
         if row is None or row["notice_version"] != notice_version:
             return GrantStatus.MISSING
         expires_at = row["expires_at"]
@@ -147,6 +151,51 @@ class SubjectChoices(RightsDatabase):
             if expiry.tzinfo is None or expiry <= self._current_time():
                 return GrantStatus.EXPIRED
         return GrantStatus.GRANTED if bool(row["granted"]) else GrantStatus.WITHDRAWN
+
+    def write_choice(
+        self, subject_id: str, purpose_id: str, notice_version: str
+    ) -> tuple[GrantStatus, str | None, int | None]:
+        """Read a decision, restrictions and the last denial in one journal snapshot.
+
+        Parameters
+        ----------
+        subject_id : str
+            Authenticated owner of the destination.
+        purpose_id : str
+            Purpose under which the data was submitted.
+        notice_version : str
+            Notice required for the operation.
+
+        Returns
+        -------
+        tuple[GrantStatus, str | None, int | None]
+            Current status, active restriction and last denial sequence.
+            Refreshing a grant leaves the sequence unchanged.
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT g.granted, g.notice_version, g.expires_at, d.denial,
+                       r.purpose_id, r.kind, r.active
+                FROM (
+                    SELECT MAX(sequence) AS denial FROM rights_grants
+                    WHERE subject_id=:owner AND purpose_id=:purpose AND granted=0
+                ) AS d
+                LEFT JOIN rights_grants AS g ON g.sequence=(
+                    SELECT sequence FROM rights_grants
+                    WHERE subject_id=:owner AND purpose_id=:purpose
+                    ORDER BY sequence DESC LIMIT 1
+                )
+                LEFT JOIN rights_restrictions AS r ON r.subject_id=:owner
+                    AND r.purpose_id IN (:purpose, '*')
+                ORDER BY r.created_at DESC, r.rowid DESC
+                """,
+                {"owner": subject_id, "purpose": purpose_id},
+            ).fetchall()
+        # MAX and the left joins also yield one row for a new account.
+        row = rows[0]
+        restriction = self._restriction(rows) if row["kind"] is not None else None
+        return self._status(row, notice_version), restriction, row["denial"]
 
     def grant_decisions(self, subject_id: str) -> list[ConsentProof]:
         """Return every recorded purpose decision of ``subject_id`` as a consent proof.
@@ -275,6 +324,11 @@ class SubjectChoices(RightsDatabase):
                 """,
                 (subject_id, purpose_id),
             ).fetchall()
+        return self._restriction(rows)
+
+    @staticmethod
+    def _restriction(rows: list[sqlite3.Row]) -> str | None:
+        """Resolve the newest setting per purpose and kind in descending journal order."""
         latest: dict[tuple[str, str], bool] = {}
         for row in rows:
             key = (str(row["purpose_id"]), str(row["kind"]))

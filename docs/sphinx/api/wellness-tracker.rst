@@ -86,6 +86,12 @@ these reports from lists, day totals and trends. An individual lookup returns
 deletes the reports and notes, including older entries. Granting permission
 again cannot restore them. Imported records retain separate source controls.
 
+The tracker checks consent before waiting to save a report and again
+after it reserves the account's storage. If the owner withdraws consent
+and grants it again during the wait, the earlier submission returns
+``403`` with reason ``choice_changed``. Submit a new report under the new
+grant. Renewing consent without a withdrawal leaves queued reports valid.
+
 The tracker orders stored and journal observations by start instant before applying
 ``limit``. It preserves the original offsets. Trends accept the same inclusive ``since``
 filter. The ``today`` route includes local midnight and excludes the next midnight.
