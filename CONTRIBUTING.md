@@ -297,7 +297,7 @@ ARM64. It includes stable CPython 3.14 and 3.15 and the CPython 3.14
 free-threaded build. The linked ONNX Runtime uses symbols introduced in
 glibc 2.38. Ubuntu 24.04 provides the glibc 2.39 build and verification
 environment. Each matrix job retains the distributions, checksums and
-installation results as workflow artifacts.
+installation results as workflow artefacts.
 
 Replay the source job with CPython 3.14.10, Rust 1.100.1 and uv 0.13.15 on
 Linux x86-64. The source job builds from the Git index. Stage the changes
@@ -329,8 +329,8 @@ CycloneDX inventory before auditwheel repairs the platform tag.
 
 ### Verify release packages
 
-Download the six build artifacts for the same commit into `inputs/`, keeping
-each artifact's name as its directory and its `checks/` and `dist/` children
+Download the six build artefacts for the same commit into `inputs/`, keeping
+each artefact's name as its directory and its `checks/` and `dist/` children
 intact. Run `bash tools/compare_release_builds.sh inputs release` from that
 checkout with Python 3.14.10. The comparison checks both inventories and
 their digests before copying the source job outputs and every native wheel
@@ -493,8 +493,8 @@ default and allow it within the explicitly marked files and modules.
 
 The public Rust Validation workflow runs Fridays at 06:11 UTC and supports
 manual runs. It checks the declared Rust 1.98.0 minimum, workspace feature
-combinations, Miri, Kani, Cargo Careful, and the address, undefined-behavior
-and thread sanitizers. The Loom check explores call orders through the actual
+combinations, Miri, Kani, Cargo Careful, and the address, undefined-behaviour
+and thread sanitisers. The Loom check explores call orders through the actual
 UniFFI closed-loop engine with its mutex replaced only in the model build.
 The same test uses native threads in the ThreadSanitizer build.
 
@@ -515,7 +515,7 @@ rustup run 1.98.0 bash tools/run_rust_validation.sh msrv "$REVIEW_DIR"
 The LLVM JSON report counts covered and total lines and branches. Compare
 both ratios with `tools/rust_coverage_floor.json` and raise a floor when
 the same test profile measures an improvement. The Miri and Cargo Careful
-lanes exercise the public FFT plans. The C sanitizer harness exercises the
+lanes exercise the public FFT plans. The C sanitiser harness exercises the
 compiled host ABI.
 
 ## Documentation checks

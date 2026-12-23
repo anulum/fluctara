@@ -40,7 +40,7 @@ Mutations use an owner-scoped idempotency key. Repeating the same key, route tar
 
 Every successful mutation appends a SHA-256 predecessor-linked audit event. The deterministic export includes stable identities, all version states, assets, local SKUs, latest collections, and the complete owner audit chain.
 
-## Authorization
+## Authorisation
 
 All reads require authentication and are scoped to the caller. Foreign and missing identifiers both return `404`. Mutations additionally require the out-of-band operator role and write only inside that operator's owner scope; clients cannot supply another owner identifier.
 
@@ -162,7 +162,7 @@ Both commands are local-only: no audio, fingerprint, report, counterfeit notice,
 
 ### Curated Creator and Studio Pipeline
 
-The creator pipeline is invitation-bound product tooling, not an open marketplace. A submission inventories each local source and rights-evidence file by normalized relative path, byte length, media type, and SHA-256. The intake root permits at most 256 regular non-symlink files, one GiB per file and two GiB in aggregate. Missing, unexpected, traversing, unreadable, changed, or symlinked content fails closed. The submission's invitation digest must resolve to an exact supporting-evidence file; the invitation issuer and custody channel still require external authentication.
+The creator pipeline is invitation-bound product tooling, not an open marketplace. A submission inventories each local source and rights-evidence file by normalised relative path, byte length, media type, and SHA-256. The intake root permits at most 256 regular non-symlink files, one GiB per file and two GiB in aggregate. Missing, unexpected, traversing, unreadable, changed, or symlinked content fails closed. The submission's invitation digest must resolve to an exact supporting-evidence file; the invitation issuer and custody channel still require external authentication.
 
 The pipeline does not build a programme independently. It first invokes the existing complete candidate verifier and then requires exact agreement on the programme/version, passport digest, build-manifest digest, source-asset bytes, licence evidence, concluded commercial-use rights, expiry, and permitted use. This preserves the programme passport and build manifest as the build and release-evidence authorities.
 

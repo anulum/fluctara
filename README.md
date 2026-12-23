@@ -115,7 +115,7 @@ flowchart LR
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->67<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
 | **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->17,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->100.00 %<!-- /metric --> combined coverage floor in CI |
-| **Feature Reference** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context — see the [feature reference](docs/manual/theory/feature-reference.md) |
+| **Feature Reference** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artefact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context — see the [feature reference](docs/manual/theory/feature-reference.md) |
 
 ## Evidence and limitations
 
@@ -361,7 +361,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 
 ## Key Concepts
 
-**SCPN** — Self-Consistent Phenomenological Network. A 16-layer coupled oscillator framework that models neural synchronization dynamics. The Unified Phase Dynamics Equation (UPDE), a stochastic Kuramoto-type equation, governs layer evolution using Euler-Maruyama integration. Each layer represents a distinct timescale of oscillation, from fast gamma (~40 Hz) through slow delta (~1 Hz) to ultra-slow circadian rhythms. See [SCPN](docs/manual/theory/scpn.md).
+**SCPN** — Self-Consistent Phenomenological Network. A 16-layer coupled oscillator framework that models neural synchronisation dynamics. The Unified Phase Dynamics Equation (UPDE), a stochastic Kuramoto-type equation, governs layer evolution using Euler-Maruyama integration. Each layer represents a distinct timescale of oscillation, from fast gamma (~40 Hz) through slow delta (~1 Hz) to ultra-slow circadian rhythms. See [SCPN](docs/manual/theory/scpn.md).
 
 **EVS** — Entrainment Verification Score. A composite metric (0–100) computed from an EEG signal against a target frequency: how much of the recorded spectrum sits at and around the target compared with a resting baseline. The EVS engine runs in Rust for real-time scoring during active sessions. See [EVS](docs/manual/theory/evs.md).
 
@@ -453,7 +453,7 @@ when all of them pass.
 | Workflow | Jobs | What it checks |
 |----------|------|----------------|
 | Unit quality | `host-core`, `native-wheels`, `python`, `python-gates`, `storefront-coverage`, `coverage`, `shard-timings`, `rust` | Plain full-suite pass on 3.15 in eight duration-balanced shards; the 3.14 coverage run in fourteen shards; exact-coverage gates; cargo fmt, clippy (zero warnings) and test |
-| Compiler and FFI | `native-runtime`, `python-with-rust`, `python-with-rust-suite`, `rust-shard-timings` | The suite against the shared maturin-built Rust extension, in eight shards, and the Rust-runtime coverage artifact |
+| Compiler and FFI | `native-runtime`, `python-with-rust`, `python-with-rust-suite`, `rust-shard-timings` | The suite against the shared maturin-built Rust extension, in eight shards, and the Rust-runtime coverage artefact |
 | Coverage evidence | `coverage-gate` | Holds the unit shards to 99.81 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->100.00 %<!-- /metric --> floor on the union; a push then shows the result on [Codecov](https://codecov.io/gh/anulum/fluctara) |
 | Integration runtime | `postgres`, `browser-fixture-lifetime` | PostgreSQL migrations and stores; the disposable browser fixture lifetime |
 | Product validation | `studio-export-qualification`, `browser-smoke` | Studio export qualification and a Playwright browser smoke |

@@ -271,7 +271,7 @@ none yet.
 | `ws/` | Live WebSocket routes for device, engine and session streams. |
 | `server.py` | Fluctara FastAPI application factory. |
 | `cli/` | Fluctara CLI entry point. |
-| `config.py` | Centralized configuration loaded from environment variables. |
+| `config.py` | Centralised configuration loaded from environment variables. |
 | `logging.py` | Structured logging configuration via structlog. |
 | `middleware/` | Middleware: security headers, input validation, rate limiting, request ID, access logging. |
 | `contracts/` | Versioned cross-runtime contracts owned by the Fluctara core. |
@@ -331,7 +331,7 @@ none yet.
 | `evs/` | Entrainment Verification Score processing for streaming EEG. |
 | `closedloop/` | Feedback coordination and adaptive frequency control. |
 | `safety/` | Verify and erase exported physiological safety flight records. |
-| `personalization/` | Personalization: frequency mapping from user profile, dosha, chronotype, IAF, safety. |
+| `personalization/` | Personalisation: frequency mapping from user profile, dosha, chronotype, IAF, safety. |
 | `scheduling/` | Owner-scoped, non-clinical audio planning. |
 | `sleep/` | Sleep-stage observations, audio protocols and targeted memory reactivation. |
 | `therapy/` | Therapy: scripted sessions, exercises, profiles, mood entries and questionnaire results. |
@@ -716,7 +716,7 @@ and the findings under code scanning come from the same run. The service accepts
 result only from a job without shell steps.
 
 The Rust Validation workflow runs the pinned compiler matrix, native
-sanitizers, Loom, Miri, Kani, Cargo Careful and workspace coverage.
+sanitisers, Loom, Miri, Kani, Cargo Careful and workspace coverage.
 [Local validation commands](CONTRIBUTING.md#scheduled-rust-validation)
 
 Standing gates beyond the tests:

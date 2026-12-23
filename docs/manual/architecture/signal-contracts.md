@@ -81,7 +81,7 @@ It cancels steady-state phase while squaring amplitude response and suppressing
 start/end transients when the recording spans the cutoff settling length. This
 is cutoff-aware reflection padding with zero-state resets, not a full Gustafsson
 initial-state solution or unbiased amplitude estimator.
-Afterward the state belongs to the reversed padded pass. Empty/one-sample input
+Afterwards the state belongs to the reversed padded pass. Empty/one-sample input
 uses the current forward state without reset; a following streaming filter call
 must choose its own reset boundary.
 
@@ -106,7 +106,7 @@ buffer fits the addressable size. `EEGProcessor::new` panics on invalid
 configuration. Both Python constructors report validation errors as `ValueError`.
 
 `EEGProcessor` uses the first configured Hann FFT window, not Welch.
-Spectral methods panic for a short signal. Artifact rejection is separate and
+Spectral methods panic for a short signal. Artefact rejection is separate and
 does not run automatically during spectral extraction. `peak_in_band` searches
 both inclusive nominal endpoints, unlike half-open measured power bins.
 
@@ -123,7 +123,7 @@ ordering without random tie-breaking. Delay arithmetic must fit usize.
 The result is ordinal-pattern entropy divided by ln(order!), not a seizure
 classifier.
 
-## Artifact heuristics
+## Artefact heuristics
 
 Amplitude checks interpret samples in microvolts. `has_artifact` compares the
 whole input, not only the FFT window, with a fixed peak-to-peak threshold of
@@ -161,7 +161,7 @@ ten for analysis; capacity zero is stored but panics on an accepted insertion.
 The `/api/v1/biometrics` service scopes this buffer to the account and
 its current biometric decision. Changing the decision discards that service
 window on the next access, even if the same account has already opted in again.
-The low-level analyzer has no access to the consent journal.
+The low-level analyser has no access to the consent journal.
 
 Mean HR is 60000/mean RR in bpm, not average instantaneous HR.
 SDNN uses sample variance (N−1 denominator); RMSSD is the root mean square
@@ -201,7 +201,7 @@ Ordered state rules are: DeepRelaxation for RMSSD>60, HR<60 and LF/HF<0.8;
 Relaxed for RMSSD>40 and LF/HF<1.2; MildStress for 25<RMSSD≤40;
 ModerateStress for 15<RMSSD≤25; HighStress for RMSSD≤15 or HR>100;
 otherwise Balanced. Earlier matches win, including before the HR>100 rule.
-Recovery and Unknown are public variants but this analyzer does not emit them.
+Recovery and Unknown are public variants but this analyser does not emit them.
 These labels describe thresholds and are not measured psychological states.
 
 ## Correlations and phase association
@@ -339,7 +339,7 @@ RustCoherenceAnalyzer and RustSensorProjector (`WasmSensorProjector` in
 exposes time, frequency, composite, nonlinear (`sample_entropy`, `dfa_alpha`,
 `rsa_ms`) and state fields.
 The intelligence binding exposes voice, permutation entropy, PLV, heart-brain
-association, artifact classification and Welch. It does not add general finite,
+association, artefact classification and Welch. It does not add general finite,
 clock or clinical validation to these native slice functions.
 The discovery Pearson/lagged APIs belong to fluctara-analytics rather than
 being aliases of signal's raw-product lag helpers.

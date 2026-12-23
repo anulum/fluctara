@@ -40,7 +40,7 @@ The personal-constraint compiler binds its input to exact profile and context re
 
 ## Portable exports
 
-`GET /api/v1/privacy/sovereignty/export` creates and runs a durable `portability` rights job. `format=machine` returns receipt-bound JSON; `format=human` returns a stable plain-text rendering. Both formats cover the same current cross-store adapter set. A supplied idempotency key makes retry and process restart exact; the rights coordinator rejects rehydrated artifacts that no longer match their original digest.
+`GET /api/v1/privacy/sovereignty/export` creates and runs a durable `portability` rights job. `format=machine` returns receipt-bound JSON; `format=human` returns a stable plain-text rendering. Both formats cover the same current cross-store adapter set. A supplied idempotency key makes retry and process restart exact; the rights coordinator rejects rehydrated artefacts that no longer match their original digest.
 
 ## Consent withdrawal and account erasure
 
@@ -89,7 +89,7 @@ Focused verification covers encrypted history-wide redaction, digest-chain recon
 
 Submitting EVS or individual alpha frequency (IAF) requires `PUR-BIOMETRIC`, even for
 one-time calculations such as a coach debrief, protocol rotation, federated EVS aggregation
-or theta-gamma personalization. A missing choice returns HTTP 403. A protocol outcome
+or theta-gamma personalisation. A missing choice returns HTTP 403. A protocol outcome
 without EVS or an ordinary profile edit without readings can still be submitted.
 
 Withdrawal removes EVS scores and grades, dose and washout projections, IAF anchors and

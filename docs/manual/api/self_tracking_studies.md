@@ -31,7 +31,7 @@ Eligibility is checked again before revealing the next assignment and before acc
 
 Every measurable period accepts one immutable record containing either a finite outcome value or an explicit missingness reason, never both. Each record is bound to the frozen protocol digest. Deviations, adverse events and manual stops are append-only events.
 
-Analysis uses only complete, adherence-eligible intervention periods after the prespecified early-period exclusion. It reports condition summaries, the descriptive mean difference `B - A`, the number of analyzable paired cycles and an exact sign-flip randomisation p-value when the data support it. Missing periods are not imputed. The response names washout handling and residual carryover uncertainty explicitly.
+Analysis uses only complete, adherence-eligible intervention periods after the prespecified early-period exclusion. It reports condition summaries, the descriptive mean difference `B - A`, the number of analysable paired cycles and an exact sign-flip randomisation p-value when the data support it. Missing periods are not imputed. The response names washout handling and residual carryover uncertainty explicitly.
 
 Analysis identifies this calculation as `sign_flip_binary64_v2`. The test
 represents the admitted binary64 observations on a common exact denominator

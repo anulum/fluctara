@@ -91,7 +91,7 @@ Billing state is isolated from the main application database through `FLUCTARA_B
 
 This separation keeps auth and billing records out of deploy/code paths when production points `FLUCTARA_BILLING_DB_PATH` at `/var/lib/fluctara/billing.db` or an equivalent protected data directory. Provider webhooks are recorded idempotently by provider, event type, and provider event ID when present. Local granted-access configuration is seeded into the billing database at startup so existing grants remain auditable even if the original environment allowlist is later removed.
 
-## Normalized One-Time Commerce
+## Normalised One-Time Commerce
 
 The main ORM database owns the provider-independent one-time purchase state introduced by migration `d0e1f2a3b4c5`. It is separate from the legacy subscription billing store:
 
@@ -111,7 +111,7 @@ Account and recipient columns are indexed separately from merchant identity. For
 
 `FLUCTARA_RIGHTS_DB_PATH` isolates the CTX-RIGHTS authority from business records. Schema version 2 stores jobs and leases, per-component execution state, purpose decisions, restrictions and objections, coded legal holds, digest-only rectification evidence, and backup tombstones. Subject references exposed in receipts are derived with `FLUCTARA_PRIVACY_HMAC_KEY`; production requires an explicit key of at least 32 bytes.
 
-The component manifest is versioned with every job. A worker refuses manifest drift, uses leases for crash recovery, and finalizes only after every declared component has a terminal status. Receipts are value-free. Access and portability artifacts are rehydrated only if they reproduce the digest stored at first completion.
+The component manifest is versioned with every job. A worker refuses manifest drift, uses leases for crash recovery, and finalises only after every declared component has a terminal status. Receipts are value-free. Access and portability artefacts are rehydrated only if they reproduce the digest stored at first completion.
 
 ## Dedicated Delivery Evidence Authority
 
@@ -127,9 +127,9 @@ Read-only comparison reuses that store's owner-scoped, HMAC-verified immutable r
 
 Raw subject identifiers exist only as keyed lookup material in a separate owner-scoped mapping table. Graph revisions contain random 128-bit subject pseudonyms. Pseudonymisation deletes the mapping but retains immutable evidence; later use of the same raw subject receives a new pseudonym. Whole-graph revisions bind the previous digest and an HMAC-authenticated chain head, making mutation, insertion, reordering, deletion and truncation detectable.
 
-## Normalized Programme Catalogue
+## Normalised Programme Catalogue
 
-The programme catalogue uses dedicated normalized tables rather than `GenericStore`:
+The programme catalogue uses dedicated normalised tables rather than `GenericStore`:
 
 | Table                            | Authority                                                                 |
 |----------------------------------|---------------------------------------------------------------------------|
@@ -329,7 +329,7 @@ When opening an existing SQLite account database, Fluctara reads column names ca
 
 `FLUCTARA_MAIL_DB_PATH` is the configured mail store location reserved for sender identities, approved templates, preferences, consents, suppressions, outbox rows, inbound metadata, and delivery events. Production mail delivery must keep `FLUCTARA_MAIL_TRANSPORT=sink` and `FLUCTARA_MAIL_ALLOW_REAL_SEND=false` until provider readiness, controlled seed-message evidence, and legal/compliance review are complete.
 
-`FLUCTARA_RIGHTS_DB_PATH` is the durable rights journal. Production refuses an implicit path, and rights initialization refuses a missing or weak privacy HMAC key. The store must participate in every production backup, restore drill, and migration safety gate; copying only the main application database loses consent, restriction, receipt, hold, and tombstone authority.
+`FLUCTARA_RIGHTS_DB_PATH` is the durable rights journal. Production refuses an implicit path, and rights initialisation refuses a missing or weak privacy HMAC key. The store must participate in every production backup, restore drill, and migration safety gate; copying only the main application database loses consent, restriction, receipt, hold, and tombstone authority.
 
 `FLUCTARA_DELIVERY_DB_PATH` is the append-only delivery and synchronisation evidence authority. `FLUCTARA_EVIDENCE_GRAPH_DB_PATH` is the pseudonymous intervention lineage authority. Production refuses implicit paths for either, and both must participate in every backup, restore drill and migration safety gate. Copying only one evidence database breaks the exact provenance chain.
 

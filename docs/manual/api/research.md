@@ -15,7 +15,7 @@ study or participant ID returns the same 404 as an unknown ID.
 Institution and researcher records are shared across signed-in accounts.
 Use a directory contact for `irb_contact`. The supplied ORCID and role describe
 the researcher and grant no permissions. The study owner can retrieve the
-template reference and enrollment target from the study record.
+template reference and enrolment target from the study record.
 
 The owner can replace the IRB record with a POST and read it back with a GET.
 Dates are stored as reported. The service does not verify approval or enforce
@@ -43,7 +43,7 @@ limits below. Study statistics and exports include every matching record.
 
 | Method | Path                         | Request Model          | Description                                                                                                                |
 |--------|------------------------------|------------------------|----------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/studies`                   | `StudyRequest`         | Create a new study. Accepts title, principal investigator ID, institution ID, optional template ID, and target enrollment. |
+| POST   | `/studies`                   | `StudyRequest`         | Create a new study. Accepts title, principal investigator ID, institution ID, optional template ID, and target enrolment. |
 | GET    | `/studies`                   | ---                    | List up to 50 owned studies matching the optional `status`. |
 | GET    | `/studies/{study_id}`        | ---                    | Retrieve a study by ID. Returns 404 if not found.                                                                          |
 | POST   | `/studies/{study_id}/status` | `StatusAdvanceRequest` | Set a status label without enforcing a transition order. Missing or foreign studies return 404.                    |
@@ -54,7 +54,7 @@ limits below. Study statistics and exports include every matching record.
 
 | Method | Path                                           | Request Model         | Description                                                                                                                    |
 |--------|------------------------------------------------|-----------------------|--------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/studies/{study_id}/participants`             | `EnrollRequest`       | Enroll a participant in a study. Accepts an optional demographic group designation.                                            |
+| POST   | `/studies/{study_id}/participants`             | `EnrollRequest`       | Enrol a participant in a study. Accepts an optional demographic group designation.                                            |
 | GET    | `/studies/{study_id}/participants`             | ---                   | List up to 100 registrations in this study, including withdrawn participants. |
 | POST   | `/participants/{participant_id}/withdraw`      | ---                   | Mark the participant as withdrawn. Prior observations remain in the study and its data export.                                  |
 | POST   | `/participants/{participant_id}/adverse-event` | `AdverseEventRequest` | Record an adverse event for a participant with a description and a required severity (`mild`, `moderate`, `severe`, `urgent_help_suggested`); 422 otherwise. |
@@ -394,7 +394,7 @@ activity is an empty feed. These records do not qualify research sharing.
 | GET    | `/sites`                      | ---           | List research sites. Accepts optional `study_id` query parameter to filter.                                          |
 | GET    | `/sites/{site_id}`            | ---           | Retrieve a site by ID. Returns 404 if not found.                                                                     |
 | PATCH  | `/sites/{site_id}/status`     | ---           | Update a site's status. Accepts `status` as a query parameter. Returns 404 if not found.                             |
-| PATCH  | `/sites/{site_id}/enrollment` | ---           | Update a site's current enrollment count. Accepts `count` as a query parameter. Returns 404 if not found.            |
+| PATCH  | `/sites/{site_id}/enrollment` | ---           | Update a site's current enrolment count. Accepts `count` as a query parameter. Returns 404 if not found.            |
 
 ### Activity Feed
 
@@ -514,7 +514,7 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 | POST | /experiments | ExperimentCreate | Operator | Create a shared federation experiment as an authorised operator. |
 | GET | /experiments | --- | Operator | List the shared experiment registry after operator authorisation. |
 | GET | /experiments/{eid} | --- | Operator | Read one shared experiment after operator authorisation. |
-| POST | /experiments/{eid}/join | --- | Operator | Enroll an existing participant by participant_id query parameter (once); missing records return404, a revoked participant 409. |
+| POST | /experiments/{eid}/join | --- | Operator | Enrol an existing participant by participant_id query parameter (once); missing records return404, a revoked participant 409. |
 | POST | /experiments/{eid}/rounds/start | --- | Operator | Start a shared experiment round; missing experiment returns404, fewer active members than min_participants 409. |
 | POST | /rounds/{rid}/submit | RoundSubmit | Operator | Submit participant_id, weights and num_samples once per active member; missing records return404, a non-member, revoked, repeated or late update 409, a different weight length 422. |
 | POST | /rounds/{rid}/aggregate | --- | Operator | Apply sample-weighted FedAvg without DP over active members' updates, once; no submissions return400, a missing round404, below quorum or repeated 409. |

@@ -87,7 +87,7 @@ The separate `FLUCTARA_EXPERIENCE_TRUSTED_KEYS_JSON` maps up to 16 issuer IDs to
 canonical Base64 32-byte Ed25519 public keys. Signing additionally requires the
 matched `FLUCTARA_EXPERIENCE_KEY_ID` and
 `FLUCTARA_EXPERIENCE_SIGNING_KEY_B64`. No key is generated automatically, no auth
-key is reused, and an embedded public key never enrolls itself. Original Studio
+key is reused, and an embedded public key never enrols itself. Original Studio
 private export storage and finite execution limits still apply. New-project
 imports additionally require `FLUCTARA_STUDIO_WRITES_ENABLED=true`.
 

@@ -274,14 +274,14 @@ is included in this protocol. See [SSGF theory, units and lifetime](../theory/ss
 
 Each authenticated connection owns its own transient engine; it shares neither
 another connection nor the account's REST geometry. Reconnect starts without
-initialization. The shared access-cookie/query-token authentication checks
+initialisation. The shared access-cookie/query-token authentication checks
 expiry at upgrade, and the account epoch guard stops stale sessions on input/output.
 
-Initialization permits only `n:16`, finite `lr_z`/`noise_amp` from 0 to 1,
+Initialisation permits only `n:16`, finite `lr_z`/`noise_amp` from 0 to 1,
 integer `n_micro` from 1 to 100, a boolean `pgbo_enabled`, and an unsigned 64-bit
 integer seed. JSON types are strict; unsupported fields/actions are refused.
 `n_outer` is an integer from 1 to 100, default 1. At most 200 cumulative outer
-cycles run per initialized geometry. A request exceeding the remaining allowance
+cycles run per initialised geometry. A request exceeding the remaining allowance
 runs no cycles. Reset/reinit releases its previous retained native log.
 
 ### Deliberate error frames
@@ -350,7 +350,7 @@ Built-in notification templates: `session_complete`, `evs_milestone`, `device_di
 
 ## /ws/group
 
-Real-time group session synchronisation. Multiple clients join a shared room, start synchronized entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.
+Real-time group session synchronisation. Multiple clients join a shared room, start synchronised entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.
 
 The host can end a waiting, active or paused room. The first completion
 sets `ended_at`. Retrying the end request keeps the original timestamp

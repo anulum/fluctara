@@ -125,7 +125,7 @@ tables), `delivery.db` (the append-only DeliveryReceipt authority),
 and `claim-lifecycle.db` (the append-only accountable claim-review authority).
 Restore rehearsals keep all four aligned with the auth, billing, mail and rights
 databases. The update fails closed when any of the eight paths is missing from
-`/etc/fluctara/fluctara.env` and materializes the lazy authorities before the
+`/etc/fluctara/fluctara.env` and materialises the lazy authorities before the
 backup.
 
 Take a host snapshot before a release that touches data

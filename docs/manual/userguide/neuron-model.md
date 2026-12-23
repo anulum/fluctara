@@ -38,7 +38,7 @@ change these operations, and the displayed ranking has no therapeutic meaning.
 
 ## Download and interrupted requests
 
-**Download JSON** saves a private `fluctara.lif.export.v1` artifact containing
+**Download JSON** saves a private `fluctara.lif.export.v1` artefact containing
 actual available results and their control snapshots, versions, units,
 timestamps and exact decimal string seeds. It does not publish your file or
 upload your project. For API replay, convert only the validated decimal seed

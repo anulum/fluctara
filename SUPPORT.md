@@ -15,5 +15,5 @@
 ## Contact
 
 - Website: [fluctara.com](https://fluctara.com)
-- Organization: [anulum.li](https://anulum.li)
+- Organisation: [anulum.li](https://anulum.li)
 - Email: protoscience@anulum.li

@@ -205,7 +205,7 @@ content itself is checked; never silence the alert by changing the date alone.
 ## Alert: external data unavailable
 
 Owner: FLUCTARA owner. Treat unavailable Search Console or Bing data as unknown. Do not
-infer indexing, ranking, impressions, clicks, or conversions from the local artifact.
+infer indexing, ranking, impressions, clicks, or conversions from the local artefact.
 Account access or provider mutation remains a separately authorised operation.
 
 ## Editorial review and decay

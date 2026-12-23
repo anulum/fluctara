@@ -50,7 +50,7 @@ Successful resolution never implies permission to execute or distribute content.
 
 The response schema is `fluctara.workspace-inspection.v1`. It contains `reference`,
 `lifecycle`, `artifact`, `duration_ns` and `execution_authorised: false`. Domain
-kind, artifact, time and lifecycle combinations must agree. `duration_ns` is a
+kind, artefact, time and lifecycle combinations must agree. `duration_ns` is a
 positive decimal string, preserving nanosecond precision beyond JavaScript's
 integer range. For a source it is the approved use window; for original IR it is
 the original compiled duration; a project returns null. No sample rate is inferred

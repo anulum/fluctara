@@ -62,7 +62,7 @@ Play saved timeline is explicit and uses one real player at the authored rate. A
 
 Generator projects retain fluctara.studio-project.v1 and fluctara.studio-export.v1. Timelines use fluctara.studio-project.v2 and fluctara.studio-export.v2, with no source or ownership authority in the portable file. Content and envelope versions must match. Timeline content is bounded to 64 scenes, 128 volume points per scene, 128 annotations, six hours and 65536 canonical UTF-8 bytes. Unknown fields, versions and interpolation rules are refused. Existing v1 canonical content and digests remain readable and importable. Disabling Studio writes prevents new revisions without removing the schema, saved history or existing player.
 
-If cancellation or its allowance refresh cannot be confirmed, playback stays stopped and the timeline shows Retry allowance update. This retries the same reservation and verifies the account allowance before another start. A lost acknowledgment does not imply that the server failed to cancel; an already-started session remains counted.
+If cancellation or its allowance refresh cannot be confirmed, playback stays stopped and the timeline shows Retry allowance update. This retries the same reservation and verifies the account allowance before another start. A lost acknowledgement does not imply that the server failed to cancel; an already-started session remains counted.
 
 ## Export saved audio
 
@@ -72,7 +72,7 @@ If you select MP3 and then open a project with an unsupported sample rate, choos
 
 Create audio export reserves one unit from the existing account export capacity. The panel shows actual queued, running, completed, failed or cancelled state. Cancellation is a request until the worker confirms it stopped; a completed file remains completed. A lost submission response can be retried with the same original settings. After a confirmed terminal result, another deliberate creation starts a new operation. Closing the page stops waiting while the server retains its original job. A worker startup failure ends the original job once its process custody is confirmed stopped. It does not silently retry or charge a replacement; another deliberate creation starts a new operation.
 
-Your saved exports lists owned original jobs. Refresh export history and Load more exports recover earlier records without generating them again. Download verified audio renews a two-minute account-bound permission and verifies the completed file length, media type and SHA-256 before saving. The receipt also names the original frame count, master precision, PCM digest, observed sample peak and number of samples clipped before encoding. A peak above one is not a loudness or true-peak measurement, and export applies no additional normalization. Account changes clear the private panel state and pending requests.
+Your saved exports lists owned original jobs. Refresh export history and Load more exports recover earlier records without generating them again. Download verified audio renews a two-minute account-bound permission and verifies the completed file length, media type and SHA-256 before saving. The receipt also names the original frame count, master precision, PCM digest, observed sample peak and number of samples clipped before encoding. A peak above one is not a loudness or true-peak measurement, and export applies no additional normalisation. Account changes clear the private panel state and pending requests.
 
 Before displaying an export, the client recomputes the frozen manifest's SHA-256 from its complete canonical UTF-8 representation and verifies the receipt's binding to that manifest. Altered settings or renderer metadata refuse validation even when the job and receipt advertise the same digest.
 
@@ -142,7 +142,7 @@ must already be independently trusted; connect once to retain this installation'
 public verification keys. Verification reads the complete file and starts no
 output or server save. Inspect the original settings or timeline, PCM receipt and
 source explanation. Playback uses deliberate native audio/video controls; the
-poster offers the static visual alternative. Only original synthesized media is
+poster offers the static visual alternative. Only original synthesised media is
 included. Companions are metadata, never paid-file copies or mixed audio inputs.
 Offline opening cannot check later source revocation.
 

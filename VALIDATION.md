@@ -59,7 +59,7 @@ qualify forced-kill cleanup, physical devices or emitted visual timing.
 ## Rust-Python Bridge
 
 Built with maturin. The `native-runtime` CI job builds the extension wheel with
-`maturin build --release --locked` and the host-core artifacts once. The
+`maturin build --release --locked` and the host-core artefacts once. The
 `python-with-rust` job and the eight `python-with-rust-suite` shards install those
 exact files (checked against `SHA256SUMS`). The shards run the whole suite,
 e2e included, against the extension — the production configuration, not a
@@ -81,7 +81,7 @@ suite.
 
 Every test module must stop the threads it starts: `tests/conftest.py` fails a module that
 leaves a thread running project code. Each suite shard also writes `threads-<shard>.jsonl`
-into its shard report artifact, a report-only record of the CPU time every live thread used
+into its shard report artefact, a report-only record of the CPU time every live thread used
 during each module.
 
 ---

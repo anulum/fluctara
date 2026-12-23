@@ -6,13 +6,13 @@ The qualification registry records evidence-bounded claims for an exact device, 
 
 Rust owns the wire model in `fluctara-types::qualification`. Python mirrors it in `fluctara.contracts.qualification`. The structural JSON Schema is `schemas/fluctara.qualification.v1.schema.json`.
 
-Every evidence item carries a SHA-256 artifact digest. Optional Ed25519 provenance is verified against that digest. Every claim version hashes all immutable content and links to the preceding version. Negative, inconclusive, and adverse evidence is retained rather than overwritten.
+Every evidence item carries a SHA-256 artefact digest. Optional Ed25519 provenance is verified against that digest. Every claim version hashes all immutable content and links to the preceding version. Negative, inconclusive, and adverse evidence is retained rather than overwritten.
 
 ## Lifecycle
 
 Claims start as `draft`. An operator must move a claim through `under_review` before `qualified` or `limited`. Active status requires current positive evidence. `limited` also requires explicit limitations; `qualified` rejects them. Unresolved negative or adverse evidence blocks active status and automatically suspends an active claim when appended.
 
-Corrective evidence may name retained negative evidence that it resolves. Revocation is terminal. Reached expiry is materialized as a new immutable `expired` version and a hash-chained operator event. No transition deletes a prior result.
+Corrective evidence may name retained negative evidence that it resolves. Revocation is terminal. Reached expiry is materialised as a new immutable `expired` version and a hash-chained operator event. No transition deletes a prior result.
 
 ## HTTP API
 

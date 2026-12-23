@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Personalization
 # License: GNU AGPL v3 | Commercial licensing available
-"""Personalization: frequency mapping from user profile, dosha, chronotype, IAF, safety."""
+"""Personalisation: frequency mapping from user profile, dosha, chronotype, IAF, safety."""
 
 from fluctara.personalization.constraint_compiler import (
     PersonalConstraintCompilationError,

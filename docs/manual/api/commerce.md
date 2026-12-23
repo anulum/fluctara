@@ -30,7 +30,7 @@ Redemption is account-scoped, increments the bounded use count, and returns only
 
 ## Persistence and Audit
 
-Six normalized tables store current orders, attempts, entitlements, grants, append-only events, and durable command replay. Every mutation appends a per-order predecessor-linked SHA-256 event. The migration is reversible and follows the programme-catalogue head. SQLite restart recovery is covered by focused tests.
+Six normalised tables store current orders, attempts, entitlements, grants, append-only events, and durable command replay. Every mutation appends a per-order predecessor-linked SHA-256 event. The migration is reversible and follows the programme-catalogue head. SQLite restart recovery is covered by focused tests.
 
 ## HTTP API
 

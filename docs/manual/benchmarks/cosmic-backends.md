@@ -14,7 +14,7 @@ These measurements were taken on 2026-10-04 after adding finite-reciprocal valid
 
 ## Method
 
-The host was an Intel Core i5-11600K @ 3.90 GHz, x86_64, with 12 logical CPUs, Python 3.12.14 and rustc 1.98.1. Both native artifacts used normal optimised release builds, without coverage instrumentation. Three serial runs each used 15 batches of 2,000 calls per kernel and backend. Each cell shows the median of the three per-run medians, followed by their minimum–maximum range.
+The host was an Intel Core i5-11600K @ 3.90 GHz, x86_64, with 12 logical CPUs, Python 3.12.14 and rustc 1.98.1. Both native artefacts used normal optimised release builds, without coverage instrumentation. Three serial runs each used 15 batches of 2,000 calls per kernel and backend. Each cell shows the median of the three per-run medians, followed by their minimum–maximum range.
 
 The compiled column includes the public Python facade and its scalar PyO3 call. For the reference column the existing benchmark temporarily makes engine_function lookups return None; it times the actual Python arithmetic without repeated failed-import costs. Separate functional tests exercise a real ImportError for the optional extension and the generated compiled wheel.
 

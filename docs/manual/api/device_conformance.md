@@ -73,7 +73,7 @@ fluctara conformance \
   --output replay-conformance-receipt.json
 ```
 
-Use `--json` to print canonical receipt JSON. Exit status is zero only when all lifecycle and pathology findings match the suite. Neither a zero exit nor a receipt authorizes hardware qualification, deployment, publication or release.
+Use `--json` to print canonical receipt JSON. Exit status is zero only when all lifecycle and pathology findings match the suite. Neither a zero exit nor a receipt authorises hardware qualification, deployment, publication or release.
 
 ## Python API
 

@@ -86,4 +86,4 @@ the SHA-256. A research archive can read it without knowing this project. It rep
 
 Review `index.json` for the application, package URLs and advisory paths. Compare each included document
 with its approved original. Retain the release signatures and provenance alongside the archive.
-The ZIP has its own internal checksums. Signing and publication of the ZIP require separate authorization.
+The ZIP has its own internal checksums. Signing and publication of the ZIP require separate authorisation.

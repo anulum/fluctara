@@ -18,7 +18,7 @@ This page covers three related API groups: enterprise healthcare operations, mul
 
 All enterprise endpoints require authentication via `Authorization: Bearer <token>` header.
 
-### Organization
+### Organisation
 
 | Method | Path                     | Request Model      | Description                                                                                                                                         |
 |--------|--------------------------|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -29,7 +29,7 @@ All enterprise endpoints require authentication via `Authorization: Bearer <toke
 
 | Method | Path                      | Request Model           | Description                                                                                                                                                          |
 |--------|---------------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/provider`               | `CreateProviderRequest` | Register a healthcare provider within an organisation. Accepts credentials list, optional NPI number, and specialties. Returns 404 if the organisation is not found. |
+| POST   | `/provider`               | `CreateProviderRequest` | Register a healthcare provider within an organisation. Accepts credentials list, optional NPI number, and specialities. Returns 404 if the organisation is not found. |
 | GET    | `/provider/{provider_id}` | ---                     | Retrieve a provider profile by ID. Returns 404 if not found.                                                                                                         |
 
 ### Telehealth
@@ -53,7 +53,7 @@ All enterprise endpoints require authentication via `Authorization: Bearer <toke
 | Method | Path                            | Request Model | Description                                                                                                                                                          |
 |--------|---------------------------------|---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | GET    | `/hipaa/compliance-checklist`   | ---           | Retrieve the HIPAA compliance checklist for the organisation, listing required safeguards and their current status.                                                  |
-| GET    | `/analytics/dashboard/{org_id}` | ---           | Retrieve aggregate analytics for an organisation including session counts, provider utilization, and patient outcomes. Returns 404 if the organisation is not found. |
+| GET    | `/analytics/dashboard/{org_id}` | ---           | Retrieve aggregate analytics for an organisation including session counts, provider utilisation, and patient outcomes. Returns 404 if the organisation is not found. |
 
 ### Enterprise Request Models
 

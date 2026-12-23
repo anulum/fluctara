@@ -18,7 +18,7 @@ The result records every exact profile, context, capability, qualification and p
 
 ## Boundaries
 
-Personalization can narrow or choose only within package-declared scalar adaptations. It cannot add a route, modality, site, actuator, measure, or physical bound. Conservative profile preference or caution context selects a candidate-declared conservative value that was validated inside the package envelope. The downstream protocol compiler independently enforces capability, qualification, and package safety limits.
+Personalisation can narrow or choose only within package-declared scalar adaptations. It cannot add a route, modality, site, actuator, measure, or physical bound. Conservative profile preference or caution context selects a candidate-declared conservative value that was validated inside the package envelope. The downstream protocol compiler independently enforces capability, qualification, and package safety limits.
 
 Environmental backgrounds are off by default. A background is eligible only after an explicit request names a package asset and a mix value no greater than both its comfort envelope and the package adaptation bound. This is a comfort selection, not an equivalence or efficacy claim.
 

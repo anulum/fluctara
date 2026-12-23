@@ -86,7 +86,7 @@ export FLUCTARA_IMAP_ALLOW_REAL_POLL="false"
 export FLUCTARA_MAIL_READINESS_REPORT_PATH="/var/backups/fluctara/evidence/mail-readiness.json"
 ```
 
-Auth state follows `FLUCTARA_AUTH_DB_PATH`. When `FLUCTARA_PRODUCTION=true`, `FLUCTARA_AUTH_DB_PATH`, `FLUCTARA_BILLING_DB_PATH`, `FLUCTARA_MAIL_DB_PATH`, `FLUCTARA_RIGHTS_DB_PATH`, `FLUCTARA_DELIVERY_DB_PATH` and `FLUCTARA_EVIDENCE_GRAPH_DB_PATH` must all be explicit; the service refuses implicit sibling database paths. Production also refuses a missing or shorter-than-32-byte `FLUCTARA_PRIVACY_HMAC_KEY` when the rights or either evidence authority is initialized.
+Auth state follows `FLUCTARA_AUTH_DB_PATH`. When `FLUCTARA_PRODUCTION=true`, `FLUCTARA_AUTH_DB_PATH`, `FLUCTARA_BILLING_DB_PATH`, `FLUCTARA_MAIL_DB_PATH`, `FLUCTARA_RIGHTS_DB_PATH`, `FLUCTARA_DELIVERY_DB_PATH` and `FLUCTARA_EVIDENCE_GRAPH_DB_PATH` must all be explicit; the service refuses implicit sibling database paths. Production also refuses a missing or shorter-than-32-byte `FLUCTARA_PRIVACY_HMAC_KEY` when the rights or either evidence authority is initialised.
 
 ## Auth Token Signing and Rotation
 

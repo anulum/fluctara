@@ -185,7 +185,7 @@ session metadata and account ownership.
 }
 ```
 
-## `/api/v1/personalization` — Personalization & Questionnaires
+## `/api/v1/personalization` — Personalisation & Questionnaires
 
 **Module:** `src/fluctara/api/v1/personalization.py` **Prefix:** `/api/v1/personalization`
 

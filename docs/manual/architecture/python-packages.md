@@ -56,19 +56,19 @@ The runtime reuses `fluctara.protocol_compiler` rather than maintaining an edge-
 
 ## Programme Catalogue
 
-`fluctara.contracts.programme_catalogue` owns the strict stable identity, immutable version, lifecycle, asset, local SKU, collection, audit, and export records. `fluctara.programmes.store` persists normalized owner-scoped state, durable idempotency results, optimistic revisions, append-only version and membership histories, and a hash-chained mutation trail.
+`fluctara.contracts.programme_catalogue` owns the strict stable identity, immutable version, lifecycle, asset, local SKU, collection, audit, and export records. `fluctara.programmes.store` persists normalised owner-scoped state, durable idempotency results, optimistic revisions, append-only version and membership histories, and a hash-chained mutation trail.
 
 `fluctara.api.v1.programmes` exposes authenticated owner reads and operator-only mutations. A local SKU is metadata only: it cannot represent a provider product, provider price, order, payment, entitlement, or publication.
 
 ## Catalogue Projection
 
-`fluctara.contracts.catalogue_projection` defines the strict anonymous product and collection response records. `fluctara.catalogue.projection` derives them deterministically from one configured owner's complete programme export and caches only by the complete source digest, locale, currency, and policy version. `fluctara.api.v1.catalogue` exposes three public `GET` routes and honors projection-digest conditional requests.
+`fluctara.contracts.catalogue_projection` defines the strict anonymous product and collection response records. `fluctara.catalogue.projection` derives them deterministically from one configured owner's complete programme export and caches only by the complete source digest, locale, currency, and policy version. `fluctara.api.v1.catalogue` exposes three public `GET` routes and honours projection-digest conditional requests.
 
 The projection is deliberately non-fielding. Artwork alone cannot make a programme available, local SKU metadata remains unapproved and provider-free, and the closed structured-data contract cannot emit a Schema.org `Offer`.
 
 ## One-Time Commerce
 
-`fluctara.contracts.commerce` owns strict provider-independent order, payment-attempt, entitlement, gift, dispute, refund, and bounded download-grant records. `fluctara.commerce.store` owns order and payment transitions, `fluctara.commerce.grants` owns revocation and bounded grant use, and `fluctara.commerce.persistence` centralizes owner-scoped snapshots, durable idempotency, and the append-only predecessor-linked event trail. The commerce domain validates an active local SKU and exact programme assets but never contacts a provider or returns asset bytes or locations.
+`fluctara.contracts.commerce` owns strict provider-independent order, payment-attempt, entitlement, gift, dispute, refund, and bounded download-grant records. `fluctara.commerce.store` owns order and payment transitions, `fluctara.commerce.grants` owns revocation and bounded grant use, and `fluctara.commerce.persistence` centralises owner-scoped snapshots, durable idempotency, and the append-only predecessor-linked event trail. The commerce domain validates an active local SKU and exact programme assets but never contacts a provider or returns asset bytes or locations.
 
 `fluctara.api.v1.orders` exposes account-scoped reads, single-use guest and gift claims, bounded grant redemption, and operator-only payment-state mutation. `FLUCTARA_COMMERCE_OWNER_ID` and the dedicated token secret both fail closed when absent. One-time entitlements explicitly coexist with, and never mutate, subscription entitlements.
 

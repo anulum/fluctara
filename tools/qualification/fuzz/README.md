@@ -68,10 +68,10 @@ PYTHON
 ## Replay
 
 The runner discards newly discovered inputs after each smoke run.
-It retains failing inputs in the decoder-artifacts directory under
+It retains failing inputs in the `decoder-artifacts` directory under
 CARGO_TARGET_DIR, which defaults to tools/qualification/fuzz/target.
 After CI failures, download compiled-decoder-replay within seven days
-if libFuzzer emitted an input. Build or initialization failures can
+if libFuzzer emitted an input. Build or initialisation failures can
 happen before any input is saved. Inspect the job log in that case.
 
 Pass the recovered file as the only argument, as in this corpus replay.
@@ -80,7 +80,7 @@ Pass the recovered file as the only argument, as in this corpus replay.
 bash tools/qualification/fuzz/run.sh tools/qualification/fuzz/corpus/max-seed.json
 ```
 
-Reproduce on the failing revision first. Keep minimized synthetic
+Reproduce on the failing revision first. Keep minimised synthetic
 regressions in the corpus with an explicit expected outcome. Never add
 recorded user sessions or calibration records.
 

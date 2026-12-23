@@ -80,7 +80,7 @@ The `DeveloperPortal` provides API key lifecycle management, usage analytics, do
 
 ### API Key Management
 
-Keys are generated with a recognizable prefix (`fl_sand_` for sandbox, `fl_prod_` for production) and a 24-byte random hex suffix. Only the SHA-256 hash of the key is stored — the raw key is returned once at creation time and cannot be recovered.
+Keys are generated with a recognisable prefix (`fl_sand_` for sandbox, `fl_prod_` for production) and a 24-byte random hex suffix. Only the SHA-256 hash of the key is stored — the raw key is returned once at creation time and cannot be recovered.
 
 | Method                                                      | Returns         | Description                                                                                                                                                                                       |
 |-------------------------------------------------------------|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -94,7 +94,7 @@ Keys are generated with a recognizable prefix (`fl_sand_` for sandbox, `fl_prod_
 | Field         | Type        | Description                                              |
 |---------------|-------------|----------------------------------------------------------|
 | `key_id`      | str         | Unique identifier for the key                            |
-| `org_id`      | str         | Organization that owns the key                           |
+| `org_id`      | str         | Organisation that owns the key                           |
 | `name`        | str         | Human-readable label (e.g., "Production Backend")        |
 | `prefix`      | str         | First 8 characters of the raw key (safe to display)      |
 | `key_hash`    | str         | SHA-256 hash of the full key (stored, never the raw key) |

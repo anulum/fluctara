@@ -370,7 +370,7 @@ The stream is managed by an internal listener queue (capacity 100). Disconnectin
 | Glucose (CGM) routes | `src/fluctara/api/v1/cgmreports.py`, `cgmcompat.py`, `cgmreportcompat.py`, `src/fluctara/devices/metabolic/cgm_reports.py` |
 | Device WebSocket           | `src/fluctara/ws/devices.py`             |
 | Device orchestrator        | `src/fluctara/devices/orchestrator.py`   |
-| Device catalog             | `src/fluctara/devices/catalog.py`        |
+| Device catalogue             | `src/fluctara/devices/catalog.py`        |
 | Wearable provider surface  | `src/fluctara/hardwarev2/wearables.py`   |
 | Hardware v3 compatibility routes | `src/fluctara/api/v1/hardwarev2compat.py` |
 | Hardware v2 ORM engine     | `src/fluctara/hardwarev2/orm_devices.py` |

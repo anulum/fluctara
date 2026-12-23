@@ -57,7 +57,7 @@ ORM-backed endpoints for regulatory submission records, clinical trial administr
 **No registry identifier is invented.** These routes put no ClinicalTrials.gov number on a trial. The in-process `fluctara.clinicalcert.ClinicalTrialManager` stores one only when the caller gives it in the registry's published format (`NCT` and eight digits), marks it unverified (`nct_number_verified: false`, since nothing checks it against the registry) and refuses a malformed one. Until 2026-11-25 it wrote `NCT` and eight random digits into every trial, and its code table carried invented rates, payer coverage fractions, the deleted code 96152 and a nutrition code described as neurofeedback; it now serves the reference codes above. The 90875 descriptor reads 30 minutes, as the current code does.
 
 The in-process `ClinicalTrialManager` keeps trial records in memory.
-Enrollment increments a counter without saving participant details.
+Enrolment increments a counter without saving participant details.
 For `report_adverse_event`, supply a severity and optionally a boolean
 `serious` flag. An omitted flag contributes zero to the serious event count.
 A string such as `"false"` raises `ValueError` before recording the event.
@@ -81,9 +81,9 @@ independent snapshots.
 | POST   | `/trials`                                 | `CreateTrialRequest`       | Register a new clinical trial with template, sponsor, PI, and site list.                                         |
 | GET    | `/trials`                                 | —                          | List all registered trials.                                                                                      |
 | GET    | `/trials/{trial_id}`                      | —                          | Retrieve a single trial by ID. Returns 404 if not found.                                                         |
-| POST   | `/trials/{trial_id}/enroll`               | `EnrollParticipantRequest` | Enroll a participant in a trial with consent date, site, and demographics.                                       |
+| POST   | `/trials/{trial_id}/enroll`               | `EnrollParticipantRequest` | Enrol a participant in a trial with consent date, site, and demographics.                                       |
 | POST   | `/trials/{trial_id}/adverse-event`        | `AdverseEventRequest`      | Report an adverse event for a trial, including severity, seriousness, and relatedness classification.            |
-| GET    | `/trials/{trial_id}/metrics`              | —                          | Retrieve aggregated trial metrics (enrollment, completion, adverse event rates). Returns 404 if trial not found. |
+| GET    | `/trials/{trial_id}/metrics`              | —                          | Retrieve aggregated trial metrics (enrolment, completion, adverse event rates). Returns 404 if trial not found. |
 | GET    | `/insurance/codes`                        | —                          | List all supported insurance/reimbursement codes.                                                                |
 | GET    | `/insurance/codes/{service_type}`         | —                          | List insurance codes filtered by service type category.                                                          |
 | POST   | `/insurance/reimbursement`                | `ReimbursementRequest`     | Answers with `amount: null` and the reason: no fee schedule is loaded.                                           |
@@ -159,17 +159,17 @@ independent snapshots.
 
 **Module:** `src/fluctara/api/v1/clinicalvalidation.py` **Prefix:** `/api/v1/clinicalvalidation`
 
-ORM-backed endpoints for designing and running clinical validation studies with randomized controlled trial infrastructure, validated assessment instruments, adverse event tracking, regulatory compliance management, and built-in statistical analysis.
+ORM-backed endpoints for designing and running clinical validation studies with randomised controlled trial infrastructure, validated assessment instruments, adverse event tracking, regulatory compliance management, and built-in statistical analysis.
 
 ### Endpoints
 
 | Method | Path                                 | Request Model          | Description                                                                                                |
 |--------|--------------------------------------|------------------------|------------------------------------------------------------------------------------------------------------|
-| POST   | `/studies/create`                    | `CreateStudyRequest`   | Create a new validation study with arms, primary endpoints, blinding type, and randomization method.       |
+| POST   | `/studies/create`                    | `CreateStudyRequest`   | Create a new validation study with arms, primary endpoints, blinding type, and randomisation method.       |
 | GET    | `/studies`                           | —                      | List all studies. Accepts optional `status` query filter.                                                  |
 | GET    | `/studies/{study_id}`                | —                      | Retrieve a single study by ID. Returns 404 if not found.                                                   |
 | GET    | `/studies/{study_id}/analysis`       | —                      | Run analysis on a study. Returns study-level analysis summary.                                             |
-| POST   | `/participants/enroll`               | `EnrollRequest`        | Enroll a participant in a study with demographics, consent version, and optional stratification variables. |
+| POST   | `/participants/enroll`               | `EnrollRequest`        | Enrol a participant in a study with demographics, consent version, and optional stratification variables. |
 | GET    | `/participants/{participant_id}`     | —                      | Retrieve a participant record by ID.                                                                       |
 | GET    | `/studies/{study_id}/participants`   | —                      | List all participants enrolled in a given study.                                                           |
 | POST   | `/assessments/record`                | `AssessmentRequest`    | Score an assessment by the questionnaire catalogue and store it for an owned participant (PHQ-9, GAD-7).   |
@@ -186,7 +186,7 @@ ORM-backed endpoints for designing and running clinical validation studies with 
 | POST   | `/statistics/t-test`                 | `TTestRequest`         | Run an independent or paired t-test between two groups.                                                    |
 | POST   | `/statistics/responder-rate`         | `ResponderRateRequest` | Calculate responder rate given pre/post scores and a minimal clinically important difference (MCID).       |
 | POST   | `/statistics/sample-size`            | `SampleSizeRequest`    | Estimate required sample size given effect size, alpha, and desired power.                                 |
-| GET    | `/randomization/methods`             | —                      | List available randomization methods (e.g. `block`, `stratified`, `minimization`).                         |
+| GET    | `/randomization/methods`             | —                      | List available randomisation methods (e.g. `block`, `stratified`, `minimization`).                         |
 | GET    | `/dashboard/overview`                | —                      | Return a dashboard overview: total studies, participants, adverse events, and studies grouped by phase.    |
 
 The three statistics `/statistics/effect-size`, `/statistics/t-test` and `/statistics/responder-rate` compute over scores that may be body readings, so each first requires the caller's `PUR-BIOMETRIC` choice and otherwise answers 403 `privacy_choice_required`; nothing is stored. `/statistics/sample-size` takes no scores and needs no choice.
@@ -310,7 +310,7 @@ The six compatibility routes under `/api/v5/genus` track sessions in
 one server process. A restart clears the records. These routes do not
 generate stimuli or perform the cognitive assessments below.
 
-- `POST /enroll` replaces the signed-in account's enrollment, sessions
+- `POST /enroll` replaces the signed-in account's enrolment, sessions
   and counters after successful validation. Earlier completion links expire.
 - `POST /session/start` returns a session ID, settings and a completion
   link. An optional `protocol_type` selects the mode for this session.
@@ -323,7 +323,7 @@ generate stimuli or perform the cognitive assessments below.
   sessions on one date add at most one day. The quality average includes
   short sessions and uses the reported quality or the lock percentage
   divided by 100. The weekly adherence field compares qualifying sessions
-  with the prorated five-per-week target since enrollment, capped at 100%.
+  with the prorated five-per-week target since enrolment, capped at 100%.
 - `GET /progress/{path_user_id}` counts all starts, including open sessions.
   Both private reads use the signed-in account regardless of the path ID.
 - `GET /research-summary` returns a static study description.
@@ -399,7 +399,7 @@ Send `eeg_data` as one row per entry in `channel_names`, with a common
 10 seconds. The API rejects a peak magnitude above 500 µV. A peak
 below 1 µV or a rate below 128 Hz produces a warning. Despite the
 `artifact_detection` flag in the criteria, the validator only checks
-shape, timing and amplitude. It performs no spectral artifact analysis.
+shape, timing and amplitude. It performs no spectral artefact analysis.
 
 Send `rr_intervals` in milliseconds. The validator requires at least ten
 intervals. The default minimum duration is 60 seconds, adjustable with

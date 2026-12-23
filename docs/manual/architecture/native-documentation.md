@@ -26,4 +26,4 @@ Useful native documentation states the contract needed at the call site: units/l
 
 ## Custody
 
-Generated Rustdoc is an ephemeral local/CI build artifact. The native-doc job does not upload it, and the public Pages workflow deploys only `docs/site`. Publishing generated API documentation therefore requires a separate reviewed custody decision; passing this gate alone grants no publication authority.
+Generated Rustdoc is an ephemeral local/CI build artefact. The native-doc job does not upload it, and the public Pages workflow deploys only `docs/site`. Publishing generated API documentation therefore requires a separate reviewed custody decision; passing this gate alone grants no publication authority.

@@ -88,3 +88,27 @@ recommandation = "recommandation"
 termine = "termine"
 historial = "historial"
 informe = "informe"
+
+[type.prose]
+# Markdown text is British. Code, commands, addresses, link targets and HTML tags keep their
+# own spelling, and so do the names of tools, products and institutions.
+extend-glob = ["*.md"]
+locale = "en-gb"
+extend-ignore-re = [
+    "(?s)```.*?```",
+    "`[^`\\n]+`",
+    "\\]\\([^)\\s]+\\)",
+    "https?://[^\\s)>]+",
+    "<[a-z]+ [^>]*>",
+    "(?m)^::: .+$",
+    "\\w*[a-z][A-Z]\\w*",
+    "\"type\": \"initialized\"",
+    "Artifact Subspace Reconstruction",
+    "Database Center for Life Science",
+    "Organization Access Token",
+]
+
+[type.changelog]
+# Published entries stay as they were published.
+extend-glob = ["CHANGELOG.md"]
+locale = "en"

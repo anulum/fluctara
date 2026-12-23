@@ -49,7 +49,7 @@ tone's power and inflated every later increase about tenfold, and a long one use
 
 ## EVS snapshot
 
-A snapshot appears only when the window is full, the update interval has elapsed, a target is set and the window is not rejected as an artifact.
+A snapshot appears only when the window is full, the update interval has elapsed, a target is set and the window is not rejected as an artefact.
 
 | Field                  | Type   | Meaning                                                                                       |
 |------------------------|--------|-----------------------------------------------------------------------------------------------|
@@ -80,7 +80,7 @@ clamped to [0, 100]. Signal quality does not enter the score; it lowers `confide
 
 ## Session summary and grade
 
-`session_summary(duration_s)` reports the average and peak score, the average confidence, the snapshot, verified-snapshot and artifact counts, the caller-supplied duration, and `time_verified_pct`: verified snapshots as a percentage of all snapshots. Rejected windows produce no snapshot, so they are not in that denominator.
+`session_summary(duration_s)` reports the average and peak score, the average confidence, the snapshot, verified-snapshot and artefact counts, the caller-supplied duration, and `time_verified_pct`: verified snapshots as a percentage of all snapshots. Rejected windows produce no snapshot, so they are not in that denominator.
 
 | Grade | `time_verified_pct` |
 |-------|---------------------|
@@ -90,7 +90,7 @@ clamped to [0, 100]. Signal quality does not enter the score; it lowers `confide
 | **D** | ≥ 20                |
 | **F** | < 20                |
 
-With no snapshots the summary is all zeros and grade `F`. The summary and the snapshot count cover every snapshot of the session. `history(n)` returns only retained snapshots: at least the most recent 7,200 (one hour at the default interval), so a long session does not grow without bound. A window holding a NaN or infinite sample is rejected as an artifact.
+With no snapshots the summary is all zeros and grade `F`. The summary and the snapshot count cover every snapshot of the session. `history(n)` returns only retained snapshots: at least the most recent 7,200 (one hour at the default interval), so a long session does not grow without bound. A window holding a NaN or infinite sample is rejected as an artefact.
 
 ## WebSocket streaming
 

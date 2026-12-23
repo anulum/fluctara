@@ -18,7 +18,7 @@ The coordinator retains the 200 most recent adaptations in chronological order. 
 
 | Method | Path       | Request Model | Description                                                                                                                                                                               |
 |--------|------------|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/start`   | —             | Start the closed-loop coordinator. Initializes the Rust `ClosedLoopController` via PyO3, configures it, and begins the feedback loop. Returns HTTP 503 if the Rust engine is unavailable. |
+| POST   | `/start`   | —             | Start the closed-loop coordinator. Initialises the Rust `ClosedLoopController` via PyO3, configures it, and begins the feedback loop. Returns HTTP 503 if the Rust engine is unavailable. |
 | POST   | `/stop`    | —             | Stop the closed-loop coordinator and freeze the control loop.                                                                                                                             |
 | GET    | `/status`  | —             | Return the coordinator's current status: running state, attached engine flags, adaptation count, current target beat frequency, and frequency adjustment count.                           |
 | GET    | `/history` | —             | Return recent adaptation events. Accepts optional `n` query parameter (1–200, default 20) to limit the number of events returned.                                                                |
@@ -50,9 +50,9 @@ yields about 25 samples) still feed band powers to the adaptation rules. Startin
 - **A declared rate the analyser cannot use** yields no band powers for that packet, rather than powers at a guessed rate. That means anything that is not a finite number (an integer of any kind, or a float) from 64 to 4,096 Hz. Frames above 4,000 Hz are refused earlier, by the sensor projector.
 - **Bounded cache.** The analyser keeps at most 8 processors for rates other than its configured one and drops the least recently used, so client-declared rates cannot grow its memory.
 
-## Online Artifact Conditioning (ASR, IMU-RLS & Adaptive Mains Notch)
+## Online Artefact Conditioning (ASR, IMU-RLS & Adaptive Mains Notch)
 
-Callers may opt in to attaching a real-time multi-channel artifact conditioning pipeline (`fluctara_signal::ArtifactPipeline`,
+Callers may opt in to attaching a real-time multi-channel artefact conditioning pipeline (`fluctara_signal::ArtifactPipeline`,
 `fluctara_closedloop::ClosedLoopArtifactGate`, PyO3 `fluctara_engine.RustArtifactPipeline`, a `(sample_rate_hz) -> pipeline`
 factory callable, or WebAssembly `WasmArtifactPipeline`) via `ClosedLoopCoordinator.attach_artifact_pipeline`. Once attached,
 both direct `ClosedLoopCoordinator.on_data` calls and `SessionOrchestrator` ticks (`_tick_adapting` / `_tick_entraining`) invoke
@@ -191,7 +191,7 @@ band powers pooled over every usable channel of every contributing headset:
 The coordinator builds the estimates once per adaptation tick (below), with the definitions of the
 standalone-compatible loop (`fluctara.closedloop.state_metrics`) for stress, coherence and arousal:
 
-- **stress** — 1 − RMSSD / 50 ms, clamped to 0–1, from the HRV analyzer;
+- **stress** — 1 − RMSSD / 50 ms, clamped to 0–1, from the HRV analyser;
 - **coherence** — the spectral HRV coherence (as the breath pacer measures it) of the RR intervals the packets
   carried in the last 64 s, available once they span 25 s;
 - **focus** — alpha / (theta + 0.01), capped at 1, from the tick's combined *relative* band powers (below);
@@ -213,7 +213,7 @@ Rule-engine outcomes that target `param_index = 0` are applied through `Frequenc
 Fluctara ships two WebAssembly binaries compiled from `fluctara-rs/`:
 
 - `fluctara_worklet_wasm_bg.wasm` (`crates/fluctara-worklet-wasm`, strictly `< 120 KB`, zero JavaScript imports): real-time `AudioWorklet` closed-loop engine (`closedloop_worklet_*` numeric ABI) and tactile vibration-dose limiter (`tactile_dose_*`), compiled with `opt-level = "z"`, `panic = "abort"`, and `wasm-opt -Oz`.
-- `fluctara_wasm_bg.wasm` (`crates/fluctara-wasm`, plus `fluctara_wasm.js`, `fluctara_wasm.d.ts`, and `fluctara_wasm_bg.wasm.d.ts`): main-thread browser engine for calibration loopback qualification, synthesis, Kuramoto twins, artifact conditioning, and partitioned-FFT convolution.
+- `fluctara_wasm_bg.wasm` (`crates/fluctara-wasm`, plus `fluctara_wasm.js`, `fluctara_wasm.d.ts`, and `fluctara_wasm_bg.wasm.d.ts`): main-thread browser engine for calibration loopback qualification, synthesis, Kuramoto twins, artefact conditioning, and partitioned-FFT convolution.
 
 Rebuild both binaries reproducibly (stripping local `rust-src` sysroot paths) from `fluctara-rs/`, on the toolchain the manifest records (the bytes depend on the rustc version; the engine now shipped was built with 1.100.1):
 
@@ -241,7 +241,7 @@ python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.1 --app 
 
 | Action    | Payload     | Description                                                       |
 |-----------|-------------|-------------------------------------------------------------------|
-| `start`   | —           | Initialize the Rust engine and start the closed-loop coordinator. |
+| `start`   | —           | Initialise the Rust engine and start the closed-loop coordinator. |
 | `stop`    | —           | Stop the closed-loop coordinator.                                 |
 | `status`  | —           | Request current coordinator status.                               |
 | `history` | `{"n": 20}` | Request the last *n* adaptation events.                           |
@@ -297,7 +297,7 @@ python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.1 --app 
 
 - **Versioned C99 ABI (`include/fluctara_host.h`):** exports `FLUCTARA_HOST_ABI_VERSION = 1`, opaque handles (`FluctaraHostSynthesizer`, `FluctaraHostLimiter`, `FluctaraHostDcBlocker`, `FluctaraHostClosedLoop`, `FluctaraHostSspe`, `FluctaraHostArtifactPipeline`), runtime `sizeof(...)` layout verification via `fluctara_host_abi_info`, caller-safe `FluctaraHostStatus` error codes, and a `catch_unwind` panic firewall across all 34 exported `fluctara_host_*` symbols.
 - **UniFFI multi-language bindings (`src/uniffi_api.rs`, `--features bindgen-cli` `fluctara-uniffi-bindgen`):** generates deterministic Swift (`.swift`, `.h`, `.modulemap`), Kotlin (`.kt`), and Python bindings directly from the compiled `fluctara-host-core` library.
-- **Bit-exact WebAssembly parity:** `tests/unit/test_host_core_wasm_parity.py` compiles a real C99 binary (`tests/c_abi_smoke.c`), executes live UniFFI Python bindings, and verifies `0`-ULP IEEE-754 bit-exact equality against the shipped `src/fluctara/static/wasm/fluctara_wasm_bg.wasm` binary across binaural/isochronic synthesis, symmetric DC blocking, lookahead true-peak limiting, closed-loop RSA quantum rendering + 16-slot telemetry, SSPE Kalman forecasting, and online artifact cleaning.
+- **Bit-exact WebAssembly parity:** `tests/unit/test_host_core_wasm_parity.py` compiles a real C99 binary (`tests/c_abi_smoke.c`), executes live UniFFI Python bindings, and verifies `0`-ULP IEEE-754 bit-exact equality against the shipped `src/fluctara/static/wasm/fluctara_wasm_bg.wasm` binary across binaural/isochronic synthesis, symmetric DC blocking, lookahead true-peak limiting, closed-loop RSA quantum rendering + 16-slot telemetry, SSPE Kalman forecasting, and online artefact cleaning.
 
 ## Ocular Pupillometry & Periocular EOG: `/api/v1/closedloop/ocular`
 

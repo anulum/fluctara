@@ -17,7 +17,7 @@ Profiles and follows act on the signed-in caller; no request names the caller's 
 | POST   | `/profiles/unfollow` | `FollowRequest`        | The caller stops following `target_id`.                                                                                                                                                   |
 | POST   | `/profiles/badge`    | `AwardBadgeRequest`    | Operator only. Award `badge` to the profile of `user_id`; awarding a badge the profile holds changes nothing. Returns the profile; 404 if `user_id` has none, 422 on an invalid badge.   |
 | DELETE | `/profiles/badge`    | query `user_id`, `badge` | Operator only. Remove every copy of `badge` from the profile of `user_id`; removing one it does not hold changes nothing. The badge is matched as stored, the empty string included. Returns the profile; 404 if there is none. |
-| GET    | `/experts`           | ---                    | Profiles that list at least one specialty (specialties are self-declared).                                                                                                                |
+| GET    | `/experts`           | ---                    | Profiles that list at least one speciality (specialities are self-declared).                                                                                                                |
 
 Badges stored before 2026-11-24, when any account could award itself any text, stay on their profiles until an operator removes them.
 

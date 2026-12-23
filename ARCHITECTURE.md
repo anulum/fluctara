@@ -75,7 +75,7 @@ User Request → FastAPI → Middleware Stack → API Route
 ## Key Design Decisions
 
 1. **Rust for computation, Python for orchestration** — all signal processing, audio synthesis, physics, and scoring in Rust. Python handles HTTP, WebSocket, DB, and business logic.
-2. **Domain-driven layout** — no phase numbering, modules organized by domain.
+2. **Domain-driven layout** — no phase numbering, modules organised by domain.
 3. **Graceful degradation** — all Rust features optional (`HAS_RUST` guard). A device without an adapter is refused with its requirement and never replaced by generated data.
 4. **ORM + in-memory dual** — each engine has both in-memory (fast, test-friendly) and ORM-backed (persistent) implementations.
 5. **OpenAPI auto-published** — `openapi.json` generated on each push to main, available at `fluctara.com/openapi.json`.
@@ -103,7 +103,7 @@ Features present in Fluctara that exist in no competing consumer entrainment pro
 | 1/f spectral slope | fluctara-signal/eeg.rs | Voytek et al. 2015 |
 | Phase-locking value (PLV) | fluctara-signal/coherence.rs | Lachaux et al. 1999 |
 | Respiratory sinus arrhythmia | fluctara-signal/hrv.rs | Porges 2007 |
-| Multi-type EEG artifact classifier | fluctara-signal/eeg.rs | Clinical EEG practice |
+| Multi-type EEG artefact classifier | fluctara-signal/eeg.rs | Clinical EEG practice |
 | Heart-brain coherence | fluctara-signal/coherence.rs | Park et al. 2014 |
 | Dose-response model (PK) | intelligence/dose_response.py | Novel (Emax analogy) |
 | Washout period tracker | intelligence/washout.py | Novel |

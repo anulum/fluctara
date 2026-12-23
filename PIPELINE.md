@@ -21,7 +21,7 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 | **Vibrana** | sync_with_entrainment() | **0.9 µs** | fluctara-audio |
 | **Vibrana** | thirteen_fold() | **0.9 µs** | fluctara-audio |
 | **Risk Score** | risk_score(5 features) | **0.9 µs** | fluctara-analytics |
-| **VoiceAI** | analyze_voice(500 samples) | **7.5 µs** | fluctara-python |
+| **VoiceAI** | `analyze_voice` (500 samples) | **7.5 µs** | fluctara-python |
 | **Astrology** | all_positions(JD) | **5.4 µs** | fluctara-analytics |
 | **Astrology** | compute_aspects(JD) | **11.8 µs** | fluctara-analytics |
 
@@ -43,7 +43,7 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 | Operation | Latency | Includes |
 |-----------|---------|----------|
 | **Full tick_entraining()** | **~140 µs** | Lazarus + Vibrana + SpaceWeather + CGM + telemetry |
-| **Full _finalize()** | **~550 µs** | Atlas + Temporal + Wellness + Predictive + Gamification + SpaceWeather + CGM |
+| **Full `_finalize()`** | **~550 µs** | Atlas + Temporal + Wellness + Predictive + Gamification + SpaceWeather + CGM |
 
 ## Module Wiring Map
 

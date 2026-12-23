@@ -38,7 +38,7 @@ The endpoint never counts live. It reads the newest row of the `user_statistics_
   - total, internal and external accounts;
   - external accounts with a verified e-mail;
   - accounts with at least one passkey;
-  - active or trialing subscriptions.
+  - active or trialling subscriptions.
 
   Only `registered_users` (the external count) is published.
 - **Internal accounts.** An account is internal when its address holds a grant whose reason starts with `permanent_`.

@@ -29,7 +29,7 @@ Each trace-stage interval declares its timestamp authority as `measured`, `infer
 
 ## Evidence Phases
 
-`replay` can exercise the software path through scheduler dispatch, but it cannot qualify actuator, physical-output, or receipt timing. `loopback` adds actuator-path authority but still cannot establish physical-output timing. Only `instrumented` evidence can cover the complete path. Even then, a positive registry artifact requires every interval to be directly measured; inferred or unavailable intervals produce an inconclusive artifact.
+`replay` can exercise the software path through scheduler dispatch, but it cannot qualify actuator, physical-output, or receipt timing. `loopback` adds actuator-path authority but still cannot establish physical-output timing. Only `instrumented` evidence can cover the complete path. Even then, a positive registry artefact requires every interval to be directly measured; inferred or unavailable intervals produce an inconclusive artefact.
 
 These phase boundaries are structural. Supplying plausible synthetic values for a later boundary does not promote replay or loopback authority.
 
@@ -49,7 +49,7 @@ A complete campaign covers drift, stall, loss, buffering, and clock-reset inject
 
 Raw traces remain in owner- or partner-controlled storage. The registry stores the report digest, budget digest, analysis and environment digests, dataset and manifest digests, custody terms, expiry, limitations, and objective timing metrics. Negative and inconclusive results are retained rather than discarded. Timing-path reliability and uncertainty do not satisfy the V3 verification template's separate measurement-accuracy responsibility, so this evidence cannot pass that stage on its own.
 
-`schemas/fluctara.timing-qualification.v1.schema.json` is the Draft 2020-12 partner schema for canonical reports. Cross-record authority, digest, census, and phase rules are additionally enforced by the Python contracts and deterministic analyzer.
+`schemas/fluctara.timing-qualification.v1.schema.json` is the Draft 2020-12 partner schema for canonical reports. Cross-record authority, digest, census, and phase rules are additionally enforced by the Python contracts and deterministic analyser.
 
 ## User-Attested Acoustic Loopback Upper Bounds
 
