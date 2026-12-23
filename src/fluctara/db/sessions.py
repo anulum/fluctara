@@ -209,6 +209,28 @@ class SessionStore:
         with self._lock:
             yield self._conn
 
+    @contextmanager
+    def _write(self) -> Iterator[sqlite3.Connection]:
+        """Roll back refused writes without committing an enclosing reservation.
+
+        A failed batch may have inserted a prefix. A savepoint isolates that
+        prefix even if the caller catches the refusal and keeps working.
+        """
+        with self._locked() as conn:
+            if not conn.in_transaction:
+                with conn:
+                    yield conn
+                return
+            conn.execute("SAVEPOINT session_write")
+            try:
+                yield conn
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK TO session_write")
+                    conn.execute("RELEASE session_write")
+                raise
+            conn.execute("RELEASE session_write")
+
     def _migrate_user_id(self) -> None:
         """Add the user_id column to sessions tables created before attribution."""
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(sessions)")}
@@ -239,12 +261,11 @@ class SessionStore:
         """
         now = datetime.now(UTC).isoformat()
         sid = uuid.uuid4().hex[:16]
-        with self._locked() as conn:
+        with self._write() as conn:
             conn.execute(
                 _INSERT_SESSION,
                 (sid, now, now, user_id, protocol_id, json.dumps(state or {})),
             )
-            conn.commit()
             result = self.get(sid)
         assert result is not None  # just inserted
         return result
@@ -346,10 +367,9 @@ class SessionStore:
         refreshed. Returns ``None`` when the session does not exist.
         """
         state_json = None if state is None else json.dumps(state)
-        with self._locked() as conn:
+        with self._write() as conn:
             if self.get(session_id) is None:
                 return None
-            standalone = not conn.in_transaction
             conn.execute(
                 "UPDATE sessions SET updated_at = ?, duration_s = COALESCE(?, duration_s), "
                 "evs_grade = COALESCE(?, evs_grade), evs_avg = COALESCE(?, evs_avg), "
@@ -365,15 +385,12 @@ class SessionStore:
                     session_id,
                 ),
             )
-            if standalone:
-                conn.commit()
             return self.get(session_id)
 
     def delete(self, session_id: str) -> bool:
         """Delete a session (and, via cascade, its recordings). Return whether a row went."""
-        with self._locked() as conn:
+        with self._write() as conn:
             cur = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-            conn.commit()
             return cur.rowcount > 0
 
     def to_dict(self, session: Session) -> dict[str, Any]:
@@ -391,33 +408,17 @@ class SessionStore:
         sample: RecordingSample,
     ) -> None:
         """Append a single telemetry sample to a session recording."""
-        with self._locked() as conn:
-            conn.execute(_INSERT_RECORDING, _recording_row(session_id, sample))
-            conn.commit()
+        self.add_recording_batch(session_id, [sample])
 
     def add_recording_batch(
         self,
         session_id: str,
         samples: list[RecordingSample],
     ) -> int:
-        """Append multiple telemetry samples in a single transaction.
-
-        Parameters
-        ----------
-        session_id : str
-            Session to which the operation belongs.
-        samples : list[RecordingSample]
-            Recording samples to append together.
-
-        Returns
-        -------
-        int
-            The number of samples inserted.
-        """
+        """Append the entire batch atomically and return the number of samples."""
         rows = [_recording_row(session_id, s) for s in samples]
-        with self._locked() as conn:
+        with self._write() as conn:
             conn.executemany(_INSERT_RECORDING, rows)
-            conn.commit()
         return len(rows)
 
     def get_recording(
@@ -463,7 +464,7 @@ class SessionStore:
 
     def forget_recordings(self, user_id: str) -> int:
         """Erase samples and scores while keeping each protocol and its ordinary progress."""
-        with self._locked() as conn, conn:
+        with self._write() as conn:
             samples = conn.execute(
                 "DELETE FROM session_recordings WHERE session_id IN "
                 "(SELECT id FROM sessions WHERE user_id = ?)",
@@ -480,12 +481,11 @@ class SessionStore:
 
     def delete_recording(self, session_id: str) -> int:
         """Delete all recording samples for a session and return how many went."""
-        with self._locked() as conn:
+        with self._write() as conn:
             cur = conn.execute(
                 "DELETE FROM session_recordings WHERE session_id = ?",
                 (session_id,),
             )
-            conn.commit()
             return cur.rowcount
 
     def recording_sample_to_dict(self, sample: RecordingSample) -> dict[str, Any]:
