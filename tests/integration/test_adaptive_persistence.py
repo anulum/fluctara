@@ -21,6 +21,7 @@ persistence would have made that overwrite durable).
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -29,7 +30,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -376,16 +378,89 @@ class TestBoundaries:
         file_session = sessionmaker(bind=file_engine, autoflush=False, expire_on_commit=False)
 
         def _append(i: int) -> None:
-            AdaptiveCompatStore(file_session()).append_record(
-                _sample_record("conc", session_id=f"s{i}"), {"intensity": 0.6}
-            )
+            """Use one independent session per writer and close it even on failure."""
+            with file_session() as db:
+                AdaptiveCompatStore(db).append_record(
+                    _sample_record("conc", session_id=f"s{i}"), {"intensity": 0.6}
+                )
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            list(pool.map(_append, range(32)))
+        try:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(_append, range(32)))
 
-        entries = AdaptiveCompatStore(file_session()).records_of("conc")
-        assert len(entries) == 32
-        assert {entry[0].session_id for entry in entries} == {f"s{i}" for i in range(32)}
+            with file_session() as reader:
+                entries = AdaptiveCompatStore(reader).records_of("conc")
+            assert len(entries) == 32
+            assert {entry[0].session_id for entry in entries} == {f"s{i}" for i in range(32)}
+        finally:
+            file_engine.dispose()
+
+    @pytest.mark.parametrize("release", [True, False])
+    def test_busy_append_before_first_write(self, tmp_path: Path, release: bool) -> None:
+        """A real rival holds the first reservation and optionally yields before the second."""
+        engine = create_engine(
+            sqlite_url_for_path(tmp_path / "busy.db"), connect_args={"timeout": 0}
+        )
+        try:
+            GenericStore.metadata.tables[GenericStore.__tablename__].create(engine)
+            sessions = sessionmaker(bind=engine)
+            with sessions() as rival, sessions() as db:
+                rival.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                attempts = 0
+
+                def observe(
+                    _conn: Any, _cursor: Any, statement: str, _params: Any, _ctx: Any, _many: bool
+                ) -> None:
+                    """Coordinate the two SQLite connections without timing assumptions."""
+                    nonlocal attempts
+                    if statement == "BEGIN IMMEDIATE":
+                        attempts += 1
+                        if release and attempts == 2:
+                            rival.commit()
+
+                event.listen(engine, "before_cursor_execute", observe)
+                store = AdaptiveCompatStore(db)
+                record = _sample_record("writer")
+                if release:
+                    store.append_record(record, {})
+                else:
+                    with pytest.raises(OperationalError) as failure:
+                        store.append_record(record, {})
+                    assert failure.value.statement == "BEGIN IMMEDIATE"
+                    assert isinstance(failure.value.orig, sqlite3.OperationalError)
+                    assert failure.value.orig.sqlite_errorcode == sqlite3.SQLITE_BUSY
+                    rival.rollback()
+                assert attempts == 2
+                assert not db.in_transaction()
+                entries = store.records_of("writer")
+                assert [item.session_id for item, _ in entries] == (["s1"] if release else [])
+        finally:
+            engine.dispose()
+
+    def test_busy_append_preserves_pending_work(self, tmp_path: Path) -> None:
+        """A busy writer must not roll back unrelated unflushed changes."""
+        engine = create_engine(
+            sqlite_url_for_path(tmp_path / "pending.db"), connect_args={"timeout": 0}
+        )
+        try:
+            GenericStore.metadata.tables[GenericStore.__tablename__].create(engine)
+            sessions = sessionmaker(bind=engine, autoflush=False)
+            with sessions() as rival, sessions() as db:
+                rival.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                pending = GenericStore(
+                    engine="test", entity_type="item", entity_id="one", data_json="{}"
+                )
+                db.add(pending)
+                with pytest.raises(OperationalError) as failure:
+                    AdaptiveCompatStore(db).append_record(_sample_record("writer"), {})
+                assert failure.value.statement == "BEGIN IMMEDIATE"
+                assert pending in db.new
+                rival.rollback()
+                db.commit()
+            with sessions() as reader:
+                assert reader.query(GenericStore).one().entity_id == "one"
+        finally:
+            engine.dispose()
 
     def test_loaded_profile_user_id_is_restamped_from_owner(self) -> None:
         # Defence-in-depth (second-eye suggestion): the decode path re-stamps

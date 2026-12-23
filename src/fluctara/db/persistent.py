@@ -318,7 +318,9 @@ class PersistentEngineMixin:
         query-then-add that let two requests both miss the lookup and insert
         duplicate rows. Updates increment ``GenericStore.version`` so concurrent
         optimistic :meth:`_mutate` callers always observe the change. An omitted
-        ``user_id`` keeps the stored owner.
+        ``user_id`` keeps the stored owner. A clean SQLite session retries
+        a busy writer reservation once, before issuing any SQL that changes data.
+        A caller with pending changes retains control of its own transaction.
 
         Parameters
         ----------
@@ -333,7 +335,11 @@ class PersistentEngineMixin:
         """
         if self._db is not None:
             payload = self._encode_payload(data)
-            self._begin_immediate_if_sqlite()
+            if self._db.in_transaction() and self._has_uncommitted_writes():
+                self._begin_immediate_if_sqlite()
+            elif not self._acquire_mutation_writer(retry_busy=True):
+                time.sleep(_conflict_backoff_seconds(0))
+                self._acquire_mutation_writer(retry_busy=False)
             stmt = self._upsert_insert()(GenericStore).values(
                 engine=self._engine_name,
                 entity_type=entity_type,

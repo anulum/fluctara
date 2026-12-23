@@ -182,6 +182,12 @@ Contended mutations reload fresh committed state and retry within a bounded
 ``UserStore`` connections (``src/fluctara/platform/store.py``) enable SQLite
 WAL mode, ``PRAGMA busy_timeout = 5000``, and ``PRAGMA foreign_keys = ON``.
 
+For a direct ``_store`` upsert, a clean session can retry ``BEGIN IMMEDIATE`` once
+on ``SQLITE_BUSY``. The session rolls back the failed reservation before waiting.
+Each attempt can use the configured SQLite busy timeout. A second refusal reaches
+the caller. Pending changes stay under the caller's control. The retry never
+repeats an insert, update or commit.
+
 **Sealing at rest.** A store that holds protected health information sets
 ``_seal_at_rest``, and its ``data_json`` is then sealed with AES-GCM under
 ``FLUCTARA_PHI_ENCRYPTION_KEY`` (a ``phi1:`` prefix;

@@ -77,6 +77,8 @@ This design trades query flexibility for schema simplicity: any engine can persi
 
 After eight unsuccessful attempts, SQLite version conflicts add up to 50 ms of backoff based on the time spent in the last attempt. The worker rolls back before waiting and reads a fresh version on retry. A busy SQLite `BEGIN IMMEDIATE` on an existing row can use one retry from the same 32-attempt default. A second busy acquisition propagates the database error. Mutation callbacks must remain safe to repeat. The engine does not retry a failed write or commit.
 
+For a direct `_store` upsert, a clean session can retry `BEGIN IMMEDIATE` once on `SQLITE_BUSY`. The session rolls back the failed reservation before waiting. Each attempt can use the configured SQLite busy timeout. A second refusal reaches the caller. Pending changes stay under the caller's control. The retry never repeats an insert, update or commit.
+
 **Sealing at rest.** A store that holds protected health information sets `_seal_at_rest`, and its `data_json` is then sealed with AES-GCM under `FLUCTARA_PHI_ENCRYPTION_KEY` (a `phi1:` prefix; `src/fluctara/db/field_seal.py`). In production such a store refuses to write unsealed. Therapy sessions and fNIRS devices and recordings seal since 2026-11-25, like the other parts of their engines. Every class that shares an engine name declares the same policy, because a class that does not seal cannot read a sealed row; `fluctara.db.phi_reseal.sealed_engine_names` refuses a mixed engine. Rows stored before a store sealed, or while no key was set, stay readable and are sealed by [`fluctara ops phi-reseal`](../userguide/cli.md#ops-phi-reseal).
 
 ## Dedicated Billing Store
