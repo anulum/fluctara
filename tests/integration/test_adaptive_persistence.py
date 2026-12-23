@@ -175,6 +175,7 @@ class TestStoreRoundTrip:
             adaptation_rate=0.11,
             sessions_analyzed=7,
             individual_alpha_freq=10.25,
+            period_zone="Asia/Tokyo",
         )
         with _TestSession() as db:
             AdaptiveCompatStore(db=db).save_profile(profile)
@@ -188,6 +189,7 @@ class TestStoreRoundTrip:
         assert loaded.created_at == created
         assert loaded.sessions_analyzed == 7
         assert loaded.individual_alpha_freq == 10.25
+        assert loaded.period_zone == "Asia/Tokyo"
 
     def test_profile_none_alpha_round_trips(self) -> None:
         now = datetime(2026, 7, 17, 9, 0, tzinfo=UTC)

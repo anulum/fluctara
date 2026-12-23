@@ -81,6 +81,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
             "intensity_preference": profile.intensity_preference,
             "frequency_sensitivity": profile.frequency_sensitivity,
             "modality_effectiveness": dict(profile.modality_effectiveness),
+            "period_zone": profile.period_zone,
             "morning_effectiveness": profile.morning_effectiveness,
             "afternoon_effectiveness": profile.afternoon_effectiveness,
             "evening_effectiveness": profile.evening_effectiveness,
@@ -106,6 +107,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
             modality_effectiveness={
                 key: float(value) for key, value in dict(data["modality_effectiveness"]).items()
             },
+            period_zone=str(data.get("period_zone", "UTC")),
             morning_effectiveness=float(data["morning_effectiveness"]),
             afternoon_effectiveness=float(data["afternoon_effectiveness"]),
             evening_effectiveness=float(data["evening_effectiveness"]),

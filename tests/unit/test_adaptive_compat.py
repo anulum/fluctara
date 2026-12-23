@@ -319,16 +319,17 @@ def test_goal_adjustments_cover_every_goal() -> None:
 
 
 @pytest.mark.parametrize(("hour", "note"), [(8, "morning"), (13, "afternoon"), (3, "evening")])
-def test_time_of_day_factor_uses_the_utc_hour(hour: int, note: str) -> None:
+def test_optimisation_uses_utc_without_a_zone(hour: int, note: str) -> None:
     """Effectiveness comes from the bucket of the current UTC hour."""
     service = AdaptiveCompatibilityService()
     profile = service.get_or_create_profile("u")
     profile.morning_effectiveness, profile.afternoon_effectiveness = 0.9, 0.6
     profile.evening_effectiveness = 0.3
     _at(hour)
-    factor, text = service._time_of_day_factor(profile)
-    assert factor == {"morning": 0.9, "afternoon": 0.6, "evening": 0.3}[note]
-    assert note in text
+    result = service.optimize_protocol("u", "alpha_reset", OptimizationGoal.BALANCE_COMFORT)
+    assert (
+        result["predicted_effectiveness"] == {"morning": 45, "afternoon": 30, "evening": 15}[note]
+    )
 
 
 def test_modality_recommendations_add_target_bonuses_and_synergies_in_order() -> None:

@@ -19,8 +19,10 @@ Units
     backends score a session identically.
 
 Time of day
-    Morning is 05:00–11:59, afternoon 12:00–17:59 and evening the rest, in UTC: the
-    service is not told a user's time zone.
+    Morning is 05:00–11:59, afternoon 12:00–17:59 and evening the rest, in account time.
+    When a zone changes, replay retained timestamps in order from neutral period scores
+    and the default learning rate. Legacy snapshots used UTC. Explicit profile imports
+    supply local scores for the receiving account. Other learned values remain intact.
 """
 
 from __future__ import annotations
@@ -32,8 +34,10 @@ from enum import StrEnum
 from statistics import fmean
 from threading import RLock
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from fluctara.intelligence.adaptive import BayesianOptimizer, OptimizationGoal
+from fluctara.platform.account_time import account_time_zone, session_period
 
 if TYPE_CHECKING:
     from fluctara_engine import py_score_session_record as _rust_score_record
@@ -120,6 +124,7 @@ class UserProfile:
     adaptation_rate: float = 0.1
     sessions_analyzed: int = 0
     individual_alpha_freq: float | None = None
+    period_zone: str = "UTC"
 
 
 def _mean(values: list[float]) -> float:
@@ -216,14 +221,27 @@ class AdaptiveCompatibilityService:
     def get_or_create_profile(self, user_id: str) -> UserProfile:
         """Return ``user_id``'s profile, creating a neutral one on first use."""
         with self._lock:
+            zone = account_time_zone(user_id)
             if user_id not in self._profiles:
                 now = datetime.now(UTC)
                 self._profiles[user_id] = UserProfile(
                     user_id=user_id,
+                    period_zone=zone.key,
                     created_at=now,
                     updated_at=now,
                 )
-            return self._profiles[user_id]
+            profile = self._profiles[user_id]
+            if profile.period_zone != zone.key:
+                profile.morning_effectiveness = 0.5
+                profile.afternoon_effectiveness = 0.5
+                profile.evening_effectiveness = 0.5
+                rate = 0.1
+                for record in self._history[user_id]:
+                    step = max(0.02, min(0.25, rate))
+                    self._learn_period(profile, record, zone, step)
+                    rate += step * (float(record.parameters.get("adaptation_rate", rate)) - rate)
+                profile.period_zone = zone.key
+            return profile
 
     def get_profile_payload(self, user_id: str) -> dict[str, Any]:
         """Return the user's profile as JSON-ready values."""
@@ -273,8 +291,8 @@ class AdaptiveCompatibilityService:
             parameters=dict(payload.get("parameters") or {}),
         )
         with self._lock:
-            self._history[record.user_id].append(record)
             profile = self.get_or_create_profile(record.user_id)
+            self._history[record.user_id].append(record)
             self._update_profile(profile, record)
 
             params = self._optimizer_params(record, profile)
@@ -435,15 +453,10 @@ class AdaptiveCompatibilityService:
         best_session = max(history, key=lambda item: _score_percent(item.average_entrainment))
         best_modality = max(profile.modality_effectiveness.items(), key=lambda item: item[1])[0]
         time_buckets: dict[str, list[float]] = {"morning": [], "afternoon": [], "evening": []}
+        zone = ZoneInfo(profile.period_zone)
         for session in history:
-            hour = session.timestamp.hour
-            score = _score_percent(session.average_entrainment)
-            if 5 <= hour < 12:
-                time_buckets["morning"].append(score)
-            elif 12 <= hour < 18:
-                time_buckets["afternoon"].append(score)
-            else:
-                time_buckets["evening"].append(score)
+            period = session_period(session.timestamp, zone)
+            time_buckets[period].append(_score_percent(session.average_entrainment))
         best_time = max(time_buckets.items(), key=lambda item: _mean(item[1]))[0]
         insights = [
             f"Your response pattern: {profile.response_pattern.value}",
@@ -525,6 +538,7 @@ class AdaptiveCompatibilityService:
         now = datetime.now(UTC)
         new_profile = UserProfile(
             user_id=owner,
+            period_zone=account_time_zone(owner).key,
             created_at=self._parse_datetime(profile_data.get("created_at"), now),
             updated_at=now,
             response_pattern=ResponsePattern(
@@ -602,6 +616,26 @@ class AdaptiveCompatibilityService:
             self._optimizers[key] = BayesianOptimizer(self.PARAMETER_BOUNDS)
         return self._optimizers[key]
 
+    @staticmethod
+    def _learn_period(
+        profile: UserProfile, record: AdaptiveSessionRecord, zone: ZoneInfo, learning_rate: float
+    ) -> None:
+        """Apply one session to its local period without touching other profile state."""
+        period = session_period(record.timestamp, zone)
+        effectiveness = _score_ratio(record.average_entrainment)
+        if period == "morning":
+            profile.morning_effectiveness += learning_rate * (
+                effectiveness - profile.morning_effectiveness
+            )
+        elif period == "afternoon":
+            profile.afternoon_effectiveness += learning_rate * (
+                effectiveness - profile.afternoon_effectiveness
+            )
+        else:
+            profile.evening_effectiveness += learning_rate * (
+                effectiveness - profile.evening_effectiveness
+            )
+
     def _update_profile(self, profile: UserProfile, record: AdaptiveSessionRecord) -> None:
         """Move the profile toward the session by the user's learning rate."""
         learning_rate = max(0.02, min(0.25, profile.adaptation_rate))
@@ -614,20 +648,7 @@ class AdaptiveCompatibilityService:
             profile.modality_effectiveness,
             record.duration_seconds,
         )
-        hour = record.timestamp.hour
-        effectiveness = _score_ratio(record.average_entrainment)
-        if 5 <= hour < 12:
-            profile.morning_effectiveness += learning_rate * (
-                effectiveness - profile.morning_effectiveness
-            )
-        elif 12 <= hour < 18:
-            profile.afternoon_effectiveness += learning_rate * (
-                effectiveness - profile.afternoon_effectiveness
-            )
-        else:
-            profile.evening_effectiveness += learning_rate * (
-                effectiveness - profile.evening_effectiveness
-            )
+        self._learn_period(profile, record, ZoneInfo(profile.period_zone), learning_rate)
 
         if record.user_comfort is not None:
             comfort = _score_ratio(record.user_comfort)
@@ -784,11 +805,11 @@ class AdaptiveCompatibilityService:
         return adjusted
 
     def _time_of_day_factor(self, profile: UserProfile) -> tuple[float, str]:
-        """Return the profile's effectiveness for the current UTC time of day and a note."""
-        hour = datetime.now(UTC).hour
-        if 5 <= hour < 12:
+        """Return the profile's effectiveness for the account's current period and a note."""
+        period = session_period(datetime.now(UTC), ZoneInfo(profile.period_zone))
+        if period == "morning":
             return profile.morning_effectiveness, "Applied morning effectiveness adjustment"
-        if 12 <= hour < 18:
+        if period == "afternoon":
             return profile.afternoon_effectiveness, "Applied afternoon effectiveness adjustment"
         return profile.evening_effectiveness, "Applied evening effectiveness adjustment"
 

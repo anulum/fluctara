@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from functools import cache
 from types import MappingProxyType
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 TIME_ZONE_PREFERENCE = "time_zone"
@@ -121,6 +122,21 @@ def account_time_zone(user_id: str | None) -> ZoneInfo:
 
 def account_local_time(user_id: str | None, instant: datetime) -> datetime:
     """Convert an instant to the account clock, interpreting offset-free legacy stamps as UTC."""
+    return _local_time(instant, account_time_zone(user_id))
+
+
+def session_period(instant: datetime, zone: ZoneInfo) -> Literal["morning", "afternoon", "evening"]:
+    """Classify a session in the same local intervals for learning, insights and prediction."""
+    hour = _local_time(instant, zone).hour
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 18:
+        return "afternoon"
+    return "evening"
+
+
+def _local_time(instant: datetime, zone: ZoneInfo) -> datetime:
+    """Interpret legacy naive timestamps as UTC before applying the IANA offset."""
     if instant.tzinfo is None:
         instant = instant.replace(tzinfo=UTC)
-    return instant.astimezone(account_time_zone(user_id))
+    return instant.astimezone(zone)

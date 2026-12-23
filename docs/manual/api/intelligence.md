@@ -115,6 +115,10 @@ account's last five recorded ratings for the recommended goal (`effectiveness_ba
 supportive wording and state no outcome figures or physiological mechanisms. The
 `/api/v3/advanced-ai/recommend` compatibility route follows the same rule: the mean of
 the account's recorded outcomes, or `null`.
+The v1 recommendation ranks goals and displays `optimal_time` as `HH:00` in
+the account's IANA time zone. An unset or invalid zone falls back to UTC.
+The v3 compatibility response keeps its ISO timestamp.
+
 Account-specific operations take identity from the authenticated token; request
 bodies and paths do not select another account. The style list is public.
 
@@ -372,6 +376,14 @@ The CCW Standalone adaptive protocol routes: `GET /profile/{id}`, `GET /insights
 Scores (entrainment, coherence, comfort, rating and modality scores) are sent as ratios (0–1) or percentages (above 1, up to 100); 1.0 means 100 %. Insights report percentages whatever unit the sessions used. Optimiser scores clamp each percentage to 0–100 on both backends, as the compiled engine does. Morning, afternoon and evening are UTC hours (05–12, 12–18, otherwise).
 
 Validation (422 before the service): `goal` is one of `maximize_entrainment`, `minimize_time`, `maximize_coherence`, `balance_comfort`, `deep_state`, `quick_recovery`; `duration_minutes` is above 0 and at most 1440; session scores are 0–100; the known `parameters` stay within the optimiser's bounds (`intensity` 0.1–1, `ramp_duration` 10–120 s, `frequency_offset` ±2 Hz, `adaptation_rate` 0.01–0.5, `phase_duration_multiplier` 0.5–2) and `alpha_peak` within 5–15 Hz, while unknown parameter keys are kept as sent; `max_modalities` is 1–11; an imported profile keeps the exported types and ranges (effectiveness values 0–1, alpha frequency 5–15 Hz, a known response pattern, an ISO timestamp). An import without profile fields returns `success: false`.
+
+The account clock determines which score to learn and use. Morning runs
+from 05:00 to 11:59, afternoon from 12:00 to 17:59 and evening covers
+the remaining hours. Insights use the same intervals. Recorded timestamps
+stay in UTC. When the zone changes, the service starts the three scores
+at 0.5 and replays the retained records in order, applying the offset for
+each date. A profile saved before zone tracking is treated as UTC.
+An explicit profile import supplies local scores for the receiving account.
 
 Modality recommendations add each modality's effectiveness, a target-state bonus and synergy with the three best modalities scored before it, in catalogue order, as the original did; the order therefore affects which synergies count.
 
