@@ -2119,6 +2119,54 @@ def test_whole_body_dispose_during_download(public_page: Page, public_site_url: 
         page.context.close()
 
 
+def test_reference_wrist_framing(public_page: Page, public_site_url: str) -> None:
+    """The default wrist camera includes the distal hand at every rotation."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        scene = page.locator(".volume-scene")
+        # Distal skin vertices from each shipped mesh in chest-relative cm.
+        for variant, tips in (
+            ("female", ((41.406, 50.319, 4.675), (-42.838, 50.162, 4.538))),
+            ("male", ((44.819, 52.919, 4.281), (-44.731, 52.206, 3.769))),
+            ("bp3d", ((27.869, 57.875, 10.844), (-28.012, 57.875, 11.006))),
+        ):
+            ref.select_option(variant)
+            page.wait_for_function(
+                """() => !document.querySelector('[aria-label="Reference anatomy"]').disabled"""
+            )
+            assert ref.input_value() == variant
+            for side, tip in zip(("left", "right"), tips, strict=True):
+                page.get_by_label("Atlas region").select_option(side)
+                scene.scroll_into_view_if_needed()
+                radius = scene.locator("canvas").first.evaluate(
+                    """async (canvas, tip) => {
+                        await new Promise(r => requestAnimationFrame(
+                            () => requestAnimationFrame(r)));
+                        const gl = canvas.getContext("webgl2");
+                        const program = gl.getParameter(gl.CURRENT_PROGRAM);
+                        const uniform = key => gl.getUniform(
+                            program, gl.getUniformLocation(program, key));
+                        const centre = uniform("origin");
+                        const scale = uniform("scale");
+                        const distance = Math.hypot(...tip.map((v, i) => v - centre[i]));
+                        return distance * Math.max(Math.abs(scale[0]), Math.abs(scale[1]));
+                    }""",
+                    list(tip),
+                )
+                assert 0.5 < radius < 0.95, (variant, side, radius)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_reference_anatomy_and_depth(public_page: Page, public_site_url: str) -> None:
     """Exercise reference-specific landmarks and the depth probe with a refused feedback path."""
     page, errors, exceptions, external = _open_audited_page(

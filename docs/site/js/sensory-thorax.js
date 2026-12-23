@@ -587,16 +587,19 @@ export function mountAtlas(
 		upper: ['Upper body', 0, 0, 0, 102, 74],
 		head: ['Head', 0, -30, 0, 32, 25],
 		chest: ['Chest', 0, 0, 0, 51, 38],
-		left: ['Left wrist', 25, 41, 4, 35, 25],
-		right: ['Right wrist', -25, 41, 4, 35, 25],
+		// Include the fingertips when rotating the wrist at default zoom.
+		left: ['Left wrist', 26, 45, 5, 35, 31],
+		right: ['Right wrist', -26, 45, 5, 35, 31],
 		selected: ['Selected site', 0, 0, 0, 30, 24],
 	};
 	if (hra) {
 		regions.full = ['Whole body', 0, female ? 40 : 47, 0, female ? 176 : 194, 111];
 		regions.upper = ['Upper body', 0, 0, 0, 104, 110];
 		regions.head = ['Head', 0, -32, 0, 33, 26];
-		regions.left = ['Left wrist', female ? 35 : 38, 33, 2, 34, 25];
-		regions.right = ['Right wrist', female ? -35 : -38, 33, 2, 34, 25];
+		// The two HRA meshes differ in hand span and distance from the chest.
+		const wrist = female ? [38, 3, 34, 30] : [40, 2, 34, 34];
+		regions.left = ['Left wrist', female ? 38 : 41, ...wrist];
+		regions.right = ['Right wrist', female ? -38 : -41, ...wrist];
 		regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
 	}
 	if (scan) {
