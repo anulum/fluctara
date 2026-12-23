@@ -30,7 +30,7 @@ _birth_dates: dict[str, date] = {}
 _session_outcomes: dict[str, list[dict[str, Any]]] = {}
 _user_patterns: dict[str, dict[str, Any]] = {}
 _chat_history: dict[str, list[dict[str, Any]]] = {}
-_config: dict[str, Any] = {"provider": AIModelProvider.OPENAI.value, "api_key_set": False}
+_config: dict[str, Any] = {"provider": AIModelProvider.OPENAI.value}
 
 
 def forget_outcome_biometrics(user_id: str, db: Session) -> int:

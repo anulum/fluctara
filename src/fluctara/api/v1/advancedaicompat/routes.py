@@ -489,18 +489,17 @@ def get_chat_history(
 def set_api_key(
     request: APIKeyRequest, _operator: str = Depends(require_operator)
 ) -> dict[str, Any]:
-    """Select the deployment-wide AI provider; operators only, the key is not stored."""
+    """Select the provider this process reports; operators only, the key is not stored."""
     try:
         provider = AIModelProvider(request.provider.lower())
     except ValueError as exc:
         raise HTTPException(400, "Invalid provider. Use: openai or anthropic") from exc
     with _LOCK:
         _config["provider"] = provider.value
-        _config["api_key_set"] = True
     return {
         "status": "configured",
         "provider": provider.value,
-        "message": f"API key set for {provider.value}",
+        "message": f"Provider {provider.value} selected; the API key was not stored",
     }
 
 

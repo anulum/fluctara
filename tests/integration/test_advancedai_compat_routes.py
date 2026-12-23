@@ -54,7 +54,6 @@ def reset_state() -> None:
     adv_module._user_patterns.clear()
     adv_module._chat_history.clear()
     adv_module._config["provider"] = "openai"
-    adv_module._config["api_key_set"] = False
 
 
 class TestBiorhythm:
@@ -748,13 +747,18 @@ class TestConfiguration:
 
     @pytest.mark.usefixtures("operator")
     def test_set_api_key_openai(self, client: TestClient) -> None:
-        """An operator can select OpenAI."""
+        """An operator can select a provider, and the answer says that the key is not kept."""
         r = client.post(
             "/api/v3/advanced-ai/config/api-key",
             json={"provider": "openai", "api_key": "test-key-12345"},
         )
         assert r.status_code == 200
-        assert r.json()["provider"] == "openai"
+        assert r.json() == {
+            "status": "configured",
+            "provider": "openai",
+            "message": "Provider openai selected; the API key was not stored",
+        }
+        assert "test-key-12345" not in str(adv_module._config)
 
     @pytest.mark.usefixtures("operator")
     def test_set_api_key_anthropic(self, client: TestClient) -> None:
@@ -764,6 +768,7 @@ class TestConfiguration:
             json={"provider": "anthropic", "api_key": "test-key-67890"},
         )
         assert r.json()["provider"] == "anthropic"
+        assert client.get("/api/v3/advanced-ai/status").json()["ai_provider"] == "anthropic"
 
     @pytest.mark.usefixtures("operator")
     def test_set_api_key_invalid_provider(self, client: TestClient) -> None:
