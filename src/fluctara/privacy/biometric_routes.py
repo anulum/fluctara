@@ -195,6 +195,7 @@ GATE_NAMES = frozenset(
         "require_biometric_choice",
         "_require_biometric_choice",
         "biometric_choice_given",
+        "reserve_biometric_write",
         "score_write",
     }
 )
