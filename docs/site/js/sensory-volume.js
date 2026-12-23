@@ -1188,11 +1188,84 @@ export function mountVolume(root, select, fallback) {
 		note.hidden = false;
 		invalidate();
 	}
+	function installAtlas(mountAtlas, geometry, whole, variant, hra, previous) {
+		const next = mountAtlas(
+			canvas,
+			geometry,
+			scene,
+			invalidate,
+			whole,
+			section,
+			variant,
+			refresh,
+			pair,
+			previous,
+			placements,
+			siteList,
+		);
+		reference.hidden = !whole;
+		reference.value = whole ? variant : '';
+		atlas?.dispose();
+		atlas = next;
+		syncFlow();
+		siteList.disabled = next.regional || !model.sites.length;
+		if (hra) {
+			sections.hidden = !siteList.value;
+			compare.hidden = false;
+			compare.textContent = variant === 'female' ? 'Compare male' : 'Compare female';
+			compare.setAttribute('aria-label', compare.textContent);
+		} else releasePair();
+		toolbar.append(atlas.probe);
+		toolbar.prepend(atlas.preset);
+		if (whole) toolbar.prepend(atlas.region);
+		layer.hidden = framing.hidden = note.hidden = status.hidden = true;
+		switchAtlas.setAttribute('aria-pressed', String(!whole));
+		bodyAtlas.setAttribute('aria-pressed', String(whole));
+		if (previous) restoreControls(next, previous);
+		else home();
+	}
+	function restoreControls(next, previous) {
+		// Restore the probe controls before announcing the new reference.
+		// The canvas can be off screen, with its animation loop suspended.
+		if (previous.probing && width && height) {
+			next.trace(
+				orientation(),
+				next.bounds(width, height, model.selected),
+				sectionPlane(Number(section.value)),
+				false,
+			);
+		}
+		invalidate();
+		if (next.unavailable) {
+			status.hidden = false;
+			status.textContent =
+				next.preset.value === 'all'
+					? 'No selected layers in this reference. Showing all structures.'
+					: 'Showing shared layers only. Some selected structures are unavailable.';
+		}
+	}
+	let loadVersion = 0;
+	function showStructure(request) {
+		if (disposed || request.signal.aborted) return;
+		loadVersion++;
+		const { geometry, variant, key, mountAtlas } = request;
+		// Use the exact layer toggle. Presets can enable several organs, and the
+		// probe isolates only layers intersected by its current camera ray.
+		const view = {
+			preset: 'custom', keys: [key], region: 'structure', zoom: '100', opacity: '100',
+			section: section.max, open: false, probing: false, isolated: null, cursor: [0.5, 0.5],
+		};
+		installAtlas(mountAtlas, geometry, true, variant, true, view);
+		home();
+		atlas.region.value = 'structure';
+		scene.scrollIntoView({ block: 'nearest' });
+	}
 	async function openAtlas(whole, variant = whole ? reference.value || 'bp3d' : 'bp3d', scanFile) {
 		if (!scanFile && atlas?.whole === whole && atlas.reference === variant) {
 			closeAtlas();
 			return;
 		}
+		const version = ++loadVersion;
 		expand.disabled =
 			pose.disabled =
 			scanButton.disabled =
@@ -1209,67 +1282,17 @@ export function mountVolume(root, select, fallback) {
 			variant === 'bp3d' ? 'Loading reference anatomy…' : 'Loading ' + variant + ' reference…';
 		try {
 			const anatomyModule = await import('./sensory-thorax.js');
-			if (disposed) return;
+			if (disposed || version !== loadVersion) return;
 			const geometry = scanFile
 				? await anatomyModule.scanSurface(scanFile, pose.value)
 				: await anatomyModule.unpackAtlas(whole, variant, cache);
-			if (disposed) return;
+			if (disposed || version !== loadVersion) return;
 			const hra = variant === 'female' || variant === 'male';
 			const previous =
 				hra && atlas && ['female', 'male'].includes(atlas.reference) ? atlas.snapshot() : null;
-			const next = anatomyModule.mountAtlas(
-				canvas,
-				geometry,
-				scene,
-				invalidate,
-				whole,
-				section,
-				variant,
-				refresh,
-				pair,
-				previous,
-				placements,
-				siteList,
-			);
-			reference.hidden = !whole;
-			reference.value = whole ? variant : '';
-			atlas?.dispose();
-			atlas = next;
-			syncFlow();
-			siteList.disabled = next.regional || !model.sites.length;
-			if (hra) {
-				sections.hidden = !siteList.value;
-				compare.hidden = false;
-				compare.textContent = variant === 'female' ? 'Compare male' : 'Compare female';
-				compare.setAttribute('aria-label', compare.textContent);
-			} else releasePair();
-			toolbar.append(atlas.probe);
-			toolbar.prepend(atlas.preset);
-			if (whole) toolbar.prepend(atlas.region);
-			layer.hidden = framing.hidden = note.hidden = status.hidden = true;
-			switchAtlas.setAttribute('aria-pressed', String(!whole));
-			bodyAtlas.setAttribute('aria-pressed', String(whole));
-			if (previous) {
-				// Restore the probe controls before announcing the new reference.
-				// The canvas can be off screen, with its animation loop suspended.
-				if (previous.probing && width && height) {
-					next.trace(
-						orientation(),
-						next.bounds(width, height, model.selected),
-						sectionPlane(Number(section.value)),
-						false,
-					);
-				}
-				invalidate();
-				if (next.unavailable) {
-					status.hidden = false;
-					status.textContent =
-						next.preset.value === 'all'
-							? 'No selected layers in this reference. Showing all structures.'
-							: 'Showing shared layers only. Some selected structures are unavailable.';
-				}
-			} else home();
+			installAtlas(anatomyModule.mountAtlas, geometry, whole, variant, hra, previous);
 		} catch (error) {
+			if (disposed || version !== loadVersion) return;
 			reference.value = atlas?.reference || '';
 			status.textContent = scanFile
 				? 'Cannot open scan. ' +
@@ -1458,6 +1481,7 @@ export function mountVolume(root, select, fallback) {
 	document.addEventListener('visibilitychange', refresh);
 	canvas.addEventListener('webglcontextlost', fallback);
 	return {
+		showStructure,
 		update(next) {
 			const resetPose = !model || model.back !== next.back;
 			const sitesChanged =

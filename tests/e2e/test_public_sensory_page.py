@@ -3338,6 +3338,69 @@ def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None
         page.context.close()
 
 
+def test_volume_structure_address(public_page: Page, public_site_url: str) -> None:
+    """A stock structure address selects a layer without replacing a sensor or a route."""
+    from playwright.sync_api import expect
+
+    with _browser_from_page(public_page).new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(public_site_url + "/sensory/#structure/female/uterus")
+        ref = page.get_by_label("Reference anatomy")
+        expect(ref).to_have_value("female", timeout=15000)
+        expect(page.get_by_label("Atlas region")).to_have_value("structure")
+        checked = page.locator(".thorax-layers input[type=checkbox]:checked")
+        expect(checked).to_have_count(1)
+        expect(checked.locator("..")).to_have_text("Uterus and cervix")
+        expect(page.locator(".volume-scene")).to_be_in_viewport()
+        page.evaluate("location.hash='structure/male/uterus'")
+        expect(
+            page.get_by_text(
+                "The male reference has no structure “Uterus and cervix”. "
+                "Shown: Uterus and cervix, female reference."
+            )
+        ).to_be_visible(timeout=15000)
+        expect(ref).to_have_value("female")
+        expect(checked.locator("..")).to_have_text("Uterus and cervix")
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        page.evaluate("location.hash='structure/male/kidneys'")
+        expect(ref).to_have_value("male", timeout=15000)
+        expect(checked.locator("..")).to_have_text("Kidneys")
+        expect(page.locator("#atlas-pathway")).to_have_value("rsa-01hz")
+        expect(sites).to_have_value("chest-ecg")
+        expect(page.get_by_role("link", name="Kidneys · Human Holonomic Atlas")).to_have_attribute(
+            "href", "/human-holonomic-atlas/body.html#structure/male/kidneys"
+        )
+
+
+def test_volume_structure_navigation_cancels_load(public_page: Page, public_site_url: str) -> None:
+    """Back cancels a pending model before it can replace the current layer."""
+    from playwright.sync_api import expect
+
+    with _browser_from_page(public_page).new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+
+        pending: list[Route] = []
+        page.route("**/sensory-male-data.js", lambda route: pending.append(route))
+        page.goto(public_site_url + "/sensory/#structure/female/brain")
+        ref = page.get_by_label("Reference anatomy")
+        expect(ref).to_have_value("female", timeout=15000)
+        expect(page.get_by_label("Atlas region")).to_have_value("structure")
+        with page.expect_request("**/sensory-male-data.js"):
+            page.evaluate("location.hash='structure/male/prostate'")
+        page.go_back()
+        with page.expect_response("**/sensory-male-data.js"):
+            pending.pop().continue_()
+        expect(page.locator(".thorax-layers input:checked").locator("..")).to_have_text(
+            "Brain regions"
+        )
+        page.go_forward()
+        expect(ref).to_have_value("male", timeout=15000)
+        expect(page.locator(".thorax-layers input:checked").locator("..")).to_have_text("Prostate")
+
+
 def test_wide_feedback_bends_follow_port_order(public_page: Page, public_site_url: str) -> None:
     """The scalp and ear paths stay in separate lanes on their way to the controller."""
     page, errors, exceptions, external = _open_audited_page(

@@ -627,7 +627,9 @@
     status.className = 'volume-error';
     status.setAttribute('role', 'status');
     status.hidden = true;
+    var structures = new Map();
     function close(unavailable) {
+      structures.clear();
       if (volume) volume.dispose();
       volume = null;
       button.textContent = '3D volume';
@@ -636,7 +638,11 @@
       status.hidden = !unavailable;
       syncTrace();
     }
-    button.addEventListener('click', async function (event) {
+    async function open(event, structure) {
+      if (structure && volume) {
+        volume.showStructure(structure);
+        return;
+      }
       if (volume) {
         close(false);
         return;
@@ -646,12 +652,17 @@
       status.hidden = true;
       try {
         var module = await import('./sensory-volume.js');
+        if (structure && structure.signal.aborted) return;
         volume = module.mountVolume(bodySvg.parentNode, function (id) {
           selectSite(id, false);
         }, function () { close(true); });
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
         syncTrace();
+        if (structure) {
+          volume.showStructure(structure);
+          return;
+        }
         // A late import must not take focus or scroll back from another section.
         if (window.scrollY !== startY) return;
         if (document.activeElement !== document.body && document.activeElement !== button) return;
@@ -666,9 +677,39 @@
       } finally {
         button.disabled = false;
       }
-    });
+    }
+    button.addEventListener('click', function (event) { open(event); });
     bar.appendChild(button);
     bar.appendChild(status);
+    var pending;
+    function cancel() {
+      if (pending) pending.abort();
+    }
+    async function follow() {
+      cancel();
+      var hash = window.location.hash;
+      status.hidden = true;
+      if (!/^#structure(?:\/|$)/.test(hash)) return;
+      pending = new AbortController();
+      var signal = pending.signal;
+      for (var action of ['pointerdown', 'input', 'change', 'keydown', 'click'])
+        window.addEventListener(action, cancel, { capture: true, signal: signal });
+      try {
+        var anatomy = await import('./sensory-thorax.js');
+        var request = await anatomy.loadStructure(hash, signal, structures);
+        if (signal.aborted || hash !== location.hash) return;
+        if (request) return open(null, request);
+        status.textContent = anatomy.structureNotice(hash);
+      } catch {
+        if (signal.aborted) return;
+        status.textContent = 'Reference anatomy unavailable. The view is unchanged.';
+      }
+      status.hidden = false;
+      status.scrollIntoView({ block: 'nearest' });
+    }
+    window.addEventListener('hashchange', follow);
+    window.addEventListener('pagehide', cancel);
+    if (window.location) follow();
   }
 
   var trace = null;
