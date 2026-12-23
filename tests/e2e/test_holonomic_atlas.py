@@ -776,6 +776,29 @@ def test_reference_fragment_limits(public_page: Page, public_site_url: str) -> N
         assert page.locator("#wo").input_value() == "heart"
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_link_to_a_section_shows_it(public_page: Page, public_site_url: str, width: int) -> None:
+    """A link to a section opens with that section on the screen."""
+    page = public_page
+    page.set_viewport_size({"width": width, "height": 844})
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    for fragment in ("#hra1/male/4000", "#structure/female/bladder"):
+        page.goto("about:blank")
+        page.goto(url + fragment)
+        # The browser scrolls by whole pixels, so a part of one may stay outside.
+        page.wait_for_function(
+            """() => {
+                const box = document.getElementById('wx').getBoundingClientRect();
+                return document.getElementById('wi').textContent &&
+                    box.top >= 0 && box.bottom < innerHeight + 1;
+            }"""
+        )
+    page.goto("about:blank")
+    page.goto(url)
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    assert page.evaluate("scrollY") == 0
+
+
 def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) -> None:
     """Unknown versions, scans and out-of-range coordinates must not select a plane."""
     page = public_page

@@ -97,10 +97,6 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <label>Reference <select id="ws"><option value="female">Female</option><option value="male">Male</option></select></label>
 <label>Find a structure <select id="wo"></select></label>
 </div>
-<div hidden id="worigin">
-<p id="woriginText"></p>
-<button type="button" id="wreturn">Return to reference section</button>
-</div>
 <div class="wg">
 <div class="wp wprojection">
 <div class="wc" role="group" aria-label="Projection style">
@@ -115,6 +111,10 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <label>Rotate projection <output id="wa"></output><input id="wr" type="range" min="-180" max="180" step="5" value="0"></label>
 </div>
 <div class="wp">
+<div hidden id="worigin">
+<p id="woriginText"></p>
+<button type="button" id="wreturn">Return to reference section</button>
+</div>
 <div class="wc"><strong id="wi"></strong><output id="wd"></output></div>
 <label>Section from the top<input id="wl" type="range" min="0" value="0"></label>
 <div class="wc"><button type="button" id="wprev">↑ Previous</button><button type="button" id="wnext">↓ Next</button><button type="button" id="wfit" aria-pressed="false">Zoom to organ</button></div>
