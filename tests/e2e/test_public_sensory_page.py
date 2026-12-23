@@ -3243,6 +3243,46 @@ def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None
         page.context.close()
 
 
+def test_volume_cut_sensor_captions(public_page: Page, public_site_url: str) -> None:
+    """A long endpoint name wraps on mobile and returns to one line on resize."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=840,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.get_by_label("Cut depth from the front").press("Home")
+        canvas = page.locator(".volume-scene canvas").last
+        for width in (320, 1440, 320):
+            page.set_viewport_size({"width": width, "height": 840})
+            canvas.scroll_into_view_if_needed()
+            page.wait_for_function(
+                """narrow => {
+                    const c = document.querySelector('.volume-scene canvas[tabindex]');
+                    if (!c.width || (c.clientWidth < 320) !== narrow) return false;
+                    const scale = c.width / c.clientWidth;
+                    // Sample the orange tactile caption above its endpoint marker.
+                    const x = Math.floor(c.width * 2 / 3);
+                    const ink = (top, bottom) => {
+                        const pixels = c.getContext('2d').getImageData(
+                            x, Math.round(top * scale), c.width - x,
+                            Math.round((bottom - top) * scale)).data;
+                        return pixels.some((v, i) => i % 4 === 0 && v > 180);
+                    };
+                    return narrow ? ink(5, 12) && ink(23, 30)
+                        : ink(14, 21) && !ink(5, 11) && !ink(25, 30);
+                }""",
+                arg=width == 320,
+            )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: str) -> None:
     """Check the actual controller and endpoint text bands on the canvas."""
     page, errors, exceptions, external = _open_audited_page(

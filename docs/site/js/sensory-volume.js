@@ -293,6 +293,29 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	ctx.restore();
 }
 
+// Layout is stable across animation frames. A cut or resize can change the
+// available width even while the site and its caption stay the same.
+const stripLabels = new WeakMap();
+function stripLines(ctx, site, width) {
+	const saved = stripLabels.get(site);
+	if (saved?.width === width && saved.label === site.label) return saved.lines;
+	let lines = [site.label];
+	let widest = ctx.measureText(site.label).width;
+	if (widest > width) {
+		for (const match of site.label.matchAll(/ /g)) {
+			const first = site.label.slice(0, match.index);
+			const second = site.label.slice(match.index + 1);
+			const span = Math.max(ctx.measureText(first).width, ctx.measureText(second).width);
+			if (span < widest) {
+				lines = [first, second];
+				widest = span;
+			}
+		}
+	}
+	stripLabels.set(site, { label: site.label, width, lines });
+	return lines;
+}
+
 function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) {
 	const points = [],
 		outside = [];
@@ -326,7 +349,12 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 		ctx.fillStyle = '#0a1826ed';
 		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
 		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
-		ctx.fillText(site.label, x, 18, cell - 10);
+		const lines = stripLines(ctx, site, cell - 10);
+		if (lines.length === 1) ctx.fillText(lines[0], x, 18, cell - 10);
+		else {
+			ctx.fillText(lines[0], x, 11, cell - 10);
+			ctx.fillText(lines[1], x, 24, cell - 10);
+		}
 		points.push({ x, y: 39, depth: 0, site, outside: true });
 	});
 	ctx.restore();
