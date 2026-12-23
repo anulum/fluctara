@@ -36,6 +36,7 @@ on:
       # Modules the validators above import, directly or not; the unit test
       # tests/unit/test_pages_workflow_triggers.py derives this list from the steps.
       - 'tools/export_offer_skus.py'
+      - 'tools/public_atlas_addresses.py'
       - 'tools/public_explore_site.py'
       - 'tools/public_offer_skus.py'
       - 'tools/public_purchase_controls.py'

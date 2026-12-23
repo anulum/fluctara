@@ -148,6 +148,98 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#hzHuman").is_visible()
 
 
+def test_an_organ_of_the_drawing_opens_its_card(public_page: Page, public_site_url: str) -> None:
+    """Follow a kidney of the male drawing and read its position in both references."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    assert page.locator(".atlas-figure a:not([tabindex='-1'])").count() == 0
+    kidneys = page.locator(".atlas-male a[href$='/kidneys'] path")
+    box = kidneys.bounding_box()
+    assert box is not None
+    caption = page.locator("#structureName")
+    assert caption.inner_text() == "Female and male reference body"
+    # The spine lies between the two kidneys, so aim at the left edge of the drawing.
+    left = box["x"] + box["width"] * 0.12
+    middle = box["y"] + box["height"] * 0.5
+    page.mouse.move(left, middle)
+    assert caption.inner_text() == "Kidneys"
+    page.mouse.move(1, 1)
+    assert caption.inner_text() == "Female and male reference body"
+    page.mouse.click(left, middle)
+    page.wait_for_url("**/human-holonomic-atlas/body.html#structure/male/kidneys")
+    shape = page.locator("#wshape")
+    shape.wait_for()
+    assert page.locator("#ws").input_value() == "male"
+    assert page.locator("#wname").inner_text() == "Kidneys · what this atlas holds"
+    assert shape.inner_text() == (
+        "In 9 of 123 sections, from 556.4 to 676.4 mm below the top of the head. "
+        "At most 207.0 mm from side to side and 58.5 mm from front to back in one section."
+    )
+    card = page.locator("#wcard")
+    nothing = card.get_by_text("None. This atlas holds no measurement of this structure.")
+    assert nothing.is_visible()
+    assert card.get_by_role("link", name="male reference", exact=True).is_visible()
+    assert card.get_by_role("link", name="female reference").count() == 0
+    page.locator("#ws").select_option("female")
+    assert shape.inner_text() == (
+        "In 8 of 112 sections, from 571.4 to 676.4 mm below the top of the head. "
+        "At most 220.5 mm from side to side and 67.5 mm from front to back in one section."
+    )
+    assert card.get_by_role("link", name="female reference").is_visible()
+    page.locator("#wo").select_option("optic")
+    assert shape.inner_text().startswith("In 1 of 112 sections, at 101.0 mm below")
+    page.locator("#wo").select_option("skin")
+    assert not nothing.is_visible()
+    assert card.get_by_role("listitem").count() == 3
+
+
+def test_a_card_opens_the_sample_that_it_names(public_page: Page, public_site_url: str) -> None:
+    """Each link of a card selects its own sample on the page with the measurements."""
+    page = public_page
+    body = public_site_url + "/human-holonomic-atlas/body.html#structure/female/"
+    page.goto(body + "vessels")
+    _follow(page, page.get_by_role("link", name="pig blood"), "conditions.html#blood")
+    assert page.locator("#fitLabel").inner_text() == "Blood · Conductivity"
+    page.evaluate("location.hash='muscle'")
+    page.locator("#fitLabel").filter(has_text="Muscle · Conductivity").wait_for()
+    page.goto(body + "skin")
+    _follow(page, page.get_by_role("link", name="Isolated pig skin"), "conditions.html#pig-skin")
+    assert page.locator("#specimenKind").evaluate("el => el.selectedIndex") == 1
+    assert "isolated pig skin" in page.locator("#protocol").inner_text()
+    page.goto(body + "skin")
+    _follow(page, page.get_by_role("link", name="Human forearm skin"), "conditions.html")
+    assert page.locator("#specimenKind").evaluate("el => el.selectedIndex") == 0
+    page.goto(body + "skin")
+    _follow(page, page.get_by_role("link", name="Wet rat skin"), "index.html#wet-skin")
+    assert page.locator("#mtCurrent").inner_text().startswith("Wet skin · ")
+    page.wait_for_function(
+        "() => { const top = document.getElementById('mat').getBoundingClientRect().top;"
+        " return top > -1 && top < innerHeight / 2 }"
+    )
+
+
+def test_a_structure_address_is_checked(public_page: Page, public_site_url: str) -> None:
+    """An unknown structure shows the heart, and a structure clears the site of a sensor."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    for suffix, model, title in (
+        ("structure/female/prostate", "female", "Heart"),
+        ("structure/scan/skin", "female", "Heart"),
+        ("structure/male/skin/1", "female", "Heart"),
+        ("structure/male/prostate", "male", "Prostate"),
+    ):
+        page.goto("about:blank")
+        page.goto(f"{url}#{suffix}")
+        page.locator("#wname").filter(has_text=f"{title} · ").wait_for()
+        assert page.locator("#ws").input_value() == model
+    page.evaluate("location.hash='hra1/female/4252'")
+    page.locator("#worigin").wait_for()
+    page.evaluate("location.hash='structure/male/ducts'")
+    page.locator("#wname").filter(has_text="Seminal vesicle and ducts · ").wait_for()
+    assert page.locator("#worigin").is_hidden()
+    assert "site" not in page.locator("#wd").inner_text()
+
+
 def test_sample_requires_study_script(public_page: Page, public_site_url: str) -> None:
     """A failed study script must leave the sample picker disabled."""
     page = public_page

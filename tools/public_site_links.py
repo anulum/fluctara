@@ -14,6 +14,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
+from tools.public_atlas_addresses import view_addresses
 from tools.public_seo_site import BASE_URL, VERIFICATION_FILE
 
 # The releases publish the versioned manual here, beside the site, and the address leads to the
@@ -49,6 +50,8 @@ def check_links(site: Path) -> tuple[int, int]:
                         and url.hostname == urlsplit(BASE_URL).hostname
                     ):
                         references.append((path, url, element.name == "a"))
+    for page, views in view_addresses(site).items():
+        anchors[page] |= views
     errors = set()
     for source, url, link in references:
         if url.path == RELEASED_MANUAL:

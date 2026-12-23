@@ -328,6 +328,16 @@ or prove anatomical correspondence. Run the reconstruction above to
 verify every position against the meshes. The unit tests additionally
 check ordered levels, bounds, point totals and exact end of stream.
 
+The page also accepts an address such as `body.html#structure/male/kidneys`.
+It selects the structure in that reference and shows its card. The card
+computes position, width and depth from the sections. Its texts about
+measured values are part of the page and name the study, the licence and
+the uncertainty. An unknown structure shows the heart.
+
+The two bodies on the overview are drawn from the same sections by
+`scripts/build_atlas_figure.py`. The synchronisation below writes them, and
+its `--check` mode refuses an overview that differs from the sections.
+
 After an intentional reference update, review both mesh digests, the
 sampling bounds and output before replacing the standalone page. Run
 `python scripts/sync_sensory_atlas.py --app ../fluctara-app` and then

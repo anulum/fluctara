@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-dxgrxY4/3ZCYqUG0UF/TMO9ZlTJL3dGsezLmr8dkF+w='; script-src 'sha256-5/bYbMyPtIlgGiNLSqL5AyJFRXdAYkHftBBud1OCy8U='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-B9OAATys0ZMvxMewPKXG4bTKMc+dM5Tkrb5FOho8Cwo='; script-src 'sha256-ynJyKc3hheqxjxjIeSyWYbOOs3DA/Iyak/lFSfu9ZIw='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole p{margin:12px 0}
 #whole a,#whole summary,#whole small{color:#86e4d3}
@@ -54,6 +54,14 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
  #whole .wprojection button{width:100%;padding-inline:4px}
  #whole .wprojection label{align-self:start}
 }
+#whole #wcard h2{font-size:1.35rem;margin:0 0 6px}
+#wcard dl{margin:0}
+#wcard dl>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 20px;padding:12px 0;border-top:1px solid var(--atlas-line)}
+#wcard dt{font-weight:600}
+#wcard dd{margin:0;max-width:78ch}
+#wcard p{margin:0 0 8px}
+#wcard ul{margin:0 0 8px;padding-left:1.2em;color:#b7c8cb}
+@media(max-width:720px){#wcard dl>div{grid-template-columns:1fr}}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :root {
   color-scheme: dark;
@@ -154,7 +162,7 @@ body :is(#wb,#wx,#muscleMap) {
 <main><section id="whole" lang="en">
 <small>FLUCTARA　/　HUMAN HOLONOMIC ATLAS</small>
 <h2>Whole-body sections</h2>
-<p>Choose a structure or move the guide on the body to explore transverse sections.</p>
+<p>Choose a structure or move the guide on the body to explore transverse sections. The card under the sections lists what this atlas holds about the structure.</p>
 <div class="wc">
 <label>Reference <select id="ws"><option value="female">Female</option><option value="male">Male</option></select></label>
 <label>Find a structure <select id="wo"></select></label>
@@ -195,6 +203,27 @@ body :is(#wb,#wx,#muscleMap) {
 <div id="wlist" aria-live="polite"></div>
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
+<section id="wcard" class="wp" aria-labelledby="wname" hidden>
+<h2 id="wname"></h2>
+<dl>
+<div><dt>Shape and position</dt><dd>
+<p id="wshape"></p>
+<p>Separate parts count together, for example both kidneys or both arms. A width or depth is read from a 4.5&nbsp;mm grid and can be off by 4.5&nbsp;mm. The structure can reach up to 15&nbsp;mm beyond its first and last section.</p>
+<p>One adult reference body. It shows no variation between people. Browne &amp; Schlehlein (2026), HuBMAP v1.10, <a data-for="female" href="https://doi.org/10.48539/HBM637.DWBM.744">female reference</a><a data-for="male" href="https://doi.org/10.48539/HBM833.WZWN.425">male reference</a>, CC BY 4.0.</p>
+</dd></div>
+<div><dt>Measured values</dt><dd>
+<p data-for="none">None. This atlas holds no measurement of this structure.</p>
+<ul data-for="skin">
+<li><a href="./conditions.html">Human forearm skin</a>: how fast an electrical reading changes at first. Four participants, three regions each. R² describes the fit, not the uncertainty. Morin et al. (2020), CC BY 4.0.</li>
+<li><a href="./conditions.html#pig-skin">Isolated pig skin</a>: the same change at six temperatures from 12 to 72&nbsp;°C. R² describes the fit, not the uncertainty. Morin et al. (2020), CC BY 4.0.</li>
+<li><a href="./index.html#wet-skin">Wet rat skin</a>, outside the body: permittivity and conductivity at five frequencies from 0.5 to 6&nbsp;GHz. The study gives the largest standard deviation of five measurements per sample. Aydinalp et al. (2021), CC BY 4.0.</li>
+</ul>
+<p data-for="vessels">None for the vessels themselves. The atlas has a model of <a href="./conditions.html#blood">pig blood</a> outside the body: conductivity and permittivity from 0.5 to 7&nbsp;GHz and 30 to 50&nbsp;°C, shown without an uncertainty. Ley et al. (2019), CC BY 4.0.</p>
+<p>This body does not show muscle, fat, liver or mammary tissue. Their values are under <a href="./index.html#human">Forearm conductivity</a>, <a href="./index.html#mat">Animal measurements</a> and <a href="./conditions.html#muscle">Tissue temperature</a>.</p>
+</dd></div>
+<div><dt>Motion</dt><dd><p>None. The motion pages use invented examples or a file of yours.</p></dd></div>
+</dl>
+</section>
 <p id="wlegend">Tall cyan ticks mark sections containing the chosen structure. The amber line marks the current section. Tap the strip or use the arrow keys to visit the nearest available sections. Tick spacing follows the reference distances from the top.</p>
 <p>Positive angles turn the camera toward anatomical right, as in Sensory. The transverse section stays fixed. Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
@@ -224,7 +253,12 @@ body :is(#wb,#wx,#muscleMap) {
           return [index%pack.width,Math.floor(index/pack.width)];
         });
       });
-      return {key,title,colour,rows,sections:rows.flatMap((row,i)=>row.length?[i]:[])};
+      // The largest distance between two outline cells of one section, in millimetres.
+      const span=axis=>Math.max(...rows.map(row=>{
+        const cells=row.map(cell=>cell[axis]);
+        return cells.length?Math.max(...cells)-Math.min(...cells):0;
+      }))*pack.pix*10;
+      return {key,title,colour,rows,width:span(0),depth:span(1),sections:rows.flatMap((row,i)=>row.length?[i]:[])};
     });
     if(pos!==half)throw Error('Trailing data');
   }
@@ -352,6 +386,18 @@ body :is(#wb,#wx,#muscleMap) {
     strip.fill();
     if(linked())pin(strip,Math.max(16,Math.min(1384,position(site.z))),96,0,-32);
   }
+  const card=el('card'),facts=[...card.querySelectorAll('[data-for]')];
+  function describe({key,title,width,depth:deep,sections}){
+    const at=i=>(ref.levels[i]*10).toFixed(1),first=at(sections[0]),last=at(sections.at(-1));
+    const place=sections.length===1?'at '+first:'from '+first+' to '+last;
+    const held=facts.some(fact=>fact.dataset.for===key)?key:'none';
+    el('name').textContent=title+' · what this atlas holds';
+    el('shape').textContent='In '+sections.length+' of '+ref.levels.length+' sections, '+place+
+      ' mm below the top of the head. At most '+width.toFixed(1)+' mm from side to side and '+
+      deep.toFixed(1)+' mm from front to back in one section.';
+    for(const fact of facts)fact.hidden=![held,sex.value].includes(fact.dataset.for);
+    card.hidden=false;
+  }
   function draw(){
     const i=+level.value,focus=chosen();
     el('i').textContent='Section '+(i+1)+' / '+ref.levels.length;
@@ -367,6 +413,7 @@ body :is(#wb,#wx,#muscleMap) {
     level.setAttribute('aria-valuetext',el('i').textContent+' · '+el('d').textContent);
     el('prev').disabled=i===0;el('next').disabled=i===ref.levels.length-1;
     coverage(i,focus);
+    describe(focus);
     present=ref.groups.filter(g=>g.rows[i].length);
     const active=present.includes(focus);
     zoom.disabled=!active||focus.key==='skin';
@@ -462,16 +509,17 @@ body :is(#wb,#wx,#muscleMap) {
     function follow(){
       // Stock site height in tenths of a millimetre. Pack levels use cm.
       if(ref&&location.hash==='#main-content')return;
+      const [,who,key]=/^#structure\/(female|male)\/([a-z]+)$/.exec(location.hash)||[];
       const [,model,value]=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash)||[];
       const z=Number(value)/100,levels=pack[model]?.levels;
       const panel=el('origin'),back=el('return');
       if(!levels||z>levels.at(-1)+1.5){
-        if(ref&&!site)return;
+        if(ref&&!site&&!who)return;
         site=back.onclick=null;
         panel.hidden=true;
         el('originText').textContent='';
-        sex.value='female';
-        change('heart');
+        sex.value=who||'female';
+        change(key||'heart');
         return;
       }
       site={model,z};

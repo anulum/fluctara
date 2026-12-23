@@ -29,7 +29,12 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
           return [index%pack.width,Math.floor(index/pack.width)];
         });
       });
-      return {key,title,colour,rows,sections:rows.flatMap((row,i)=>row.length?[i]:[])};
+      // The largest distance between two outline cells of one section, in millimetres.
+      const span=axis=>Math.max(...rows.map(row=>{
+        const cells=row.map(cell=>cell[axis]);
+        return cells.length?Math.max(...cells)-Math.min(...cells):0;
+      }))*pack.pix*10;
+      return {key,title,colour,rows,width:span(0),depth:span(1),sections:rows.flatMap((row,i)=>row.length?[i]:[])};
     });
     if(pos!==half)throw Error('Trailing data');
   }
@@ -157,6 +162,18 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     strip.fill();
     if(linked())pin(strip,Math.max(16,Math.min(1384,position(site.z))),96,0,-32);
   }
+  const card=el('card'),facts=[...card.querySelectorAll('[data-for]')];
+  function describe({key,title,width,depth:deep,sections}){
+    const at=i=>(ref.levels[i]*10).toFixed(1),first=at(sections[0]),last=at(sections.at(-1));
+    const place=sections.length===1?'at '+first:'from '+first+' to '+last;
+    const held=facts.some(fact=>fact.dataset.for===key)?key:'none';
+    el('name').textContent=title+' · what this atlas holds';
+    el('shape').textContent='In '+sections.length+' of '+ref.levels.length+' sections, '+place+
+      ' mm below the top of the head. At most '+width.toFixed(1)+' mm from side to side and '+
+      deep.toFixed(1)+' mm from front to back in one section.';
+    for(const fact of facts)fact.hidden=![held,sex.value].includes(fact.dataset.for);
+    card.hidden=false;
+  }
   function draw(){
     const i=+level.value,focus=chosen();
     el('i').textContent='Section '+(i+1)+' / '+ref.levels.length;
@@ -172,6 +189,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     level.setAttribute('aria-valuetext',el('i').textContent+' · '+el('d').textContent);
     el('prev').disabled=i===0;el('next').disabled=i===ref.levels.length-1;
     coverage(i,focus);
+    describe(focus);
     present=ref.groups.filter(g=>g.rows[i].length);
     const active=present.includes(focus);
     zoom.disabled=!active||focus.key==='skin';
@@ -267,16 +285,17 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     function follow(){
       // Stock site height in tenths of a millimetre. Pack levels use cm.
       if(ref&&location.hash==='#main-content')return;
+      const [,who,key]=/^#structure\/(female|male)\/([a-z]+)$/.exec(location.hash)||[];
       const [,model,value]=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash)||[];
       const z=Number(value)/100,levels=pack[model]?.levels;
       const panel=el('origin'),back=el('return');
       if(!levels||z>levels.at(-1)+1.5){
-        if(ref&&!site)return;
+        if(ref&&!site&&!who)return;
         site=back.onclick=null;
         panel.hidden=true;
         el('originText').textContent='';
-        sex.value='female';
-        change('heart');
+        sex.value=who||'female';
+        change(key||'heart');
         return;
       }
       site={model,z};

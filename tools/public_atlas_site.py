@@ -25,8 +25,8 @@ from tools.public_site_shell import BASE_URL, footer, navigation, page_head
 ROUTE = "human-holonomic-atlas"
 DESCRIPTIONS = {
     "index": (
-        "Explore forearm conductivity estimates and measured animal tissue properties in "
-        "separate frequency bands."
+        "Choose a structure of a female or male reference body and see what is known about it, "
+        "with sources, licences and uncertainty."
     ),
     "body": (
         "Explore transverse sections of female and male reference anatomy, rotate sampled "

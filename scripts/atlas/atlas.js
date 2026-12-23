@@ -247,5 +247,22 @@ function render(){
   for(const v of [f,...rows.map(row=>row.pts[n][j])])line.insertCell().textContent=num(v);
  });
 }
-render();
+// The card of the skin on the body page links its sample here.
+function follow(){
+ if(location.hash!=='#wet-skin')return;
+ tissue.value='1';render();
+ document.getElementById('mat').scrollIntoView();
+}
+render();addEventListener('hashchange',follow);follow();
+})();
+(()=>{
+// Name the organ under the pointer. The list beside the drawing holds the names.
+const caption=document.getElementById('structureName'),rest=caption.textContent;
+const last=address=>address.split('/').pop(),names={};
+for(const link of document.querySelectorAll('.atlas-start li a'))names[last(link.hash)]=link.textContent;
+for(const shape of document.querySelectorAll('.atlas-figure a')){
+ const name=names[last(shape.getAttribute('href'))];
+ shape.onpointerenter=()=>{caption.textContent=name};
+ shape.onpointerleave=()=>{caption.textContent=rest};
+}
 })();

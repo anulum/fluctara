@@ -62,9 +62,8 @@ def digest(content: str) -> str:
     return "sha256-" + base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
 
 
-def app_index(site: Path) -> str:
+def app_index(site: Path, page: str) -> str:
     """Inline the website assets in the same order as the Devices entry point."""
-    page = (site / "index.html").read_text(encoding="utf-8")
     css = (site / "atlas.css").read_text(encoding="utf-8")
     # The downloadable viewer must never request the website's font.
     before, font = css.split("/* Web display face */")
@@ -106,10 +105,11 @@ class PageLinks(HTMLParser):
         href = values.get("href")
         if not href or href.startswith(("#", "https://")):
             return
-        if not href.startswith("./") or href[2:] not in PAGES:
+        target = href.removeprefix("./").partition("#")[0]
+        if not href.startswith("./") or target not in PAGES:
             raise ValueError(f"Unknown offline link: {href}")
         if "download" not in values:
-            self.links.add(href[2:])
+            self.links.add(target)
 
 
 APP_POLICY = '<script src="/ui-init.js"></script>'
@@ -151,7 +151,7 @@ def check_pages(pages: dict[str, str]) -> None:
 def build(site: Path, app_atlas: Path | None = None) -> bytes:
     """Produce a deterministic archive after checking optional web/app parity."""
     pages = {p: (site / p).read_text(encoding="utf-8") for p in PAGES}
-    pages["index.html"] = app_index(site)
+    pages["index.html"] = app_index(site, pages["index.html"])
     if app_atlas is not None:
         for name, text in pages.items():
             if (app_atlas / name).read_text(encoding="utf-8") != app_copy(text):

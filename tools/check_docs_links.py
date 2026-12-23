@@ -10,11 +10,18 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.public_atlas_addresses import view_addresses
 
 
 class HyperlinkParser(HTMLParser):
@@ -79,6 +86,18 @@ def external_links(lychee: str, directories: tuple[Path, ...], cache: Path, repo
     ).returncode
 
 
+def answered_views(site: Path) -> list[str]:
+    """Return one Lychee pattern per atlas page for the fragments its script answers.
+
+    Such a fragment names a view, not an element, so Lychee cannot find it. Every other
+    fragment of the page stays checked.
+    """
+    return [
+        f"^{re.escape(page.as_uri())}#(?:{'|'.join(map(re.escape, sorted(views)))})$"
+        for page, views in view_addresses(site).items()
+    ]
+
+
 def main() -> int:
     """Run offline links on actual build outputs or audit external hyperlinks."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -119,6 +138,7 @@ def main() -> int:
                 "--offline",
                 "--no-progress",
                 f"--include-fragments={fragments}",
+                *(f"--exclude={view}" for view in answered_views(directory)),
                 "--root-dir",
                 str(link_root),
                 "--",

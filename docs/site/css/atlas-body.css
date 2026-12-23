@@ -56,6 +56,14 @@ h3 { margin-block:1em; }
  #whole .wprojection button{width:100%;padding-inline:4px}
  #whole .wprojection label{align-self:start}
 }
+#whole #wcard h2{font-size:1.35rem;margin:0 0 6px}
+#wcard dl{margin:0}
+#wcard dl>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 20px;padding:12px 0;border-top:1px solid var(--atlas-line)}
+#wcard dt{font-weight:600}
+#wcard dd{margin:0;max-width:78ch}
+#wcard p{margin:0 0 8px}
+#wcard ul{margin:0 0 8px;padding-left:1.2em;color:#b7c8cb}
+@media(max-width:720px){#wcard dl>div{grid-template-columns:1fr}}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :scope {
   color-scheme: dark;
