@@ -3331,6 +3331,64 @@ def test_volume_cut_endpoint_selection(public_page: Page, public_site_url: str) 
         page.context.close()
 
 
+def test_volume_motion_keeps_camera_frame(public_page: Page, public_site_url: str) -> None:
+    """Spend samples on the moving body while leaving the annotation plane fixed."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=1360,
+        height=900,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Expand 3D").click()
+        scene = page.locator(".volume-scene")
+        overlay = scene.locator("canvas").last
+        page.wait_for_function(
+            """() => {
+                const c = document.querySelector('.volume-stage .volume-scene canvas');
+                return c && c.height > 400 && c.getBoundingClientRect().width < c.clientWidth;
+            }"""
+        )
+        scene.evaluate(
+            """scene => {
+                const [body, overlay] = scene.querySelectorAll('canvas');
+                const sizes = [];
+                const observer = new MutationObserver(() => {
+                    const a = body.getBoundingClientRect(), b = overlay.getBoundingClientRect();
+                    sizes.push([body.width, body.height, a.width, b.width, b.height,
+                        Math.abs(a.left + a.right - b.left - b.right)]);
+                    if (sizes.length >= 2) observer.disconnect();
+                });
+                observer.observe(body, {attributes: true, attributeFilter: ['height']});
+                window.motionSizes = sizes;
+            }"""
+        )
+        overlay.press("ArrowRight")
+        page.wait_for_function("() => window.motionSizes.length >= 2")
+        moving, still = page.evaluate("window.motionSizes")
+        assert moving[1] > (26000 * moving[4] / moving[3]) ** 0.5 * 1.2
+        assert moving[0] * moving[1] <= 26000
+        assert moving[1] < still[1]
+        assert moving[2] == pytest.approx(still[2], abs=0.1)
+        for frame in (moving, still):
+            assert frame[5] < 0.1
+            assert frame[2] < frame[3] / 2
+        page.keyboard.press("Escape")
+        page.get_by_label("Reference anatomy").select_option("female")
+        page.locator(".thorax-credit").get_by_text("Human Reference Atlas", exact=False).wait_for()
+        page.wait_for_function(
+            """() => {
+                const [body, overlay] = document.querySelectorAll('.volume-scene canvas');
+                return body.getBoundingClientRect().width === overlay.getBoundingClientRect().width;
+            }"""
+        )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: str) -> None:
     """Check the actual controller and endpoint text bands on the canvas."""
     page, errors, exceptions, external = _open_audited_page(

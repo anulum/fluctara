@@ -211,9 +211,9 @@ function renderer(canvas) {
 		return {
 			dispose,
 			nerves,
-			draw(view, bounds, layer, section) {
+			draw(view, bounds, layer, section, margin) {
 				gl.useProgram(program);
-				gl.viewport(0, 0, canvas.width, canvas.height);
+				gl.viewport(-margin, 0, canvas.width + 2 * margin, canvas.height);
 				gl.uniform4fv(camera, view);
 				gl.uniform4fv(frame, bounds);
 				gl.uniform2f(
@@ -869,6 +869,8 @@ export function mountVolume(root, select, fallback) {
 		points = [],
 		dirty = true,
 		signature = '',
+		motionFrame = null,
+		limited = false,
 		settle = 0;
 	function schedule() {
 		if (!disposed && model && (visible || dirty) && !document.hidden && !frameId) {
@@ -968,13 +970,31 @@ export function mountVolume(root, select, fallback) {
 			isolated,
 		].join('/');
 		if (key !== signature) {
-			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 680000;
 			const branches = nerveView();
-			// Supersample small, stationary views within the same pixel cap.
-			const density = settle ? devicePixelRatio : Math.max(branches ? 2 : 1.25, devicePixelRatio);
-			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
-			const w = Math.round(width * ratio),
-				h = Math.round(height * ratio);
+			const area = width * height;
+			const density = Math.max(branches ? 2 : 1.25, devicePixelRatio);
+			const still = Math.min(density, Math.sqrt((atlas ? 980000 : 680000) / area));
+			// The density field spans ±62 in X and ±24 in Z. Its horizontal
+			// projection fits inside this diagonal at every yaw and tilt.
+			const full = Math.max(1, Math.round(width * still));
+			const span = atlas ? 1 : Math.min(1, 2 * Math.hypot(62 * bounds[3], 24) / bounds[0]);
+			// Keep the same composition during motion and refinement. Trim
+			// integer pairs of transparent columns from the settled grid.
+			const trim = Math.max(0, Math.floor(full * (1 - span) / 2) - 1);
+			const fraction = (full - 2 * trim) / full;
+			const transform = trim ? 'scaleX(' + fraction + ')' : '';
+			if (canvas.style.transform !== transform) canvas.style.transform = transform;
+			// Reinvest only part of the saved motion budget in sharper detail.
+			// Back off once per gesture if consecutive motion frames miss
+			// the 25 fps threshold. Avoid oscillating buffer allocations.
+			if (settle && !atlas) {
+				if (motionFrame !== null && now - motionFrame > 40) limited = true;
+				motionFrame = now;
+			}
+			const gain = limited ? 1 : Math.min(1.35, 1 / Math.sqrt(fraction));
+			const moving = Math.min(devicePixelRatio, gain * Math.sqrt((atlas ? 290000 : 26000) / area));
+			const w = settle ? Math.max(1, Math.round(width * moving * fraction)) : full - 2 * trim;
+			const h = Math.max(1, Math.round(height * (settle ? moving : still)));
 			if (canvas.width !== w || canvas.height !== h) {
 				canvas.width = w;
 				canvas.height = h;
@@ -982,7 +1002,10 @@ export function mountVolume(root, select, fallback) {
 			if (!branches) gpu.nerves.release();
 			if (branches && !settle) gpu.nerves.draw(() => atlas.draw(camera, bounds, cut));
 			else if (atlas) atlas.draw(camera, bounds, cut);
-			else gpu.draw(camera, bounds, layer.value, Number(section.value));
+			else {
+				const frame = settle ? [bounds[0] * fraction, ...bounds.slice(1)] : bounds;
+				gpu.draw(camera, frame, layer.value, Number(section.value), settle ? 0 : trim);
+			}
 			signature = key;
 		}
 		ctx.clearRect(0, 0, width, height);
@@ -1067,6 +1090,8 @@ export function mountVolume(root, select, fallback) {
 		clearTimeout(settle);
 		settle = setTimeout(() => {
 			settle = 0;
+			motionFrame = null;
+			limited = false;
 			refresh();
 		}, 180);
 		refresh();
