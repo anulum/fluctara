@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scripts.validate_sensory_motion import main
+from scripts.validate_sensory_motion import boundary, main
 
 from tests.unit.sensory_contracts import contract, validate_report
 
@@ -122,6 +122,24 @@ def test_invalid_comparison(
     with pytest.raises((SystemExit, ValueError)):
         main()
     assert not capsys.readouterr().out
+
+
+def test_a_mask_without_a_surface_is_refused() -> None:
+    """A label that is absent, or that fills the whole grid, leaves nothing to compare."""
+    for mask in (np.zeros((4, 4, 4), dtype=bool), np.ones((4, 4, 4), dtype=bool)):
+        with pytest.raises(ValueError, match="Missing or oversized visible boundary"):
+            boundary(mask, np.eye(4), 1.0)
+
+
+@pytest.mark.parametrize("value", ["5=ref.nii", "x0=ref.nii", "50=", "50"])
+def test_a_mask_needs_the_number_of_its_phase(
+    capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    """The command line refuses the argument before it opens a file."""
+    files = ["series.json", "--label", "2", "--target", "50=target.nii", "--reference", value]
+    with pytest.raises(SystemExit):
+        main(files)
+    assert "Use PHASE=mask.nii" in capsys.readouterr().err
 
 
 def test_unrelated_landmark_frame(series: list[str], capsys: pytest.CaptureFixture[str]) -> None:

@@ -32,6 +32,7 @@ import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -40,9 +41,14 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING or __package__:
-    from scripts.register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
+    from scripts.register_sensory_scan import (
+        MotionField,
+        fit_motion_field,
+        motion_landmarks,
+        nifti_grid,
+    )
 else:  # run as a file from scripts/
-    from register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
+    from register_sensory_scan import MotionField, fit_motion_field, motion_landmarks, nifti_grid
 
 
 @dataclass
@@ -96,7 +102,94 @@ def distances(tree: Any, query: np.ndarray) -> dict[str, float]:
     }
 
 
-def main() -> None:
+def compare_phase(
+    ref: Boundary, observed: Boundary, field: MotionField, check: np.ndarray
+) -> dict[str, Any]:
+    """Score the three predictions of one phase against its visible boundary.
+
+    Parameters
+    ----------
+    ref, observed : Boundary
+        Boundary of the label in the reference phase and in the target phase.
+    field : MotionField
+        Motion fitted to the landmarks of the target phase.
+    check : numpy.ndarray
+        Held-out landmarks in mm, shape ``(n, 2, 3)``: reference position, then target.
+
+    Returns
+    -------
+    dict
+        Summary of the target and, per model, the distances in mm in both directions.
+    """
+    tree = import_module("scipy.spatial").cKDTree
+    rigid = np.empty_like(ref.points)
+    predicted = np.empty_like(ref.points)
+    for start in range(0, len(ref.points), 8192):
+        batch = slice(start, start + 8192)
+        rigid[batch], predicted[batch] = field.predict(ref.points[batch])
+    target_tree = tree(observed.points)
+    models = {}
+    checks = [check[:, 0], *field.predict(check[:, 0])]
+    for name, points, landmarks in zip(
+        ("unchanged", "rigid", "rigid_plus_local"),
+        (ref.points, rigid, predicted),
+        checks,
+        strict=True,
+    ):
+        forward = distances(target_tree, points[ref.score])
+        reverse = distances(tree(points), observed.points[observed.score])
+        models[name] = {
+            "forward": forward,
+            "reverse": reverse,
+            "mean_mm": (forward["mean_mm"] + reverse["mean_mm"]) / 2,
+            "hd95_mm": max(forward["p95_mm"], reverse["p95_mm"]),
+            "held_out_mean_mm": float(np.linalg.norm(landmarks - check[:, 1], axis=1).mean()),
+        }
+    return {"target": observed.summary(), "models": models}
+
+
+def validation_report(
+    reference: str,
+    label: int,
+    margin: float,
+    held_out: list[int],
+    source: Boundary,
+    phases: dict[str, Any],
+) -> dict[str, Any]:
+    """Put the scores of every phase under the name and version of the report format.
+
+    Parameters
+    ----------
+    reference : str
+        Key of the reference phase.
+    label : int
+        Label of the structure in the masks.
+    margin : float
+        Distance from the image edge, in mm, within which no boundary is scored.
+    held_out : list of int
+        Numbers of the landmarks kept out of the fit, counted from one.
+    source : Boundary
+        Boundary in the reference phase.
+    phases : dict
+        Result of :func:`compare_phase` for each target phase.
+
+    Returns
+    -------
+    dict
+        The report as ``schemas/fluctara.motion.validation.v1.schema.json`` defines it.
+    """
+    return {
+        "schema": "fluctara.motion.validation.v1",
+        "reference": reference,
+        "label": label,
+        "margin_mm": margin,
+        "held_out": held_out,
+        "source": source.summary(),
+        "phases": phases,
+    }
+
+
+def main(arguments: Sequence[str] | None = None) -> None:
     """Keep target masks out of training and retain poor fits in the report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("series", type=Path)
@@ -110,7 +203,7 @@ def main() -> None:
         action="store_true",
         help="Reject identical selected-label voxels across phases instead of warning",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(arguments)
     if args.label <= 0 or not 0 < args.margin_mm < float("inf"):
         parser.error("Specify a positive label and a finite positive edge margin")
     key, path = args.reference
@@ -138,7 +231,6 @@ def main() -> None:
     shape = data.shape
     ref = observe(key, data == args.label, affine)
     del data
-    tree = import_module("scipy.spatial").cKDTree
     phases = {}
     for phase, target in args.target:
         fit, check, reference = motion_landmarks(args.series, phase, args.hold_out)
@@ -152,46 +244,15 @@ def main() -> None:
             if np.any(ijk.max(0) < -0.5) or np.any(ijk.min(0) >= np.array(shape) - 0.5):
                 parser.error("Landmark bounds do not overlap the mask grid")
         field = fit_motion_field(fit)
-        rigid = np.empty_like(ref.points)
-        predicted = np.empty_like(ref.points)
-        for start in range(0, len(ref.points), 8192):
-            batch = slice(start, start + 8192)
-            rigid[batch], predicted[batch] = field.predict(ref.points[batch])
         data, transform = nifti_grid(target, assume_mm=False, labels=True)
         if data.shape != shape or not np.allclose(transform, affine, atol=1e-5, rtol=0):
             parser.error("Phase masks must share one physical grid")
         observed = observe(phase, data == args.label, transform)
         del data
-        target_tree = tree(observed.points)
-        models = {}
-        checks = [check[:, 0], *field.predict(check[:, 0])]
-        for name, points, landmarks in zip(
-            ("unchanged", "rigid", "rigid_plus_local"),
-            (ref.points, rigid, predicted),
-            checks,
-            strict=True,
-        ):
-            forward = distances(target_tree, points[ref.score])
-            reverse = distances(tree(points), observed.points[observed.score])
-            models[name] = {
-                "forward": forward,
-                "reverse": reverse,
-                "mean_mm": (forward["mean_mm"] + reverse["mean_mm"]) / 2,
-                "hd95_mm": max(forward["p95_mm"], reverse["p95_mm"]),
-                "held_out_mean_mm": float(np.linalg.norm(landmarks - check[:, 1], axis=1).mean()),
-            }
-        phases[phase] = {"target": observed.summary(), "models": models}
+        phases[phase] = compare_phase(ref, observed, field, check)
     print(
         json.dumps(
-            {
-                "schema": "fluctara.motion.validation.v1",
-                "reference": key,
-                "label": args.label,
-                "margin_mm": args.margin_mm,
-                "held_out": args.hold_out,
-                "source": ref.summary(),
-                "phases": phases,
-            },
+            validation_report(key, args.label, args.margin_mm, args.hold_out, ref, phases),
             allow_nan=False,
         )
     )
