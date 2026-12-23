@@ -419,13 +419,17 @@ class TestPerformance:
 
 
 def test_zone_change_reclassifies_records_before_the_next_update() -> None:
-    """Move the same UTC records to the evening without reapplying other learning."""
+    """Move the same UTC records to the evening without reapplying other learning.
+
+    The records carry the current UTC hour, so that one offset puts them and the next
+    prediction into the same local period at any time of day.
+    """
     owner = create_clock_account()
     hour = datetime.now(datetime_module.UTC).hour
     set_local_hour(owner, hour, 14)
     engine = AdaptiveProtocolTuner()
     for score in (80.0, 82.0, 84.0):
-        engine.record_session(_record(owner, "p", score, hour=9, parameters={"intensity": 0.6}))
+        engine.record_session(_record(owner, "p", score, hour=hour, parameters={"intensity": 0.6}))
     profile = engine.get_profile(owner)
     previous = profile.afternoon_eff
     assert previous == pytest.approx(0.5871)
@@ -434,7 +438,7 @@ def test_zone_change_reclassifies_records_before_the_next_update() -> None:
         in engine.optimize(owner, "p").rationale
     )
     set_local_hour(owner, hour, 21)
-    engine.record_session(_record(owner, "p", 90.0, hour=9, parameters={"intensity": 0.6}))
+    engine.record_session(_record(owner, "p", 90.0, hour=hour, parameters={"intensity": 0.6}))
     assert profile.sessions_analyzed == 4
     assert profile.afternoon_eff == 0.5
     assert profile.evening_eff == pytest.approx(previous + 0.1 * (0.9 - previous))
