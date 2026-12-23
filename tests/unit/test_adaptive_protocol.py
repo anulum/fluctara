@@ -35,6 +35,7 @@ from fluctara.protocols.adaptive import (
     ResponsePattern,
     SessionRecord,
 )
+from tests.account_clock import create_clock_account, set_local_hour
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -415,3 +416,31 @@ class TestPerformance:
             engine.optimize("u1", "deep_relaxation")
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"bulk record+optimize took {elapsed:.3f}s"
+
+
+def test_zone_change_reclassifies_records_before_the_next_update() -> None:
+    """Move the same UTC records to the evening without reapplying other learning."""
+    owner = create_clock_account()
+    hour = datetime.now(datetime_module.UTC).hour
+    set_local_hour(owner, hour, 14)
+    engine = AdaptiveProtocolTuner()
+    for score in (80.0, 82.0, 84.0):
+        engine.record_session(_record(owner, "p", score, hour=9, parameters={"intensity": 0.6}))
+    profile = engine.get_profile(owner)
+    previous = profile.afternoon_eff
+    assert previous == pytest.approx(0.5871)
+    assert (
+        f"Afternoon response multiplier {previous:.2f} applied to prediction"
+        in engine.optimize(owner, "p").rationale
+    )
+    set_local_hour(owner, hour, 21)
+    engine.record_session(_record(owner, "p", 90.0, hour=9, parameters={"intensity": 0.6}))
+    assert profile.sessions_analyzed == 4
+    assert profile.afternoon_eff == 0.5
+    assert profile.evening_eff == pytest.approx(previous + 0.1 * (0.9 - previous))
+    prediction = engine.optimize(owner, "p")
+    assert (
+        f"Evening response multiplier {profile.evening_eff:.2f} applied to prediction"
+        in prediction.rationale
+    )
+    assert prediction.predicted_effectiveness == pytest.approx(round(90 * profile.evening_eff, 1))

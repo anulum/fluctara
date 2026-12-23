@@ -10,9 +10,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo
+
+from fluctara.platform.account_time import account_time_zone, session_period
 
 
 class ResponsePattern(StrEnum):
@@ -70,6 +73,7 @@ class AdaptiveProfile:
     evening_eff: float = 0.5
     iaf_hz: float | None = None
     sessions_analyzed: int = 0
+    period_zone: str = "UTC"
 
 
 @dataclass
@@ -145,17 +149,25 @@ class AdaptiveProtocolTuner:
 
     def get_profile(self, user_id: str) -> AdaptiveProfile:
         """Return the user's profile, creating one with every modality at 0.5 on first use."""
+        zone = account_time_zone(user_id)
         if user_id not in self._profiles:
             self._profiles[user_id] = AdaptiveProfile(
                 user_id=user_id,
+                period_zone=zone.key,
                 modality_effectiveness={m: 0.5 for m in _DEFAULT_MODALITIES},
             )
-        return self._profiles[user_id]
+        profile = self._profiles[user_id]
+        if profile.period_zone != zone.key:
+            profile.morning_eff = profile.afternoon_eff = profile.evening_eff = 0.5
+            for record in self._history.get(user_id, []):
+                self._learn_period(profile, record, zone)
+            profile.period_zone = zone.key
+        return profile
 
     def record_session(self, record: SessionRecord) -> None:
         """Add a session to the history, update the profile and keep its parameters and score."""
-        self._history.setdefault(record.user_id, []).append(record)
         profile = self.get_profile(record.user_id)
+        self._history.setdefault(record.user_id, []).append(record)
         self._update_profile(profile, record)
 
         key = f"{record.user_id}_{record.protocol_name}"
@@ -264,6 +276,18 @@ class AdaptiveProtocolTuner:
 
     # -- internal --
 
+    @staticmethod
+    def _learn_period(profile: AdaptiveProfile, rec: SessionRecord, zone: ZoneInfo) -> None:
+        """Learn only the time-of-day score, also used when replaying in a new zone."""
+        eff = rec.avg_entrainment / 100.0
+        period = session_period(rec.timestamp, zone)
+        if period == "morning":
+            profile.morning_eff += _LR * (eff - profile.morning_eff)
+        elif period == "afternoon":
+            profile.afternoon_eff += _LR * (eff - profile.afternoon_eff)
+        else:
+            profile.evening_eff += _LR * (eff - profile.evening_eff)
+
     def _update_profile(self, profile: AdaptiveProfile, rec: SessionRecord) -> None:
         for m, score in rec.modality_scores.items():
             cur = profile.modality_effectiveness.get(m, 0.5)
@@ -272,14 +296,7 @@ class AdaptiveProtocolTuner:
         if rec.modality_scores:
             profile.response_pattern = self._classify(rec.modality_scores)
 
-        eff = rec.avg_entrainment / 100.0
-        hour = rec.timestamp.hour
-        if 5 <= hour < 12:
-            profile.morning_eff += _LR * (eff - profile.morning_eff)
-        elif 12 <= hour < 18:
-            profile.afternoon_eff += _LR * (eff - profile.afternoon_eff)
-        else:
-            profile.evening_eff += _LR * (eff - profile.evening_eff)
+        self._learn_period(profile, rec, ZoneInfo(profile.period_zone))
 
         if rec.user_comfort is not None:
             if rec.user_comfort > 0.7:
@@ -367,10 +384,10 @@ class AdaptiveProtocolTuner:
         """
         from datetime import datetime as dt
 
-        hour = dt.now().hour
-        if 5 <= hour < 12:
+        period = session_period(dt.now(UTC), ZoneInfo(profile.period_zone))
+        if period == "morning":
             return "Morning", profile.morning_eff
-        if 12 <= hour < 18:
+        if period == "afternoon":
             return "Afternoon", profile.afternoon_eff
         return "Evening", profile.evening_eff
 
