@@ -896,6 +896,8 @@
 }
 
 .ln-box {
+  /* Add room below the controller without moving its signal ports. */
+  height: 60px;
   fill: var(--sensory-elevated);
   stroke: var(--dir-loop);
   stroke-width: 1.5;
@@ -913,7 +915,8 @@
 }
 
 .ln-title {
-  font: 700 9.5px/1 var(--sensory-mono);
+  font: 700 16px/1 var(--sensory-mono);
+  transform: translateY(5px);
   fill: var(--dir-loop);
   text-anchor: middle;
   letter-spacing: 0.06em;
@@ -921,8 +924,9 @@
 }
 
 .ln-sub {
-  font: 500 8.5px/1 var(--sensory-mono);
-  fill: var(--text-secondary);
+  font: 500 15px/1 Arial, sans-serif;
+  transform: translateY(13px);
+  fill: var(--text-primary);
   text-anchor: middle;
 }
 
@@ -3640,8 +3644,11 @@
 .body-svg .lt { opacity: .72; stroke-width: 2.4; }
 .body-svg .lt.is-active { opacity: 1; stroke-width: 3.1; }
 .body-svg .pk-0 { stroke: var(--bg-primary); stroke-width: 1; }
-.body-svg .ln-title { font-size: 11px; }
-.body-svg .ln-sub { font-size: 9.5px; }
+.body-svg[data-blocked="yes"] .ln-sub {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--state-refused);
+}
 .body-svg[data-phase="1"] .ln-box { stroke-width: 3; }
 .body-svg[data-blocked="yes"] .lt[data-stage="2"] {
   stroke: var(--state-refused);

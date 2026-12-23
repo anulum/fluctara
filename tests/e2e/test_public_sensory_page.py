@@ -1771,6 +1771,44 @@ def test_eeg_montage_narrow_negative_control_without_420px_rule(
             ctx.close()
 
 
+@pytest.mark.parametrize(("width", "minimum"), [(320, 8.5), (1024, 9.5)])
+def test_feedback_controller_text(
+    public_page: Page, public_site_url: str, width: int, minimum: float
+) -> None:
+    """Keep both lines legible and inside the controller after SVG scaling."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, width=width, height=940
+    )
+    try:
+        selector = page.get_by_label("Trace a feedback loop")
+        for pathway in [loop.id for loop in LOOP_SPECS] + ["blocked"]:
+            if pathway == "blocked":
+                selector.select_option("sws-plas")
+                page.locator("#sim-a2dp-btn").click()
+                assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
+            else:
+                selector.select_option(pathway)
+            metrics = page.locator(".loop-node").evaluate(
+                """node => {
+                    const [box, title, sub] = [".ln-box", ".ln-title", ".ln-sub"]
+                        .map(sel => node.querySelector(sel).getBoundingClientRect());
+                    return {
+                        height: Math.min(title.height, sub.height),
+                        gap: sub.top - title.bottom,
+                        inset: Math.min(title.left - box.left, sub.left - box.left,
+                            box.right - title.right, box.right - sub.right,
+                            title.top - box.top, box.bottom - sub.bottom)
+                    };
+                }"""
+            )
+            assert metrics["height"] >= minimum, (pathway, metrics)
+            assert metrics["gap"] >= 0, (pathway, metrics)
+            assert metrics["inset"] >= 1, (pathway, metrics)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_url: str) -> None:
     """Trace the shipped mobile diagram with manual stepping and blocked preview output."""
 
