@@ -141,6 +141,79 @@ function keyOf(layer) {
 	return layer.key ?? layer.fma[0];
 }
 
+/** Resolve a public structure against the requested stock mesh before changing the view. */
+export async function loadStructure(hash, signal, cache) {
+	const match = /^#structure\/(female|male)\/([a-z]+)$/.exec(hash);
+	if (!match || signal.aborted) return null;
+	const [, variant, key] = match;
+	const geometry = await unpackAtlas(true, variant, cache);
+	if (signal.aborted || !geometry.some(({ layer }) => keyOf(layer) === key)) return null;
+	return { geometry, variant, key, signal, mountAtlas };
+}
+
+// Bound the stock mesh in model coordinates. A sphere keeps the entire
+// structure in frame at any yaw, pitch or viewport aspect ratio.
+function addStructureFrame(regions, geometry, view) {
+	if (view?.region !== 'structure' || view.keys.length !== 1) return;
+	const mesh = geometry.find(({ layer }) => keyOf(layer) === view.keys[0]);
+	if (!mesh) return;
+	regions.structure = layerFrame(mesh.layer.title, [mesh]);
+	return mesh.layer;
+}
+
+// Compute on a layer change, never on a camera frame. Keep the source arrays separate.
+function layerFrame(title, meshes) {
+	const low = [Infinity, Infinity, Infinity];
+	const high = [-Infinity, -Infinity, -Infinity];
+	for (const { positions } of meshes) {
+		for (let i = 0; i < positions.length; i++) {
+			const axis = i % 3;
+			low[axis] = Math.min(low[axis], positions[i]);
+			high[axis] = Math.max(high[axis], positions[i]);
+		}
+	}
+	const [x, y, z] = low.map((v, i) => (v + high[i]) / 2);
+	let radiusSquared = 0;
+	for (const { positions } of meshes) {
+		for (let i = 0; i < positions.length; i += 3) {
+			const distance = (positions[i] - x) ** 2 + (positions[i + 1] - y) ** 2 + (positions[i + 2] - z) ** 2;
+			radiusSquared = Math.max(radiusSquared, distance);
+		}
+	}
+	const span = Math.sqrt(radiusSquared) * 2.4;
+	return [title, x, y, z, span, span];
+}
+
+/** Explain a rejected address without loading the other body's geometry. */
+export function structureNotice(hash) {
+	const [, model, key] = /^#structure\/(female|male)\/([a-z]+)$/.exec(hash) || [];
+	const names = {
+		uterus: 'Uterus and cervix', ovaries: 'Ovaries', tubes: 'Uterine tubes',
+		prostate: 'Prostate', ducts: 'Seminal vesicle and ducts',
+	};
+	const reason = Object.hasOwn(names, key)
+		? 'The ' + model + ' reference has no structure “' + names[key] + '”.'
+		: 'The link names a structure that this atlas does not have.';
+	const panel = document.querySelector('.sensory-volume');
+	if (!panel) return reason + ' Shown: 2D atlas.';
+	const body = panel.querySelector('[aria-label="Reference anatomy"]').value;
+	if (!['female', 'male'].includes(body)) return reason + ' The view is unchanged.';
+	const active = panel.querySelectorAll('.thorax-layers input:checked');
+	const layer = active.length === 1 ? active[0].parentElement.textContent + ', ' : '';
+	return reason + ' Shown: ' + layer + body + ' reference.';
+}
+
+function structureLink(anchor, reference, layer) {
+	anchor.hidden = !layer || !['female', 'male'].includes(reference);
+	if (anchor.hidden) {
+		anchor.removeAttribute('href');
+		anchor.textContent = '';
+		return;
+	}
+	anchor.href = '/human-holonomic-atlas/body.html#structure/' + reference + '/' + keyOf(layer);
+	anchor.textContent = layer.title + ' · Human Holonomic Atlas';
+}
+
 // Keep source order. Each block encloses 24 consecutive triangles in object
 // space, so rotation, cut depth and specimen comparison never rebuild the index.
 const blockSize = 24 * 3;
@@ -539,6 +612,39 @@ function surfaceSite(mesh, seed, radius = 0.1) {
 	return hit;
 }
 
+function setReferenceRegions(regions, female) {
+	regions.full = ['Whole body', 0, female ? 40 : 47, 0, female ? 176 : 194, 111];
+	regions.upper = ['Upper body', 0, 0, 0, 104, 110];
+	regions.head = ['Head', 0, -32, 0, 33, 26];
+	// The two HRA meshes differ in hand span and distance from the chest.
+	const wrist = female ? [38, 3, 34, 30] : [40, 2, 34, 34];
+	regions.left = ['Left wrist', female ? 38 : 41, ...wrist];
+	regions.right = ['Right wrist', female ? -38 : -41, ...wrist];
+	regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
+}
+
+function atlasRegions(hra, female, scan) {
+	const regions = {
+		full: ['Whole body', 0, 44, 0, 187, 76],
+		upper: ['Upper body', 0, 0, 0, 102, 74],
+		head: ['Head', 0, -30, 0, 32, 25],
+		chest: ['Chest', 0, 0, 0, 51, 38],
+		// Include the fingertips when rotating the wrist at default zoom.
+		left: ['Left wrist', 26, 45, 5, 35, 31],
+		right: ['Right wrist', -26, 45, 5, 35, 31],
+		selected: ['Selected site', 0, 0, 0, 30, 24],
+	};
+	if (hra) setReferenceRegions(regions, female);
+	if (scan) {
+		if (scan.regional) delete regions.selected;
+		regions.full = ['My scan', 0, scan.h * 0.259, 0, scan.h * 1.08, scan.w * 1.1];
+		for (const id of ['upper', 'head', 'chest', 'left', 'right']) delete regions[id];
+	} else if (!hra) regions.legs = ['Legs', 0, 82, 0, 108, 52];
+	if (!hra && !scan) regions.arm = ['Left arm & neck', 15, 18, 0, 91, 41];
+	if (!hra && !scan) regions.otherArm = ['Right arm & neck', -15, 18, 0, 91, 41];
+	return regions;
+}
+
 function link(text, href) {
 	const a = document.createElement('a');
 	a.href = href;
@@ -595,39 +701,15 @@ export function mountAtlas(
 	}
 	const region = document.createElement('select');
 	region.setAttribute('aria-label', 'Atlas region');
-	const regions = {
-		full: ['Whole body', 0, 44, 0, 187, 76],
-		upper: ['Upper body', 0, 0, 0, 102, 74],
-		head: ['Head', 0, -30, 0, 32, 25],
-		chest: ['Chest', 0, 0, 0, 51, 38],
-		// Include the fingertips when rotating the wrist at default zoom.
-		left: ['Left wrist', 26, 45, 5, 35, 31],
-		right: ['Right wrist', -26, 45, 5, 35, 31],
-		selected: ['Selected site', 0, 0, 0, 30, 24],
-	};
-	if (hra) {
-		regions.full = ['Whole body', 0, female ? 40 : 47, 0, female ? 176 : 194, 111];
-		regions.upper = ['Upper body', 0, 0, 0, 104, 110];
-		regions.head = ['Head', 0, -32, 0, 33, 26];
-		// The two HRA meshes differ in hand span and distance from the chest.
-		const wrist = female ? [38, 3, 34, 30] : [40, 2, 34, 34];
-		regions.left = ['Left wrist', female ? 38 : 41, ...wrist];
-		regions.right = ['Right wrist', female ? -38 : -41, ...wrist];
-		regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
-	}
-	if (scan) {
-		if (scan.regional) delete regions.selected;
-		regions.full = ['My scan', 0, scan.h * 0.259, 0, scan.h * 1.08, scan.w * 1.1];
-		for (const id of ['upper', 'head', 'chest', 'left', 'right']) delete regions[id];
-	} else if (!hra) regions.legs = ['Legs', 0, 82, 0, 108, 52];
-	if (!hra && !scan) regions.arm = ['Left arm & neck', 15, 18, 0, 91, 41];
-	if (!hra && !scan) regions.otherArm = ['Right arm & neck', -15, 18, 0, 91, 41];
+	const regions = atlasRegions(hra, female, scan);
+	const linkedLayer = addStructureFrame(regions, geometry, previous);
 	if (whole) for (const [id, [name]] of Object.entries(regions)) region.add(new Option(name, id));
-	region.onchange = reframe;
 
 	const box = document.createElement('details');
 	box.className = 'thorax-layers';
 	const summary = document.createElement('summary');
+	const card = document.createElement('a');
+	card.className = 'underline';
 	const grid = document.createElement('div');
 	const toggles = layers.map((layer) => {
 		const label = document.createElement('label');
@@ -696,13 +778,39 @@ export function mountAtlas(
 					: 'Ribs, sternum & diaphragm opacity',
 		opacity,
 	);
+	function inDetail() {
+		return region.value === 'structure' || region.value === 'layers';
+	}
+	function fitLayers() {
+		const enabled = geometry.filter((_, i) => toggles[i].checked);
+		if (enabled.length === 1 && enabled[0].layer === linkedLayer) {
+			region.value = 'structure';
+			return;
+		}
+		if (!regions.layers) region.add(new Option('Selected layers', 'layers'));
+		regions.layers = layerFrame('Selected layers', enabled);
+		region.value = 'layers';
+	}
+	function discardLayerFrame() {
+		if (regions.layers && region.value !== 'layers') {
+			region.querySelector('[value="layers"]').remove();
+			delete regions.layers;
+		}
+	}
 	function update() {
+		discardLayerFrame();
 		const count = toggles.filter((input) => input.checked).length;
+		structureLink(card, reference, count === 1 ? layers[toggles.findIndex(input => input.checked)] : null);
 		summary.textContent = 'Anatomical layers · ' + count + ' / ' + layers.length;
 		for (const input of toggles) input.disabled = count === 1 && input.checked;
 		invalidate();
 	}
 	grid.onchange = () => {
+		// An added layer may lie entirely outside the linked organ's bounds.
+		if (inDetail()) {
+			fitLayers();
+			resetStructureView();
+		}
 		preset.value = 'custom';
 		update();
 	};
@@ -858,6 +966,20 @@ export function mountAtlas(
 	isolate.setAttribute('aria-label', 'Isolate probed layer');
 	isolate.hidden = true;
 	let isolated = -1;
+	function resetStructureView() {
+		zoom.value = '100';
+		section.value = section.max;
+		isolated = -1;
+		cancelPick();
+	}
+	region.onchange = () => {
+		if (region.value !== 'structure') return reframe();
+		resetStructureView();
+		preset.value = 'custom';
+		opacity.value = '100';
+		toggles.forEach((input, i) => (input.checked = layers[i] === linkedLayer));
+		update();
+	};
 	isolate.onchange = () => {
 		isolated = layers.findIndex((layer) => keyOf(layer) === isolate.value);
 		invalidate();
@@ -984,8 +1106,12 @@ export function mountAtlas(
 		move(0.5, 0.5);
 	};
 	// Preserve viewing parameters, never project one specimen's mesh IDs onto another.
-	let unavailable = 0;
-	if (previous) {
+	function restoreRegion() {
+		if (previous.region === 'layers' && preset.value === 'custom') fitLayers();
+		else region.value = Object.hasOwn(regions, previous.region) ? previous.region : 'full';
+	}
+	function restoreLayers() {
+		let unavailable = 0;
 		if (previous.preset === 'custom') {
 			const matched = layers.map((layer) => previous.keys.includes(keyOf(layer)));
 			const count = matched.filter(Boolean).length;
@@ -996,7 +1122,7 @@ export function mountAtlas(
 			preset.value = previous.preset;
 			preset.onchange();
 		}
-		region.value = previous.region;
+		restoreRegion();
 		zoom.value = previous.zoom;
 		opacity.value = previous.opacity;
 		section.value = previous.section;
@@ -1004,14 +1130,17 @@ export function mountAtlas(
 		setProbe(previous.probing);
 		isolated = layers.findIndex((layer) => keyOf(layer) === previous.isolated);
 		move(...previous.cursor);
+		return unavailable;
 	}
-	scene.before(box, report, isolate);
+	const unavailable = previous ? restoreLayers() : 0;
+	scene.before(box, card, report, isolate);
 	if (whole && !scan?.regional) scene.before(calibration);
 	scene.parentNode.append(credit);
 	update();
 	return {
 		unavailable,
 		regional: !!scan?.regional,
+		inDetail,
 		snapshot() {
 			return {
 				region: region.value,
@@ -1136,6 +1265,7 @@ export function mountAtlas(
 		},
 		resetZoom() {
 			if (whole) region.value = 'full';
+			discardLayerFrame();
 			zoom.value = '100';
 			invalidate();
 		},
@@ -1145,6 +1275,7 @@ export function mountAtlas(
 			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated);
 		},
 		dispose() {
+			card.remove();
 			box.remove();
 			probe.remove();
 			report.remove();

@@ -168,13 +168,23 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     const place=sections.length===1?'at '+first:'from '+first+' to '+last;
     const held=facts.some(fact=>fact.dataset.for===key)?key:'none';
     el('name').textContent=title+' · what this atlas holds';
+    el('model').hash='structure/'+sex.value+'/'+key;
     el('shape').textContent='In '+sections.length+' of '+ref.levels.length+' sections, '+place+
       ' mm below the top of the head. At most '+width.toFixed(1)+' mm from side to side and '+
       deep.toFixed(1)+' mm from front to back in one section.';
     for(const fact of facts)fact.hidden=![held,sex.value].includes(fact.dataset.for);
     card.hidden=false;
   }
+  // Say so when the reference lacks the structure, instead of passing off another one.
+  function note(who,key){
+    const named=[...pack.female.groups,...pack.male.groups].find(g=>g.key===key);
+    el('missing').textContent=(who&&named?'The '+who+' reference has no structure “'+named.title+'”.':
+      'The link names a structure that this atlas does not have.')+
+      ' Shown: '+chosen().title+', '+sex.value+' reference.';
+    el('missing').scrollIntoView({block:'nearest'});
+  }
   function draw(){
+    el('missing').textContent='';
     const i=+level.value,focus=chosen();
     el('i').textContent='Section '+(i+1)+' / '+ref.levels.length;
     const height=ref.levels[i]*10;
@@ -247,7 +257,8 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
     for(const b of views)b.onclick=()=>{rotation.value=b.dataset.yaw;projection()};
-    sex.onchange=()=>change();organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
+    sex.onchange=()=>{const key=organ.value;change();if(organ.value!==key)note(sex.value,key)};
+    organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
     el('next').onclick=()=>{level.stepUp();draw()};
@@ -288,6 +299,8 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       // Stock site height in tenths of a millimetre. Pack levels use cm.
       if(ref&&location.hash==='#main-content')return;
       const [,who,key]=/^#structure\/(female|male)\/([a-z]+)$/.exec(location.hash)||[];
+      const lost=location.hash.startsWith('#structure/')&&!pack[who]?.groups.some(g=>g.key===key);
+      if(ref&&lost)return note(who,key);
       const [,model,value]=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash)||[];
       const z=Number(value)/100,levels=pack[model]?.levels;
       const panel=el('origin'),back=el('return');
@@ -297,8 +310,9 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
         panel.hidden=true;
         el('originText').textContent='';
         sex.value=who||'female';
-        change(key||'heart');
-        if(who)show();
+        change(lost||!key?'heart':key);
+        if(lost)note(who,key);
+        else if(who)show();
         return;
       }
       site={model,z};
