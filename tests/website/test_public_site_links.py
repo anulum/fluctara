@@ -5,11 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Packaged website link regression tests
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+from tools.public_atlas_addresses import FOLDER
 from tools.public_site_links import check_links
+
+SITE = Path(__file__).resolve().parents[2] / "docs/site"
 
 
 class ArtifactLinksTest(unittest.TestCase):
@@ -46,3 +50,24 @@ class ArtifactLinksTest(unittest.TestCase):
                 home.write_text(f'<a href="{guess}">Manual</a>')
                 with self.assertRaisesRegex(ValueError, "missing /manual"):
                     check_links(home.parent)
+
+    def test_a_view_that_no_script_of_the_atlas_answers_is_a_broken_link(self) -> None:
+        """Change one real link of the published atlas at a time."""
+        for page, link, broken in (
+            (
+                "index.html",
+                "./body.html#structure/female/heart",
+                "body.html#structure/female/liver",
+            ),
+            ("body.html", "./conditions.html#blood", "conditions.html#plasma"),
+            ("body.html", "./index.html#wet-skin", "index.html#dry-skin"),
+        ):
+            with self.subTest(broken), tempfile.TemporaryDirectory() as tmp:
+                site = Path(tmp) / "site"
+                shutil.copytree(SITE, site)
+                source = site / FOLDER / page
+                text = source.read_text(encoding="utf-8")
+                self.assertIn(link, text)
+                source.write_text(text.replace(link, f"./{broken}"), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, broken):
+                    check_links(site)

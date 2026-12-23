@@ -17,7 +17,6 @@ import pytest
 from tools.check_docs_links import answered_views
 from tools.public_atlas_addresses import FOLDER, view_addresses
 from tools.public_site_gate import validate
-from tools.public_site_links import check_links
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "docs/site"
@@ -43,10 +42,10 @@ def test_the_addresses_come_from_the_published_scripts(tmp_path: Path) -> None:
         ("body.html", "./index.html#wet-skin", "./index.html#dry-skin"),
     ],
 )
-def test_both_checks_refuse_a_view_that_no_script_answers(
+def test_the_site_gate_refuses_a_view_that_no_script_answers(
     tmp_path: Path, page: str, link: str, broken: str
 ) -> None:
-    """Change one real link of the published site and let both checks find it."""
+    """Change one real link of the published site; tests/website holds the other check to it."""
     site = tmp_path / "site"
     shutil.copytree(SITE, site)
     source = site / FOLDER / page
@@ -54,8 +53,6 @@ def test_both_checks_refuse_a_view_that_no_script_answers(
     assert link in text
     source.write_text(text.replace(link, broken), encoding="utf-8")
     assert f"{FOLDER}/{page}: broken fragment link: {broken}" in validate(site)
-    with pytest.raises(ValueError, match=broken.removeprefix("./")):
-        check_links(site)
 
 
 def test_the_link_audit_leaves_out_the_answered_views_only(tmp_path: Path) -> None:
