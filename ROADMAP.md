@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-22. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-23. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -121,6 +121,12 @@ A sensory atlas, privacy and verification release:
 
 - Signed Python packages: the signing job of v0.4.0 had stopped, so that tag has none
 - Combined coverage floor 100.00 % of the Python statements and branches
+
+## v0.4.2 — Released 2026-12-23
+
+- Privacy: no reading outlives a withdrawal, in session recordings, tracker reports and an interrupted cleanup
+- Human Holonomic Atlas: the two reference bodies first, a card for each of 31 structures, links to and from the 3D body
+- Account time zone in goals, sleep protocols, protocol tuning and adaptive learning
 
 ## Next
 

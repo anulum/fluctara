@@ -8,7 +8,7 @@ Fluctara computes personalised binaural and isochronic audio protocols from a 16
 
 |                     |                                                           |
 |---------------------|-----------------------------------------------------------|
-| **Status**          | Active development, v<!-- metric:version -->0.4.1<!-- /metric --> (public API may still change) |
+| **Status**          | Active development, v<!-- metric:version -->0.4.2<!-- /metric --> (public API may still change) |
 | **License**         | AGPL-3.0-or-later (commercial licensing available)        |
 | **Python**          | \>= 3.14                                                  |
 | **Rust**            | 2024 edition, <!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_modules -->230+<!-- /metric --> modules, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests |

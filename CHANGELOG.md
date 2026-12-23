@@ -15,6 +15,245 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-23
+
+A privacy and atlas release. Up to 0.4.1 a reading could be stored after the biometric choice had been
+withdrawn, or without the choice inside the free `extra` field of a session recording, and a withdrawal
+that failed half way was not repeated. All of these are repaired. The Human Holonomic Atlas starts with
+the two reference bodies, and each of its structures opens on the 3D body.
+
+### Before you upgrade
+
+- A reading in a session recording, also one inside `extra`, needs the biometric choice and a session that
+  belongs to the account of the caller. Without the choice the server answers 403, without an owner 404.
+  Samples of the protocol alone need neither.
+- A withdrawal that could not clear every store answers 503. Send the same request again.
+- A tracker report that waited while its choice was withdrawn and given again answers 403 with the reason
+  `choice_changed`. Send a new report.
+- The first start adds one index to the database of the privacy choices.
+
+### Fixed (2026-12-23 — Local adaptive learning)
+
+- Learn daily response patterns in account time. Rebuild the three time periods from retained
+  sessions when the time zone changes. Other profile settings stay in place.
+
+### Added (2026-12-23 — Atlas links to the 3D body)
+
+- Open the structure of a body section on the 3D body. The card of each
+  of the 31 structures has the link, on the website, in the application
+  and in the copy that a reader saves.
+
+### Changed (2026-12-23 — atlas research tools)
+
+- The menu of the Human Holonomic Atlas names the four tools that open a report of the reader as a group, "Research tools".
+- Each of these tools opens with a synthetic example. Three examples are new and come out of the published exporters, run on invented shapes and landmarks. "Clear and restore example" removes an opened report.
+- The CT surface review can be saved for use without a network, like the other viewers.
+
+### Fixed (2026-12-23 — Atlas return link)
+
+- Align the return link with the anatomical layer controls in Sensory.
+
+### Fixed (2026-12-23 — Atlas links to a structure)
+
+- Name the missing structure when a link or a change of the body asks the
+  whole-body sections for one that the reference does not have. The page
+  showed the heart without a word. A wrong link now leaves an open view as
+  it is.
+
+### Changed (2026-12-23 — atlas section format)
+
+- The page with the whole-body sections is 9,618 bytes smaller. It holds the same contours in a new order of bytes, described by the version 2 schema. Copies saved earlier keep their own reader and the version 1 schema.
+
+### Fixed (2026-12-23 — Links to a body section)
+
+- A link to a body section or to a structure moves the page to the picture of
+  that section when it lies outside the screen, as on a phone. The note about
+  the origin of a linked section stands beside the picture.
+
+### Added (2026-12-23 — atlas structures)
+
+- The Human Holonomic Atlas starts with the female and the male reference body. A click on an organ, or on one of 18 names, opens its card.
+- The card states where the structure lies and how large it is, which measured values the atlas holds, their source, licence and uncertainty, and where nothing is known.
+- The links of a card open the named sample on the page with the measurements.
+
+### Fixed (2026-12-23 — Way back from the atlas in the application)
+
+- The link from the atlas overview back to the Devices page of the
+  application led to a missing page. It has the right address now.
+
+### Fixed (2026-12-23 — Retry consent cleanup)
+
+- Retry cleanup on repeated withdrawals. Continue with other biometric stores
+  or device connections after a failure and report incomplete cleanup to callers.
+
+### Fixed (2026-12-23 — Local session goals)
+
+- Use the account time zone for both the order of suggested goals and the suggested hour.
+
+### Fixed (2026-12-23 — stored audio outputs)
+
+- The server keeps the answers to the newest 50 observations of an audio output for an exact replay. It kept every one, and an open devices page observes its output every five minutes, so the record grew without end.
+
+### Fixed (2026-12-23 — Protocol tuning)
+
+- Apply the account time zone to learned protocol scores and the explanation of each prediction.
+
+### Fixed (2026-12-23 — provider key answer)
+
+- `POST /api/v3/advanced-ai/config/api-key` says that the key was not stored. It reported "API key set" although the key is only checked for its length.
+
+### Fixed (2026-12-23 — Recording metadata)
+
+- Require biometric consent and a session owner for batches containing
+  non-empty `extra` metadata, including nested readings.
+
+### Fixed (2026-12-23 — Sensory feedback curves)
+
+- Separate the paths from the scalp and ear to the controller on wide
+  screens. When a depth cut leaves one sensor on the body and two in
+  the top row, route the outer connections around the middle one.
+
+### Fixed (2026-12-23 — Sensory map labels)
+
+- Keep sensor names and status text legible when the map narrows
+  beside the inspector.
+
+### Fixed (2026-12-23 — Sensory map labels with wide fonts)
+
+- Keep the longest sensor names inside the map on systems whose font is
+  wide, such as DejaVu Sans. A name that would cross the edge is condensed;
+  the others keep their size.
+
+### Fixed (2026-12-23 — Sensory feedback paths)
+
+- Keep feedback paths in screen order when the depth cut places several
+  sensors in one row. Selecting a different sensor keeps its connection
+  on the same controller port. Leave space under dimmed markers so
+  a line underneath cannot light up an unrelated sensor.
+
+### Fixed (2026-12-23 — Sensory reference lighting)
+
+- Light the edges of translucent reference skin so fingers and limbs
+  stand out against the grid. Preserve the opacity setting and the
+  lighting of the internal structures.
+
+### Fixed (2026-12-23 — Sensory feedback labels)
+
+- Enlarge both lines of the feedback controller and highlight blocked
+  output on small maps. Keep the signal paths anchored in place.
+
+### Fixed (2026-12-23 — Sensory display density)
+
+- The signal graph and 3D annotations now redraw when the window
+  moves between displays with different pixel densities.
+
+### Fixed (2026-12-23 — Sensory touch controls)
+
+- Keep the original drag active when another finger lifts from the 3D
+  view. Stop rotation or probe movement when the original contact is
+  cancelled.
+
+### Fixed (2026-12-23 — Sensory 3D selection)
+
+- Mark the selected sensor with an inner ring during feedback paths.
+  Select an endpoint outside the cut by tapping its label or marker.
+
+### Fixed (2026-12-23 — Isolated structures)
+
+- When a link frames a single structure, unrelated sensor markers and
+  feedback paths stay out of the view. Choose a body region to see them
+  again with the same sensor selected.
+
+### Fixed (2026-12-23 — Sensory volume detail)
+
+- Keep more detail while rotating the 3D body on wide displays by
+  leaving transparent side margins out of the volume render. Keep the
+  sensor overlay and reference anatomy at full width.
+
+### Fixed (2026-12-23 — Sensory 3D captions)
+
+- Wrap long sensor names in the 3D cut view so the letters stay readable
+  on narrow screens. Keep the route markers in their original positions.
+
+### Fixed (2026-12-23 — Returning to an anatomical detail)
+
+- Choose the linked organ again after viewing the whole body to see
+  just that organ. Adding another layer by hand adjusts the view to
+  show both structures.
+
+### Fixed (2026-12-23 — Sensory signal paths)
+
+- Pause a front-only path when the body turns away. Keep the selected
+  step and show where to find the path. The two scalp loops continue
+  to use their own back view.
+
+### Added (2026-12-23 — Sensory structure links)
+
+- Open one structure from a female or male reference in the 3D view.
+  The camera fits the structure to the screen. Follow the link beside
+  the layer controls to see its Human Holonomic Atlas card.
+- If the reference lacks the requested structure, the current view stays
+  in place. A change of view cancels a pending request.
+
+### Fixed (2026-12-23 — Sensory wrist views)
+
+- Keep the fingertips in view when rotating either wrist at default zoom
+  on the female, male and BodyParts3D reference models.
+
+### Fixed (2026-12-23 — Session prediction)
+
+- The standalone SessionPredictor uses account time for the session hour and UTC for elapsed days across daylight saving changes. The application does not yet call it.
+
+### Fixed (2026-12-23 — Session recording consent)
+
+- Include in-flight readings when clearing a session recording after withdrawal.
+  Require an account-linked session for readings. Protocol-only samples remain available.
+
+### Fixed (2026-12-23 — Session storage)
+
+- Roll back a failed session write before accepting another. A rejected recording batch
+  leaves no partial samples for a later request to save.
+
+### Fixed (2026-12-23 — Local bedtime)
+
+- Select sleep protocols using the time zone of the signed-in account.
+
+### Fixed (2026-12-23 — SQLite writes)
+
+- A short clash between SQLite writers can now clear before a session record is saved. The store retries the lock once before writing and reports a persistent lock to the caller.
+
+### Fixed (2026-12-23 — Tracker consent)
+
+- Prevent a queued tracker report from being stored after consent is
+  withdrawn and granted again. Renewals keep uninterrupted writes valid.
+
+### Changed (2026-12-22 — Human Holonomic Atlas)
+
+- Every page of the atlas has the same menu, which marks the open page. The surface review had no link back.
+- The first page introduces each page in one sentence and separates the reference data from the tools that need a report of your own.
+- Links and pages carry the same names. Text no longer touches the controls below it.
+
+### Fixed (2026-12-22 — first two-factor set-up)
+
+- Two-factor sign-in can be turned on in a new installation before anyone has used a passkey there. The
+  request failed with status 500, because it needs a table that only the passkey routes created.
+
+### Fixed (2026-12-22 — eye tracker records)
+
+- An eye tracker record with a pupil diameter too large to convert to millimetres is refused. It gave an infinite diameter.
+
+### Fixed (2026-12-22 — website menus)
+
+- The top menu links the Human Holonomic Atlas and marks the page that is open.
+- The footer links the atlas, the prices, the terms of sale and the statutory rights. The site check now refuses a published page that the footer omits.
+- On a phone the footer links stand in two columns, so the page is shorter.
+
+### Changed (2026-12-20 — Sensory rendering)
+
+- Soften the illustrative body's silhouette and improve the separation
+  of anatomical layers with directional lighting. Refine stationary
+  views while keeping the interactive pixel limits during rotation.
+
 ## [0.4.1] — 2026-12-22
 
 The packages of this release are signed. The service is the one of 0.4.0: read its
