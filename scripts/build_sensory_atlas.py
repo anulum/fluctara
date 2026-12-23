@@ -79,7 +79,7 @@ def app_index(site: Path, page: str) -> str:
     page = replace_one(page, "</main>", f"</main><script>{js}</script>")
     for tag, block in (("style", css), ("script", js)):
         page = replace_one(page, f"{tag}-src 'self'", f"{tag}-src '{digest(block)}'")
-    page = replace_one(page, 'href="/sensory/"', 'href="/devices/"')
+    page = replace_one(page, 'href="/sensory/"', 'href="/devices"')
     return replace_one(
         page,
         "<span>Research atlas</span>",
@@ -162,7 +162,7 @@ def build(site: Path, app_atlas: Path | None = None) -> bytes:
                 raise ValueError(f"App atlas differs from the website: {name}")
     pages["index.html"] = replace_one(
         pages["index.html"],
-        '<a href="/devices/">← FLUCTARA</a>',
+        '<a href="/devices">← FLUCTARA</a>',
         '<a href="./index.html">FLUCTARA</a>',
     )
     check_pages(pages)

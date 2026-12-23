@@ -35,7 +35,7 @@ def test_atlas_release(
     with zipfile.ZipFile(output) as archive:
         assert archive.testzip() is None
         assert set(archive.namelist()) == {p.name for p in SITE.glob("*.html")}
-        assert b"/devices/" not in archive.read("index.html")
+        assert b"/devices" not in archive.read("index.html")
         assert b'href="./review.html"' in archive.read("index.html")
         assert b'href="./index.html"' in archive.read("review.html")
     output.unlink()

@@ -7,6 +7,7 @@
 # Fluctara — Check standalone and Devices viewer synchronisation
 """Verify the read-only and writing modes on actual Atlas pages."""
 
+import re
 import runpy
 import shutil
 import sys
@@ -39,6 +40,9 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     sync.main()
     argv.append("--check")
     sync.main()
+    # The application serves its exported page at this address only, without a final slash.
+    overview = (peer / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'href="(/[^"]*)"', overview) == ["/devices"]
     body = peer / "body.html"
     original = body.read_bytes()
     body.write_bytes(original + b"\n")
