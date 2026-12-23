@@ -484,6 +484,29 @@ function controllerRow(points, height, wide, cx, half, box) {
 	return base;
 }
 
+// Marker paint order changes with selection. Assign controller ports in
+// screen order, including the row of endpoints above a depth cut.
+function routeOrder(a, b) {
+	return a.y - b.y || a.x - b.x;
+}
+
+// Remove the overlay beneath dimmed markers in one pass. A bright
+// feedback path must not turn an unrelated sensor into an endpoint.
+// Anatomy lives on the separate WebGL canvas and remains visible.
+function clearMarkerDiscs(ctx, points, selected) {
+	ctx.save();
+	ctx.globalCompositeOperation = 'destination-out';
+	ctx.fillStyle = '#000';
+	ctx.beginPath();
+	for (const { x, y, site } of points) {
+		if (site.route || site.id === selected) continue;
+		ctx.moveTo(x + 7, y);
+		ctx.arc(x, y, 7, 0, 2 * Math.PI);
+	}
+	ctx.fill();
+	ctx.restore();
+}
+
 function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	const gate = state.blocked;
 	const input = '#63ebff',
@@ -495,7 +518,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
 	if (state.controller) {
-		const route = points.filter(p => p.site.route).sort((a, b) => a.y - b.y);
+		const route = points.filter(p => p.site.route).sort(routeOrder);
 		const wide = width >= 560;
 		const half = wide ? 66 : 46;
 		const box = wide ? 30 : 19;
@@ -565,6 +588,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 				ctx.fill();
 			}
 		}
+		clearMarkerDiscs(ctx, points, state.selected);
 		const accent = gate ? stop : '#afccff';
 		ctx.fillStyle = '#0a1923';
 		ctx.fillRect(cx - half, cy - box, half * 2, box * 2);

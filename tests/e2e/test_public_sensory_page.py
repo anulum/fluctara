@@ -3338,6 +3338,48 @@ def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None
         page.context.close()
 
 
+def test_cut_feedback_input_keeps_left_port(public_page: Page, public_site_url: str) -> None:
+    """The left chest input stays clear of both orange outputs as selection changes."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=840,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.get_by_label("Cut depth from the front").press("Home")
+        canvas = page.locator(".volume-scene canvas").last
+        canvas.scroll_into_view_if_needed()
+        for column, site in enumerate(("chest-ecg", "ears-audio", "body-tactile")):
+            page.get_by_label("Inspect sensory site").select_option(site)
+            page.wait_for_function(
+                """column => {
+                    const c = document.querySelector('.volume-scene canvas[tabindex]');
+                    const scale = c.width / c.clientWidth;
+                    const ctx = c.getContext('2d');
+                    const x = c.width * (column + 0.5) / 3;
+                    const ring = ctx.getImageData(x - 7 * scale, 32 * scale,
+                        14 * scale, 14 * scale).data;
+                    if (!ring.some((r, i) => i % 4 === 0 && r > 220 && ring[i + 1] > 220 &&
+                        ring[i + 2] > 220 && ring[i + 3] > 160)) return false;
+                    const top = Math.round(c.clientHeight * 0.69) - 46;
+                    // Read a full dash period just above the left controller port.
+                    const pixels = ctx.getImageData(
+                        30 * scale, top * scale, 10 * scale, 20 * scale).data;
+                    return pixels.some((r, i) => i % 4 === 0 && pixels[i + 2] > 175 &&
+                        pixels[i + 2] > r + 65 && pixels[i + 3] > 100);
+                }""",
+                arg=column,
+                timeout=10000,
+            )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_volume_cut_sensor_captions(public_page: Page, public_site_url: str) -> None:
     """A long endpoint name wraps on mobile and returns to one line on resize."""
     page, errors, exceptions, external = _open_audited_page(
