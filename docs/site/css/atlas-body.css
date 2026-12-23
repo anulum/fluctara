@@ -106,6 +106,7 @@ h3 { margin-block:1em; }
 }
 :scope nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
 :scope nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+:scope nav.atlas-menu span { flex-basis: 100%; padding-top: 6px; font-size: 13px; color: var(--atlas-muted); }
 :scope > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 :scope nav a:hover, :scope a:focus-visible { color: white; text-decoration: underline; }
 :scope :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
@@ -157,6 +158,7 @@ h3 { margin-block:1em; }
   :scope > nav, :scope > .atlas-page > nav { gap: 2px 16px; margin-bottom: 20px; }
   :scope > nav a, :scope > .atlas-page > nav a { font-size: 13px; }
   :scope nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  :scope nav.atlas-menu span { grid-column: 1 / -1; }
 }
 
 }

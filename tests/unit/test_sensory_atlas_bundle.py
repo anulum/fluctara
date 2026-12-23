@@ -112,6 +112,7 @@ def test_every_page_has_the_menu_and_the_heading_named_in_it() -> None:
         page = (SITE / name).read_text(encoding="utf-8")
         assert apply_menu(page, name) == page
         assert page.count(f'<a href="./{name}" aria-current="page">{label}</a>') == 1
+        assert page.count('<span>Research tools</span><a href="./interior.html"') == 1
         heading = re.search(r"<h[12][^>]*>(.*?)</h[12]>", page.split("<body>")[1])
         assert heading is not None
         assert heading[1] == label

@@ -338,6 +338,13 @@ The two bodies on the overview are drawn from the same sections by
 `scripts/build_atlas_figure.py`. The synchronisation below writes them, and
 its `--check` mode refuses an overview that differs from the sections.
 
+The four research tools open with a synthetic example until the reader
+opens a report. `scripts/build_atlas_examples.py` makes the examples of
+three of them: it runs the exporters described here on two ellipsoids and
+48 invented landmarks and writes the reports into the page sources. Run it
+after a change of an exporter, then `python scripts/build_sensory_review.py`
+and the synchronisation below. Its `--check` mode refuses a stale example.
+
 After an intentional reference update, review both mesh digests, the
 sampling bounds and output before replacing the standalone page. Run
 `python scripts/sync_sensory_atlas.py --app ../fluctara-app` and then

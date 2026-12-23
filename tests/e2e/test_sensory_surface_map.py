@@ -104,13 +104,20 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
         write_map(path, data)
         original = path.read_text(encoding="utf-8")
         path.write_text("<script>document.title='untrusted'</script>" + original, encoding="utf-8")
+        expect(review.locator("#message")).to_contain_text("Synthetic example")
+        expect(review.locator("#organs button")).to_have_text(["Heart", "Liver"])
+        shown = review.locator("#distance").inner_text()
+        assert shown != "0.00 mm"
         upload = review.get_by_label("Surface map HTML")
         upload.set_input_files(path)
         expect(review.locator("#distance")).to_have_text("3.00 mm")
         review.locator("#direction").select_option("reference")
         expect(review.locator("#distance")).to_have_text("0.00 mm")
-        review.get_by_role("button", name="Clear map").click()
-        expect(review.locator("#organs button")).to_have_count(0)
+        restore = review.get_by_role("button", name="Clear and restore example")
+        restore.click()
+        expect(review.locator("#organs button")).to_have_text(["Heart", "Liver"])
+        expect(review.locator("#distance")).to_have_text(shown)
+        expect(restore).to_be_hidden()
         ambiguous = original.replace('"Heart":', '"He\\u0061rt":null,"Heart":', 1)
         assert ambiguous != original
         for value in (ambiguous, "not a map", original + original):

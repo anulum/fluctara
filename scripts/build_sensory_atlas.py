@@ -37,6 +37,8 @@ MENU = (
     ("review.html", "CT surface review"),
 )
 PAGES = tuple(name for name, _ in MENU)
+#: The pages from here on open a report of the reader. The menu names them as a group.
+FIRST_TOOL = "interior.html"
 MENU_START = '<nav class="atlas-menu" aria-label="Human Holonomic Atlas">'
 
 
@@ -50,6 +52,8 @@ def replace_one(text: str, before: str, after: str) -> str:
 def apply_menu(page: str, current: str) -> str:
     """Write the one menu of the atlas into a page and mark the page that is open."""
     links = "".join(f'<a href="./{name}">{label}</a>' for name, label in MENU)
+    first = f'<a href="./{FIRST_TOOL}">'
+    links = replace_one(links, first, f"<span>Research tools</span>{first}")
     links = replace_one(links, f'"./{current}"', f'"./{current}" aria-current="page"')
     before, found, rest = page.partition(MENU_START)
     if not found or MENU_START in rest:

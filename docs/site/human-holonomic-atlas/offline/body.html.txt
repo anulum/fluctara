@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-B9OAATys0ZMvxMewPKXG4bTKMc+dM5Tkrb5FOho8Cwo='; script-src 'sha256-ynJyKc3hheqxjxjIeSyWYbOOs3DA/Iyak/lFSfu9ZIw='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-MfvbprIC+WZlAurl9pUsClFdNwdQAg5yKPq4jzbcxFI='; script-src 'sha256-ynJyKc3hheqxjxjIeSyWYbOOs3DA/Iyak/lFSfu9ZIw='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole p{margin:12px 0}
 #whole a,#whole summary,#whole small{color:#86e4d3}
@@ -104,6 +104,7 @@ body > nav a, body > main > nav a {
 }
 body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
 body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+body nav.atlas-menu span { flex-basis: 100%; padding-top: 6px; font-size: 13px; color: var(--atlas-muted); }
 body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
@@ -155,9 +156,10 @@ body :is(#wb,#wx,#muscleMap) {
   body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
   body > nav a, body > main > nav a { font-size: 13px; }
   body nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  body nav.atlas-menu span { grid-column: 1 / -1; }
 }
 </style></head>
-<body><nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html" aria-current="page">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
+<body><nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html" aria-current="page">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><span>Research tools</span><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
 <p class="atlas-save"><a href="./body.html" download="body.html">Save sections offline</a></p>
 <main><section id="whole" lang="en">
 <small>FLUCTARA　/　HUMAN HOLONOMIC ATLAS</small>

@@ -242,5 +242,5 @@ Indices and tables
 .. |metric:device_types| replace:: 39
 .. |metric:device_adapters_unqualified| replace:: 17
 .. |metric:total_tests| replace:: 19,000+
-.. |metric:python_tests| replace:: 17,000+
+.. |metric:python_tests| replace:: 18,000+
 .. |metric:coverage_floor| replace:: 100.00 %

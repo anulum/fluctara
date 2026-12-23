@@ -110,11 +110,16 @@ def test_a_viewer_keeps_space_around_its_text(
     """No paragraph touches the controls below it."""
     page = public_page
     page.goto(f"{public_site_url}/human-holonomic-atlas/{name}.html")
-    margins = page.locator("main p:not(.atlas-save):visible").evaluate_all(
-        "all => all.map(p => parseFloat(getComputedStyle(p).marginBlockEnd))"
+    gaps = page.locator("main p:not(.atlas-save):visible").evaluate_all(
+        """all => all.filter(p => getComputedStyle(p).position !== "absolute").flatMap(p => {
+            let next = p.nextElementSibling;
+            while (next && !next.getClientRects().length) next = next.nextElementSibling;
+            const end = p.getBoundingClientRect().bottom;
+            return next ? [next.getBoundingClientRect().top - end] : [];
+        })"""
     )
-    assert margins
-    assert min(margins) >= 8
+    assert gaps
+    assert min(gaps) >= 8
 
 
 def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
@@ -360,6 +365,10 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
     page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
     _open_viewer(page, "Organ motion by slice")
     page.set_viewport_size({"width": 360, "height": 800})
+    assert "Synthetic example" in page.inner_text("#source")
+    assert page.locator("#organ option").all_text_contents() == ["Heart", "Liver"]
+    assert "Slice " in page.inner_text("#readout")
+    assert page.is_hidden("#clear")
     shared = dict(
         voxels=4,
         outside_fit_hull=0,
@@ -424,10 +433,11 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
         slices[1][key] = original
         upload()
         page.get_by_text("Slice 17 ·", exact=False).wait_for()
+    assert page.inner_text("#source") == "Local prediction · phase 10 → 50"
     page.click("#clear")
-    assert page.is_hidden("#review")
-    assert not page.inner_text("#source")
-    assert page.locator("#organ option").count() == 0
+    assert "Synthetic example" in page.inner_text("#source")
+    assert "0.076 mL" not in page.inner_text("#stats")
+    assert page.is_hidden("#clear")
 
 
 def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
@@ -474,9 +484,14 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
             },
         )
 
+    assert "Synthetic example" in page.inner_text("#source")
+    assert page.locator("#phase option").all_text_contents() == ["30", "60"]
+    assert page.locator("#rows tr").count() == 2
     _repeat_field(page, json.dumps(report), "mean_mm")
     page.get_by_text("Invalid comparison", exact=False).wait_for()
     assert page.is_hidden("#review")
+    page.click("#clear")
+    assert "Synthetic example" in page.inner_text("#source")
     upload()
     page.get_by_text("The selected region", exact=False).wait_for()
     assert page.locator("#chart strong").all_text_contents() == ["2.000 mm", "3.000 mm", "4.000 mm"]
@@ -485,9 +500,10 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
     page.select_option("#metric", "hd95_mm")
     assert page.locator("#chart strong").all_text_contents() == ["7.000 mm", "5.000 mm", "3.000 mm"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.inner_text("#source").startswith("Local comparison · reference 10")
     page.click("#clear")
-    assert page.locator("#rows tr").count() == 0
-    assert page.is_hidden("#review")
+    assert page.locator("#phase option").all_text_contents() == ["30", "60"]
+    assert not page.inner_text("#edge")
     models["rigid"]["hd95_mm"] = 0
     upload()
     page.get_by_text("Invalid comparison", exact=False).wait_for()
@@ -506,8 +522,8 @@ def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> Non
     button = page.get_by_role("button", name="Open cohort")
     button.wait_for()
     try:
-        assert page.locator("#example").is_disabled()
         assert button.is_disabled()
+        assert page.is_hidden("#review")
         assert page.locator("#file").is_disabled()
     finally:
         pending[0].continue_()
@@ -517,12 +533,11 @@ def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> Non
 
 
 def test_cohort_example(public_page: Page, public_site_url: str) -> None:
-    """Show only paired estimates and clear every synthetic value before file review."""
+    """Start with paired estimates of the example and drop them all for a file."""
     import json
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/cohort.html")
-    page.locator("#example").press("Enter")
     assert "Synthetic example" in (page.text_content("#kind") or "")
     assert page.locator("#breakdown dd").all_text_contents() == ["4 / 6", "124", "1", "1"]
     assert page.locator("#rows svg").count() == 4
@@ -552,10 +567,9 @@ def test_cohort_example(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#rows td").last.inner_text() == "0.000"
     assert "tied" in page.inner_text("#range")
     page.locator("#clear").click()
-    assert page.locator("#example").is_visible()
-    assert page.locator("#rows tr").count() == 0
-    assert not page.inner_text("#kind")
-    assert page.locator("#breakdown dd").all_text_contents() == [""] * 4
+    assert "Synthetic example" in (page.text_content("#kind") or "")
+    assert page.is_hidden("#clear")
+    assert page.locator("#breakdown dd").all_text_contents() == ["4 / 6", "124", "1", "1"]
 
 
 def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:

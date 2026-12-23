@@ -80,7 +80,6 @@ function reset(){
  version++;
  cases=[];
  el("pairTitle").textContent="All scan pairs";
- el("example").hidden=false;
  for(const id of ["rows","chart","protocol","source","blocked","result","message","kind","compared","matches","poses","bounds","range"]) el(id).replaceChildren();
  el("clear").hidden=el("review").hidden=true;
  el("metric").value="mean";
@@ -114,14 +113,14 @@ function show(report){
  cases=report.cases;
  const demo=report===sample;
  el("pairTitle").textContent=demo?"All scan pairs · synthetic example":"All scan pairs";
- el("example").hidden=true;
  el("kind").textContent=demo?"Synthetic example · simulated landmarks only":"Local cohort · report supplied by you";
  el("kind").classList.toggle("warn",demo);
  el("protocol").textContent=declared?
   modalities.get(report.reference_modality)+" → "+modalities.get(report.target_modality)+
   " · 32 preselected fit landmarks · One pair per declared participant. Identity unverified.":
   "Reference-based selection · Modalities and participant grouping unknown.";
- el("clear").hidden=el("review").hidden=false;
+ el("clear").hidden=demo;
+ el("review").hidden=false;
  render();
 }
 function render(){
@@ -178,8 +177,8 @@ function render(){
  });
 }
 el("load").onclick=()=>el("file").click();
-el("example").onclick=()=>{reset();show(sample);el("metric").focus()};
-el("clear").onclick=()=>{reset();el("load").focus()};
+function example(){reset();show(sample)}
+el("clear").onclick=()=>{example();el("load").focus()};
 el("metric").onchange=render;
 el("file").onchange=async()=>{
  const file=el("file").files[0];
@@ -190,11 +189,14 @@ el("file").onchange=async()=>{
   const text=await localText(file);
   if(current===version)show(localJSON(text));
  }catch{
-  if(current===version){reset();el("message").textContent="Invalid cohort report. Check the format and file size.";}
+  if(current===version){
+   reset();el("message").textContent="Invalid cohort report. Check the format and file size.";
+   el("clear").hidden=false;
+  }
  }
 };
-window.addEventListener("pagehide",reset);
+window.addEventListener("pagehide",example);
+example();
 
 document.getElementById("file").disabled = false;
 document.getElementById("load").disabled = false;
-document.getElementById("example").disabled = false;

@@ -77,7 +77,7 @@ def render(name: str) -> dict[Path, str]:
     controls = {
         "conditions": ("specimenKind",),
         "motion": ("moFile",),
-        "cohort": ("file", "load", "example"),
+        "cohort": ("file", "load"),
         "validation": ("file", "load"),
         "interior": ("file", "load"),
         "review": ("file", "load"),

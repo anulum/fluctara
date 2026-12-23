@@ -103,7 +103,7 @@ function decode(encoded){
   return {size,coords,near,ijk};
 }
 let zoom=1;
-let pair, source, target, dist, selected, worst, radius, center, yaw=0, pitch=0, picks, pending=false;
+let pair, source, target, dist, selected, worst, radius, centre, yaw=0, pitch=0, picks, pending=false;
 function showPoint(i){
   selected=i;
   $("status").textContent=i===worst ? labels.maximum : labels.selected;
@@ -120,7 +120,7 @@ function threshold(){
   schedule();
 }
 function peak(){
-  const i=3*worst, x=source.coords[i]-center[0], y=source.coords[i+1]-center[1], z=source.coords[i+2]-center[2];
+  const i=3*worst, x=source.coords[i]-centre[0], y=source.coords[i+1]-centre[1], z=source.coords[i+2]-centre[2];
   yaw=Math.atan2(x,y)+0.34;
   pitch=Math.atan2(z,Math.hypot(x,y))*0.8;
   showPoint(worst);
@@ -153,10 +153,10 @@ function choose(k){
   for(const {coords:p} of Object.values(pair)) for(let i=0;i<p.length;i++){
     const j=i%3; lo[j]=Math.min(lo[j],p[i]); hi[j]=Math.max(hi[j],p[i]);
   }
-  center=lo.map((v,j)=>(v+hi[j])/2);
+  centre=lo.map((v,j)=>(v+hi[j])/2);
   radius=1;
   for(const {coords:p} of Object.values(pair)) for(let i=0;i<p.length;i+=3)
-    radius=Math.max(radius,Math.hypot(p[i]-center[0],p[i+1]-center[1],p[i+2]-center[2]));
+    radius=Math.max(radius,Math.hypot(p[i]-centre[0],p[i+1]-centre[1],p[i+2]-centre[2]));
   $("cutoff").value=0;
   direction();
   // Start on the larger directed maximum so that it agrees with the summary.
@@ -180,7 +180,7 @@ function draw(){
   for(const {coords:q} of Object.values(pair)){
     let dx=0,dy=0;
     for(let i=0;i<q.length;i+=3){
-      const x=q[i]-center[0],y=q[i+1]-center[1],z=q[i+2]-center[2];
+      const x=q[i]-centre[0],y=q[i+1]-centre[1],z=q[i+2]-centre[2];
       dx=Math.max(dx,Math.abs(sa*y-ca*x));
       dy=Math.max(dy,Math.abs(se*(sa*x+ca*y)-ce*z));
     }
@@ -188,7 +188,7 @@ function draw(){
   }
   for(let k=0;k<3;k++){
     const mid=(source.coords[3*selected+k]+target.coords[3*source.near[selected]+k])/2;
-    offset[k]=zoom===1?center[k]:mid;
+    offset[k]=zoom===1?centre[k]:mid;
   }
   // Limit zoom only by the visible projection, not separation along the viewing axis.
   const limits=[xAxis,yAxis].map((axis,j)=>{
@@ -202,11 +202,11 @@ function draw(){
   $("in").disabled=zoom>=3 || factor<zoom;
   const pixels=ctx.createImageData(W,H), depth=new Float32Array(W*H).fill(-Infinity);
   picks=new Int32Array(W*H).fill(-1);
-  const [du,dv]=[xAxis,yAxis].map(axis=>scale*axis.reduce((a,v,k)=>a+v*(center[k]-offset[k]),0));
+  const [du,dv]=[xAxis,yAxis].map(axis=>scale*axis.reduce((a,v,k)=>a+v*(centre[k]-offset[k]),0));
   const p=source.coords;
   const r=Math.max(1,Math.min(13,Math.ceil(scale*.77*Math.max(...basis.map(row=>Math.hypot(...row))))));
   for(let i=0;i<source.size;i++){
-    const x=p[3*i]-center[0],y=p[3*i+1]-center[1],z=p[3*i+2]-center[2];
+    const x=p[3*i]-centre[0],y=p[3*i+1]-centre[1],z=p[3*i+2]-centre[2];
     const u=Math.round(W/2+du+scale*(-ca*x+sa*y)),v=Math.round(H/2+dv+scale*(se*(sa*x+ca*y)-ce*z));
     if(u < -r || u >= W+r || v < -r || v >= H+r) continue;
     const h=(ce*(sa*x+ca*y)+se*z)/radius;
@@ -224,8 +224,8 @@ function draw(){
   ctx.putImageData(pixels,0,0);
   const project=(obj,i)=>[xAxis,yAxis].map((axis,j)=>(j?H:W)/2+scale*axis.reduce((a,v,k)=>a+v*(obj.coords[3*i+k]-offset[k]),0));
   const [u,v]=project(source,selected),[x,y]=project(target,source.near[selected]);
-  for(const [color,width] of [["#051522",4],["white",1.6]]){
-    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();
+  for(const [tone,width] of [["#051522",4],["white",1.6]]){
+    ctx.strokeStyle=tone;ctx.lineWidth=width;ctx.beginPath();
     ctx.moveTo(u,v);ctx.lineTo(x,y);ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);
     ctx.moveTo(u+10,v);ctx.arc(u,v,10,0,2*Math.PI);ctx.stroke();
   }
