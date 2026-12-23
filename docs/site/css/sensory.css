@@ -3860,6 +3860,7 @@
   color: #e3fffa;
 }
 .thorax-layers { padding: 0 12px 10px; }
+.thorax-layers + a:not([hidden]) { display: block; margin-inline: 18px; padding-block: 6px; }
 .thorax-layers summary { padding: 6px; color: #9df4ed; cursor: pointer; }
 .thorax-layers > div {
   max-height: min(38vh, 320px);
