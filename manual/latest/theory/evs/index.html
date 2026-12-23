@@ -5572,7 +5572,7 @@ samples yields no baseline (<code>null</code>; <code>/baseline/stop</code> answe
 2026-11-19 a short baseline was zero-padded before the window was applied, which read 9.5 % of a 640-sample
 tone's power and inflated every later increase about tenfold, and a long one used only its first window.</p>
 <h2 id="evs-snapshot">EVS snapshot<a class="headerlink" href="#evs-snapshot" title="Permanent link">&para;</a></h2>
-<p>A snapshot appears only when the window is full, the update interval has elapsed, a target is set and the window is not rejected as an artifact.</p>
+<p>A snapshot appears only when the window is full, the update interval has elapsed, a target is set and the window is not rejected as an artefact.</p>
 <table>
 <thead>
 <tr>
@@ -5663,7 +5663,7 @@ tone's power and inflated every later increase about tenfold, and a long one use
 </ul>
 <p>clamped to [0, 100]. Signal quality does not enter the score; it lowers <code>confidence</code> and therefore <code>is_verified</code>. Without a baseline the relative-increase term is zero and the score cannot exceed 60.</p>
 <h2 id="session-summary-and-grade">Session summary and grade<a class="headerlink" href="#session-summary-and-grade" title="Permanent link">&para;</a></h2>
-<p><code>session_summary(duration_s)</code> reports the average and peak score, the average confidence, the snapshot, verified-snapshot and artifact counts, the caller-supplied duration, and <code>time_verified_pct</code>: verified snapshots as a percentage of all snapshots. Rejected windows produce no snapshot, so they are not in that denominator.</p>
+<p><code>session_summary(duration_s)</code> reports the average and peak score, the average confidence, the snapshot, verified-snapshot and artefact counts, the caller-supplied duration, and <code>time_verified_pct</code>: verified snapshots as a percentage of all snapshots. Rejected windows produce no snapshot, so they are not in that denominator.</p>
 <table>
 <thead>
 <tr>
@@ -5694,7 +5694,7 @@ tone's power and inflated every later increase about tenfold, and a long one use
 </tr>
 </tbody>
 </table>
-<p>With no snapshots the summary is all zeros and grade <code>F</code>. The summary and the snapshot count cover every snapshot of the session. <code>history(n)</code> returns only retained snapshots: at least the most recent 7,200 (one hour at the default interval), so a long session does not grow without bound. A window holding a NaN or infinite sample is rejected as an artifact.</p>
+<p>With no snapshots the summary is all zeros and grade <code>F</code>. The summary and the snapshot count cover every snapshot of the session. <code>history(n)</code> returns only retained snapshots: at least the most recent 7,200 (one hour at the default interval), so a long session does not grow without bound. A window holding a NaN or infinite sample is rejected as an artefact.</p>
 <h2 id="websocket-streaming">WebSocket streaming<a class="headerlink" href="#websocket-streaming" title="Permanent link">&para;</a></h2>
 <p><code>/ws/evs</code> accepts JSON messages with an <code>action</code>: <code>configure</code>, <code>baseline_start</code>, <code>baseline_data</code>, <code>baseline_finalize</code>, <code>start</code>, <code>samples</code>, <code>stop</code> and <code>reset</code>. Snapshots produced by <code>samples</code> are sent back as they occur.</p>
 <h2 id="api-endpoints">API endpoints<a class="headerlink" href="#api-endpoints" title="Permanent link">&para;</a></h2>

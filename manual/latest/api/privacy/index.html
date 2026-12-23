@@ -5572,7 +5572,7 @@
 <td>GET</td>
 <td><code>/export</code></td>
 <td>---</td>
-<td>Execute an access export. Replays rehydrate current artifacts only when their SHA-256 digests match the originally completed job.</td>
+<td>Execute an access export. Replays rehydrate current artefacts only when their SHA-256 digests match the originally completed job.</td>
 </tr>
 <tr>
 <td>DELETE</td>
@@ -5609,9 +5609,18 @@
 <span class="p">}</span>
 </code></pre></div>
 <p>Each purpose in <code>/registry</code> carries its own <code>notice_version</code>. A decision is current only under the version of its purpose: when the notice of one purpose is revised, decisions for the other purposes stay in force and only that purpose must be decided again. A request that names an earlier version is refused with <code>409</code>; a request that omits <code>notice_version</code> is recorded under the purpose's current version. <code>GET /consent</code> lists each decision with the <code>notice_version</code> it was recorded under and the purpose's <code>current_notice_version</code>; a decision taken under an earlier notice has the state <code>missing</code>. A <code>403</code> refusal with the code <code>privacy_choice_required</code> names the purpose's <code>notice_version</code> beside the <code>registry_version</code>.</p>
+<p>When a refusal or withdrawal returns <code>503</code> with the message
+<code>Consent cleanup is incomplete. Please retry the request.</code>, the decision
+has already been recorded if a grant was active. Retry
+<code>POST /consent/withdraw/{purpose}</code> to repeat the cleanup. The response
+<code>withdrawn</code> says whether an active grant changed on this request.
+A successful retry can return <code>false</code> after clearing the remaining data.
+Biometric stores are tried independently. Cognitive results are deleted
+under their own purpose. Device withdrawal attempts both HTTP and WebSocket
+disconnections.</p>
 <p>Clients must obtain purpose identifiers and each purpose's notice version from <code>/registry</code>. Idempotency keys are opaque identifiers of 1--128 characters using letters, digits, <code>.</code>, <code>_</code>, <code>:</code>, or <code>-</code>; do not place names, email addresses, tokens, or health data in them.</p>
 <h3 id="receipts-and-exceptional-states">Receipts and Exceptional States<a class="headerlink" href="#receipts-and-exceptional-states" title="Permanent link">&para;</a></h3>
-<p>Receipts contain component status, controlled reason codes, schema/registry versions, timestamps, and digests. They deliberately exclude personal values. An access or portability replay returns HTTP 409 if a component can no longer reproduce the original artifact digest.</p>
+<p>Receipts contain component status, controlled reason codes, schema/registry versions, timestamps, and digests. They deliberately exclude personal values. An access or portability replay returns HTTP 409 if a component can no longer reproduce the original artefact digest.</p>
 <p>A reviewed legal hold may retain an affected live component and records the hold code and next review time in the receipt. Backups do not use legal holds: erasure records a subject tombstone, and every restore must reconcile those tombstones before restored data is made available. Device erasure removes local credentials and cached state; it may return <code>delayed</code> with <code>device.local_purge_provider_reconciliation_required</code> until a verified upstream provider-revocation contract exists. A local receipt must not be read as proof of provider-side deletion.</p>
 <h3 id="billing-listening-and-render-records">Billing, Listening and Render Records<a class="headerlink" href="#billing-listening-and-render-records" title="Permanent link">&para;</a></h3>
 <p>The billing component <code>CMP-BILLING</code> (component manifest <code>2026-09-15.2</code>) reads the billing database on a read-only connection. In write-ahead-log mode all reads share one snapshot; a rollback-journal database, which the render stores create before the billing store has opened it, is read statement by statement so an export never holds render admissions or webhook writes waiting. Access and portability return:</p>

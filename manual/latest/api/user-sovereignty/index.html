@@ -5503,7 +5503,7 @@
 <h2 id="compiler-reset-and-derived-data">Compiler reset and derived data<a class="headerlink" href="#compiler-reset-and-derived-data" title="Permanent link">&para;</a></h2>
 <p>The personal-constraint compiler binds its input to exact profile and context revisions. Correction or deletion advances a source revision, so a request that names an earlier revision is stale and must be compiled again. Compiler results are not persisted by this service. A package already downloaded or delivered cannot be remotely retracted and must follow its own deletion or expiry path.</p>
 <h2 id="portable-exports">Portable exports<a class="headerlink" href="#portable-exports" title="Permanent link">&para;</a></h2>
-<p><code>GET /api/v1/privacy/sovereignty/export</code> creates and runs a durable <code>portability</code> rights job. <code>format=machine</code> returns receipt-bound JSON; <code>format=human</code> returns a stable plain-text rendering. Both formats cover the same current cross-store adapter set. A supplied idempotency key makes retry and process restart exact; the rights coordinator rejects rehydrated artifacts that no longer match their original digest.</p>
+<p><code>GET /api/v1/privacy/sovereignty/export</code> creates and runs a durable <code>portability</code> rights job. <code>format=machine</code> returns receipt-bound JSON; <code>format=human</code> returns a stable plain-text rendering. Both formats cover the same current cross-store adapter set. A supplied idempotency key makes retry and process restart exact; the rights coordinator rejects rehydrated artefacts that no longer match their original digest.</p>
 <h2 id="consent-withdrawal-and-account-erasure">Consent withdrawal and account erasure<a class="headerlink" href="#consent-withdrawal-and-account-erasure" title="Permanent link">&para;</a></h2>
 <p><strong>Typed reports.</strong> The signed-in account's <code>PUR-BIOMETRIC</code> choice covers
 reported state in protocol generation, personal input for exercise recommendations
@@ -5536,7 +5536,7 @@ tracker discards its draft on withdrawal.</p>
 <h2 id="evs-and-individual-alpha-frequency">EVS and individual alpha frequency<a class="headerlink" href="#evs-and-individual-alpha-frequency" title="Permanent link">&para;</a></h2>
 <p>Submitting EVS or individual alpha frequency (IAF) requires <code>PUR-BIOMETRIC</code>, even for
 one-time calculations such as a coach debrief, protocol rotation, federated EVS aggregation
-or theta-gamma personalization. A missing choice returns HTTP 403. A protocol outcome
+or theta-gamma personalisation. A missing choice returns HTTP 403. A protocol outcome
 without EVS or an ordinary profile edit without readings can still be submitted.</p>
 <p>Withdrawal removes EVS scores and grades, dose and washout projections, IAF anchors and
 IAF-adjusted theta-gamma sessions. It also removes values without an origin label.

@@ -1,0 +1,6193 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Rust-first SCPN audio engine with biometric feedback and per-session verification — binaural and isochronic protocols from a 16-layer coupled oscillator model, measured by the EVS engine.">
+      
+      
+      
+        <link rel="canonical" href="https://fluctara.com/manual/latest/userguide/cli/">
+      
+      
+        <link rel="prev" href="../../api/public-statistics/">
+      
+      
+        <link rel="next" href="../configuration/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>CLI Reference - Fluctara</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../assets/accessibility.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#cli-reference" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Fluctara" class="md-header__button md-logo" aria-label="Fluctara" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Fluctara
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              CLI Reference
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/overview/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../theory/scpn/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Theory & Science
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../architecture/overview/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/authentication/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+  
+    
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../operations/commerce-fulfilment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/binaural-session/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../benchmarks/coverage/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Performance
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Fluctara" class="md-nav__button md-logo" aria-label="Fluctara" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Fluctara
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview — What Fluctara Is and Who It's For
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your First Scored Session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Theory & Science
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Theory & Science
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/scpn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SCPN — Self-Consistent Phenomenological Network
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/clinical-protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Protocols
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/evs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EVS — Entrainment Verification Score
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/ssgf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSGF — Spectral Sampling Gradient Field
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/consciousness-gates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consciousness Gates — TCBO & PGBO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/audio-synthesis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Synthesis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/lif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normalised LIF model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../theory/feature-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Feature Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/rust-crates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust Workspace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/audio-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Audio Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/entrainment-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Entrainment Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/ssgf-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native SSGF Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/signal-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Signal Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/physics-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native Physics Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/python-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database Layer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/middleware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Middleware Stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/lazy-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lazy Router Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/api-surface-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Surface Ledger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/granular-ambience/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Granular Ambience
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/native-documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native documentation contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/type-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native interchange types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & User Management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/audio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/audio-schedule/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal Audio Schedule
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/biometrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Biometrics & Closed-Loop Control
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/wellness-tracker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal Wellness Tracker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/clinical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Outcomes, Certification & Validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clinical Protocols
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/entrainment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Entrainment Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/closedloop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Closed-Loop Coordinator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/evs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Entrainment Verification Score (EVS)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/scpn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SCPN — Live Physics Bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices & Hardware Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capability Discovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/active_sensing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Active Sensing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/device_conformance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapter Replay Conformance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/device_bench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Device Bench Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/acquisition/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Acquisition Provenance and Quality
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/optical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Optical fNIRS and HD-DOT
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/closed-loop-shadow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Closed-Loop Admission and Shadow Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/embed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Embeddable Regulation SDK
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/edge_runtime/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy-Sovereign Edge Runtime
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/edge_sync/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Smartwatch Edge Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/qualification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Qualification Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/measure_qualification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measure and Setup Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/timing_qualification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-End Timing Truth Qualification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/outcome_registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outcome and Endpoint Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/self_tracking_studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    N-of-1 Experiment Studio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/causal_adaptation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Causal Adaptation and Randomisation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/programmes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Programme Catalogue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/catalogue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public Catalogue Projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/commerce/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One-Time Commerce
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/commerce-checkout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commerce Checkout and Fulfilment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/commerce-delivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Secure Commerce Delivery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protocol_packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protocol Packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sessions & Orchestrator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analytics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analytics, Reporting & Data Collection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/intelligence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intelligence, Advanced AI, Personalisation & Predictive Health
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/sleep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sleep, Circadian & Dream Protocols
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/community/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community & Social
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/gamification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rewards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/progress/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Progress overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/marketplace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Marketplace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/enterprise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Enterprise, Multi-Tenant & Membership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/research/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy & Notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/body-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Body and Sensory Profiles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/calibration-passport/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration Passport
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/context-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Time-varying Context Profiles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/profile-io/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Profile Export and Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/personal-constraint-compiler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal Constraint Compiler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/accessibility-substitution-atlas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accessibility Substitution Atlas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/user-sovereignty/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Sovereignty
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/delivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delivery Receipts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/session-history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session History and Recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/workspace-references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workspace References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/evidence_graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intervention Evidence Graph API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/evidence_findings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evidence Findings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/claim-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accountable Claim Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/mail/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mail Preferences
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/billing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Billing & Subscriptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/visual-gallery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visual Capability Gallery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/membership-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Membership Access and Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/spaceweather/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Space Weather & HRV Correlation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/cosmic-ephemeris/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    COSMIC Ephemeris
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/cosmic-sonification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    COSMIC Sonification Compiler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/cosmic-lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    COSMIC Experimental Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/learn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Learn Library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/sdk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    White-Label SDK & Developer Portal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/integration-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Service Integration Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Internationalization & Accessibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/cymatics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cymatics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/lif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single-neuron simulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/websockets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WebSocket Endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/remaining-endpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Additional API Domains
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/discovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Discovery API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/public-statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public Statistics API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#global-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Commands">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        serve
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        generate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calibrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        calibrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conformance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        conformance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge-sync" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        edge-sync
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#device-bench" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        device-bench
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#edge-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        edge runtime
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="edge runtime">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ops-evidence-artefacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops evidence artefacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-user-statistics-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops user-statistics-snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-backup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-recovery-bundle-recovery-verify-recovery-drill-recovery-rollback" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops recovery-bundle, recovery-verify, recovery-drill, recovery-rollback
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-verify-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-verify-backup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-restore
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-safety-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-safety-gate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-mail-readiness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops mail-readiness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-mail-intake-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops mail-intake-once
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-audio-routing-inventory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops audio-routing-inventory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-audio-routing-probe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops audio-routing-probe
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-audio-routing-verify" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops audio-routing-verify
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-phi-reseal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops phi-reseal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-partner-keys-migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops partner-keys-migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../studio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Studio projects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/studio-exports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saved Studio audio export API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/experience-bundles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portable experience bundle API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../neuron-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single-neuron workspace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arsis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARSIS editorial listening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ssgf-workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSGF geometry lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sleep-journal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sleep and dream journal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../progress/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Progress overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evidence_findings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evidence findings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Device Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protocol Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/commerce-fulfilment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commerce Fulfilment Recovery Runbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/commerce-delivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Secure Delivery Recovery Runbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/public-storefront/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Direct-download Public Storefront
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/evidence-store-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evidence-store migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/observability-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operational observability and reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/service-level-objectives/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Service Health Metrics and SLOs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/product-grants/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Product-grant operator recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/public-reliability-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public reliability and correction ledger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/disaster-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Disaster recovery and provider exit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/audio-render-capacity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio render capacity and result storage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/audio-routing-calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical Multichannel Audio Routing Calibration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/ambient-grain-libraries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building and Auditioning Ambient Grain Libraries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/binaural-session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: Binaural Beat Session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/closed-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: Closed-Loop Feedback
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/clinical-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: Clinical Protocol Session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/scpn-exploration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial: SCPN Exploration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Performance
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmark Coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/startup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Startup Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/audio-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Generation Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/cosmic-backends/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cosmic Kernel Backends
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/protocol-engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protocol Engine Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/consciousness-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consciousness Gate Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/closed-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Closed-Loop Control Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/contract-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contract Types Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/load-baseline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load Baseline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#global-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Commands">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        serve
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        generate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calibrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        calibrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conformance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        conformance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge-sync" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        edge-sync
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#device-bench" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        device-bench
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#edge-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        edge runtime
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="edge runtime">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ops-evidence-artefacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops evidence artefacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-user-statistics-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops user-statistics-snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-backup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-recovery-bundle-recovery-verify-recovery-drill-recovery-rollback" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops recovery-bundle, recovery-verify, recovery-drill, recovery-rollback
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-verify-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-verify-backup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-restore
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-sqlite-safety-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops sqlite-safety-gate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-mail-readiness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops mail-readiness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-mail-intake-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops mail-intake-once
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-audio-routing-inventory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops audio-routing-inventory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-audio-routing-probe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops audio-routing-probe
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-audio-routing-verify" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops audio-routing-verify
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-phi-reseal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops phi-reseal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ops-partner-keys-migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ops partner-keys-migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — CLI user guide documentation
+-->
+
+<h1 id="cli-reference">CLI Reference<a class="headerlink" href="#cli-reference" title="Permanent link">&para;</a></h1>
+<p>Fluctara provides a command-line interface for server management, audio generation, device calibration, deterministic adapter replay conformance, device bench qualification, smartwatch edge-sync replay, and local encrypted edge-runtime custody. The entry point is the <code>fluctara</code> command (installed via <code>pip install -e .</code>).</p>
+<h2 id="global-options">Global Options<a class="headerlink" href="#global-options" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>fluctara --version    Print version and exit
+fluctara --help       Show help message
+</code></pre></div>
+<h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
+<h3 id="serve">serve<a class="headerlink" href="#serve" title="Permanent link">&para;</a></h3>
+<p>Start the FastAPI server with uvicorn:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>serve
+</code></pre></div>
+<p>The server binds to <code>0.0.0.0:8000</code> by default. Configuration options are set via environment variables or <code>src/fluctara/config.py</code>.</p>
+<h3 id="generate">generate<a class="headerlink" href="#generate" title="Permanent link">&para;</a></h3>
+<p>Generate an audio session and write it to a WAV file:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>generate<span class="w"> </span>-o<span class="w"> </span>SESSION.wav<span class="w"> </span><span class="o">[</span>options<span class="o">]</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o, --output</code></td>
+<td>(required)</td>
+<td>Output WAV file path</td>
+</tr>
+<tr>
+<td><code>-d, --duration</code></td>
+<td>60</td>
+<td>Duration in seconds</td>
+</tr>
+<tr>
+<td><code>--carrier</code></td>
+<td>400</td>
+<td>Carrier frequency in Hz</td>
+</tr>
+<tr>
+<td><code>--beat</code></td>
+<td>10</td>
+<td>Binaural beat frequency in Hz</td>
+</tr>
+<tr>
+<td><code>--noise</code></td>
+<td>(none)</td>
+<td>Noise type: <code>white</code>, <code>pink</code>, <code>brown</code>, <code>blue</code>, <code>violet</code></td>
+</tr>
+<tr>
+<td><code>--noise-amp</code></td>
+<td>0.15</td>
+<td>Noise amplitude (0–1)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Examples:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="c1"># 10 Hz alpha session, 5 minutes</span>
+fluctara<span class="w"> </span>generate<span class="w"> </span>-o<span class="w"> </span>alpha.wav<span class="w"> </span>--carrier<span class="w"> </span><span class="m">400</span><span class="w"> </span>--beat<span class="w"> </span><span class="m">10</span><span class="w"> </span>-d<span class="w"> </span><span class="m">300</span>
+
+<span class="c1"># 40 Hz gamma with pink noise, 1 hour</span>
+fluctara<span class="w"> </span>generate<span class="w"> </span>-o<span class="w"> </span>gamma.wav<span class="w"> </span>--carrier<span class="w"> </span><span class="m">250</span><span class="w"> </span>--beat<span class="w"> </span><span class="m">40</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--noise<span class="w"> </span>pink<span class="w"> </span>--noise-amp<span class="w"> </span><span class="m">0</span>.1<span class="w"> </span>-d<span class="w"> </span><span class="m">3600</span>
+
+<span class="c1"># 2 Hz delta for sleep, brown noise, 30 minutes</span>
+fluctara<span class="w"> </span>generate<span class="w"> </span>-o<span class="w"> </span>sleep.wav<span class="w"> </span>--carrier<span class="w"> </span><span class="m">250</span><span class="w"> </span>--beat<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--noise<span class="w"> </span>brown<span class="w"> </span>--noise-amp<span class="w"> </span><span class="m">0</span>.25<span class="w"> </span>-d<span class="w"> </span><span class="m">1800</span>
+</code></pre></div>
+<h3 id="calibrate">calibrate<a class="headerlink" href="#calibrate" title="Permanent link">&para;</a></h3>
+<p>Run EEG baseline calibration:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>calibrate<span class="w"> </span><span class="o">[</span>options<span class="o">]</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--duration</code></td>
+<td>10</td>
+<td>Calibration duration in seconds (&gt; 0)</td>
+</tr>
+<tr>
+<td><code>--sample-rate</code></td>
+<td>256</td>
+<td>EEG sample rate in Hz (64–4 096)</td>
+</tr>
+</tbody>
+</table>
+<p>The calibration records resting-state EEG and computes per-band power baselines used by the EVS scoring engine. It sizes the FFT analyser and chunks to the per-rate power-of-two window (<code>band_power_window</code>, such as 256 samples at 250–256 Hz, 512 at 500 Hz, and 1 024 at 1 000 Hz), drops any trailing partial window, and exits non-zero if <code>--sample-rate</code> is outside 64–4 096 Hz or <code>--duration</code> yields fewer than one full window.</p>
+<h3 id="conformance">conformance<a class="headerlink" href="#conformance" title="Permanent link">&para;</a></h3>
+<p>Run a versioned vendor-neutral adapter replay suite and optionally write its canonical hash-bound receipt:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>conformance<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--fixture<span class="w"> </span>tests/fixtures/conformance_suite_v1.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>replay-conformance-receipt.json
+</code></pre></div>
+<p><code>--json</code> prints canonical receipt JSON. The command exits non-zero when the suite is malformed, a lifecycle transition fails, a pathology outcome differs from its expectation, or receipt construction fails. A passing result is <code>replay</code> evidence only. It cannot qualify physical hardware, firmware, a site, calibration, protocol, safety or human effect. See <a href="../../api/device_conformance/">Adapter Replay Conformance</a>.</p>
+<h3 id="edge-sync">edge-sync<a class="headerlink" href="#edge-sync" title="Permanent link">&para;</a></h3>
+<p>Replay the versioned smartwatch edge-node sync fixture and optionally write its canonical hash-bound receipt:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>edge-sync<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--fixture<span class="w"> </span>tests/fixtures/edge_sync_suite_v1.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>edge-sync-receipt.json
+</code></pre></div>
+<p><code>--json</code> prints canonical receipt JSON. The replay covers permissions, bounded offline buffering, relay acknowledgements, duplicates, corrections, clock epochs, retention and cursor reset. A passing receipt remains documented architecture and replay evidence only; see <a href="../../api/edge_sync/">Smartwatch Edge Sync</a>.</p>
+<h3 id="device-bench">device-bench<a class="headerlink" href="#device-bench" title="Permanent link">&para;</a></h3>
+<p>Record, replay and evaluate physical device sessions on the bench, and derive each device path's qualification rung from committed evidence:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>device-bench<span class="w"> </span>procedures
+fluctara<span class="w"> </span>device-bench<span class="w"> </span>inventory<span class="w"> </span>--entry-id<span class="w"> </span>...<span class="w"> </span>--device<span class="w"> </span>openbci_cyton<span class="w"> </span>--unit-serial<span class="w"> </span>...<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--received-on<span class="w"> </span><span class="m">2026</span>-12-04<span class="w"> </span>--acquisition<span class="w"> </span>loan<span class="w"> </span>--supplier<span class="w"> </span>...<span class="w"> </span>--output<span class="w"> </span>inventory.json
+fluctara<span class="w"> </span>device-bench<span class="w"> </span>capture<span class="w"> </span>--device<span class="w"> </span>openbci_cyton<span class="w"> </span>--serial-port<span class="w"> </span>/dev/ttyUSB0<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--capture-id<span class="w"> </span>...<span class="w"> </span>--duration-s<span class="w"> </span><span class="m">600</span><span class="w"> </span>--unit-serial<span class="w"> </span>...<span class="w"> </span>--firmware-version<span class="w"> </span>...<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--site-id<span class="w"> </span>...<span class="w"> </span>--output<span class="w"> </span>capture.json
+fluctara<span class="w"> </span>device-bench<span class="w"> </span>replay<span class="w"> </span>--capture<span class="w"> </span>capture.json
+fluctara<span class="w"> </span>device-bench<span class="w"> </span>evaluate<span class="w"> </span>--capture<span class="w"> </span>capture.json<span class="w"> </span>--record-id<span class="w"> </span>...<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--operator-id<span class="w"> </span>...<span class="w"> </span>--limitation<span class="w"> </span><span class="s2">"..."</span><span class="w"> </span>--output<span class="w"> </span>record.json
+fluctara<span class="w"> </span>device-bench<span class="w"> </span>verify<span class="w"> </span>inventory.json<span class="w"> </span>record.json
+fluctara<span class="w"> </span>device-bench<span class="w"> </span>ladder
+</code></pre></div>
+<p>Every subcommand writes a new file and refuses to overwrite one; a capture is written readable by its owner only. <code>--synthetic-board</code> rehearses the bench on BrainFlow's synthetic board, and such a capture can never pass. <code>replay</code> exits non-zero on any frame mismatch or failed receipt, <code>evaluate</code> unless the verdict is <code>pass</code>, and <code>verify</code> when any file fails validation, seal or signature. <code>ladder</code> reads <code>operations/evidence/device_bench/</code> unless <code>--evidence</code> names another directory. See <a href="../../api/device_bench/">Device Bench Qualification</a>.</p>
+<h2 id="edge-runtime">edge runtime<a class="headerlink" href="#edge-runtime" title="Permanent link">&para;</a></h2>
+<p>The privacy-sovereign edge runtime has a separate local process entry point so that its database key is never mixed with the server command surface:</p>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>fluctara.edge_runtime<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span>edge.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--key-file<span class="w"> </span>/path/from/secure-storage/edge.key<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--runtime-id<span class="w"> </span>approved-client-1<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--trusted-keys<span class="w"> </span>trusted-package-keys.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>status
+</code></pre></div>
+<p>The key file contains exactly 32 raw bytes or 64 hexadecimal characters. <code>trusted-package-keys.json</code> is a non-empty mapping from release key IDs to base64-encoded Ed25519 public keys. Do not place either file in the repository.</p>
+<p>Available operations are <code>status</code>, <code>install</code>, <code>compile</code>, <code>stop</code>, <code>sync-batch</code>, <code>acknowledge</code> and <code>delete</code>. JSON input is validated against the same closed records as the embedded API. A record that fails validation, such as a <code>compile_at</code> without a UTC offset or outside the representable UTC range, is reported on standard error and the command exits with status 2 without changing custody. For example:</p>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>fluctara.edge_runtime<span class="w"> </span><span class="o">[</span>shared<span class="w"> </span>options<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>install<span class="w"> </span>--update<span class="w"> </span>signed-update.json<span class="w"> </span>--attestation<span class="w"> </span>host-proof.json
+python<span class="w"> </span>-m<span class="w"> </span>fluctara.edge_runtime<span class="w"> </span><span class="o">[</span>shared<span class="w"> </span>options<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>compile<span class="w"> </span>--request<span class="w"> </span>exact-compilation-request.json
+python<span class="w"> </span>-m<span class="w"> </span>fluctara.edge_runtime<span class="w"> </span><span class="o">[</span>shared<span class="w"> </span>options<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>sync-batch<span class="w"> </span>--policy<span class="w"> </span>owner-purpose-policy.json
+</code></pre></div>
+<p>Every invocation opens and verifies encrypted custody in safe <code>idle</code> state. The <code>compile</code> command proves that one exact request compiles but does not leave output running after the process exits. Approved applications that regulate a live session keep <code>EdgeRuntime</code> in-process and retain their own permission, output and stop controls. See <a href="../../api/edge_runtime/">Privacy-Sovereign Edge Runtime</a> for custody, recovery, attestation and selective-disclosure boundaries.</p>
+<h3 id="ops-evidence-artefacts">ops evidence artefacts<a class="headerlink" href="#ops-evidence-artefacts" title="Permanent link">&para;</a></h3>
+<p>The ops commands that write an evidence artefact never overwrite one: <code>recovery-drill --report</code>, <code>audio-routing-inventory --output</code>, <code>audio-routing-probe --receipt</code>, <code>evidence-migrate --receipt</code>, <code>evidence-rollback --receipt</code>, <code>evidence-export --output</code>, <code>phi-reseal --receipt</code> and <code>partner-keys-migrate --receipt</code>. An existing artefact path, or a temporary file left beside it by an interrupted write, is refused before the command does any work, so a migration, rollback, drill, probe or re-seal never runs only to end without its record.</p>
+<h3 id="ops-user-statistics-snapshot">ops user-statistics-snapshot<a class="headerlink" href="#ops-user-statistics-snapshot" title="Permanent link">&para;</a></h3>
+<p>Record today's aggregate account counts in <code>app.db</code>, once per UTC day. The auth and billing stores are read read-only and only counts are printed, as one JSON line. A second run on the same day keeps the first snapshot and prints <code>"created": false</code>. A missing or unreadable store ends the command with status 2 and writes nothing. The <code>fluctara-user-statistics.timer</code> systemd unit runs it daily; see <a href="../../api/public-statistics/">Public Statistics API</a>.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>user-statistics-snapshot
+</code></pre></div>
+<h3 id="ops-sqlite-backup">ops sqlite-backup<a class="headerlink" href="#ops-sqlite-backup" title="Permanent link">&para;</a></h3>
+<p>Create verified online backups of one or more SQLite databases. This command uses SQLite's backup API, writes one backup file per role, and creates a <code>manifest.json</code> containing file sizes, SHA-256 checksums, integrity-check results, host, timestamp, and operational reason.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>sqlite-backup<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--reason<span class="w"> </span>predeploy<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--backup-root<span class="w"> </span>/var/backups/fluctara/predeploy/2026-06-26T2200Z<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">auth</span><span class="o">=</span>/var/lib/fluctara/auth.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">billing</span><span class="o">=</span>/var/lib/fluctara/billing.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">mail</span><span class="o">=</span>/var/lib/fluctara/mail.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">app</span><span class="o">=</span>/var/lib/fluctara/app.db
+</code></pre></div>
+<p>Use this before production deploys and migrations. Do not copy live SQLite files with <code>cp</code> or <code>rsync</code> while the service is running.</p>
+<h3 id="ops-recovery-bundle-recovery-verify-recovery-drill-recovery-rollback">ops recovery-bundle, recovery-verify, recovery-drill, recovery-rollback<a class="headerlink" href="#ops-recovery-bundle-recovery-verify-recovery-drill-recovery-rollback" title="Permanent link">&para;</a></h3>
+<p>Create an encrypted provider-neutral bundle, authenticate it without decrypting, restore it into a new isolated target, reconcile privacy and commerce continuity, then remove only that marker-owned drill target:</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-bundle<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--plan<span class="w"> </span>/secure/recovery-plan.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--bundle-root<span class="w"> </span>/secure/backups/fluctara/20260827T220000Z
+fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-verify<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--plan<span class="w"> </span>/secure/recovery-plan.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--manifest<span class="w"> </span>/secure/backups/fluctara/20260827T220000Z/recovery-manifest.json
+fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-drill<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--plan<span class="w"> </span>/secure/recovery-plan.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--manifest<span class="w"> </span>/secure/backups/fluctara/20260827T220000Z/recovery-manifest.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--drill-root<span class="w"> </span>/srv/fluctara-recovery/drill-20260827<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--report<span class="w"> </span>/secure/evidence/recovery-drill-20260827.json
+fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-rollback<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--drill-root<span class="w"> </span>/srv/fluctara-recovery/drill-20260827
+</code></pre></div>
+<p>Plans contain environment-variable names, never secret values. A passing drill requires primary-key loss, authenticated payload checksums, complete database and resource restore, zero pending deletion tombstones, an active-entitlement download and purchase export, and measured RPO/RTO compliance. No command sends continuity messages or changes live infrastructure. See <a href="../../operations/disaster-recovery/">Disaster recovery and provider exit</a> for the complete contract and operator boundary.</p>
+<h3 id="ops-sqlite-verify-backup">ops sqlite-verify-backup<a class="headerlink" href="#ops-sqlite-verify-backup" title="Permanent link">&para;</a></h3>
+<p>Verify every file referenced by a backup manifest. Verification checks manifest schema, file presence, byte size, SHA-256 digest, and SQLite <code>PRAGMA integrity_check</code>.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>sqlite-verify-backup<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--manifest<span class="w"> </span>/var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json
+</code></pre></div>
+<p>The command exits with status <code>0</code> only when every referenced backup is intact.</p>
+<h3 id="ops-sqlite-restore">ops sqlite-restore<a class="headerlink" href="#ops-sqlite-restore" title="Permanent link">&para;</a></h3>
+<p>Restore a verified manifest into explicit target database paths. A target must be supplied for every manifest role so restore drills cannot skip the auth or billing database by accident. Existing targets are refused unless <code>--replace</code> is passed. A database whose source ran in WAL mode is restored in WAL mode.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>sqlite-restore<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--manifest<span class="w"> </span>/var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--target<span class="w"> </span><span class="nv">auth</span><span class="o">=</span>/tmp/fluctara-restore/auth.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--target<span class="w"> </span><span class="nv">billing</span><span class="o">=</span>/tmp/fluctara-restore/billing.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--target<span class="w"> </span><span class="nv">mail</span><span class="o">=</span>/tmp/fluctara-restore/mail.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--target<span class="w"> </span><span class="nv">app</span><span class="o">=</span>/tmp/fluctara-restore/app.db
+</code></pre></div>
+<p>Use <code>--replace</code> only after confirming the target path is a restore-drill or planned recovery location, not the live production path.</p>
+<h3 id="ops-sqlite-safety-gate">ops sqlite-safety-gate<a class="headerlink" href="#ops-sqlite-safety-gate" title="Permanent link">&para;</a></h3>
+<p>Run the production migration safety gate. The command creates a verified backup, restores every database into a staging directory, runs an optional migration rehearsal command against the restored <code>app</code> database, and then runs optional smoke commands. The live database paths are not used as migration targets.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>sqlite-safety-gate<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--reason<span class="w"> </span>premigration<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--backup-root<span class="w"> </span>/var/backups/fluctara/premigration/2026-06-26T2200Z<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--staging-root<span class="w"> </span>/var/backups/fluctara/staging/2026-06-26T2200Z<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">auth</span><span class="o">=</span>/var/lib/fluctara/auth.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">billing</span><span class="o">=</span>/var/lib/fluctara/billing.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">mail</span><span class="o">=</span>/var/lib/fluctara/mail.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--database<span class="w"> </span><span class="nv">app</span><span class="o">=</span>/var/lib/fluctara/app.db<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--migration-command<span class="w"> </span><span class="s2">"alembic upgrade head"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--smoke-command<span class="w"> </span><span class="s2">"python validation/scripts/smoke_test.py"</span>
+</code></pre></div>
+<p>During command execution the gate sets:</p>
+<ul>
+<li><code>FLUCTARA_GATE_MANIFEST</code></li>
+<li><code>FLUCTARA_GATE_STAGING_ROOT</code></li>
+<li><code>FLUCTARA_GATE_DB_&lt;ROLE&gt;</code></li>
+<li><code>FLUCTARA_DB_PATH</code> and <code>FLUCTARA_DB_URL</code> for the restored <code>app</code> DB</li>
+</ul>
+<p>The command exits non-zero if backup, manifest verification, restore, migration rehearsal, or any smoke command fails.</p>
+<h3 id="ops-mail-readiness">ops mail-readiness<a class="headerlink" href="#ops-mail-readiness" title="Permanent link">&para;</a></h3>
+<p>Check the mail-provider readiness gates before enabling real SMTP delivery. The command verifies MX, SPF, DMARC, DKIM, SMTP STARTTLS, IMAP TLS, role-mailbox inventory evidence, legal-review evidence, and controlled seed-message evidence. It refuses <code>FLUCTARA_MAIL_ALLOW_REAL_SEND=true</code> unless all activation evidence is supplied.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>mail-readiness<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--domain<span class="w"> </span>fluctara.com<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--smtp-host<span class="w"> </span>mail.webhouse.sk<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--imap-host<span class="w"> </span>mail.webhouse.sk<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>/var/backups/fluctara/evidence/mail-readiness.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--json
+</code></pre></div>
+<p>Use <code>--seed-evidence</code> only with an internal evidence file captured from a controlled test message. That file must contain <code>Authentication-Results</code>, <code>dmarc=pass</code>, at least one of <code>dkim=pass</code> or <code>spf=pass</code>, and a message ID. Use <code>--role-mailbox-inventory</code> and <code>--legal-review</code> with internal evidence files for controlled activation gates. Use <code>--require-real-send-ready</code> in production gates that must fail until all activation evidence is present. The command never sends email.</p>
+<h3 id="ops-mail-intake-once">ops mail-intake-once<a class="headerlink" href="#ops-mail-intake-once" title="Permanent link">&para;</a></h3>
+<p>Poll one bounded IMAP role-mailbox batch. The command fails closed unless <code>FLUCTARA_IMAP_ALLOW_REAL_POLL=true</code>, TLS is required, the role is allowlisted, role credentials are configured, and the mail-readiness JSON report has <code>deployment_safe</code> and <code>dns_tls_ready</code> set. The mailbox is read without changing flags, and each run takes the oldest messages not yet ingested.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>mail-intake-once<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--role<span class="w"> </span>support<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--limit<span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--readiness-report<span class="w"> </span>/var/backups/fluctara/evidence/mail-readiness.json
+</code></pre></div>
+<p>Regenerate older reports with <code>ops mail-readiness</code> before polling. The report must record
+the same IMAP host and port as the polling process. The defaults are <code>mail.webhouse.sk</code>
+and <code>993</code>. For another endpoint, set <code>FLUCTARA_IMAP_HOST</code> and <code>FLUCTARA_IMAP_PORT</code>
+in the polling environment and pass the matching <code>--imap-host</code> and <code>--imap-port</code>
+to the readiness probe. A report alone cannot redirect mailbox credentials.</p>
+<p>Inbound mail creates review events, bounce suppressions, and hash-only metadata. It never auto-executes support, billing, privacy, or security actions.</p>
+<h3 id="ops-audio-routing-inventory">ops audio-routing-inventory<a class="headerlink" href="#ops-audio-routing-inventory" title="Permanent link">&para;</a></h3>
+<p>Inspect the exact PipeWire playback and capture nodes named by a private routing plan. This command emits no audio and writes a mode-0600 inventory artefact.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>audio-routing-inventory<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--plan<span class="w"> </span>/var/lib/fluctara/calibration/studio-eight-channel.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>/var/lib/fluctara/evidence/studio-eight-channel-inventory.json
+</code></pre></div>
+<h3 id="ops-audio-routing-probe">ops audio-routing-probe<a class="headerlink" href="#ops-audio-routing-probe" title="Permanent link">&para;</a></h3>
+<p>Measure a physical 2-, 4-, or 8-route setup using a bounded sequential probe. The command refuses incompatible endpoint formats, concurrent playback in exclusive mode, implicit downmixing, missing routes and receipt overwrites.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>audio-routing-probe<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--plan<span class="w"> </span>/var/lib/fluctara/calibration/studio-eight-channel.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--receipt<span class="w"> </span>/var/lib/fluctara/evidence/studio-eight-channel-receipt.json
+</code></pre></div>
+<p>Raw capture is deleted by default. <code>--raw-capture</code> is accepted only when the plan explicitly enables retention and always creates a new mode-0600 file.</p>
+<h3 id="ops-audio-routing-verify">ops audio-routing-verify<a class="headerlink" href="#ops-audio-routing-verify" title="Permanent link">&para;</a></h3>
+<p>Verify that a routing receipt is intact and bound to the exact plan digest.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>audio-routing-verify<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--plan<span class="w"> </span>/var/lib/fluctara/calibration/studio-eight-channel.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--receipt<span class="w"> </span>/var/lib/fluctara/evidence/studio-eight-channel-receipt.json
+</code></pre></div>
+<h3 id="ops-phi-reseal">ops phi-reseal<a class="headerlink" href="#ops-phi-reseal" title="Permanent link">&para;</a></h3>
+<p>Seal stored plaintext rows across every <code>generic_store</code> engine that seals protected health information at rest and across self-tracking observation and event tables (<code>self_tracking_periods</code>, <code>self_tracking_events</code>), for example rows written before a store started sealing or while no key was set. Without <code>--apply</code> the command only counts the rows; with it, <code>FLUCTARA_PHI_ENCRYPTION_KEY</code> must be set. Each row is sealed only if it still holds the payload that was read, so rows the service rewrites meanwhile keep their new value, and <code>updated_at</code> is unchanged. The command refuses an engine whose classes disagree on sealing, and an existing receipt before it reads or seals any row. Pass <code>--max-batches</code> to bound work per invocation and re-run until <code>remaining_plaintext_rows</code> reaches 0. <code>completed: true</code> (<code>completion_scope: "live_sql_rows"</code>) qualifies live SQL column values; physical retirement of pre-seal plaintext in SQLite WAL frames and freelist pages is reported separately under <code>storage_retirement</code>. After live rows reach 0, quiesce active database connections (readers and writers) and run <code>fluctara ops phi-reseal --apply --vacuum</code> until <code>storage_retirement.wal_checkpoint_truncated</code> and <code>storage_retirement.vacuum_executed</code> are both <code>true</code> (pre-migration backups follow the operator retention-rotation policy). The receipt holds counts, target names, storage-retirement status, and engine names only.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>phi-reseal<span class="w"> </span>--receipt<span class="w"> </span>/var/lib/fluctara/evidence/phi-reseal-dry-run.json
+fluctara<span class="w"> </span>ops<span class="w"> </span>phi-reseal<span class="w"> </span>--apply<span class="w"> </span>--batch-size<span class="w"> </span><span class="m">500</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--receipt<span class="w"> </span>/var/lib/fluctara/evidence/phi-reseal-applied.json
+</code></pre></div>
+<h3 id="ops-partner-keys-migrate">ops partner-keys-migrate<a class="headerlink" href="#ops-partner-keys-migrate" title="Permanent link">&para;</a></h3>
+<p>Replace the plaintext partner API keys that the integration hub stored before keys were hashed at rest. A partner key is now shown once, when it is issued or rotated, and the store keeps only its public id and an HMAC-SHA256 digest keyed from <code>FLUCTARA_AUTH_SECRET</code>. Without <code>--apply</code> the command only counts the rows that still hold a plaintext key; with it, at most <code>--batch-size</code> rows are converted per run, so repeat it until the receipt shows <code>remaining</code> 0. Every converted key keeps working, and a key on a row not yet converted also keeps working until then. The receipt and the printed line hold counts only, never a key.</p>
+<div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>partner-keys-migrate<span class="w"> </span>--receipt<span class="w"> </span>/var/lib/fluctara/evidence/partner-keys-dry-run.json
+fluctara<span class="w"> </span>ops<span class="w"> </span>partner-keys-migrate<span class="w"> </span>--apply<span class="w"> </span>--batch-size<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--receipt<span class="w"> </span>/var/lib/fluctara/evidence/partner-keys-applied-1.json
+</code></pre></div>
+<p>Partner keys depend on <code>FLUCTARA_AUTH_SECRET</code>. When it is rotated, list the old value in <code>FLUCTARA_AUTH_SECRET_PREVIOUS</code> until every partner has called once: each key made under it is accepted and re-keyed under the new secret. Operators rotate a partner key with <code>POST /api/v1/hub/partners/{partner_id}/api-key/rotate</code> and revoke it with <code>DELETE /api/v1/hub/partners/{partner_id}/api-key</code>.</p>
+<p>A migration counts only rows converted by that invocation. If a second
+operator rotates a key or completes the same migration during the write,
+the first invocation preserves the winning key and recounts the remaining
+plaintext rows. Retry after a failed write to finish the migration.</p>
+<p>Operators can inspect a partner's subscriptions with
+<code>GET /api/v1/hub/webhooks/{partner_id}</code>. The list follows registration order
+and skips missing records and records belonging to another partner. Keep
+the response private because it contains webhook signing secrets. The
+Python integration hub returns independent partner and webhook snapshots.
+Editing a returned event list leaves the subscription unchanged.</p>
+<p>The <code>/api/v1/hub</code> operator routes reject unknown fields, non-string values,
+ASCII control characters, and blank tokens with HTTP 422 before changing
+stored partners or webhook rosters. <code>POST /api/v1/hub/partners</code> requires a
+non-blank <code>name</code>, a whitespace-free <code>tier</code> token (default <code>sandbox</code>;
+unrecognised tiers default to 100 requests per hour), and either an empty
+<code>contact_email</code> or a <code>local@domain</code> address without spaces.
+<code>POST /api/v1/hub/webhooks</code> requires a whitespace-free <code>partner_id</code>, an
+<code>http</code> or <code>https</code> callback <code>url</code> with an explicit hostname, and a list of
+whitespace-free event tokens (which may be empty). Path identifiers
+(<code>partner_id</code>, <code>webhook_id</code>, <code>template_id</code>), the <code>tier</code> query parameter on
+<code>PATCH /api/v1/hub/partners/{partner_id}/tier</code>, and an explicitly supplied
+<code>category</code> filter on <code>GET /api/v1/hub/templates</code> must likewise be non-blank
+tokens without spaces or control characters.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 1996–2026 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available · ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/anulum/fluctara" target="_blank" rel="noopener" title="Fluctara on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.top", "navigation.sections", "navigation.indexes", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../assets/mathjax/tex-svg.js"></script>
+      
+    
+  </body>
+</html>

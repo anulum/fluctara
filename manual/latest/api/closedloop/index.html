@@ -2003,10 +2003,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#online-artifact-conditioning-asr-imu-rls-adaptive-mains-notch" class="md-nav__link">
+  <a href="#online-artefact-conditioning-asr-imu-rls-adaptive-mains-notch" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Online Artifact Conditioning (ASR, IMU-RLS &amp; Adaptive Mains Notch)
+        Online Artefact Conditioning (ASR, IMU-RLS &amp; Adaptive Mains Notch)
       
     </span>
   </a>
@@ -5449,10 +5449,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#online-artifact-conditioning-asr-imu-rls-adaptive-mains-notch" class="md-nav__link">
+  <a href="#online-artefact-conditioning-asr-imu-rls-adaptive-mains-notch" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Online Artifact Conditioning (ASR, IMU-RLS &amp; Adaptive Mains Notch)
+        Online Artefact Conditioning (ASR, IMU-RLS &amp; Adaptive Mains Notch)
       
     </span>
   </a>
@@ -5588,7 +5588,7 @@
 <td>POST</td>
 <td><code>/start</code></td>
 <td>—</td>
-<td>Start the closed-loop coordinator. Initializes the Rust <code>ClosedLoopController</code> via PyO3, configures it, and begins the feedback loop. Returns HTTP 503 if the Rust engine is unavailable.</td>
+<td>Start the closed-loop coordinator. Initialises the Rust <code>ClosedLoopController</code> via PyO3, configures it, and begins the feedback loop. Returns HTTP 503 if the Rust engine is unavailable.</td>
 </tr>
 <tr>
 <td>POST</td>
@@ -5641,8 +5641,8 @@ yields about 25 samples) still feed band powers to the adaptation rules. Startin
 <li><strong>A declared rate the analyser cannot use</strong> yields no band powers for that packet, rather than powers at a guessed rate. That means anything that is not a finite number (an integer of any kind, or a float) from 64 to 4,096 Hz. Frames above 4,000 Hz are refused earlier, by the sensor projector.</li>
 <li><strong>Bounded cache.</strong> The analyser keeps at most 8 processors for rates other than its configured one and drops the least recently used, so client-declared rates cannot grow its memory.</li>
 </ul>
-<h2 id="online-artifact-conditioning-asr-imu-rls-adaptive-mains-notch">Online Artifact Conditioning (ASR, IMU-RLS &amp; Adaptive Mains Notch)<a class="headerlink" href="#online-artifact-conditioning-asr-imu-rls-adaptive-mains-notch" title="Permanent link">&para;</a></h2>
-<p>Callers may opt in to attaching a real-time multi-channel artifact conditioning pipeline (<code>fluctara_signal::ArtifactPipeline</code>,
+<h2 id="online-artefact-conditioning-asr-imu-rls-adaptive-mains-notch">Online Artefact Conditioning (ASR, IMU-RLS &amp; Adaptive Mains Notch)<a class="headerlink" href="#online-artefact-conditioning-asr-imu-rls-adaptive-mains-notch" title="Permanent link">&para;</a></h2>
+<p>Callers may opt in to attaching a real-time multi-channel artefact conditioning pipeline (<code>fluctara_signal::ArtifactPipeline</code>,
 <code>fluctara_closedloop::ClosedLoopArtifactGate</code>, PyO3 <code>fluctara_engine.RustArtifactPipeline</code>, a <code>(sample_rate_hz) -&gt; pipeline</code>
 factory callable, or WebAssembly <code>WasmArtifactPipeline</code>) via <code>ClosedLoopCoordinator.attach_artifact_pipeline</code>. Once attached,
 both direct <code>ClosedLoopCoordinator.on_data</code> calls and <code>SessionOrchestrator</code> ticks (<code>_tick_adapting</code> / <code>_tick_entraining</code>) invoke
@@ -5807,7 +5807,7 @@ band powers pooled over every usable channel of every contributing headset:</p>
 <p>The coordinator builds the estimates once per adaptation tick (below), with the definitions of the
 standalone-compatible loop (<code>fluctara.closedloop.state_metrics</code>) for stress, coherence and arousal:</p>
 <ul>
-<li><strong>stress</strong> — 1 − RMSSD / 50 ms, clamped to 0–1, from the HRV analyzer;</li>
+<li><strong>stress</strong> — 1 − RMSSD / 50 ms, clamped to 0–1, from the HRV analyser;</li>
 <li><strong>coherence</strong> — the spectral HRV coherence (as the breath pacer measures it) of the RR intervals the packets
   carried in the last 64 s, available once they span 25 s;</li>
 <li><strong>focus</strong> — alpha / (theta + 0.01), capped at 1, from the tick's combined <em>relative</em> band powers (below);</li>
@@ -5825,7 +5825,7 @@ on no data at all.</p>
 <p>Fluctara ships two WebAssembly binaries compiled from <code>fluctara-rs/</code>:</p>
 <ul>
 <li><code>fluctara_worklet_wasm_bg.wasm</code> (<code>crates/fluctara-worklet-wasm</code>, strictly <code>&lt; 120 KB</code>, zero JavaScript imports): real-time <code>AudioWorklet</code> closed-loop engine (<code>closedloop_worklet_*</code> numeric ABI) and tactile vibration-dose limiter (<code>tactile_dose_*</code>), compiled with <code>opt-level = "z"</code>, <code>panic = "abort"</code>, and <code>wasm-opt -Oz</code>.</li>
-<li><code>fluctara_wasm_bg.wasm</code> (<code>crates/fluctara-wasm</code>, plus <code>fluctara_wasm.js</code>, <code>fluctara_wasm.d.ts</code>, and <code>fluctara_wasm_bg.wasm.d.ts</code>): main-thread browser engine for calibration loopback qualification, synthesis, Kuramoto twins, artifact conditioning, and partitioned-FFT convolution.</li>
+<li><code>fluctara_wasm_bg.wasm</code> (<code>crates/fluctara-wasm</code>, plus <code>fluctara_wasm.js</code>, <code>fluctara_wasm.d.ts</code>, and <code>fluctara_wasm_bg.wasm.d.ts</code>): main-thread browser engine for calibration loopback qualification, synthesis, Kuramoto twins, artefact conditioning, and partitioned-FFT convolution.</li>
 </ul>
 <p>Rebuild both binaries reproducibly (stripping local <code>rust-src</code> sysroot paths) from <code>fluctara-rs/</code>, on the toolchain the manifest records (the bytes depend on the rustc version; the engine now shipped was built with 1.100.1):</p>
 <div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">RUSTUP_TOOLCHAIN</span><span class="o">=</span><span class="m">1</span>.100.1<span class="w">  </span><span class="c1"># before the remap below reads the sysroot</span>
@@ -5854,7 +5854,7 @@ on no data at all.</p>
 <tr>
 <td><code>start</code></td>
 <td>—</td>
-<td>Initialize the Rust engine and start the closed-loop coordinator.</td>
+<td>Initialise the Rust engine and start the closed-loop coordinator.</td>
 </tr>
 <tr>
 <td><code>stop</code></td>
@@ -5930,7 +5930,7 @@ on no data at all.</p>
 <ul>
 <li><strong>Versioned C99 ABI (<code>include/fluctara_host.h</code>):</strong> exports <code>FLUCTARA_HOST_ABI_VERSION = 1</code>, opaque handles (<code>FluctaraHostSynthesizer</code>, <code>FluctaraHostLimiter</code>, <code>FluctaraHostDcBlocker</code>, <code>FluctaraHostClosedLoop</code>, <code>FluctaraHostSspe</code>, <code>FluctaraHostArtifactPipeline</code>), runtime <code>sizeof(...)</code> layout verification via <code>fluctara_host_abi_info</code>, caller-safe <code>FluctaraHostStatus</code> error codes, and a <code>catch_unwind</code> panic firewall across all 34 exported <code>fluctara_host_*</code> symbols.</li>
 <li><strong>UniFFI multi-language bindings (<code>src/uniffi_api.rs</code>, <code>--features bindgen-cli</code> <code>fluctara-uniffi-bindgen</code>):</strong> generates deterministic Swift (<code>.swift</code>, <code>.h</code>, <code>.modulemap</code>), Kotlin (<code>.kt</code>), and Python bindings directly from the compiled <code>fluctara-host-core</code> library.</li>
-<li><strong>Bit-exact WebAssembly parity:</strong> <code>tests/unit/test_host_core_wasm_parity.py</code> compiles a real C99 binary (<code>tests/c_abi_smoke.c</code>), executes live UniFFI Python bindings, and verifies <code>0</code>-ULP IEEE-754 bit-exact equality against the shipped <code>src/fluctara/static/wasm/fluctara_wasm_bg.wasm</code> binary across binaural/isochronic synthesis, symmetric DC blocking, lookahead true-peak limiting, closed-loop RSA quantum rendering + 16-slot telemetry, SSPE Kalman forecasting, and online artifact cleaning.</li>
+<li><strong>Bit-exact WebAssembly parity:</strong> <code>tests/unit/test_host_core_wasm_parity.py</code> compiles a real C99 binary (<code>tests/c_abi_smoke.c</code>), executes live UniFFI Python bindings, and verifies <code>0</code>-ULP IEEE-754 bit-exact equality against the shipped <code>src/fluctara/static/wasm/fluctara_wasm_bg.wasm</code> binary across binaural/isochronic synthesis, symmetric DC blocking, lookahead true-peak limiting, closed-loop RSA quantum rendering + 16-slot telemetry, SSPE Kalman forecasting, and online artefact cleaning.</li>
 </ul>
 <h2 id="ocular-pupillometry-periocular-eog-apiv1closedloopocular">Ocular Pupillometry &amp; Periocular EOG: <code>/api/v1/closedloop/ocular</code><a class="headerlink" href="#ocular-pupillometry-periocular-eog-apiv1closedloopocular" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/closedloop_ocular.py</code> (library package <code>fluctara.devices.ocular</code>)</p>

@@ -2771,6 +2771,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#local-bedtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local bedtime
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sleep-debt-from-a-supplied-history" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5653,6 +5664,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#local-bedtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local bedtime
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sleep-debt-from-a-supplied-history" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6080,6 +6102,12 @@ The authenticated app page at <code>/sleep</code> and retained dashboard display
 See the <a href="../../userguide/sleep-journal/">Sleep and dream journal guide</a> for the
 complete recording workflow, uncertain-write readback and bounded private download. Advanced-sleep audio
 rendering is a separate API and is not controlled by these recording routes.</p>
+<h2 id="local-bedtime">Local bedtime<a class="headerlink" href="#local-bedtime" title="Permanent link">&para;</a></h2>
+<p>For <code>goal=sleep</code>, <code>POST /api/v3/advanced-sleep/chronotype/protocol</code> compares
+the hour in the signed-in account's time zone with the chosen chronotype's
+bedtime hour. An unset or invalid zone falls back to UTC. At 12:00 UTC a
+bear profile is two hours from its bedtime in Tokyo, so the route selects
+<code>deep_relaxation</code>. In New York the same request selects <code>light_relaxation</code>.</p>
 <h2 id="sleep-debt-from-a-supplied-history">Sleep debt from a supplied history<a class="headerlink" href="#sleep-debt-from-a-supplied-history" title="Permanent link">&para;</a></h2>
 <p>The standalone calculation uses <code>POST /api/v3/advanced-sleep/debt/calculate</code>.
 Send a JSON list of nights in chronological order. Sign in for every request.

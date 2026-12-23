@@ -5548,13 +5548,13 @@
 <td>POST</td>
 <td><code>/mfa/enroll</code></td>
 <td><code>MFAEnrollRequest</code></td>
-<td>Begin TOTP enrollment after fresh password reauthentication. Returns <code>409</code> if MFA is already active.</td>
+<td>Begin TOTP enrolment after fresh password reauthentication. Returns <code>409</code> if MFA is already active.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/mfa/enable</code></td>
 <td><code>MFACodeRequest</code></td>
-<td>Confirm TOTP enrollment, rotate the account security epoch, return 80-bit recovery codes and rotated session credentials, and queue a post-commit MFA-enabled notice.</td>
+<td>Confirm TOTP enrolment, rotate the account security epoch, return 80-bit recovery codes and rotated session credentials, and queue a post-commit MFA-enabled notice.</td>
 </tr>
 <tr>
 <td>POST</td>
@@ -5680,7 +5680,7 @@ lifetime of the longest session credential.</p>
 <h2 id="authentication-audit-trail">Authentication Audit Trail<a class="headerlink" href="#authentication-audit-trail" title="Permanent link">&para;</a></h2>
 <p>Login outcomes, first-seen client fingerprints, MFA lifecycle events, and password-reset events are appended to <code>FLUCTARA_AUTH_DB_PATH</code>. Each record authenticates its positive contiguous SQLite sequence, event fields, and the preceding record with a domain-separated HMAC-SHA256 chain, so mutation, insertion, renumbering, reordering, and deletion within the chain are detected by the operator query. If the chain is invalid, the endpoint returns no events and identifies the first invalid sequence. Detecting truncation of the newest records requires the operator to checkpoint the latest <code>event_mac</code> outside the auth database; the query response exposes <code>head_sequence</code> and the non-secret <code>head_event_mac</code> for this purpose.</p>
 <p>Raw email addresses, client addresses, and user-agent values are never stored in the audit table. The store retains only keyed pseudonymous fingerprints for account and client-context correlation. A new fingerprint is a source-address plus user-agent heuristic, not hardware device attestation. Passwords, MFA codes, recovery codes, cookies, bearer tokens, and other credentials are rejected from event metadata.</p>
-<p>For password reset, session revocation and the mandatory password-change notice complete before the success event is appended, so a selective audit-write failure cannot leave an old refresh session usable. MFA enrollment, enablement, and disablement append their mandatory audit event before mutating MFA state; an audit outage therefore leaves the prior MFA state intact.</p>
+<p>For password reset, session revocation and the mandatory password-change notice complete before the success event is appended, so a selective audit-write failure cannot leave an old refresh session usable. MFA enrolment, enablement, and disablement append their mandatory audit event before mutating MFA state; an audit outage therefore leaves the prior MFA state intact.</p>
 <h2 id="session-credentials-on-account-routes">Session Credentials on Account Routes<a class="headerlink" href="#session-credentials-on-account-routes" title="Permanent link">&para;</a></h2>
 <p>Routes under <code>/api/v1/auth/</code> that act for the signed-in account (<code>/me</code>, <code>/preferences</code>, <code>/logout-all</code>, <code>/mfa/*</code>, passkey listing and registration, <code>/audit/events</code>) read the <code>Authorization: Bearer</code> header first and the <code>fl_access</code> cookie only when no Bearer header is sent, the same order the API middleware uses. A cookie-authenticated <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code> must also send <code>X-CSRF-Token</code> equal to the <code>fl_csrf</code> cookie, or it is refused with <code>403</code>. <code>/refresh</code> and <code>/logout</code> read only the refresh cookie and need no CSRF header, so a browser session can always end itself.</p>
 <h2 id="webauthn-passkeys">WebAuthn Passkeys<a class="headerlink" href="#webauthn-passkeys" title="Permanent link">&para;</a></h2>

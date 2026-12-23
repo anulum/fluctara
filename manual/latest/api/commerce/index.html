@@ -7213,7 +7213,7 @@
 <p>An active entitlement may issue a grant for an ascending exact set of at most 32 assets that belong to the purchased programme version. Expiry must be in the future and no more than seven days away; use count is limited to eight. The bearer secret is returned at issuance and only its SHA-256 digest is stored. Idempotent replay derives the same secret from the dedicated key without persisting plaintext.</p>
 <p>Redemption is account-scoped, increments the bounded use count, and returns only authorised asset identifiers. It returns no bytes, object key, filesystem path, signed URL, or storage location. Secure range/resume delivery and offline custody remain the separate secure-delivery boundary.</p>
 <h2 id="persistence-and-audit">Persistence and Audit<a class="headerlink" href="#persistence-and-audit" title="Permanent link">&para;</a></h2>
-<p>Six normalized tables store current orders, attempts, entitlements, grants, append-only events, and durable command replay. Every mutation appends a per-order predecessor-linked SHA-256 event. The migration is reversible and follows the programme-catalogue head. SQLite restart recovery is covered by focused tests.</p>
+<p>Six normalised tables store current orders, attempts, entitlements, grants, append-only events, and durable command replay. Every mutation appends a per-order predecessor-linked SHA-256 event. The migration is reversible and follows the programme-catalogue head. SQLite restart recovery is covered by focused tests.</p>
 <h2 id="http-api">HTTP API<a class="headerlink" href="#http-api" title="Permanent link">&para;</a></h2>
 <p>Authenticated account routes:</p>
 <ul>

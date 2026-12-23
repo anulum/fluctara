@@ -76,7 +76,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#internationalization-accessibility" class="md-skip">
+        <a href="#internationalisation-accessibility" class="md-skip">
           Skip to content
         </a>
       
@@ -3740,10 +3740,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#color-blind-modes" class="md-nav__link">
+  <a href="#colour-blind-modes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Color Blind Modes
+        Colour Blind Modes
       
     </span>
   </a>
@@ -3789,15 +3789,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#localization-compatibility-api" class="md-nav__link">
+  <a href="#localisation-compatibility-api" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Localization compatibility API
+        Localisation compatibility API
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Localization compatibility API">
+    <nav class="md-nav" aria-label="Localisation compatibility API">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5495,10 +5495,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#color-blind-modes" class="md-nav__link">
+  <a href="#colour-blind-modes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Color Blind Modes
+        Colour Blind Modes
       
     </span>
   </a>
@@ -5544,15 +5544,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#localization-compatibility-api" class="md-nav__link">
+  <a href="#localisation-compatibility-api" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Localization compatibility API
+        Localisation compatibility API
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Localization compatibility API">
+    <nav class="md-nav" aria-label="Localisation compatibility API">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5609,7 +5609,7 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — i18n documentation
 -->
 
-<h1 id="internationalization-accessibility">Internationalization &amp; Accessibility<a class="headerlink" href="#internationalization-accessibility" title="Permanent link">&para;</a></h1>
+<h1 id="internationalisation-accessibility">Internationalisation &amp; Accessibility<a class="headerlink" href="#internationalisation-accessibility" title="Permanent link">&para;</a></h1>
 <p><strong>Module:</strong> <code>src/fluctara/i18n/suite.py</code> <strong>API Prefix:</strong> <code>/api/v1/i18n</code></p>
 <p>The i18n suite provides translation management, accessibility profiles, WCAG audit capabilities, and ARIA label generation. The locale data lives in JSON files under <code>src/fluctara/i18n/locales/</code>.</p>
 <h2 id="supported-languages">Supported Languages<a class="headerlink" href="#supported-languages" title="Permanent link">&para;</a></h2>
@@ -5819,7 +5819,7 @@ Fluctara — i18n documentation
 </tr>
 <tr>
 <td><code>errors</code></td>
-<td>Error messages: generic, network, unauthorized, not found, validation</td>
+<td>Error messages: generic, network, unauthorised, not found, validation</td>
 </tr>
 <tr>
 <td><code>onboarding</code></td>
@@ -5845,7 +5845,7 @@ Fluctara — i18n documentation
 </ol>
 <h2 id="accessibility">Accessibility<a class="headerlink" href="#accessibility" title="Permanent link">&para;</a></h2>
 <p>The i18n suite includes accessibility support:</p>
-<h3 id="color-blind-modes">Color Blind Modes<a class="headerlink" href="#color-blind-modes" title="Permanent link">&para;</a></h3>
+<h3 id="colour-blind-modes">Colour Blind Modes<a class="headerlink" href="#colour-blind-modes" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>none</code> — Standard colour palette</li>
 <li><code>protanopia</code> — Red-blind adaptation</li>
@@ -5863,7 +5863,7 @@ Fluctara — i18n documentation
 <p>The engine supports audit targets at WCAG A, AA, and AAA levels. The accessibility profile system tracks per-user preferences for colour blind mode, contrast mode, font scaling, and screen reader optimisation.</p>
 <h3 id="presentation-lens">Presentation Lens<a class="headerlink" href="#presentation-lens" title="Permanent link">&para;</a></h3>
 <p>Accessibility profiles persist a per-account <code>presentation_lens</code> preference (<code>contemplative</code> or <code>instrumentation</code>, defaulting to <code>contemplative</code> for unset or legacy rows) via <code>POST /api/v1/i18n/profiles</code> and <code>GET /api/v1/i18n/profiles</code>. Both lenses execute identical DSP, safety governors, and privacy gates; invalid values fail closed with HTTP <code>400</code>.</p>
-<h2 id="localization-compatibility-api">Localization compatibility API<a class="headerlink" href="#localization-compatibility-api" title="Permanent link">&para;</a></h2>
+<h2 id="localisation-compatibility-api">Localisation compatibility API<a class="headerlink" href="#localisation-compatibility-api" title="Permanent link">&para;</a></h2>
 <p>Use the prefix <code>/api/v3/localization</code>. Accessibility profiles in this API
 live in the current server process. A restart clears them and separate
 workers do not share changes. Use the v1 profile routes above for the

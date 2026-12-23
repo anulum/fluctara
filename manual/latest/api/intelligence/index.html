@@ -2832,15 +2832,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#apiv1personalization-personalization-questionnaires" class="md-nav__link">
+  <a href="#apiv1personalization-personalisation-questionnaires" class="md-nav__link">
     <span class="md-ellipsis">
       
-        /api/v1/personalization — Personalization &amp; Questionnaires
+        /api/v1/personalization — Personalisation &amp; Questionnaires
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="/api/v1/personalization — Personalization &amp; Questionnaires">
+    <nav class="md-nav" aria-label="/api/v1/personalization — Personalisation &amp; Questionnaires">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5633,15 +5633,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#apiv1personalization-personalization-questionnaires" class="md-nav__link">
+  <a href="#apiv1personalization-personalisation-questionnaires" class="md-nav__link">
     <span class="md-ellipsis">
       
-        /api/v1/personalization — Personalization &amp; Questionnaires
+        /api/v1/personalization — Personalisation &amp; Questionnaires
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="/api/v1/personalization — Personalization &amp; Questionnaires">
+    <nav class="md-nav" aria-label="/api/v1/personalization — Personalisation &amp; Questionnaires">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5997,7 +5997,10 @@ account's last five recorded ratings for the recommended goal (<code>effectivene
 supportive wording and state no outcome figures or physiological mechanisms. The
 <code>/api/v3/advanced-ai/recommend</code> compatibility route follows the same rule: the mean of
 the account's recorded outcomes, or <code>null</code>.
-Account-specific operations take identity from the authenticated token; request
+The v1 recommendation ranks goals and displays <code>optimal_time</code> as <code>HH:00</code> in
+the account's IANA time zone. An unset or invalid zone falls back to UTC.
+The v3 compatibility response keeps its ISO timestamp.</p>
+<p>Account-specific operations take identity from the authenticated token; request
 bodies and paths do not select another account. The style list is public.</p>
 <p><strong>Biometric choice.</strong> Both protocol generators require explicit <code>PUR-BIOMETRIC</code>
 consent for a supplied <code>current_state</code> object, including an empty object. Omit it
@@ -6107,7 +6110,7 @@ session metadata and account ownership.</p>
 <span class="w">  </span><span class="nt">"context"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"recent_sessions"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<h2 id="apiv1personalization-personalization-questionnaires"><code>/api/v1/personalization</code> — Personalization &amp; Questionnaires<a class="headerlink" href="#apiv1personalization-personalization-questionnaires" title="Permanent link">&para;</a></h2>
+<h2 id="apiv1personalization-personalisation-questionnaires"><code>/api/v1/personalization</code> — Personalisation &amp; Questionnaires<a class="headerlink" href="#apiv1personalization-personalisation-questionnaires" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/personalization.py</code> <strong>Prefix:</strong> <code>/api/v1/personalization</code></p>
 <p>Generate personalised protocol parameters based on user profiles, validate audio parameters against safety constraints, check contraindications, and manage research-backed questionnaires.</p>
 <p>Use GET <code>/contraindications</code> to list the five public IDs. Send a JSON
@@ -6486,6 +6489,13 @@ profile flag. GET <code>/recommend</code> includes the corresponding safety note
 <p>The CCW Standalone adaptive protocol routes: <code>GET /profile/{id}</code>, <code>GET /insights/{id}</code>, <code>POST /optimize</code>, <code>POST /generate</code>, <code>GET /recommend/{id}</code>, <code>POST /record-session</code>, <code>GET /export/{id}</code> and <code>POST /import</code>. Identity always comes from the bearer token; path and body user ids are ignored. Profiles, session history and optimiser observations are stored and survive a restart. A session's parameters are settings and its modality scores rate modalities: an extra parameter (at any depth) or a modality named like a body reading is refused with 422 (since 2026-11-21).</p>
 <p>Scores (entrainment, coherence, comfort, rating and modality scores) are sent as ratios (0–1) or percentages (above 1, up to 100); 1.0 means 100 %. Insights report percentages whatever unit the sessions used. Optimiser scores clamp each percentage to 0–100 on both backends, as the compiled engine does. Morning, afternoon and evening are UTC hours (05–12, 12–18, otherwise).</p>
 <p>Validation (422 before the service): <code>goal</code> is one of <code>maximize_entrainment</code>, <code>minimize_time</code>, <code>maximize_coherence</code>, <code>balance_comfort</code>, <code>deep_state</code>, <code>quick_recovery</code>; <code>duration_minutes</code> is above 0 and at most 1440; session scores are 0–100; the known <code>parameters</code> stay within the optimiser's bounds (<code>intensity</code> 0.1–1, <code>ramp_duration</code> 10–120 s, <code>frequency_offset</code> ±2 Hz, <code>adaptation_rate</code> 0.01–0.5, <code>phase_duration_multiplier</code> 0.5–2) and <code>alpha_peak</code> within 5–15 Hz, while unknown parameter keys are kept as sent; <code>max_modalities</code> is 1–11; an imported profile keeps the exported types and ranges (effectiveness values 0–1, alpha frequency 5–15 Hz, a known response pattern, an ISO timestamp). An import without profile fields returns <code>success: false</code>.</p>
+<p>The account clock determines which score to learn and use. Morning runs
+from 05:00 to 11:59, afternoon from 12:00 to 17:59 and evening covers
+the remaining hours. Insights use the same intervals. Recorded timestamps
+stay in UTC. When the zone changes, the service starts the three scores
+at 0.5 and replays the retained records in order, applying the offset for
+each date. A profile saved before zone tracking is treated as UTC.
+An explicit profile import supplies local scores for the receiving account.</p>
 <p>Modality recommendations add each modality's effectiveness, a target-state bonus and synergy with the three best modalities scored before it, in catalogue order, as the original did; the order therefore affects which synergies count.</p>
 <h2 id="apiv2monitor-continuous-monitor-compatibility"><code>/api/v2/monitor</code> — Continuous Monitor Compatibility<a class="headerlink" href="#apiv2monitor-continuous-monitor-compatibility" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/monitorcompat.py</code> <strong>Prefix:</strong> <code>/api/v2/monitor</code></p>

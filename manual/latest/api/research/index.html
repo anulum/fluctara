@@ -5865,7 +5865,7 @@ study or participant ID returns the same 404 as an unknown ID.</p>
 <p>Institution and researcher records are shared across signed-in accounts.
 Use a directory contact for <code>irb_contact</code>. The supplied ORCID and role describe
 the researcher and grant no permissions. The study owner can retrieve the
-template reference and enrollment target from the study record.</p>
+template reference and enrolment target from the study record.</p>
 <p>The owner can replace the IRB record with a POST and read it back with a GET.
 Dates are stored as reported. The service does not verify approval or enforce
 expiry. Records created before expiry was stored can lack <code>expiry_date</code>.</p>
@@ -5928,7 +5928,7 @@ limits below. Study statistics and exports include every matching record.</p>
 <td>POST</td>
 <td><code>/studies</code></td>
 <td><code>StudyRequest</code></td>
-<td>Create a new study. Accepts title, principal investigator ID, institution ID, optional template ID, and target enrollment.</td>
+<td>Create a new study. Accepts title, principal investigator ID, institution ID, optional template ID, and target enrolment.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5977,7 +5977,7 @@ limits below. Study statistics and exports include every matching record.</p>
 <td>POST</td>
 <td><code>/studies/{study_id}/participants</code></td>
 <td><code>EnrollRequest</code></td>
-<td>Enroll a participant in a study. Accepts an optional demographic group designation.</td>
+<td>Enrol a participant in a study. Accepts an optional demographic group designation.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -6573,7 +6573,7 @@ activity is an empty feed. These records do not qualify research sharing.</p>
 <td>PATCH</td>
 <td><code>/sites/{site_id}/enrollment</code></td>
 <td>---</td>
-<td>Update a site's current enrollment count. Accepts <code>count</code> as a query parameter. Returns 404 if not found.</td>
+<td>Update a site's current enrolment count. Accepts <code>count</code> as a query parameter. Returns 404 if not found.</td>
 </tr>
 </tbody>
 </table>
@@ -6748,7 +6748,7 @@ calibration or unrepresentable release returns 400.</p>
 <td>/experiments/{eid}/join</td>
 <td>---</td>
 <td>Operator</td>
-<td>Enroll an existing participant by participant_id query parameter (once); missing records return404, a revoked participant 409.</td>
+<td>Enrol an existing participant by participant_id query parameter (once); missing records return404, a revoked participant 409.</td>
 </tr>
 <tr>
 <td>POST</td>

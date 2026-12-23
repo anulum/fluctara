@@ -2563,10 +2563,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#authorization" class="md-nav__link">
+  <a href="#authorisation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Authorization
+        Authorisation
       
     </span>
   </a>
@@ -8249,10 +8249,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#authorization" class="md-nav__link">
+  <a href="#authorisation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Authorization
+        Authorisation
       
     </span>
   </a>
@@ -11194,7 +11194,7 @@ Fluctara — programmes documentation
 <h2 id="concurrency-replay-and-audit">Concurrency, Replay, and Audit<a class="headerlink" href="#concurrency-replay-and-audit" title="Permanent link">&para;</a></h2>
 <p>Mutations use an owner-scoped idempotency key. Repeating the same key, route target, and request returns the durable original response, including after restart. Reusing a key for another request or target fails with <code>409</code>. Changes to an existing programme or collection also require its expected aggregate revision. A stale or concurrent writer fails with <code>409</code>.</p>
 <p>Every successful mutation appends a SHA-256 predecessor-linked audit event. The deterministic export includes stable identities, all version states, assets, local SKUs, latest collections, and the complete owner audit chain.</p>
-<h2 id="authorization">Authorization<a class="headerlink" href="#authorization" title="Permanent link">&para;</a></h2>
+<h2 id="authorisation">Authorisation<a class="headerlink" href="#authorisation" title="Permanent link">&para;</a></h2>
 <p>All reads require authentication and are scoped to the caller. Foreign and missing identifiers both return <code>404</code>. Mutations additionally require the out-of-band operator role and write only inside that operator's owner scope; clients cannot supply another owner identifier.</p>
 <h2 id="http-api">HTTP API<a class="headerlink" href="#http-api" title="Permanent link">&para;</a></h2>
 <p>Read routes:</p>
@@ -18191,7 +18191,7 @@ Fluctara — programmes documentation
 </code></pre></div>
 <p>Both commands are local-only: no audio, fingerprint, report, counterfeit notice, or user identifier is uploaded. Unsupported, malformed, empty, short, non-finite, out-of-range, symlinked, or oversized media fails closed. Public service activation, reference or revocation-list publication, user uploads, counterfeit reports, and enforcement remain separate owner, security, and legal decisions. Both reference and revocation list must come through an authenticated publication channel; their self-hashes do not establish issuer identity. The wire contract is <code>schemas/fluctara.programme-authenticity-report.v1.schema.json</code>.</p>
 <h3 id="curated-creator-and-studio-pipeline">Curated Creator and Studio Pipeline<a class="headerlink" href="#curated-creator-and-studio-pipeline" title="Permanent link">&para;</a></h3>
-<p>The creator pipeline is invitation-bound product tooling, not an open marketplace. A submission inventories each local source and rights-evidence file by normalized relative path, byte length, media type, and SHA-256. The intake root permits at most 256 regular non-symlink files, one GiB per file and two GiB in aggregate. Missing, unexpected, traversing, unreadable, changed, or symlinked content fails closed. The submission's invitation digest must resolve to an exact supporting-evidence file; the invitation issuer and custody channel still require external authentication.</p>
+<p>The creator pipeline is invitation-bound product tooling, not an open marketplace. A submission inventories each local source and rights-evidence file by normalised relative path, byte length, media type, and SHA-256. The intake root permits at most 256 regular non-symlink files, one GiB per file and two GiB in aggregate. Missing, unexpected, traversing, unreadable, changed, or symlinked content fails closed. The submission's invitation digest must resolve to an exact supporting-evidence file; the invitation issuer and custody channel still require external authentication.</p>
 <p>The pipeline does not build a programme independently. It first invokes the existing complete candidate verifier and then requires exact agreement on the programme/version, passport digest, build-manifest digest, source-asset bytes, licence evidence, concluded commercial-use rights, expiry, and permitted use. This preserves the programme passport and build manifest as the build and release-evidence authorities.</p>
 <p>Two self-hashed reviews are mandatory. The rights reviewer and programme reviewer must be different people or service identities, and neither may be the creator or studio. Both approvals produce <code>accepted_local</code>; either rejection produces <code>correction_required</code>. A corrected review may follow only the same correction-required submission identity. Withdrawal appends another receipt and never deletes its predecessor. Every receipt remains <code>candidate_not_published</code> and sets both <code>publication_authorized</code> and <code>payment_executed</code> to false.</p>
 <p>Royalty shares are agreement-digest-bound basis points totalling exactly 10,000, and each agreement digest must resolve to an inventoried evidence file. <code>reconcile</code> distributes an owner-supplied integer-minor-unit pool by the deterministic largest-remainder method and conserves it exactly. The result is an accounting preview, not contract interpretation, an invoice, tax or withholding advice, a transfer, or payment execution.</p>

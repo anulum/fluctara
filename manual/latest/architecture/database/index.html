@@ -1448,10 +1448,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#normalized-one-time-commerce" class="md-nav__link">
+  <a href="#normalised-one-time-commerce" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Normalized One-Time Commerce
+        Normalised One-Time Commerce
       
     </span>
   </a>
@@ -1492,10 +1492,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#normalized-programme-catalogue" class="md-nav__link">
+  <a href="#normalised-programme-catalogue" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Normalized Programme Catalogue
+        Normalised Programme Catalogue
       
     </span>
   </a>
@@ -5681,10 +5681,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#normalized-one-time-commerce" class="md-nav__link">
+  <a href="#normalised-one-time-commerce" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Normalized One-Time Commerce
+        Normalised One-Time Commerce
       
     </span>
   </a>
@@ -5725,10 +5725,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#normalized-programme-catalogue" class="md-nav__link">
+  <a href="#normalised-programme-catalogue" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Normalized Programme Catalogue
+        Normalised Programme Catalogue
       
     </span>
   </a>
@@ -6069,6 +6069,7 @@
 <p>This design trades query flexibility for schema simplicity: any engine can persist arbitrary JSON documents without requiring table migrations. The <code>PersistentEngineMixin</code> (<code>src/fluctara/db/persistent.py</code>) provides the CRUD interface that all ORM engines inherit.</p>
 <p><strong>Multi-process concurrency control.</strong> Alembic revision <code>e2f3a4b5c6d7</code> adds the non-null <code>version</code> column to <code>generic_store</code> (backfilling existing rows to <code>1</code>). Database-backed <code>PersistentEngineMixin._mutate</code> and <code>_store_if_absent</code> coordinate across independent worker processes with optimistic compare-and-set updates (<code>WHERE id = :id AND version = :expected</code>, incrementing <code>version</code> on every write) and atomic <code>INSERT ... ON CONFLICT DO NOTHING</code> on first creation, pairing SQLite writes with <code>BEGIN IMMEDIATE</code> so deferred read-to-write upgrades cannot deadlock. Contended mutations reload fresh committed state and retry within a bounded <code>max_retries</code> limit before raising <code>ConcurrentMutationError</code>. File-backed <code>UserStore</code> connections (<code>src/fluctara/platform/store.py</code>) enable SQLite WAL mode, <code>PRAGMA busy_timeout = 5000</code>, and <code>PRAGMA foreign_keys = ON</code>.</p>
 <p>After eight unsuccessful attempts, SQLite version conflicts add up to 50 ms of backoff based on the time spent in the last attempt. The worker rolls back before waiting and reads a fresh version on retry. A busy SQLite <code>BEGIN IMMEDIATE</code> on an existing row can use one retry from the same 32-attempt default. A second busy acquisition propagates the database error. Mutation callbacks must remain safe to repeat. The engine does not retry a failed write or commit.</p>
+<p>For a direct <code>_store</code> upsert, a clean session can retry <code>BEGIN IMMEDIATE</code> once on <code>SQLITE_BUSY</code>. The session rolls back the failed reservation before waiting. Each attempt can use the configured SQLite busy timeout. A second refusal reaches the caller. Pending changes stay under the caller's control. The retry never repeats an insert, update or commit.</p>
 <p><strong>Sealing at rest.</strong> A store that holds protected health information sets <code>_seal_at_rest</code>, and its <code>data_json</code> is then sealed with AES-GCM under <code>FLUCTARA_PHI_ENCRYPTION_KEY</code> (a <code>phi1:</code> prefix; <code>src/fluctara/db/field_seal.py</code>). In production such a store refuses to write unsealed. Therapy sessions and fNIRS devices and recordings seal since 2026-11-25, like the other parts of their engines. Every class that shares an engine name declares the same policy, because a class that does not seal cannot read a sealed row; <code>fluctara.db.phi_reseal.sealed_engine_names</code> refuses a mixed engine. Rows stored before a store sealed, or while no key was set, stay readable and are sealed by <a href="../../userguide/cli/#ops-phi-reseal"><code>fluctara ops phi-reseal</code></a>.</p>
 <h2 id="dedicated-billing-store">Dedicated Billing Store<a class="headerlink" href="#dedicated-billing-store" title="Permanent link">&para;</a></h2>
 <p>Billing state is isolated from the main application database through <code>FLUCTARA_BILLING_DB_PATH</code> and <code>src/fluctara/billing/sqlite_store.py</code>. The store creates its own schema-version row and persists:</p>
@@ -6080,7 +6081,7 @@
 <li>provider webhook event ledger rows</li>
 </ul>
 <p>This separation keeps auth and billing records out of deploy/code paths when production points <code>FLUCTARA_BILLING_DB_PATH</code> at <code>/var/lib/fluctara/billing.db</code> or an equivalent protected data directory. Provider webhooks are recorded idempotently by provider, event type, and provider event ID when present. Local granted-access configuration is seeded into the billing database at startup so existing grants remain auditable even if the original environment allowlist is later removed.</p>
-<h2 id="normalized-one-time-commerce">Normalized One-Time Commerce<a class="headerlink" href="#normalized-one-time-commerce" title="Permanent link">&para;</a></h2>
+<h2 id="normalised-one-time-commerce">Normalised One-Time Commerce<a class="headerlink" href="#normalised-one-time-commerce" title="Permanent link">&para;</a></h2>
 <p>The main ORM database owns the provider-independent one-time purchase state introduced by migration <code>d0e1f2a3b4c5</code>. It is separate from the legacy subscription billing store:</p>
 <ul>
 <li><code>commerce_orders</code> stores immutable local-SKU terms plus current order and gift state; only a claim-token digest is retained.</li>
@@ -6096,7 +6097,7 @@
 <p>Account and recipient columns are indexed separately from merchant identity. Foreign and missing objects share the same <code>404</code> route result. The dedicated <code>FLUCTARA_COMMERCE_TOKEN_SECRET</code> derives replay-stable claim material and must remain independent of authentication signing keys. Migration <code>e1f2a3b4c5d6</code> adds the latter two tables after the provider-neutral commerce migration. Checkout status is informational; entitlement mutation still occurs through the existing transactional payment-event authority. Migration <code>f2a3b4c5d6e7</code> adds secure delivery-ticket custody. Purchase export is computed from provider-independent local history rather than stored as a second mutable authority.</p>
 <h2 id="dedicated-rights-authority">Dedicated Rights Authority<a class="headerlink" href="#dedicated-rights-authority" title="Permanent link">&para;</a></h2>
 <p><code>FLUCTARA_RIGHTS_DB_PATH</code> isolates the CTX-RIGHTS authority from business records. Schema version 2 stores jobs and leases, per-component execution state, purpose decisions, restrictions and objections, coded legal holds, digest-only rectification evidence, and backup tombstones. Subject references exposed in receipts are derived with <code>FLUCTARA_PRIVACY_HMAC_KEY</code>; production requires an explicit key of at least 32 bytes.</p>
-<p>The component manifest is versioned with every job. A worker refuses manifest drift, uses leases for crash recovery, and finalizes only after every declared component has a terminal status. Receipts are value-free. Access and portability artifacts are rehydrated only if they reproduce the digest stored at first completion.</p>
+<p>The component manifest is versioned with every job. A worker refuses manifest drift, uses leases for crash recovery, and finalises only after every declared component has a terminal status. Receipts are value-free. Access and portability artefacts are rehydrated only if they reproduce the digest stored at first completion.</p>
 <h2 id="dedicated-delivery-evidence-authority">Dedicated Delivery Evidence Authority<a class="headerlink" href="#dedicated-delivery-evidence-authority" title="Permanent link">&para;</a></h2>
 <p><code>FLUCTARA_DELIVERY_DB_PATH</code> isolates CTX-EVIDENCE delivery receipts from application, account, billing, mail and rights records. Each immutable receipt header starts an HMAC-SHA256 event chain. A separate authenticated checkpoint binds the current event count and head, making mutation, insertion, reordering, deletion and truncation detectable without storing waveform data.</p>
 <p>Events retain declared, observed and explicitly unavailable evidence separately. Unavailable device telemetry never advances reconciled delivery state. Production derives a domain-separated receipt key from <code>FLUCTARA_PRIVACY_HMAC_KEY</code> and requires an explicit database path.</p>
@@ -6104,8 +6105,8 @@
 <p><code>FLUCTARA_EVIDENCE_GRAPH_DB_PATH</code> isolates immutable intervention evidence graphs from application, account, billing, mail, rights and delivery records. The graph links exact pseudonymous profile, context, programme, package, compiler, qualification, receipt, measure, outcome, adverse-event, consent and claim-state references. Explicit absence, withdrawal, support and contradiction remain visible; the relation vocabulary has no causal edge and every graph declares <code>causal_conclusion=not_inferred</code>.</p>
 <p>Read-only comparison reuses that store's owner-scoped, HMAC-verified immutable revision chain. It does not join delivery, qualification, claim or study databases, nor does it claim that a graph reference is the current external source state. A source-declared interval is presented only when the graph recorded valid endpoints; otherwise the interval and study inference remain unavailable. The digest-bound redacted comparison export contains no subject mapping, graph-local source IDs, parameter values, route names or interval values. Disabling comparison leaves graph history and the other stores untouched.</p>
 <p>Raw subject identifiers exist only as keyed lookup material in a separate owner-scoped mapping table. Graph revisions contain random 128-bit subject pseudonyms. Pseudonymisation deletes the mapping but retains immutable evidence; later use of the same raw subject receives a new pseudonym. Whole-graph revisions bind the previous digest and an HMAC-authenticated chain head, making mutation, insertion, reordering, deletion and truncation detectable.</p>
-<h2 id="normalized-programme-catalogue">Normalized Programme Catalogue<a class="headerlink" href="#normalized-programme-catalogue" title="Permanent link">&para;</a></h2>
-<p>The programme catalogue uses dedicated normalized tables rather than <code>GenericStore</code>:</p>
+<h2 id="normalised-programme-catalogue">Normalised Programme Catalogue<a class="headerlink" href="#normalised-programme-catalogue" title="Permanent link">&para;</a></h2>
+<p>The programme catalogue uses dedicated normalised tables rather than <code>GenericStore</code>:</p>
 <table>
 <thead>
 <tr>
@@ -6312,7 +6313,7 @@ Alembic migrations separately to upgrade existing tables.</p>
 <p>When opening an existing SQLite account database, Fluctara reads column names case-insensitively. It copies the creation time into <code>email_verified_at</code> only when adding that column to a legacy table. An existing null value keeps the account unverified. Account and email-change schema updates commit together. Session rotation and logout across all devices also work before the first passkey enrolment.</p>
 <p><code>FLUCTARA_BILLING_DB_PATH</code> is the configured billing store location reserved for durable billing records. Live billing remains blocked until the billing engine persists subscriptions, checkout sessions, invoices, grants, and webhook events there.</p>
 <p><code>FLUCTARA_MAIL_DB_PATH</code> is the configured mail store location reserved for sender identities, approved templates, preferences, consents, suppressions, outbox rows, inbound metadata, and delivery events. Production mail delivery must keep <code>FLUCTARA_MAIL_TRANSPORT=sink</code> and <code>FLUCTARA_MAIL_ALLOW_REAL_SEND=false</code> until provider readiness, controlled seed-message evidence, and legal/compliance review are complete.</p>
-<p><code>FLUCTARA_RIGHTS_DB_PATH</code> is the durable rights journal. Production refuses an implicit path, and rights initialization refuses a missing or weak privacy HMAC key. The store must participate in every production backup, restore drill, and migration safety gate; copying only the main application database loses consent, restriction, receipt, hold, and tombstone authority.</p>
+<p><code>FLUCTARA_RIGHTS_DB_PATH</code> is the durable rights journal. Production refuses an implicit path, and rights initialisation refuses a missing or weak privacy HMAC key. The store must participate in every production backup, restore drill, and migration safety gate; copying only the main application database loses consent, restriction, receipt, hold, and tombstone authority.</p>
 <p><code>FLUCTARA_DELIVERY_DB_PATH</code> is the append-only delivery and synchronisation evidence authority. <code>FLUCTARA_EVIDENCE_GRAPH_DB_PATH</code> is the pseudonymous intervention lineage authority. Production refuses implicit paths for either, and both must participate in every backup, restore drill and migration safety gate. Copying only one evidence database breaks the exact provenance chain.</p>
 <h2 id="measurement-frame-evidence-store">Measurement Frame Evidence Store<a class="headerlink" href="#measurement-frame-evidence-store" title="Permanent link">&para;</a></h2>
 <p>Alembic revision <code>a3b4c5d6e7f8</code> adds the owner/tenant-scoped <code>evidence_frame_keys</code> idempotency authority, the <code>evidence_frames</code> canonical payload table and durable <code>evidence_migrations</code> receipts. The same model runs on SQLite and PostgreSQL. When an installed TimescaleDB extension is explicitly required by the operator, the frame table becomes a one-day-chunk hypertable on operational <code>received_at</code>. That column is not substituted for the frame's scientific clock-domain time.</p>

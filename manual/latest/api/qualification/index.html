@@ -6745,10 +6745,10 @@
 <p>The qualification registry records evidence-bounded claims for an exact device, firmware, operating-system, application, site, protocol, measure, and actuator tuple. A connected device and a discovered capability descriptor are not qualification evidence and cannot create an active status.</p>
 <h2 id="contracts">Contracts<a class="headerlink" href="#contracts" title="Permanent link">&para;</a></h2>
 <p>Rust owns the wire model in <code>fluctara-types::qualification</code>. Python mirrors it in <code>fluctara.contracts.qualification</code>. The structural JSON Schema is <code>schemas/fluctara.qualification.v1.schema.json</code>.</p>
-<p>Every evidence item carries a SHA-256 artifact digest. Optional Ed25519 provenance is verified against that digest. Every claim version hashes all immutable content and links to the preceding version. Negative, inconclusive, and adverse evidence is retained rather than overwritten.</p>
+<p>Every evidence item carries a SHA-256 artefact digest. Optional Ed25519 provenance is verified against that digest. Every claim version hashes all immutable content and links to the preceding version. Negative, inconclusive, and adverse evidence is retained rather than overwritten.</p>
 <h2 id="lifecycle">Lifecycle<a class="headerlink" href="#lifecycle" title="Permanent link">&para;</a></h2>
 <p>Claims start as <code>draft</code>. An operator must move a claim through <code>under_review</code> before <code>qualified</code> or <code>limited</code>. Active status requires current positive evidence. <code>limited</code> also requires explicit limitations; <code>qualified</code> rejects them. Unresolved negative or adverse evidence blocks active status and automatically suspends an active claim when appended.</p>
-<p>Corrective evidence may name retained negative evidence that it resolves. Revocation is terminal. Reached expiry is materialized as a new immutable <code>expired</code> version and a hash-chained operator event. No transition deletes a prior result.</p>
+<p>Corrective evidence may name retained negative evidence that it resolves. Revocation is terminal. Reached expiry is materialised as a new immutable <code>expired</code> version and a hash-chained operator event. No transition deletes a prior result.</p>
 <h2 id="http-api">HTTP API<a class="headerlink" href="#http-api" title="Permanent link">&para;</a></h2>
 <p>All routes authenticate the caller and scope both records and audit events to that owner:</p>
 <ul>

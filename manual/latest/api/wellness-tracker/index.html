@@ -5528,6 +5528,11 @@
 </tr>
 </tbody>
 </table>
+<p>The tracker checks consent before waiting to save a report and again
+after it reserves the account's storage. If the owner withdraws consent
+and grants it again during the wait, the earlier submission returns
+<code>403</code> with reason <code>choice_changed</code>. Submit a new report under the new
+grant. Renewing consent without a withdrawal leaves queued reports valid.</p>
 <h2 id="time-windows">Time windows<a class="headerlink" href="#time-windows" title="Permanent link">&para;</a></h2>
 <p>Use an ISO 8601 timestamp with Z or a numeric offset for <code>since</code> and <code>until</code>. An invalid timestamp or missing offset returns 400. Both bounds include the instant they name. For example, <code>02:45+02:00</code> occurs before <code>02:15+01:00</code> on the same date.</p>
 <p>A manual value, interval or event (even a note alone) requires current
@@ -5552,7 +5557,7 @@ separately and removes them on the same withdrawal.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <p>At most 50 000 observations and 200 consent records per account, and 500 observations per response. A device that syncs every heartbeat cannot fill the store on one person's behalf.</p>
 <h2 id="connector-core-not-yet-a-live-provider-connection">Connector core — not yet a live provider connection<a class="headerlink" href="#connector-core-not-yet-a-live-provider-connection" title="Permanent link">&para;</a></h2>
-<p><code>health_data/connectors/core.py</code> holds per-account provider credentials and an incremental cursor in a sealed GenericStore engine. An internal bind requires a published provider access route and that account's active source consent. A bounded sync runner checks that consent again, feeds each row through the existing validated/de-duplicating import method, and advances its cursor only after a page succeeds. A failed page can be replayed. Status and receipts expose no bearer or cursor token; the rights export strips these keys. Local disconnect removes local credentials but <strong>does not revoke an OAuth grant at the provider, withdraw consent, or erase imported observations</strong>; those are separate operations. Tests exercise this framework using a fake provider and real SQLite, not a vendor sandbox. Provider-specific workers must also serialize one account/provider sync across processes; this core does not claim a distributed lease or exactly-once concurrency.</p>
+<p><code>health_data/connectors/core.py</code> holds per-account provider credentials and an incremental cursor in a sealed GenericStore engine. An internal bind requires a published provider access route and that account's active source consent. A bounded sync runner checks that consent again, feeds each row through the existing validated/de-duplicating import method, and advances its cursor only after a page succeeds. A failed page can be replayed. Status and receipts expose no bearer or cursor token; the rights export strips these keys. Local disconnect removes local credentials but <strong>does not revoke an OAuth grant at the provider, withdraw consent, or erase imported observations</strong>; those are separate operations. Tests exercise this framework using a fake provider and real SQLite, not a vendor sandbox. Provider-specific workers must also serialise one account/provider sync across processes; this core does not claim a distributed lease or exactly-once concurrency.</p>
 <p>No Oura, WHOOP, Google Health, Huawei or Garmin route claims a live account sync yet. Provider OAuth callbacks, token refresh, upstream revocation and real-account qualification still require the provider-specific work and approved access recorded in <code>devices/provider_endpoints.py</code>. No connection is presented as available in the app until that work is complete.</p>
 
 

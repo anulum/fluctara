@@ -5405,7 +5405,7 @@
 <td>POST</td>
 <td><code>/baseline/finalize</code></td>
 <td>—</td>
-<td>Finalize the baseline with window-level artefact rejection (non-finite samples, peak-to-peak amplitude &gt; <code>artifact_threshold_uv</code>, absolute single-channel excess kurtosis &gt; <code>5.0</code>, calibrated for 8 s windows: 0 false rejections on synthetic 1/f + alpha resting EEG and 80–100% detection of 80–120 µV 250 ms blinks; small blinks &lt;= 60 µV mostly pass). Averages clean windows only, refuses baselines with <code>&lt; 50%</code> clean windows (leaving any prior baseline intact), and returns <code>baseline</code> plus <code>baseline_report</code> (<code>evaluated_windows</code>, <code>accepted_windows</code>, <code>rejected_windows</code>, <code>accepted</code>, <code>refusal_reason</code>).</td>
+<td>Finalise the baseline with window-level artefact rejection (non-finite samples, peak-to-peak amplitude &gt; <code>artifact_threshold_uv</code>, absolute single-channel excess kurtosis &gt; <code>5.0</code>, calibrated for 8 s windows: 0 false rejections on synthetic 1/f + alpha resting EEG and 80–100% detection of 80–120 µV 250 ms blinks; small blinks &lt;= 60 µV mostly pass). Averages clean windows only, refuses baselines with <code>&lt; 50%</code> clean windows (leaving any prior baseline intact), and returns <code>baseline</code> plus <code>baseline_report</code> (<code>evaluated_windows</code>, <code>accepted_windows</code>, <code>rejected_windows</code>, <code>accepted</code>, <code>refusal_reason</code>).</td>
 </tr>
 <tr>
 <td>POST</td>
@@ -5539,7 +5539,7 @@
 <tr>
 <td><code>baseline_finalize</code></td>
 <td>—</td>
-<td>Finalize baseline with window-level artefact rejection, returning <code>baseline</code> (or <code>null</code> if refused) and <code>baseline_report</code>.</td>
+<td>Finalise baseline with window-level artefact rejection, returning <code>baseline</code> (or <code>null</code> if refused) and <code>baseline_report</code>.</td>
 </tr>
 <tr>
 <td><code>start</code></td>

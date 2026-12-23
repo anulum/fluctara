@@ -6512,13 +6512,13 @@ is included in this protocol. See <a href="../../theory/ssgf/">SSGF theory, unit
 </table>
 <p>Each authenticated connection owns its own transient engine; it shares neither
 another connection nor the account's REST geometry. Reconnect starts without
-initialization. The shared access-cookie/query-token authentication checks
+initialisation. The shared access-cookie/query-token authentication checks
 expiry at upgrade, and the account epoch guard stops stale sessions on input/output.</p>
-<p>Initialization permits only <code>n:16</code>, finite <code>lr_z</code>/<code>noise_amp</code> from 0 to 1,
+<p>Initialisation permits only <code>n:16</code>, finite <code>lr_z</code>/<code>noise_amp</code> from 0 to 1,
 integer <code>n_micro</code> from 1 to 100, a boolean <code>pgbo_enabled</code>, and an unsigned 64-bit
 integer seed. JSON types are strict; unsupported fields/actions are refused.
 <code>n_outer</code> is an integer from 1 to 100, default 1. At most 200 cumulative outer
-cycles run per initialized geometry. A request exceeding the remaining allowance
+cycles run per initialised geometry. A request exceeding the remaining allowance
 runs no cycles. Reset/reinit releases its previous retained native log.</p>
 <h3 id="deliberate-error-frames">Deliberate error frames<a class="headerlink" href="#deliberate-error-frames" title="Permanent link">&para;</a></h3>
 <p>Errors use <code>{"type":"error","code":"...","msg":"..."}</code>. Messages are authored
@@ -6613,7 +6613,7 @@ other numbers/flags represent the simulation, not measured biological effects.</
 </table>
 <p>Built-in notification templates: <code>session_complete</code>, <code>evs_milestone</code>, <code>device_disconnect</code>, <code>system_alert</code>.</p>
 <h2 id="wsgroup">/ws/group<a class="headerlink" href="#wsgroup" title="Permanent link">&para;</a></h2>
-<p>Real-time group session synchronisation. Multiple clients join a shared room, start synchronized entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.</p>
+<p>Real-time group session synchronisation. Multiple clients join a shared room, start synchronised entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.</p>
 <p>The host can end a waiting, active or paused room. The first completion
 sets <code>ended_at</code>. Retrying the end request keeps the original timestamp
 and returns the latest room state, including any later check-ins visible
