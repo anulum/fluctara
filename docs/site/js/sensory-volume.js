@@ -507,6 +507,23 @@ function clearMarkerDiscs(ctx, points, selected) {
 	ctx.restore();
 }
 
+// When only one endpoint remains on the body, fan its neighbours
+// out to either side. Assign ports after laying out the text labels.
+function feedbackLayout(route, wide, width) {
+	const clipped = route.filter(p => p.outside).length;
+	const fan = clipped === 2 && route.length === 3;
+	if (fan) route.sort((a, b) => a.x - b.x);
+	if (!wide) return (x, ax, lane) => fan && lane === 1 ? (x + ax) / 2 : ax;
+	// The cut row is already ordered. For on-body routes, align the
+	// bends with the controller ports so rotation cannot drag one
+	// curve through another. Never bend past the sensor or the port.
+	if (clipped === route.length) return (x, ax) => (x + ax) / 2;
+	return (x, ax, lane) => {
+		const mid = (x + ax) / 2;
+		return x <= ax ? mid : Math.min(x, Math.max(ax, (width / 2 + ax) / 2 + lane * 15));
+	};
+}
+
 function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	const gate = state.blocked;
 	const input = '#63ebff',
@@ -525,6 +542,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 		const cx = Math.max(half + 10, width / 2 - Math.max(220, height * 0.49));
 		const cy = controllerRow(points, height, wide, cx, half, box);
 		if (!probing) routeLabels(ctx, route, points, width, height, gate);
+		const curve = feedbackLayout(route, wide, width);
 		const arrows = [];
 		for (const [index, { x, y, site }] of route.entries()) {
 			const measure = !site.output;
@@ -533,7 +551,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 			const lane = index - (route.length - 1) / 2;
 			const ax = wide ? cx + half : cx + lane * 22;
 			const port = wide ? cy + lane * 15 : cy - box;
-			const bend = wide ? (x + ax) / 2 : ax;
+			const bend = curve(x, ax, lane);
 			ctx.beginPath();
 			ctx.moveTo(x, y);
 			ctx.bezierCurveTo(bend, y, bend, port, ax, port);

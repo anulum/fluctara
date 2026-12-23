@@ -3338,6 +3338,48 @@ def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None
         page.context.close()
 
 
+def test_wide_feedback_bends_follow_port_order(public_page: Page, public_site_url: str) -> None:
+    """The scalp and ear paths stay in separate lanes on their way to the controller."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=1440,
+        height=960,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        scene = page.locator(".volume-scene")
+        scene.evaluate(
+            """scene => {
+                scene.style.cssText += ';width:760px;max-width:none;height:490px';
+                const canvas = scene.querySelector('canvas[tabindex]');
+                const ctx = canvas.getContext('2d');
+                const draw = ctx.bezierCurveTo.bind(ctx);
+                ctx.bezierCurveTo = (...args) => {
+                    draw(...args);
+                    if (canvas.clientWidth === 760) {
+                        const bends = JSON.parse(scene.dataset.bends || '[]');
+                        bends.push([args[0], args[5]]);
+                        scene.dataset.bends = JSON.stringify(bends.slice(-2));
+                    }
+                };
+            }"""
+        )
+        scene.scroll_into_view_if_needed()
+        page.locator("#atlas-pathway").select_option("sws-plas")
+        page.wait_for_function(
+            """() => {
+                const scene = document.querySelector('.volume-scene');
+                const [upper, lower] = JSON.parse(scene.dataset.bends || '[]');
+                return lower && lower[1] > upper[1] && lower[0] - upper[0] >= 10;
+            }"""
+        )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_cut_feedback_input_keeps_left_port(public_page: Page, public_site_url: str) -> None:
     """The left chest input stays clear of both orange outputs as selection changes."""
     page, errors, exceptions, external = _open_audited_page(
