@@ -669,6 +669,7 @@ def test_catalogue_duration_link_and_audio_only_sample(
         )
     assert len(durations) == 15
     public_page.locator(".offer-card a[href$='/instant-calm/']").first.click()
+    public_page.wait_for_url("**/programmes/instant-calm/")
     sample = public_page.get_by_role("link", name="Open the audio sample without visuals")
     assert sample.get_attribute("href") == public_page.locator(
         ".offer-preview .preview-trigger"

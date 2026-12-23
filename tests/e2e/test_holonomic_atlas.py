@@ -19,7 +19,13 @@ from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 from tests.unit.sensory_contracts import contract
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from playwright.sync_api import Locator, Page
+
+
+def _follow(page: Page, link: Locator, target: str) -> None:
+    """Follow a link and wait until the scripts of the page behind it have run."""
+    link.click()
+    page.wait_for_url(f"**/human-holonomic-atlas/{target}")
 
 
 def _open_viewer(page: Page, link: str) -> None:
@@ -46,7 +52,7 @@ def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
     """Keep animal measurements separate from the real human conductivity fit."""
     page = public_page
     page.goto(public_site_url + "/")
-    page.locator("#human-holonomic-atlas a").click()
+    _follow(page, page.locator("#human-holonomic-atlas a"), "")
     assert page.url == public_site_url + "/human-holonomic-atlas/"
     assert page.locator("#mtValues tr").count() == 5
     for exponent in (2, 4, 6):
@@ -82,7 +88,7 @@ def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.goto(public_site_url + "/sensory/")
-    page.locator("main").get_by_role("link", name="Human Holonomic Atlas").click()
+    _follow(page, page.locator("main").get_by_role("link", name="Human Holonomic Atlas"), "")
     assert page.locator("#hzHuman").is_visible()
 
 
@@ -115,7 +121,7 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     """Exercise the shipped section viewer with both source geometries and narrow reflow."""
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/")
-    page.get_by_role("link", name="Whole-body sections").click()
+    _follow(page, page.get_by_role("link", name="Whole-body sections"), "body.html")
     page.locator("#wi").filter(has_text="/ 112").wait_for()
     page.locator("#wo").select_option("ovaries")
     assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
@@ -138,7 +144,7 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#wprev").is_disabled()
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.get_by_role("link", name="Overview").click()
+    _follow(page, page.get_by_role("link", name="Overview"), "index.html")
     assert page.locator("#hzHuman").is_visible()
 
 
@@ -157,7 +163,7 @@ def test_atlas_context(public_page: Page, public_site_url: str) -> None:
     """Keep unavailable combinations empty and isolate local comparisons by site."""
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/body.html")
-    page.get_by_role("link", name="Hydration and temperature").click()
+    _follow(page, page.get_by_role("link", name="Hydration and temperature"), "conditions.html")
     assert page.locator("#bath").is_hidden()
     page.locator("#specimenKind").select_option(index=1)
     page.locator("#signalKind").select_option(index=2)
@@ -190,8 +196,7 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/")
-    page.get_by_role("link", name="Motion across phases").click()
-    page.wait_for_url("**/motion.html", wait_until="domcontentloaded")
+    _follow(page, page.get_by_role("link", name="Motion across phases"), "motion.html")
     assert "Synthetic example" in page.inner_text("#moSource")
     assert page.locator("#moPlot g").count() == 40
     page.select_option("#moPhase", "30")
@@ -540,7 +545,7 @@ def test_atlas_section_overview_and_depth(public_page: Page, public_site_url: st
     stack.press("Home")
     assert "Left forearm · Z index 1870" in page.locator("#sliceInfo").inner_text()
     assert stack.get_attribute("aria-valuetext") == "Left forearm · Section 1 of 5"
-    page.get_by_role("link", name="Whole-body sections").click()
+    _follow(page, page.get_by_role("link", name="Whole-body sections"), "body.html")
     page.locator("#wi").filter(has_text="/ 112").wait_for()
     for specimen in ("female", "male"):
         page.locator("#ws").select_option(specimen)
