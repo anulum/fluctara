@@ -399,9 +399,40 @@
       markersLayer.appendChild(g);
     });
 
+    fitCaptions();
+
     if (toRefocus && typeof toRefocus.focus === 'function') {
       toRefocus.focus();
     }
+  }
+
+  // Captions use the reader's own fonts, which differ in width. Condense only a
+  // caption that would cross the edge of the full map. The others keep their
+  // natural letters. Captions are hidden on narrow screens and in the crops.
+  var CAPTION_EDGES = { start: 624, end: -164 };
+
+  function fitCaptions() {
+    var captions = Array.prototype.filter.call(
+      markersLayer.querySelectorAll('.callout-label, .callout-status'),
+      function (caption) {
+        return typeof caption.getComputedTextLength === 'function';
+      }
+    );
+    captions.forEach(function (caption) {
+      caption.removeAttribute('textLength');
+    });
+    captions
+      .map(function (caption) {
+        var edge = CAPTION_EDGES[caption.getAttribute('text-anchor')];
+        var room = Math.abs(edge - Number(caption.getAttribute('x')));
+        return { caption: caption, room: room, wide: caption.getComputedTextLength() > room };
+      })
+      .forEach(function (measured) {
+        if (measured.wide) {
+          measured.caption.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+          measured.caption.setAttribute('textLength', measured.room);
+        }
+      });
   }
 
   function nowMs() {
@@ -2136,6 +2167,10 @@
 
   if (waveCanvas && typeof ResizeObserver === 'function') {
     new ResizeObserver(redrawSignature).observe(waveCanvas);
+  }
+
+  if (bodySvg && typeof ResizeObserver === 'function') {
+    new ResizeObserver(fitCaptions).observe(bodySvg);
   }
 
   if (typeof MutationObserver === 'function') {
