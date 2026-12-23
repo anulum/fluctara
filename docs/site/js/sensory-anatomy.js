@@ -306,6 +306,12 @@
     eegSvg.appendChild(
       svgEl('circle', { class: 'eeg-head', cx: '140', cy: '144', r: '104' })
     );
+    eegSvg.appendChild(svgEl('path', {
+      class: 'eeg-meridians',
+      'aria-hidden': 'true',
+      d: 'M140 40 C60 59 60 229 140 248 C220 229 220 59 140 40 Z ' +
+         'M36 144 C54 65 226 65 244 144 C226 223 54 223 36 144 Z',
+    }));
     eegSvg.appendChild(
       svgEl('circle', { class: 'eeg-grid', cx: '140', cy: '144', r: '62' })
     );
@@ -581,16 +587,72 @@
     },
   });
 
+  // The anterior illustration contains ribs and kneecaps. On the posterior
+  // view, shade the back separately under each figure's own relief lines.
+  // These highlights have no site IDs or role in hit testing.
+  function posteriorRelief() {
+    var group = svgEl('g', {
+      class: 'surface-relief',
+      'clip-path': 'url(#surface-outline)',
+      'aria-hidden': 'true',
+    });
+    var gradient = svgEl('radialGradient', { id: 'back-light', fx: '30%', fy: '27%', r: '62%' });
+    ['#76d5e0', '#4289a4', '#295975', '#17384e', '#102d43'].forEach(function (ink, i) {
+      gradient.appendChild(svgEl('stop', { offset: i / 4, 'stop-color': ink }));
+    });
+    group.appendChild(gradient);
+    group.appendChild(svgEl('use', { href: '#body-sil', fill: '#102d43' }));
+    group.appendChild(svgEl('ellipse', {
+      cx: 230, cy: 85, rx: 38, ry: 48, fill: 'url(#tone-surface)',
+    }));
+    var planes = [
+      'M230 105 Q202 140 146 170 Q179 176 226 255 Z',
+      'M161 172 Q193 179 211 182 L207 239 Q174 212 161 172 Z',
+      'M160 185 Q182 215 215 240 Q213 281 223 325 Q185 306 160 185 Z',
+      'M217 196 Q206 275 219 326 L228 349 L227 239 Z',
+      'M168 170 Q130 163 132 239 L161 207 Z',
+      'M158 205 Q137 226 121 292 Q147 295 158 205 Z',
+      'M121 292 Q104 307 98 391 Q130 331 134 293 Z',
+      'M99 382 Q74 417 87 456 Q109 438 114 393 Z',
+      'M167 322 Q218 302 228 367 Q227 408 167 383 Q154 352 167 322 Z',
+      'M163 373 Q165 463 189 518 Q208 452 185 388 Z',
+      'M188 390 Q205 458 211 514 Q227 451 225 374 Z',
+      'M186 522 Q158 573 201 644 Q207 584 186 522 Z',
+      'M209 517 Q225 569 203 635 Q183 568 209 517 Z',
+      'M197 589 Q201 685 212 704 Q222 690 197 589 Z',
+      'M183 695 Q199 682 214 698 L222 733 L181 733 Z',
+    ];
+    var side = svgEl('g', { id: 'back-planes', fill: 'url(#back-light)' });
+    planes.forEach(function (d) { side.appendChild(svgEl('path', { d: d })); });
+    group.appendChild(side);
+    group.appendChild(svgEl('use', { href: '#back-planes', transform: 'translate(460 0) scale(-1 1)' }));
+    return group;
+  }
+
   // The same outline and frame transform clip the relief for all eighteen poses.
   function mountRelief() {
     if (!bodySvg || !bodySil || !viewFrontEl || !viewBackEl) {
       return;
     }
+    // Share the paint servers across views and keep the static map intact.
+    function tone(name, radius, ink, stops) {
+      var gradient = svgEl('radialGradient', {
+        id: 'tone-' + name, r: radius, fx: '32%', fy: '23%', color: 'var(--' + ink + ')',
+      });
+      stops.forEach(function (stop) {
+        gradient.appendChild(svgEl('stop', { offset: stop[0], 'stop-opacity': stop[1] }));
+      });
+      bodySil.parentNode.appendChild(gradient);
+    }
+    tone('surface', '61%', 'dir-measure', [[0, .22], [.68, .06], [1, .26]]);
+    tone('lung', '74%', 'dir-measure', [[0, .65], [1, .06]]);
+    tone('heart', '74%', 'state-refused', [[0, 1], [1, .06]]);
+    tone('muscle', '74%', 'dir-act', [[0, .35], [1, .06]]);
     var clip = svgEl('clipPath', { id: 'surface-outline' });
     clip.appendChild(svgEl('use', { href: '#body-sil' }));
     bodySil.parentNode.appendChild(clip);
     [viewFrontEl, viewBackEl].forEach(function (view) {
-      var relief = svgEl('image', {
+      var relief = view === viewBackEl ? posteriorRelief() : svgEl('image', {
         href: '../assets/sensory-relief.svg',
         width: 460,
         height: 760,

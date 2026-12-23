@@ -3250,3 +3250,37 @@ def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: st
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_sensory_graphics_fit_the_original_map(public_page: Page, public_site_url: str) -> None:
+    """Keep the original figure controls and sample the waveform at display resolution."""
+    page = public_page
+    page.goto(public_site_url + "/sensory/")
+    assert page.get_by_role("heading", level=1, name="Sensory body map", exact=True).count() == 1
+    assert page.locator(".mobile-site-strip ~ .figure-bar").count() == 1
+    for name in ("surface", "lung", "heart", "muscle"):
+        assert page.locator(f"#tone-{name}").count() == 1
+        assert page.locator(f"#tone-{name} stop").count() >= 2
+    assert page.locator("#eeg-1020-svg .eeg-meridians").count() == 1
+    assert page.locator("#view-front image.surface-relief").count() == 1
+    assert page.locator("#view-back #back-planes path").count() > 0
+    assert page.locator("#view-back image.surface-relief").count() == 0
+    for layer, tone in ((".cv-heart", "heart"), (".cv-lungs", "lung"), (".eeg-head", "surface")):
+        assert f"#tone-{tone}" in page.locator(layer).first.evaluate(
+            "el => getComputedStyle(el).fill"
+        )
+    for width in (1360, 390, 844):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.locator("#wave-canvas").evaluate(
+            """async wave => {
+              const density = Math.min(3, Math.max(1, devicePixelRatio));
+              for (let frame = 0; frame < 30; frame++) {
+                await new Promise(requestAnimationFrame);
+                if (!wave.clientWidth || wave.width !== Math.round(wave.clientWidth*density))
+                  continue;
+                const pixels = wave.getContext('2d').getImageData(0,0,wave.width,wave.height);
+                if (pixels.data.some((v,i) => i%4 === 3 && v > 200)) return true;
+              }
+              return false;
+            }"""
+        )

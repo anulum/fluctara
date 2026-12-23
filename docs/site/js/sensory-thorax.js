@@ -42,13 +42,14 @@ void main(){
   vec3 norm=normalize(n+vec3(0.,0.,.00001));
   if(norm.z<0.) norm=-norm;
   vec3 key=normalize(vec3(-.45,-.7,.66));
-  float diff=max(0.,dot(norm,key));
-  float rim=pow(max(0.,1.-abs(norm.z)),2.);
+  float diff=smoothstep(-.32,1.,dot(norm,key));
+  float rim=pow(max(0.,1.-abs(norm.z)),2.6);
   float spec=pow(max(0.,dot(norm,normalize(key+vec3(0,0,1)))),32.);
   float fill=max(0.,dot(norm,normalize(vec3(.85,.35,.4))));
   float edge=max(0.,dot(norm,normalize(vec3(.65,-.4,-.45))));
-  vec3 c=colour.rgb*(.34+.68*diff+.17*fill)
-       +vec3(.09,.17,.21)*rim+vec3(.08,.24,.27)*edge+vec3(.15)*spec;
+  // Keep the tissue hue in shadow and lift the contour against the grid.
+  vec3 c=colour.rgb*(vec3(.25,.30,.36)+vec3(.83,.77,.69)*diff+.19*fill)
+       +vec3(.20,.36,.41)*rim+vec3(.08,.29,.30)*edge+vec3(.18,.17,.16)*spec;
   pixel=vec4(c,colour.a);
 }`;
 

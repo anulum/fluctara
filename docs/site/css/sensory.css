@@ -581,8 +581,11 @@
 }
 
 /* ── SVG anatomy layers ── */
+#tone-surface stop { stop-color: var(--dir-measure); }
+:is(#tone-lung, #tone-heart, #tone-muscle) stop { stop-color: currentColor; }
+
 .body-silhouette {
-  fill: var(--anatomy-fill);
+  fill: url(#tone-surface) var(--anatomy-fill);
   stroke: var(--anatomy-stroke);
   stroke-width: 1.5;
   stroke-linejoin: round;
@@ -776,6 +779,8 @@
 .live-refused .marker-glyph { fill: var(--text-primary); }
 
 .callout-line {
+  stroke-linejoin: round;
+  stroke-linecap: round;
   stroke: var(--anatomy-leader);
   stroke-width: 1.35;
   fill: none;
@@ -2067,7 +2072,7 @@
 .eeg-head,
 .eeg-nose,
 .eeg-ear {
-  fill: var(--anatomy-fill);
+  fill: url(#tone-surface) var(--anatomy-fill);
   stroke: var(--anatomy-stroke);
   stroke-width: 1.8;
 }
@@ -2075,6 +2080,14 @@
 .eeg-nose,
 .eeg-ear {
   fill: none;
+}
+
+.eeg-meridians {
+  fill: none;
+  stroke: var(--anatomy-stroke);
+  stroke-width: .7;
+  opacity: .42;
+  pointer-events: none;
 }
 
 .eeg-grid {
@@ -2816,7 +2829,7 @@
 
 /* Muscular & craniofacial sEMG artefact map */
 .musc-belly {
-  fill: color-mix(in srgb, var(--dir-act) 13%, transparent);
+  fill: url(#tone-muscle) color-mix(in srgb, var(--dir-act) 13%, transparent);
   stroke: color-mix(in srgb, var(--dir-act) 68%, transparent);
   stroke-width: 1.05;
   stroke-linejoin: round;
@@ -3150,11 +3163,18 @@
 }
 
 .inset-outline {
-  fill: var(--anatomy-fill);
+  fill: url(#tone-surface) var(--anatomy-fill);
   stroke: var(--anatomy-stroke);
   stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+.inset-contour {
+  fill: none;
+  stroke: var(--dir-measure);
+  stroke-width: 6;
+  opacity: .09;
 }
 
 .inset-internal {
@@ -3596,8 +3616,8 @@
 .surface-relief { pointer-events: none; opacity: .82; }
 .body-svg.loop-on .surface-relief { opacity: .54; }
 .body-svg .anatomy-relief { stroke: #a9f5ff; opacity: .42; }
-.body-svg .cv-lungs { fill: #21d4d480; stroke: #87fff0; }
-.body-svg .cv-heart { fill: #ed4c69; stroke: #ffacaa; }
+.body-svg .cv-lungs { fill: url(#tone-lung) #21d4d480; stroke: #87fff0; }
+.body-svg .cv-heart { fill: url(#tone-heart) #ed4c69; stroke: #ffacaa; }
 .body-svg .nerv-cns { fill: #a090ff88; stroke: #d3c6ff; }
 .body-svg .nerv-vagus { stroke: #ffce77; }
 .body-svg .cv-arteries { stroke: #ff7684; }

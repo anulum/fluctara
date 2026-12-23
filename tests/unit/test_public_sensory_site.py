@@ -742,6 +742,7 @@ function makeNode(tag, id) {
     getContext() {
       return {
         clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+        setTransform() {}, fill() {}, createLinearGradient() { return { addColorStop() {} }; },
         strokeStyle: "", lineWidth: 1,
       };
     },

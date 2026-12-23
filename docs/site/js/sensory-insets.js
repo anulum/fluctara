@@ -195,6 +195,7 @@
     ui.svg.setAttribute('aria-label', plate.title + '. ' + plate.summary);
 
     var bgGroup = svgEl('g', { class: 'inset-anatomy', 'aria-hidden': 'true' });
+    bgGroup.appendChild(svgEl('path', { class: 'inset-contour', d: plate.outline_path }));
     bgGroup.appendChild(svgEl('path', { class: 'inset-outline', d: plate.outline_path }));
     bgGroup.appendChild(svgEl('path', { class: 'inset-internal', d: plate.internal_path }));
     bgGroup.appendChild(svgEl('path', { class: 'inset-vessel', d: plate.vessel_nerve_path }));
