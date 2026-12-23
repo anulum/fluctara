@@ -3338,3 +3338,45 @@ def test_sensory_callouts_fit_at_workspace_breakpoints(
             report = page.evaluate(_GEOMETRY_AUDIT_JS, 1.0)
             assert not report["clipped"], (width, view, report["clipped"])
             assert not report["overlaps"], (width, view, report["overlaps"])
+
+
+def test_feedback_routes_use_only_the_selected_projection(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Never draw an anterior sensor on the back or throw away the selected phase."""
+    page = public_page
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(public_site_url + "/sensory/")
+    picker = page.locator("#atlas-pathway")
+    paths = page.locator("#loop-tracks-layer .lt")
+    phase = page.locator('.trace-phase[data-phase="2"]')
+    for loop in LOOP_SPECS:
+        picker.select_option(loop.id)
+        phase.click()
+        front = paths.first.get_attribute("d")
+        assert front
+        page.locator("#view-back-btn").click()
+        assert picker.input_value() == loop.id
+        assert phase.get_attribute("aria-pressed") == "true"
+        if loop.id in ("sws-plas", "theta-gamma"):
+            assert paths.count() > 0
+            assert paths.first.get_attribute("d") != front
+            assert page.locator(".trace-caption").is_hidden()
+        else:
+            assert paths.count() == 0
+            assert page.locator("#loop-layer .loop-node").count() == 0
+            assert page.locator(".site-marker.in-loop, .site-marker.is-idle").count() == 0
+            assert page.locator(".trace-caption").inner_text() == "View this path from the front"
+        page.locator("#view-front-btn").click()
+        assert paths.first.get_attribute("d") == front
+        assert phase.get_attribute("aria-pressed") == "true"
+
+    page.emulate_media(reduced_motion="no-preference")
+    picker.select_option("server-macro")
+    page.locator("#view-back-btn").click()
+    play = page.locator(".trace-play")
+    assert play.inner_text() == "Play"
+    play.click()
+    assert page.locator("#view-front-btn").get_attribute("aria-pressed") == "true"
+    assert paths.count() > 0
+    assert play.inner_text() == "Pause"
