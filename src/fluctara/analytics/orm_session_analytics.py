@@ -33,6 +33,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
 
     _engine_name = "analytics"
     _seal_at_rest = True
+    _account_namespace = 5526093
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the analytics store with an optional SQLAlchemy session."""
@@ -105,14 +106,17 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         """Empty the readings of ``user_id``'s recorded sessions; returns how many changed.
 
         The sessions themselves (protocol, duration, ratings, tags) are the caller's reports
-        and stay, as do the insights, which never use readings.
+        and stay, as do the insights, which never use readings. The reservation waits for a
+        session that is being recorded, so none is missed.
         """
+        self.reserve_account(user_id)
         changed = 0
         for record in self._list_entities("session", user_id=user_id, limit=None):
             if record.get("biometrics"):
                 record["biometrics"] = {}
                 self._store("session", str(record["session_id"]), record, user_id=user_id)
                 changed += 1
+        self._commit()
         return changed
 
     def get_sessions(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:

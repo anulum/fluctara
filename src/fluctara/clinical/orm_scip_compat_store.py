@@ -72,7 +72,6 @@ import hashlib
 import json
 from typing import Any
 
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.self_tracking_study import adverse_severity_label
@@ -83,9 +82,6 @@ _CHAIN_GENESIS = "0" * 64
 #: Fields of a session record that may hold a patient's measured synchrony. They are kept and
 #: read only under the recording account's ``PUR-BIOMETRIC`` choice (owner decision 2026-12-16).
 SESSION_READINGS = ("pre_session_r_global", "post_session_r_global", "peak_r_global")
-
-_ADVISORY_NAMESPACE = 5523541
-"""PostgreSQL advisory-lock namespace ordering one account's SCIP readings and their erasure."""
 
 
 def _without_readings(session: dict[str, Any]) -> dict[str, Any]:
@@ -157,6 +153,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
 
     _engine_name = "scip_compat"
     _seal_at_rest = True
+    _account_namespace = 5523541
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the account-scoped SCIP record store.
@@ -291,26 +288,6 @@ class ORMScipCompatStore(PersistentEngineMixin):
                 deltas.append(float(post) - float(pre))
         return deltas
 
-    def reserve(self, user_id: str) -> None:
-        """Hold the account's SCIP write reservation until the request commits or rolls back.
-
-        Taken before the biometric choice is checked, so readings admitted under the choice
-        cannot land after a withdrawal has erased the account's readings.
-
-        Parameters
-        ----------
-        user_id : str
-            Account whose SCIP records the caller is about to change.
-        """
-        assert self._db is not None
-        if self._db.get_bind().dialect.name == "sqlite":
-            self._begin_immediate_if_sqlite()
-        else:
-            self._db.execute(
-                text("SELECT pg_advisory_xact_lock(:namespace, hashtext(:subject))"),
-                {"namespace": _ADVISORY_NAMESPACE, "subject": user_id},
-            )
-
     def forget_session_readings(self, user_id: str) -> int:
         """Clear the synchrony values of every session the account recorded.
 
@@ -326,7 +303,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         int
             How many sessions held at least one reading.
         """
-        self.reserve(user_id)
+        self.reserve_account(user_id)
         cleared = 0
         for session in self.sessions_for_owner(user_id):
             if all(session.get(name) is None for name in SESSION_READINGS):
@@ -334,6 +311,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
             entity_id = _session_entity_id(user_id, str(session["session_id"]))
             self._store("session", entity_id, _without_readings(session), user_id=user_id)
             cleared += 1
+        self._commit()
         return cleared
 
     # -- outcomes and adverse events --------------------------------------------

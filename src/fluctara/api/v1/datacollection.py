@@ -15,8 +15,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
-from fluctara.api.v1.privacy import get_rights_store, require_biometric_choice
+from fluctara.api.v1.privacy import get_rights_store
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.deps import Session, get_db
 from fluctara.privacy.consent_proof import datacollection_proof
@@ -110,7 +111,7 @@ def record_outcome(
 ) -> Any:
     """Record the caller's session outcome; readings in ``biometrics`` need the choice."""
     if req.biometrics:
-        require_biometric_choice(user_id)
+        reserve_biometric_write(user_id, lambda: eng.reserve_account(user_id))
     return eng.record_outcome(
         user_id,
         req.session_id,

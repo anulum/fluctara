@@ -78,8 +78,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from scipy import stats as _scipy_stats
 
+from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.clinical.orm_scip_compat_store import (
     SESSION_READINGS,
     ORMScipCompatStore,
@@ -609,13 +610,12 @@ def record_session(
     """Record a session and optional coherence readings for an owned patient.
 
     The synchrony values may be measured, so a record that carries any of them needs the
-    recording account's ``PUR-BIOMETRIC`` choice (owner decision 2026-12-16). The account's
-    SCIP reservation is taken first, so a withdrawal's erasure cannot miss them.
+    recording account's ``PUR-BIOMETRIC`` choice (owner decision 2026-12-16). The choice is
+    checked again under the account's SCIP reservation, so a withdrawal's erasure cannot miss them.
     """
     _require_owned_patient(store, request.patient_id, user_id)
     if any(getattr(request, name) is not None for name in SESSION_READINGS):
-        store.reserve(user_id)
-        require_biometric_choice(user_id)
+        reserve_biometric_write(user_id, lambda: store.reserve_account(user_id))
     entry = {
         "session_id": session_id,
         "patient_id": request.patient_id,

@@ -49,6 +49,15 @@ Biometric stores are tried independently. Cognitive results are deleted
 under their own purpose. Device withdrawal attempts both HTTP and WebSocket
 disconnections.
 
+A reading that is already on its way when the choice changes is checked
+again just before it is stored. If the choice was withdrawn in between,
+the answer is `403` with the reason `withdrawn`. If it was withdrawn and
+given again, the reason is `choice_changed`, and a new submission is
+needed. Renewing the choice without a withdrawal changes nothing. This
+holds for tracker reports, for outcomes under `/api/v1/data/outcomes`, for
+sessions under `/api/v1/analytics/sessions/record` and for the synchrony
+of sessions under `/api/v3/scip/sessions/{session_id}/record`.
+
 Clients must obtain purpose identifiers and each purpose's notice version from `/registry`. Idempotency keys are opaque identifiers of 1--128 characters using letters, digits, `.`, `_`, `:`, or `-`; do not place names, email addresses, tokens, or health data in them.
 
 ### Receipts and Exceptional States

@@ -19,8 +19,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.analytics.windows import ReportRange
+from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
@@ -65,7 +65,7 @@ def record_session(
     Readings in ``biometrics`` need the biometric choice.
     """
     if req.biometrics:
-        require_biometric_choice(user_id)
+        reserve_biometric_write(user_id, lambda: eng.reserve_account(user_id))
     protocol_type = req.protocol_id or req.protocol_type
     duration_seconds = req.duration_s or req.duration_seconds
     rec = SessionRecord(

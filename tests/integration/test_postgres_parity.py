@@ -519,7 +519,7 @@ class TestScipReadingsReservationOnPostgres:
         account = f"scip-{uuid.uuid4().hex[:12]}"
         probe = text("SELECT pg_try_advisory_xact_lock(5523541, hashtext(:subject))")
         with Session(pg_engine) as first, Session(pg_engine) as second:
-            ORMScipCompatStore(first).reserve(account)
+            ORMScipCompatStore(first).reserve_account(account)
             assert second.execute(probe, {"subject": account}).scalar_one() is False
             assert second.execute(probe, {"subject": f"other-{account}"}).scalar_one() is True
             second.rollback()

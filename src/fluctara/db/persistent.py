@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any
 
-from sqlalchemy import func, update
+from sqlalchemy import func, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import OperationalError
@@ -191,6 +191,11 @@ class PersistentEngineMixin:
     # the ``db=None`` in-memory fallback keeps plain dicts for tests/CLI.
     _seal_at_rest: bool = False
 
+    # First key of the PostgreSQL advisory lock taken by :meth:`reserve_account`.
+    # A store that calls it sets its own number, so that two stores never wait
+    # for each other.
+    _account_namespace: int
+
     # Bounded lock striping for atomic read-modify-write within a single process
     # and in the ``db=None`` fallback. Cross-process serialisation is enforced by
     # database-level optimistic version compare-and-set plus ``BEGIN IMMEDIATE``
@@ -276,6 +281,30 @@ class PersistentEngineMixin:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
             return True
         return False
+
+    def reserve_account(self, user_id: str) -> None:
+        """Hold one account's writer in this store until the transaction ends.
+
+        A writer that takes the reservation before it checks a permission, and an
+        erasure that takes it before it looks for records, cannot pass each other:
+        whatever was admitted is stored before the erasure reads. SQLite reserves
+        the writer of the whole database, PostgreSQL one advisory lock for each
+        store and account. Commit or rollback releases both, so an erasure that finds
+        nothing to change still has to commit.
+
+        Parameters
+        ----------
+        user_id : str
+            Account whose records the caller is about to add or erase.
+        """
+        assert self._db is not None
+        if self._db.get_bind().dialect.name == "sqlite":
+            self._begin_immediate_if_sqlite()
+        else:
+            self._db.execute(
+                text("SELECT pg_advisory_xact_lock(:namespace, hashtext(:subject))"),
+                {"namespace": self._account_namespace, "subject": user_id},
+            )
 
     def _encode_payload(self, data: dict[str, Any]) -> str:
         """Serialise ``data`` for ``data_json``, sealing PHI stores at rest.

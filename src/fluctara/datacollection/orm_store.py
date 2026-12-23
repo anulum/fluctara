@@ -23,6 +23,7 @@ class ORMDataCollectionStore(PersistentEngineMixin):
 
     _engine_name = "datacollection"
     _seal_at_rest = True
+    _account_namespace = 5526092
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the store with an optional SQLAlchemy session."""
@@ -158,13 +159,16 @@ class ORMDataCollectionStore(PersistentEngineMixin):
         """Empty the readings of ``user_id``'s recorded outcomes; returns how many changed.
 
         The outcomes (session, protocol, pre and post scores) are the caller's reports and stay.
+        The reservation waits for an outcome that is being recorded, so none is missed.
         """
+        self.reserve_account(user_id)
         changed = 0
         for record in self._list_entities("outcome", user_id=user_id, limit=None):
             if record.get("biometrics"):
                 record["biometrics"] = {}
                 self._store("outcome", str(record["outcome_id"]), record, user_id=user_id)
                 changed += 1
+        self._commit()
         return changed
 
     def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
