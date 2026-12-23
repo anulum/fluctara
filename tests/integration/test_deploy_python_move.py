@@ -36,6 +36,7 @@ class MoveHarness(UpdateHarness):
     """The disposable host on Python 3.12 with a release that needs Python 3.14."""
 
     def __init__(self, tmp_path: Path, release: dict[str, str | None] | None = None) -> None:
+        """Build the host with both environments; ``release`` adds files to the new release."""
         super().__init__(
             tmp_path,
             {"pyproject.toml": BUILD_SYSTEM + FLOOR, "README.md": "release\n", **(release or {})},

@@ -5,6 +5,8 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Packaged website link regression tests
+"""Check that the published pages name only targets that a visitor can reach."""
+
 import shutil
 import tempfile
 import unittest
@@ -17,7 +19,10 @@ SITE = Path(__file__).resolve().parents[2] / "docs/site"
 
 
 class ArtifactLinksTest(unittest.TestCase):
+    """The link check on small sites with one known fault, and on the published one."""
+
     def test_navigation_files_and_fragments(self) -> None:
+        """Files, encoded fragments and addresses that only search engines see are followed."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             home = root / "index.html"
@@ -40,6 +45,7 @@ class ArtifactLinksTest(unittest.TestCase):
                 check_links(root)
 
     def test_only_the_address_of_the_released_manual_may_lead_out_of_the_build(self) -> None:
+        """The manual is published apart from the site; every other missing path is a fault."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "index.html"
             home.write_text(
