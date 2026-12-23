@@ -249,7 +249,9 @@ REST Endpoints
      - Store the caller's ``birth_date`` for cycle calculations.
    * - GET
      - ``/biorhythm``
-     - Caller cycle values for optional ``target_date``; 404 without a birth date.
+     - Caller cycle values for optional ``target_date``, by default today; 404
+       without a birth date. Today is the day in the account's time zone, or in
+       UTC without one.
    * - GET
      - ``/biorhythm/forecast``
      - Caller forecast for ``days`` (default 7); 404 without a birth date.

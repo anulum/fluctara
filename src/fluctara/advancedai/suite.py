@@ -366,8 +366,8 @@ class BiorhythmCalculator:
 
     @classmethod
     def calculate(cls, birth_date: date, target_date: date | None = None) -> BiorhythmState:
-        """Compute biorhythm cycle values and 7-day critical dates starting at ``target_date``."""
-        target = target_date or date.today()
+        """Compute cycle values and 7-day critical dates from ``target_date``, or the UTC day."""
+        target = target_date or _utc_now().date()
         vals = {k: _biorhythm_value(birth_date, target, v) for k, v in _CYCLE_DAYS.items()}
         composite = sum(_COMPOSITE_WEIGHTS[k] * vals[k] for k in vals)
         return BiorhythmState(
@@ -381,20 +381,24 @@ class BiorhythmCalculator:
         )
 
     @classmethod
-    def forecast(cls, birth_date: date, days_ahead: int = 7) -> list[dict[str, Any]]:
-        """Generate a bounded biorhythm forecast for ``1..365`` days starting today.
+    def forecast(
+        cls, birth_date: date, days_ahead: int = 7, start: date | None = None
+    ) -> list[dict[str, Any]]:
+        """Generate a bounded biorhythm forecast for ``1..365`` days.
 
         Parameters
         ----------
         birth_date : date
             Date of birth from which cycle phases are calculated.
         days_ahead : int
-            Number of daily values to generate, including today.
+            Number of daily values to generate, including the first day.
+        start : date | None
+            First day of the forecast; the current UTC day when omitted.
 
         Returns
         -------
         list[dict[str, Any]]
-            Daily cycle values and dates starting today.
+            Daily cycle values and dates from the first day on.
 
         Raises
         ------
@@ -403,19 +407,24 @@ class BiorhythmCalculator:
         """
         if days_ahead < 1 or days_ahead > MAX_FORECAST_DAYS:
             raise ValueError(f"days_ahead must be between 1 and {MAX_FORECAST_DAYS}")
-        today = date.today()
+        first = (start or _utc_now().date()).toordinal()
         return [
             {
-                "date": date.fromordinal(today.toordinal() + i).isoformat(),
-                **asdict(cls.calculate(birth_date, date.fromordinal(today.toordinal() + i))),
+                "date": date.fromordinal(day).isoformat(),
+                **asdict(cls.calculate(birth_date, date.fromordinal(day))),
             }
-            for i in range(days_ahead)
+            for day in range(first, first + days_ahead)
         ]
 
 
 def _utc_now() -> datetime:
     """Return the current time in UTC."""
     return datetime.now(UTC)
+
+
+def _account_today(user_id: str) -> date:
+    """Return the current day on the account's clock."""
+    return account_local_time(user_id, _utc_now()).date()
 
 
 class SessionRecommender:
@@ -617,20 +626,23 @@ class AdvancedAISuite:
         self._birth_dates[user_id] = birth_date
 
     def get_biorhythm(self, user_id: str, target_date: date | None = None) -> BiorhythmState | None:
-        """Return ``user_id``'s biorhythm state for ``target_date``, or ``None`` if unset."""
+        """Return the state for ``target_date``, or ``None`` without a birth date.
+
+        Without ``target_date`` it is the current day in the account's time zone.
+        """
         bd = self._birth_dates.get(user_id)
         if not bd:
             return None
-        return BiorhythmCalculator.calculate(bd, target_date)
+        return BiorhythmCalculator.calculate(bd, target_date or _account_today(user_id))
 
     def get_biorhythm_forecast(
         self, user_id: str, days_ahead: int = 7
     ) -> list[dict[str, Any]] | None:
-        """Return a bounded biorhythm forecast for ``user_id``, or ``None`` if birth date unset."""
+        """Return a bounded forecast from the account's current day, or ``None`` if unset."""
         bd = self._birth_dates.get(user_id)
         if not bd:
             return None
-        return BiorhythmCalculator.forecast(bd, days_ahead)
+        return BiorhythmCalculator.forecast(bd, days_ahead, _account_today(user_id))
 
     def get_recommendation(
         self,

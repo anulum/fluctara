@@ -29,6 +29,7 @@ from fluctara.advancedai.suite import (
     erase_user_data,
     get_suite,
 )
+from tests.account_clock import server_zone_on_another_day
 from tests.unit._perf_budget import perf_budget
 
 
@@ -53,8 +54,15 @@ def test_biorhythm_calculate() -> None:
 
 def test_biorhythm_forecast() -> None:
     bd = date(1990, 1, 1)
-    fc = BiorhythmCalculator.forecast(bd, days_ahead=3)
+    before = datetime.now(UTC)
+    with server_zone_on_another_day(before):
+        fc = BiorhythmCalculator.forecast(bd, days_ahead=3)
+        state = BiorhythmCalculator.calculate(bd)
     assert len(fc) == 3
+    # Without an account the first day is the UTC day, not the day of the server's zone.
+    days = [before.date(), datetime.now(UTC).date()]
+    assert date.fromisoformat(fc[0]["date"]) in days
+    assert state in [BiorhythmCalculator.calculate(bd, day) for day in days]
     assert "date" in fc[0]
     assert "composite" in fc[0]
     for bad_days in (0, -3, 366):

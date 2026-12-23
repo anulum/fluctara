@@ -117,7 +117,7 @@ def set_birthdate(
 def get_biorhythm(
     user_id: str = Depends(get_current_user_id), target_date: date | None = None
 ) -> Any:
-    """Return the caller's biorhythm state for ``target_date`` (today by default)."""
+    """Return the caller's state for ``target_date``, by default today in the account's zone."""
     from dataclasses import asdict
 
     result = _get_inmem().get_biorhythm(user_id, target_date)

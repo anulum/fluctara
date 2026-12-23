@@ -15,7 +15,7 @@ are biometric. Pushing HealthKit samples and starting a watch session need the e
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -184,9 +184,12 @@ def get_daily_summary(
     user_id: str = Depends(get_current_user_id),
     query_date: str | None = Query(None, alias="date"),
 ) -> dict[str, Any]:
-    """Summarise one day of pushed HealthKit samples."""
+    """Summarise one day of pushed HealthKit samples; without ``date``, the current UTC day.
+
+    A sample that arrives without a timestamp is stamped in UTC.
+    """
     try:
-        parsed = _iso_date(query_date, "date") if query_date else date.today()
+        parsed = _iso_date(query_date, "date") if query_date else datetime.now(UTC).date()
         return get_wearables_compat_service().apple_watch.daily_summary(user_id, parsed)
     except ValueError as exc:
         raise HTTPException(

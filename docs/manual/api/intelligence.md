@@ -141,8 +141,8 @@ the outcomes.
 | Method | Path | Request | Result |
 |--------|------|---------|--------|
 | POST | `/biorhythm/set-birthdate` | `BirthDateRequest` | Store the caller's birth date for cycle calculations. |
-| GET | `/biorhythm` | Optional `target_date` | Cycle values for the caller; 404 without a birth date. |
-| GET | `/biorhythm/forecast` | `days`, default 7 | Caller cycle forecast; 404 without a birth date. |
+| GET | `/biorhythm` | Optional `target_date`, default today | Cycle values for the caller; 404 without a birth date. Today is the day in the account's time zone, or in UTC without one. |
+| GET | `/biorhythm/forecast` | `days`, default 7 | Caller cycle forecast from today on; 404 without a birth date. |
 | POST | `/recommend` | `RecommendRequest` | Rule-ranked goal, protocol, score, factors and reasoning. |
 | POST | `/protocol/generate` | `ProtocolGenerateRequest` | Configured template adjusted by supplied hints. |
 | POST | `/learn/session` | `SessionLearnRequest` | Record `goal`, `protocol`, `effectiveness` 0–1 and positive integer `duration`. |

@@ -7,6 +7,11 @@
 # Fluctara — Test account clocks
 """Exercise account preferences with the running clock and real user store."""
 
+import os
+import time
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
+from datetime import datetime
 from uuid import uuid4
 
 from fluctara.platform.user_store_provider import get_user_store
@@ -21,3 +26,29 @@ def set_local_hour(owner: str, utc_hour: int, target: int) -> None:
     """Choose a fixed offset for the sample hour. IANA Etc/GMT signs are reversed."""
     offset = (target - utc_hour + 12) % 24 - 12
     get_user_store().update_preferences(owner, {"time_zone": f"Etc/GMT{-offset:+d}"})
+
+
+def server_zone_on_another_day(now: datetime) -> AbstractContextManager[None]:
+    """Run the process in a zone whose calendar day differs from the UTC day at ``now``."""
+    return server_zone(f"FAR{-far_offset(now):+d}")
+
+
+def far_offset(now: datetime) -> int:
+    """Return an offset from UTC in hours at which the calendar shows another day."""
+    return 14 if now.hour >= 10 else -12
+
+
+@contextmanager
+def server_zone(zone: str) -> Iterator[None]:
+    """Run the process in a zone given in the POSIX form, whose signs are reversed."""
+    previous = os.environ.get("TZ")
+    os.environ["TZ"] = zone
+    time.tzset()
+    try:
+        yield
+    finally:
+        if previous is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = previous
+        time.tzset()

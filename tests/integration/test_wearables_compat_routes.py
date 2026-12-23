@@ -13,7 +13,7 @@ import hmac
 import json
 import time
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
+from tests.account_clock import server_zone_on_another_day
 
 TERRA_WEBHOOK_SECRET = "terra-webhook-test-secret"
 
@@ -623,15 +624,26 @@ class TestDailySummaryBadDate:
 
     def test_empty_date_defaults_to_today(self, healthkit_client: TestClient) -> None:
         """An empty summary date means today."""
-        # An empty string is falsy → falls back to date.today() → 200.
+        # An empty string is falsy → falls back to the current UTC day → 200.
         r = healthkit_client.get(self.SUMMARY, params={"date": ""})
         assert r.status_code == 200
 
-    def test_no_date_defaults_to_today(self, healthkit_client: TestClient) -> None:
-        """A missing summary date means today."""
-        r = healthkit_client.get(self.SUMMARY)
-        assert r.status_code == 200
-        assert r.json()["date"] == date.today().isoformat()
+    def test_no_date_defaults_to_the_utc_day(self, healthkit_client: TestClient) -> None:
+        """A missing summary date means the UTC day of the samples, wherever the server is."""
+        before = datetime.now(UTC)
+        with server_zone_on_another_day(before):
+            assert date.today() != before.date()
+            pushed = healthkit_client.post(
+                "/api/v2/apple-watch/healthkit/push",
+                json={"data_type": "heart_rate", "samples": [{"heart_rate": 61.0}]},
+            )
+            summary = healthkit_client.get(self.SUMMARY).json()
+        assert pushed.status_code == 200
+        assert summary["heart_rate_samples"] >= 1
+        assert summary["date"] in {
+            before.date().isoformat(),
+            datetime.now(UTC).date().isoformat(),
+        }
 
 
 class TestNumericSampleValue:

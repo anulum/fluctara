@@ -386,8 +386,9 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
      - What is refused
    * - ``/api/v2/apple-watch``
      - Watches and HealthKit samples reported by a companion app; sessions and
-       summaries computed from those samples. ``POST /connect-simulated`` adds
-       a watch marked ``simulated: true``.
+       summaries computed from those samples. ``GET /daily-summary`` takes a
+       ``date``, by default the current UTC day. ``POST /connect-simulated``
+       adds a watch marked ``simulated: true``.
      - ---
    * - ``/api/v2/wearables`` (Garmin, WHOOP)
      - ``POST /connect-simulated``; stress, recovery, sleep, activity, strain

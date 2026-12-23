@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from uuid import uuid4
 
@@ -29,7 +30,9 @@ from fastapi.testclient import TestClient
 from fluctara.advancedai.orm_models import ORMModelStore
 from fluctara.db.deps import get_db
 from fluctara.platform.auth import create_token
+from fluctara.platform.user_store_provider import get_user_store
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.account_clock import create_clock_account, far_offset, server_zone
 
 
 @cache
@@ -91,6 +94,26 @@ class TestBiorhythmRoutes:
         for bad_days in (0, -1, 366, 3_000_000):
             bad_resp = c.get("/api/v1/advancedai/biorhythm/forecast", params={"days": bad_days})
             assert bad_resp.status_code == 422
+
+    def test_cycles_start_on_the_day_of_the_account(self) -> None:
+        """An account whose calendar shows another day than UTC gets its own day."""
+        before = datetime.now(UTC)
+        owner = create_clock_account()
+        offset = far_offset(before)
+        get_user_store().update_preferences(owner, {"time_zone": f"Etc/GMT{-offset:+d}"})
+        day = (before + timedelta(hours=offset)).date()
+        assert day != before.date()
+        c = _client(owner)
+        c.post(
+            "/api/v1/advancedai/biorhythm/set-birthdate",
+            json={"birth_date": "1990-06-15"},
+        )
+        with server_zone("UTC0"):
+            forecast = c.get("/api/v1/advancedai/biorhythm/forecast", params={"days": 1})
+            state = c.get("/api/v1/advancedai/biorhythm")
+        first = forecast.json()["forecast"][0]
+        assert first.pop("date") == day.isoformat()
+        assert state.json() == first
 
     def test_forecast_without_birthdate_is_404(self) -> None:
         r = _client("adv_forecast_absent").get("/api/v1/advancedai/biorhythm/forecast")
