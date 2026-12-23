@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-DK6zrDccYRCfM8t5qJr2C+0JHhLfc/yapwfPCodfXTY='; script-src 'sha256-iLnFGxPWMUmLoTWF0g9zUe3h6QFXvY7tLCoX0u8sqN8='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-DK6zrDccYRCfM8t5qJr2C+0JHhLfc/yapwfPCodfXTY='; script-src 'sha256-9aN4kYq/cwYwnHQM09MQaEund1X9V78NUr4THDnFork='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole p{margin:12px 0}
 #whole a,#whole summary,#whole small{color:#86e4d3}
@@ -210,6 +210,7 @@ body :is(#wb,#wx,#muscleMap) {
 </div></div>
 <section id="wcard" class="wp" aria-labelledby="wname" hidden>
 <h2 id="wname"></h2>
+<p><a id="wmodel" href="https://fluctara.com/sensory/">Show it on the 3D body</a></p>
 <dl>
 <div><dt>Shape and position</dt><dd>
 <p id="wshape"></p>
@@ -397,6 +398,7 @@ body :is(#wb,#wx,#muscleMap) {
     const place=sections.length===1?'at '+first:'from '+first+' to '+last;
     const held=facts.some(fact=>fact.dataset.for===key)?key:'none';
     el('name').textContent=title+' · what this atlas holds';
+    el('model').hash='structure/'+sex.value+'/'+key;
     el('shape').textContent='In '+sections.length+' of '+ref.levels.length+' sections, '+place+
       ' mm below the top of the head. At most '+width.toFixed(1)+' mm from side to side and '+
       deep.toFixed(1)+' mm from front to back in one section.';

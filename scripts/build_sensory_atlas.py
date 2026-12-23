@@ -25,6 +25,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent / "atlas"
+#: The 3D body as a standalone copy names it. The website and the application use their own page.
+SENSORY = "https://fluctara.com/sensory/"
 #: Every page with its name in the menu, which is also its heading.
 MENU = (
     ("index.html", "Overview"),
@@ -128,8 +130,10 @@ def app_copy(page: str) -> str:
     Each page's own policy admits only its inline script by hash, so the copy also admits
     same-origin scripts, which the application's header policy admits already; the effective
     policy is therefore unchanged. The standalone site does not serve that script, so only
-    the copies written into the application receive it.
+    the copies written into the application receive it. Links to the public 3D body lead to the
+    Devices page of the application.
     """
+    page = page.replace(f'href="{SENSORY}"', 'href="/devices"')
     first = page.index("<script")
     page = page[:first] + APP_POLICY + page[first:]
     return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")

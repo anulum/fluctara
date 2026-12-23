@@ -18,7 +18,7 @@ import argparse
 import re
 from pathlib import Path
 
-from scripts.build_sensory_atlas import PAGES, SITE
+from scripts.build_sensory_atlas import PAGES, SENSORY, SITE
 
 from tools.public_site_shell import BASE_URL, footer, navigation, page_head
 
@@ -91,6 +91,7 @@ def render(name: str) -> dict[Path, str]:
         target = f"offline/{name}.txt"
         article = article.replace(f'href="./{name}" download=', f'href="./{target}" download=')
         result[Path(ROUTE) / target] = source
+    article = article.replace(f'href="{SENSORY}"', 'href="../sensory/"')
     article = article.replace("<main", '<div class="atlas-page"').replace("</main>", "</div>")
     article = re.sub(r"<button(?![^>]*\btype=)", '<button type="button"', article)
     if key in {"body", "conditions"}:

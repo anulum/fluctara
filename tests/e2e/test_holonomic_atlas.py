@@ -223,6 +223,37 @@ def test_a_card_opens_the_sample_that_it_names(public_page: Page, public_site_ur
     )
 
 
+def test_a_card_names_its_structure_on_the_3d_body(public_page: Page, public_site_url: str) -> None:
+    """Every structure of both bodies links to the same structure of the 3D body."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/male/kidneys")
+    link = page.get_by_role("link", name="Show it on the 3D body")
+    link.wait_for()
+    shown = set()
+    for model in ("female", "male"):
+        page.locator("#ws").select_option(model)
+        for key in page.locator("#wo option").evaluate_all("all => all.map(o => o.value)"):
+            page.locator("#wo").select_option(key)
+            target = link.evaluate("a => a.href")
+            assert target == f"{public_site_url}/sensory/#structure/{model}/{key}"
+            shown.add(target)
+    assert len(shown) == 31
+
+
+def test_the_3d_body_leads_back_to_the_card(public_page: Page, public_site_url: str) -> None:
+    """A card opens its structure on the 3D body, and the 3D body links back to that card."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/female/uterus")
+    page.get_by_role("link", name="Show it on the 3D body").click()
+    page.wait_for_url("**/sensory/#structure/female/uterus")
+    card = page.get_by_role("link", name="Uterus and cervix · Human Holonomic Atlas")
+    card.wait_for()
+    assert page.get_by_label("Reference anatomy").input_value() == "female"
+    assert page.locator(".thorax-layers input:checked").count() == 1
+    _follow(page, card, "body.html#structure/female/uterus")
+    page.locator("#wname").filter(has_text="Uterus and cervix · what this atlas holds").wait_for()
+
+
 def test_a_structure_address_is_checked(public_page: Page, public_site_url: str) -> None:
     """A missing structure is named as missing, and a structure clears the site of a sensor."""
     page = public_page

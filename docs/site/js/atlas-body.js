@@ -168,6 +168,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     const place=sections.length===1?'at '+first:'from '+first+' to '+last;
     const held=facts.some(fact=>fact.dataset.for===key)?key:'none';
     el('name').textContent=title+' · what this atlas holds';
+    el('model').hash='structure/'+sex.value+'/'+key;
     el('shape').textContent='In '+sections.length+' of '+ref.levels.length+' sections, '+place+
       ' mm below the top of the head. At most '+width.toFixed(1)+' mm from side to side and '+
       deep.toFixed(1)+' mm from front to back in one section.';

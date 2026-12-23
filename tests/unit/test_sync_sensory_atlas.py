@@ -45,6 +45,10 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert re.findall(r'href="(/[^"]*)"', overview) == ["/devices"]
     body = peer / "body.html"
     original = body.read_bytes()
+    # The copy that a reader saves needs the full address of the 3D body.
+    assert (SITE / "body.html").read_text().count('href="https://fluctara.com/sensory/"') == 1
+    assert original.count(b'href="/devices"') == 1
+    assert b"fluctara.com/sensory" not in original
     body.write_bytes(original + b"\n")
     with pytest.raises(SystemExit):
         sync.main()
