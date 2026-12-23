@@ -20,6 +20,7 @@ claims (see ``fluctara.claims.policy``).
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -410,11 +411,24 @@ class BiorhythmCalculator:
         ]
 
 
+def _utc_now() -> datetime:
+    """Return the current time in UTC."""
+    return datetime.now(UTC)
+
+
 class SessionRecommender:
     """Records session history and predicts the optimal next session/goal."""
 
-    def __init__(self) -> None:
-        """Initialise an empty per-user session history."""
+    def __init__(self, clock: Callable[[], datetime] = _utc_now) -> None:
+        """Initialise an empty per-user session history.
+
+        Parameters
+        ----------
+        clock : Callable[[], datetime]
+            Current time. It stamps the recorded sessions, and its hour selects the
+            part of the day by which the goals are ranked.
+        """
+        self._clock = clock
         self._history: dict[str, list[dict[str, Any]]] = {}
 
     def erase_user(self, user_id: str) -> int:
@@ -424,7 +438,7 @@ class SessionRecommender:
     def record_session(self, user_id: str, session_data: dict[str, Any]) -> None:
         """Append one timestamped session outcome for ``user_id``."""
         self._history.setdefault(user_id, []).append(
-            {"timestamp": datetime.now(UTC).isoformat(), **session_data}
+            {"timestamp": self._clock().isoformat(), **session_data}
         )
 
     def predict_optimal_session(
@@ -436,7 +450,7 @@ class SessionRecommender:
     ) -> PredictiveRecommendation:
         """Rank candidate goals heuristically and summarise the caller's recent ratings."""
         history = self._history.get(user_id, [])
-        hour = datetime.now(UTC).hour
+        hour = self._clock().hour
         candidate_goals = goals or list(_GOAL_TEMPLATES.keys())
 
         # Coerce the one biometric reading we branch on once, up front, so a

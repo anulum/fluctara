@@ -9,7 +9,8 @@
 from __future__ import annotations
 
 import time
-from datetime import date
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -266,6 +267,11 @@ class TestHelperFunctions:
         assert "creative work" in acts
 
 
+def _clock_at(hour: int, minute: int = 0) -> Callable[[], datetime]:
+    """Return a clock that always shows this time of one day."""
+    return lambda: datetime(2026, 12, 23, hour, minute, tzinfo=UTC)
+
+
 class TestSessionRecommenderInternals:
     """The biorhythm- and biometric-aware scoring branches and personalisation factors."""
 
@@ -299,18 +305,53 @@ class TestSessionRecommenderInternals:
         assert rec.recorded_ratings == 5
         assert rec.confidence is None
 
-    def test_a_heuristic_score_above_one_is_never_reported_as_effectiveness(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("hour", "goal", "score"),
+        [
+            (0, "focus", 0.6),
+            (5, "sleep", 0.6),
+            (6, "meditation", 1.0),
+            (9, "meditation", 1.0),
+            (10, "focus", 1.0),
+            (13, "energy", 1.0),
+            (14, "relaxation", 0.8),
+            (16, "creativity", 0.9),
+            (20, "sleep", 1.0),
+            (23, "relaxation", 1.0),
+        ],
+    )
+    def test_the_hour_of_the_day_selects_the_score_of_a_goal(
+        self, hour: int, goal: str, score: float
     ) -> None:
-        # A morning-peak circadian value plus both bonuses exceeds 1 (the old field read 1.25).
+        """Each part of the day has its own scores, and the night has one neutral score."""
+        pe = SessionRecommender(_clock_at(hour, 59))
+        rec = pe.predict_optimal_session("u1", goals=[goal])
+        assert rec.heuristic_score == score
+        assert rec.optimal_time == f"{hour:02d}:00"
+
+    def test_the_highest_score_of_the_hour_wins(self) -> None:
+        """The same goals are ranked differently in the morning and in the evening."""
+        goals = ["focus", "sleep", "meditation"]
+        ranked = {}
+        for hour in (7, 11, 21):
+            pe = SessionRecommender(_clock_at(hour))
+            rec = pe.predict_optimal_session("u1", goals=goals)
+            ranked[hour] = [rec.recommended_goal, *rec.alternatives]
+        assert ranked == {
+            7: ["meditation", "focus", "sleep"],
+            11: ["focus", "meditation", "sleep"],
+            21: ["sleep", "meditation", "focus"],
+        }
+
+    def test_a_heuristic_score_above_one_is_never_reported_as_effectiveness(self) -> None:
         """A heuristic score above one is never reported as effectiveness."""
-        monkeypatch.setattr(advancedai_module, "_circadian_score", lambda _goal, _hour: 0.9)
-        pe = SessionRecommender()
+        # The evening value of relaxation and both bonuses add up to 1.35.
+        pe = SessionRecommender(_clock_at(20))
         biorhythm = BiorhythmState(0.0, 0.0, 0.0, 0.0, -0.9)
         rec = pe.predict_optimal_session(
             "u1", biorhythm=biorhythm, biometrics={"hrv": 10}, goals=["relaxation"]
         )
-        assert rec.heuristic_score > 1.0
+        assert rec.heuristic_score == 1.35
         assert rec.predicted_effectiveness is None
 
 
