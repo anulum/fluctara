@@ -471,6 +471,19 @@ function routeLabels(ctx, route, points, width, height, blocked) {
 	ctx.restore();
 }
 
+function controllerRow(points, height, wide, cx, half, box) {
+	// Stay on the same side through rotation. Search nearby rows if a
+	// projected marker would disappear under the controller.
+	const base = Math.round(height * (wide ? 0.54 : 0.69));
+	for (let i = 0; i < 24; i++) {
+		const row = base + Math.ceil(i / 2) * (i % 2 ? 18 : -18);
+		if (row < box + 54 || row > height - box - 8) continue;
+		if (points.some(p => Math.abs(p.x - cx) < half + 12 && Math.abs(p.y - row) < box + 12)) continue;
+		return row;
+	}
+	return base;
+}
+
 function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	const gate = state.blocked;
 	const input = '#63ebff',
@@ -487,17 +500,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 		const half = wide ? 66 : 46;
 		const box = wide ? 30 : 19;
 		const cx = Math.max(half + 10, width / 2 - Math.max(220, height * 0.49));
-		// Stay on the same side through rotation. Search nearby rows if a
-		// projected marker would disappear under the controller.
-		const base = Math.round(height * (wide ? 0.54 : 0.69));
-		let cy = base;
-		for (let i = 0; i < 24; i++) {
-			const row = base + Math.ceil(i / 2) * (i % 2 ? 18 : -18);
-			if (row < box + 54 || row > height - box - 8) continue;
-			if (points.some(p => Math.abs(p.x - cx) < half + 12 && Math.abs(p.y - row) < box + 12)) continue;
-			cy = row;
-			break;
-		}
+		const cy = controllerRow(points, height, wide, cx, half, box);
 		if (!probing) routeLabels(ctx, route, points, width, height, gate);
 		const arrows = [];
 		for (const [index, { x, y, site }] of route.entries()) {
@@ -899,6 +902,39 @@ export function mountVolume(root, select, fallback) {
 		if (atlas?.reference === 'scan') return level * (level > 0 ? 1.4 : 1.9);
 		return atlas && level > 0 ? level * (atlas.whole ? 0.75 : 0.6) : level;
 	}
+	function updatePoseControls() {
+		if (angle !== lastAngle || tilt !== lastTilt) {
+			lastAngle = angle;
+			lastTilt = tilt;
+			const yaw = ((Math.round(angle * 180 / Math.PI) % 360) + 360) % 360;
+			const pitch = Math.round(tilt * 180 / Math.PI);
+			const poseText = 'Yaw ' + yaw + '° · Tilt ' + pitch + '°';
+			if (angles.textContent !== poseText) angles.textContent = poseText;
+			for (const [i, button] of presets.entries()) {
+				const pressed = String(tilt === 0 && Math.cos(angle - i * Math.PI / 2) > 1 - 1e-10);
+				if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+			}
+		}
+	}
+
+	function updateSectionReadout(level, cut, selected, clipped, behind) {
+		const obscured = selected && !clipped && behind?.(selected);
+		const plane =
+			section.value === section.max
+				? 'Full view'
+				: atlas
+					? 'Z ' + Number(cut.toFixed(2)) + ' cm'
+					: 'Level ' + level;
+		const description =
+			plane +
+			(clipped ? ' · Selected site outside cut' : obscured ? ' · Selected site behind skin' : '');
+		if (section.getAttribute('aria-valuetext') !== description) {
+			section.setAttribute('aria-valuetext', description);
+			readout.textContent = description;
+			readout.hidden = section.value === section.max && !obscured;
+		}
+	}
+
 	function paint(now) {
 		frameId = 0;
 		if ((!visible && !dirty) || !width || !height || disposed || document.hidden) return;
@@ -919,18 +955,7 @@ export function mountVolume(root, select, fallback) {
 			: [(regularHeight * width) / height, regularHeight, centre, model.scale];
 		const h = bounds[1];
 		const camera = orientation();
-		if (angle !== lastAngle || tilt !== lastTilt) {
-			lastAngle = angle;
-			lastTilt = tilt;
-			const yaw = ((Math.round(angle * 180 / Math.PI) % 360) + 360) % 360;
-			const pitch = Math.round(tilt * 180 / Math.PI);
-			const poseText = 'Yaw ' + yaw + '° · Tilt ' + pitch + '°';
-			if (angles.textContent !== poseText) angles.textContent = poseText;
-			for (const [i, button] of presets.entries()) {
-				const pressed = String(tilt === 0 && Math.cos(angle - i * Math.PI / 2) > 1 - 1e-10);
-				if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
-			}
-		}
+		updatePoseControls();
 		const level = Number(section.value);
 		const cut = sectionPlane(level);
 		const anchor = atlas?.anchor || landmark;
@@ -938,21 +963,7 @@ export function mountVolume(root, select, fallback) {
 		const clipped = selected && selected[2] > cut;
 		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
 		const behind = atlas?.behindSkin(camera, cut, Boolean(settle));
-		const obscured = selected && !clipped && behind?.(selected);
-		const plane =
-			section.value === section.max
-				? 'Full view'
-				: atlas
-					? 'Z ' + Number(cut.toFixed(2)) + ' cm'
-					: 'Level ' + level;
-		const description =
-			plane +
-			(clipped ? ' · Selected site outside cut' : obscured ? ' · Selected site behind skin' : '');
-		if (section.getAttribute('aria-valuetext') !== description) {
-			section.setAttribute('aria-valuetext', description);
-			readout.textContent = description;
-			readout.hidden = section.value === section.max && !obscured;
-		}
+		updateSectionReadout(level, cut, selected, clipped, behind);
 
 		// An expanded layer list can push the canvas off screen even while
 		// the controls are visible. Keep the text in sync without drawing.
@@ -1335,8 +1346,7 @@ export function mountVolume(root, select, fallback) {
 	overlay.onpointercancel = overlay.onlostpointercapture = (e) => {
 		if (drag?.id === e.pointerId) drag = null;
 	};
-	overlay.onpointerup = (e) => {
-		if (!drag || drag.id !== e.pointerId) return;
+	function finishProbeDrag(e) {
 		if (
 			drag.moved &&
 			drag.probe &&
@@ -1347,6 +1357,11 @@ export function mountVolume(root, select, fallback) {
 		) {
 			atlas.step((e.clientX - drag.x) / width, (e.clientY - drag.y) / height);
 		}
+	}
+
+	overlay.onpointerup = (e) => {
+		if (!drag || drag.id !== e.pointerId) return;
+		finishProbeDrag(e);
 		if (!drag.moved) {
 			const rect = overlay.getBoundingClientRect();
 			if (atlas?.probing()) {
