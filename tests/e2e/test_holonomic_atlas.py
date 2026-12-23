@@ -224,25 +224,72 @@ def test_a_card_opens_the_sample_that_it_names(public_page: Page, public_site_ur
 
 
 def test_a_structure_address_is_checked(public_page: Page, public_site_url: str) -> None:
-    """An unknown structure shows the heart, and a structure clears the site of a sensor."""
+    """A missing structure is named as missing, and a structure clears the site of a sensor."""
     page = public_page
     url = public_site_url + "/human-holonomic-atlas/body.html"
-    for suffix, model, title in (
-        ("structure/female/prostate", "female", "Heart"),
-        ("structure/scan/skin", "female", "Heart"),
-        ("structure/male/skin/1", "female", "Heart"),
-        ("structure/male/prostate", "male", "Prostate"),
+    unknown = "The link names a structure that this atlas does not have."
+    for suffix, model, title, missing in (
+        (
+            "structure/female/prostate",
+            "female",
+            "Heart",
+            "The female reference has no structure “Prostate”.",
+        ),
+        ("structure/female/missing", "female", "Heart", unknown),
+        ("structure/scan/skin", "female", "Heart", unknown),
+        ("structure/male/skin/1", "female", "Heart", unknown),
+        ("structure/male/prostate", "male", "Prostate", ""),
+        ("", "female", "Heart", ""),
     ):
         page.goto("about:blank")
         page.goto(f"{url}#{suffix}")
         page.locator("#wname").filter(has_text=f"{title} · ").wait_for()
         assert page.locator("#ws").input_value() == model
+        assert page.locator("#wmissing").inner_text() == (
+            f"{missing} Shown: {title}, {model} reference." if missing else ""
+        )
     page.evaluate("location.hash='hra1/female/4252'")
     page.locator("#worigin").wait_for()
+    page.evaluate("location.hash='structure/'")
+    page.locator("#wmissing").filter(has_text=unknown).wait_for()
+    assert page.locator("#worigin").is_visible()
+    assert "above site" in page.locator("#wd").inner_text()
     page.evaluate("location.hash='structure/male/ducts'")
     page.locator("#wname").filter(has_text="Seminal vesicle and ducts · ").wait_for()
+    assert page.locator("#wmissing").inner_text() == ""
     assert page.locator("#worigin").is_hidden()
     assert "site" not in page.locator("#wd").inner_text()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_missing_structure_keeps_the_view(
+    public_page: Page, public_site_url: str, width: int
+) -> None:
+    """A link or a change of the body never shows another organ without saying so."""
+    page = public_page
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/female/uterus")
+    name, missing = page.locator("#wname"), page.locator("#wmissing")
+    name.filter(has_text="Uterus and cervix · ").wait_for()
+    section = page.locator("#wi").inner_text()
+    page.evaluate("location.hash='structure/male/uterus'")
+    absent = "The male reference has no structure “Uterus and cervix”. Shown: "
+    missing.filter(has_text=f"{absent}Uterus and cervix, female reference.").wait_for()
+    box = missing.bounding_box()
+    assert box and box["y"] >= 0 and box["y"] + box["height"] <= 845
+    assert (page.locator("#ws").input_value(), page.locator("#wi").inner_text()) == (
+        "female",
+        section,
+    )
+    page.locator("#wnext").click()
+    assert missing.inner_text() == ""
+    page.locator("#ws").select_option("male")
+    assert missing.inner_text() == f"{absent}Heart, male reference."
+    page.locator("#wo").select_option("kidneys")
+    assert missing.inner_text() == ""
+    page.locator("#ws").select_option("female")
+    assert name.inner_text().startswith("Kidneys · ")
+    assert missing.inner_text() == ""
 
 
 def test_sample_requires_study_script(public_page: Page, public_site_url: str) -> None:
