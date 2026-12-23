@@ -458,7 +458,7 @@ functions above ten or existing functions above their recorded scores. Use
 lower recorded limits as functions improve.
 
 Interrogate counts private and public definitions across the production
-Python package. The package floor (89.970118%) rises after verified main runs.
+Python package. The package floor (89.971249%) rises after verified main runs.
 Both the middleware and WebSocket packages must stay at 100%. The native
 documentation audit also tracks the absolute public docstring debt.
 
