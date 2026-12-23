@@ -3283,6 +3283,54 @@ def test_volume_cut_sensor_captions(public_page: Page, public_site_url: str) -> 
         page.context.close()
 
 
+def test_volume_cut_endpoint_selection(public_page: Page, public_site_url: str) -> None:
+    """Caption taps and marker taps move the same ring without changing the cut."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=840,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        cut = page.get_by_label("Cut depth from the front")
+        cut.press("Home")
+        selected = page.get_by_label("Inspect sensory site")
+        canvas = page.locator(".volume-scene canvas").last
+        canvas.scroll_into_view_if_needed()
+        canvas.press("ArrowRight")
+        cell = canvas.evaluate("c => c.clientWidth / 3")
+        for column, y, expected in (
+            (2, 11, "body-tactile"),
+            (1, 18, "ears-audio"),
+            (0, 39, "chest-ecg"),
+        ):
+            canvas.click(position={"x": (column + 0.5) * cell, "y": y})
+            assert selected.input_value() == expected
+            assert cut.input_value() == "-18"
+            page.wait_for_function(
+                """column => {
+                    const c = document.querySelector('.volume-scene canvas[tabindex]');
+                    const scale = c.width / c.clientWidth;
+                    const ctx = c.getContext('2d');
+                    return [0, 1, 2].every(i => {
+                        const x = c.width * (i + 0.5) / 3;
+                        const data = ctx.getImageData(x - 7 * scale, 32 * scale,
+                            14 * scale, 14 * scale).data;
+                        const ring = data.some((r, j) => j % 4 === 0 && r > 220 &&
+                            data[j + 1] > 220 && data[j + 2] > 220 && data[j + 3] > 160);
+                        return ring === (i === column);
+                    });
+                }""",
+                arg=column,
+            )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: str) -> None:
     """Check the actual controller and endpoint text bands on the canvas."""
     page, errors, exceptions, external = _open_audited_page(

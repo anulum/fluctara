@@ -347,7 +347,8 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 		const cell = width / outside.length;
 		const x = cell * (index + 0.5);
 		ctx.fillStyle = '#0a1826ed';
-		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
+		const caption = { left: x - cell / 2 + 2, top: 4, width: cell - 4, height: 27 };
+		ctx.fillRect(caption.left, caption.top, caption.width, caption.height);
 		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
 		const lines = stripLines(ctx, site, cell - 10);
 		if (lines.length === 1) ctx.fillText(lines[0], x, 18, cell - 10);
@@ -355,7 +356,7 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 			ctx.fillText(lines[0], x, 11, cell - 10);
 			ctx.fillText(lines[1], x, 24, cell - 10);
 		}
-		points.push({ x, y: 39, depth: 0, site, outside: true });
+		points.push({ x, y: 39, depth: 0, site, caption, outside: true });
 	});
 	ctx.restore();
 	return points;
@@ -575,7 +576,8 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	}
 	for (const { x, y, site, depth, covered } of points) {
 		const colour = site.refused ? stop : site.output ? output : input;
-		const focus = site.id === state.selected || site.route;
+		const selected = site.id === state.selected;
+		const focus = selected || site.route;
 		ctx.globalAlpha = focus ? 1 : state.controller ? 0.3 : (covered ?? depth < 0) ? 0.52 : 0.91;
 		ctx.strokeStyle = colour;
 		ctx.lineWidth = focus ? 2 : 1.2;
@@ -595,6 +597,14 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 			ctx.lineTo(x, y + 4);
 		} else ctx.arc(x, y, 2.4, 0, Math.PI * 2);
 		ctx.fill();
+		// Keep the role glyph and the dashed behind-skin outline visible.
+		if (selected && state.controller) {
+			ctx.strokeStyle = '#ffffff';
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+			ctx.stroke();
+		}
 	}
 	ctx.globalAlpha = 1;
 }
@@ -1318,13 +1328,20 @@ export function mountVolume(root, select, fallback) {
 				drag = null;
 				return;
 			}
+			const x = e.clientX - rect.left;
+			const y = e.clientY - rect.top;
 			let limit = 15,
 				target;
 			for (const point of points) {
-				const distance = Math.hypot(
-					e.clientX - rect.left - point.x,
-					e.clientY - rect.top - point.y,
-				);
+				const label = point.caption;
+				if (
+					label && x >= label.left && x < label.left + label.width &&
+					y >= label.top && y < label.top + label.height
+				) {
+					target = point.site;
+					break;
+				}
+				const distance = Math.hypot(x - point.x, y - point.y);
 				if (distance <= limit) {
 					limit = distance;
 					target = point.site;
