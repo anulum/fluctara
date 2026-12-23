@@ -1305,7 +1305,7 @@ export function mountVolume(root, select, fallback) {
 		event.preventDefault();
 	};
 	overlay.onpointerdown = (e) => {
-		if (!e.isPrimary || e.button !== 0) return;
+		if (drag || !e.isPrimary || e.button !== 0) return;
 		overlay.setPointerCapture(e.pointerId);
 		const rect = overlay.getBoundingClientRect();
 		const probe = atlas?.onCursor(
@@ -1331,14 +1331,15 @@ export function mountVolume(root, select, fallback) {
 		drag.x = e.clientX;
 		drag.y = e.clientY;
 	};
-	overlay.onlostpointercapture = () => {
-		drag = null;
+	// A secondary touch can lose implicit capture while the first still rotates.
+	overlay.onpointercancel = overlay.onlostpointercapture = (e) => {
+		if (drag?.id === e.pointerId) drag = null;
 	};
 	overlay.onpointerup = (e) => {
+		if (!drag || drag.id !== e.pointerId) return;
 		if (
-			drag?.moved &&
+			drag.moved &&
 			drag.probe &&
-			drag.id === e.pointerId &&
 			drag.probe === atlas &&
 			atlas.probing() &&
 			width &&
@@ -1346,7 +1347,7 @@ export function mountVolume(root, select, fallback) {
 		) {
 			atlas.step((e.clientX - drag.x) / width, (e.clientY - drag.y) / height);
 		}
-		if (drag && drag.id === e.pointerId && !drag.moved) {
+		if (!drag.moved) {
 			const rect = overlay.getBoundingClientRect();
 			if (atlas?.probing()) {
 				atlas.move((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);

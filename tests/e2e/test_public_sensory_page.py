@@ -3426,6 +3426,42 @@ def test_volume_cut_endpoint_selection(public_page: Page, public_site_url: str) 
         page.context.close()
 
 
+def test_volume_primary_drag(public_page: Page, public_site_url: str) -> None:
+    """A second contact must not interrupt rotation by the original pointer."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        overlay = page.locator(".volume-scene canvas[tabindex]")
+        overlay.scroll_into_view_if_needed()
+        page.get_by_text("Yaw 0° · Tilt 0°", exact=True).wait_for()
+        box = overlay.bounding_box()
+        assert box
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 20, y)
+        page.get_by_text("Yaw 14° · Tilt 0°", exact=True).wait_for()
+        session = page.context.new_cdp_session(page)
+        session.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+        session.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchStart", "touchPoints": [{"x": x - 40, "y": y}]},
+        )
+        session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.mouse.move(x + 60, y)
+        page.mouse.up()
+        page.get_by_text("Yaw 41° · Tilt 0°", exact=True).wait_for(timeout=5000)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_volume_motion_keeps_camera_frame(public_page: Page, public_site_url: str) -> None:
     """Spend samples on the moving body while leaving the annotation plane fixed."""
     page, errors, exceptions, external = _open_audited_page(
