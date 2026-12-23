@@ -13,32 +13,37 @@ other accounts' recordings stay.
 
 from __future__ import annotations
 
+import sqlite3
+import sys
 from collections.abc import Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
+from threading import Event
+from types import CodeType
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
-from fluctara.api.v1.sessions import set_store
+from fluctara.api.v1.privacy import get_rights_store
 from fluctara.db.sessions import SessionStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.recording_store_support import recording_files
 
 _READING = {"t_s": 1.0, "hrv_rmssd": 44.0, "eeg_alpha": 12.0}
 _PROTOCOL_ONLY = {"t_s": 2.0, "phase_name": "induction", "target_hz": 10.0}
 
 
 @pytest.fixture(autouse=True)
-def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def recording_store(tmp_path: Path) -> Iterator[SessionStore]:
     """A fresh session store, a fresh rights store and a private database per test."""
-    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
-    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-    reset_rights_store()
-    set_store(SessionStore())
-    yield
-    reset_rights_store()
+    with (
+        closing(SessionStore(tmp_path / "sessions.sqlite")) as store,
+        recording_files(tmp_path, store),
+    ):
+        yield store
 
 
 def _as(user_id: str) -> TestClient:
@@ -89,3 +94,66 @@ def test_withdrawal_deletes_the_callers_recordings_only() -> None:
     assert alice.get(f"/api/v1/sessions/{mine}/recording").json()["sample_count"] == 0
     assert alice.get(f"/api/v1/sessions/{mine}").status_code == 200
     assert bob.get(f"/api/v1/sessions/{theirs}/recording").json()["sample_count"] == 1
+
+
+def test_reading_requires_an_attributed_session(recording_store: SessionStore) -> None:
+    """A reading needs a session that withdrawal can find by owner."""
+    with closing(_as("legacy-recorder")) as client:
+        legacy = recording_store.create().id
+        assert client.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        ).is_success
+        assert _record(client, legacy, _READING) == 404
+        assert _record(client, legacy, _PROTOCOL_ONLY) == 200
+
+
+def test_withdrawal_orders_an_admitted_recording_before_purge(tmp_path: Path) -> None:
+    """Hold an admitted HTTP upload while a second request withdraws consent."""
+    path = tmp_path / "sessions.sqlite"
+    owner = _as("recording-overlap")
+    writer = TestClient(owner.app, headers=dict(owner.headers))
+    ready, resume, purging = Event(), Event(), Event()
+
+    def observe(code: CodeType, offset: int) -> None:
+        """Pause real append at entry and signal when real withdrawal reaches the store."""
+        if code == SessionStore.add_recording_batch.__code__:
+            ready.set()
+            assert resume.wait(30)
+        else:
+            purging.set()
+
+    monitor = sys.monitoring
+    tool = next(i for i in (3, 4) if monitor.get_tool(i) is None)
+    monitor.use_tool_id(tool, "session recording order")
+    try:
+        assert owner.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        ).is_success
+        sid = owner.post("/api/v1/sessions", json={}).json()["id"]
+        monitor.register_callback(tool, monitor.events.PY_START, observe)
+        for method in (SessionStore.add_recording_batch, SessionStore.forget_recordings):
+            monitor.set_local_events(tool, method.__code__, monitor.events.PY_START)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            append = pool.submit(_record, writer, sid, _READING)
+            try:
+                assert ready.wait(15)
+                with (
+                    closing(sqlite3.connect(path, timeout=0)) as independent,
+                    pytest.raises(sqlite3.OperationalError, match="locked"),
+                ):
+                    independent.execute("BEGIN IMMEDIATE")
+                withdrawal = pool.submit(
+                    owner.post, "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
+                )
+                assert purging.wait(15)
+            finally:
+                resume.set()
+            assert append.result(timeout=15) == 200
+            assert withdrawal.result(timeout=15).json() == {"withdrawn": True}
+        assert owner.get(f"/api/v1/sessions/{sid}/recording").json()["sample_count"] == 0
+        assert _record(owner, sid, _READING) == 403
+    finally:
+        monitor.clear_tool_id(tool)
+        monitor.free_tool_id(tool)
+        owner.close()
+        writer.close()

@@ -253,21 +253,26 @@ def _to_recording_sample(r: RecordingSampleRequest) -> RecordingSample:
 
 
 @router.post("/{session_id}/recording", summary="Append recording telemetry")
-async def add_recording_batch(
+def add_recording_batch(
     session_id: str,
     body: RecordingBatchRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     """Append a batch of telemetry samples to the caller's session recording.
 
-    Samples that carry readings need the biometric choice.
+    Samples with readings require an attributed session. Reserve the writer
+    before checking consent so withdrawal cannot purge ahead of this batch.
     """
-    if any(getattr(r, name) is not None for r in body.samples for name in _READING_FIELDS):
-        require_biometric_choice(user_id)
+    measured = any(getattr(r, name) is not None for r in body.samples for name in _READING_FIELDS)
     s = get_store()
-    _owned_session_or_404(s, session_id, user_id)
-    samples = [_to_recording_sample(r) for r in body.samples]
-    count = s.add_recording_batch(session_id, samples)
+    with s.score_transaction():
+        if measured:
+            require_biometric_choice(user_id)
+        session = _owned_session_or_404(s, session_id, user_id)
+        if measured and session.user_id is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        samples = [_to_recording_sample(r) for r in body.samples]
+        count = s.add_recording_batch(session_id, samples)
     return {"session_id": session_id, "samples_added": count}
 
 

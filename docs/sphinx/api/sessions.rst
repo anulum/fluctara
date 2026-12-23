@@ -121,6 +121,11 @@ whose samples carry readings needs the explicit ``PUR-BIOMETRIC`` choice (403
 samples need none. Withdrawing ``PUR-BIOMETRIC`` deletes the recording samples
 of the caller's sessions and keeps the sessions.
 
+The server saves the whole batch or none of it. Readings require a session
+linked to the caller's account. A session without an owner returns 404 for
+readings even with consent. Withdrawal clears any batch of readings admitted
+before it and blocks later readings until the caller grants consent again.
+
 **Request validation.** All four session request models enforce strict JSON
 types (``ConfigDict(strict=True)``, rejecting booleans and numeric strings for
 numbers or booleans, and rejecting ``NaN`` or ``Infinity`` with HTTP 422).

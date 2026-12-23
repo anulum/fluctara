@@ -24,29 +24,33 @@ from __future__ import annotations
 
 import math
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import closing
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
 
-from fluctara.api.v1.sessions import router, set_store
+from fluctara.api.v1 import sessions
+from fluctara.api.v1.privacy import get_rights_store
 from fluctara.db.sessions import RecordingSample, SessionStore
+from fluctara.privacy.registry import notice_version_for
+from tests.recording_store_support import recording_files
 from tests.unit._optional import must
 
 # ── Fixtures ────────────────────────────────────────────────────
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise recordings; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.sessions.require_biometric_choice", lambda user_id: None)
+_CALLER = "test-user"
 
 
 @pytest.fixture
-def store() -> SessionStore:
-    return SessionStore(":memory:")
+def store() -> Iterator[SessionStore]:
+    """Close each isolated recording store after its last caller."""
+    with closing(SessionStore(":memory:")) as isolated:
+        yield isolated
 
 
 @pytest.fixture
@@ -98,20 +102,28 @@ def sample_factory() -> Callable[..., RecordingSample]:
 
 
 @pytest.fixture
-def client(store: SessionStore) -> TestClient:
+def client(store: SessionStore, tmp_path: Path) -> Iterator[TestClient]:
+    """Exercise the recording router with a signed token and an isolated real grant."""
     from fastapi import FastAPI
 
-    from fluctara.api.v1.deps import get_current_user_id
+    from fluctara.middleware.auth import AuthMiddleware
+    from fluctara.platform.auth import create_token, get_auth_secret
 
     app = FastAPI()
-    app.include_router(router)
-    # The router is mounted without the AuthMiddleware that normally populates
-    # request.state.user_id, so the ownership dependency is overridden to a fixed
-    # caller. The fixture's sessions are unattributed (claimable), so this caller
-    # reaches them — the cross-user 404 path is proven in the integration suite.
-    app.dependency_overrides[get_current_user_id] = lambda: "test-user"
-    set_store(store)
-    return TestClient(app)
+    secret = get_auth_secret()
+    app.add_middleware(AuthMiddleware, secret=secret)
+    app.include_router(sessions.router)
+    with recording_files(tmp_path, store):
+        get_rights_store().record_grant(
+            _CALLER,
+            "PUR-BIOMETRIC",
+            notice_version_for("PUR-BIOMETRIC"),
+            granted=True,
+            decision_code="test.granted",
+        )
+        with closing(TestClient(app)) as caller:
+            caller.headers["Authorization"] = f"Bearer {create_token(_CALLER, secret)}"
+            yield caller
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -475,7 +487,7 @@ class TestDataIntegrity:
 
 class TestAPI:
     def test_post_recording_batch(self, client: TestClient, store: SessionStore) -> None:
-        s = store.create(protocol_id="focus")
+        s = store.create(user_id=_CALLER, protocol_id="focus")
         resp = client.post(
             f"/api/v1/sessions/{s.id}/recording",
             json={
@@ -560,7 +572,7 @@ class TestAPI:
 
     def test_full_biometric_sample_via_api(self, client: TestClient, store: SessionStore) -> None:
         """Post a sample with all biometric fields and verify round-trip."""
-        s = store.create(protocol_id="clinical")
+        s = store.create(user_id=_CALLER, protocol_id="clinical")
         resp = client.post(
             f"/api/v1/sessions/{s.id}/recording",
             json={
@@ -599,7 +611,7 @@ class TestAPI:
 
     def test_batch_with_partial_biometrics(self, client: TestClient, store: SessionStore) -> None:
         """Some samples have biometrics, others don't — all are valid."""
-        s = store.create()
+        s = store.create(user_id=_CALLER)
         resp = client.post(
             f"/api/v1/sessions/{s.id}/recording",
             json={

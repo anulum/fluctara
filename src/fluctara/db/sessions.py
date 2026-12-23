@@ -342,7 +342,7 @@ class SessionStore:
 
     @contextmanager
     def score_transaction(self) -> Iterator[None]:
-        """Order the consent check and score feed before a concurrent recording purge.
+        """Order a score or recording write and its consent check before a concurrent purge.
 
         The file reservation spans the downstream writes. Other processes must
         finish this transaction before they can clear the owner's session rows.
@@ -415,7 +415,20 @@ class SessionStore:
         session_id: str,
         samples: list[RecordingSample],
     ) -> int:
-        """Append the entire batch atomically and return the number of samples."""
+        """Append the entire batch atomically in the current or a new transaction.
+
+        Parameters
+        ----------
+        session_id : str
+            Session to which the operation belongs.
+        samples : list[RecordingSample]
+            Recording samples to append together.
+
+        Returns
+        -------
+        int
+            The number of samples inserted.
+        """
         rows = [_recording_row(session_id, s) for s in samples]
         with self._write() as conn:
             conn.executemany(_INSERT_RECORDING, rows)
