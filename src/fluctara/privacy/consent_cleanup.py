@@ -61,4 +61,7 @@ def run_cleanup(operations: Iterable[tuple[str, Callable[[], int]]], db: Session
                 )
     if failed:
         raise CleanupFailed("Consent cleanup failed for " + ", ".join(failed))
+    # A store that found nothing may leave its read open. End it, so that a repeated
+    # cleanup sees what other requests have stored since.
+    db.commit()
     return counts

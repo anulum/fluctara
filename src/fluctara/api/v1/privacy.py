@@ -24,6 +24,7 @@ from fluctara.config import rights_db_path
 from fluctara.db.deps import Session, get_db
 from fluctara.db.models import Profile
 from fluctara.privacy.adapters import build_default_adapters
+from fluctara.privacy.admissions import choice_admissions
 from fluctara.privacy.consent_cleanup import CleanupFailed, run_cleanup
 from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.registry import (
@@ -36,6 +37,7 @@ from fluctara.privacy.registry import (
 )
 from fluctara.privacy.rights import (
     ArtifactRehydrationError,
+    ProcessingDecision,
     ProcessingGate,
     RightsCoordinator,
     RightsJobStore,
@@ -157,13 +159,16 @@ def _require_purpose(purpose: str) -> str:
     return purpose
 
 
-def require_processing_allowed(
-    user_id: str,
-    purpose: str,
-    action: ProcessingAction,
-    store: RightsJobStore,
-) -> None:
-    """Reject an optional personal-data action unless CTX-RIGHTS allows it."""
+def _decide(
+    user_id: str, purpose: str, action: ProcessingAction, store: RightsJobStore
+) -> tuple[ProcessingDecision, str | None]:
+    """Return the decision on one purpose and the reason of its refusal, if any.
+
+    The request is entered in the admission register first and stays there until it ends,
+    so a later withdrawal erases only after it. While such an erasure runs, an allowed
+    decision is refused with the reason ``choice_changed``.
+    """
+    admitted = choice_admissions.admit(user_id, purpose)
     decision = ProcessingGate(store).check(
         user_id,
         purpose,
@@ -172,12 +177,25 @@ def require_processing_allowed(
         requested_subject_id=user_id,
     )
     if not decision.allowed:
+        return decision, decision.reason
+    return decision, None if admitted else "choice_changed"
+
+
+def require_processing_allowed(
+    user_id: str,
+    purpose: str,
+    action: ProcessingAction,
+    store: RightsJobStore,
+) -> None:
+    """Reject an optional personal-data action unless CTX-RIGHTS allows it."""
+    decision, refusal = _decide(user_id, purpose, action, store)
+    if refusal is not None:
         raise HTTPException(
             status_code=403,
             detail={
                 "code": "privacy_choice_required",
                 "purpose": purpose,
-                "reason": decision.reason,
+                "reason": refusal,
                 "registry_version": decision.registry_version,
                 "notice_version": notice_version_for(purpose),
             },
@@ -210,16 +228,10 @@ def biometric_choice_refusal_reason(user_id: str) -> str | None:
     str | None
         ``None`` when ``PUR-BIOMETRIC`` allows ``ProcessingAction.COLLECT``; otherwise the
         coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate` (for example
-        ``"missing_grant"``, ``"withdrawn"``, ``"expired"``, ``"restricted"``, or ``"objected"``).
+        ``"missing_grant"``, ``"withdrawn"``, ``"expired"``, ``"restricted"``, or ``"objected"``),
+        or ``"choice_changed"`` while the erasure of an earlier withdrawal still runs.
     """
-    decision = ProcessingGate(get_rights_store()).check(
-        user_id,
-        "PUR-BIOMETRIC",
-        notice_version_for("PUR-BIOMETRIC"),
-        ProcessingAction.COLLECT,
-        requested_subject_id=user_id,
-    )
-    return None if decision.allowed else decision.reason
+    return _decide(user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store())[1]
 
 
 def biometric_choice_given(user_id: str) -> bool:
@@ -245,16 +257,10 @@ def device_choice_refusal_reason(user_id: str) -> str | None:
     str | None
         ``None`` when ``PUR-DEVICE`` allows ``ProcessingAction.COLLECT``; otherwise the
         coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate` (for example
-        ``"missing_grant"``, ``"withdrawn"``, ``"expired"``, ``"restricted"``, or ``"objected"``).
+        ``"missing_grant"``, ``"withdrawn"``, ``"expired"``, ``"restricted"``, or ``"objected"``),
+        or ``"choice_changed"`` while the erasure of an earlier withdrawal still runs.
     """
-    decision = ProcessingGate(get_rights_store()).check(
-        user_id,
-        "PUR-DEVICE",
-        notice_version_for("PUR-DEVICE"),
-        ProcessingAction.COLLECT,
-        requested_subject_id=user_id,
-    )
-    return None if decision.allowed else decision.reason
+    return _decide(user_id, "PUR-DEVICE", ProcessingAction.COLLECT, get_rights_store())[1]
 
 
 def device_choice_given(user_id: str) -> bool:
@@ -307,8 +313,18 @@ async def privacy_copy() -> Any:
     return generate_privacy_copy()
 
 
+_ERASED_PURPOSES = frozenset({"PUR-BIOMETRIC", "PUR-COGNITIVE", "PUR-DEVICE"})
+"""Purposes whose withdrawal erases data or ends a connection."""
+
+
 def _cleanup_choice(purpose: str, user_id: str, db: Session) -> None:
-    """Retry the applicable cleanup even when an earlier request recorded the denial."""
+    """Retry the applicable cleanup even when an earlier request recorded the denial.
+
+    Requests that the choice had already admitted are waited for, and what they have stored
+    meanwhile is erased as well.
+    """
+    if purpose not in _ERASED_PURPOSES:
+        return
 
     def cognitive() -> int:
         """Erase assessments under the cognitive choice."""
@@ -328,15 +344,18 @@ def _cleanup_choice(purpose: str, user_id: str, db: Session) -> None:
 
         return disconnect_physical_devices(user_id)
 
-    try:
+    def clean() -> dict[str, int]:
+        """Run every erasure of the purpose once."""
         if purpose == "PUR-BIOMETRIC":
             from fluctara.privacy.biometric_retention import forget_biometric_data
 
-            forget_biometric_data(user_id, db)
-        elif purpose == "PUR-COGNITIVE":
-            run_cleanup([("cognitive_results", cognitive)], db)
-        elif purpose == "PUR-DEVICE":
-            run_cleanup([("devices.http", rest), ("devices.websocket", socket)], db)
+            return forget_biometric_data(user_id, db)
+        if purpose == "PUR-COGNITIVE":
+            return run_cleanup([("cognitive_results", cognitive)], db)
+        return run_cleanup([("devices.http", rest), ("devices.websocket", socket)], db)
+
+    try:
+        choice_admissions.erase(user_id, purpose, clean)
     except CleanupFailed:
         raise HTTPException(
             503, "Consent cleanup is incomplete. Please retry the request."

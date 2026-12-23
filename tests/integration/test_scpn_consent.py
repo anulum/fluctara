@@ -10,18 +10,20 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.api.v1.scpn import clear_scpn_bridges
 from fluctara.platform.auth import create_token
 from fluctara.scpn.kuramoto_compiler import register_calibration_passport_loader
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.overtaking_support import withdraw_beside
 
 _COMPILE = "/api/v1/scpn/compile"
 _CONSENT = "/api/v1/privacy/consent"
@@ -141,7 +143,7 @@ def test_negative_choice_also_forgets_the_program(client: TestClient) -> None:
 
 
 def test_withdrawal_during_compile_cancels_pending_installations(client: TestClient) -> None:
-    """Hold passport lookup until a real withdrawal and re-grant have both completed."""
+    """Hold passport lookup until a real withdrawal has erased and a re-grant is recorded."""
     assert client.post(_CONSENT, json=_GRANT).status_code == 200
     assert (
         client.post(_CONSENT, json={"purpose": "PUR-PERSONALISE", "granted": True}).status_code
@@ -158,15 +160,16 @@ def test_withdrawal_during_compile_cancels_pending_installations(client: TestCli
 
     register_calibration_passport_loader(wait_for_withdrawal)
     try:
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             pending = pool.submit(client.post, _COMPILE, json={"iaf_hz": 10.2})
             try:
                 assert started.wait(timeout=25)
-                assert client.post(_WITHDRAW).json() == {"withdrawn": True}
+                withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
                 assert client.post(_CONSENT, json=_GRANT).status_code == 200
             finally:
                 resume.set()
             assert pending.result(timeout=25).status_code == 409
+            assert withdrawal.result(timeout=25).json() == {"withdrawn": True}
         layers = client.get("/api/v1/scpn/layers/frequency-band", params={"mode": "compiled"})
         assert layers.json()["layers"][0]["name"] != "auditory_a1_left"
     finally:
@@ -263,15 +266,18 @@ def test_withdrawal_cancels_a_pending_default_programme(
 
     assert client.post(_CONSENT, json=_GRANT).status_code == 200
     compile_programme = KuramotoProtocolCompiler.compile
+    withdrawals: list[Future[Response]] = []
 
     def withdraw(*args: Any, **kwargs: Any) -> Any:
         """Trigger real withdrawal between constructing a default programme and installing it."""
         result = compile_programme(*args, **kwargs)
-        assert client.post(_WITHDRAW).status_code == 200
+        withdrawals.append(withdraw_beside(pool, lambda: client.post(_WITHDRAW)))
         return result
 
     monkeypatch.setattr(KuramotoProtocolCompiler, "compile", staticmethod(withdraw))
-    assert client.post(_COMPILE, json={}).status_code == 409
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert client.post(_COMPILE, json={}).status_code == 409
+    assert [reply.result().json() for reply in withdrawals] == [{"withdrawn": True}]
 
 
 def _replace_decision(path: str, purpose: str = "PUR-BIOMETRIC", renew: bool = True) -> None:
@@ -359,25 +365,28 @@ def test_withdrawal_during_a_solver_step_suppresses_output(
     assert client.post(_CONSENT, json=_GRANT).status_code == 200
     step = CompiledKuramotoBridge.step
     path = str(get_rights_store().path)
+    withdrawals: list[Future[Response]] = []
 
     def interleave(bridge: CompiledKuramotoBridge, count: int) -> dict[str, Any]:
         """Run the real solver and change the grant immediately before returning."""
         result = step(bridge, count)
         if transport == "socket-local":
-            assert client.post(_WITHDRAW).status_code == 200
+            withdrawals.append(withdraw_beside(pool, lambda: client.post(_WITHDRAW)))
         else:
             _replace_decision(path, renew=False)
         return result
 
     monkeypatch.setattr(CompiledKuramotoBridge, "step", interleave)
     if transport != "http":
-        with client.websocket_connect(_url()) as ws:
+        with ThreadPoolExecutor(1) as pool, client.websocket_connect(_url()) as ws:
             ws.send_json({"action": "compile", "iaf_hz": 9.5})
             assert ws.receive_json()["type"] == "compiled"
             ws.send_json({"action": "run", "n_steps": 4, "emit_every": 2})
             assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "withdrawn"}
             ws.send_json({"action": "audio"})
             assert ws.receive_json()["msg"] == "not initialized"
+        assert all(reply.result().json() == {"withdrawn": True} for reply in withdrawals)
+        assert bool(withdrawals) == (transport == "socket-local")
     else:
         assert client.post(_COMPILE, json={"iaf_hz": 9.5}).status_code == 200
         assert client.post("/api/v1/scpn/step").status_code == 409
@@ -420,19 +429,21 @@ def test_local_cleanup_during_socket_recheck(
 
     assert client.post(_CONSENT, json=_GRANT).status_code == 200
     verify = CompileChoices.verify
+    withdrawals: list[Future[Response]] = []
 
     def withdraw(choices: CompileChoices) -> None:
         """Deliver real cleanup to the socket before finishing its current check."""
-        assert client.post(_WITHDRAW).status_code == 200
+        withdrawals.append(withdraw_beside(pool, lambda: client.post(_WITHDRAW)))
         verify(choices)
 
-    with client.websocket_connect(_url()) as ws:
+    with ThreadPoolExecutor(1) as pool, client.websocket_connect(_url()) as ws:
         ws.send_json({"action": "compile", "iaf_hz": 8.5})
         assert ws.receive_json()["type"] == "compiled"
         with monkeypatch.context() as local:
             local.setattr(CompileChoices, "verify", withdraw)
             ws.send_json({"action": "audio"})
             assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "withdrawn"}
+        assert withdrawals[0].result().json() == {"withdrawn": True}
         ws.send_json({"action": "step"})
         assert ws.receive_json() == {"type": "error", "msg": "not initialized"}
 

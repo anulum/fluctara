@@ -169,6 +169,14 @@ Biometric stores are tried independently. Cognitive results are deleted
 under their own purpose. Device withdrawal attempts both HTTP and WebSocket
 disconnections.
 
+A withdrawal erases at once. It then waits for the requests and socket
+messages that the choice had already admitted, and erases what they have
+stored meanwhile. No new reading is admitted until then: a request in that
+moment is answered with ``403`` and the reason ``choice_changed``, even when
+the choice was given again. The wait ends after ten seconds. If an admitted
+request is still running then, the answer is ``503``, and the retry clears
+what it has stored. This order holds within one server process.
+
 A reading that is already on its way when the choice changes is checked
 again just before it is stored. If the choice was withdrawn in between,
 the answer is ``403`` with the reason ``withdrawn``. If it was withdrawn and

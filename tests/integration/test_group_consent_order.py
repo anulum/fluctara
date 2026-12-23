@@ -8,18 +8,20 @@
 """Exercise authenticated room mutations across a concurrent biometric withdrawal."""
 
 from collections.abc import Callable, Iterator
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 from multiprocessing import get_context
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
 import fluctara.db.engine as db_engine
 from fluctara.platform.auth import create_token, get_auth_secret
+from tests.overtaking_support import withdraw_beside
 
 
 @pytest.fixture
@@ -54,18 +56,22 @@ def test_withdrawal_overtakes_admitted_action(
     grant_biometrics(subject)
     method = "post_evs" if action == "evs_update" else "set_share"
     original = getattr(GroupRoomManager, method)
+    withdrawals: list[Future[Response]] = []
 
     # Real requests cannot schedule a withdrawal precisely between admission
     # and mutation. Delay only the call and run the actual store method once.
     def after_withdrawal(*args: Any, **kwargs: Any) -> Any:
         """Commit a real withdrawal before resuming the admitted call."""
-        response = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
-        assert response.json() == {"withdrawn": True}
+        path = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
+        withdrawals.append(withdraw_beside(pool, lambda: client.post(path)))
         if renew:
             grant_biometrics(subject)
         return original(*args, **kwargs)
 
-    with client.websocket_connect(f"/ws/group?token={token}") as ws:
+    with (
+        ThreadPoolExecutor(1) as pool,
+        client.websocket_connect(f"/ws/group?token={token}") as ws,
+    ):
         ws.send_json({"action": "create", "display_name": "Owner"})
         room_id = ws.receive_json()["room_id"]
         path = f"/api/v1/sessions/group/rooms/{room_id}"
@@ -77,6 +83,7 @@ def test_withdrawal_overtakes_admitted_action(
             else:
                 ws.send_json({"action": action, "share": "room", "evs_score": 82})
                 result = ws.receive_json()
+        assert [reply.result().json() for reply in withdrawals] == [{"withdrawn": True}]
         seat = client.get(path).json()["participants"][0]
         assert (seat["share"], seat["evs_score"]) == ("none", None)
         with Session(room_engine) as reader:

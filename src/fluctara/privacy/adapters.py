@@ -1760,10 +1760,13 @@ class BiometricForgetterRightsAdapter:
             self._before_process(subject_id, job_id)
         if operation != RightsOperation.ERASURE:
             return AdapterResult(ComponentStatus.NOT_APPLICABLE, "biometric.no_action")
+        from fluctara.privacy.admissions import choice_admissions
         from fluctara.privacy.biometric_retention import forget_biometric_data
 
         try:
-            removed = forget_biometric_data(subject_id, self._db)
+            removed = choice_admissions.erase(
+                subject_id, "PUR-BIOMETRIC", lambda: forget_biometric_data(subject_id, self._db)
+            )
         except Exception:
             # The job's later components share this session; leave it usable for them.
             self._db.rollback()

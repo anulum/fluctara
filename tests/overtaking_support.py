@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Withdrawal beside a held request
+"""Withdraw a choice in another thread while a test holds a request that it admitted."""
+
+from __future__ import annotations
+
+import sys
+import time
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from typing import TYPE_CHECKING
+
+from fluctara.privacy.admissions import ChoiceAdmissions
+
+if TYPE_CHECKING:
+    from httpx2 import Response
+
+_WAIT_SECONDS = 60.0
+
+
+def _erasure_waits() -> bool:
+    """Say whether an erasure waits for an admitted request in some thread."""
+    for top in sys._current_frames().values():
+        frame, waits = top, False
+        while frame is not None:
+            waits = waits or frame.f_code.co_name == "wait_for"
+            if waits and frame.f_code is ChoiceAdmissions.erase.__code__:
+                return True
+            if frame.f_back is None:
+                break
+            frame = frame.f_back
+    return False
+
+
+def withdraw_beside(pool: ThreadPoolExecutor, withdraw: Callable[[], Response]) -> Future[Response]:
+    """Start a withdrawal and return when it has erased and waits for the held request.
+
+    A withdrawal that has nobody to wait for is already done then.
+
+    Parameters
+    ----------
+    pool : ThreadPoolExecutor
+        Pool with a free worker for the withdrawal.
+    withdraw : Callable[[], Response]
+        The real request that withdraws the choice.
+
+    Returns
+    -------
+    Future[Response]
+        The answer, which comes after the held request has ended.
+    """
+    withdrawal = pool.submit(withdraw)
+    deadline = time.monotonic() + _WAIT_SECONDS
+    while not withdrawal.done() and not _erasure_waits():
+        assert time.monotonic() < deadline, "the withdrawal neither waited nor ended"
+        time.sleep(0.002)
+    return withdrawal

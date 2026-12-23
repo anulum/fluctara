@@ -12,6 +12,7 @@ from collections.abc import Callable
 from fastapi import HTTPException
 
 from fluctara.api.v1.privacy import get_rights_store
+from fluctara.privacy.admissions import choice_admissions
 from fluctara.privacy.registry import notice_version_for
 from fluctara.privacy.rights import ProcessingGate
 
@@ -33,8 +34,9 @@ def reserve_biometric_write(user_id: str, reserve: Callable[[], None]) -> None:
     """
     gate = ProcessingGate(get_rights_store())
     version = notice_version_for("PUR-BIOMETRIC")
+    admitted = choice_admissions.admit(user_id, "PUR-BIOMETRIC")
     decision, before = gate.biometric_write(user_id, version)
-    if decision.allowed:
+    if decision.allowed and admitted:
         reserve()
         decision, after = gate.biometric_write(user_id, version)
         if decision.allowed and before == after:

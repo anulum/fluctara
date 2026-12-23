@@ -10,9 +10,11 @@
 from __future__ import annotations
 
 import inspect
-from typing import TYPE_CHECKING, cast
+from contextlib import closing
 
 import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 from fluctara.privacy import biometric_retention
 from fluctara.privacy.biometric_retention import (
@@ -20,9 +22,6 @@ from fluctara.privacy.biometric_retention import (
     forget_biometric_data,
     resolve_forgetter,
 )
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
 
 
 def test_every_declared_forgetter_resolves_to_a_user_and_db_callable() -> None:
@@ -63,11 +62,16 @@ def removes_none(user_id: str, db: Session) -> int:
 def test_forgetting_runs_every_declared_forgetter_and_reports_each(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The report names each forgetter with what it removed."""
+    """The report names each forgetter with what it removed, and no transaction stays open."""
     stand_ins = {"store:removes_two": removes_two, "store:removes_none": removes_none}
     monkeypatch.setattr(biometric_retention, "BIOMETRIC_FORGETTERS", tuple(stand_ins))
     monkeypatch.setattr(biometric_retention, "resolve_forgetter", stand_ins.__getitem__)
-    assert forget_biometric_data("someone", cast("Session", None)) == {
-        "store:removes_two": 2,
-        "store:removes_none": 0,
-    }
+    engine = create_engine("sqlite://")
+    with closing(engine.connect()) as connection, Session(connection) as db:
+        db.execute(text("SELECT 1"))
+        assert forget_biometric_data("someone", db) == {
+            "store:removes_two": 2,
+            "store:removes_none": 0,
+        }
+        assert not db.in_transaction()
+    engine.dispose()

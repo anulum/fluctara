@@ -55,12 +55,16 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
      - Supplies conditional caching for eligible API responses.
    * - ``JsonUnicodeBoundaryMiddleware``
      - Checks the JSON Unicode boundary before routing.
+   * - ``ChoiceAdmissionMiddleware``
+     - Keeps the privacy choices that a request or a socket message has checked
+       entered until it is handled, so the erasure after a withdrawal waits for
+       it.
 
 Validation-Error Responses
 --------------------------
 
 ``fluctara.middleware.validation_errors`` pairs
-``JsonUnicodeBoundaryMiddleware`` (the innermost ASGI JSON boundary
+``JsonUnicodeBoundaryMiddleware`` (the ASGI JSON boundary
 refusing unpaired UTF-16 surrogates before routing, bounded to
 ``MAX_BODY_BYTES``) with the ``RequestValidationError`` handler
 ``validation_error_response``.
