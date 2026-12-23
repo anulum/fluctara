@@ -187,7 +187,7 @@
     }
 
     markersLayer.textContent = '';
-    var loop = state.activeLoopId ? loopById[state.activeLoopId] : null;
+    var loop = routeForView(state.activeLoopId) ? loopById[state.activeLoopId] : null;
     var loopNodes = null;
     if (loop) {
       loopNodes = [loop.from, loop.to, loop.secondary_to, loop.secondary_from].filter(Boolean);
@@ -481,7 +481,11 @@
     return { node: [x, y, route.node[2], route.node[3]], segments: segments };
   }
 
-  function resolveRouteState(loopId) {
+  function routeForView(loopId) {
+    var loop = loopById[loopId];
+    if (!loop || !byId[loop.from].pos[state.view] || !byId[loop.to].pos[state.view]) {
+      return null;
+    }
     var chor = snapshot.loop_choreography;
     if (!chor || !chor.loops || !chor.loops[loopId]) {
       return null;
@@ -498,8 +502,8 @@
     if (!propMap) {
       return null;
     }
-    var route = propMap[state.view] || propMap.front || null;
-    return route && narrowStage && narrowStage.matches ? dockController(route) : route;
+    // Front-only sensors have no posterior coordinates.
+    return propMap[state.view] || null;
   }
 
   function resolveRhythm(loopId) {
@@ -599,6 +603,7 @@
       button.setAttribute('aria-pressed', 'false');
       status.textContent = unavailable ? '3D unavailable. The 2D atlas is active.' : '';
       status.hidden = !unavailable;
+      syncTrace();
     }
     button.addEventListener('click', async function (event) {
       if (volume) {
@@ -615,7 +620,7 @@
         }, function () { close(true); });
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
-        syncVolume();
+        syncTrace();
         // A late import must not take focus or scroll back from another section.
         if (window.scrollY !== startY) return;
         if (document.activeElement !== document.body && document.activeElement !== button) return;
@@ -666,6 +671,7 @@
     bar.appendChild(selector);
     var caption = document.createElement('span');
     caption.className = 'trace-caption';
+    caption.setAttribute('role', 'status');
     bar.appendChild(caption);
     var steps = ['Measure', 'Decide', 'Act'].map(function (label, index) {
       var button = document.createElement('button');
@@ -701,8 +707,11 @@
     bodySvg.setAttribute('data-phase', loop ? String(phase) : 'none');
     bodySvg.setAttribute('data-blocked', blocked ? 'yes' : 'no');
     trace.selector.value = state.activeLoopId || '';
-    trace.caption.hidden = Boolean(loop && !blocked);
-    trace.caption.textContent = blocked ? 'Output blocked' : 'Illustrative signal flow';
+    var frontOnly = loop && !volume && !routeForView(loop.id);
+    trace.caption.hidden = Boolean(loop && !blocked && !frontOnly);
+    trace.caption.textContent = blocked
+      ? 'Output blocked'
+      : frontOnly ? 'View this path from the front' : 'Illustrative signal flow';
     trace.play.hidden = !loop || blocked || state.reducedMotion;
     trace.play.textContent = state.loopPlaying ? 'Pause' : 'Play';
     trace.play.setAttribute('aria-label', state.loopPlaying ? 'Pause pathway' : 'Play pathway');
@@ -1061,8 +1070,10 @@
     loopRuntime.measSeg = null;
     loopRuntime.actSegs = [];
 
+    var route = routeForView(state.activeLoopId);
+    if (state.loopPlaying && !route) stopAutoStep();
     syncTrace();
-    var isLoopActive = Boolean(state.activeLoopId);
+    var isLoopActive = Boolean(route);
     if (bodySvg) {
       if (bodySvg.classList) {
         bodySvg.classList.toggle('loop-on', isLoopActive);
@@ -1076,14 +1087,9 @@
       window.FLUCTARA_ANATOMY_CONTROLLER.syncViewBox();
     }
 
-    if (!state.activeLoopId) {
-      return;
-    }
+    if (!route) return;
     var loop = loopById[state.activeLoopId];
-    var routeState = resolveRouteState(state.activeLoopId);
-    if (!loop || !routeState) {
-      return;
-    }
+    var routeState = narrowStage && narrowStage.matches ? dockController(route) : route;
 
     var simRefusal = resolveSimRefusal();
     if (simRefusal) {
@@ -1562,7 +1568,7 @@
     state.loopStep = stepIdx;
     state.loopPlaying = Boolean(autoPlay && !state.reducedMotion);
     var loop = loopById[loopId];
-    if (loop && (!byId[loop.from].pos[state.view] || !byId[loop.to].pos[state.view])) {
+    if (loop && !routeForView(loopId)) {
       setBodyView('front');
     }
     if (loop) {
@@ -2076,6 +2082,10 @@
       if (state.reducedMotion) {
         return;
       }
+      if (!routeForView(state.activeLoopId)) {
+        activateLoop(state.activeLoopId, state.loopStep, true);
+        return;
+      }
       state.loopPlaying = true;
       loopPlayBtn.setAttribute('aria-pressed', 'true');
       loopPlayBtn.textContent = 'Pause';
@@ -2103,6 +2113,25 @@
   function redrawSignature() {
     var selected = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
     if (selected) drawIllustrativeWave(selected, liveStatusFor(selected.id));
+  }
+
+  // A monitor switch need not change the canvas's CSS size.
+  var waveResolution;
+  function watchWaveDensity() {
+    waveResolution = window.matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
+    if (waveResolution.addEventListener) waveResolution.addEventListener('change', displayChanged);
+  }
+
+  function displayChanged() {
+    if (waveResolution.matches) return;
+    if (waveResolution.removeEventListener) waveResolution.removeEventListener('change', displayChanged);
+    watchWaveDensity();
+    redrawSignature();
+  }
+
+  if (waveCanvas && window.matchMedia) {
+    watchWaveDensity();
+    window.addEventListener('focus', displayChanged);
   }
 
   if (waveCanvas && typeof ResizeObserver === 'function') {

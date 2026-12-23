@@ -66,7 +66,8 @@ Fluctara — Offline segmentation surface review -->
 </div>
 </nav>
 <main id="main-content" class="atlas-workspace">
-<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html" aria-current="page">CT surface review</a></nav>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><span>Research tools</span><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html" aria-current="page">CT surface review</a></nav>
+<p class="atlas-save"><a href="./offline/review.html.txt" download="review.html">Save viewer offline</a></p>
 <h1>CT surface review</h1>
 <section id="intro">
 <h2>Compare a proposed organ mask with its reference</h2>
@@ -76,7 +77,7 @@ Fluctara — Offline segmentation surface review -->
 <div class="row">
 <button type="button" id="load" disabled="">Open surface map</button>
 <input hidden="" type="file" id="file" disabled="" aria-label="Surface map HTML" accept=".html,text/html">
-<button type="button" id="clear" hidden="">Clear map</button>
+<button type="button" id="clear" hidden="">Clear and restore example</button>
 <small>Local HTML · up to 48 MiB</small>
 </div>
 <p role="status" id="message"></p>

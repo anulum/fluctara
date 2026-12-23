@@ -87,11 +87,11 @@ Local phase mask validation. -->
 </div>
 </nav>
 <main id="main-content" class="atlas-workspace">
-<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><a href="./interior.html">Organ motion by slice</a><a href="./validation.html" aria-current="page">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><span>Research tools</span><a href="./interior.html">Organ motion by slice</a><a href="./validation.html" aria-current="page">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
 <p class="atlas-save"><a href="./offline/validation.html.txt" download="validation.html">Save viewer offline</a></p>
 <h1>Motion against phase masks</h1>
 <p>Compare predicted boundaries with the visible interfaces in each target mask. Lower distances indicate closer agreement. The target masks do not train the model.</p>
-<div class="tools"><button type="button" id="load" disabled="">Open comparison</button><input hidden="" id="file" disabled="" type="file" accept=".json" aria-label="Comparison JSON"><button type="button" hidden="" id="clear">Clear comparison</button><span>Local JSON · up to 256 KiB</span></div>
+<div class="tools"><button type="button" id="load" disabled="">Open comparison</button><input hidden="" id="file" disabled="" type="file" accept=".json" aria-label="Comparison JSON"><button type="button" hidden="" id="clear">Clear and restore example</button><span>Local JSON · up to 256 KiB</span></div>
 <p id="message" role="alert"></p>
 <div id="review" hidden="">
 <p id="source"></p>

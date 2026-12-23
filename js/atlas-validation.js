@@ -49,6 +49,9 @@ function localJSON(text) {
 	return result;
 }
 // End local JSON reader
+// Synthetic example, made by scripts/build_atlas_examples.py
+const sample={"schema":"fluctara.motion.validation.v1","reference":"00","label":2,"margin_mm":10.0,"held_out":[4,8,12,16,20,24,28,32,36,40,44,48],"source":{"faces":3262,"scored":3262,"touches_edge":false},"phases":{"30":{"target":{"faces":3268,"scored":3268,"touches_edge":false},"models":{"unchanged":{"forward":{"mean_mm":4.038768403246688,"p95_mm":6.928203230275509},"reverse":{"mean_mm":4.036364282487881,"p95_mm":6.928203230275509},"mean_mm":4.037566342867285,"hd95_mm":6.928203230275509,"held_out_mean_mm":5.507580962909265},"rigid":{"forward":{"mean_mm":1.7859537036606756,"p95_mm":2.864542809263632},"reverse":{"mean_mm":1.7900299672656772,"p95_mm":2.847116132011486},"mean_mm":1.7879918354631763,"hd95_mm":2.864542809263632,"held_out_mean_mm":0.8426303108087613},"rigid_plus_local":{"forward":{"mean_mm":1.7616274898000932,"p95_mm":2.6983529589132376},"reverse":{"mean_mm":1.7655570778307685,"p95_mm":2.7259077922930675},"mean_mm":1.7635922838154308,"hd95_mm":2.7259077922930675,"held_out_mean_mm":0.3810349472884195}}},"60":{"target":{"faces":3224,"scored":3224,"touches_edge":false},"models":{"unchanged":{"forward":{"mean_mm":7.912341477185929,"p95_mm":12.649110640673518},"reverse":{"mean_mm":7.7799321400581825,"p95_mm":12.649110640673518},"mean_mm":7.846136808622056,"hd95_mm":12.649110640673518,"held_out_mean_mm":11.149156669385091},"rigid":{"forward":{"mean_mm":2.1638559558988186,"p95_mm":3.4811195986269516},"reverse":{"mean_mm":2.139960009455225,"p95_mm":3.397341233221557},"mean_mm":2.151907982677022,"hd95_mm":3.4811195986269516,"held_out_mean_mm":1.6600378974719703},"rigid_plus_local":{"forward":{"mean_mm":1.8819431577106862,"p95_mm":2.861303521683999},"reverse":{"mean_mm":1.881231374890072,"p95_mm":2.9076552855440916},"mean_mm":1.8815872663003792,"hd95_mm":2.9076552855440916,"held_out_mean_mm":0.716264084491358}}}}};
+// End synthetic example
 const get=id=>document.getElementById(id);
 const models=['unchanged','rigid','rigid_plus_local'],names=['Unchanged','Rigid','Rigid + local'];
 const assert=ok=>{if(!ok)throw Error('invalid')};
@@ -107,13 +110,13 @@ function render(){
  const gap=means[2]-means[1];
  get('result').textContent='Rigid + local vs rigid · '+(Math.abs(gap)<.0005?'averages differ by less than 0.0005 mm.':Math.abs(gap).toFixed(3)+' mm '+(gap>0?'higher':'lower')+' on average.');
 }
-function show(d){
+function show(d,origin){
  keys=validate(d);report=d;
  get('phase').replaceChildren(...keys.map(k=>new Option(k,k)));
- get('source').textContent='Reference '+d.reference+' · label '+d.label+' · '+keys.length+' target phase(s) · '+d.margin_mm+' mm edge margin';
+ get('source').textContent=origin+' · reference '+d.reference+' · label '+d.label+' · '+keys.length+' target phase(s) · '+d.margin_mm+' mm edge margin';
  get('edge').textContent=d.source.touches_edge||keys.some(k=>d.phases[k].target.touches_edge)?
  'The selected region reaches the image edge. Interpret only the visible boundaries.':'';
- get('review').hidden=false;get('clear').hidden=false;render();
+ get('review').hidden=false;render();
 }
 function reset(){
  version++;report=null;keys=null;
@@ -121,8 +124,13 @@ function reset(){
  get('file').value='';get('metric').selectedIndex=0;
  for(const id of ['phase','source','edge','stats','heading','chart','sample','rows','result','message'])get(id).replaceChildren();
 }
+function example(){
+ reset();
+ show(sample,'Synthetic example · invented shapes and landmarks');
+ get('source').className='warn';
+}
 get('load').onclick=()=>get('file').click();
-get('clear').onclick=()=>{reset();get('load').focus()};
+get('clear').onclick=()=>{example();get('load').focus()};
 get('metric').onchange=get('phase').onchange=render;
 get('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
@@ -131,13 +139,18 @@ get('file').onchange=async e=>{
   assert(file.size>0&&file.size<=262144);
   const text=await localText(file);
   if(version!==ticket)return;
-  show(localJSON(text));get('metric').focus();
+  show(localJSON(text),'Local comparison');
+  get('source').className='';
+  get('metric').focus();
  }catch{
-  if(version===ticket){reset();get('message').textContent='Invalid comparison. Check the phase report and file size.'}
+  if(version===ticket){
+   reset();get('message').textContent='Invalid comparison. Check the phase report and file size.';
+   get('clear').hidden=false;
+  }
  }
 };
-window.addEventListener('pagehide',reset);
-reset();
+window.addEventListener('pagehide',example);
+example();
 
 document.getElementById("file").disabled = false;
 document.getElementById("load").disabled = false;
