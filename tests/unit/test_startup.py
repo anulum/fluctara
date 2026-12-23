@@ -911,7 +911,7 @@ def test_advancedai_route_import_defers_engine_stack() -> None:
         "targets = ['fluctara.advancedai.suite', 'fluctara.advancedai.orm_models']; "
         "import fluctara.api.v1.advancedai as mod; "
         "before = {name: name in sys.modules for name in targets}; "
-        "mod.recommend(mod.RecommendRequest(user_id='u1')); mod._engine(None); "
+        "mod.recommend(mod.RecommendRequest(), user_id='u1'); mod._engine(None); "
         "after = {name: name in sys.modules for name in targets}; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
