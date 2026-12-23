@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-MdxafnuuZRcEo7FM5xI2gEaTi39JpScioXPpK5Gu/r8='; script-src 'sha256-GpXOePD1c0/MAj+zCiFSXryQdPeoeZT5Y3tzCKw3esE='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-MdxafnuuZRcEo7FM5xI2gEaTi39JpScioXPpK5Gu/r8='; script-src 'sha256-K3aXoGm6SXb+0Ehp2SJlpVwhHVyuaMM+K0UFU1xu+YU='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole p{margin:12px 0}
 #whole a,#whole summary,#whole small{color:#86e4d3}
@@ -256,7 +256,7 @@ body :is(#wb,#wx,#muscleMap) {
 </main><script type="application/json" id="wpack"></script><script>(()=>{
   // A saved copy carries the outlines. The website and the application load them as a file.
   const own=document.getElementById('wpack');
-  const pack=own?JSON.parse(own.textContent):globalThis.atlasSections||{};
+  const pack=own?JSON.parse(own.textContent):self.atlasSections||{};
   // The page of the application saves a copy that carries the outlines.
   const save=document.querySelector('a[download][href="./body.html"]');
   if(save&&!own){

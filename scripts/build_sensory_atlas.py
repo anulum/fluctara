@@ -20,6 +20,7 @@ import argparse
 import base64
 import hashlib
 import io
+import json
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -145,7 +146,8 @@ def sections_script(pack: str) -> str:
 // https://doi.org/10.48539/HBM637.DWBM.744 and https://doi.org/10.48539/HBM833.WZWN.425
 // FLUCTARA selected, reoriented, cut, simplified, rounded and coloured the structures
 // with scripts/build_sensory_sections.py.
-globalThis.atlasSections={pack.strip()};
+/** Outlines of both bodies. scripts/atlas_sections.py describes the packed format. */
+self.atlasSections=JSON.parse({json.dumps(pack.strip(), ensure_ascii=False)});
 """
     # REUSE-IgnoreEnd
 

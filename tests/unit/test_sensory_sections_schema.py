@@ -38,7 +38,8 @@ def _schema(version: int) -> Draft202012Validator:
 
 def _pack() -> dict[str, Any]:
     """Return an own copy of the pack that the website loads."""
-    data = json.loads(SCRIPT.read_text(encoding="utf-8").split("globalThis.atlasSections=")[1][:-2])
+    text = SCRIPT.read_text(encoding="utf-8").split("self.atlasSections=JSON.parse(")[1]
+    data = json.loads(json.loads(text.removesuffix(");\n")))
     assert isinstance(data, dict)
     return data
 

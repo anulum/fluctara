@@ -10,7 +10,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
 (()=>{
   // A saved copy carries the outlines. The website and the application load them as a file.
   const own=document.getElementById('wpack');
-  const pack=own?JSON.parse(own.textContent):globalThis.atlasSections||{};
+  const pack=own?JSON.parse(own.textContent):self.atlasSections||{};
   // The page of the application saves a copy that carries the outlines.
   const save=document.querySelector('a[download][href="./body.html"]');
   if(save&&!own){

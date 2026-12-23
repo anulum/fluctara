@@ -31,7 +31,8 @@ def view_addresses(site: Path) -> dict[Path, set[str]]:
         for name in ("conditions", "index")
     }
     sections = (site / "js/atlas-body-sections.js").read_text(encoding="utf-8")
-    pack = json.loads(sections.split("globalThis.atlasSections=")[1].strip().rstrip(";"))
+    text = sections.split("self.atlasSections=JSON.parse(")[1].removesuffix(");\n")
+    pack = json.loads(json.loads(text))
     result = {
         pages["body"]: {
             f"structure/{model}/{layer[0]}"
