@@ -3378,6 +3378,43 @@ def test_sensory_callouts_fit_at_workspace_breakpoints(
             assert not report["overlaps"], (width, view, report["overlaps"])
 
 
+def test_sensory_callouts_fit_with_wide_letters(public_page: Page, public_site_url: str) -> None:
+    """A reader's wide letters condense only the captions that would leave the map."""
+    page = public_page
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(public_site_url + "/sensory/")
+    # The letter spacing that a reader may set (WCAG 2.2, 1.4.12) stands for a wider font.
+    page.evaluate(
+        """() => document.styleSheets[0].insertRule(
+            '.body-svg .callout-label { letter-spacing: 0.12em !important; }',
+            document.styleSheets[0].cssRules.length)"""
+    )
+    for width in (641, 981):
+        page.set_viewport_size({"width": width, "height": 900})
+        for view in ("front", "back"):
+            page.locator(f"#view-{view}-btn").click()
+            page.wait_for_function(
+                """() => {
+                    const svg = document.getElementById('body-svg');
+                    const map = svg.getBoundingClientRect();
+                    const captions = [...svg.querySelectorAll('.callout-label')];
+                    const condensed = captions.filter(c => c.hasAttribute('textLength'));
+                    return condensed.length > 0 && condensed.length < captions.length &&
+                        captions.every(c => {
+                            const box = c.getBoundingClientRect();
+                            return box.width > 0 && box.left >= map.left && box.right <= map.right;
+                        });
+                }"""
+            )
+    # With the reader's setting gone and a wide map, every caption is natural again.
+    page.evaluate("document.styleSheets[0].deleteRule(document.styleSheets[0].cssRules.length - 1)")
+    page.set_viewport_size({"width": 980, "height": 900})
+    page.wait_for_function(
+        """() => document.querySelectorAll('.callout-label').length > 0 &&
+            !document.querySelector('.body-svg [textLength]')"""
+    )
+
+
 def test_feedback_routes_use_only_the_selected_projection(
     public_page: Page, public_site_url: str
 ) -> None:

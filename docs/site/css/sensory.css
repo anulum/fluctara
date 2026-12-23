@@ -813,6 +813,13 @@
   pointer-events: none;
 }
 
+/* Reduced motion gives every element a 0.01 ms transition. The map measures its
+   captions right after a resize and needs the new size at once. */
+.callout-label,
+.callout-status {
+  transition-property: none;
+}
+
 /* The map can shrink when the inspector moves alongside it. Compensate
    inside the SVG while keeping both lines within each 46-unit row. */
 @container (max-width: 760px) {
