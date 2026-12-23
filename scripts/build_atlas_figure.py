@@ -7,85 +7,128 @@
 # Fluctara — Draw the reference bodies on the atlas overview
 """Draw both reference bodies for the overview from the sections of the body page.
 
-Each band of the drawing is one section seen from the front. A band covers the
-columns that the outline of a structure occupies, so the drawing holds no
-shape that the body page does not hold. sync_sensory_atlas.py writes it.
+The drawing shows each structure from the front. Every section gives the widths that its
+outlines cover, and the widths that lie below one another join to one shape. So the
+drawing holds no shape that the body page does not hold. An edge can run up to 5 mm beside its
+sections. sync_sensory_atlas.py writes the drawing.
 """
 
 from __future__ import annotations
 
-import base64
-import gzip
-import json
+import itertools
+import math
+from collections.abc import Sequence
 from html import escape
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING or __package__:
+    from scripts.atlas_sections import MODELS, Section, decode
+else:
+    from atlas_sections import MODELS, Section, decode
 
 START, END = "<!-- structures:start -->", "<!-- structures:end -->"
 #: Structures for which the card on the body page lists measured values.
-MEASURED = {"skin": "measured values", "vessels": "values of pig blood"}
-type Rows = list[list[int]]
+MEASURED = {
+    "skin": "measured values",
+    "vessels": "values of pig blood",
+    "visceral": "values of pig blood",
+    "liver": "values of pig liver",
+    "breasts": "values of rat tissue",
+    "thighs": "values of forearm and pig muscle",
+    "fat": "values of forearm and pig fat",
+}
+#: Millimetres for each unit of the drawing. A section covers half a step on either side.
+UNIT = 5
+type Span = tuple[int, int]
 
 
-def read_pack(page: str) -> dict[str, Any]:
-    """Return the embedded section pack of the standalone body page."""
-    pack, _ = json.JSONDecoder().raw_decode(page.split("const pack=", 1)[1])
-    if pack["version"] != 2:
-        raise ValueError("Unknown section format")
-    return dict(pack)
+def spans(section: Section) -> list[Span]:
+    """Return the widths that the outlines of one section cover, joined where they meet."""
+    joined: list[Span] = []
+    for left, right in sorted(
+        (min(x for x, _y in points), max(x for x, _y in points)) for _closed, points in section
+    ):
+        first = round(left / UNIT)
+        last = max(round(right / UNIT), first + 1)
+        if joined and first <= joined[-1][1]:
+            joined[-1] = (joined[-1][0], max(last, joined[-1][1]))
+        else:
+            joined.append((first, last))
+    return joined
 
 
-def structures(pack: dict[str, Any], model: str) -> list[tuple[str, str, str, Rows]]:
-    """Decode the outline cells of every structure, one list for each section."""
-    reference = pack[model]
-    planes = gzip.decompress(base64.b64decode(reference["packed"], validate=True))
-    middle = len(planes) // 2
-    words = iter(
-        [low + 256 * high for low, high in zip(planes[:middle], planes[middle:], strict=True)]
-    )
-    result = []
-    for key, title, colour in reference["layers"]:
-        rows: Rows = []
-        for _level in reference["levels"]:
-            cell, cells = 0, []
-            for _point in range(next(words)):
-                cell += next(words)
-                cells.append(cell)
-            rows.append(cells)
-        result.append((key, title, colour, rows))
-    if next(words, None) is not None:
-        raise ValueError("Trailing section data")
-    return result
+def shapes(sections: Sequence[Section]) -> list[tuple[int, list[Span]]]:
+    """Join widths of neighbouring sections that touch only each other.
+
+    Each shape is the number of its first section and one width for every section it covers.
+    A speck of one section and at most ten millimetres is left out, unless nothing else remains.
+    """
+    result: list[tuple[int, list[Span]]] = []
+    above: list[list[Span]] = []
+    for number, section in enumerate(sections):
+        row = spans(section)
+
+        def touching(one: Span, others: Sequence[Span]) -> list[int]:
+            return [i for i, two in enumerate(others) if one[0] < two[1] and two[0] < one[1]]
+
+        ends = [shape[-1] for shape in above]
+        current = []
+        for span in row:
+            over = touching(span, ends)
+            if len(over) == 1 and len(touching(ends[over[0]], row)) == 1:
+                current.append(above[over[0]])
+                current[-1].append(span)
+            else:
+                current.append([span])
+                result.append((number, current[-1]))
+        above = current
+    large = [shape for shape in result if len(shape[1]) > 1 or shape[1][0][1] - shape[1][0][0] > 2]
+    return large or result
 
 
-def _bands(rows: Rows, levels: list[float], width: int, pixel: float) -> str:
-    """Join neighbouring columns of each section into horizontal strokes."""
-    path = []
-    for cells, level in zip(rows, levels, strict=True):
-        columns = sorted({cell % width for cell in cells})
-        starts = [x for x in columns if x - 1 not in columns]
-        ends = [x for x in columns if x + 1 not in columns]
-        height = f"{level / pixel:.0f}"
-        path += [f"M{a} {height}h{b - a + 1}" for a, b in zip(starts, ends, strict=True)]
-    return "".join(path)
+def _ease(edge: Sequence[Span]) -> list[Span]:
+    """Keep the points of an edge that lie more than one unit beside the line around them."""
+    (x, y), (u, v) = edge[0], edge[-1]
+    away = [abs((p - x) * (v - y) - (q - y) * (u - x)) for p, q in edge]
+    worst = max(range(len(edge)), key=away.__getitem__)
+    if away[worst] <= math.hypot(u - x, v - y):
+        return [edge[0], edge[-1]]
+    return _ease(edge[: worst + 1])[:-1] + _ease(edge[worst:])
+
+
+def _path(first: int, widths: Sequence[Span], half: int) -> str:
+    """Trace a shape down its left edge and up its right edge."""
+    rows = [2 * half * (first + i) for i in range(len(widths))]
+    ends = [rows[0] - half, *rows, rows[-1] + half]
+    sides = [
+        [(x, y) for x, y in zip([edge[0], *edge, edge[-1]], ends, strict=True)]
+        for edge in zip(*widths, strict=True)
+    ]
+    corners = _ease(sides[0]) + _ease(sides[1])[::-1]
+    moves = [f"{b[0] - a[0]} {b[1] - a[1]}" for a, b in itertools.pairwise(corners)]
+    return f"M{corners[0][0]} {corners[0][1]}l{' '.join(moves)}z".replace(" -", "-")
 
 
 def _drawing(pack: dict[str, Any], model: str) -> str:
     """Draw one body, the skin first and the smallest listed structures last."""
-    levels, width, pixel = pack[model]["levels"], pack["width"], pack["pix"]
-    shapes = [
-        f'<a href="./body.html#structure/{model}/{key}" tabindex="-1">'
-        f'<path stroke="{colour}" d="{_bands(rows, levels, width, pixel)}"/></a>'
-        for key, _title, colour, rows in reversed(structures(pack, model))
+    reference = pack[model]
+    half = pack["step"] // (2 * UNIT)
+    layers = list(zip(reference["layers"], decode(reference), strict=True))
+    links = [
+        f'<a href="./body.html#structure/{model}/{key}" tabindex="-1"><path fill="{colour}" '
+        f'd="{"".join(_path(first, widths, half) for first, widths in shapes(sections))}"/></a>'
+        for (key, _title, colour), sections in reversed(layers)
     ]
-    height = round(levels[-1] / pixel) + 4
-    return f'<svg viewBox="0 0 {width} {height}" class="atlas-{model}">{"".join(shapes)}</svg>'
+    skin = [span for section in layers[-1][1] for span in spans(section)]
+    left, right = min(span[0] for span in skin), max(span[1] for span in skin)
+    box = f"{left} {-half} {right - left} {2 * half * reference['sections']}"
+    return f'<svg viewBox="{box}" class="atlas-{model}">{"".join(links)}</svg>'
 
 
-def section(body: str) -> str:
+def section(pack: dict[str, Any]) -> str:
     """Return the drawings and the list of structures with links to their cards."""
-    pack = read_pack(body)
     names: dict[str, tuple[str, str]] = {}
-    for model in ("female", "male"):
+    for model in MODELS:
         for key, title, _colour in pack[model]["layers"]:
             names.setdefault(key, (title, model))
     items = []
@@ -100,8 +143,8 @@ def section(body: str) -> str:
         '<p id="structureName">Female and male reference body</p></div>\n'
         '<div><h2 id="atlasStart">Start with the body</h2>\n'
         f"<p>Choose one of {len(names)} structures. Its card says where it lies, what this atlas "
-        "has measured values for, how certain they are and where nothing is known. Each band is "
-        "one section of the female or the male reference body.</p>\n"
+        "has measured values for, how certain they are and where nothing is known. The drawing "
+        "shows the female and the male reference body from the front.</p>\n"
         f"<ul>{''.join(items)}</ul>\n"
         "<p><small>Drawn by FLUCTARA from HuBMAP reference organs v1.10, "
         '<a href="https://doi.org/10.48539/HBM637.DWBM.744">female</a> and '
@@ -111,9 +154,9 @@ def section(body: str) -> str:
     )
 
 
-def apply_figure(index: str, body: str) -> str:
+def apply_figure(index: str, pack: dict[str, Any]) -> str:
     """Write the section between its markers on the overview."""
     if index.count(START) != 1 or index.count(END) != 1:
         raise ValueError("Expected one place for the body on the overview")
     before, rest = index.split(START)
-    return f"{before}{START}\n{section(body)}\n{END}{rest.split(END)[1]}"
+    return f"{before}{START}\n{section(pack)}\n{END}{rest.split(END)[1]}"

@@ -250,7 +250,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         [_PY, "-m", "tools.public_search_operations", "self-test"],
         ROOT,
     ),
-    ("Atlas sections", [_PY, "scripts/build_sensory_sections.py"], ROOT),
+    ("Atlas sections", [_PY, "scripts/atlas_sections.py"], ROOT),
     ("Atlas pages", [_PY, "-m", "tools.public_atlas_site", "--check", "--site", "docs/site"], ROOT),
     ("Atlas archive", [_PY, "scripts/build_sensory_atlas.py", _ATLAS_ARCHIVE], ROOT),
     ("public site", [_PY, "tools/public_site_gate.py", "--site", "docs/site"], ROOT),

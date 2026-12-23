@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.sensory-sections.v3.schema.json",
+  "title": "Fluctara sampled reference sections v3",
+  "description": "Fixed HuBMAP Human Reference Atlas v1.10 section outlines for the public, Devices and offline viewers. All distances are whole millimetres. No individual scan data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "first",
+    "step",
+    "female",
+    "male"
+  ],
+  "properties": {
+    "version": {
+      "const": 3
+    },
+    "first": {
+      "description": "Millimetres from the top of the head to the first plane.",
+      "const": 10
+    },
+    "step": {
+      "description": "Millimetres between two planes.",
+      "const": 10
+    },
+    "female": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sections",
+        "end",
+        "atlasOnly",
+        "layers",
+        "packed"
+      ],
+      "properties": {
+        "sections": {
+          "description": "Number of planes. Plane i lies first + i * step millimetres below the top of the head.",
+          "const": 165
+        },
+        "end": {
+          "description": "Last height, in tenths of a millimetre, that a section link of this reference may name.",
+          "const": 16664
+        },
+        "atlasOnly": {
+          "description": "Keys of the structures that the 3D body of the Sensory page does not show.",
+          "const": [
+            "larynx",
+            "mouth",
+            "glands",
+            "tonsils",
+            "thymus",
+            "gallbladder",
+            "bileducts",
+            "pancreas",
+            "spleen",
+            "ureters",
+            "sternum",
+            "vagina",
+            "visceral",
+            "liver",
+            "colon",
+            "intestine",
+            "legs",
+            "thighs",
+            "breasts",
+            "fat"
+          ]
+        },
+        "layers": {
+          "description": "Ordered key, display title and colour triples. The binary stream follows this order.",
+          "const": [
+            [
+              "heart",
+              "Heart",
+              "#f5695c"
+            ],
+            [
+              "air",
+              "Trachea and bronchi",
+              "#67ebdb"
+            ],
+            [
+              "larynx",
+              "Larynx",
+              "#9fe3b4"
+            ],
+            [
+              "mouth",
+              "Mouth, tongue and teeth",
+              "#f2a48f"
+            ],
+            [
+              "glands",
+              "Salivary glands",
+              "#e6c36a"
+            ],
+            [
+              "tonsils",
+              "Palatine tonsils",
+              "#f29bb0"
+            ],
+            [
+              "thymus",
+              "Thymus",
+              "#d7a6e8"
+            ],
+            [
+              "vessels",
+              "Cardiac vessels and great vessels",
+              "#ef8878"
+            ],
+            [
+              "brain",
+              "Brain regions",
+              "#ba9aff"
+            ],
+            [
+              "cord",
+              "Spinal cord",
+              "#ffda71"
+            ],
+            [
+              "optic",
+              "Ocular nerves",
+              "#ffcf6a"
+            ],
+            [
+              "eyes",
+              "Eyes",
+              "#83e1e8"
+            ],
+            [
+              "kidneys",
+              "Kidneys",
+              "#e1758c"
+            ],
+            [
+              "gallbladder",
+              "Gallbladder",
+              "#8fd16a"
+            ],
+            [
+              "bileducts",
+              "Bile and pancreatic ducts",
+              "#c8dc6e"
+            ],
+            [
+              "pancreas",
+              "Pancreas",
+              "#f0c090"
+            ],
+            [
+              "spleen",
+              "Spleen",
+              "#b98be0"
+            ],
+            [
+              "ureters",
+              "Renal pelvis and ureters",
+              "#f0d38a"
+            ],
+            [
+              "bladder",
+              "Urinary bladder",
+              "#e3ad73"
+            ],
+            [
+              "spine",
+              "Vertebral column",
+              "#e2d9c8"
+            ],
+            [
+              "pelvis",
+              "Pelvic bones",
+              "#e2d9c8"
+            ],
+            [
+              "sternum",
+              "Sternum",
+              "#e2d9c8"
+            ],
+            [
+              "uterus",
+              "Uterus and cervix",
+              "#eb91b6"
+            ],
+            [
+              "ovaries",
+              "Ovaries",
+              "#ffc775"
+            ],
+            [
+              "tubes",
+              "Uterine tubes",
+              "#ed9ebe"
+            ],
+            [
+              "vagina",
+              "Vagina",
+              "#f3b3cc"
+            ],
+            [
+              "visceral",
+              "Vessels of the abdomen and pelvis",
+              "#e4705f"
+            ],
+            [
+              "liver",
+              "Liver",
+              "#d98a5f"
+            ],
+            [
+              "colon",
+              "Large intestine",
+              "#e9a27c"
+            ],
+            [
+              "intestine",
+              "Small intestine",
+              "#f2b8a0"
+            ],
+            [
+              "lungs",
+              "Lungs",
+              "#5ac4cc"
+            ],
+            [
+              "legs",
+              "Leg bones and knee joints",
+              "#e2d9c8"
+            ],
+            [
+              "thighs",
+              "Thigh muscles (rectus femoris)",
+              "#c9605a"
+            ],
+            [
+              "breasts",
+              "Breasts",
+              "#f0a8c0"
+            ],
+            [
+              "fat",
+              "Samples of abdominal fat",
+              "#f4dc8a"
+            ],
+            [
+              "skin",
+              "Skin",
+              "#63d5e9"
+            ]
+          ]
+        },
+        "packed": {
+          "$ref": "#/$defs/contours"
+        }
+      }
+    },
+    "male": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sections",
+        "end",
+        "atlasOnly",
+        "layers",
+        "packed"
+      ],
+      "properties": {
+        "sections": {
+          "description": "Number of planes. Plane i lies first + i * step millimetres below the top of the head.",
+          "const": 182
+        },
+        "end": {
+          "description": "Last height, in tenths of a millimetre, that a section link of this reference may name.",
+          "const": 18314
+        },
+        "atlasOnly": {
+          "description": "Keys of the structures that the 3D body of the Sensory page does not show.",
+          "const": [
+            "larynx",
+            "mouth",
+            "glands",
+            "tonsils",
+            "thymus",
+            "gallbladder",
+            "bileducts",
+            "pancreas",
+            "spleen",
+            "ureters",
+            "urethra",
+            "visceral",
+            "liver",
+            "colon",
+            "intestine",
+            "legs",
+            "thighs",
+            "fat"
+          ]
+        },
+        "layers": {
+          "description": "Ordered key, display title and colour triples. The binary stream follows this order.",
+          "const": [
+            [
+              "heart",
+              "Heart",
+              "#f5695c"
+            ],
+            [
+              "air",
+              "Trachea and bronchi",
+              "#67ebdb"
+            ],
+            [
+              "larynx",
+              "Larynx",
+              "#9fe3b4"
+            ],
+            [
+              "mouth",
+              "Mouth, tongue and teeth",
+              "#f2a48f"
+            ],
+            [
+              "glands",
+              "Salivary glands",
+              "#e6c36a"
+            ],
+            [
+              "tonsils",
+              "Palatine tonsils",
+              "#f29bb0"
+            ],
+            [
+              "thymus",
+              "Thymus",
+              "#d7a6e8"
+            ],
+            [
+              "vessels",
+              "Cardiac vessels and great vessels",
+              "#ef8878"
+            ],
+            [
+              "brain",
+              "Brain regions",
+              "#ba9aff"
+            ],
+            [
+              "cord",
+              "Spinal cord",
+              "#ffda71"
+            ],
+            [
+              "optic",
+              "Ocular nerves",
+              "#ffcf6a"
+            ],
+            [
+              "eyes",
+              "Eyes",
+              "#83e1e8"
+            ],
+            [
+              "kidneys",
+              "Kidneys",
+              "#e1758c"
+            ],
+            [
+              "gallbladder",
+              "Gallbladder",
+              "#8fd16a"
+            ],
+            [
+              "bileducts",
+              "Bile and pancreatic ducts",
+              "#c8dc6e"
+            ],
+            [
+              "pancreas",
+              "Pancreas",
+              "#f0c090"
+            ],
+            [
+              "spleen",
+              "Spleen",
+              "#b98be0"
+            ],
+            [
+              "ureters",
+              "Renal pelvis and ureters",
+              "#f0d38a"
+            ],
+            [
+              "bladder",
+              "Urinary bladder",
+              "#e3ad73"
+            ],
+            [
+              "urethra",
+              "Urethra",
+              "#f3cf9b"
+            ],
+            [
+              "spine",
+              "Vertebral column",
+              "#e2d9c8"
+            ],
+            [
+              "pelvis",
+              "Pelvic bones",
+              "#e2d9c8"
+            ],
+            [
+              "prostate",
+              "Prostate",
+              "#eb91b6"
+            ],
+            [
+              "ducts",
+              "Seminal vesicle and ducts",
+              "#ffc775"
+            ],
+            [
+              "visceral",
+              "Vessels of the abdomen and pelvis",
+              "#e4705f"
+            ],
+            [
+              "liver",
+              "Liver",
+              "#d98a5f"
+            ],
+            [
+              "colon",
+              "Large intestine",
+              "#e9a27c"
+            ],
+            [
+              "intestine",
+              "Small intestine",
+              "#f2b8a0"
+            ],
+            [
+              "lungs",
+              "Lungs",
+              "#5ac4cc"
+            ],
+            [
+              "legs",
+              "Leg bones and knee joints",
+              "#e2d9c8"
+            ],
+            [
+              "thighs",
+              "Thigh muscles (rectus femoris)",
+              "#c9605a"
+            ],
+            [
+              "fat",
+              "Samples of abdominal fat",
+              "#f4dc8a"
+            ],
+            [
+              "skin",
+              "Skin",
+              "#63d5e9"
+            ]
+          ]
+        },
+        "packed": {
+          "$ref": "#/$defs/contours"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "contours": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/gzip",
+      "description": "A gzip stream of unsigned 16-bit words. The first half holds the low byte of every word, the second half the high bytes in the same order. For each layer and then each plane, a number of outlines, each with its points as signed distances in millimetres. See sensory-registration.md for the record layout and the binary checks.",
+      "minLength": 28,
+      "maxLength": 131072,
+      "pattern": "^H4sI(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=|[A-Za-z0-9+/][AQgw]==)?(?![\\s\\S])"
+    }
+  }
+}

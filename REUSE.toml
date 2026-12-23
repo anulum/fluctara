@@ -165,7 +165,9 @@ path = [
     "docs/site/human-holonomic-atlas/body.html",
     "docs/site/human-holonomic-atlas/offline/body.html.txt",
     "docs/site/js/atlas-body.js",
+    "docs/site/js/atlas-body-sections.js",
     "scripts/atlas/body.html",
+    "scripts/atlas/body-sections.json",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Kristen Browne and Heidi Schlehlein, HuBMAP"

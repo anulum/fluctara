@@ -10,15 +10,21 @@
 from __future__ import annotations
 
 import cmath
+import itertools
+import json
 from typing import TYPE_CHECKING
 
 import pytest
+from scripts.atlas_sections import MODELS, decode, read_pack
+from scripts.build_sensory_atlas import SITE, whole_body
 
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 from tests.unit.sensory_contracts import contract
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from playwright.sync_api import Locator, Page
 
 
@@ -36,8 +42,6 @@ def _open_viewer(page: Page, link: str) -> None:
 
 def _repeat_field(page: Page, payload: str, key: str, selector: str = "#file") -> None:
     """Prepend an escaped duplicate that native JSON parsing would silently drop."""
-    import json
-
     token = f'"{key}":'
     assert token in payload
     encoded = payload.replace(token, f'"\\u{ord(key[0]):04x}{key[1:]}":null, {token}', 1)
@@ -127,7 +131,7 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/")
     _follow(page, page.get_by_role("link", name="Whole-body sections"), "body.html")
-    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wi").filter(has_text="/ 165").wait_for()
     page.locator("#wo").select_option("ovaries")
     assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
     section = page.locator("#wx")
@@ -137,7 +141,7 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     page.locator("#ws").select_option("male")
     assert page.locator("#wo").input_value() == "heart"
     assert page.locator("#wo option[value=ovaries]").count() == 0
-    assert "/ 123" in page.locator("#wi").inner_text()
+    assert "/ 182" in page.locator("#wi").inner_text()
     page.locator("#wo").select_option("prostate")
     assert page.locator("#wstatus").inner_text() == "Selected · Prostate"
     fixed = section.evaluate("el => el.toDataURL()")
@@ -177,8 +181,8 @@ def test_an_organ_of_the_drawing_opens_its_card(public_page: Page, public_site_u
     assert page.locator("#ws").input_value() == "male"
     assert page.locator("#wname").inner_text() == "Kidneys · what this atlas holds"
     assert shape.inner_text() == (
-        "In 9 of 123 sections, from 556.4 to 676.4 mm below the top of the head. "
-        "At most 207.0 mm from side to side and 58.5 mm from front to back in one section."
+        "In 13 of 182 sections, from 560 to 680 mm below the top of the head. "
+        "At most 205 mm from side to side and 60 mm from front to back in one section."
     )
     card = page.locator("#wcard")
     nothing = card.get_by_text("None. This atlas holds no measurement of this structure.")
@@ -187,12 +191,12 @@ def test_an_organ_of_the_drawing_opens_its_card(public_page: Page, public_site_u
     assert card.get_by_role("link", name="female reference").count() == 0
     page.locator("#ws").select_option("female")
     assert shape.inner_text() == (
-        "In 8 of 112 sections, from 571.4 to 676.4 mm below the top of the head. "
-        "At most 220.5 mm from side to side and 67.5 mm from front to back in one section."
+        "In 12 of 165 sections, from 570 to 680 mm below the top of the head. "
+        "At most 222 mm from side to side and 69 mm from front to back in one section."
     )
     assert card.get_by_role("link", name="female reference").is_visible()
     page.locator("#wo").select_option("optic")
-    assert shape.inner_text().startswith("In 1 of 112 sections, at 101.0 mm below")
+    assert shape.inner_text().startswith("In 1 of 165 sections, at 100 mm below")
     page.locator("#wo").select_option("skin")
     assert not nothing.is_visible()
     assert card.get_by_role("listitem").count() == 3
@@ -223,17 +227,115 @@ def test_a_card_opens_the_sample_that_it_names(public_page: Page, public_site_ur
     )
 
 
+@pytest.mark.parametrize(
+    ("structure", "link", "target", "readout", "text"),
+    [
+        ("female/liver", "pig liver", "conditions.html#liver", "#fitLabel", "Liver · Conduct"),
+        ("male/fat", "Pig fat", "conditions.html#fat", "#fitLabel", "Fat · Conductivity"),
+        ("male/thighs", "Pig muscle", "conditions.html#muscle", "#fitLabel", "Muscle · Conduct"),
+        ("male/visceral", "pig blood", "conditions.html#blood", "#fitLabel", "Blood · Conduct"),
+        ("female/breasts", "Mammary tissue of rats", "index.html#mammary", "#mtCurrent", "Mammary"),
+        ("female/fat", "Fat of the human forearm", "index.html#human", "#human h2", "Conductivity"),
+    ],
+)
+def test_a_card_of_a_new_organ_opens_its_sample(
+    public_page: Page,
+    public_site_url: str,
+    structure: str,
+    link: str,
+    target: str,
+    readout: str,
+    text: str,
+) -> None:
+    """A structure without own values leads to the nearest tissue that was measured."""
+    page = public_page
+    page.goto(f"{public_site_url}/human-holonomic-atlas/body.html#structure/{structure}")
+    card = page.locator("#wcard")
+    source = card.get_by_role("link", name=link, exact=True)
+    source.wait_for()
+    assert card.get_by_text("None. This atlas holds no measurement").is_hidden()
+    _follow(page, source, target)
+    page.locator(readout).filter(has_text=text).wait_for()
+
+
+def test_a_card_says_what_a_group_holds(public_page: Page, public_site_url: str) -> None:
+    """A sampled or partial structure carries its own note, and no other one."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/male/fat")
+    notes = page.locator("#wcard [data-note]")
+    notes.filter(has_text="These are samples").wait_for()
+    for key, words in (("legs", "no bones of the feet"), ("thighs", "One muscle"), ("heart", "")):
+        page.locator("#wo").select_option(key)
+        shown = [note.inner_text() for note in notes.all() if note.is_visible()]
+        assert len(shown) == bool(words)
+        assert all(words in note for note in shown)
+
+
+def test_a_click_selects_the_outline_under_it(public_page: Page, public_site_url: str) -> None:
+    """A click on a straight part of an outline selects it, and a click beside it does not."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/male/liver")
+    page.locator("#wname").filter(has_text="Liver · ").wait_for()
+    height = int(page.locator("#wd").inner_text().split()[0])
+    pack = read_pack()
+    skin = decode(pack["male"])[-1]
+    # The canvas fits the widest section of the skin, 1,040 mm, into 760 of its 800 pixels.
+    spans = [[x for _closed, points in section for x, _y in points] for section in skin]
+    assert max(max(span) - min(span) for span in spans) == 1040
+    scale = 760 / 1040
+    # The middle of the longest straight part of the skin lies far from its corner points.
+    parts = [
+        (((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+        for _closed, points in skin[(height - pack["first"]) // pack["step"]]
+        for a, b in itertools.pairwise(points)
+    ]
+    length, x, y = max(parts)
+    assert length > 30**2
+    canvas = page.locator("#wx")
+    box = canvas.bounding_box()
+    assert box is not None
+    ratio = box["width"] / 800
+    canvas.click(position={"x": 5, "y": 5})
+    assert page.locator("#wo").input_value() == "liver"
+    canvas.click(position={"x": (400 + x * scale) * ratio, "y": (195 + y * scale) * ratio})
+    assert page.locator("#wo").input_value() == "skin"
+
+
+def test_missing_outlines_are_named(
+    public_page: Page, public_site_url: str, tmp_path: Path
+) -> None:
+    """The page says so when the file with the outlines does not arrive or is an older one."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    message = page.locator("#wstatus").filter(has_text="Sections unavailable. Reload the page")
+    page.route("**/atlas-body-sections.js", lambda route: route.abort())
+    page.goto(url)
+    message.wait_for()
+    page.unroute("**/atlas-body-sections.js")
+    page.reload()
+    page.locator("#wi").filter(has_text="/ 165").wait_for()
+    saved = tmp_path / "body.html"
+    source = (SITE / "body.html").read_text(encoding="utf-8")
+    saved.write_text(whole_body(source, json.dumps(read_pack() | {"version": 2})), encoding="utf-8")
+    page.goto(saved.as_uri())
+    message.wait_for()
+
+
 def test_a_card_names_its_structure_on_the_3d_body(public_page: Page, public_site_url: str) -> None:
-    """Every structure of both bodies links to the same structure of the 3D body."""
+    """Each structure that the 3D body shows links to it there. The others have no link."""
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/male/kidneys")
     link = page.get_by_role("link", name="Show it on the 3D body")
     link.wait_for()
     shown = set()
-    for model in ("female", "male"):
+    pack = read_pack()
+    for model in MODELS:
         page.locator("#ws").select_option(model)
         for key in page.locator("#wo option").evaluate_all("all => all.map(o => o.value)"):
             page.locator("#wo").select_option(key)
+            assert page.locator("#wmodel").is_visible() == (key not in pack[model]["atlasOnly"])
+            if key in pack[model]["atlasOnly"]:
+                continue
             target = link.evaluate("a => a.href")
             assert target == f"{public_site_url}/sensory/#structure/{model}/{key}"
             shown.add(target)
@@ -267,6 +369,13 @@ def test_a_structure_address_is_checked(public_page: Page, public_site_url: str)
             "The female reference has no structure “Prostate”.",
         ),
         ("structure/female/missing", "female", "Heart", unknown),
+        ("structure/female/liver", "female", "Liver", ""),
+        (
+            "structure/male/breasts",
+            "male",
+            "Heart",
+            "The male reference has no structure “Breasts”.",
+        ),
         ("structure/scan/skin", "female", "Heart", unknown),
         ("structure/male/skin/1", "female", "Heart", unknown),
         ("structure/male/prostate", "male", "Prostate", ""),
@@ -284,7 +393,7 @@ def test_a_structure_address_is_checked(public_page: Page, public_site_url: str)
     page.evaluate("location.hash='structure/'")
     page.locator("#wmissing").filter(has_text=unknown).wait_for()
     assert page.locator("#worigin").is_visible()
-    assert "above site" in page.locator("#wd").inner_text()
+    assert "below site" in page.locator("#wd").inner_text()
     page.evaluate("location.hash='structure/male/ducts'")
     page.locator("#wname").filter(has_text="Seminal vesicle and ducts · ").wait_for()
     assert page.locator("#wmissing").inner_text() == ""
@@ -367,8 +476,6 @@ def test_atlas_context(public_page: Page, public_site_url: str) -> None:
 
 
 def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
-    import json
-
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/")
     _follow(page, page.get_by_role("link", name="Motion across phases"), "motion.html")
@@ -437,8 +544,6 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
 
 def test_motion_interior(public_page: Page, public_site_url: str) -> None:
     """Review disjoint occupied slices without retaining a rejected local report."""
-    import json
-
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
     _open_viewer(page, "Organ motion by slice")
@@ -520,8 +625,6 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
 
 def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
     """Compare fixed phase baselines, flag a truncated region and reject bad summaries."""
-    import json
-
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
     _open_viewer(page, "Motion against phase masks")
@@ -612,8 +715,6 @@ def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> Non
 
 def test_cohort_example(public_page: Page, public_site_url: str) -> None:
     """Start with paired estimates of the example and drop them all for a file."""
-    import json
-
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/cohort.html")
     assert "Synthetic example" in (page.text_content("#kind") or "")
@@ -652,8 +753,6 @@ def test_cohort_example(public_page: Page, public_site_url: str) -> None:
 
 def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
     """A rejected fit must never enter paired summaries."""
-    import json
-
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
     _open_viewer(page, "Landmark error by scan pair")
@@ -730,7 +829,7 @@ def test_atlas_section_overview_and_depth(public_page: Page, public_site_url: st
     assert "Left forearm · Z index 1870" in page.locator("#sliceInfo").inner_text()
     assert stack.get_attribute("aria-valuetext") == "Left forearm · Section 1 of 5"
     _follow(page, page.get_by_role("link", name="Whole-body sections"), "body.html")
-    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wi").filter(has_text="/ 165").wait_for()
     for specimen in ("female", "male"):
         page.locator("#ws").select_option(specimen)
         canvas = page.locator("#wb")
@@ -754,7 +853,7 @@ def test_atlas_theme_preserves_section_and_contrast(
     page = public_page
     page.set_viewport_size({"width": 1280, "height": 900})
     page.goto(public_site_url + "/human-holonomic-atlas/body.html")
-    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wi").filter(has_text="/ 165").wait_for()
     page.locator("#wr").fill("90")
     page.locator("#wnext").click()
     section = page.locator("#wi").inner_text()
@@ -791,7 +890,7 @@ def test_sampled_structure_navigation(public_page: Page, public_site_url: str) -
     page = browser.new_page(viewport={"width": 390, "height": 850}, has_touch=True)
     try:
         page.goto(public_site_url + "/human-holonomic-atlas/body.html")
-        page.locator("#wi").filter(has_text="/ 112").wait_for()
+        page.locator("#wi").filter(has_text="/ 165").wait_for()
         track = page.get_by_role("slider", name="Structure sections by physical position")
         level = page.locator("#wl")
         page.locator("#wo").select_option("ovaries")
@@ -800,31 +899,31 @@ def test_sampled_structure_navigation(public_page: Page, public_site_url: str) -
         assert page.locator("#wfit").is_disabled()
         assert "outside this section" in (track.get_attribute("aria-valuetext") or "")
         track.tap(position={"x": 8, "y": 22})
-        assert page.locator("#wi").inner_text() == "Section 55 / 112"
+        assert page.locator("#wi").inner_text() == "Section 80 / 165"
         assert page.locator("#wearlier").is_disabled()
         page.locator("#wfit").click()
         page.locator("#wr").fill("65")
         track.press("ArrowRight")
-        assert track.get_attribute("aria-valuenow") == "56"
+        assert track.get_attribute("aria-valuenow") == "81"
         assert page.locator("#wlater").is_disabled()
         assert page.locator("#wfit").get_attribute("aria-pressed") == "true"
         assert page.locator("#wr").input_value() == "65"
         track.press("ArrowRight")
-        assert level.input_value() == "55"
+        assert level.input_value() == "80"
         page.locator("#wnext").click()
-        assert page.locator("#wi").inner_text() == "Section 57 / 112"
+        assert page.locator("#wi").inner_text() == "Section 82 / 165"
         assert page.locator("#wfit").is_disabled()
         page.locator("#wearlier").click()
         assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
         page.locator("#ws").select_option("male")
-        assert track.get_attribute("aria-valuemax") == "123"
-        assert page.locator("#wcount").inner_text() == "Heart · 7 sections"
+        assert track.get_attribute("aria-valuemax") == "182"
+        assert page.locator("#wcount").inner_text() == "Heart · 10 sections"
         page.locator("#wo").select_option("optic")
         assert page.locator("#wcount").inner_text().endswith(" · 1 section")
         assert page.locator("#wearlier").is_disabled() and page.locator("#wlater").is_disabled()
         level.press("End")
         track.press("ArrowLeft")
-        assert page.locator("#wi").inner_text() == "Section 8 / 123"
+        assert page.locator("#wi").inner_text() == "Section 10 / 182"
         for width in (320, 360, 768, 1280):
             page.set_viewport_size({"width": width, "height": 850})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -837,7 +936,7 @@ def test_reference_fragment_limits(public_page: Page, public_site_url: str) -> N
     page = public_page
     url = public_site_url + "/human-holonomic-atlas/body.html"
     links = contract("sensory-section-link")
-    for model, limit, count in (("female", 16664, 112), ("male", 18314, 123)):
+    for model, limit, count in (("female", 16664, 165), ("male", 18314, 182)):
         for height, index in ((0, 1), (limit, count)):
             fragment = f"#hra1/{model}/{height}"
             links.validate(fragment)
@@ -873,7 +972,7 @@ def test_link_to_a_section_shows_it(public_page: Page, public_site_url: str, wid
         )
     page.goto("about:blank")
     page.goto(url)
-    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wi").filter(has_text="/ 165").wait_for()
     assert page.evaluate("scrollY") == 0
 
 
@@ -894,7 +993,7 @@ def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) 
         page.goto("about:blank")
         assert not contract("sensory-section-link").is_valid("#" + suffix)
         page.goto(url + "#" + suffix)
-        page.locator("#wi").filter(has_text="/ 112").wait_for()
+        page.locator("#wi").filter(has_text="/ 165").wait_for()
         assert page.locator("#worigin").is_hidden()
         assert page.locator("#wo").input_value() == "heart"
 
@@ -903,7 +1002,7 @@ def test_atlas_camera_laterality(public_page: Page, public_site_url: str) -> Non
     """Check the rendered anterior eye contours, independently of the camera labels."""
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/body.html")
-    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wi").filter(has_text="/ 165").wait_for()
     views = page.get_by_role("group", name="Anatomical camera")
     angle = page.locator("#wr")
     for model in ("female", "male"):
@@ -960,8 +1059,8 @@ def test_reference_height_guides(public_page: Page, public_site_url: str) -> Non
                 const [r,g,b] = canvas.getContext('2d').getImageData(x,y,1,1).data;
                 return r === 255 && g === 159 && b === 207;
               }
-              // 42.52 cm from the top on the 0.141 to 165.141 cm reference.
-              return [pink('wb', 2, 164), pink('wb', 417, 164), pink('wtrack', 367, 91)];
+              // 425.2 mm from the top on the reference with sections from 10 to 1,650 mm.
+              return [pink('wb', 2, 164), pink('wb', 417, 164), pink('wtrack', 362, 91)];
             }"""
         )
         return result
@@ -993,25 +1092,25 @@ def test_reference_history(public_page: Page, public_site_url: str) -> None:
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/body.html#hra1/female/4252")
     readout = page.locator("#wd")
-    readout.filter(has_text="3.8 mm above site").wait_for()
+    readout.filter(has_text="4.8 mm below site").wait_for()
     page.locator("#wnext").click()
-    assert readout.inner_text() == "436.4 mm · 11.2 mm below site"
+    assert readout.inner_text() == "440 mm · 14.8 mm below site"
     page.locator("#ws").select_option("male")
     assert "Different reference" in readout.inner_text()
     page.locator("#wreturn").click()
     assert page.locator("#ws").input_value() == "female"
     assert (
         page.locator("#wl").get_attribute("aria-valuetext")
-        == "Section 30 / 112 · " + readout.inner_text()
+        == "Section 43 / 165 · " + readout.inner_text()
     )
     page.evaluate("location.hash='hra1/male/4451'")
-    readout.filter(has_text="6.3 mm below site").wait_for()
-    assert page.locator("#wi").inner_text() == "Section 32 / 123"
+    readout.filter(has_text="4.9 mm below site").wait_for()
+    assert page.locator("#wi").inner_text() == "Section 45 / 182"
     page.go_back()
-    readout.filter(has_text="3.8 mm above site").wait_for()
+    readout.filter(has_text="4.8 mm below site").wait_for()
     page.go_forward()
-    readout.filter(has_text="6.3 mm below site").wait_for()
-    page.evaluate("location.hash='hra1/male/4514'")
+    readout.filter(has_text="4.9 mm below site").wait_for()
+    page.evaluate("location.hash='hra1/male/4500'")
     readout.filter(has_text="At site height").wait_for()
     page.evaluate("location.hash='hra1/male/99999'")
     page.locator("#worigin").wait_for(state="hidden")

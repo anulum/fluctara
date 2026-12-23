@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="../css/main.css">
   <link rel="stylesheet" href="../css/atlas-body.css">
   <script src="../js/main.js" defer></script>
+  <script src="../js/atlas-body-sections.js" defer></script>
   <script src="../js/atlas-body.js" defer></script>
   <script type="application/ld+json">
   {
@@ -140,7 +141,11 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <dl>
 <div><dt>Shape and position</dt><dd>
 <p id="wshape"></p>
-<p>Separate parts count together, for example both kidneys or both arms. A width or depth is read from a 4.5&nbsp;mm grid and can be off by 4.5&nbsp;mm. The structure can reach up to 15&nbsp;mm beyond its first and last section.</p>
+<p>Separate parts count together, for example both kidneys or both arms. A width or depth can be off by 1&nbsp;mm. The structure can reach up to 10&nbsp;mm beyond its first and last section.</p>
+<p data-note="fat">These are samples: three areas under the skin of the belly, the greater omentum and the fat along the transverse colon. The source holds no other body fat.</p>
+<p data-note="legs">Femur, patella, tibia and fibula with the cartilage and ligaments of the knee. The source has no bones of the feet.</p>
+<p data-note="thighs">One muscle of each thigh with its tendon. The source holds no other muscles of the trunk or the limbs.</p>
+<p data-note="visceral">Arteries and veins of the liver, gallbladder, spleen, kidneys and large intestine. In the female reference also those of the uterus.</p>
 <p>One adult reference body. It shows no variation between people. Browne &amp; Schlehlein (2026), HuBMAP v1.10, <a data-for="female" href="https://doi.org/10.48539/HBM637.DWBM.744">female reference</a><a data-for="male" href="https://doi.org/10.48539/HBM833.WZWN.425">male reference</a>, CC BY 4.0.</p>
 </dd></div>
 <div><dt>Measured values</dt><dd>
@@ -150,8 +155,19 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <li><a href="./conditions.html#pig-skin">Isolated pig skin</a>: the same change at six temperatures from 12 to 72&nbsp;°C. R² describes the fit, not the uncertainty. Morin et al. (2020), CC BY 4.0.</li>
 <li><a href="./index.html#wet-skin">Wet rat skin</a>, outside the body: permittivity and conductivity at five frequencies from 0.5 to 6&nbsp;GHz. The study gives the largest standard deviation of five measurements per sample. Aydinalp et al. (2021), CC BY 4.0.</li>
 </ul>
-<p data-for="vessels">None for the vessels themselves. The atlas has a model of <a href="./conditions.html#blood">pig blood</a> outside the body: conductivity and permittivity from 0.5 to 7&nbsp;GHz and 30 to 50&nbsp;°C, shown without an uncertainty. Ley et al. (2019), CC BY 4.0.</p>
-<p>This body does not show muscle, fat, liver or mammary tissue. Their values are under <a href="./index.html#human">Forearm conductivity</a>, <a href="./index.html#mat">Animal measurements</a> and <a href="./conditions.html#muscle">Tissue temperature</a>.</p>
+<p data-for="vessels visceral">None for the vessels themselves. The atlas has a model of <a href="./conditions.html#blood">pig blood</a> outside the body: conductivity and permittivity from 0.5 to 7&nbsp;GHz and 30 to 50&nbsp;°C, shown without an uncertainty. Ley et al. (2019), CC BY 4.0.</p>
+<p data-for="liver">None for this liver. The atlas has a model of <a href="./conditions.html#liver">pig liver</a> outside the body: conductivity and permittivity from 0.5 to 7&nbsp;GHz and 30 to 50&nbsp;°C, shown without an uncertainty. Ley et al. (2019), CC BY 4.0.</p>
+<ul data-for="breasts">
+<li><a href="./index.html#mammary">Mammary tissue of rats</a>, outside the body: permittivity and conductivity at five frequencies from 0.5 to 6&nbsp;GHz. The study gives the largest standard deviation of five measurements per sample. Aydinalp et al. (2021), CC BY 4.0.</li>
+</ul>
+<ul data-for="thighs">
+<li><a href="./index.html#human">Muscles of the human forearm</a>, in the living body: 0.65&nbsp;S/m across the fibres and 0.78&nbsp;S/m along them at 1&nbsp;MHz, with 95% credible intervals 0.48–1.00 and 0.72–0.85. Ten volunteers. Kangasmaa et al. (2025), CC BY 4.0.</li>
+<li><a href="./conditions.html#muscle">Pig muscle</a> outside the body: conductivity and permittivity from 0.5 to 7&nbsp;GHz and 30 to 50&nbsp;°C, shown without an uncertainty. Ley et al. (2019), CC BY 4.0.</li>
+</ul>
+<ul data-for="fat">
+<li><a href="./index.html#human">Fat of the human forearm</a>, in the living body: 0.21&nbsp;S/m at 10&nbsp;kHz and 0.22&nbsp;S/m at 1&nbsp;MHz, with 95% credible intervals 0.12–0.31 and 0.07–0.37. Ten volunteers. Kangasmaa et al. (2025), CC BY 4.0.</li>
+<li><a href="./conditions.html#fat">Pig fat</a> outside the body: conductivity and permittivity from 0.5 to 7&nbsp;GHz and 30 to 50&nbsp;°C, shown without an uncertainty. Ley et al. (2019), CC BY 4.0.</li>
+</ul>
 </dd></div>
 <div><dt>Motion</dt><dd><p>None. The motion pages use invented examples or a file of yours.</p></dd></div>
 </dl>
@@ -160,7 +176,8 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <p>Positive angles turn the camera toward anatomical right, as in Sensory. The transverse section stays fixed. Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-<p>FLUCTARA selected, simplified and reoriented reference meshes, then intersected them with planes approximately 15 mm apart. Extra planes capture small structures. Contours use a 4.5 mm grid. The projection combines sampled outlines. Empty areas can contain unrepresented tissues. Changing reference selects a representative level for the same structure when available. These are different bodies, without individual registration or material measurements.</p>
+<p>FLUCTARA selected and reoriented structures of the reference models and cut them with planes 10&nbsp;mm apart. The outlines are simplified and rounded to whole millimetres, so a line can run up to 2&nbsp;mm beside the model. An outline smaller than 1&nbsp;mm is left out. The projection combines the outlines of all sections. Empty areas can contain tissues that the source does not hold. Changing reference selects a representative level for the same structure when available. These are different bodies, without individual registration or material measurements.</p>
+<p>The source has no stomach, oesophagus, adrenal glands, thyroid gland, ribs, skull or arm bones. It has a sternum and breasts only in the female reference and a urethra only in the male one. The atlas leaves out the placenta, which the source places in front of the body, and some small parts: the muscles and vessels of the eyes, the muscles of the larynx, the male hyoid bone, the ligaments of the uterus and one lymph node.</p>
 </details>
 </section>
 </div>

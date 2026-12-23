@@ -55,15 +55,6 @@
   & .atlas-figure svg { background: none; }
   & .atlas-figure p { color: #b7c8cb; }
   & #moDetail { background: var(--bg-card); border-color: var(--atlas-link); }
-  & #wlist button span {
-    display: inline-grid;
-    place-items: center;
-    background: #061015;
-    width: 1.1em;
-    height: 1.1em;
-    border-radius: 50%;
-    margin-right: .35em;
-  }
   & #conditions .contextLimit { color: #713c00; background: #fff1d8; }
   & #humanResults div:nth-child(1) { color: #006957; }
   & #humanResults div:nth-child(2) { color: #6542a3; }

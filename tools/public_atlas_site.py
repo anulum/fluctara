@@ -18,7 +18,15 @@ import argparse
 import re
 from pathlib import Path
 
-from scripts.build_sensory_atlas import PAGES, SENSORY, SITE
+from scripts.build_sensory_atlas import (
+    PACK,
+    PAGES,
+    SECTIONS,
+    SENSORY,
+    SITE,
+    sections_script,
+    whole_body,
+)
 
 from tools.public_site_shell import BASE_URL, footer, navigation, page_head
 
@@ -87,6 +95,13 @@ def render(name: str) -> dict[Path, str]:
         article = article.replace(marker, f"{marker} disabled", 1)
         js += f'\ndocument.getElementById("{control}").disabled = false;'
     result = {}
+    scripts = [f"atlas-{key}.js"]
+    if key == "body":
+        pack = (SITE / PACK).read_text(encoding="utf-8")
+        source = whole_body(source, pack)
+        article = article.replace(SECTIONS, "")
+        scripts.insert(0, "atlas-body-sections.js")
+        result[Path("js") / scripts[0]] = sections_script(pack)
     if " download=" in article:
         target = f"offline/{name}.txt"
         article = article.replace(f'href="./{name}" download=', f'href="./{target}" download=')
@@ -103,7 +118,7 @@ def render(name: str) -> dict[Path, str]:
         1,
         marker="<!-- generated-by: fluctara-research-atlas-v1 -->",
         extra_stylesheet=f"atlas-{key}.css",
-        extra_scripts=(f"atlas-{key}.js",),
+        extra_scripts=tuple(scripts),
     )
     head = head.replace("</head>", '<link rel="stylesheet" href="../css/atlas-theme.css">\n</head>')
     if key == "review":

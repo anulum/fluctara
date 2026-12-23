@@ -18,8 +18,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
+    from scripts.atlas_sections import read_pack
     from scripts.build_atlas_figure import apply_figure
     from scripts.build_sensory_atlas import (
+        APP_SECTIONS,
+        PACK,
         PAGES,
         SITE,
         app_copy,
@@ -27,6 +30,7 @@ if TYPE_CHECKING or __package__:
         apply_menu,
         digest,
         replace_one,
+        sections_script,
     )
     from scripts.build_sensory_review import (
         BEGIN,
@@ -39,8 +43,11 @@ if TYPE_CHECKING or __package__:
         viewer,
     )
 else:
+    from atlas_sections import read_pack
     from build_atlas_figure import apply_figure
     from build_sensory_atlas import (
+        APP_SECTIONS,
+        PACK,
         PAGES,
         SITE,
         app_copy,
@@ -48,6 +55,7 @@ else:
         apply_menu,
         digest,
         replace_one,
+        sections_script,
     )
     from build_sensory_review import (
         BEGIN,
@@ -89,8 +97,7 @@ def main() -> None:
     theme = shared_theme()
     files: dict[Path, bytes] = {}
     overview = SITE / "index.html"
-    body = (SITE / "body.html").read_text(encoding="utf-8")
-    index = apply_figure(overview.read_text(encoding="utf-8"), body)
+    index = apply_figure(overview.read_text(encoding="utf-8"), read_pack())
     files[overview] = index.encode("utf-8")
     for name in PAGES:
         if name == "index.html":
@@ -106,6 +113,8 @@ def main() -> None:
         if args.app:
             files[args.app / "public" / ROUTE.parent / name] = app_copy(result).encode("utf-8")
     if args.app:
+        sections = sections_script((SITE / PACK).read_text(encoding="utf-8"))
+        files[args.app / "public" / ROUTE.parent / APP_SECTIONS] = sections.encode("utf-8")
         files[args.app / DEVICE_SCAN] = SCAN.read_bytes()
         # Keep portable calibration data in tests, outside the published atlas.
         for fixture in (CALIBRATION, CALIBRATION.with_suffix(".json.license")):

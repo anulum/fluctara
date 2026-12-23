@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from scripts.build_sensory_atlas import PAGES, SITE
+from scripts.build_sensory_atlas import PACK, PAGES, SECTIONS, SITE, sections_script, whole_body
 from tools.public_atlas_site import ROUTE, render
 
 PUBLIC = Path(__file__).resolve().parents[2] / "docs/site"
@@ -32,7 +32,7 @@ def test_public_edition(name: str) -> None:
     assert not re.search(r"<script(?![^>]*(?:src=|application/ld\+json))", html)
     assert ('content="noindex,follow"' in html) == (name == "review.html")
     assert ('rel="canonical"' in html) == (name != "review.html")
-    for element in re.findall(r'\bid="[^"]+"', source.split("<script>")[0]):
+    for element in re.findall(r'\bid="[^"]+"', source.replace(SECTIONS, "").split("<script>")[0]):
         assert element in html
     if 'type="file"' in source:
         assert re.search(r'<input(?=[^>]*type="file")[^>]*\bdisabled\b', html)
@@ -40,6 +40,12 @@ def test_public_edition(name: str) -> None:
             assert 'id="load" disabled' in html
     if " download=" in source:
         assert f'href="./offline/{name}.txt" download=' in html
+        if name == "body.html":
+            pack = (SITE / PACK).read_text(encoding="utf-8")
+            source = whole_body(source, pack)
+            assert assets[Path("js/atlas-body-sections.js")] == sections_script(pack)
+            order = re.findall(r'<script src="\.\./js/(atlas-[\w-]+)\.js" defer>', html)
+            assert order == ["atlas-body-sections", "atlas-body"]
         assert assets[Path(ROUTE) / "offline" / f"{name}.txt"] == source
 
 

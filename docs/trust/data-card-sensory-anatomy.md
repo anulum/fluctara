@@ -44,9 +44,10 @@ simplifies the meshes, quantises coordinates to 16-bit integers and assigns disp
 The HuBMAP packs are also reoriented; the limb pack mirrors the arm and neck from one side,
 fits layers to the skin and draws the leg guides as illustrative centre lines. The nerve pack
 takes only selected peripheral curves from the Z-Anatomy release and quantises them like the
-other packs; the builder does not change the source project. The transverse sections in the atlas are derived from the two HuBMAP meshes by
-`scripts/build_sensory_sections.py`, and `scripts/build_atlas_figure.py` draws the two bodies on
-the atlas overview from those sections. Every pack carries its attribution lines, which the
+other packs; the builder does not change the source project. The transverse sections in the atlas come from the two original HuBMAP models, not from the
+simplified meshes. `scripts/build_sensory_sections.py` cuts 39 structures every 10 mm,
+simplifies each outline within 1 mm and rounds it to whole millimetres.
+`scripts/build_atlas_figure.py` draws the two bodies on the atlas overview from those sections. Every pack carries its attribution lines, which the
 served payload repeats in its metadata line.
 
 ## Intended use

@@ -15,8 +15,8 @@ on:
       - 'schemas/fluctara.public-reliability-publication.v1.schema.json'
       - 'tools/public_atlas_site.py'
       - 'scripts/atlas/**'
+      - 'scripts/atlas_sections.py'
       - 'scripts/build_sensory_atlas.py'
-      - 'scripts/build_sensory_sections.py'
       - 'tools/public_catalogue_site.py'
       - 'tools/public_locale_site.py'
       - 'tools/public_site_links.py'
@@ -100,7 +100,7 @@ jobs:
           python -m tools.public_search_operations self-test
       - name: Check research pages and offline Atlas integrity
         run: |
-          python scripts/build_sensory_sections.py
+          python scripts/atlas_sections.py
           python -m tools.public_atlas_site --check --site docs/site
           python scripts/build_sensory_atlas.py "${RUNNER_TEMP}/research-atlas.zip"
       - name: Validate public site

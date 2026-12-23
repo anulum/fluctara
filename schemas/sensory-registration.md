@@ -282,51 +282,69 @@ use it to override a rejected fit or infer anatomical accuracy.
 
 ## Reconstruct the whole-body sections
 
-Run from the repository root with Python 3.12 or newer. The first command
-checks the standalone viewer byte for byte. The second writes a fresh copy
-to a path that must not already exist.
+The sections lie in `scripts/atlas/body-sections.json`. This command checks
+the file against its recorded digest, reads every outline and needs only
+Python 3.12 or newer:
 
 ```bash
-python scripts/build_sensory_sections.py
-python scripts/build_sensory_sections.py --output rebuilt-body.html
+python scripts/atlas_sections.py
 ```
 
-The builder reads the pinned female and male Sensory meshes under
-`docs/site/js/` and the viewer template in `scripts/atlas/body.html`.
-For mesh provenance and the original HuBMAP v1.10 GLBs, see
-`scripts/build_sensory_hra.py` and each mesh header. No private scans or
-network access are involved. The viewer retains the CC BY 4.0 credits.
+To cut the sections again, save the two HuBMAP v1.10 models under
+`models/female.glb` and `models/male.glb`. `scripts/hubmap_models.py` holds
+their addresses and digests, and the builder refuses any other file. It
+needs NumPy, 616 MB for the models and no private scan. The builder writes
+one file and prints its digest:
 
-The section planes start 1.41 mm below the top of each skin reference
-and advance by 15 mm. A layer missed by those planes gets an additional
-plane near its midpoint. Intersections use the lower endpoint of each
-vertical interval inclusively and the upper endpoint exclusively.
-Contours are rasterised on a 4.5 mm grid with anterior at the top.
-The 112 female and 123 male levels are independent reference coordinates.
-A gap in a sampled outline does not establish that tissue is absent.
+```bash
+python -m scripts.build_sensory_sections models --output rebuilt.json
+```
 
-The [v2 section schema](fluctara.sensory-sections.v2.schema.json) describes
-the embedded `pack` object. Its unit is centimetres, including `pix` and
-`levels`. Each grid has 253 columns and 120 rows. The binary stream is
+The first plane lies 10 mm below the top of the head, and the next ones
+follow every 10 mm: 165 planes in the female and 182 in the male reference.
+Every structure meets at least one plane. A plane cuts each triangle of the
+original model, and the cuts of one structure join to outlines. An outline
+closes where the surface is closed, and stays open where the model ends.
+Points within 1 mm of the straight line between their neighbours are left
+out, the outermost point on each side is kept, and all points are rounded to
+whole millimetres. Outlines below 1 mm disappear. The two references are
+independent. A gap between sections does not establish that tissue is absent.
+
+The [v3 section schema](fluctara.sensory-sections.v3.schema.json) describes
+the file. All distances are whole millimetres. `end` is the last height, in
+tenths of a millimetre, that a section address may name. `atlasOnly` lists
+the structures that the 3D body does not show. The binary stream is
 base64-encoded gzip. It holds unsigned 16-bit words: the first half of the
 stream is the low byte of every word, the second half is the high byte of
-every word in the same order. Read the words in layer order, then level
-order. Each record begins with a point count. Add its
-successive deltas to an index starting at zero for each record. Only the
-first delta may be zero. For index `i`, the column is `i % 253` and the
-row is `i // 253`. An empty record still requires a zero count.
+every word in the same order. Read the words in layer order, then plane
+order:
 
-Copies saved before 23 December 2026 follow the
-[v1 schema](fluctara.sensory-sections.v1.schema.json). They have no
-`version`, and their stream holds the same words in little-endian order.
-Each saved copy contains the reader for its own stream.
+1. The number of outlines in this plane. Zero is a valid number.
+2. For each outline, twice the number of its points, plus one when the
+   outline is closed.
+3. For each point, the distance to the point before it: across the body
+   first, then from back to front. The first point counts from the first
+   point of the outline before it, and the very first one from zero. A
+   distance `d` is stored as `2d`, or as `-2d - 1` when it is negative.
 
-The schema checks the outer structure, dimensions, reference-specific
-layer order, exact ordered heights and canonical base64 syntax, including
-the zero padding bits in the last quartet. It cannot decompress the stream
-or prove anatomical correspondence. Run the reconstruction above to
-verify every position against the meshes. The unit tests additionally
-check ordered levels, bounds, point totals and exact end of stream.
+Copies saved before 24 December 2026 follow the
+[v2 schema](fluctara.sensory-sections.v2.schema.json) and copies saved
+before 23 December 2026 the [v1 schema](fluctara.sensory-sections.v1.schema.json).
+Both store cells of a 4.5 mm grid with 253 columns and 120 rows in
+centimetres, with 112 female and 123 male planes. Version 1 has no `version`,
+and its stream holds the words in little-endian order. Each saved copy
+contains the reader for its own stream.
+
+The schema checks the outer structure, the numbers of planes, the
+reference-specific layer order and canonical base64 syntax, including the
+zero padding bits in the last quartet. It cannot decompress the stream or
+prove anatomical correspondence. The unit tests additionally check the exact
+end of the stream and compare the position of the 18 structures that both
+have with the 3D body.
+
+The website and the application load the sections as a script of their own
+beside the page. The copy that a reader saves, and the offline archive,
+carry them inside the page.
 
 The page also accepts an address such as `body.html#structure/male/kidneys`.
 It selects the structure in that reference and shows its card. The card
@@ -345,8 +363,8 @@ three of them: it runs the exporters described here on two ellipsoids and
 after a change of an exporter, then `python scripts/build_sensory_review.py`
 and the synchronisation below. Its `--check` mode refuses a stale example.
 
-After an intentional reference update, review both mesh digests, the
-sampling bounds and output before replacing the standalone page. Run
+After an intentional reference update, review both model digests and the
+outlines, and record the new digest in `scripts/atlas_sections.py`. Run
 `python scripts/sync_sensory_atlas.py --app ../fluctara-app` and then
 `python -m tools.public_atlas_site` to refresh the two clients.
 

@@ -247,10 +247,11 @@ function render(){
   for(const v of [f,...rows.map(row=>row.pts[n][j])])line.insertCell().textContent=num(v);
  });
 }
-// The card of the skin on the body page links its sample here.
+// The cards of the skin and the breasts on the body page link their samples here.
 function follow(){
- if(location.hash!=='#wet-skin')return;
- tissue.value='1';render();
+ const sample={'#mammary':'0','#wet-skin':'1'}[location.hash];
+ if(!sample)return;
+ tissue.value=sample;render();
  document.getElementById('mat').scrollIntoView();
 }
 render();addEventListener('hashchange',follow);follow();

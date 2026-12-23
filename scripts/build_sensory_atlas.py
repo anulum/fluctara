@@ -39,6 +39,8 @@ MENU = (
     ("review.html", "CT surface review"),
 )
 PAGES = tuple(name for name, _ in MENU)
+#: Both reference bodies as outlines. build_sensory_sections.py writes the file.
+PACK = "body-sections.json"
 #: The pages from here on open a report of the reader. The menu names them as a group.
 FIRST_TOOL = "interior.html"
 MENU_START = '<nav class="atlas-menu" aria-label="Human Holonomic Atlas">'
@@ -118,6 +120,36 @@ class PageLinks(HTMLParser):
             self.links.add(target)
 
 
+#: The place of the section pack in the body page. A standalone copy carries it here.
+SECTIONS = '<script type="application/json" id="wpack"></script>'
+#: The file that the application's body page loads instead.
+APP_SECTIONS = "body-sections.js"
+
+
+def whole_body(page: str, pack: str) -> str:
+    """Put the section pack into a standalone copy of the body page."""
+    return replace_one(page, SECTIONS, SECTIONS.replace("><", f">{pack.strip()}<"))
+
+
+def sections_script(pack: str) -> str:
+    """Return the section pack as the script that the website and the application load."""
+    # REUSE-IgnoreStart
+    return f"""// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Outlines of the HuBMAP reference bodies
+// Kristen Browne and Heidi Schlehlein (2026), HuBMAP 3D Reference Organ Set v1.10, CC BY 4.0.
+// https://doi.org/10.48539/HBM637.DWBM.744 and https://doi.org/10.48539/HBM833.WZWN.425
+// FLUCTARA selected, reoriented, cut, simplified, rounded and coloured the structures
+// with scripts/build_sensory_sections.py.
+globalThis.atlasSections={pack.strip()};
+"""
+    # REUSE-IgnoreEnd
+
+
 APP_POLICY = '<script src="/ui-init.js"></script>'
 """The application's parser-blocking script that registers the default Trusted Types policy."""
 
@@ -134,6 +166,7 @@ def app_copy(page: str) -> str:
     Devices page of the application.
     """
     page = page.replace(f'href="{SENSORY}"', 'href="/devices"')
+    page = page.replace(SECTIONS, f'<script src="./{APP_SECTIONS}"></script>')
     first = page.index("<script")
     page = page[:first] + APP_POLICY + page[first:]
     return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
@@ -148,10 +181,11 @@ def check_pages(pages: dict[str, str]) -> None:
         if parser.links | {name} != set(PAGES):
             raise ValueError(f"Incomplete menu in {name}")
         for tag in ("style", "script"):
-            start, end = f"<{tag}>", f"</{tag}>"
-            if page.count(start) != 1 or page.count(end) != 1:
+            # The section pack lies before the script in a data block, which cannot run.
+            rest = page.partition(f"<{tag}>")[2]
+            block, end, after = rest.partition(f"</{tag}>")
+            if not end or f"<{tag}>" in after or f"</{tag}>" in after:
                 raise ValueError(f"Expected one inline {tag} in {name}")
-            block = page.split(start)[1].split(end)[0]
             if f"{tag}-src '{digest(block)}'" not in parser.policy:
                 raise ValueError(f"Stale {tag} policy in {name}")
 
@@ -160,10 +194,14 @@ def build(site: Path, app_atlas: Path | None = None) -> bytes:
     """Produce a deterministic archive after checking optional web/app parity."""
     pages = {p: (site / p).read_text(encoding="utf-8") for p in PAGES}
     pages["index.html"] = app_index(site, pages["index.html"])
+    pack = (site / PACK).read_text(encoding="utf-8")
     if app_atlas is not None:
-        for name, text in pages.items():
-            if (app_atlas / name).read_text(encoding="utf-8") != app_copy(text):
+        copies = {name: app_copy(text) for name, text in pages.items()}
+        copies[APP_SECTIONS] = sections_script(pack)
+        for name, text in copies.items():
+            if (app_atlas / name).read_text(encoding="utf-8") != text:
                 raise ValueError(f"App atlas differs from the website: {name}")
+    pages["body.html"] = whole_body(pages["body.html"], pack)
     pages["index.html"] = replace_one(
         pages["index.html"],
         '<a href="/devices">← FLUCTARA</a>',

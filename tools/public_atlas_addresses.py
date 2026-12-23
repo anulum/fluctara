@@ -27,9 +27,11 @@ def view_addresses(site: Path) -> dict[Path, set[str]]:
     if not all(page.is_file() for page in pages.values()):
         return {}
     scripts = {
-        name: (site / "js" / f"atlas-{name}.js").read_text(encoding="utf-8") for name in pages
+        name: (site / "js" / f"atlas-{name}.js").read_text(encoding="utf-8")
+        for name in ("conditions", "index")
     }
-    pack, _ = json.JSONDecoder().raw_decode(scripts["body"].split("const pack=", 1)[1])
+    sections = (site / "js/atlas-body-sections.js").read_text(encoding="utf-8")
+    pack = json.loads(sections.split("globalThis.atlasSections=")[1].strip().rstrip(";"))
     result = {
         pages["body"]: {
             f"structure/{model}/{layer[0]}"
@@ -37,7 +39,7 @@ def view_addresses(site: Path) -> dict[Path, set[str]]:
             for layer in pack[model]["layers"]
         }
     }
-    for name in ("conditions", "index"):
-        handlers = [line for line in scripts[name].splitlines() if "location.hash" in line]
+    for name, script in scripts.items():
+        handlers = [line for line in script.splitlines() if "location.hash" in line]
         result[pages[name]] = set(re.findall(r"'#([a-z-]+)'", "\n".join(handlers)))
     return result

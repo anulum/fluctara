@@ -56,6 +56,7 @@ def test_atlas_release(
         ('href="./validation.html"', 'href="./missing.html"', "Unknown offline link"),
         ('href="./validation.html"', 'href="./cohort.html"', "Incomplete menu in cohort.html"),
         ("<script>", "<script defer>", "Expected one inline script"),
+        ("</body>", "<script></script></body>", "Expected one inline script"),
         ("<script>", "<script> ", "Stale script policy"),
         ("<style>", "<style> ", "Stale style policy"),
         ("<body>", '<body><img src="/missing.png">', "Unexpected resource"),
@@ -92,11 +93,18 @@ def test_release_from_synchronised_devices(tmp_path: Path, monkeypatch: pytest.M
     runpy.run_path(build_sensory_atlas.__file__, run_name="__main__")
     with zipfile.ZipFile(output) as archive:
         # The offline bundle keeps the standalone page; the app serves its policy-loading copy.
+        # Its body page loads the sections that the standalone page carries.
         standalone = archive.read("body.html").decode()
-        assert (
-            build_sensory_atlas.app_copy(standalone).encode() == (peer / "body.html").read_bytes()
-        )
+        page = (SITE / "body.html").read_text(encoding="utf-8")
+        pack = (SITE / build_sensory_atlas.PACK).read_text(encoding="utf-8")
+        assert standalone == build_sensory_atlas.whole_body(page, pack)
+        assert build_sensory_atlas.app_copy(page).encode() == (peer / "body.html").read_bytes()
         assert build_sensory_atlas.APP_POLICY not in standalone
+    sections = peer / build_sensory_atlas.APP_SECTIONS
+    assert sections.read_text(encoding="utf-8") == build_sensory_atlas.sections_script(pack)
+    sections.write_text("stale", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"App atlas differs from the website: body-sections\.js"):
+        build_sensory_atlas.build(SITE, peer)
     source = tmp_path / "source"
     shutil.copytree(SITE, source)
     index = source / "index.html"

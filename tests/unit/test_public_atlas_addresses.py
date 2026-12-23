@@ -25,19 +25,19 @@ SITE = ROOT / "docs/site"
 def test_the_addresses_come_from_the_published_scripts(tmp_path: Path) -> None:
     """Name every structure of both bodies and every sample, and nothing on another site."""
     views = {page.name: found for page, found in view_addresses(SITE).items()}
-    assert views["conditions.html"] == {"muscle", "blood", "pig-skin"}
-    assert views["index.html"] == {"wet-skin"}
+    assert views["conditions.html"] == {"muscle", "blood", "pig-skin", "liver", "fat"}
+    assert views["index.html"] == {"wet-skin", "mammary"}
     body = views["body.html"]
-    assert len(body) == 31
-    assert {"structure/male/prostate", "structure/female/ovaries"} <= body
-    assert not {"structure/female/prostate", "structure/male/ovaries"} & body
+    assert len(body) == 69
+    assert {"structure/male/prostate", "structure/female/breasts"} <= body
+    assert not {"structure/female/prostate", "structure/male/breasts"} & body
     assert view_addresses(tmp_path) == {}
 
 
 @pytest.mark.parametrize(
     ("page", "link", "broken"),
     [
-        ("index.html", "./body.html#structure/female/heart", "./body.html#structure/female/liver"),
+        ("index.html", "./body.html#structure/female/heart", "./body.html#structure/male/stomach"),
         ("body.html", "./conditions.html#blood", "./conditions.html#plasma"),
         ("body.html", "./index.html#wet-skin", "./index.html#dry-skin"),
     ],

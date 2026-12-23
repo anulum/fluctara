@@ -81,12 +81,12 @@ body > main > nav.atlas-entry { margin-bottom: 0; justify-content: space-between
   display: grid;
   grid-template-columns: minmax(0,1fr) minmax(0,1.15fr);
   gap: 24px 40px;
-  align-items: center;
+  align-items: start;
   margin: 0 0 32px;
 }
 .atlas-figure { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .atlas-figure p { flex: 0 0 100%; text-align: center; margin: 0; }
-.atlas-figure svg { flex: 1 1 0; min-width: 0; height: auto; fill: none; stroke-width: 3; }
+.atlas-figure svg { flex: 1 1 0; min-width: 0; height: auto; }
 .atlas-figure a { opacity: .8; }
 .atlas-figure a[href$="/skin"] { opacity: .3; }
 .atlas-figure a:hover { opacity: 1; }
