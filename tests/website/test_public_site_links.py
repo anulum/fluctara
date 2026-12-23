@@ -63,7 +63,7 @@ class ArtifactLinksTest(unittest.TestCase):
             (
                 "index.html",
                 "./body.html#structure/female/heart",
-                "body.html#structure/female/liver",
+                "body.html#structure/female/stomach",
             ),
             ("body.html", "./conditions.html#blood", "conditions.html#plasma"),
             ("body.html", "./index.html#wet-skin", "index.html#dry-skin"),

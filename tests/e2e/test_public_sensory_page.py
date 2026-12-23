@@ -2787,8 +2787,8 @@ def test_open_matching_reference_section(public_page: Page, public_site_url: str
         sites.select_option("chest-ecg")
         ref = page.get_by_label("Reference anatomy")
         for model, height, expected in (
-            ("female", 4252, "Section 30 / 112"),
-            ("male", 4451, "Section 32 / 123"),
+            ("female", 4252, "Section 43 / 165"),
+            ("male", 4451, "Section 45 / 182"),
         ):
             ref.select_option(model)
             page.locator(".thorax-credit").get_by_text(
