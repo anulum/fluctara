@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.platform.account_time import account_local_time
 from fluctara.refusals import RequestRefusal
 from fluctara.sleep.sleep_audio import HIGHEST_PARTIAL_HZ, SAMPLE_RATE
 
@@ -229,8 +230,10 @@ class AdvancedSleepCompatService:
             },
         }
 
-    def get_chronotype_protocol(self, chronotype: str, goal: str = "sleep") -> dict[str, Any]:
-        """Return the protocol for ``goal``; for sleep it depends on hours until bedtime."""
+    def get_chronotype_protocol(
+        self, chronotype: str, goal: str = "sleep", *, user_id: str | None = None
+    ) -> dict[str, Any]:
+        """Return the protocol for ``goal``; for sleep use the hours until local bedtime."""
         try:
             chrono = Chronotype(chronotype)
         except ValueError:
@@ -238,9 +241,9 @@ class AdvancedSleepCompatService:
             allowed = ", ".join(member.value for member in Chronotype)
             raise RequestRefusal(f"chronotype must be one of: {allowed}") from None
         profile = self._chronotype_profiles[chrono]
-        hour = _now().hour
 
         if goal == "sleep":
+            hour = account_local_time(user_id, _now()).hour
             ideal_hour = int(profile.ideal_sleep_time.split(":")[0])
             hours_until_sleep = (ideal_hour - hour) % 24
             if hours_until_sleep <= 2:

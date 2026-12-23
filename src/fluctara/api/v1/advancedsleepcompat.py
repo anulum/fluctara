@@ -209,9 +209,9 @@ def get_chronotype_protocol(
     goal: str = Query("sleep"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Return the listening protocol for a chronotype, goal and the current hour."""
+    """Return the listening protocol for a chronotype, goal and the local account hour."""
     try:
-        return _service().get_chronotype_protocol(chronotype, goal)
+        return _service().get_chronotype_protocol(chronotype, goal, user_id=user_id)
     except ValueError as exc:
         raise HTTPException(400, refusal_detail(exc, "Invalid chronotype")) from exc
 

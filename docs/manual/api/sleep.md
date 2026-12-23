@@ -20,6 +20,14 @@ See the [Sleep and dream journal guide](../userguide/sleep-journal.md) for the
 complete recording workflow, uncertain-write readback and bounded private download. Advanced-sleep audio
 rendering is a separate API and is not controlled by these recording routes.
 
+## Local bedtime
+
+For `goal=sleep`, `POST /api/v3/advanced-sleep/chronotype/protocol` compares
+the hour in the signed-in account's time zone with the chosen chronotype's
+bedtime hour. An unset or invalid zone falls back to UTC. At 12:00 UTC a
+bear profile is two hours from its bedtime in Tokyo, so the route selects
+`deep_relaxation`. In New York the same request selects `light_relaxation`.
+
 ## Sleep debt from a supplied history
 
 The standalone calculation uses `POST /api/v3/advanced-sleep/debt/calculate`.
