@@ -111,7 +111,7 @@ def record_outcome(
 ) -> Any:
     """Record the caller's session outcome; readings in ``biometrics`` need the choice."""
     if req.biometrics:
-        reserve_biometric_write(user_id, lambda: eng.reserve_account(user_id))
+        reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return eng.record_outcome(
         user_id,
         req.session_id,

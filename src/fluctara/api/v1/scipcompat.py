@@ -615,7 +615,7 @@ def record_session(
     """
     _require_owned_patient(store, request.patient_id, user_id)
     if any(getattr(request, name) is not None for name in SESSION_READINGS):
-        reserve_biometric_write(user_id, lambda: store.reserve_account(user_id))
+        reserve_biometric_write(user_id, lambda: store.reserve(user_id))
     entry = {
         "session_id": session_id,
         "patient_id": request.patient_id,

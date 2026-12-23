@@ -161,7 +161,7 @@ class ORMDataCollectionStore(PersistentEngineMixin):
         The outcomes (session, protocol, pre and post scores) are the caller's reports and stay.
         The reservation waits for an outcome that is being recorded, so none is missed.
         """
-        self.reserve_account(user_id)
+        self.reserve(user_id)
         changed = 0
         for record in self._list_entities("outcome", user_id=user_id, limit=None):
             if record.get("biometrics"):

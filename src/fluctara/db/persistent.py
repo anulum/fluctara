@@ -191,7 +191,7 @@ class PersistentEngineMixin:
     # the ``db=None`` in-memory fallback keeps plain dicts for tests/CLI.
     _seal_at_rest: bool = False
 
-    # First key of the PostgreSQL advisory lock taken by :meth:`reserve_account`.
+    # First key of the PostgreSQL advisory lock taken by :meth:`reserve`.
     # A store that calls it sets its own number, so that two stores never wait
     # for each other.
     _account_namespace: int
@@ -282,7 +282,7 @@ class PersistentEngineMixin:
             return True
         return False
 
-    def reserve_account(self, user_id: str) -> None:
+    def reserve(self, user_id: str) -> None:
         """Hold one account's writer in this store until the transaction ends.
 
         A writer that takes the reservation before it checks a permission, and an

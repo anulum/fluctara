@@ -303,7 +303,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         int
             How many sessions held at least one reading.
         """
-        self.reserve_account(user_id)
+        self.reserve(user_id)
         cleared = 0
         for session in self.sessions_for_owner(user_id):
             if all(session.get(name) is None for name in SESSION_READINGS):

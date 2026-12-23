@@ -65,7 +65,7 @@ def record_session(
     Readings in ``biometrics`` need the biometric choice.
     """
     if req.biometrics:
-        reserve_biometric_write(user_id, lambda: eng.reserve_account(user_id))
+        reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     protocol_type = req.protocol_id or req.protocol_type
     duration_seconds = req.duration_s or req.duration_seconds
     rec = SessionRecord(

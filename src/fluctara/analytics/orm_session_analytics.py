@@ -109,7 +109,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         and stay, as do the insights, which never use readings. The reservation waits for a
         session that is being recorded, so none is missed.
         """
-        self.reserve_account(user_id)
+        self.reserve(user_id)
         changed = 0
         for record in self._list_entities("session", user_id=user_id, limit=None):
             if record.get("biometrics"):

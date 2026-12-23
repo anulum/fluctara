@@ -274,7 +274,7 @@ def test_an_erasure_that_finds_nothing_releases_the_account(
         with Session(engine) as erasure, Session(engine) as next_writer:
             assert forget("nobody", erasure) == 0
             assert not erasure.in_transaction()
-            store(next_writer).reserve_account("nobody")
+            store(next_writer).reserve("nobody")
             assert next_writer.in_transaction()
     finally:
         engine.dispose()
