@@ -5,6 +5,8 @@ Commercial license available
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Human Holonomic Atlas research viewer
+Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein (2026).
+DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425.
 Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and Aydinalp et al., doi:10.3390/diagnostics11020338. */
 /* SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
@@ -255,5 +257,22 @@ function render(){
   for(const v of [f,...rows.map(row=>row.pts[n][j])])line.insertCell().textContent=num(v);
  });
 }
-render();
+// The card of the skin on the body page links its sample here.
+function follow(){
+ if(location.hash!=='#wet-skin')return;
+ tissue.value='1';render();
+ document.getElementById('mat').scrollIntoView();
+}
+render();addEventListener('hashchange',follow);follow();
+})();
+(()=>{
+// Name the organ under the pointer. The list beside the drawing holds the names.
+const caption=document.getElementById('structureName'),rest=caption.textContent;
+const last=address=>address.split('/').pop(),names={};
+for(const link of document.querySelectorAll('.atlas-start li a'))names[last(link.hash)]=link.textContent;
+for(const shape of document.querySelectorAll('.atlas-figure a')){
+ const name=names[last(shape.getAttribute('href'))];
+ shape.onpointerenter=()=>{caption.textContent=name};
+ shape.onpointerleave=()=>{caption.textContent=rest};
+}
 })();

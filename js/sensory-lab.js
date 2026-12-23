@@ -309,6 +309,12 @@
     svg.appendChild(svgEl('path', { class: 'eeg-ear', d: 'M36 126 C26 132 26 156 36 164' }));
     svg.appendChild(svgEl('path', { class: 'eeg-ear', d: 'M244 126 C254 132 254 156 244 164' }));
     svg.appendChild(svgEl('circle', { class: 'eeg-head', cx: '140', cy: '144', r: '104' }));
+    svg.appendChild(svgEl('path', {
+      class: 'eeg-meridians',
+      'aria-hidden': 'true',
+      d: 'M140 40 C60 59 60 229 140 248 C220 229 220 59 140 40 Z ' +
+         'M36 144 C54 65 226 65 244 144 C226 223 54 223 36 144 Z',
+    }));
     svg.appendChild(svgEl('circle', { class: 'eeg-grid', cx: '140', cy: '144', r: '62' }));
     [
       ['NASION', 140, 17],

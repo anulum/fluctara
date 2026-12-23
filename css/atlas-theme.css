@@ -21,7 +21,7 @@
     color: var(--text-primary);
   }
   & :is(#whole, #conditions, #human, #mat, #motion, #intro, .atlas-page) :is(p, label),
-  & :is(p, label, dt, small, #moDetail) { color: var(--text-secondary); }
+  & :is(p, label, dt, small, #moDetail, #wcard ul) { color: var(--text-secondary); }
   & :is(#human, #mat, #conditions, #whole, #motion) :is(small, a, summary),
   & :is(a, summary, #source, #moSource, .observed) { color: var(--atlas-link); }
   & nav a:hover, & a:focus-visible {
@@ -30,7 +30,7 @@
     text-decoration: underline;
   }
   & :is(#intro, .conditionsCard, .hcard, .mtcard, .wp, aside, details),
-  & section:not(#human, #mat, #conditions, #whole, #motion) {
+  & section:not(#human, #mat, #conditions, #whole, #motion, .atlas-start) {
     background: var(--bg-card);
     border-color: var(--atlas-line);
   }
@@ -51,6 +51,9 @@
   & #human :is(#hzRead, output), & #mat #mtError, & #conditions output, & #whole output {
     color: #8c4300;
   }
+  & .atlas-figure { background: #061015; border-radius: 4px; padding: 12px; }
+  & .atlas-figure svg { background: none; }
+  & .atlas-figure p { color: #b7c8cb; }
   & #moDetail { background: var(--bg-card); border-color: var(--atlas-link); }
   & #wlist button span {
     display: inline-grid;

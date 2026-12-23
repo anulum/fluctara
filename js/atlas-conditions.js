@@ -112,6 +112,12 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
  for(const id of ['bath','signalKind','elapsed','microwave','medium','thermalUnit','sampleTemp'])$(id).oninput=render;
  modeButtons.forEach((key,i)=>$(key).onclick=()=>panel(i));
  $('resetStudy').onclick=defaults;
+ // The structure cards of the body page link one sample each.
+ function follow(){
+  const tissue={'#muscle':'Muscle','#blood':'Blood'}[location.hash];
+  if(location.hash==='#pig-skin'){$('specimenKind').selectedIndex=1;prep();panel(0)}
+  if(tissue){$('medium').value=tissue;panel(1)}
+ }
  const visits=$('visits'),summary=$('localSummary');
  const demo='30.2,36,4.2\n31,39,4.7\n30.7,38,4.4\n31.2,40,4.9\n30.9,38,4.6';
  function clear(){visits.value='';inspect()}
@@ -148,6 +154,7 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
  $('localSite').onchange=clear;window.addEventListener('pagehide',clear);
  document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',clear));
  defaults();panel(0);clear();
+ addEventListener('hashchange',follow);follow();
 })();
 
 document.getElementById("specimenKind").disabled = false;

@@ -1155,8 +1155,14 @@
     if (!ctx) {
       return;
     }
-    var w = waveCanvas.width;
-    var h = waveCanvas.height;
+    // Sample in display space, including on narrow, high-density screens.
+    var w = waveCanvas.clientWidth || 460;
+    var h = waveCanvas.clientHeight || 54;
+    var scale = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    if (waveCanvas.width !== Math.round(w * scale)) waveCanvas.width = Math.round(w * scale);
+    if (waveCanvas.height !== Math.round(h * scale)) waveCanvas.height = Math.round(h * scale);
+    ctx.setTransform(waveCanvas.width / w, 0, 0, waveCanvas.height / h, 0, 0);
+    ctx.lineJoin = 'round';
     ctx.clearRect(0, 0, w, h);
 
     var cs = window.getComputedStyle ? window.getComputedStyle(document.documentElement) : null;
@@ -1168,7 +1174,7 @@
     var simRefusal = resolveSimRefusal();
     var simActive = Boolean(state.labSim && state.labSim.enabled && state.activeLoopId);
     var effectiveRefused = liveState === 'refused' || Boolean(simRefusal);
-    var color =
+    var ink =
       effectiveRefused
         ? readVar('--state-refused', '#ff6b7a')
         : item.direction === 'acts'
@@ -1179,6 +1185,20 @@
     var axis = readVar('--border-subtle', 'rgba(149, 213, 221, 0.2)');
 
     ctx.strokeStyle = axis;
+    ctx.globalAlpha = 0.48;
+    ctx.lineWidth = 1 / scale;
+    ctx.beginPath();
+    for (var i = 1; i < 16; i++) {
+      var gridX = (w * i) / 16;
+      ctx.moveTo(gridX, 0);
+      ctx.lineTo(gridX, h);
+    }
+    for (var j = 1; j < 4; j += 2) {
+      ctx.moveTo(0, (h * j) / 4);
+      ctx.lineTo(w, (h * j) / 4);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, h / 2);
@@ -1199,7 +1219,7 @@
             : 'Illustrative schematic (not measurement)';
     }
 
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = ink;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
 
@@ -1208,7 +1228,7 @@
     var ampScale = simActive ? 0.35 + 0.65 * state.labSim.quality : 1.0;
     var noiseAmt = simActive ? state.labSim.noise : 0;
 
-    for (var x = 0; x <= w; x += 2) {
+    for (var x = 0; x <= w; x += 0.5) {
       var rawT = x / w;
       var t = simActive ? (rawT * freqScale) % 1 : rawT;
       var y = 0;
@@ -1314,6 +1334,18 @@
       }
     }
     ctx.stroke();
+    if (!effectiveRefused) {
+      ctx.lineTo(w, h / 2);
+      ctx.lineTo(0, h / 2);
+      var wash = ctx.createLinearGradient(0, 0, 0, h);
+      wash.addColorStop(0, ink);
+      wash.addColorStop(0.5, 'transparent');
+      wash.addColorStop(1, ink);
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = wash;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
   }
 
   function renderInspector() {
@@ -2068,13 +2100,17 @@
     });
   }
 
+  function redrawSignature() {
+    var selected = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
+    if (selected) drawIllustrativeWave(selected, liveStatusFor(selected.id));
+  }
+
+  if (waveCanvas && typeof ResizeObserver === 'function') {
+    new ResizeObserver(redrawSignature).observe(waveCanvas);
+  }
+
   if (typeof MutationObserver === 'function') {
-    var themeObserver = new MutationObserver(function () {
-      var selected = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
-      if (selected) {
-        drawIllustrativeWave(selected, liveStatusFor(selected.id));
-      }
-    });
+    var themeObserver = new MutationObserver(redrawSignature);
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme'],

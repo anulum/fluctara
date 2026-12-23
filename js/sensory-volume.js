@@ -49,6 +49,8 @@ void main() {
   float stride = max(.55, (begin-end)/112.);
   vec4 sum = vec4(0.);
   bool surface = false;
+  // Fade grazing rays by density without smoothing the internal channels.
+  float peak = 0.;
 
   for (int i = 0; i < 113; ++i) {
     float depth = begin - (float(i)+.5)*stride;
@@ -56,8 +58,9 @@ void main() {
     vec3 pos = eye + ray * depth;
     vec3 p = (pos + vec3(64.,0.,24.)) / vec3(128.,256.,48.);
     vec4 d = texture(volume,p);
+    peak = max(peak,d.r);
     if (d.r < .015) continue;
-    if (!surface && d.r > .14) {
+    if (!surface && d.r > .10) {
       surface = true;
       vec3 g = vec3(skin(p-vec3(stepSize.x,0,0))-skin(p+vec3(stepSize.x,0,0)),
                     skin(p-vec3(0,stepSize.y,0))-skin(p+vec3(0,stepSize.y,0)),
@@ -84,7 +87,7 @@ void main() {
     sum.a += (1.-sum.a)*opacity;
     if (sum.a>.995) break;
   }
-  colour = vec4(sum.rgb, sum.a);
+  colour = sum * smoothstep(.10,.29,peak);
 }`;
 
 // Resolve subpixel branches from the original triangles. Keep the default
@@ -927,9 +930,10 @@ export function mountVolume(root, select, fallback) {
 			isolated,
 		].join('/');
 		if (key !== signature) {
-			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 285000;
+			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 680000;
 			const branches = nerveView();
-			const density = branches && !settle ? Math.max(2, devicePixelRatio) : devicePixelRatio;
+			// Supersample small, stationary views within the same pixel cap.
+			const density = settle ? devicePixelRatio : Math.max(branches ? 2 : 1.25, devicePixelRatio);
 			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
 			const w = Math.round(width * ratio),
 				h = Math.round(height * ratio);
