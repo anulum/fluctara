@@ -22,6 +22,7 @@ import pytest
 
 import fluctara.platform.account_time as account_time
 import fluctara.platform.user_store_provider as provider
+from fluctara.advancedai.suite import SessionRecommender
 from fluctara.intelligence.arsis import ARSISService
 from fluctara.intelligence.arsis_profiles import _ARSISProfileStore
 from fluctara.platform.account_time import (
@@ -37,6 +38,7 @@ from fluctara.protocols.chronotype import (
     circular_mean_hour,
     profile_from_sleep_logs,
 )
+from tests.account_clock import create_clock_account, set_local_hour
 
 
 def _arsis_at(instant: datetime) -> ARSISService:
@@ -240,3 +242,28 @@ class TestChronotypeCircularMean:
         profile = profile_from_sleep_logs([11.0], [3.0])
         assert profile.meq_score == pytest.approx(21.0)
         assert profile.chronotype is Chronotype.DEFINITE_EVENING
+
+
+def test_rank_and_suggested_hour_follow_the_same_account_clock() -> None:
+    """A zone change affects the next recommendation, even across UTC midnight."""
+    owner = create_clock_account()
+    engine = SessionRecommender()
+    for target, goal in ((7, "meditation"), (21, "sleep")):
+        before = datetime.now(UTC).hour
+        set_local_hour(owner, before, target)
+        result = engine.predict_optimal_session(owner, goals=["focus", "sleep", "meditation"])
+        after = datetime.now(UTC).hour
+        assert result.optimal_time in {
+            f"{target:02d}:00",
+            f"{(target + after - before) % 24:02d}:00",
+        }
+        assert result.recommended_goal == goal
+        assert result.optimal_time in result.reasoning
+
+
+def test_legacy_clock_is_utc_even_when_the_host_is_not() -> None:
+    """Offset-free samples are UTC instants, including across a date boundary."""
+    owner = create_clock_account()
+    provider.get_user_store().update_preferences(owner, {TIME_ZONE_PREFERENCE: "America/New_York"})
+    local = account_time.account_local_time(owner, datetime(2026, 1, 3, 2, 30))
+    assert local.isoformat() == "2026-01-02T21:30:00-05:00"

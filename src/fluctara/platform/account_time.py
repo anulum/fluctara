@@ -10,12 +10,13 @@
 The time zone is the ``time_zone`` key of the account preferences (the profile's
 ``preferences``), set through ``PATCH /api/v1/auth/preferences``. The app sets it to the
 browser's zone at first use and offers a control to change it. Services that choose by
-time of day (ARSIS) read it through :func:`account_time_zone`. An account without a valid
-zone is treated as UTC, and callers report the zone they used.
+time of day read it through :func:`account_time_zone`. An account without a valid
+zone is treated as UTC.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from functools import cache
 from types import MappingProxyType
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
@@ -116,3 +117,10 @@ def account_time_zone(user_id: str | None) -> ZoneInfo:
         if zone is not None:
             return zone
     return ZoneInfo(DEFAULT_TIME_ZONE)
+
+
+def account_local_time(user_id: str | None, instant: datetime) -> datetime:
+    """Convert an instant to the account clock, interpreting offset-free legacy stamps as UTC."""
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=UTC)
+    return instant.astimezone(account_time_zone(user_id))

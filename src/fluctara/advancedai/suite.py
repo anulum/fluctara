@@ -26,6 +26,8 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.platform.account_time import account_local_time
+
 
 class CoachingStyle(StrEnum):
     """Supported conversational tones for the AI coaching engine."""
@@ -425,7 +427,7 @@ class SessionRecommender:
         Parameters
         ----------
         clock : Callable[[], datetime]
-            Current time. It stamps the recorded sessions, and its hour selects the
+            Current time. It stamps the recorded sessions, and its account-local hour selects the
             part of the day by which the goals are ranked.
         """
         self._clock = clock
@@ -448,9 +450,9 @@ class SessionRecommender:
         biometrics: dict[str, Any] | None = None,
         goals: list[str] | None = None,
     ) -> PredictiveRecommendation:
-        """Rank candidate goals heuristically and summarise the caller's recent ratings."""
+        """Rank goals and report the suggested hour in the account's time zone."""
         history = self._history.get(user_id, [])
-        hour = self._clock().hour
+        hour = account_local_time(user_id, self._clock()).hour
         candidate_goals = goals or list(_GOAL_TEMPLATES.keys())
 
         # Coerce the one biometric reading we branch on once, up front, so a
