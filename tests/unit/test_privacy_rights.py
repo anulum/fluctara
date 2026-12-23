@@ -464,13 +464,19 @@ def test_job_creation_and_lease_are_atomic_under_concurrency(tmp_path: Path) -> 
     assert sum(token is not None for token in tokens) == 1
 
 
-def test_failed_component_retries_without_rerunning_completed_components(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("operation", "component"),
+    [(RightsOperation.ACCESS, "CMP-TELEMETRY"), (RightsOperation.ERASURE, "CMP-BIOMETRIC")],
+)
+def test_failed_component_retries_without_rerunning_completed_components(
+    tmp_path: Path, operation: RightsOperation, component: str
+) -> None:
     """A retry reruns only the failed component and completes the job."""
     store = _store(tmp_path / "rights.db")
-    flaky = FailOnceAdapter("CMP-TELEMETRY")
+    flaky = FailOnceAdapter(component)
     adapters = _adapters(flaky)
     coordinator = RightsCoordinator(store, adapters)
-    job = coordinator.create_job("subject-a", RightsOperation.ACCESS, "retry-1")
+    job = coordinator.create_job("subject-a", operation, "retry-1")
 
     first = coordinator.run_job("subject-a", job["job_id"])
     assert first is not None

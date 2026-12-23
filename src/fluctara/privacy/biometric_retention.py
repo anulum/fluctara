@@ -25,6 +25,8 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import TYPE_CHECKING, cast
 
+from fluctara.privacy.consent_cleanup import run_cleanup
+
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
@@ -147,5 +149,28 @@ def resolve_forgetter(entry: str) -> BiometricForgetter:
 
 
 def forget_biometric_data(user_id: str, db: Session) -> dict[str, int]:
-    """Run every declared forgetter for ``user_id`` and report what each removed."""
-    return {entry: resolve_forgetter(entry)(user_id, db) for entry in BIOMETRIC_FORGETTERS}
+    """Try every declared store, including those following a failed deletion.
+
+    Parameters
+    ----------
+    user_id : str
+        Account whose biometric data must be removed.
+    db : Session
+        Shared request or erasure job session.
+
+    Returns
+    -------
+    dict[str, int]
+        Number of items removed by each declared store.
+
+    Notes
+    -----
+    ``CleanupFailed`` from ``run_cleanup`` passes through when one or more
+    stores could not complete erasure.
+    """
+
+    def operation(entry: str) -> Callable[[], int]:
+        """Resolve each store inside its own failure boundary."""
+        return lambda: resolve_forgetter(entry)(user_id, db)
+
+    return run_cleanup(((entry, operation(entry)) for entry in BIOMETRIC_FORGETTERS), db)

@@ -14,7 +14,10 @@ rolls it back and lets the error reach the coordinator, which records a retryabl
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -66,7 +69,7 @@ def test_a_failing_forgetter_rolls_the_shared_session_back(
         ("tests.unit.test_biometric_erasure_adapter:failing_forgetter",),
     )
     db.add(GenericStore(engine="e", entity_type="t", entity_id="pending", data_json="{}"))
-    with pytest.raises(RuntimeError, match="store unavailable"):
+    with pytest.raises(RuntimeError, match="failing_forgetter"):
         BiometricForgetterRightsAdapter(db).process(RightsOperation.ERASURE, "ada", "job-1")
     assert db.scalar(select(func.count()).select_from(GenericStore)) == 0
     db.add(GenericStore(engine="e", entity_type="t", entity_id="after", data_json="{}"))
@@ -92,3 +95,47 @@ def test_erasure_reports_what_the_forgetters_removed(
         "biometric.forgotten",
         3,
     )
+
+
+def test_lost_connection_still_allows_independent_erasure(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A refused DELETE and broken rollback cannot stop a later independent store."""
+    from fluctara.db.sessions import RecordingSample, SessionStore
+    from fluctara.privacy.consent_cleanup import CleanupFailed, run_cleanup
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'shared.db'}")
+    owner = "private-owner"
+    try:
+        with (
+            Session(engine) as db,
+            closing(SessionStore(tmp_path / "first.db")) as first,
+            closing(SessionStore(tmp_path / "second.db")) as second,
+        ):
+            a = first.create(user_id=owner).id
+            b = second.create(user_id=owner).id
+            first.add_recording_batch(a, [RecordingSample(t_s=1, heart_rate=63)])
+            second.add_recording_batch(b, [RecordingSample(t_s=1, heart_rate=64)])
+            with closing(sqlite3.connect(tmp_path / "first.db")) as blocker:
+                blocker.execute(
+                    "CREATE TRIGGER refuse BEFORE DELETE ON session_recordings "
+                    "BEGIN SELECT RAISE(ABORT,'private cause'); END"
+                )
+            raw = db.connection().connection.driver_connection
+            assert isinstance(raw, sqlite3.Connection)
+            raw.close()
+            with pytest.raises(CleanupFailed, match="first") as error:
+                run_cleanup(
+                    [
+                        ("first", lambda: first.forget_recordings(owner)),
+                        ("second", lambda: second.forget_recordings(owner)),
+                    ],
+                    db,
+                )
+            assert first.recording_sample_count(a) == 1
+            assert second.recording_sample_count(b) == 0
+            assert "rollback failed for first (ProgrammingError)" in caplog.text
+            assert "private cause" not in caplog.text + str(error.value)
+            assert owner not in caplog.text + str(error.value)
+    finally:
+        engine.dispose()

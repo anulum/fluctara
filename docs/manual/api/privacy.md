@@ -39,6 +39,16 @@ The privacy API is owner-scoped by the authenticated user. A versioned registry 
 
 Each purpose in `/registry` carries its own `notice_version`. A decision is current only under the version of its purpose: when the notice of one purpose is revised, decisions for the other purposes stay in force and only that purpose must be decided again. A request that names an earlier version is refused with `409`; a request that omits `notice_version` is recorded under the purpose's current version. `GET /consent` lists each decision with the `notice_version` it was recorded under and the purpose's `current_notice_version`; a decision taken under an earlier notice has the state `missing`. A `403` refusal with the code `privacy_choice_required` names the purpose's `notice_version` beside the `registry_version`.
 
+When a refusal or withdrawal returns `503` with the message
+`Consent cleanup is incomplete. Please retry the request.`, the decision
+has already been recorded if a grant was active. Retry
+`POST /consent/withdraw/{purpose}` to repeat the cleanup. The response
+`withdrawn` says whether an active grant changed on this request.
+A successful retry can return `false` after clearing the remaining data.
+Biometric stores are tried independently. Cognitive results are deleted
+under their own purpose. Device withdrawal attempts both HTTP and WebSocket
+disconnections.
+
 Clients must obtain purpose identifiers and each purpose's notice version from `/registry`. Idempotency keys are opaque identifiers of 1--128 characters using letters, digits, `.`, `_`, `:`, or `-`; do not place names, email addresses, tokens, or health data in them.
 
 ### Receipts and Exceptional States

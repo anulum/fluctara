@@ -159,6 +159,16 @@ taken under an earlier notice has the state ``missing``. A ``403`` refusal with
 the code ``privacy_choice_required`` names the purpose's ``notice_version``
 beside the ``registry_version``.
 
+When a refusal or withdrawal returns ``503`` with the message
+``Consent cleanup is incomplete. Please retry the request.``, the decision
+has already been recorded if a grant was active. Retry
+``POST /consent/withdraw/{purpose}`` to repeat the cleanup. The response
+``withdrawn`` says whether an active grant changed on this request.
+A successful retry can return ``false`` after clearing the remaining data.
+Biometric stores are tried independently. Cognitive results are deleted
+under their own purpose. Device withdrawal attempts both HTTP and WebSocket
+disconnections.
+
 Clients must obtain purpose identifiers and each purpose's notice version from
 ``/registry``. Idempotency keys are opaque identifiers of 1--128 characters
 using letters, digits, ``.``, ``_``, ``:``, or ``-``; do not place names,

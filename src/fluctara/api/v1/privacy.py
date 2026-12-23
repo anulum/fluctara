@@ -24,6 +24,7 @@ from fluctara.config import rights_db_path
 from fluctara.db.deps import Session, get_db
 from fluctara.db.models import Profile
 from fluctara.privacy.adapters import build_default_adapters
+from fluctara.privacy.consent_cleanup import CleanupFailed, run_cleanup
 from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.registry import (
     PURPOSES,
@@ -306,6 +307,42 @@ async def privacy_copy() -> Any:
     return generate_privacy_copy()
 
 
+def _cleanup_choice(purpose: str, user_id: str, db: Session) -> None:
+    """Retry the applicable cleanup even when an earlier request recorded the denial."""
+
+    def cognitive() -> int:
+        """Erase assessments under the cognitive choice."""
+        from fluctara.clinical.cognitive_results import forget_cognitive_results
+
+        return forget_cognitive_results(user_id, db)
+
+    def rest() -> int:
+        """Stop physical devices connected through the HTTP API."""
+        from fluctara.api.v1.devices import disconnect_physical_devices
+
+        return disconnect_physical_devices(user_id)
+
+    def socket() -> int:
+        """Stop physical devices connected through sockets."""
+        from fluctara.ws.devices import disconnect_physical_devices
+
+        return disconnect_physical_devices(user_id)
+
+    try:
+        if purpose == "PUR-BIOMETRIC":
+            from fluctara.privacy.biometric_retention import forget_biometric_data
+
+            forget_biometric_data(user_id, db)
+        elif purpose == "PUR-COGNITIVE":
+            run_cleanup([("cognitive_results", cognitive)], db)
+        elif purpose == "PUR-DEVICE":
+            run_cleanup([("devices.http", rest), ("devices.websocket", socket)], db)
+    except CleanupFailed:
+        raise HTTPException(
+            503, "Consent cleanup is incomplete. Please retry the request."
+        ) from None
+
+
 @router.post("/consent")
 def record_consent(
     req: ConsentRequest,
@@ -342,14 +379,8 @@ def record_consent(
         decision_source=req.source,
         expires_at=_consent_expiry(req.duration_days),
     )
-    if purpose == "PUR-BIOMETRIC" and not req.granted:
-        from fluctara.privacy.biometric_retention import forget_biometric_data
-
-        forget_biometric_data(user_id, db)
-    if purpose == "PUR-COGNITIVE" and not req.granted:
-        from fluctara.clinical.cognitive_results import forget_cognitive_results
-
-        forget_cognitive_results(user_id, db)
+    if not req.granted:
+        _cleanup_choice(purpose, user_id, db)
     return next(
         choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
     )
@@ -373,6 +404,8 @@ def withdraw_consent(
 ) -> Any:
     """Withdraw one authenticated consent record.
 
+    Repeat requests retry cleanup. Only a new withdrawal returns ``withdrawn=true``.
+
     Withdrawing ``PUR-BIOMETRIC`` also runs every forgetter declared in
     :mod:`fluctara.privacy.biometric_retention` (passport measured anchors, a heart-derived
     resonance rate, fNIRS sessions and trainings, the optimiser's Q-table and monitoring
@@ -394,24 +427,7 @@ def withdraw_consent(
             decision_source="user.withdrawal",
             expires_at=_consent_expiry(365),
         )
-        if purpose == "PUR-DEVICE":
-            from fluctara.api.v1.devices import disconnect_physical_devices
-            from fluctara.ws.devices import (
-                disconnect_physical_devices as disconnect_ws_physical_devices,
-            )
-
-            try:
-                disconnect_physical_devices(user_id)
-            finally:
-                disconnect_ws_physical_devices(user_id)
-        if purpose == "PUR-BIOMETRIC":
-            from fluctara.privacy.biometric_retention import forget_biometric_data
-
-            forget_biometric_data(user_id, db)
-        if purpose == "PUR-COGNITIVE":
-            from fluctara.clinical.cognitive_results import forget_cognitive_results
-
-            forget_cognitive_results(user_id, db)
+    _cleanup_choice(purpose, user_id, db)
     return {"withdrawn": withdrawn}
 
 
