@@ -157,22 +157,31 @@ function addStructureFrame(regions, geometry, view) {
 	if (view?.region !== 'structure' || view.keys.length !== 1) return;
 	const mesh = geometry.find(({ layer }) => keyOf(layer) === view.keys[0]);
 	if (!mesh) return;
+	regions.structure = layerFrame(mesh.layer.title, [mesh]);
+	return mesh.layer;
+}
+
+// Compute on a layer change, never on a camera frame. Keep the source arrays separate.
+function layerFrame(title, meshes) {
 	const low = [Infinity, Infinity, Infinity];
 	const high = [-Infinity, -Infinity, -Infinity];
-	const { positions } = mesh;
-	for (let i = 0; i < positions.length; i++) {
-		const axis = i % 3;
-		low[axis] = Math.min(low[axis], positions[i]);
-		high[axis] = Math.max(high[axis], positions[i]);
+	for (const { positions } of meshes) {
+		for (let i = 0; i < positions.length; i++) {
+			const axis = i % 3;
+			low[axis] = Math.min(low[axis], positions[i]);
+			high[axis] = Math.max(high[axis], positions[i]);
+		}
 	}
 	const [x, y, z] = low.map((v, i) => (v + high[i]) / 2);
 	let radiusSquared = 0;
-	for (let i = 0; i < positions.length; i += 3) {
-		const distance = (positions[i] - x) ** 2 + (positions[i + 1] - y) ** 2 + (positions[i + 2] - z) ** 2;
-		radiusSquared = Math.max(radiusSquared, distance);
+	for (const { positions } of meshes) {
+		for (let i = 0; i < positions.length; i += 3) {
+			const distance = (positions[i] - x) ** 2 + (positions[i + 1] - y) ** 2 + (positions[i + 2] - z) ** 2;
+			radiusSquared = Math.max(radiusSquared, distance);
+		}
 	}
 	const span = Math.sqrt(radiusSquared) * 2.4;
-	regions.structure = [mesh.layer.title, x, y, z, span, span];
+	return [title, x, y, z, span, span];
 }
 
 /** Explain a rejected address without loading the other body's geometry. */
@@ -693,9 +702,8 @@ export function mountAtlas(
 	const region = document.createElement('select');
 	region.setAttribute('aria-label', 'Atlas region');
 	const regions = atlasRegions(hra, female, scan);
-	addStructureFrame(regions, geometry, previous);
+	const linkedLayer = addStructureFrame(regions, geometry, previous);
 	if (whole) for (const [id, [name]] of Object.entries(regions)) region.add(new Option(name, id));
-	region.onchange = reframe;
 
 	const box = document.createElement('details');
 	box.className = 'thorax-layers';
@@ -770,7 +778,27 @@ export function mountAtlas(
 					: 'Ribs, sternum & diaphragm opacity',
 		opacity,
 	);
+	function inDetail() {
+		return region.value === 'structure' || region.value === 'layers';
+	}
+	function fitLayers() {
+		const enabled = geometry.filter((_, i) => toggles[i].checked);
+		if (enabled.length === 1 && enabled[0].layer === linkedLayer) {
+			region.value = 'structure';
+			return;
+		}
+		if (!regions.layers) region.add(new Option('Selected layers', 'layers'));
+		regions.layers = layerFrame('Selected layers', enabled);
+		region.value = 'layers';
+	}
+	function discardLayerFrame() {
+		if (regions.layers && region.value !== 'layers') {
+			region.querySelector('[value="layers"]').remove();
+			delete regions.layers;
+		}
+	}
 	function update() {
+		discardLayerFrame();
 		const count = toggles.filter((input) => input.checked).length;
 		structureLink(card, reference, count === 1 ? layers[toggles.findIndex(input => input.checked)] : null);
 		summary.textContent = 'Anatomical layers · ' + count + ' / ' + layers.length;
@@ -778,6 +806,11 @@ export function mountAtlas(
 		invalidate();
 	}
 	grid.onchange = () => {
+		// An added layer may lie entirely outside the linked organ's bounds.
+		if (inDetail()) {
+			fitLayers();
+			resetStructureView();
+		}
 		preset.value = 'custom';
 		update();
 	};
@@ -933,6 +966,20 @@ export function mountAtlas(
 	isolate.setAttribute('aria-label', 'Isolate probed layer');
 	isolate.hidden = true;
 	let isolated = -1;
+	function resetStructureView() {
+		zoom.value = '100';
+		section.value = section.max;
+		isolated = -1;
+		cancelPick();
+	}
+	region.onchange = () => {
+		if (region.value !== 'structure') return reframe();
+		resetStructureView();
+		preset.value = 'custom';
+		opacity.value = '100';
+		toggles.forEach((input, i) => (input.checked = layers[i] === linkedLayer));
+		update();
+	};
 	isolate.onchange = () => {
 		isolated = layers.findIndex((layer) => keyOf(layer) === isolate.value);
 		invalidate();
@@ -1059,6 +1106,10 @@ export function mountAtlas(
 		move(0.5, 0.5);
 	};
 	// Preserve viewing parameters, never project one specimen's mesh IDs onto another.
+	function restoreRegion() {
+		if (previous.region === 'layers' && preset.value === 'custom') fitLayers();
+		else region.value = Object.hasOwn(regions, previous.region) ? previous.region : 'full';
+	}
 	function restoreLayers() {
 		let unavailable = 0;
 		if (previous.preset === 'custom') {
@@ -1071,7 +1122,7 @@ export function mountAtlas(
 			preset.value = previous.preset;
 			preset.onchange();
 		}
-		region.value = Object.hasOwn(regions, previous.region) ? previous.region : 'full';
+		restoreRegion();
 		zoom.value = previous.zoom;
 		opacity.value = previous.opacity;
 		section.value = previous.section;
@@ -1089,6 +1140,7 @@ export function mountAtlas(
 	return {
 		unavailable,
 		regional: !!scan?.regional,
+		inDetail,
 		snapshot() {
 			return {
 				region: region.value,
@@ -1213,6 +1265,7 @@ export function mountAtlas(
 		},
 		resetZoom() {
 			if (whole) region.value = 'full';
+			discardLayerFrame();
 			zoom.value = '100';
 			invalidate();
 		},

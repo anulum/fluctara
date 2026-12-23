@@ -1019,7 +1019,7 @@ export function mountVolume(root, select, fallback) {
 		const cut = sectionPlane(level);
 		const anchor = atlas?.anchor || landmark;
 		// A structure frame has no body surface for sensor positions or hit targets.
-		const showSites = !atlas || (!atlas.regional && atlas.region.value !== 'structure');
+		const showSites = !atlas || (!atlas.regional && !atlas.inDetail());
 		const selected = showSites && anchor(model.selected);
 		const clipped = selected && selected[2] > cut;
 		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
