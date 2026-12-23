@@ -561,6 +561,7 @@
 }
 
 .svg-stage {
+  container-type: inline-size;
   position: relative;
   padding: 14px 12px 10px;
   background-image:
@@ -810,6 +811,20 @@
   font: 500 12px/1 var(--sensory-mono);
   fill: var(--text-secondary);
   pointer-events: none;
+}
+
+/* The map can shrink when the inspector moves alongside it. Compensate
+   inside the SVG while keeping both lines within each 46-unit row. */
+@container (max-width: 760px) {
+  .body-svg .callout-label {
+    font-family: inherit;
+    font-size: clamp(13.5px, 26px - 1.65cqw, 17px);
+    letter-spacing: 0;
+  }
+  .body-svg .callout-status {
+    font-size: clamp(12px, 31px - 2.4cqw, 18px);
+    transform: translateY(6px);
+  }
 }
 
 @keyframes pulseRing {

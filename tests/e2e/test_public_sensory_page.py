@@ -3316,3 +3316,25 @@ def test_sensory_display_density_changes(public_page: Page, public_site_url: str
     finally:
         session.send("Emulation.clearDeviceMetricsOverride")
         session.detach()
+
+
+def test_sensory_callouts_fit_at_workspace_breakpoints(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Check label and status rows when the inspector takes a column away from the map."""
+    page = public_page
+    page.goto(public_site_url + "/sensory/")
+    for width in (641, 980, 981, 1024, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        for view, count in (("front", 19), ("back", 10)):
+            page.locator(f"#view-{view}-btn").click()
+            captions = page.locator("#markers-layer .callout-label, #markers-layer .callout-status")
+            rows = captions.evaluate_all(
+                "els => els.map(el => el.getBoundingClientRect().height).filter(h => h > 0)"
+            )
+            assert len(rows) == count * 2
+            # Fractional SVG transforms can return 11.99994 for a 12 px line.
+            assert round(min(rows), 2) >= 12, (width, view, min(rows))
+            report = page.evaluate(_GEOMETRY_AUDIT_JS, 1.0)
+            assert not report["clipped"], (width, view, report["clipped"])
+            assert not report["overlaps"], (width, view, report["overlaps"])
