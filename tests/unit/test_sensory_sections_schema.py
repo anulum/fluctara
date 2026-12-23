@@ -7,7 +7,10 @@
 # Fluctara — Check the section payload schema
 """Keep the research section contract tied to actual exported payloads."""
 
+import base64
+import gzip
 import json
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +19,8 @@ from jsonschema import Draft202012Validator
 from scripts.build_sensory_atlas import SITE
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = ROOT / "schemas/fluctara.sensory-sections.v1.schema.json"
+SCHEMA = ROOT / "schemas/fluctara.sensory-sections.v2.schema.json"
+FORMER = ROOT / "schemas/fluctara.sensory-sections.v1.schema.json"
 SCRIPT = ROOT / "docs/site/js/atlas-body.js"
 
 
@@ -36,8 +40,26 @@ def test_published_and_standalone_contours() -> None:
     Draft202012Validator(schema).validate(viewer)
 
 
+def test_saved_copies_keep_their_own_contract() -> None:
+    """A copy saved before version 2 stays valid, and neither version passes for the other."""
+    current = _pack(SCRIPT)
+    former = {key: value for key, value in current.items() if key != "version"}
+    for model in ("female", "male"):
+        planes = gzip.decompress(base64.b64decode(current[model]["packed"], validate=True))
+        middle = len(planes) // 2
+        words = bytes(chain.from_iterable(zip(planes[:middle], planes[middle:], strict=True)))
+        stream = gzip.compress(words, mtime=0)
+        former[model] = current[model] | {"packed": base64.b64encode(stream).decode("ascii")}
+    new, old = (Draft202012Validator(json.loads(path.read_bytes())) for path in (SCHEMA, FORMER))
+    old.check_schema(old.schema)
+    assert new.is_valid(current)
+    assert old.is_valid(former)
+    assert not new.is_valid(former)
+    assert not old.is_valid(current)
+
+
 @pytest.mark.parametrize(
-    "defect", ["units", "swap", "layer", "duplicate", "missing", "encoding", "field"]
+    "defect", ["units", "swap", "layer", "duplicate", "missing", "encoding", "field", "version"]
 )
 def test_incompatible_sections(defect: str) -> None:
     """Reject incompatible units, model identity, record layout and unexpected private fields."""
@@ -56,6 +78,8 @@ def test_incompatible_sections(defect: str) -> None:
             pack["male"]["levels"].pop()
         case "encoding":
             pack["male"]["packed"] = pack["male"]["packed"][:64] + "!"
+        case "version":
+            pack["version"] = 3
         case "field":
             pack["female"]["personal_scan"] = None
         case _:

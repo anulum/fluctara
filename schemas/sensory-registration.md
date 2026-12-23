@@ -305,14 +305,21 @@ Contours are rasterised on a 4.5 mm grid with anterior at the top.
 The 112 female and 123 male levels are independent reference coordinates.
 A gap in a sampled outline does not establish that tissue is absent.
 
-The [v1 section schema](fluctara.sensory-sections.v1.schema.json) describes
+The [v2 section schema](fluctara.sensory-sections.v2.schema.json) describes
 the embedded `pack` object. Its unit is centimetres, including `pix` and
 `levels`. Each grid has 253 columns and 120 rows. The binary stream is
-base64-encoded gzip. Decode unsigned 16-bit little-endian words in layer
-order, then level order. Each record begins with a point count. Add its
+base64-encoded gzip. It holds unsigned 16-bit words: the first half of the
+stream is the low byte of every word, the second half is the high byte of
+every word in the same order. Read the words in layer order, then level
+order. Each record begins with a point count. Add its
 successive deltas to an index starting at zero for each record. Only the
 first delta may be zero. For index `i`, the column is `i % 253` and the
 row is `i // 253`. An empty record still requires a zero count.
+
+Copies saved before 23 December 2026 follow the
+[v1 schema](fluctara.sensory-sections.v1.schema.json). They have no
+`version`, and their stream holds the same words in little-endian order.
+Each saved copy contains the reader for its own stream.
 
 The schema checks the outer structure, dimensions, reference-specific
 layer order, exact ordered heights and canonical base64 syntax, including

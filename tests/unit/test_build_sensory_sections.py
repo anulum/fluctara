@@ -14,6 +14,7 @@ import json
 import runpy
 import struct
 import sys
+from itertools import chain
 from pathlib import Path
 
 import pytest
@@ -29,8 +30,8 @@ def test_replay_both_references(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert output.read_bytes() == (SITE / "body.html").read_bytes()
     page = output.read_text(encoding="utf-8")
     pack = json.loads(page.split("const pack=")[1].split(";")[0])
-    assert (pack["width"], pack["height"], pack["pix"]) == (253, 120, 0.45)
-    # Pin the original uncompressed index streams independently of the codec.
+    assert (pack["version"], pack["width"], pack["height"], pack["pix"]) == (2, 253, 120, 0.45)
+    # Pin the original index streams independently of the byte order and codec.
     expected = {
         "female": "08debfb6f1a68aeff503828f5dafadb38b706b48f141d03fbef7eebc550d9494",
         "male": "0e7816bdecd86a26e93ad2fc779bf237de41409413fe8d9324ccd33bb0b22e68",
@@ -41,7 +42,9 @@ def test_replay_both_references(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         assert len(ref["levels"]) == levels
         assert ref["levels"] == sorted(set(ref["levels"]))
         assert len(ref["layers"]) == layers
-        payload = gzip.decompress(base64.b64decode(ref["packed"], validate=True))
+        planes = gzip.decompress(base64.b64decode(ref["packed"], validate=True))
+        middle = len(planes) // 2
+        payload = bytes(chain.from_iterable(zip(planes[:middle], planes[middle:], strict=True)))
         assert hashlib.sha256(payload).hexdigest() == expected[key]
         stream = iter(struct.iter_unpack("<H", payload))
         count = 0

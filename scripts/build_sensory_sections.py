@@ -148,10 +148,12 @@ def _sections(layer: Layer, levels: list[float]) -> bytes:
 def _reference(layers: list[Layer]) -> dict[str, object]:
     levels = _levels(layers)
     stream = b"".join(_sections(layer, levels) for layer in layers)
-    # A 16 KiB window and memory level 6 reduce the two embedded contour
-    # streams by 888 base64 bytes. Keep the gzip header platform-independent.
-    encoder = zlib.compressobj(level=9, wbits=16 + 14, memLevel=6)
-    compressed = encoder.compress(stream) + encoder.flush()
+    # All low bytes come first, then all high bytes. Most high bytes are zero,
+    # which saves 9,728 base64 bytes in the two embedded contour streams. The
+    # window and memory level are the smallest result of a search over both.
+    # Keep the gzip header platform-independent.
+    encoder = zlib.compressobj(level=9, wbits=16 + 14, memLevel=5)
+    compressed = encoder.compress(stream[0::2] + stream[1::2]) + encoder.flush()
     compressed = compressed[:9] + b"\xff" + compressed[10:]
     return {
         "levels": [round(v - levels[0] + OFFSET, 3) for v in levels],
@@ -162,7 +164,7 @@ def _reference(layers: list[Layer]) -> dict[str, object]:
 
 def rebuild(template: str, meshes: Path = MESHES) -> str:
     """Replace the geometry and script integrity hash in a trusted standalone viewer."""
-    data: dict[str, object] = {"width": WIDTH, "height": HEIGHT, "pix": PIXEL}
+    data: dict[str, object] = {"version": 2, "width": WIDTH, "height": HEIGHT, "pix": PIXEL}
     for sex, pin in PINS.items():
         data[sex] = _reference(_read(meshes / f"sensory-{sex}-data.js", pin))
     script = template.split("<script>")[1].split("</script>")[0]
