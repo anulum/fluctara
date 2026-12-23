@@ -70,6 +70,33 @@ def test_readings_are_refused_and_protocol_samples_stay_open() -> None:
     assert _record(alice, session_id, _PROTOCOL_ONLY) == 200
 
 
+def test_recording_extensions_follow_the_biometric_choice(recording_store: SessionStore) -> None:
+    """Protect unknown and nested fields even in a mixed batch or an unattributed session."""
+    legacy = recording_store.create().id
+    with closing(_as("extension-owner")) as client:
+        owned = client.post("/api/v1/sessions", json={}).json()["id"]
+        url = f"/api/v1/sessions/{owned}/recording"
+        reading = {"t_s": 1.0, "extra": {"heart_rate": 61}}
+        nested = {"t_s": 2.0, "extra": {"opaque": [{"hrv": 37}]}}
+        assert _record(client, legacy, reading) == 403
+        assert _record(client, owned, reading) == 403
+        assert client.post(url, json={"samples": [_PROTOCOL_ONLY, nested]}).status_code == 403
+        assert recording_store.recording_sample_count(owned) == 0
+        for empty in (dict[str, object](), None):
+            assert _record(client, legacy, {**_PROTOCOL_ONLY, "extra": empty}) == 200
+        choice = "/api/v1/privacy/consent"
+        assert client.post(choice, json={"purpose": "PUR-BIOMETRIC", "granted": True}).is_success
+        assert _record(client, legacy, reading) == 404
+        assert client.post(url, json={"samples": [reading, nested]}).status_code == 200
+        assert [row.extra for row in recording_store.get_recording(owned)] == [
+            reading["extra"],
+            nested["extra"],
+        ]
+        assert client.post(f"{choice}/withdraw/PUR-BIOMETRIC").json() == {"withdrawn": True}
+        assert recording_store.recording_sample_count(owned) == 0
+        assert _record(client, owned, nested) == 403
+
+
 def test_withdrawal_deletes_the_callers_recordings_only() -> None:
     """The caller's samples go; the session and another account's samples stay."""
     for user_id in ("recording-withdraw", "recording-other"):

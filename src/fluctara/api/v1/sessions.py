@@ -260,10 +260,16 @@ def add_recording_batch(
 ) -> Any:
     """Append a batch of telemetry samples to the caller's session recording.
 
-    Samples with readings require an attributed session. Reserve the writer
-    before checking consent so withdrawal cannot purge ahead of this batch.
+    Samples with readings or non-empty metadata require an attributed session.
+    Reserve the writer before checking consent so withdrawal cannot purge
+    ahead of this batch.
     """
-    measured = any(getattr(r, name) is not None for r in body.samples for name in _READING_FIELDS)
+    # Extension keys and nested values have no protocol schema. Treat the
+    # entire batch as sensitive when even one sample carries such data.
+    measured = any(
+        sample.extra or any(getattr(sample, name) is not None for name in _READING_FIELDS)
+        for sample in body.samples
+    )
     s = get_store()
     with s.score_transaction():
         if measured:

@@ -56,6 +56,11 @@ Saving an EVS grade, average or peak requires an explicit PUR-BIOMETRIC grant, i
 
 Older optimiser rewards have no origin label. Withdrawal also removes an unlabelled reward from your account if it matches the historical EVS format exactly. This includes a manual reward stored in that same format. New direct rewards are labelled and retained.
 
+Any non-empty `extra` object requires `PUR-BIOMETRIC` and an account-linked
+session for the whole batch. This includes nested data and unknown keys.
+Use the dedicated phase, frequency and intensity fields for protocol data.
+Omitting `extra`, sending `null` or sending `{}` adds no consent requirement.
+
 `POST /{session_id}/recording` appends a batch of timeline samples (protocol phase, target and carrier, and optionally EVS, HRV, heart rate and EEG band values); `GET /{session_id}/recording`, `/recording/summary`, and `DELETE /{session_id}/recording` read or clear the caller's timeline. A batch whose samples carry readings needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19); protocol-only samples need none. Withdrawing `PUR-BIOMETRIC` deletes the recording samples of the caller's sessions and keeps the sessions.
 
 The server saves the whole batch or none of it. Readings require a session linked to the caller's account. A session without an owner returns 404 for readings even with consent. Withdrawal clears any batch of readings admitted before it and blocks later readings until the caller grants consent again.

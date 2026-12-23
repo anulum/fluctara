@@ -121,6 +121,11 @@ whose samples carry readings needs the explicit ``PUR-BIOMETRIC`` choice (403
 samples need none. Withdrawing ``PUR-BIOMETRIC`` deletes the recording samples
 of the caller's sessions and keeps the sessions.
 
+Any non-empty ``extra`` object requires ``PUR-BIOMETRIC`` and an account-linked
+session for the whole batch. This includes nested data and unknown keys.
+Use the dedicated phase, frequency and intensity fields for protocol data.
+Omitting ``extra``, sending ``null`` or sending ``{}`` adds no consent requirement.
+
 The server saves the whole batch or none of it. Readings require a session
 linked to the caller's account. A session without an owner returns 404 for
 readings even with consent. Withdrawal clears any batch of readings admitted
