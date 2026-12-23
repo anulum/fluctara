@@ -3284,3 +3284,35 @@ def test_sensory_graphics_fit_the_original_map(public_page: Page, public_site_ur
               return false;
             }"""
         )
+
+
+def test_sensory_display_density_changes(public_page: Page, public_site_url: str) -> None:
+    """Move an open viewer between displays while keeping both CSS boxes fixed."""
+    page = public_page
+    page.set_viewport_size({"width": 1360, "height": 940})
+    page.goto(public_site_url + "/sensory/")
+    page.locator(".volume-toggle").click()
+    overlay = ".volume-scene canvas[tabindex]"
+    page.locator(overlay).wait_for()
+    session = page.context.new_cdp_session(page)
+    try:
+        for density in (2, 1.5, 3, 1):
+            session.send(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 1360, "height": 940, "mobile": False, "deviceScaleFactor": density},
+            )
+            # Chromium defers media query notifications after a metrics override.
+            page.emulate_media(color_scheme="dark" if density in (2, 3) else "light")
+            page.wait_for_function(
+                """([selector, ratio]) => {
+                  const fits = (c, cap) => c.clientWidth > 0 && c.clientHeight > 0 &&
+                    c.width === Math.round(c.clientWidth * Math.min(cap, ratio)) &&
+                    c.height === Math.round(c.clientHeight * Math.min(cap, ratio));
+                  return devicePixelRatio === ratio && fits(document.querySelector(selector), 2)
+                    && fits(document.querySelector('#wave-canvas'), 3);
+                }""",
+                arg=[overlay, density],
+            )
+    finally:
+        session.send("Emulation.clearDeviceMetricsOverride")
+        session.detach()

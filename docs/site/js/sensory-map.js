@@ -2105,6 +2105,25 @@
     if (selected) drawIllustrativeWave(selected, liveStatusFor(selected.id));
   }
 
+  // A monitor switch need not change the canvas's CSS size.
+  var waveResolution;
+  function watchWaveDensity() {
+    waveResolution = window.matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
+    if (waveResolution.addEventListener) waveResolution.addEventListener('change', displayChanged);
+  }
+
+  function displayChanged() {
+    if (waveResolution.matches) return;
+    if (waveResolution.removeEventListener) waveResolution.removeEventListener('change', displayChanged);
+    watchWaveDensity();
+    redrawSignature();
+  }
+
+  if (waveCanvas && window.matchMedia) {
+    watchWaveDensity();
+    window.addEventListener('focus', displayChanged);
+  }
+
   if (waveCanvas && typeof ResizeObserver === 'function') {
     new ResizeObserver(redrawSignature).observe(waveCanvas);
   }

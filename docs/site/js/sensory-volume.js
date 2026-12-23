@@ -1306,6 +1306,20 @@ export function mountVolume(root, select, fallback) {
 		}
 		drag = null;
 	};
+	// Changing monitors can leave the scene's CSS dimensions unchanged.
+	let resolution;
+	function watchResolution() {
+		resolution = matchMedia('(resolution: ' + devicePixelRatio + 'dppx)');
+		resolution.addEventListener('change', displayChanged);
+	}
+	function displayChanged() {
+		if (disposed || resolution.matches) return;
+		resolution.removeEventListener('change', displayChanged);
+		watchResolution();
+		resize();
+	}
+	watchResolution();
+	window.addEventListener('focus', displayChanged);
 	const sizeObserver = new ResizeObserver(resize);
 	const visibility = new IntersectionObserver((entries) => {
 		visible = entries[entries.length - 1].isIntersecting;
@@ -1349,6 +1363,8 @@ export function mountVolume(root, select, fallback) {
 			clearTimeout(settle);
 			cancelAnimationFrame(frameId);
 			sizeObserver.disconnect();
+			window.removeEventListener('focus', displayChanged);
+			resolution.removeEventListener('change', displayChanged);
 			visibility.disconnect();
 			document.removeEventListener('visibilitychange', refresh);
 			canvas.removeEventListener('webglcontextlost', fallback);
