@@ -16,8 +16,10 @@ Rust path: predict → py_predict_linear (1.9µs/100 features), update → py_gr
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+
+from fluctara.platform.account_time import account_local_time
 
 if TYPE_CHECKING:
     from fluctara_engine import py_gradient_update as _rust_grad
@@ -89,21 +91,9 @@ def _grade_from_evs(evs: float) -> str:
     return "F"
 
 
-def _elapsed_days(now: datetime, past: datetime) -> float:
-    """Fractional days between two datetimes, tolerating a naive/aware mismatch.
-
-    ``created_at`` is persisted timezone-aware (UTC), whereas ``datetime.now()``
-    is naive local time; subtracting the two directly raises ``TypeError``. When
-    their awareness differs, attach the system-local zone to whichever value is
-    naive (``astimezone`` reads a bare datetime as local wall-clock) so the
-    elapsed span is the true one rather than an exception.
-    """
-    if (now.tzinfo is None) != (past.tzinfo is None):
-        if now.tzinfo is None:
-            now = now.astimezone()
-        if past.tzinfo is None:
-            past = past.astimezone()
-    return (now - past).total_seconds() / 86400.0
+def _as_utc(value: datetime) -> datetime:
+    """Normalise instants for elapsed-time arithmetic, treating legacy naive stamps as UTC."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 class SessionPredictor:
@@ -190,12 +180,16 @@ class SessionPredictor:
         session_time: datetime | None = None,
         duration_min: float = 30.0,
         has_biometric: bool = False,
+        *,
+        user_id: str | None = None,
     ) -> SessionFeatures:
         """Extract features from session history records.
 
+        Supply the authenticated account for local hour features. Anonymous sessions use UTC.
+        Offset-free timestamps are UTC. Elapsed days count 24-hour intervals across clock changes.
         Each history dict should have: protocol_id, evs_avg, created_at (ISO string or datetime).
         """
-        now = session_time or datetime.now()
+        now = _as_utc(session_time) if session_time is not None else datetime.now(UTC)
         protocol_sessions = [h for h in user_history if h.get("protocol_id") == protocol_id]
         evs_values = [h["evs_avg"] for h in user_history if h.get("evs_avg") is not None]
 
@@ -224,9 +218,9 @@ class SessionPredictor:
                 except ValueError:
                     last_time = None
             if isinstance(last_time, datetime):
-                days_gap = max(0.0, _elapsed_days(now, last_time))
+                days_gap = max(0.0, (now - _as_utc(last_time)).total_seconds() / 86400.0)
 
-        hour = now.hour
+        hour = account_local_time(user_id, now).hour
 
         return SessionFeatures(
             user_session_count=len(user_history),

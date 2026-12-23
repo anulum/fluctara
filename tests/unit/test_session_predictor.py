@@ -20,12 +20,17 @@ The engine is pure in-memory learning with no external ML library.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from fluctara.intelligence.session_predictor import (
     SessionFeatures,
     SessionPredictor,
     _grade_from_evs,
 )
+from fluctara.platform import user_store_provider
+from tests.account_clock import create_clock_account
 
 
 class TestSessionPredictor:
@@ -104,9 +109,7 @@ class TestSessionPredictor:
         assert features.days_since_last_session < 1.0
 
     def test_extract_features_tz_aware_history_without_session_time(self) -> None:
-        # The app persists created_at as timezone-aware UTC while the default
-        # session_time is naive local (datetime.now()). Subtracting the two used
-        # to raise TypeError; the elapsed-days computation must now tolerate it.
+        """Stored UTC instants and the default UTC clock share the same time scale."""
         now = datetime.now(UTC)
         history = [
             {
@@ -121,8 +124,8 @@ class TestSessionPredictor:
         assert 0.0 <= features.days_since_last_session < 1.0
 
     def test_extract_features_naive_history_still_works(self) -> None:
-        # A naive created_at with the default naive session_time must also work.
-        now = datetime.now()  # noqa: DTZ005 — deliberately naive to mirror callers
+        """Legacy timestamps without an offset still denote UTC."""
+        now = datetime.now(UTC).replace(tzinfo=None)
         history = [
             {
                 "protocol_id": "gamma",
@@ -134,15 +137,14 @@ class TestSessionPredictor:
         assert 1.5 < features.days_since_last_session < 2.5
 
     def test_extract_features_aware_session_time_naive_history(self) -> None:
-        # Mirror mismatch: aware session_time, naive stored created_at. The naive
-        # side is coerced so the subtraction still resolves to a real span.
-        aware_now = datetime.now(UTC)
-        naive_past = datetime.now().replace(microsecond=0) - timedelta(days=4)  # noqa: DTZ005 — deliberately naive to mirror callers
+        """The elapsed interval is independent of the server location."""
+        aware_now = datetime(2026, 1, 7, 12, tzinfo=UTC)
+        naive_past = aware_now.replace(tzinfo=None) - timedelta(days=4)
         history = [
             {"protocol_id": "gamma", "evs_avg": 66.0, "created_at": naive_past.isoformat()},
         ]
         features = SessionPredictor.extract_features(history, "gamma", session_time=aware_now)
-        assert 3.5 < features.days_since_last_session < 4.5
+        assert features.days_since_last_session == 4.0
 
     def test_extract_features_invalid_created_at_falls_back(self) -> None:
         # An unparseable created_at must not crash — days_since defaults to 7.
@@ -205,3 +207,24 @@ class TestGradeFloorAndExtractEdges:
         ]
         features = SessionPredictor.extract_features(history, "gamma", session_time=now)
         assert 4.5 < features.days_since_last_session < 5.5
+
+
+def test_elapsed_time_and_local_predictor_hour() -> None:
+    """A daylight-saving jump changes the hour of day but leaves the elapsed duration intact."""
+    users = user_store_provider.get_user_store()
+    owner = create_clock_account()
+    eastern = ZoneInfo("America/New_York")
+    history = [{"protocol_id": "p", "created_at": datetime(2026, 3, 7, 7, tzinfo=eastern)}]
+    instant = datetime(2026, 3, 8, 7, tzinfo=eastern)
+    for zone, hour in (("America/New_York", 7), ("Asia/Tokyo", 20)):
+        users.update_preferences(owner, {"time_zone": zone})
+        result = SessionPredictor.extract_features(history, "p", instant, user_id=owner)
+        assert result.hour_of_day == hour
+        assert result.is_morning == (hour == 7)
+        assert result.is_evening == (hour == 20)
+        assert result.days_since_last_session == pytest.approx(23 / 24)
+    legacy = SessionPredictor.extract_features(
+        history, "p", datetime(2026, 3, 8, 11), user_id=owner
+    )
+    assert legacy.hour_of_day == 20
+    assert legacy.days_since_last_session == pytest.approx(23 / 24)
