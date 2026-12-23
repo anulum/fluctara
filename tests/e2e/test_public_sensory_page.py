@@ -2119,6 +2119,53 @@ def test_whole_body_dispose_during_download(public_page: Page, public_site_url: 
         page.context.close()
 
 
+def test_reference_surface_light(public_page: Page, public_site_url: str) -> None:
+    """Read the translucent wrist directly after rendering, before compositing."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=1360,
+        height=940,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        scene = page.locator(".volume-scene")
+        for variant in ("female", "male"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                """() => !document.querySelector('[aria-label="Reference anatomy"]').disabled"""
+            )
+            assert ref.input_value() == variant
+            scene.scroll_into_view_if_needed()
+            count, bright = page.get_by_label("Atlas region").evaluate(
+                """async region => {
+                    const c = document.querySelector(".volume-scene canvas");
+                    const gl = c.getContext("webgl2");
+                    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                    region.value = "left";
+                    region.dispatchEvent(new Event("change"));
+                    await new Promise(requestAnimationFrame);
+                    const pixels = new Uint8Array(c.width * c.height * 4);
+                    gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                    let count = 0, bright = 0;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        // A single layer at the default 22 percent opacity.
+                        if (Math.abs(pixels[i+3] - 56) > 1) continue;
+                        count++;
+                        if (pixels[i] >= 31 && pixels[i+1] >= 46 && pixels[i+2] >= 47) bright++;
+                    }
+                    return [count, bright];
+                }"""
+            )
+            assert count > 1000
+            assert bright > 0.06 * count, (variant, count, bright)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_reference_wrist_framing(public_page: Page, public_site_url: str) -> None:
     """The default wrist camera includes the distal hand at every rotation."""
     page, errors, exceptions, external = _open_audited_page(
