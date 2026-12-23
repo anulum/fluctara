@@ -3373,6 +3373,17 @@ def test_volume_structure_address(public_page: Page, public_site_url: str) -> No
         expect(page.get_by_role("link", name="Kidneys · Human Holonomic Atlas")).to_have_attribute(
             "href", "/human-holonomic-atlas/body.html#structure/male/kidneys"
         )
+        overlay = page.locator(".volume-scene canvas[tabindex]")
+        overlay.scroll_into_view_if_needed()
+        has_ink = """([canvas, expected]) => {
+            const {width, height} = canvas;
+            const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+            return pixels.some((value, index) => index % 4 === 3 && value > 0) === expected;
+        }"""
+        page.wait_for_function(has_ink, arg=[overlay.element_handle(), False], timeout=10000)
+        page.get_by_label("Atlas region").select_option("full")
+        page.wait_for_function(has_ink, arg=[overlay.element_handle(), True], timeout=10000)
+        expect(sites).to_have_value("chest-ecg")
 
 
 def test_volume_structure_navigation_cancels_load(public_page: Page, public_site_url: str) -> None:

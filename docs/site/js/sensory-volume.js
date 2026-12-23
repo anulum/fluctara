@@ -977,6 +977,23 @@ export function mountVolume(root, select, fallback) {
 		}
 	}
 
+	function drawSites(locate, anchor, cut, behind, time) {
+		points = projectedSites(
+			ctx,
+			model.sites,
+			locate,
+			width,
+			height,
+			anchor,
+			cut,
+			behind,
+		);
+		separateMarkers(ctx, points, model.selected, width, height);
+		drawPaths(ctx, points, model, time, width, height, atlas?.probing());
+		if (!model.controller && !atlas?.probing())
+			selectedLabel(ctx, points, model.selected, width, height);
+	}
+
 	function paint(now) {
 		frameId = 0;
 		if ((!visible && !dirty) || !width || !height || disposed || document.hidden) return;
@@ -1001,7 +1018,9 @@ export function mountVolume(root, select, fallback) {
 		const level = Number(section.value);
 		const cut = sectionPlane(level);
 		const anchor = atlas?.anchor || landmark;
-		const selected = anchor(model.selected);
+		// A structure frame has no body surface for sensor positions or hit targets.
+		const showSites = !atlas || (!atlas.regional && atlas.region.value !== 'structure');
+		const selected = showSites && anchor(model.selected);
 		const clipped = selected && selected[2] > cut;
 		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
 		const behind = atlas?.behindSkin(camera, cut, Boolean(settle));
@@ -1079,7 +1098,7 @@ export function mountVolume(root, select, fallback) {
 			!model.reduced &&
 			(pulseVisible ||
 				(!atlas && layer.value !== 'skin') ||
-				(model.playing && !model.blocked && model.controller))
+				(showSites && model.playing && !model.blocked && model.controller))
 		)
 			schedule();
 		const paced = pulseVisible && age >= 0 && age < 5000;
@@ -1118,21 +1137,8 @@ export function mountVolume(root, select, fallback) {
 				paced ? age / model.rr.interval : time,
 			);
 		}
-		points = projectedSites(
-			ctx,
-			atlas?.regional ? [] : model.sites,
-			locate,
-			width,
-			height,
-			anchor,
-			cut,
-			behind,
-		);
-		separateMarkers(ctx, points, model.selected, width, height);
-		if (!atlas?.regional)
-			drawPaths(ctx, points, model, time, width, height, atlas?.probing());
-		if (!model.controller && !atlas?.probing())
-			selectedLabel(ctx, points, model.selected, width, height);
+		if (showSites) drawSites(locate, anchor, cut, behind, time);
+		else points = [];
 		atlas?.inspect(ctx, width, height);
 		last = now;
 		dirty = false;
