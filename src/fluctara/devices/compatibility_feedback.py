@@ -38,6 +38,9 @@ _ADAPTED_DEPTHS: dict[int, Literal[16, 24, 32]] = {
     192_000: 32,
 }
 _PROFILE_TTL_MS = 300_000
+# A page observes its route again every five minutes, and each observation keeps its answer for
+# an exact replay. A retry follows within moments, so only the newest answers have to stay.
+_REPLAYED_OBSERVATIONS = 50
 
 
 class ConsumerOutputNotFoundError(LookupError):
@@ -159,7 +162,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
     def record_observation(
         self, owner_id: str, observation: ConsumerOutputObservation
     ) -> ConsumerOutputProfile:
-        """Create or revise the route profile, replaying observation ids exactly."""
+        """Create or revise the route profile, replaying recent observation ids exactly."""
         profile_id = self._profile_id(observation.route_fingerprint)
         key = self._owner_key(owner_id, profile_id)
         input_wire = observation.model_dump(mode="json")
@@ -187,9 +190,15 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
             current = self._profile(record)
             profile = self._adapt(observation, profile_id, current.revision + 1)
             inputs[observation.observation_id] = wire
-            record.setdefault("observation_results", {})[observation.observation_id] = (
-                profile.model_dump(mode="json")
-            )
+            results = record.setdefault("observation_results", {})
+            results[observation.observation_id] = profile.model_dump(mode="json")
+            oldest = profile.revision - _REPLAYED_OBSERVATIONS
+            record["observation_results"] = {
+                key: value for key, value in results.items() if value["revision"] > oldest
+            }
+            record["observation_inputs"] = {
+                key: value for key, value in inputs.items() if key in record["observation_results"]
+            }
             record["profile"] = profile.model_dump(mode="json")
             return record
 

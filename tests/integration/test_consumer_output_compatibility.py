@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -192,6 +192,32 @@ def test_observation_id_replays_exact_result_and_rejects_lying_reuse() -> None:
         409,
         {"detail": "observation_id was reused with different input"},
     )
+
+
+def test_a_page_that_stays_open_does_not_grow_the_stored_profile() -> None:
+    """Only the newest answers stay for a replay, so a route's record has a bounded size."""
+    alice = _as("alice-output")
+
+    def observe(first: int, last: int) -> tuple[list[dict[str, Any]], int]:
+        answers = [
+            alice.post(f"{API}/profiles", json=_observation(observation_id=f"obs.page.{n:03d}"))
+            for n in range(first, last + 1)
+        ]
+        assert {answer.status_code for answer in answers} == {200}
+        with _Session() as db:
+            (row,) = db.scalars(select(GenericStore)).all()
+            return [answer.json() for answer in answers], len(row.data_json)
+
+    early, size = observe(1, 60)
+    assert [profile["revision"] for profile in early] == list(range(1, 61))
+    later, grown = observe(61, 160)
+    assert abs(grown - size) < size / 100
+
+    replay = alice.post(f"{API}/profiles", json=_observation(observation_id="obs.page.111"))
+    assert replay.json() == later[50]
+    forgotten = alice.post(f"{API}/profiles", json=_observation(observation_id="obs.page.110"))
+    assert (forgotten.status_code, forgotten.json()["revision"]) == (200, 161)
+    assert alice.get(f"{API}/profiles").json() == [forgotten.json()]
 
 
 def test_feedback_is_voluntary_revisioned_encrypted_and_deletable() -> None:
