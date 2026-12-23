@@ -282,6 +282,8 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       }
       if(target){organ.value=target.key;draw()}
     };
+    // A link names a section, which can lie below the first screen of a phone.
+    const show=()=>cut.scrollIntoView({block:'nearest'});
     function follow(){
       // Stock site height in tenths of a millimetre. Pack levels use cm.
       if(ref&&location.hash==='#main-content')return;
@@ -296,6 +298,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
         el('originText').textContent='';
         sex.value=who||'female';
         change(key||'heart');
+        if(who)show();
         return;
       }
       site={model,z};
@@ -311,6 +314,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
         ' reference · Original site height '+(z*10).toFixed(1)+' mm from the top. Nearest section '+
         (nearest+1)+' at '+(levels[nearest]*10).toFixed(1)+' mm ('+
         (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded. On this reference, pink triangles mark the site height and amber lines mark the current section.';
+      show();
     }
     addEventListener('hashchange',follow);
     follow();

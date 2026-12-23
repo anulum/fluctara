@@ -211,9 +211,9 @@ function renderer(canvas) {
 		return {
 			dispose,
 			nerves,
-			draw(view, bounds, layer, section) {
+			draw(view, bounds, layer, section, margin) {
 				gl.useProgram(program);
-				gl.viewport(0, 0, canvas.width, canvas.height);
+				gl.viewport(-margin, 0, canvas.width + 2 * margin, canvas.height);
 				gl.uniform4fv(camera, view);
 				gl.uniform4fv(frame, bounds);
 				gl.uniform2f(
@@ -293,6 +293,29 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	ctx.restore();
 }
 
+// Layout is stable across animation frames. A cut or resize can change the
+// available width even while the site and its caption stay the same.
+const stripLabels = new WeakMap();
+function stripLines(ctx, site, width) {
+	const saved = stripLabels.get(site);
+	if (saved?.width === width && saved.label === site.label) return saved.lines;
+	let lines = [site.label];
+	let widest = ctx.measureText(site.label).width;
+	if (widest > width) {
+		for (const match of site.label.matchAll(/ /g)) {
+			const first = site.label.slice(0, match.index);
+			const second = site.label.slice(match.index + 1);
+			const span = Math.max(ctx.measureText(first).width, ctx.measureText(second).width);
+			if (span < widest) {
+				lines = [first, second];
+				widest = span;
+			}
+		}
+	}
+	stripLabels.set(site, { label: site.label, width, lines });
+	return lines;
+}
+
 function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) {
 	const points = [],
 		outside = [];
@@ -324,10 +347,16 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 		const cell = width / outside.length;
 		const x = cell * (index + 0.5);
 		ctx.fillStyle = '#0a1826ed';
-		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
+		const caption = { left: x - cell / 2 + 2, top: 4, width: cell - 4, height: 27 };
+		ctx.fillRect(caption.left, caption.top, caption.width, caption.height);
 		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
-		ctx.fillText(site.label, x, 18, cell - 10);
-		points.push({ x, y: 39, depth: 0, site, outside: true });
+		const lines = stripLines(ctx, site, cell - 10);
+		if (lines.length === 1) ctx.fillText(lines[0], x, 18, cell - 10);
+		else {
+			ctx.fillText(lines[0], x, 11, cell - 10);
+			ctx.fillText(lines[1], x, 24, cell - 10);
+		}
+		points.push({ x, y: 39, depth: 0, site, caption, outside: true });
 	});
 	ctx.restore();
 	return points;
@@ -547,7 +576,8 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	}
 	for (const { x, y, site, depth, covered } of points) {
 		const colour = site.refused ? stop : site.output ? output : input;
-		const focus = site.id === state.selected || site.route;
+		const selected = site.id === state.selected;
+		const focus = selected || site.route;
 		ctx.globalAlpha = focus ? 1 : state.controller ? 0.3 : (covered ?? depth < 0) ? 0.52 : 0.91;
 		ctx.strokeStyle = colour;
 		ctx.lineWidth = focus ? 2 : 1.2;
@@ -567,6 +597,14 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 			ctx.lineTo(x, y + 4);
 		} else ctx.arc(x, y, 2.4, 0, Math.PI * 2);
 		ctx.fill();
+		// Keep the role glyph and the dashed behind-skin outline visible.
+		if (selected && state.controller) {
+			ctx.strokeStyle = '#ffffff';
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+			ctx.stroke();
+		}
 	}
 	ctx.globalAlpha = 1;
 }
@@ -831,6 +869,8 @@ export function mountVolume(root, select, fallback) {
 		points = [],
 		dirty = true,
 		signature = '',
+		motionFrame = null,
+		limited = false,
 		settle = 0;
 	function schedule() {
 		if (!disposed && model && (visible || dirty) && !document.hidden && !frameId) {
@@ -930,13 +970,31 @@ export function mountVolume(root, select, fallback) {
 			isolated,
 		].join('/');
 		if (key !== signature) {
-			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 680000;
 			const branches = nerveView();
-			// Supersample small, stationary views within the same pixel cap.
-			const density = settle ? devicePixelRatio : Math.max(branches ? 2 : 1.25, devicePixelRatio);
-			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
-			const w = Math.round(width * ratio),
-				h = Math.round(height * ratio);
+			const area = width * height;
+			const density = Math.max(branches ? 2 : 1.25, devicePixelRatio);
+			const still = Math.min(density, Math.sqrt((atlas ? 980000 : 680000) / area));
+			// The density field spans ±62 in X and ±24 in Z. Its horizontal
+			// projection fits inside this diagonal at every yaw and tilt.
+			const full = Math.max(1, Math.round(width * still));
+			const span = atlas ? 1 : Math.min(1, 2 * Math.hypot(62 * bounds[3], 24) / bounds[0]);
+			// Keep the same composition during motion and refinement. Trim
+			// integer pairs of transparent columns from the settled grid.
+			const trim = Math.max(0, Math.floor(full * (1 - span) / 2) - 1);
+			const fraction = (full - 2 * trim) / full;
+			const transform = trim ? 'scaleX(' + fraction + ')' : '';
+			if (canvas.style.transform !== transform) canvas.style.transform = transform;
+			// Reinvest only part of the saved motion budget in sharper detail.
+			// Back off once per gesture if consecutive motion frames miss
+			// the 25 fps threshold. Avoid oscillating buffer allocations.
+			if (settle && !atlas) {
+				if (motionFrame !== null && now - motionFrame > 40) limited = true;
+				motionFrame = now;
+			}
+			const gain = limited ? 1 : Math.min(1.35, 1 / Math.sqrt(fraction));
+			const moving = Math.min(devicePixelRatio, gain * Math.sqrt((atlas ? 290000 : 26000) / area));
+			const w = settle ? Math.max(1, Math.round(width * moving * fraction)) : full - 2 * trim;
+			const h = Math.max(1, Math.round(height * (settle ? moving : still)));
 			if (canvas.width !== w || canvas.height !== h) {
 				canvas.width = w;
 				canvas.height = h;
@@ -944,7 +1002,10 @@ export function mountVolume(root, select, fallback) {
 			if (!branches) gpu.nerves.release();
 			if (branches && !settle) gpu.nerves.draw(() => atlas.draw(camera, bounds, cut));
 			else if (atlas) atlas.draw(camera, bounds, cut);
-			else gpu.draw(camera, bounds, layer.value, Number(section.value));
+			else {
+				const frame = settle ? [bounds[0] * fraction, ...bounds.slice(1)] : bounds;
+				gpu.draw(camera, frame, layer.value, Number(section.value), settle ? 0 : trim);
+			}
 			signature = key;
 		}
 		ctx.clearRect(0, 0, width, height);
@@ -1029,6 +1090,8 @@ export function mountVolume(root, select, fallback) {
 		clearTimeout(settle);
 		settle = setTimeout(() => {
 			settle = 0;
+			motionFrame = null;
+			limited = false;
 			refresh();
 		}, 180);
 		refresh();
@@ -1242,7 +1305,7 @@ export function mountVolume(root, select, fallback) {
 		event.preventDefault();
 	};
 	overlay.onpointerdown = (e) => {
-		if (!e.isPrimary || e.button !== 0) return;
+		if (drag || !e.isPrimary || e.button !== 0) return;
 		overlay.setPointerCapture(e.pointerId);
 		const rect = overlay.getBoundingClientRect();
 		const probe = atlas?.onCursor(
@@ -1268,14 +1331,15 @@ export function mountVolume(root, select, fallback) {
 		drag.x = e.clientX;
 		drag.y = e.clientY;
 	};
-	overlay.onlostpointercapture = () => {
-		drag = null;
+	// A secondary touch can lose implicit capture while the first still rotates.
+	overlay.onpointercancel = overlay.onlostpointercapture = (e) => {
+		if (drag?.id === e.pointerId) drag = null;
 	};
 	overlay.onpointerup = (e) => {
+		if (!drag || drag.id !== e.pointerId) return;
 		if (
-			drag?.moved &&
+			drag.moved &&
 			drag.probe &&
-			drag.id === e.pointerId &&
 			drag.probe === atlas &&
 			atlas.probing() &&
 			width &&
@@ -1283,20 +1347,27 @@ export function mountVolume(root, select, fallback) {
 		) {
 			atlas.step((e.clientX - drag.x) / width, (e.clientY - drag.y) / height);
 		}
-		if (drag && drag.id === e.pointerId && !drag.moved) {
+		if (!drag.moved) {
 			const rect = overlay.getBoundingClientRect();
 			if (atlas?.probing()) {
 				atlas.move((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
 				drag = null;
 				return;
 			}
+			const x = e.clientX - rect.left;
+			const y = e.clientY - rect.top;
 			let limit = 15,
 				target;
 			for (const point of points) {
-				const distance = Math.hypot(
-					e.clientX - rect.left - point.x,
-					e.clientY - rect.top - point.y,
-				);
+				const label = point.caption;
+				if (
+					label && x >= label.left && x < label.left + label.width &&
+					y >= label.top && y < label.top + label.height
+				) {
+					target = point.site;
+					break;
+				}
+				const distance = Math.hypot(x - point.x, y - point.y);
 				if (distance <= limit) {
 					limit = distance;
 					target = point.site;

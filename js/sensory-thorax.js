@@ -33,6 +33,7 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform vec4 colour;
+uniform bool skinLayer;
 uniform float cut;
 in vec3 n;
 in float depth;
@@ -50,6 +51,15 @@ void main(){
   // Keep the tissue hue in shadow and lift the contour against the grid.
   vec3 c=colour.rgb*(vec3(.25,.30,.36)+vec3(.83,.77,.69)*diff+.19*fill)
        +vec3(.20,.36,.41)*rim+vec3(.08,.29,.30)*edge+vec3(.18,.17,.16)*spec;
+  // Soft grazing light separates overlapping digits without changing
+  // the opacity of the surface or relighting structures beneath it.
+  if (skinLayer && colour.a < 1.) {
+    float grazing = 1. - smoothstep(.08,.76,norm.z);
+    const vec3 sideLight = vec3(-.55296633,-.12064720,.82442252);
+    float sheen = smoothstep(.72,.98,dot(norm,sideLight));
+    float reflection = (1.-colour.a) * min(1., 1.18*grazing + .42*sheen);
+    c += max(vec3(.74,.98,1.) - c, vec3(0.)) * reflection;
+  }
   pixel=vec4(c,colour.a);
 }`;
 
@@ -298,6 +308,7 @@ function upload(gl, geometry) {
 				count: faces.length,
 				type: faces instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 				index: i,
+				skin: keyOf(layer) === 'skin' || keyOf(layer) === 'FMA7163',
 				translucent: [
 					'FMA13295',
 					'FMA7485',
@@ -320,6 +331,7 @@ function upload(gl, geometry) {
 			scale = loc('scale'),
 			origin = loc('origin'),
 			cut = loc('cut'),
+			skinLayer = loc('skinLayer'),
 			colour = loc('colour');
 		return {
 			dispose,
@@ -348,6 +360,7 @@ function upload(gl, geometry) {
 						gl.enable(gl.CULL_FACE);
 						gl.depthMask(false);
 					}
+					gl.uniform1i(skinLayer, Number(mesh.skin));
 					gl.uniform4f(colour, ...mesh.colour, alpha);
 					gl.bindVertexArray(mesh.vao);
 					gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
@@ -587,16 +600,19 @@ export function mountAtlas(
 		upper: ['Upper body', 0, 0, 0, 102, 74],
 		head: ['Head', 0, -30, 0, 32, 25],
 		chest: ['Chest', 0, 0, 0, 51, 38],
-		left: ['Left wrist', 25, 41, 4, 35, 25],
-		right: ['Right wrist', -25, 41, 4, 35, 25],
+		// Include the fingertips when rotating the wrist at default zoom.
+		left: ['Left wrist', 26, 45, 5, 35, 31],
+		right: ['Right wrist', -26, 45, 5, 35, 31],
 		selected: ['Selected site', 0, 0, 0, 30, 24],
 	};
 	if (hra) {
 		regions.full = ['Whole body', 0, female ? 40 : 47, 0, female ? 176 : 194, 111];
 		regions.upper = ['Upper body', 0, 0, 0, 104, 110];
 		regions.head = ['Head', 0, -32, 0, 33, 26];
-		regions.left = ['Left wrist', female ? 35 : 38, 33, 2, 34, 25];
-		regions.right = ['Right wrist', female ? -35 : -38, 33, 2, 34, 25];
+		// The two HRA meshes differ in hand span and distance from the chest.
+		const wrist = female ? [38, 3, 34, 30] : [40, 2, 34, 34];
+		regions.left = ['Left wrist', female ? 38 : 41, ...wrist];
+		regions.right = ['Right wrist', female ? -38 : -41, ...wrist];
 		regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
 	}
 	if (scan) {
