@@ -255,6 +255,7 @@ def _retention(
     *,
     approved: bool = False,
 ) -> RetentionDefinition:
+    """Describe when a retention rule applies and leave it unapproved by default."""
     return RetentionDefinition(id_, trigger, action, period, approved)
 
 

@@ -123,10 +123,11 @@ jobs:
         run: python tools/check_response_refusals.py
       - name: Enforce the Python complexity ratchet
         run: python tools/check_complexity.py
-      - name: Enforce the measured docstring floor and full docstring coverage of middleware and WebSockets
+      - name: Enforce the measured docstring floor and full docstring coverage of middleware, privacy and WebSockets
         run: |
           interrogate -v --config pyproject.toml src/fluctara
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware
+          interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws
           python tools/check_docstrings.py
           python -m pytest -q tools/qualification/test_check_docstrings.py

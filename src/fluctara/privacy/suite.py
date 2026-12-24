@@ -255,6 +255,7 @@ class PrivacySuite:
         resource_id: str | None = None,
         ip_address: str | None = None,
     ) -> None:
+        """Append an audit record to this instance’s in-memory history."""
         self._audit_log.append(
             AuditRecord(
                 action=action,

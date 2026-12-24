@@ -24,6 +24,7 @@ SOVEREIGNTY_SCHEMA_VERSION = "fluctara.user-sovereignty.v1"
 
 
 def _profile_field(field: Any) -> dict[str, Any]:
+    """Include the profile field’s permitted values, category and freshness limit in hours."""
     policy = field_policies()[str(field.field_id)]
     return {
         **field.model_dump(mode="json"),
@@ -36,6 +37,7 @@ def _profile_field(field: Any) -> dict[str, Any]:
 
 
 def _context_field(field: Any) -> dict[str, Any]:
+    """Explain how long a context value stays usable and whether readiness requires it."""
     policy = context_policy(str(field.field_id))
     return {
         **field.model_dump(mode="json"),

@@ -24,6 +24,7 @@
     "python tools/check_python_api.py $API_BASE": "Runs the separately locked Griffe tool on source snapshots at the CI event's Git base and the exact checked-out commit, and accepts only the removals listed with a reason in tools/python_api_removals.toml.",
     "pytest -q tools/qualification/test_check_python_api.py": "Exercises the interface gate with the installed Griffe tool on small packages in the quality environment.",
     "interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware": "Uses the separately locked Interrogate tool for full docstring coverage of the middleware package.",
+    "interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy": "Uses the separately locked Interrogate tool for full docstring coverage of the privacy package.",
     "interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws": "Uses the separately locked Interrogate tool for full docstring coverage of the WebSocket package.",
     "interrogate -v --config pyproject.toml src/fluctara": "Uses the separately locked Interrogate tool to enforce the measured package docstring floor.",
     "src: lint-imports ../pyproject.toml --no-cache": "Uses the separately locked Import Linter graph builder against the source package rather than the checkout import shim.",

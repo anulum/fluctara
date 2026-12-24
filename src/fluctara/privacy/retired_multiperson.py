@@ -30,6 +30,7 @@ class _RetiredMultipersonRooms(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Open the sealed room records under the retired engine name."""
         self._init_persistent(db)
 
 
@@ -43,6 +44,7 @@ def forget_multiperson_biometrics(user_id: str, db: Session) -> int:
     cleared = 0
 
     def _clear(room: dict[str, Any]) -> dict[str, Any] | None:
+        """Clear only this member’s readings and skip the write if none remain."""
         participant = room.get("participants", {}).get(user_id)
         if participant is None or participant.get("biometrics") is None:
             return None

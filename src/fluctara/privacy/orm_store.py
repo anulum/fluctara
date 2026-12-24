@@ -260,6 +260,7 @@ class ORMPrivacyStore:
         resource_id: str | None = None,
         ip_address: str | None = None,
     ) -> None:
+        """Commit an audit entry with the supplied subject, resource and network address."""
         entry = AuditORM(
             action=action,
             user_id=user_id,

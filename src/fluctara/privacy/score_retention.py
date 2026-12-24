@@ -80,6 +80,7 @@ def _scrub(store: PersistentEngineMixin, kind: str, user_id: str, key: str) -> i
     """Redact through the owning codec and compare-and-set without recreating missing rows."""
 
     def redact(current: dict[str, Any]) -> dict[str, Any] | None:
+        """Remove derived readings and retain the null fields required by the record type."""
         if not has_readings(current):
             return None
         cleaned: dict[str, Any] = _clean(current)
