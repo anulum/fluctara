@@ -126,13 +126,18 @@ def test_withdrawal_during_socket_start_retires_the_old_orchestrator() -> None:
             return observation
 
     owner = "withdraw-during-start"
+    peer = "independent-session"
     client = _granted(owner)
     old = orchestrator_for(owner)
     devices = DeviceOrchestrator()
     try:
         with (
             socket.socket() as offline,
+            # The lifespan context gives all three sockets the same event loop.
+            client,
             client.websocket_connect(_socket_url("/ws/orchestrator", owner)) as ws,
+            client.websocket_connect(_socket_url("/ws/orchestrator", peer)) as other,
+            client.websocket_connect(_socket_url("/ws/orchestrator", owner)) as competing,
         ):
             # A bound, non-listening proxy keeps even an enabled weather feed local.
             offline.bind(("127.0.0.1", 0))
@@ -142,6 +147,14 @@ def test_withdrawal_during_socket_start_retires_the_old_orchestrator() -> None:
             try:
                 ws.send_json({"action": "start", "goal": "relax"})
                 assert reading.wait(10)
+                ws.send_json({"action": "status"})
+                other.send_json({"action": "status"})
+                assert other.receive_json()["state"] == "idle"
+                competing.send_json({"action": "start", "goal": "focus"})
+                assert competing.receive_json() == {
+                    "type": "error",
+                    "msg": "Session start already in progress",
+                }
                 _withdraw(client)
             finally:
                 resume.set()
@@ -150,12 +163,14 @@ def test_withdrawal_during_socket_start_retires_the_old_orchestrator() -> None:
             assert old.session_id is None
             with pytest.raises(SessionStateConflict, match="Session no longer available"):
                 old.start(StartSessionRequest())
-            ws.send_json({"action": "status"})
-            assert ws.receive_json()["state"] == "idle"
+            # The queued status must follow the start refusal and use the new instance.
+            status = ws.receive_json()
+            assert (status["type"], status["state"]) == ("status", "idle")
             assert orchestrator_for(owner) is not old
     finally:
         old.end_without_record()
         discard(owner)
+        discard(peer)
 
 
 def test_an_open_orchestrator_socket_follows_the_withdrawal() -> None:

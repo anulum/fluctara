@@ -154,6 +154,7 @@ class SessionOrchestrator:
         self._lock = threading.Lock()
         self._activation_lock = threading.Lock()
         self._retired = False
+        self._starting = False
 
         self._evs = None
         self._bio = None
@@ -255,6 +256,17 @@ class SessionOrchestrator:
         with self._lock:
             if self._safety_unavailable:
                 raise SessionSafetyUnavailable(self._safety_unavailable)
+            if self._starting:
+                raise SessionStateConflict("Session start already in progress")
+            self._starting = True
+        try:
+            return self._start_session(config)
+        finally:
+            with self._lock:
+                self._starting = False
+
+    def _start_session(self, config: StartSessionRequest) -> dict[str, Any]:
+        """Keep the start reservation while the state is still idle during device setup."""
         device_integration = self._device_integration_for(config.device_type)
         with self._lock:
             self._require_current()
