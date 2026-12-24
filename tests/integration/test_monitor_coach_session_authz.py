@@ -45,14 +45,6 @@ def api() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise session ownership; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.monitorcompat._require_biometric_choice", lambda user_id: None
-    )
-
-
-@pytest.fixture(autouse=True)
 def _reset_services() -> Iterator[None]:
     """Force fresh process-global singletons for every test."""
     continuous_monitor_compat._service = None
@@ -82,10 +74,25 @@ def _critical_sample(api: TestClient, sid: str, headers: dict[str, str]) -> str:
 
 
 class TestMonitorOwnerScoping:
-    def test_foreign_cannot_read_or_drive_session(self, api: TestClient) -> None:
+    def test_foreign_cannot_read_or_drive_session(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         sid = _start_monitor(api, _ALICE)
         alert_id = _critical_sample(api, sid, _ALICE)
 
+        path = f"/api/v2/monitor/session/{sid}"
+        before = api.get(path + "/state", headers=_ALICE).json()
+        assert before["session"]["sample_count"] == 1
+        assert any(
+            alert["alert_id"] == alert_id and not alert["acknowledged"]
+            for alert in before["recent_alerts"]
+        )
+        refused = api.post(path + "/sample", json={"heart_rate": 60.0}, headers=_BOB)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+
+        grant_biometrics("bob")
         foreign = api.get(f"/api/v2/monitor/session/{sid}/state", headers=_BOB)
         assert (foreign.status_code, foreign.json()) == (
             404,
@@ -108,7 +115,17 @@ class TestMonitorOwnerScoping:
         )
         assert api.post(f"/api/v2/monitor/session/{sid}/stop", headers=_BOB).status_code == 404
 
-    def test_owner_retains_full_access(self, api: TestClient) -> None:
+        after = api.get(path + "/state", headers=_ALICE)
+        assert after.status_code == 200
+        state = after.json()
+        assert state["session"]["sample_count"] == 1
+        assert state["session"]["state"] == before["session"]["state"]
+        assert state["recent_alerts"] == before["recent_alerts"]
+
+    def test_owner_retains_full_access(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         sid = _start_monitor(api, _ALICE)
         alert_id = _critical_sample(api, sid, _ALICE)
         assert api.get(f"/api/v2/monitor/session/{sid}/state", headers=_ALICE).status_code == 200
@@ -119,8 +136,17 @@ class TestMonitorOwnerScoping:
         assert ack.json()["acknowledged"] is True
         assert api.post(f"/api/v2/monitor/session/{sid}/stop", headers=_ALICE).status_code == 200
 
-    def test_two_owners_isolated(self, api: TestClient) -> None:
+    def test_two_owners_isolated(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         alice_sid = _start_monitor(api, _ALICE)
+        refused = api.post(
+            "/api/v2/monitor/session/start", json={"sources": ["manual"]}, headers=_BOB
+        )
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("bob")
         bob_sid = _start_monitor(api, _BOB)
         assert alice_sid != bob_sid
 
