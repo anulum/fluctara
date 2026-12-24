@@ -173,6 +173,7 @@ ATLAS_REFERENCES = frozenset(
 SENSORY_MANUFACTURER_HOSTS = frozenset(
     {
         "apolloneuro.com",
+        "brainbit.com",
         "choosemuse.com",
         "consumer.huawei.com",
         "focuscalm.com",
