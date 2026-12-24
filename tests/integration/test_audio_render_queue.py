@@ -53,6 +53,7 @@ from fluctara.billing.resource_workers import resource_worker_guard
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.server import create_app
+from tests.unit._perf_budget import perf_budget
 
 if TYPE_CHECKING:
     from httpx2 import Response as Answer
@@ -342,6 +343,7 @@ def test_queued_work_resumes_after_restart_without_another_request(
     assert gate.calls == 1
 
 
+@pytest.mark.timeout(perf_budget(120.0))
 def test_killed_server_process_leaves_running_work_for_explicit_recovery(
     queue_app: FastAPI, env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -353,18 +355,22 @@ def test_killed_server_process_leaves_running_work_for_explicit_recovery(
     afresh against the durable database after the actual child was killed.
     """
     gate = NoiseGate(monkeypatch)
-    child = subprocess.Popen(
-        [
-            sys.executable,
-            "-c",
-            """
-import json, sys, time
+    # Startup logs can precede the render. A dedicated socket keeps the signal separate
+    # and bounds the wait even if the child never writes a line.
+    receiver, sender = socket.socketpair()
+    with receiver, sender:
+        child = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                """
+import json, os, sys, time
 from fastapi.testclient import TestClient
 from fluctara.audio import generator_streams
 from fluctara.platform.auth import create_token
 from fluctara.server import create_app
 def held(**arguments):
-    print('rendering', flush=True)
+    os.write(int(sys.argv[3]), b"R")
     time.sleep(120)
 generator_streams.noise_stream = held
 with TestClient(create_app()) as app:
@@ -373,21 +379,21 @@ with TestClient(create_app()) as app:
     app.post('/api/v1/audio/noise', json=body, headers={'Idempotency-Key': 'killed'})
     time.sleep(120)
 """,
-            SECRET,
-            json.dumps(BODY),
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-        env={**os.environ, "FLUCTARA_AUDIO_RENDER_WAIT_SECONDS": "0"},
-    )
-    try:
-        assert child.stdout is not None
-        _until(lambda: child.stdout is not None and child.stdout.readline().strip() == "rendering")
-    finally:
-        child.send_signal(signal.SIGKILL)
-        assert child.wait(timeout=30) == -signal.SIGKILL
-        if child.stdout is not None:
-            child.stdout.close()
+                SECRET,
+                json.dumps(BODY),
+                str(sender.fileno()),
+            ],
+            pass_fds=(sender.fileno(),),
+            env={**os.environ, "FLUCTARA_AUDIO_RENDER_WAIT_SECONDS": "0"},
+        )
+        sender.close()
+        try:
+            receiver.settimeout(perf_budget(90.0))
+            assert receiver.recv(1) == b"R", "server exited before rendering"
+        finally:
+            child.kill()
+            child.wait(timeout=30)
+    assert child.returncode == -signal.SIGKILL
     headers = {"Idempotency-Key": "killed"}
     assert not hasattr(queue_app.state, "resource_stores")
     queue_app.middleware_stack = None
