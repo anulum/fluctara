@@ -325,8 +325,8 @@
     var orientLabels = [
       ['NASION', 140, 17, 'middle'],
       ['INION', 140, 271, 'middle'],
-      ['L', 18, 148, 'middle'],
-      ['R', 262, 148, 'middle'],
+      ['L', 18, 119, 'middle'],
+      ['R', 262, 119, 'middle'],
     ];
     orientLabels.forEach(function (item) {
       var t = svgEl('text', {

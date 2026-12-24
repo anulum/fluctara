@@ -43,7 +43,7 @@ GENERATED_FIGURES: Final[Mapping[FigureVariantId, GeneratedFigure]] = generate_a
 #: Lean integer neutral silhouette for the inline static no-JS HTML fallback (~3.15 kB).
 NEUTRAL_SILHOUETTE_COMPACT: Final[str] = GENERATED_FIGURES["neutral"].silhouette_compact
 
-#: Per-figure MarkerPlacement map across all 19 sites and active anterior/posterior views.
+#: Per-figure MarkerPlacement map across all 20 sites and active anterior/posterior views.
 MARKER_OVERRIDES_BY_FIGURE: Final[
     Mapping[str, Mapping[FigureVariantId, Mapping[BodyView, MarkerPlacement]]]
 ] = {
@@ -431,6 +431,8 @@ EEG_10_20_COORDS: Final[Mapping[str, tuple[int, int]]] = {
     "F4": (176, 96),
     "F6": (198, 96),
     "F8": (220, 96),
+    "A1": (25, 158),
+    "A2": (255, 158),
     "T7": (46, 144),
     "C3": (96, 144),
     "Cz": (140, 144),
@@ -481,6 +483,32 @@ _FIXED_EEG_MONTAGES: Final[tuple[EegMontageSpec, ...]] = (
             "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband "
             "(TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com)."
         ),
+    ),
+    *(
+        EegMontageSpec(
+            device_type=device,
+            label=label,
+            electrodes=("TP9", "AF7", "AF8", "TP10"),
+            reference=(),
+            reference_label="Reference unspecified",
+            configurable=False,
+            citation="BrainFlow 5.24.0, brainflow_boards.cpp:737–779 (915009af).",
+            note="Local BrainFlow. EEG at 256 Hz and independent motion at 52 Hz.",
+        )
+        for device, label in (
+            (DeviceType.MUSE_2016, "Muse 2016 (4 ch)"),
+            (DeviceType.MUSE_2016_BLED, "Muse 2016 via BLED112 (4 ch)"),
+        )
+    ),
+    EegMontageSpec(
+        device_type=DeviceType.ENOPHONE,
+        label="Enophone (4 ch)",
+        electrodes=("A2", "A1", "C4", "C3"),
+        reference=(),
+        reference_label="Reference unspecified",
+        configurable=False,
+        citation="BrainFlow 5.24.0, brainflow_boards.cpp:645–655 (915009af).",
+        note="Original Enophone. Paired Bluetooth, 250 Hz. Ear positions are illustrative.",
     ),
     EegMontageSpec(
         device_type=DeviceType.MUSE_S,

@@ -64,6 +64,13 @@ def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
     assert by_dt["muse_2"]["reference"] == ["Fpz"]
     assert by_dt["muse_s"]["electrodes"] == ["TP9", "AF7", "AF8", "TP10"]
     assert "Athena has not been tested" in str(by_dt["muse_s"]["note"])
+    assert by_dt["enophone"]["electrodes"] == ["A2", "A1", "C4", "C3"]
+    assert by_dt["enophone"]["sample_rate"] == 250
+    assert by_dt["enophone"]["reference"] == []
+    for model in ("muse_2016", "muse_2016_bled"):
+        assert by_dt[model]["electrodes"] == ["TP9", "AF7", "AF8", "TP10"]
+        assert by_dt[model]["reference"] == []
+        assert by_dt[model]["sample_rate"] == 256
     for model in ("brainbit", "brainbit_bled"):
         assert by_dt[model]["electrodes"] == ["T3", "T4", "O1", "O2"]
         assert by_dt[model]["reference"] == ["Fpz"]

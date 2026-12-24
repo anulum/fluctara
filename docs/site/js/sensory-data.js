@@ -15300,6 +15300,14 @@
         "x": 220,
         "y": 96
       },
+      "A1": {
+        "x": 25,
+        "y": 158
+      },
+      "A2": {
+        "x": 255,
+        "y": 158
+      },
       "T7": {
         "x": 46,
         "y": 144
@@ -15405,6 +15413,60 @@
         "configurable": false,
         "citation": "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
         "note": ""
+      },
+      {
+        "device_type": "muse_2016",
+        "label": "Muse 2016 (4 ch)",
+        "display_name": "Muse 2016",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [],
+        "reference_label": "Reference unspecified",
+        "configurable": false,
+        "citation": "BrainFlow 5.24.0, brainflow_boards.cpp:737–779 (915009af).",
+        "note": "Local BrainFlow. EEG at 256 Hz and independent motion at 52 Hz."
+      },
+      {
+        "device_type": "muse_2016_bled",
+        "label": "Muse 2016 via BLED112 (4 ch)",
+        "display_name": "Muse 2016 via BLED112",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [],
+        "reference_label": "Reference unspecified",
+        "configurable": false,
+        "citation": "BrainFlow 5.24.0, brainflow_boards.cpp:737–779 (915009af).",
+        "note": "Local BrainFlow. EEG at 256 Hz and independent motion at 52 Hz."
+      },
+      {
+        "device_type": "enophone",
+        "label": "Enophone (4 ch)",
+        "display_name": "Enophone",
+        "sample_rate": 250,
+        "channel_count": 4,
+        "electrodes": [
+          "A2",
+          "A1",
+          "C4",
+          "C3"
+        ],
+        "reference": [],
+        "reference_label": "Reference unspecified",
+        "configurable": false,
+        "citation": "BrainFlow 5.24.0, brainflow_boards.cpp:645–655 (915009af).",
+        "note": "Original Enophone. Paired Bluetooth, 250 Hz. Ear positions are illustrative."
       },
       {
         "device_type": "muse_s",
