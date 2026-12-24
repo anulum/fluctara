@@ -20,6 +20,8 @@ own sync bridge state, and the catalogue/feedback routes stay stateless.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -30,22 +32,20 @@ from fluctara.server import _AUTH_SECRET, create_app
 _E = "/api/v2/vibrana-entrainment"
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the bridge; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.vibranaentrainmentcompat.require_biometric_choice", lambda user_id: None
-    )
-
-
 @pytest.fixture(scope="module")
 def app_client() -> TestClient:
     return TestClient(create_app())
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    ve._states.clear()
+def reset_state() -> Iterator[None]:
+    """Isolate the accounts that own bridge settings in this module."""
+    owners = ("alice", "bob", "carol", "dave")
+    for owner in owners:
+        ve.erase_user_data(owner)
+    yield
+    for owner in owners:
+        ve.erase_user_data(owner)
 
 
 def _auth(uid: str) -> dict[str, str]:
@@ -136,19 +136,28 @@ class TestSyncComputationConfinement:
         assert above_3hz["visual_freq_hz"] == 3.0
         assert above_3hz["octave_divisor"] == 4
 
-    def test_biometric_sync_is_owner_scoped(self, app_client: TestClient) -> None:
-        """Alice's biometric_adaptive mode does not apply HRV scaling to Bob's sync."""
+    def test_biometric_sync_is_owner_scoped(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """The same HRV input uses each account's choice and sync configuration."""
         _configure(app_client, "alice", sync_mode="biometric_adaptive", harmonic_divisor=2)
-        # Bob, unconfigured, runs the biometric endpoint under his own harmonic
-        # default -> 2.0/2 = 1.0, no biometric modifier applied.
-        body = app_client.post(
-            f"{_E}/sync/audio-biometric",
-            json={
-                "audio": {"audio_freq": 2.0, "coherence": 0.5, "amplitude": 0.5},
-                "biometrics": {"hrv_rmssd": 20.0},
-            },
-            headers=_auth("bob"),
-        ).json()
+        grant_biometrics("alice")
+        path = f"{_E}/sync/audio-biometric"
+        payload = {
+            "audio": {"audio_freq": 2.0, "coherence": 0.5, "amplitude": 0.5},
+            "biometrics": {"hrv_rmssd": 20.0},
+        }
+        scaled = app_client.post(path, json=payload, headers=_auth("alice"))
+        assert scaled.status_code == 200
+        assert scaled.json()["visual_freq_hz"] == 0.5
+
+        refused = app_client.post(path, json=payload, headers=_auth("bob"))
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("bob")
+        harmonic = app_client.post(path, json=payload, headers=_auth("bob"))
+        assert harmonic.status_code == 200
+        body = harmonic.json()
         assert body["sync_mode"] == "harmonic"
         assert body["visual_freq_hz"] == 1.0
 

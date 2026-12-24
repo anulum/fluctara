@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable, Iterator
 from types import TracebackType
 from typing import Any
 
@@ -18,23 +19,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 import fluctara.api.v1.vibranaentrainmentcompat as ve_module
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the bridge; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.vibranaentrainmentcompat.require_biometric_choice", lambda user_id: None
-    )
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
+def _isolate_sync_settings() -> Iterator[None]:
+    """Keep each synchronisation mode local to its test."""
+    ve_module.erase_user_data("test_user")
+    yield
+    ve_module.erase_user_data("test_user")
 
 
 class TestVibranaEntrainmentCompat:
@@ -55,7 +47,10 @@ class TestVibranaEntrainmentCompat:
         assert "visual_freq_hz" in body
         assert body["visual_freq_hz"] <= 3.0
 
-    def test_sync_audio_biometric(self, client: TestClient) -> None:
+    def test_sync_audio_biometric(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v2/vibrana-entrainment/sync/audio-biometric",
             json={
@@ -167,8 +162,11 @@ class TestVibranaEntrainmentSyncModes:
         # 8.0 Hz -> folded by 1:4 into 2.0 Hz
         assert r.json()["visual_freq_hz"] == 2.0
 
-    def test_biometric_adaptive_with_low_hrv(self, client: TestClient) -> None:
-        client.post(
+    def test_biometric_adaptive_with_low_hrv(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
+        configured = client.post(
             "/api/v2/vibrana-entrainment/configure",
             json={
                 "sync_mode": "biometric_adaptive",
@@ -177,6 +175,7 @@ class TestVibranaEntrainmentSyncModes:
                 "harmonic_divisor": 2,
             },
         )
+        assert configured.status_code == 200
         r = client.post(
             "/api/v2/vibrana-entrainment/sync/audio-biometric",
             json={
@@ -185,11 +184,15 @@ class TestVibranaEntrainmentSyncModes:
             },
         )
         assert r.status_code == 200
+        assert r.json()["octave_divisor"] == 1
         # 10 / 2 * (20/50 → clamped to 0.5) = 2.5
         assert r.json()["visual_freq_hz"] == pytest.approx(2.5, rel=0.01)
 
-    def test_biometric_adaptive_with_high_hrv(self, client: TestClient) -> None:
-        client.post(
+    def test_biometric_adaptive_with_high_hrv(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
+        configured = client.post(
             "/api/v2/vibrana-entrainment/configure",
             json={
                 "sync_mode": "biometric_adaptive",
@@ -198,6 +201,7 @@ class TestVibranaEntrainmentSyncModes:
                 "harmonic_divisor": 2,
             },
         )
+        assert configured.status_code == 200
         r = client.post(
             "/api/v2/vibrana-entrainment/sync/audio-biometric",
             json={
@@ -206,11 +210,12 @@ class TestVibranaEntrainmentSyncModes:
             },
         )
         assert r.status_code == 200
+        assert r.json()["octave_divisor"] == 4
         # 10 / 2 * 1.5 (clamped) = 7.5 -> folded by 1:4 to 1.875 Hz
         assert r.json()["visual_freq_hz"] == pytest.approx(1.875, rel=0.01)
 
     def test_biometric_adaptive_no_biometrics(self, client: TestClient) -> None:
-        client.post(
+        configured = client.post(
             "/api/v2/vibrana-entrainment/configure",
             json={
                 "sync_mode": "biometric_adaptive",
@@ -219,11 +224,13 @@ class TestVibranaEntrainmentSyncModes:
                 "harmonic_divisor": 2,
             },
         )
+        assert configured.status_code == 200
         r = client.post(
             "/api/v2/vibrana-entrainment/sync/audio-biometric",
             json={"audio": {"audio_freq": 10.0, "coherence": 0.5, "amplitude": 0.5}},
         )
         assert r.status_code == 200
+        assert r.json()["octave_divisor"] == 2
         # 10 / 2 = 5.0 -> folded by 1:2 to 2.5 Hz
         assert r.json()["visual_freq_hz"] == 2.5
 
