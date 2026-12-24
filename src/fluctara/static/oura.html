@@ -1,0 +1,81 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Oura account settings
+-->
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Oura · Fluctara</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <style>
+        main { width: min(100%, 42rem); margin: 0 auto; padding: 1.5rem; }
+        h1, h2, p, nav, fieldset { margin-bottom: 1rem; }
+        fieldset { border: none; }
+        label { display: block; padding: .5rem 0; cursor: pointer; }
+        input { margin-right: .5rem; }
+        .btn { min-height: 44px; margin: .25rem .25rem .25rem 0; }
+        .btn-primary { background: #1d4ed8; }
+        :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+    </style>
+</head>
+<body>
+<main data-provider="oura">
+    <nav><a href="settings.html#integrations">Back to settings</a></nav>
+    <h1>Oura</h1>
+    <p>Sync after your ring uploads to Oura. This imports saved readings.
+       It does not connect to your ring for live feedback.</p>
+    <p>Oura requires access to your personal information to identify your account.
+       Fluctara keeps only the account identifier from that response.
+       Step totals begin with the first full local day after permission. Sleep sessions show time in bed, while hours asleep
+       exclude time awake.</p>
+    <p>A later sync can correct a reading or its times. Deleted readings stay
+       deleted. Oura and Google Health together can use up to 40,000 of your 50,000 tracker entries.</p>
+    <noscript>JavaScript is required to link your account.</noscript>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p><a id="signin" href="auth.html" hidden>Sign in to Fluctara</a></p>
+    <form id="link" class="card" hidden>
+        <h2>Choose readings for your tracker</h2>
+        <p>Fluctara reads the types you select from the time you give permission.
+           Oura groups some readings under one permission. Fluctara imports only
+           your selection when you sync and stores it encrypted on this server.</p>
+        <fieldset>
+            <legend>Read access</legend>
+            <label><input type="checkbox" name="scope" value="heart_rate">Heart rate</label>
+            <label><input type="checkbox" name="scope" value="respiratory_rate">Breathing rate during sleep</label>
+            <label><input type="checkbox" name="scope" value="steps">Steps</label>
+            <label><input type="checkbox" name="scope" value="sleep_session">Sleep sessions</label>
+            <label><input type="checkbox" name="scope" value="sleep_duration">Hours asleep</label>
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Give permission and continue to Oura</button>
+    </form>
+    <section class="card" id="connected" hidden>
+        <h2>Linked account</h2>
+        <p id="selection"></p>
+        <button class="btn btn-primary" id="sync">Sync readings</button>
+        <button class="btn btn-secondary" id="disconnect">Disconnect Oura</button>
+    </section>
+    <section class="card">
+        <h2>Import permissions</h2>
+        <p>Withdrawing permission stops new imports. Disconnecting removes local
+           access and asks Oura to revoke access. Both keep earlier readings.
+           Delete individual readings in your tracker or request account erasure
+           in your privacy settings. To keep a deleted reading from returning on
+           sync, we keep an encrypted fingerprint of its source identifier until
+           you erase your account.</p>
+        <div id="permissions"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/google_health.js"></script>
+</body>
+</html>

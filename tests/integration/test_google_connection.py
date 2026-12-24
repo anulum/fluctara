@@ -808,6 +808,17 @@ def test_google_limit_keeps_room_for_self_reports() -> None:
         with pytest.raises(ObservationLimitReached):
             add(MAX_GOOGLE_OBSERVATIONS)
         tracker.record_self_report("owner", type_id="mood", started_at=moment, value=5)
+    other = tracker.grant_consent("owner", source="oura", scope=["heart_rate"])
+    with pytest.raises(ObservationLimitReached):
+        tracker.import_observation(
+            "owner",
+            type_id="heart_rate",
+            source="oura",
+            source_record_id="0",
+            value=70,
+            started_at=moment,
+            consent_id=other["id"],
+        )
     assert tracker.count_observations("owner") == MAX_GOOGLE_OBSERVATIONS + 1
 
 

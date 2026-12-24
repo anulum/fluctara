@@ -148,8 +148,7 @@ Google sends hourly heart-rate averages through rollUp. Each request
 covers at most 14 days. Only complete UTC hours after permission count.
 The timestamp is the beginning of the hour. A partial first hour is
 excluded and the current hour waits for the next sync after it ends.
-The tracker accepts up to 40,000 Google readings per account across all
-types. The overall limit is 50,000, including manual and other entries.
+Google Health and Oura share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
 At either limit HTTP 409 leaves the page available for retry.
 
 The `skipped` count includes measurements outside tracker bounds,
@@ -215,3 +214,90 @@ synchronises the account, then compares the mean over that hour.
 An incomplete sync, missing readings or ambiguous permissions stop the
 comparison. A cloud account may combine devices. The result cannot
 establish the accuracy of any particular sensor.
+
+## Oura
+
+In Settings → Integrations → Oura, select readings and grant permission.
+Finish the Oura prompt, let the ring upload to the Oura app, then choose
+Sync readings. This imports saved data for your wellness tracker.
+It grants no research or clinical permission.
+
+### What gets imported
+
+Heart rate uses individual samples in beats per minute. Steps use the
+daily total at the activity document timestamp. The tracker excludes a partial
+first day using the activity date and the timestamp's local offset. Sleep sessions cover bedtime start
+to end in seconds. Hours asleep use total sleep duration. Breathing rate
+uses average breaths per minute during sleep. Sessions starting before
+permission are excluded. The connector omits average HRV because the
+schema does not identify the statistic and unit required for RMSSD.
+
+Oura groups activity and sleep under the `daily` permission. Heart rate
+requires `heartrate`. Linking also needs `personal` to retrieve the
+account identifier. The connector discards the rest of that response.
+Declining required permissions can prevent linking or importing.
+The tracker only writes selected types. One Oura identity can be linked
+to one account at a time.
+
+### Operator setup
+
+Register an Oura application and its exact same-origin HTTPS callback
+at `/static/oura.html`. Keep query strings out of access logs on the
+callback and webhook paths. Keep `FLUCTARA_PHI_ENCRYPTION_KEY` stable
+across workers. Set `FLUCTARA_OURA_CLIENT_ID`, `FLUCTARA_OURA_CLIENT_SECRET`
+and `FLUCTARA_OURA_REDIRECT_URI` privately. Missing configuration returns
+HTTP 501. Also set `FLUCTARA_OURA_VERIFICATION_TOKEN` for webhooks.
+Use a separate random value for that token.
+
+The API prefix is `/api/v1/health-data/oura`. Create a tracker consent
+with source `oura` and one or more of `heart_rate`, `steps`, `sleep_session`,
+`sleep_duration` and `respiratory_rate`. All account calls require login.
+
+1. POST `/authorize` with `consent_id` and open the returned
+   `authorization_url`. The one-use state expires in ten minutes.
+2. POST `/callback` with `state` and `code`. The server verifies PKCE,
+   binds the account and seals its credentials. GET `/connection`
+   returns connection status or null.
+3. POST `/sync` to read up to 20 pages. Repeat while `has_more` is true.
+   The server rotates expiring credentials and verifies the Oura identity.
+   If refresh fails after Oura consumed the single-use token, disconnect
+   and link again. A completed scan overlaps the last day on the next
+   sync to catch late uploads. Duplicate readings count as processed.
+   The same source record can revise its value and measurement times under
+   the original permission. Oura and Google Health share a limit of
+   40,000 readings within the 50,000 entries per account.
+4. DELETE `/connection` to remove local access and request revocation
+   at Oura. The implementation uses GET for Oura's documented revocation
+   URL. Verify revocation in Oura if the provider call fails. Withdrawing
+   tracker consent stops imports. Neither action erases prior readings.
+   Local deletions suppress reimport. Account erasure removes the stored
+   records, suppression digests, credentials and notification state.
+
+### Change notifications
+
+Use the public HTTPS address of `/api/v1/health-data/oura/webhook` as
+the callback. GET answers Oura's verification challenge. POST checks
+the signature on the original bytes and a five-minute delivery window.
+Notifications request a rescan from consent because the event time
+can differ from the measurement time. They never directly modify history.
+The next authenticated sync finishes any current scan before replaying.
+Heart rate has no subscription in the current schema. Sync after upload.
+
+Run `python -m fluctara.health_data.connectors.oura_notifications list`
+with the operator settings. In place of `list`, use
+`create CALLBACK_URL sleep update` to subscribe. Register each desired
+combination of `sleep` or `daily_activity` with `create`, `update`
+or `delete`. Use `renew ID` before the reported expiry or `delete ID`
+to stop a subscription. Subscriptions belong to the application.
+
+### Protocol check
+
+Run `python -m fluctara.devices.bench.oura --replay` for a local
+comparison using synthetic data. For a separately authorised account
+use the same three private bench settings as Google Health and run
+`python -m fluctara.devices.bench.oura --live --owner-authorized --hour-ending TIME`.
+Use a complete UTC hour within the past 24 hours. The result weights
+each distinct sample equally. It cannot establish continuous coverage
+or qualify a ring. Live OAuth and hardware still require operator testing.
+
+See [Oura authentication](https://cloud.ouraring.com/docs/authentication) and the [Oura V2 API](https://cloud.ouraring.com/v2/docs).

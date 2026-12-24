@@ -63,8 +63,10 @@ from fluctara.health_data.observations import (
 MAX_OBSERVATIONS_PER_ACCOUNT = 50_000
 """Most observations one account may hold."""
 
-MAX_GOOGLE_OBSERVATIONS = 40_000
-"""Leave at least ten thousand places outside the Google Health allocation."""
+_CLOUD_SOURCES = frozenset({"google_health", "oura"})
+_MAX_CLOUD_OBSERVATIONS = 40_000
+MAX_GOOGLE_OBSERVATIONS = _MAX_CLOUD_OBSERVATIONS
+"""Shared cloud limit, retaining the original public Google ceiling name."""
 
 MAX_CONSENTS_PER_ACCOUNT = 200
 """Most consent records one account may hold, granted or withdrawn."""
@@ -120,6 +122,7 @@ class HealthDataStore(PersistentEngineMixin):
             row.get("dedupe_key") or row["id"]: row["id"]
             for row in self._all_observations(user_id)
             if row.get("source") == source
+            or (source in _CLOUD_SOURCES and row.get("source") in _CLOUD_SOURCES)
         }
 
     @staticmethod
@@ -305,7 +308,7 @@ class HealthDataStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record one observation a device or application produced, under an active consent.
 
-        A replay does not add another observation. Google Health can revise the
+        A replay does not add another observation. Google Health and Oura can revise the
         value and measurement times together under the original active grant.
 
         Parameters
@@ -370,7 +373,7 @@ class HealthDataStore(PersistentEngineMixin):
                         )
                 if self._load_owned("suppression", self._marker(user_id, key), user_id):
                     raise ObservationSuppressed
-            if source_name == "google_health" and len(keys) >= MAX_GOOGLE_OBSERVATIONS:
+            if source_name in _CLOUD_SOURCES and len(keys) >= _MAX_CLOUD_OBSERVATIONS:
                 raise ObservationLimitReached
             record = self._record(
                 user_id,
@@ -396,8 +399,8 @@ class HealthDataStore(PersistentEngineMixin):
         started_at: str,
         ended_at: str | None,
     ) -> dict[str, Any]:
-        """Validate the Google value and measurement times under the original locked grant."""
-        if stored["source"] != "google_health" or stored["consent_id"] != grant_id:
+        """Validate the provider value and measurement times under the original locked grant."""
+        if stored["source"] not in _CLOUD_SOURCES or stored["consent_id"] != grant_id:
             return stored
         corrected = build_observation(
             observation_id=stored["id"],

@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Google Health account linking
+// Fluctara — Tracker account linking
 'use strict';
 
 (async function () {
@@ -12,7 +12,12 @@
     const query = new URLSearchParams(location.search);
     history.replaceState(null, '', location.pathname);
     const root = '/api/v1/health-data';
-    const connector = root + '/google-health';
+    const oura = document.querySelector('main').dataset.provider === 'oura';
+    const connector = root + (oura ? '/oura' : '/google-health');
+    const source = oura ? 'oura' : 'google_health';
+    const provider = oura ? 'Oura' : 'Google';
+    const name = oura ? 'Oura' : 'Google Health';
+    const origin = oura ? 'https://cloud.ouraring.com' : 'https://accounts.google.com';
     const status = byId('status');
     const link = byId('link');
     const sync = byId('sync');
@@ -34,7 +39,7 @@
 
     async function update() {
         const result = await send(root + '/consents');
-        const grants = result.consents.filter(row => row.source === 'google_health' && !row.revoked_at);
+        const grants = result.consents.filter(row => row.source === source && !row.revoked_at);
         const permissions = byId('permissions');
         permissions.replaceChildren();
         for (const grant of grants) {
@@ -81,9 +86,9 @@
             byId('signin').hidden = error.message !== '401';
             status.textContent = ({
                 '401': 'Sign in to Fluctara and start again.',
-                '501': 'Google Health is not configured on this server.',
-                '409': 'Google or tracker limit reached. Remove readings before syncing again.',
-                '502': 'Google could not confirm the request. Check access in your Google account.'
+                '501': name + ' is not configured on this server.',
+                '409': provider + ' or tracker limit reached. Remove readings before syncing again.',
+                '502': provider + ' could not confirm the request. Check your account permissions.'
             })[error.message] || 'The request failed. Check your permissions and reload this page.';
         } finally {
             document.querySelector('main').inert = false;
@@ -99,10 +104,10 @@
             return;
         }
         run(async () => {
-            const grant = await send(root + '/consents', 'POST', {source: 'google_health', scope});
+            const grant = await send(root + '/consents', 'POST', {source, scope});
             const result = await send(connector + '/authorize', 'POST', {consent_id: grant.id});
             const target = new URL(result.authorization_url);
-            if (target.origin !== 'https://accounts.google.com') throw new Error();
+            if (target.origin !== origin) throw new Error();
             location.assign(target.href);
         });
     };
@@ -122,10 +127,10 @@
             return;
         }
         if (query.has('error') || query.getAll('code').length !== 1 || query.getAll('state').length !== 1) {
-            status.textContent = 'Google authorization was not completed. Review your permissions below.';
+            status.textContent = provider + ' authorization was not completed. Review your permissions below.';
             return;
         }
         await send(connector + '/callback', 'POST', {state: query.get('state'), code: query.get('code')});
-        status.textContent = 'Google Health connected. Choose Sync readings to import.';
+        status.textContent = name + ' connected. Choose Sync readings to import.';
     });
 })();

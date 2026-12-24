@@ -178,6 +178,10 @@ OTHER_OPERATIONS = {
     ),
     # Google returns only linking metadata, receipts or an empty acknowledgement.
     # Reading imported observations still goes through the tracker routes.
+    "oura": (
+        "authorize_oura complete_oura sync_oura disconnect_oura oura_status "
+        "verify_oura_webhook oura_webhook"
+    ),
     "google_health": (
         "authorize_google_health complete_google_health sync_google_health "
         "disconnect_google_health google_health_status google_health_webhook"

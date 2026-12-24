@@ -61,6 +61,7 @@ QUOTA_EXEMPT_PATHS: frozenset[str] = frozenset(
         "/ready",
         "/api/v1/billing/webhook",
         "/api/v1/order-checkout/webhooks/polar",
+        "/api/v1/health-data/oura/webhook",
         "/api/v1/health-data/google-health/webhook",
         "/api/v2/terra/webhook",
     }

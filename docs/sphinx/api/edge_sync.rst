@@ -118,7 +118,7 @@ Official Constraints
   Fitbit OAuth on 2026-11-02 <https://developers.google.com/health/about>`__.
   The legacy client refuses all requests locally. Google Health API access
   requires fresh Google OAuth consent. See the wellness tracker for the separate server connector.
-* Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync:
+* For Oura V2, sync the ring with its app first. Then use Settings → Integrations → Oura to import saved readings into the wellness tracker. See
   `V2 API <https://cloud.ouraring.com/v2/docs>`__ and
   `authentication <https://cloud.ouraring.com/docs/authentication>`__.
 * Polar AccessLink requires OAuth, user registration, consent and resilient

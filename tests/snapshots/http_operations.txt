@@ -17,6 +17,7 @@ DELETE /api/v1/gamification/leaderboard/participation leave_leaderboard_api_v1_g
 DELETE /api/v1/health-data/consents/{consent_id} withdraw_consent_api_v1_health_data_consents__consent_id__delete 200
 DELETE /api/v1/health-data/google-health/connection disconnect_google_health_api_v1_health_data_google_health_connection_delete 200
 DELETE /api/v1/health-data/observations/{observation_id} delete_observation_api_v1_health_data_observations__observation_id__delete 200
+DELETE /api/v1/health-data/oura/connection disconnect_oura_api_v1_health_data_oura_connection_delete 200
 DELETE /api/v1/hub/partners/{partner_id}/api-key revoke_partner_key_api_v1_hub_partners__partner_id__api_key_delete 200
 DELETE /api/v1/hub/webhooks/{webhook_id} delete_webhook_api_v1_hub_webhooks__webhook_id__delete 200
 DELETE /api/v1/lif/workspace delete_lif_workspace_api_v1_lif_workspace_delete 200
@@ -414,6 +415,8 @@ GET /api/v1/health-data/consents list_consents_api_v1_health_data_consents_get 2
 GET /api/v1/health-data/google-health/connection google_health_status_api_v1_health_data_google_health_connection_get 200
 GET /api/v1/health-data/observations list_observations_api_v1_health_data_observations_get 200
 GET /api/v1/health-data/observations/{observation_id} get_observation_api_v1_health_data_observations__observation_id__get 200
+GET /api/v1/health-data/oura/connection oura_status_api_v1_health_data_oura_connection_get 200
+GET /api/v1/health-data/oura/webhook verify_oura_webhook_api_v1_health_data_oura_webhook_get 200
 GET /api/v1/health-data/today observations_today_api_v1_health_data_today_get 200
 GET /api/v1/health-data/trends/{type_id} observation_trend_api_v1_health_data_trends__type_id__get 200
 GET /api/v1/health-data/types list_types_api_v1_health_data_types_get 200
@@ -1716,6 +1719,10 @@ POST /api/v1/health-data/google-health/callback complete_google_health_api_v1_he
 POST /api/v1/health-data/google-health/sync sync_google_health_api_v1_health_data_google_health_sync_post 200
 POST /api/v1/health-data/google-health/webhook google_health_webhook_api_v1_health_data_google_health_webhook_post 200,204
 POST /api/v1/health-data/observations record_observation_api_v1_health_data_observations_post 201
+POST /api/v1/health-data/oura/authorize authorize_oura_api_v1_health_data_oura_authorize_post 200
+POST /api/v1/health-data/oura/callback complete_oura_api_v1_health_data_oura_callback_post 200
+POST /api/v1/health-data/oura/sync sync_oura_api_v1_health_data_oura_sync_post 200
+POST /api/v1/health-data/oura/webhook oura_webhook_api_v1_health_data_oura_webhook_post 200
 POST /api/v1/hrv/adjust adjust_hrv_api_v1_hrv_adjust_post 200
 POST /api/v1/hrv/scan scan_hrv_api_v1_hrv_scan_post 200
 POST /api/v1/hub/partners register_partner_api_v1_hub_partners_post 200
