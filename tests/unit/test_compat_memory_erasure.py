@@ -889,6 +889,18 @@ def test_cloud_collab_gamification_marketplace_compat_erasure_via_public_routes(
             mod.erase_user_data(bob_id)
 
 
+def _analytics_history(client: TestClient, user_id: str) -> list[dict[str, Any]]:
+    """Read the fixed historical session even after the default month has elapsed."""
+    reply = client.get(
+        f"/api/v3/analytics/sessions/history/{user_id}", params={"time_range": "all_time"}
+    )
+    assert reply.status_code == 200
+    body = reply.json()
+    assert body["time_range"] == "all_time"
+    sessions: list[dict[str, Any]] = body["sessions"]
+    return sessions
+
+
 def test_no_double_counting_between_biometric_and_compat_memory_components(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1105,6 +1117,10 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
             ).json()["room_id"]
             ids[uid]["xr_room"] = xr_room
 
+        assert len(_analytics_history(alice, alice_id)) == 1
+        bob_history = _analytics_history(bob, bob_id)
+        assert len(bob_history) == 1
+
         # Bob hosts a second room Alice does not join, and Alice joins Bob's first room.
         bob_solo_xr_room = bob.post(
             "/api/v3/xr/social/room/create",
@@ -1184,8 +1200,8 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
         assert alice.get(f"/api/v3/advanced-ai/coach/history/{alice_id}").json()["history"] == []
         assert len(bob.get(f"/api/v3/advanced-ai/coach/history/{bob_id}").json()["history"]) >= 1
 
-        assert alice.get(f"/api/v3/analytics/sessions/history/{alice_id}").json()["sessions"] == []
-        assert len(bob.get(f"/api/v3/analytics/sessions/history/{bob_id}").json()["sessions"]) == 1
+        assert _analytics_history(alice, alice_id) == []
+        assert _analytics_history(bob, bob_id) == bob_history
         assert alice.get(f"/api/v3/analytics/goals/{alice_id}").json()["goals"] == []
         assert len(bob.get(f"/api/v3/analytics/goals/{bob_id}").json()["goals"]) == 1
 
