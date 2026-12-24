@@ -19,7 +19,7 @@ The cost of *reaching* the engine through the Python binding is measured instead
 Eighty lines with no inference. `generate_response` returns a formatted string and its own documentation says it "does not perform model inference". Benchmarking it would measure `format!` and publish the result under the name of a language-model path. It becomes measurable when the ONNX integration listed as remaining on the roadmap actually lands.
 
 `fluctara-onnx`  
-One accessor that builds the process ONNX Runtime environment once and returns it. It performs no computation of its own; its only cost is ONNX Runtime's one-time initialisation, which is paid by and belongs to the engines that load models. A benchmark would time `OnceLock` access.
+The shared accessor checks AVX2 support on x86-64 before the first ONNX Runtime initialisation. It caches either the environment or the refusal. Model loading pays that one-time cost. Timing subsequent calls would measure access to the cached result.
 
 ## What would change this
 

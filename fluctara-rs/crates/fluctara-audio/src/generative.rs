@@ -147,6 +147,14 @@ mod tests {
     fn valid_model_returns_its_exact_bounded_output() {
         let mut engine = engine("tile_tanh.onnx");
         let latent = engine.create_latent(400.0, 10.0, 0.25);
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            assert_eq!(
+                engine.generate(latent).unwrap_err(),
+                "Generative model is unavailable"
+            );
+            return;
+        }
         let expected: Vec<f32> = (0..50)
             .flat_map(|_| latent.iter().map(|value| value.tanh()))
             .collect();
@@ -168,6 +176,16 @@ mod tests {
         let mut first = engine("tile_tanh.onnx");
         let mut second = engine("tile_tanh.onnx");
         let latent = vec![0.25; 16];
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            for session in [&mut first, &mut second] {
+                assert_eq!(
+                    session.generate(latent.clone()).unwrap_err(),
+                    "Generative model is unavailable"
+                );
+            }
+            return;
+        }
         let samples = first
             .generate(latent.clone())
             .expect("first engine renders");
@@ -178,6 +196,18 @@ mod tests {
     fn invalid_latent_is_refused_before_inference() {
         let mut engine = engine("tile_tanh.onnx");
         let mut non_finite = vec![0.0; 16];
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            assert_eq!(
+                engine.generate(vec![f32::NAN; 16]).unwrap_err(),
+                "Generative model is unavailable"
+            );
+            assert_eq!(
+                engine.generate(vec![0.0; 15]).unwrap_err(),
+                "Generative model is unavailable"
+            );
+            return;
+        }
         non_finite[3] = f32::NAN;
         assert_eq!(
             engine.generate(non_finite),
@@ -193,6 +223,22 @@ mod tests {
     #[test]
     fn model_outputs_that_are_not_audio_are_refused() {
         let latent = vec![0.5; 16];
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            for name in [
+                "log_zero.onnx",
+                "empty_output.onnx",
+                "renamed_output.onnx",
+                "renamed_input.onnx",
+                "double_output.onnx",
+            ] {
+                assert_eq!(
+                    engine(name).generate(latent.clone()).unwrap_err(),
+                    "Generative model is unavailable"
+                );
+            }
+            return;
+        }
         for name in ["log_zero.onnx", "empty_output.onnx"] {
             assert_eq!(
                 engine(name).generate(latent.clone()),

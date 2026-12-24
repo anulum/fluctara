@@ -24,8 +24,21 @@ to regenerate them.
 
 from __future__ import annotations
 
+import platform
 import struct
+import sys
 from pathlib import Path
+
+
+def host_lacks_onnx_instructions() -> bool:
+    """Check Linux x86-64 CPU flags independently of the native runtime guard."""
+    if sys.platform != "linux" or platform.machine() != "x86_64":
+        return False
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("flags"):
+            return "avx2" not in line.split()
+    raise AssertionError("No x86 CPU flags reported")
+
 
 LATENT_DIM = 16
 """Latent width every fixture graph accepts."""

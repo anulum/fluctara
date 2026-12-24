@@ -23,6 +23,8 @@ import fluctara_engine
 import numpy as np
 import pytest
 
+from tests.fixtures.generative_onnx_models import host_lacks_onnx_instructions
+
 SAMPLES = 4_096
 
 
@@ -139,6 +141,10 @@ def test_binaural_channels_own_independent_storage() -> None:
 def test_the_generative_engine_returns_a_native_double_buffer() -> None:
     """The model output crosses the boundary as the same owned array type."""
     engine = fluctara_engine.RustGenerativeEngine(str(GENERATIVE_MODEL), 16, 48_000)
+    if host_lacks_onnx_instructions():
+        with pytest.raises(RuntimeError, match="Generative model is unavailable"):
+            engine.generate(engine.create_latent(200.0, 10.0, 0.0))
+        return
     rendered = engine.generate(engine.create_latent(200.0, 10.0, 0.0))
     assert isinstance(rendered, array)
     assert rendered.typecode == "d"

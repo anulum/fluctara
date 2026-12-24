@@ -136,6 +136,18 @@ mod tests {
             sample_rate: 8_000,
         });
         let language = ArcaneSapienceEngine::new(&model());
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            assert_eq!(
+                audio.generate(vec![0.25; 16]).unwrap_err(),
+                "Generative model is unavailable"
+            );
+            assert_eq!(
+                language.generate_response("system", "hello", "hr 60"),
+                "[Fallback] Processing context: hr 60. Received: hello"
+            );
+            return;
+        }
         assert!(audio.generate(vec![0.25; 16]).is_ok());
         assert_eq!(
             language.generate_response("system", "hello", "hr 60"),

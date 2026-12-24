@@ -30,6 +30,7 @@ from httpx2 import Response
 
 from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.audio.synthesizer import _HAS_RUST
+from tests.fixtures.generative_onnx_models import host_lacks_onnx_instructions
 
 needs_engine = pytest.mark.skipif(
     not _HAS_RUST, reason="the route renders only with fluctara_engine"
@@ -335,6 +336,15 @@ def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
         "/api/v1/audio/generative",
         json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000},
     )
+    if host_lacks_onnx_instructions():
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Generative model is unavailable"}
+        assert response.headers["x-fluctara-operation-state"] == "released"
+        usage = client.get("/api/v1/audio/usage")
+        assert usage.status_code == 200
+        assert usage.json()["remaining"] == 100
+        assert usage.json()["completed"] == 0
+        return
     assert response.status_code == 200, response.text
     with wave.open(io.BytesIO(response.content)) as rendered:
         assert (rendered.getframerate(), rendered.getnframes()) == (8000, 800)
@@ -365,6 +375,8 @@ def test_generative_unusable_model_output_is_refused_and_released(
         json={"latent_dim": 16, "duration_s": duration_s, "sample_rate": 8000},
     )
     assert response.status_code == 503, response.text
+    if host_lacks_onnx_instructions():
+        detail = "Generative model is unavailable"
     assert response.json() == {"detail": detail}
     assert response.headers["x-fluctara-operation-state"] == "released"
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100

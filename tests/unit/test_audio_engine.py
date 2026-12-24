@@ -38,6 +38,7 @@ from fluctara.audio.synthesizer import (
     stereo_to_wav_bytes,
 )
 from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY as GENERATIVE_FIXTURES
+from tests.fixtures.generative_onnx_models import host_lacks_onnx_instructions
 from tests.unit._perf_budget import perf_budget
 
 
@@ -718,6 +719,10 @@ class TestAudioSynthesizerRustPath:
         params = GenerativeParams(
             model_path=str(GENERATIVE_FIXTURES / "tile_tanh.onnx"), latent_dim=16
         )
+        if host_lacks_onnx_instructions():
+            with pytest.raises(RuntimeError, match="Generative model is unavailable"):
+                self.engine.ai_soundscape(params, 400.0, 10.0, 0.1)
+            return
         out = self.engine.ai_soundscape(params, 400.0, 10.0, 0.1)
         assert out.dtype == np.float32 and out.shape == (800,)
         assert np.isfinite(out).all() and np.abs(out).max() <= 1.0
@@ -727,7 +732,12 @@ class TestAudioSynthesizerRustPath:
         params = GenerativeParams(
             model_path=str(GENERATIVE_FIXTURES / "tile_tanh.onnx"), latent_dim=16
         )
-        with pytest.raises(RuntimeError, match="does not match the requested duration"):
+        message = (
+            "Generative model is unavailable"
+            if host_lacks_onnx_instructions()
+            else "does not match the requested duration"
+        )
+        with pytest.raises(RuntimeError, match=message):
             self.engine.ai_soundscape(params, 400.0, 10.0, 0.2)
 
     @pytest.mark.parametrize(
@@ -744,6 +754,8 @@ class TestAudioSynthesizerRustPath:
     ) -> None:
         """Native refusals of non-audio output or unreadable models surface as RuntimeError."""
         params = GenerativeParams(model_path=str(GENERATIVE_FIXTURES / fixture), latent_dim=16)
+        if host_lacks_onnx_instructions():
+            message = "Generative model is unavailable"
         with pytest.raises(RuntimeError, match=message):
             self.engine.ai_soundscape(params, 400.0, 10.0, 0.1)
 

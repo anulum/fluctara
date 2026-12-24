@@ -25,6 +25,7 @@ from fluctara.sleep.sleep_gate import (
     resolve_biosignal_backend,
     verify_onnx_model_sha256,
 )
+from tests.fixtures.generative_onnx_models import host_lacks_onnx_instructions
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WASM_DIR = REPO_ROOT / "src" / "fluctara" / "static" / "wasm"
@@ -178,7 +179,12 @@ def test_onnx_sha256_integrity_refuses_tamper_and_unpinned_weights(tmp_path: Pat
     valid_file.write_bytes(valid_onnx)
     valid_digest = hashlib.sha256(valid_onnx).hexdigest()
     assert verify_onnx_model_sha256(valid_file, valid_digest.upper()) == valid_digest
-    assert resolve_biosignal_backend(valid_file, valid_digest) == "onnx_verified"
+    if host_lacks_onnx_instructions():
+        with pytest.raises(ValueError, match="requires AVX2"):
+            resolve_biosignal_backend(valid_file, valid_digest)
+        assert resolve_biosignal_backend(None, None) == "rule_based_fallback"
+    else:
+        assert resolve_biosignal_backend(valid_file, valid_digest) == "onnx_verified"
 
     # Missing digest when a model path is supplied MUST fail closed (no unpinned weights).
     with pytest.raises(ValueError, match="64 hexadecimal"):

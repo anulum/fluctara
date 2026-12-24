@@ -100,11 +100,18 @@ pub enum OnnxIntegrityError {
 ///
 /// # Errors
 ///
-/// Returns ONNX Runtime's message when the environment cannot be built. The
-/// failure is kept: later calls return the same message instead of retrying.
+/// Refuses x86-64 hosts without AVX2 before entering the bundled runtime.
+/// Caches the refusal or initialisation error for subsequent callers.
 pub fn environment() -> Result<&'static Environment, String> {
     ENVIRONMENT
-        .get_or_init(|| ort::init().build().map_err(|error| error.to_string()))
+        .get_or_init(|| {
+            // The bundled ONNX NodeProto constructor uses AVX2 even when parsing a graph.
+            #[cfg(target_arch = "x86_64")]
+            if !std::is_x86_feature_detected!("avx2") {
+                return Err("ONNX Runtime requires AVX2 on x86-64".to_owned());
+            }
+            ort::init().build().map_err(|error| error.to_string())
+        })
         .as_ref()
         .map_err(Clone::clone)
 }
@@ -411,6 +418,16 @@ mod tests {
 
     #[test]
     fn every_caller_receives_the_one_process_environment() {
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            for _ in 0..2 {
+                assert_eq!(
+                    environment().err().as_deref(),
+                    Some("ONNX Runtime requires AVX2 on x86-64")
+                );
+            }
+            return;
+        }
         let first = environment().expect("the ONNX Runtime environment builds");
         let second = environment().expect("the environment is returned again");
         assert!(std::ptr::eq(first, second));
@@ -555,10 +572,18 @@ mod tests {
             f.write_all(&bytes).expect("write");
         }
         let digest = hex::encode(Sha256::digest(&bytes));
-        let backend = resolve_biosignal_backend(Some(&model_path), Some(&digest))
-            .expect("valid ONNX Identity model with matching SHA-256 must load into ORT");
-        assert_eq!(backend, BiosignalRuntimeBackend::OnnxVerified);
-
+        let result = resolve_biosignal_backend(Some(&model_path), Some(&digest));
         let _ = std::fs::remove_dir_all(&dir);
+        #[cfg(target_arch = "x86_64")]
+        if !std::is_x86_feature_detected!("avx2") {
+            assert!(
+                matches!(result, Err(OnnxIntegrityError::Runtime(message)) if message.contains("AVX2"))
+            );
+            return;
+        }
+        assert_eq!(
+            result.expect("valid verified model loads"),
+            BiosignalRuntimeBackend::OnnxVerified
+        );
     }
 }
