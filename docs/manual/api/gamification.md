@@ -107,3 +107,14 @@ A request counts only while the requester's own record exists, so erasing an acc
 | Challenge templates and views     | `src/fluctara/rewards/challenges.py`     |
 | Display-name policy and ranking   | `src/fluctara/rewards/leaderboard.py`    |
 | Persistence (`GenericStore`, engine `gamification`) | `src/fluctara/rewards/store.py` |
+
+## Compatibility API status
+
+Only operators can read `GET /api/v3/gamification/status`. The counts cover
+the serving process. `active_users` counts accounts with a progress record,
+`active_challenges` counts active challenges and `leaderboard_size` counts
+accounts listed on the leaderboard.
+
+The route returns HTTP 401 without authentication and HTTP 403 for other
+signed-in accounts. They can still read their own progress, the catalogues
+and the shared leaderboard.

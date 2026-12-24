@@ -558,9 +558,9 @@ class RedeemRewardRequest(BaseModel):
 # -----------------------------------------------------------------------------
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(require_operator)])
 def get_gamification_status() -> dict[str, Any]:
-    """Return the surface status and in-memory counts."""
+    """Show operators the service status and counts across all accounts in this process."""
     with _LOCK:
         return {
             "status": "operational",

@@ -90,7 +90,7 @@ class TestStatus:
 
     def test_status(self, client: TestClient) -> None:
         """The status reports the surface and its counts."""
-        body = client.get(f"{_BASE}/status").json()
+        body = client.get(f"{_BASE}/status", headers=OPS).json()
         assert body["status"] == "operational"
         assert body["phase"] == 33
         assert body["active_users"] == 0

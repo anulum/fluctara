@@ -69,6 +69,33 @@ class TestGuard:
         assert client.get(f"{B}/progress/{ALICE}").status_code == 401
         assert client.post(f"{B}/xp/add", json={"user_id": ALICE, "amount": 1}).status_code == 401
 
+    def test_platform_status_requires_an_operator(self, client: TestClient) -> None:
+        """Only an operator sees process totals, even when the leaderboard is empty."""
+        status = f"{B}/status"
+        assert client.get(status).status_code == 401
+        assert client.get(status, headers=A).status_code == 403
+        for user, headers in ((ALICE, A), (MALLORY, M)):
+            assert client.get(f"{B}/progress/{user}", headers=headers).is_success
+        listed = client.post(
+            f"{B}/leaderboard/update", json={"user_id": ALICE, "username": "Alice"}, headers=A
+        )
+        assert listed.is_success
+        assert client.post(
+            f"{B}/challenges/create", json={"template_index": 0}, headers=OPS
+        ).is_success
+        for headers in (A, M):
+            refused = client.get(status, headers=headers)
+            assert refused.status_code == 403
+            assert refused.json() == {"detail": "Operator role required"}
+        assert client.get(status, headers=OPS).json() == {
+            "status": "operational",
+            "phase": 33,
+            "module": "gamification_system",
+            "active_users": 2,
+            "active_challenges": 1,
+            "leaderboard_size": 1,
+        }
+
 
 class TestOperatorAdjustments:
     """Awards are operator actions, never the recipient's or another account's."""
@@ -212,7 +239,6 @@ class TestSharedSurfaces:
     @pytest.mark.parametrize(
         "path",
         [
-            "/status",
             "/levels",
             "/achievements",
             "/achievements/categories",
