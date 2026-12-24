@@ -341,15 +341,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.191",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.192",
       "name": "libc",
-      "version": "0.2.191",
+      "version": "0.2.192",
       "description": "Raw FFI bindings to platform libraries like libc.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+          "content": "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
         }
       ],
       "licenses": [
@@ -357,7 +357,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/libc@0.2.191",
+      "purl": "pkg:cargo/libc@0.2.192",
       "externalReferences": [
         {
           "type": "vcs",
@@ -1050,7 +1050,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#itoa@1.0.19"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.191"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.192"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#lock_api@0.5.0",
@@ -1074,7 +1074,7 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#parking_lot_core@0.10.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.191",
+        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.192",
         "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.6"
       ]
     },
