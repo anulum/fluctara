@@ -15,23 +15,30 @@ exception fallbacks, the entraining subsystem hooks (lazarus, vibrana, spaceweat
 with their no-coordinator, no-score, exception and summary-none branches, feed-data with
 and without EEG and HR-RR, finalize across every optional insight subsystem in its
 present, falsy-return and exception forms, persistence to the session store, and device
-cleanup. Driven with mock subsystems; the orchestrator has no Rust path.
+cleanup. The persistence checks use SQLite and native protocol selection. Other cases inject
+subsystems to exercise specific response and fault paths.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
+from contextlib import closing
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 from pydantic import ValidationError
 
+from fluctara.db.sessions import SessionStore
 from fluctara.devices.catalog import DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.orchestrator import DeviceOrchestrator
+from fluctara.evs.scorer import EVSScorer
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 from fluctara.sessions.orchestrator import CgmReadingRejected, SessionOrchestrator
 from tests.unit._optional import must
@@ -945,7 +952,6 @@ def test_configure_sets_all_subsystems() -> None:
         "coordinator": MagicMock(),
         "recommender": MagicMock(),
         "device_manager": MagicMock(),
-        "session_store": MagicMock(),
         "outcome_tracker": MagicMock(),
         "lazarus": MagicMock(),
         "vibrana": MagicMock(),
@@ -955,7 +961,9 @@ def test_configure_sets_all_subsystems() -> None:
         "spaceweather": MagicMock(),
         "cgm": MagicMock(),
     }
-    orch.configure(**mocks)
+    with closing(SessionStore()) as store:
+        orch.configure(session_store=store, **mocks)
+        assert orch._session_store is store
     for key, mock in mocks.items():
         assert getattr(orch, f"_{key}") is mock, f"_{key} not set"
 
@@ -1137,13 +1145,83 @@ def test_finalize_empty_evs_summary_keeps_defaults() -> None:
     assert summary["evs_grade"] == "F"
 
 
-def test_finalize_persists_to_session_store() -> None:
-    """The finished session is stored."""
+def test_finalize_persists_to_session_store(tmp_path: Path) -> None:
+    """One completed session survives reopening the store with its protocol and event count."""
+    path = tmp_path / "sessions.sqlite"
     orch = SessionOrchestrator()
-    store = MagicMock()
-    summary = _run_full_session(orch, session_store=store)
-    assert summary["state"] == "complete"
-    store.create.assert_called_once()
+    samples = [20.0 * math.sin(math.tau * 10 * i / 256) for i in range(1280)]
+    packet = {"eeg_channels": [samples]}
+    with closing(SessionStore(path)) as store:
+        if find_spec("fluctara_engine") is None:
+            orch.configure(session_store=store)
+            orch.start(_default_config(baseline_duration_s=0.01))
+            time.sleep(0.02)
+            with pytest.raises(RuntimeError, match="ProtocolRunner requires the Rust engine"):
+                orch.tick(packet)
+            orch.end_without_record()
+            assert store.list_recent() == []
+            return
+
+        orch.configure(evs=EVSScorer(window_seconds=1.0), session_store=store)
+        orch.start(
+            _default_config(baseline_duration_s=0.01, target_duration_s=0.01, cooldown_s=0.01)
+        )
+        time.sleep(0.02)
+        assert must(orch.tick(packet))["state"] == "adapting"
+        assert must(orch.tick(packet))["state"] == "entraining"
+        time.sleep(0.02)
+        assert must(orch.tick(packet))["state"] == "cooldown"
+        assert store.list_recent() == []
+        time.sleep(0.02)
+        summary = must(orch.tick(packet))
+        assert summary["state"] == "complete"
+        assert summary["protocol_id"] == "instant_calm"
+        assert summary["telemetry_count"] == 3
+        assert summary["aborted"] is False
+        assert orch.tick(packet) is None
+
+    with closing(SessionStore(path)) as reopened:
+        [record] = reopened.list_recent()
+        assert record.protocol_id == summary["protocol_id"]
+        assert record.state == {"telemetry_count": 3, "aborted": False}
+
+
+def test_session_store_distinguishes_abort_from_withdrawal(tmp_path: Path) -> None:
+    """An abort records progress, while ending without a record leaves the store untouched."""
+    path = tmp_path / "sessions.sqlite"
+    orch = SessionOrchestrator()
+    with closing(SessionStore(path)) as store:
+        orch.configure(session_store=store)
+        # An abort before protocol selection must leave no session row.
+        orch.start(_default_config(baseline_duration_s=999))
+        assert orch.abort()["aborted"] is True
+        assert store.list_recent() == []
+        if find_spec("fluctara_engine") is None:
+            orch.start(_default_config(baseline_duration_s=999))
+            assert must(orch.tick({}))["state"] == "baseline"
+            orch.end_without_record()
+            assert orch.telemetry() == []
+            assert store.list_recent() == []
+            return
+
+        config = _default_config(baseline_duration_s=0.01)
+        orch.start(config)
+        time.sleep(0.02)
+        assert must(orch.tick({}))["state"] == "adapting"
+        orch.end_without_record()
+        assert orch.telemetry() == []
+        assert store.list_recent() == []
+        assert orch.state == SessionState.IDLE
+
+        orch.start(config)
+        time.sleep(0.02)
+        assert must(orch.tick({}))["state"] == "adapting"
+        assert orch.abort()["aborted"] is True
+        assert orch.state == SessionState.IDLE
+    with closing(SessionStore(path)) as reopened:
+        [record] = reopened.list_recent()
+        assert record.protocol_id == "instant_calm"
+        assert record.state == {"telemetry_count": 1, "aborted": True}
 
 
 def test_finalize_subsystems_falsy_returns_omit_insights() -> None:
