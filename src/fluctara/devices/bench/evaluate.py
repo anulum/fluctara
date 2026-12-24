@@ -152,6 +152,7 @@ def evaluate_capture(
 
 
 def _check(spec: CheckSpec, value: int | None) -> BenchCheck:
+    """Compare a measurement against its cited threshold and record missing values."""
     threshold = (
         None
         if spec.comparator is None or spec.limit is None or spec.source_id is None
@@ -188,6 +189,7 @@ def _measure(
     bench: BenchProcedure,
     replay: ReplayResult | None,
 ) -> dict[str, int]:
+    """Collect lifecycle, timing and signal measurements for the selected bench procedure."""
     values = {"reconnect_recoveries": reconnect_summary(capture.lifecycle).recoveries}
     if replay is None or not replay.frames or len(replay.frames) != len(capture.packets):
         return values
@@ -235,6 +237,7 @@ def _measure(
 def _test_signal(
     frames: Sequence[SignalFrame], rate: Fraction, nominal_hz: Fraction
 ) -> dict[str, int]:
+    """Measure worst frequency error and median amplitude across usable test channels."""
     channels: dict[str, list[float]] = {}
     for frame in frames:
         for descriptor, values in zip(frame.channels, signal_frame_channels(frame), strict=True):
@@ -263,6 +266,7 @@ def _test_signal(
 
 
 def _duration_ns(capture: DeviceSessionCapture) -> int:
+    """Measure the time span of packet and lifecycle arrivals in nanoseconds."""
     times = [packet.host_receive_ns for packet in capture.packets] + [
         event.host_receive_ns for event in capture.lifecycle
     ]

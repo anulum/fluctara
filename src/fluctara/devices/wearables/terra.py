@@ -38,6 +38,7 @@ class TerraClient:
         return bool(self._api_key and self._dev_id)
 
     def _headers(self) -> dict[str, str]:
+        """Prepare Terra API credentials and the JSON content type for a request."""
         return {
             "x-api-key": self._api_key,
             "dev-id": self._dev_id,
@@ -67,6 +68,7 @@ class TerraClient:
             return result
 
     async def _query(self, path: str, user_id: str, start: str, end: str) -> dict[str, Any]:
+        """Encode the user ID and date range into a Terra query and fetch its result."""
         query = urlencode(
             {"user_id": user_id, "start_date": start, "end_date": end},
             quote_via=quote,
@@ -90,6 +92,7 @@ class TerraClient:
         return await self._query("/daily", user_id, start, end)
 
     async def _get(self, endpoint: str) -> dict[str, Any]:
+        """Issue an authenticated Terra GET request and decode the JSON response."""
         try:
             import aiohttp
         except ImportError as exc:

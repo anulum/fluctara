@@ -74,10 +74,12 @@ GAZEPOINT_ENABLE_COMMANDS = (
 
 
 def _clamp_angle(deg: float) -> float:
+    """Limit a gaze angle to the range from minus 90 to 90 degrees."""
     return max(-90.0, min(90.0, deg))
 
 
 def _extract_rec_attrs(line: str) -> dict[str, str]:
+    """Check the record length and extract attributes from a Gazepoint REC line."""
     if len(line) > MAX_GAZEPOINT_LINE_BYTES:
         raise ValueError("Gazepoint record line exceeds maximum permitted length.")
     match = _REC_TAG_RE.match(line.strip())
@@ -87,6 +89,7 @@ def _extract_rec_attrs(line: str) -> dict[str, str]:
 
 
 def _parse_float_attr(attrs: dict[str, str], key: str) -> float:
+    """Require a named Gazepoint attribute and parse it as a finite number."""
     if key not in attrs:
         raise ValueError(f"Gazepoint <REC> record missing required attribute {key!r}.")
     try:

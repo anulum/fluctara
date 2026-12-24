@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
 
 def _probe_rust_sensor_projector() -> tuple[bool, Any]:
+    """Report whether the native engine is installed and expose its projector if available."""
     if importlib.util.find_spec("fluctara_engine") is None:
         return False, None
     engine_mod = importlib.import_module("fluctara_engine")
@@ -72,6 +73,7 @@ class SensorProjectorRefusalError(ValueError):
 
 
 def _wrap_tau(angle: float) -> float:
+    """Wrap an angle in radians into one turn starting at zero."""
     rem = math.fmod(angle, math.tau)
     if rem < 0.0:
         shifted = rem + math.tau
@@ -80,6 +82,7 @@ def _wrap_tau(angle: float) -> float:
 
 
 def _parse_mode(mode: str) -> EstimatorModeLiteral:
+    """Normalise the projection mode and reject unsupported names."""
     lowered = mode.lower()
     if lowered == "auto":
         return "auto"
@@ -152,6 +155,8 @@ class ChannelProjectionConfig:
 
 @dataclass
 class _ChannelState:
+    """Track one channel’s filter, oscillator, timing and sample history."""
+
     initialized: bool = False
     dc_mean: float = 0.0
     phi_nco: float = 0.0
@@ -174,6 +179,8 @@ class _ChannelState:
 
 @dataclass
 class _PairAccumulator:
+    """Accumulate phase differences and weighted imaginary components for two channels."""
+
     count: int = 0
     sum_cos: float = 0.0
     sum_sin: float = 0.0
@@ -182,6 +189,7 @@ class _PairAccumulator:
 
 
 def _infer_nominal_center_hz(measure_lower: str) -> float:
+    """Estimate a nominal centre frequency in hertz from the measurement name."""
     if any(
         tok in measure_lower
         for tok in ("resp", "breath", "fnirs", "hbo", "hbr", "eda", "gsr", "temp", "pupil")
@@ -209,6 +217,7 @@ def _resolve_mode_and_center_hz(
     descriptor: ChannelDescriptor,
     rate_hz: float,
 ) -> tuple[EstimatorModeLiteral, float]:
+    """Resolve the projection mode and constrain the centre frequency to the sample rate."""
     m = descriptor.measure_id.lower()
     u = descriptor.unit_ucum.lower()
     if cfg.mode == "auto":
@@ -231,6 +240,7 @@ def _sample_at(
     sample_count: int,
     sample_idx: int,
 ) -> float:
+    """Read one channel sample from a channel-major or interleaved frame."""
     if layout is SampleLayout.CHANNEL_MAJOR:
         flat_idx = chan_pos * sample_count + sample_idx
     else:
@@ -239,6 +249,7 @@ def _sample_at(
 
 
 def _channel_quality_flags(frame: SignalFrame, channel_index: int) -> tuple[bool, bool]:
+    """Collect invalid and warning flags applicable to the selected channel."""
     invalid = False
     warning = False
     for item in frame.quality:
@@ -504,6 +515,7 @@ class ReferenceSensorProjector:
 
     @staticmethod
     def _dc_blocker_phase_lead(alpha_dc: float, omega_rad_s: float, dt: float) -> float:
+        """Compute the DC blocker’s phase lead at the given angular frequency and time step."""
         w_dt = max(1.0e-12, min(math.pi - 1.0e-12, omega_rad_s * dt))
         half = 0.5 * w_dt
         return math.atan2(alpha_dc * math.cos(half), (2.0 - alpha_dc) * math.sin(half))
@@ -520,6 +532,7 @@ class ReferenceSensorProjector:
         rate_hz: float,
         f0_eff: float,
     ) -> None:
+        """Advance the channel filter and phase-locked loop over the sampled signal."""
         dt = 1.0 / rate_hz
         omega0 = math.tau * f0_eff
         if not state.initialized or abs(state.last_omega0 - omega0) > 1.0e-9:
@@ -586,6 +599,7 @@ class ReferenceSensorProjector:
         rate_hz: float,
         unit_ucum: str,
     ) -> None:
+        """Update beat phase from interbeat intervals supplied in seconds or milliseconds."""
         unit_scale_ms = 1_000.0 if unit_ucum.lower() == "s" else 1.0
         dt = 1.0 / rate_hz
         for s in range(sample_count):
@@ -613,6 +627,7 @@ class ReferenceSensorProjector:
                 state.phase_est = _wrap_tau(state.phase_est + state.omega_est * elapsed_s)
 
     def _accumulate_shrinkage(self, touched_keys: list[tuple[str, int]]) -> None:
+        """Accumulate pairwise phase statistics for active channels touched by this update."""
         touched_set = set(touched_keys)
         active = [
             (k, f"{k[0]}:{k[1]}", st.phase_est, st.amp_est, st.last_quality)
@@ -825,6 +840,7 @@ class SensorBusRouter:
         }
 
     def _apply_kuramoto_updates(self, updates: list[KuramotoObsTuple]) -> None:
+        """Send observations within the configured channel bounds to the Kuramoto model."""
         assert self._kuramoto is not None
         max_obs = int(self._kuramoto.artifact.payload["observation_channel_count"])
         bounded = [u for u in updates if 0 <= u[0] < max_obs]

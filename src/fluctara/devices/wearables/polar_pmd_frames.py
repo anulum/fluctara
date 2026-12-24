@@ -193,6 +193,7 @@ class PolarEdrExtractor:
 
 
 def _relative_device_ticks_ns(timestamp_ns: int, origin_timestamp_ns: int | None) -> int:
+    """Derive nonnegative device ticks in nanoseconds relative to the optional time origin."""
     rel = (
         timestamp_ns - origin_timestamp_ns
         if origin_timestamp_ns is not None
@@ -218,6 +219,7 @@ def _build_polar_signal_frame(
     channel_values: Sequence[Sequence[float]],
     quality: list[QualityAnnotation] | None = None,
 ) -> SignalFrame:
+    """Flatten Polar channel samples into a signal frame with device timing metadata."""
     sample_count = len(channel_values[0])
     flat_values: list[int | float] = [float(v) for ch in channel_values for v in ch]
     return SignalFrame(

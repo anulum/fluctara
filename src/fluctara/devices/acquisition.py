@@ -92,6 +92,8 @@ class AcquisitionObservation(BaseModel):
 
 @dataclass(frozen=True)
 class _Cursor:
+    """Track the epoch, sequence, ticks and digest of the reference frame."""
+
     epoch_id: str
     sequence: int
     ticks: int
@@ -200,6 +202,7 @@ class AcquisitionMonitor:
         seen_epochs: set[str],
         digest: str,
     ) -> AcquisitionState:
+        """Classify frame continuity against the cursor and previously observed epochs."""
         sequence = frame.time.sequence
         if sequence is None:
             return AcquisitionState.UNSEQUENCED
@@ -234,6 +237,7 @@ class AcquisitionMonitor:
         arrival: ArrivalObservation,
         retention_policy_ref: str | None,
     ) -> AcquisitionObservation:
+        """Build an acquisition observation with timing, provenance and retention information."""
         source_time = frame.time if frame is not None else None
         acquisition_time = (
             source_time

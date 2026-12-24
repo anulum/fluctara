@@ -127,6 +127,7 @@ jobs:
         run: |
           interrogate -v --config pyproject.toml src/fluctara
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/commerce
+          interrogate --config pyproject.toml --fail-under 100 src/fluctara/devices
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/ops
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy

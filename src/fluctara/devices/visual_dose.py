@@ -40,10 +40,12 @@ class VisualCalibrationConflictError(ValueError):
 
 
 def _canonical(value: object) -> str:
+    """Render calibration data as compact JSON with stable key order."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def _digest(request: VisualCalibrationInput, revision: int) -> str:
+    """Hash the calibration request together with the profile revision."""
     payload = {"revision": revision, "input": request.model_dump(mode="json")}
     return hashlib.sha256(_canonical(payload).encode()).hexdigest()
 
@@ -63,10 +65,12 @@ class VisualCalibrationService(PersistentEngineMixin):
 
     @staticmethod
     def _owner_key(owner_id: str, profile_id: str) -> str:
+        """Hash the owner and visual profile IDs together for storage."""
         return hashlib.sha256(f"{owner_id}\0{profile_id}".encode()).hexdigest()
 
     @staticmethod
     def _profile(value: object) -> VisualCalibrationProfile:
+        """Require a profile object and validate the stored visual calibration."""
         if not isinstance(value, dict):
             raise VisualCalibrationConflictError("stored visual calibration is malformed")
         return VisualCalibrationProfile.model_validate(value)
@@ -86,6 +90,7 @@ class VisualCalibrationService(PersistentEngineMixin):
         wire = _canonical(request.model_dump(mode="json"))
 
         def create() -> dict[str, Any]:
+            """Require revision zero for a new profile and retain the initial request result."""
             if request.expected_revision != 0:
                 raise VisualCalibrationConflictError("new profile expected_revision must be zero")
             profile = VisualCalibrationProfile(
@@ -102,6 +107,7 @@ class VisualCalibrationService(PersistentEngineMixin):
             }
 
         def revise(record: dict[str, Any]) -> dict[str, Any]:
+            """Reuse a matching request or store a new profile revision with its replay result."""
             inputs = record.setdefault("inputs", {})
             prior = inputs.get(request.idempotency_key)
             if prior is not None:
@@ -155,6 +161,7 @@ class VisualCalibrationService(PersistentEngineMixin):
         capability: CapabilityDescriptor,
         qualification: QualificationClaim,
     ) -> None:
+        """Check that the capability and authority records identify the calibrated actuator."""
         if capability.descriptor_id != request.display_id:
             raise VisualCalibrationConflictError("calibration display does not match capability")
         if capability.revision != request.capability_revision:

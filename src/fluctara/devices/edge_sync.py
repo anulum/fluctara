@@ -46,6 +46,8 @@ _LIMITATIONS = (
 
 @dataclass
 class _ReplayState:
+    """Track permissions, connectivity, buffered records and cursor state during replay."""
+
     required_permissions: frozenset[str]
     buffer_capacity: int
     buffer_retention_ns: int
@@ -112,6 +114,7 @@ def verify_edge_sync_receipt(receipt: EdgeSyncReceipt) -> bool:
 
 
 def _apply_event(state: _ReplayState, event: EdgeSyncEvent) -> EdgeSyncFinding:
+    """Dispatch an edge event and compare the observed outcome with the expected one."""
     observed, detail = {
         EdgeEventKind.GRANT_PERMISSION: _grant_permission,
         EdgeEventKind.REVOKE_PERMISSION: _revoke_permission,
@@ -138,6 +141,7 @@ def _grant_permission(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Record the permission grant and update node readiness."""
     permission_id = _permission_id(event)
     state.granted_permissions.add(permission_id)
     if state.permission_ready:
@@ -149,6 +153,7 @@ def _revoke_permission(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Remove the permission grant and mark the node as having lost permission."""
     permission_id = _permission_id(event)
     state.granted_permissions.discard(permission_id)
     state.node_state = EdgeNodeState.PERMISSION_LOST
@@ -159,6 +164,7 @@ def _connect(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Mark the transport connected and recompute node readiness."""
     del event
     state.connected = True
     state.node_state = _connected_state(state)
@@ -169,6 +175,7 @@ def _disconnect(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Mark the transport offline while preserving the buffer for later relay."""
     del event
     state.connected = False
     state.node_state = EdgeNodeState.OFFLINE
@@ -179,6 +186,7 @@ def _ingest(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Check permissions and record identity before admitting data to the bounded buffer."""
     record = _record(event)
     if not state.permission_ready:
         state.rejected_records += 1
@@ -256,6 +264,7 @@ def _begin_relay(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Start a relay without removing records that still await acknowledgement."""
     del event
     if not state.permission_ready:
         state.rejected_records += 1
@@ -276,6 +285,7 @@ def _acknowledge(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Validate the cursor and remove only explicitly acknowledged records."""
     cursor = _cursor(event)
     if cursor.expires_at_ns is not None and cursor.expires_at_ns <= event.occurred_at_ns:
         state.cursor = None
@@ -314,6 +324,7 @@ def _reset_cursor(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Discard the cursor and require a bounded reread with duplicate detection."""
     del event
     state.cursor = None
     state.node_state = EdgeNodeState.DEGRADED
@@ -327,6 +338,7 @@ def _expire_buffer(
     state: _ReplayState,
     event: EdgeSyncEvent,
 ) -> tuple[ReplayOutcome, str]:
+    """Remove unacknowledged records whose retention interval has elapsed."""
     expired = [
         record_id
         for record_id, record in state.buffer.items()
@@ -343,6 +355,7 @@ def _expire_buffer(
 
 
 def _connected_state(state: _ReplayState) -> EdgeNodeState:
+    """Derive node state from permission readiness, transport and buffered records."""
     if not state.permission_ready:
         return EdgeNodeState.IDLE
     if not state.connected:
@@ -353,22 +366,27 @@ def _connected_state(state: _ReplayState) -> EdgeNodeState:
 
 
 def _has_capacity(state: _ReplayState) -> bool:
+    """Check whether the buffer has room for another record."""
     return len(state.buffer) < state.buffer_capacity
 
 
 def _permission_id(event: EdgeSyncEvent) -> str:
+    """Read the permission identifier from a validated permission event."""
     return cast(str, event.permission_id)
 
 
 def _record(event: EdgeSyncEvent) -> EdgeRecord:
+    """Extract the record carried by a validated ingestion event."""
     return cast(EdgeRecord, event.record)
 
 
 def _cursor(event: EdgeSyncEvent) -> SyncCursor:
+    """Extract the sync cursor from a validated acknowledgement event."""
     return cast(SyncCursor, event.cursor)
 
 
 def _receipt_digest(payload: dict[str, object]) -> str:
+    """Hash the canonical JSON replay receipt and prefix the digest with its algorithm."""
     import hashlib
     import json
 

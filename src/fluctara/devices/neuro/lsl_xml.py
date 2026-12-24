@@ -446,6 +446,7 @@ def parse_lsl_xml_document(xml_text: str) -> LslXmlNode:
     node_count = 0
 
     def _on_start(name: str, _attrs: dict[str, str]) -> None:
+        """Enforce XML depth and node limits before opening a new element."""
         nonlocal node_count
         node_count += 1
         if len(stack) >= MAX_LSL_XML_DEPTH or node_count > MAX_LSL_XML_NODES:
@@ -453,9 +454,11 @@ def parse_lsl_xml_document(xml_text: str) -> LslXmlNode:
         stack.append((name, [], []))
 
     def _on_char(data: str) -> None:
+        """Append a text fragment to the current LSL element."""
         stack[-1][1].append(data)
 
     def _on_end(_name: str) -> None:
+        """Assemble the completed node and attach it to its parent or the document roots."""
         tag, chunks, children = stack.pop()
         node = LslXmlNode(tag=tag, text="".join(chunks), children=tuple(children))
         if stack:

@@ -74,6 +74,7 @@ class SyntheticDevice:
             self._thread = None
 
     def _run(self, callback: Callable[[dict[str, Any]], None]) -> None:
+        """Generate seeded EEG and heart interval data for the enabled sensors until stopped."""
         eeg_rng = np.random.default_rng(self.eeg_config.seed if self.eeg_config else 42)
         hr_rng = np.random.default_rng(self.hr_config.seed if self.hr_config else 43)
 

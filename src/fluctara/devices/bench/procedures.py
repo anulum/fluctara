@@ -178,6 +178,7 @@ def _test_signal_procedure(
     rate_source: str,
     counter: CounterSpec,
 ) -> BenchProcedure:
+    """Define an ADS1299 bench procedure using the slow test signal frequency."""
     return BenchProcedure(
         procedure_id=procedure_id,
         version=1,
@@ -270,6 +271,7 @@ def _test_signal_procedure(
 
 
 def _implemented_paths() -> frozenset[tuple[DeviceType, DeviceTransport]]:
+    """List device and transport pairs with an implemented but unqualified adapter."""
     return frozenset(
         (info.device_type, path.transport)
         for info in DEVICE_CATALOG.values()

@@ -74,6 +74,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     @staticmethod
     def _owner_key(owner_id: str, record_id: str) -> str:
+        """Scope a capability record ID to its owner."""
         return f"{owner_id}:{record_id}"
 
     @staticmethod
@@ -81,6 +82,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         descriptor: CapabilityDescriptor,
         last_event: DiscoveryEvent | None,
     ) -> dict[str, Any]:
+        """Serialise a descriptor with the most recent discovery event, if present."""
         return {
             "descriptor": descriptor.model_dump(mode="json", by_alias=True),
             "last_event": (
@@ -92,6 +94,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     @staticmethod
     def _descriptor_from_record(record: dict[str, Any]) -> CapabilityDescriptor:
+        """Require a stored descriptor object and validate it against the capability schema."""
         descriptor = record.get("descriptor")
         if not isinstance(descriptor, dict):
             raise CapabilityConflictError("stored capability descriptor is malformed")
@@ -99,6 +102,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     @staticmethod
     def _event_from_record(record: dict[str, Any]) -> DiscoveryEvent:
+        """Require a stored event object and validate it as a discovery event."""
         event = record.get("event")
         if not isinstance(event, dict):
             raise CapabilityConflictError("stored discovery event is malformed")
@@ -211,6 +215,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
                 raise CapabilityNotFoundError("capability device not found")
 
             def apply_transition(record: dict[str, Any]) -> dict[str, Any]:
+                """Apply the event once and reject conflicting reuse of the last event ID."""
                 current = self._descriptor_from_record(record)
                 last_event_payload = record.get("last_event")
                 if isinstance(last_event_payload, dict):
@@ -251,6 +256,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     @staticmethod
     def _validated_descriptor_event(event: DiscoveryEvent) -> CapabilityDescriptor:
+        """Require a supplied descriptor in a present or degraded state."""
         descriptor = event.descriptor
         if descriptor is None:
             raise CapabilityConflictError(f"{event.event_type.value} requires a descriptor")
@@ -268,6 +274,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         current: CapabilityDescriptor,
         event: DiscoveryEvent,
     ) -> CapabilityDescriptor:
+        """Apply a discovery event to the current capability state."""
         if event.event_type is DiscoveryEventType.HOT_PLUGGED:
             if current.state not in {
                 DeviceCapabilityState.DISCONNECTED,
@@ -309,6 +316,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         current: CapabilityDescriptor,
         event: DiscoveryEvent,
     ) -> CapabilityDescriptor:
+        """Update the affected permission and mark the descriptor as having lost permission."""
         permission_id = event.permission_id
         if permission_id is None:
             raise CapabilityConflictError("permission_lost requires permission_id")
@@ -342,6 +350,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         descriptor: CapabilityDescriptor,
         **updates: object,
     ) -> CapabilityDescriptor:
+        """Revalidate the descriptor after applying the requested field changes."""
         payload = descriptor.model_dump(mode="python", by_alias=True)
         payload.update(updates)
         return CapabilityDescriptor.model_validate(payload)
@@ -443,6 +452,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     @staticmethod
     def _blocked_state_reason(descriptor: CapabilityDescriptor) -> str | None:
+        """Explain why the current device state blocks negotiation, if applicable."""
         if descriptor.state in {
             DeviceCapabilityState.FIRMWARE_DRIFT,
             DeviceCapabilityState.DISCONNECTED,
@@ -456,6 +466,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         descriptor: CapabilityDescriptor,
         requirement: CapabilityRequirement,
     ) -> CapabilitySelection | RejectedCapability:
+        """Match the requirement to a usable channel or explain why negotiation failed."""
         candidates = sorted(
             (
                 channel
@@ -565,6 +576,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         requirement: CapabilityRequirement,
         reason_code: str,
     ) -> RejectedCapability:
+        """Attach a human-readable explanation to a channel rejection code."""
         details = {
             "unsupported_modality": "no channel supports the requested role and modality",
             "degraded_mode": "all matching channels are disabled by a degraded mode",
@@ -589,6 +601,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         channel: CapabilityChannel,
         requirement: CapabilityRequirement,
     ) -> float | None:
+        """Choose a sample rate within the overlap of channel and requirement bounds."""
         minimum_hz = max(channel.rate.minimum_hz, requirement.minimum_rate_hz)
         maximum_hz = min(channel.rate.maximum_hz, requirement.maximum_rate_hz)
         if maximum_hz < minimum_hz:
@@ -613,6 +626,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         channel: CapabilityChannel,
         requirement: CapabilityRequirement,
     ) -> str | None:
+        """Choose the first compatible transport from the channel’s declared options."""
         transport_by_id: dict[str, TransportDescriptor] = {
             item.transport_id: item for item in descriptor.transports
         }
@@ -631,6 +645,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         channel: CapabilityChannel,
         requirement: CapabilityRequirement,
     ) -> bool:
+        """Require grants for permissions specified by either the channel or the requirement."""
         permission_by_id = {item.permission_id: item for item in descriptor.permissions}
         required = set(channel.permission_ids) | set(requirement.required_permission_ids)
         return all(
@@ -644,6 +659,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         channel: CapabilityChannel,
         requirement: CapabilityRequirement,
     ) -> bool:
+        """Check that the channel offers all required telemetry identifiers."""
         available = {item.telemetry_id for item in channel.telemetry if item.available}
         return set(requirement.required_telemetry_ids) <= available
 
@@ -652,6 +668,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         descriptor: CapabilityDescriptor,
         channel: CapabilityChannel,
     ) -> bool:
+        """Flag an unknown device or a channel marked as an unqualified output."""
         return (
             descriptor.identity.unknown_device
             or channel.qualification_state is QualificationState.UNQUALIFIED_OUTPUT

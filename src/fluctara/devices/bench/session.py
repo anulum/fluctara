@@ -244,6 +244,7 @@ def record_brainflow_session(
     closing = threading.Lock()
 
     def close_once(_reason: str = "closed") -> None:
+        """Record one disconnect time even if several callbacks close the session."""
         with closing:
             if not ended.is_set():
                 recorder.add_lifecycle(LifecycleKind.DISCONNECTED, arrival_ns=time.monotonic_ns())
@@ -298,6 +299,7 @@ def _version_label(value: str) -> str:
 
 
 def _require_brainflow() -> None:
+    """Require the optional BrainFlow dependency before starting a bench session."""
     if not HAS_BRAINFLOW:
         raise RuntimeError("brainflow is required for bench sessions; install fluctara[devices]")
 
@@ -410,6 +412,7 @@ def record_lsl_session(
     closing = threading.Lock()
 
     def close_once(_reason: str = "closed") -> None:
+        """Serialise closure so the recorder receives a single disconnect event."""
         with closing:
             if not ended.is_set():
                 recorder.add_lifecycle(LifecycleKind.DISCONNECTED, arrival_ns=time.monotonic_ns())

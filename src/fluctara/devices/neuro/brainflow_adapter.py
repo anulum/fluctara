@@ -209,12 +209,14 @@ _GANGLION_FIRMWARE = (
 
 
 def _ganglion_impedance(driver: str) -> SourcedRowUnit:
+    """Describe Ganglion electrode impedance in kilohms with firmware and driver provenance."""
     return SourcedRowUnit(
         "impedance", "electrode.impedance", "kOhm", 0.0, f"{_GANGLION_FIRMWARE}; {driver}"
     )
 
 
 def _battery_percent(source: str) -> SourcedRowUnit:
+    """Describe the battery charge row as a percentage and retain its source."""
     return SourcedRowUnit("battery", "device.battery_charge", "%", 0.0, source)
 
 
@@ -711,6 +713,7 @@ def parse_brainflow_descriptor(
     def take(
         rows: list[int], modality: str, measure_id: str, unit_ucum: str, placeholder: float | None
     ) -> None:
+        """Register the selected board rows with their channel descriptors and modalities."""
         for row in rows:
             seen_rows.add(row)
             row_indices.append(row)
@@ -727,6 +730,7 @@ def parse_brainflow_descriptor(
             modalities.append(modality)
 
     def unseen(descr_key: str) -> list[int]:
+        """List unclaimed board rows once each in descriptor order."""
         rows = [row for row in _extract_channel_rows(descr.get(descr_key)) if row not in seen_rows]
         return list(dict.fromkeys(rows))
 
@@ -1331,6 +1335,7 @@ class BrainFlowAdapter:
         on_lost: LossSink | None,
         on_chunk: ChunkSink | None = None,
     ) -> None:
+        """Poll board presets and forward arriving samples until the stop event is set."""
         board = self._board
         assert board is not None
         streams = list(self._preset_streams)
@@ -1429,6 +1434,7 @@ class BrainFlowAdapter:
         return [] if fallback is None else [fallback]
 
     def _make_preset_state(self, layout: BrainFlowPresetLayout) -> _PresetStreamState:
+        """Build a stream identity and frame factory for one board preset."""
         stream_id = (
             self.stream_id if layout.preset == 0 else f"{self.stream_id}:{layout.preset_label}"
         )

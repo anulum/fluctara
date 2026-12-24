@@ -103,6 +103,7 @@ def run_device_bench(args: argparse.Namespace) -> int:
 
 
 def _procedures(args: argparse.Namespace) -> int:
+    """Print bench procedures and acceptance criteria in text or JSON form."""
     if args.json:
         listing = {
             "acceptance_policy": {"id": ACCEPTANCE_POLICY_ID, "version": ACCEPTANCE_POLICY_VERSION},
@@ -142,6 +143,7 @@ def _limit_text(check: CheckSpec) -> str:
 
 
 def _procedure_json(bench: BenchProcedure) -> dict[str, Any]:
+    """Render a procedure with its version, sources and optional test frequency."""
     return {
         "procedure_id": bench.procedure_id,
         "version": bench.version,
@@ -164,6 +166,7 @@ def _procedure_json(bench: BenchProcedure) -> dict[str, Any]:
 
 
 def _inventory(args: argparse.Namespace) -> int:
+    """Seal a device inventory entry and write it to a new path."""
     output = _new_path(args.output)
     entry = seal_inventory_entry(
         entry_id=args.entry_id,
@@ -180,6 +183,7 @@ def _inventory(args: argparse.Namespace) -> int:
 
 
 def _capture(args: argparse.Namespace) -> int:
+    """Record a session for the selected device and save the capture to a new file."""
     output = _new_path(args.output)
     device_type = _device(args.device)
     info = DEVICE_CATALOG[device_type]
@@ -234,6 +238,7 @@ def _replay_capture(capture: DeviceSessionCapture) -> ReplayResult | None:
 
 
 def _replay(args: argparse.Namespace) -> int:
+    """Replay a capture and require both a matching result and a passing receipt."""
     output = None if args.output is None else _new_path(args.output)
     capture = _load_capture(args.capture)
     result = _replay_capture(capture)
@@ -263,6 +268,7 @@ def _replay(args: argparse.Namespace) -> int:
 
 
 def _evaluate(args: argparse.Namespace) -> int:
+    """Evaluate the capture and return success only for a passing bench verdict."""
     output = None if args.output is None else _new_path(args.output)
     capture = _load_capture(args.capture)
     info = bench_device_info(capture)
@@ -302,6 +308,7 @@ def _evaluate(args: argparse.Namespace) -> int:
 
 
 def _verify(args: argparse.Namespace) -> int:
+    """Parse the supplied bench files and report failure if any verification fails."""
     failures = 0
     for name in args.paths:
         try:
@@ -317,6 +324,7 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def _ladder(args: argparse.Namespace) -> int:
+    """Derive and display device qualification levels from published evidence."""
     inventory, records = load_published_evidence(Path(args.evidence))
     ladder = derive_ladder(inventory=inventory, records=records)
     if args.json:
@@ -340,6 +348,7 @@ def _ladder(args: argparse.Namespace) -> int:
 
 
 def _identity(contract: DeviceBenchContract) -> tuple[str, str]:
+    """Return the identifying key and digest for a supported bench contract."""
     if isinstance(contract, DeviceSessionCapture):
         return contract.capture_id, contract.capture_sha256
     if isinstance(contract, DeviceUnitInventory):
@@ -348,6 +357,7 @@ def _identity(contract: DeviceBenchContract) -> tuple[str, str]:
 
 
 def _device(value: str) -> DeviceType:
+    """Parse a device identifier and reject values outside the catalogue."""
     try:
         return DeviceType(value)
     except ValueError:
@@ -355,6 +365,7 @@ def _device(value: str) -> DeviceType:
 
 
 def _load_capture(name: str) -> DeviceSessionCapture:
+    """Read a bench file and require a device session capture."""
     contract = parse_device_bench_contract(Path(name).read_text(encoding="utf-8"))
     if not isinstance(contract, DeviceSessionCapture):
         raise ValueError(f"{name} is not a device session capture")
@@ -362,6 +373,7 @@ def _load_capture(name: str) -> DeviceSessionCapture:
 
 
 def _new_path(name: str) -> Path:
+    """Reject an output path that already exists."""
     path = Path(name)
     if path.exists():
         raise ValueError(f"refusing to overwrite {path}")
@@ -369,6 +381,7 @@ def _new_path(name: str) -> Path:
 
 
 def _write(path: Path, contract: DeviceBenchContract, mode: int) -> None:
+    """Render the canonical bench contract as indented JSON with a final newline."""
     rendered = json.dumps(
         json.loads(canonical_device_bench_json(contract)), indent=2, ensure_ascii=False
     )
@@ -376,6 +389,7 @@ def _write(path: Path, contract: DeviceBenchContract, mode: int) -> None:
 
 
 def _write_text(path: Path, text: str, mode: int) -> None:
+    """Create parent directories and write the text exclusively with the requested mode."""
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     with os.fdopen(descriptor, "w", encoding="utf-8") as stream:

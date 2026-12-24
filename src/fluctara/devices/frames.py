@@ -237,6 +237,7 @@ def signal_frame_channels(frame: SignalFrame) -> list[list[int | float]]:
 
 
 def _is_ibi_channel(measure_id: str, unit_ucum: str) -> bool:
+    """Recognise interbeat interval measures expressed in seconds or milliseconds."""
     m = measure_id.lower()
     u = unit_ucum.lower()
     return any(tok in m for tok in ("rr", "ibi", "interbeat")) and u in {"ms", "s"}
@@ -253,6 +254,7 @@ _NON_EEG_EXG_KEYS: dict[str, str] = {
 
 
 def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
+    """Identify EEG channels from the measure name or a microvolt unit."""
     m = measure_id.lower()
     u = unit_ucum.lower()
     return "eeg" in m or "potential" in m or u in {"uv", "µv"}

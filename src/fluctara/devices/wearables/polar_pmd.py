@@ -345,6 +345,7 @@ def _parse_polar_delta_channels(
     scale_factor: int,
     label: str,
 ) -> list[list[int]]:
+    """Decode packed Polar sample deltas into scaled values for each channel."""
     out: list[list[int]] = [[] for _ in range(channel_count)]
     pos = start_offset
     ref_size = ref_bytes_per_channel * channel_count

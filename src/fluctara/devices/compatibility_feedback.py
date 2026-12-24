@@ -52,6 +52,7 @@ class ConsumerOutputConflictError(ValueError):
 
 
 def _canonical(value: Any) -> str:
+    """Serialise feedback data as compact ASCII JSON with stable key order."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
@@ -67,14 +68,17 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
 
     @staticmethod
     def _owner_key(owner_id: str, record_id: str) -> str:
+        """Hash the owner and record identifiers together for storage."""
         return hashlib.sha256(f"{owner_id}\0{record_id}".encode()).hexdigest()
 
     @staticmethod
     def _profile_id(route_fingerprint: str) -> str:
+        """Derive the output profile ID from the first 24 characters of the route fingerprint."""
         return f"output.{route_fingerprint[:24]}"
 
     @staticmethod
     def _profile(record: dict[str, Any]) -> ConsumerOutputProfile:
+        """Validate the output profile stored in a compatibility record."""
         payload = record.get("profile")
         if not isinstance(payload, dict):
             raise ConsumerOutputConflictError("stored output profile is malformed")
@@ -82,6 +86,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
 
     @staticmethod
     def _feedback(record: dict[str, Any]) -> ConsumerOutputFeedback:
+        """Reject deleted feedback and validate the remaining feedback payload."""
         if record.get("deleted") is True:
             raise ConsumerOutputNotFoundError("consumer output feedback not found")
         payload = record.get("feedback")
@@ -95,6 +100,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         profile_id: str,
         revision: int,
     ) -> ConsumerOutputProfile:
+        """Derive playback limits, binaural eligibility and expiry from the route."""
         reasons: list[str] = []
         state = AdaptationState.ADAPTED
         playback_allowed = True
@@ -168,6 +174,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         input_wire = observation.model_dump(mode="json")
 
         def create() -> dict[str, Any]:
+            """Create the first profile revision and record the originating observation."""
             profile = self._adapt(observation, profile_id, 1)
             return {
                 "profile": profile.model_dump(mode="json"),
@@ -178,6 +185,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
             }
 
         def revise(record: dict[str, Any]) -> dict[str, Any]:
+            """Replay a matching observation or update the profile for a new observation."""
             inputs = record.setdefault("observation_inputs", {})
             prior = inputs.get(observation.observation_id)
             wire = _canonical(input_wire)
@@ -312,6 +320,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
             raise ConsumerOutputConflictError("replacement build does not match linked profile")
 
         def correct(record: dict[str, Any]) -> dict[str, Any]:
+            """Apply a feedback correction and track its input for replay."""
             current = self._feedback(record)
             corrections = record.setdefault("correction_inputs", {})
             prior = corrections.get(request.idempotency_key)
@@ -366,6 +375,7 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         wire = _canonical(request.model_dump(mode="json"))
 
         def erase(record: dict[str, Any]) -> dict[str, Any]:
+            """Record deletion and reject a repeated request with conflicting input."""
             if record.get("deleted") is True:
                 if record.get("delete_input") != wire:
                     raise ConsumerOutputConflictError("feedback was already deleted")

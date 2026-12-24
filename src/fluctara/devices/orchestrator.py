@@ -547,6 +547,7 @@ class DeviceOrchestrator:
         return projected
 
     def _on_device_data(self, device_id: str, data: dict[str, Any] | SignalFrame) -> None:
+        """Project incoming frames and check the owner’s biometric choice before dispatch."""
         canonical: SignalFrame | None
         projected: dict[str, Any]
         if isinstance(data, SignalFrame):
@@ -573,6 +574,7 @@ class DeviceOrchestrator:
         canonical: SignalFrame | None,
         projected: dict[str, Any],
     ) -> None:
+        """Update the connection’s stored data and count listener failures during dispatch."""
         with self._lock:
             conn = self._connections.get(device_id)
             if conn is None:

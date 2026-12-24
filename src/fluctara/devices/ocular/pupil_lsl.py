@@ -263,22 +263,27 @@ class OcularLslChannelMap:
 
 @dataclass(frozen=True)
 class _XmlNode:
+    """Represent one ocular stream metadata element with its text and ordered children."""
+
     tag: str
     text: str
     children: tuple[_XmlNode, ...] = ()
 
     def find(self, tag: str) -> _XmlNode | None:
+        """Return the first direct child with the requested tag, if present."""
         for child in self.children:
             if child.tag == tag:
                 return child
         return None
 
     def findtext(self, tag: str) -> str:
+        """Read the first matching child’s trimmed text or return an empty string."""
         child = self.find(tag)
         return child.text.strip() if child is not None else ""
 
 
 def _refuse_dtd_or_entity(*_args: object) -> None:
+    """Reject document type and entity declarations in ocular stream metadata."""
     raise OcularLslSchemaError("DTD or ENTITY declarations are refused in ocular LSL XML.")
 
 
@@ -294,6 +299,7 @@ def _parse_bounded_lsl_xml(xml_text: str) -> _XmlNode:
     node_count = 0
 
     def _on_start(name: str, _attrs: dict[str, str]) -> None:
+        """Apply the ocular XML depth and node limits before opening an element."""
         nonlocal node_count
         node_count += 1
         if len(stack) >= MAX_OCULAR_LSL_XML_DEPTH or node_count > MAX_OCULAR_LSL_XML_NODES:
@@ -303,9 +309,11 @@ def _parse_bounded_lsl_xml(xml_text: str) -> _XmlNode:
         stack.append((name, [], []))
 
     def _on_char(data: str) -> None:
+        """Accumulate text fragments for the current ocular metadata element."""
         stack[-1][1].append(data)
 
     def _on_end(_name: str) -> None:
+        """Attach a completed ocular metadata node to its parent or the document roots."""
         tag, chunks, children = stack.pop()
         node = _XmlNode(tag=tag, text="".join(chunks), children=tuple(children))
         if stack:
@@ -327,10 +335,12 @@ def _parse_bounded_lsl_xml(xml_text: str) -> _XmlNode:
 
 
 def _normalise_ucum_micro(raw_unit: str) -> str:
+    """Trim the unit and replace either Unicode micro character with ASCII u."""
     return raw_unit.strip().replace("\u00b5", "u").replace("\u03bc", "u")
 
 
 def _resolve_length_scale_to_mm(raw_unit: str, label: str) -> float:
+    """Resolve the conversion factor from a supported length unit to millimetres."""
     symbol = _normalise_ucum_micro(raw_unit)
     if symbol in _LENGTH_TO_MM_SYMBOLS:
         return _LENGTH_TO_MM_SYMBOLS[symbol]
@@ -344,6 +354,7 @@ def _resolve_length_scale_to_mm(raw_unit: str, label: str) -> float:
 
 
 def _resolve_angle_scale_to_deg(raw_unit: str, label: str) -> float:
+    """Resolve the case-sensitive degree or radian symbol to a scale in degrees."""
     symbol = raw_unit.strip()
     if symbol in _ANGLE_TO_DEG_SYMBOLS:
         return _ANGLE_TO_DEG_SYMBOLS[symbol]
@@ -692,6 +703,7 @@ def analyse_pupillometry(
 
 
 def _clamp_angle(deg: float) -> float:
+    """Limit ocular angles to the range from minus 90 to 90 degrees."""
     return max(-90.0, min(90.0, deg))
 
 

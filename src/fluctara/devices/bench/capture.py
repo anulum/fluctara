@@ -209,6 +209,7 @@ class CaptureRecorder:
         return DeviceSessionCapture.model_validate(fields)
 
     def _relative(self, arrival_ns: int) -> int:
+        """Return nanoseconds since capture start and reject earlier arrivals."""
         if arrival_ns < self._start_ns:
             raise ValueError("arrival is before the capture started")
         return arrival_ns - self._start_ns
@@ -232,6 +233,7 @@ def brainflow_chunk_sink(recorder: CaptureRecorder, *, counter_row: int | None) 
     """
 
     def sink(preset_label: str, data: Any, arrival_ns: int) -> None:
+        """Record a little-endian sample block with the device counter when available."""
         block = np.asarray(data, dtype="<f8")
         counter: int | None = None
         if counter_row is not None and counter_row < block.shape[0]:
@@ -277,6 +279,7 @@ def lsl_chunk_sink(
         clock_state: LslChunkClockState | None,
         arrival_ns: int,
     ) -> None:
+        """Encode and record an LSL chunk with its timestamps and clock state."""
         payload = encode_lsl_chunk_payload(
             raw_channel_major,
             timestamps,

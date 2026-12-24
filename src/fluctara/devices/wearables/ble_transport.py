@@ -24,6 +24,7 @@ HAS_BLEAK = BleakClient is not None
 
 
 def _require_bleak() -> None:
+    """Require the Bleak dependency before using the Bluetooth transport."""
     if not HAS_BLEAK:
         raise RuntimeError("BLE transport requires bleak: pip install bleak")
 

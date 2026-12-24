@@ -142,6 +142,7 @@ def verify_conformance_receipt(receipt: AdapterConformanceReceipt) -> bool:
 def _replay_lifecycle(
     suite: AdapterConformanceSuite,
 ) -> tuple[tuple[LifecycleFinding, ...], DeviceCapabilityState]:
+    """Replay discovery events and return lifecycle findings and the final capability state."""
     service = CapabilityDiscoveryService()
     current = service.record_descriptor("conformance", suite.capability)
     findings: list[LifecycleFinding] = []
@@ -168,6 +169,7 @@ def _run_pathology(
     suite: AdapterConformanceSuite,
     expectation: PathologyExpectation,
 ) -> ConformanceFinding:
+    """Run the requested fault scenario and compare the outcome with its expectation."""
     observed, detail = {
         PathologyKind.CORRUPT_PAYLOAD: _corrupt_payload,
         PathologyKind.RATE_DRIFT: _rate_drift,
@@ -186,12 +188,14 @@ def _run_pathology(
 
 
 def _first_frame(suite: AdapterConformanceSuite) -> SignalFrame:
+    """Require a signal frame and return the first one for the fault scenario."""
     if not suite.frames:
         raise ValueError("pathology checks require at least one signal frame")
     return suite.frames[0]
 
 
 def _corrupt_payload(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
+    """Check whether frame validation rejects a deliberately corrupted payload."""
     payload = _first_frame(suite).model_dump(mode="json", by_alias=True)
     payload["samples"]["values"][0] = float("nan")
     try:
@@ -202,6 +206,7 @@ def _corrupt_payload(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, s
 
 
 def _rate_drift(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
+    """Check whether a shifted sample rate falls outside the declared channel limits."""
     frame = _first_frame(suite)
     drifted = frame.model_copy(
         update={
@@ -217,6 +222,7 @@ def _rate_drift(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
 
 
 def _gap(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
+    """Check that a bounded gap remains explicitly marked as missing."""
     frame = _first_frame(suite)
     explicit = frame.model_copy(
         update={"missing": [MissingSpan(offset=0, length=1, reason="conformance.injected_gap")]}
@@ -226,6 +232,7 @@ def _gap(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
 
 
 def _reorder(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
+    """Test detection of a frame order regression within an epoch."""
     if len(suite.frames) < 2:
         return ExpectedOutcome.DETECTED, "suite has too few frames to establish ordering"
     first, second = suite.frames[:2]
@@ -235,6 +242,7 @@ def _reorder(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
 
 
 def _clock_reset(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
+    """Check that a clock reset is represented by a new epoch."""
     frame = _first_frame(suite)
     reset_time = frame.time.model_copy(
         update={
@@ -249,6 +257,7 @@ def _clock_reset(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
 
 
 def _ordered(first: SignalFrame, second: SignalFrame) -> bool:
+    """Check tick and sequence order for frames belonging to the same epoch."""
     if first.time.epoch_id != second.time.epoch_id:
         return True
     if first.time.ticks > second.time.ticks:
@@ -262,6 +271,7 @@ def _frame_rate_supported(
     capability: CapabilityDescriptor,
     frame: SignalFrame,
 ) -> bool:
+    """Check the frame’s rational sample rate against the capability’s channel limits."""
     rate = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
     return any(
         channel.rate.minimum_hz <= rate <= channel.rate.maximum_hz
@@ -270,6 +280,7 @@ def _frame_rate_supported(
 
 
 def _model_digest(model: SignalFrame) -> str:
+    """Hash a validated model using its canonical JSON field names and ordering."""
     canonical = json.dumps(
         model.model_dump(mode="json", by_alias=True),
         ensure_ascii=False,
@@ -280,6 +291,7 @@ def _model_digest(model: SignalFrame) -> str:
 
 
 def _receipt_digest(payload: dict[str, object]) -> str:
+    """Compute the receipt digest with its own digest field set to the zero value."""
     unsigned = dict(payload)
     unsigned["receipt_sha256"] = _ZERO_DIGEST
     canonical = json.dumps(
@@ -292,6 +304,7 @@ def _receipt_digest(payload: dict[str, object]) -> str:
 
 
 def _digest(canonical: str) -> str:
+    """Return a SHA-256 digest of the UTF-8 text with its algorithm prefix."""
     return f"sha256:{hashlib.sha256(canonical.encode('utf-8')).hexdigest()}"
 
 

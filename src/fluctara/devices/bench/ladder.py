@@ -145,6 +145,7 @@ def _standing(
     received: Mapping[DeviceType, Sequence[DeviceUnitInventory]],
     published: Mapping[Path, Sequence[DeviceBenchRecord]],
 ) -> PathStanding:
+    """Determine a device and transport pair’s qualification level and supporting evidence."""
     device, transport = path
     records = published.get(path, ())
     passing = [record for record in records if record.verdict is BenchVerdict.PASS]
@@ -162,6 +163,7 @@ def _standing(
 
 
 def _device(value: str) -> DeviceType:
+    """Parse a catalogue device identifier for the qualification ladder."""
     try:
         return DeviceType(value)
     except ValueError:
@@ -169,6 +171,7 @@ def _device(value: str) -> DeviceType:
 
 
 def _transport(value: str) -> DeviceTransport:
+    """Parse a catalogue transport identifier for the qualification ladder."""
     try:
         return DeviceTransport(value)
     except ValueError:
