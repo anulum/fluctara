@@ -347,18 +347,67 @@ def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> No
 
 @pytest.mark.timeout(perf_budget(90.0))
 def test_health_before_first_numerical_request_defers_scipy(tmp_path: Path) -> None:
-    """A fresh worker can serve health without loading the numerical kernels."""
+    """Serve health, warm SciPy after readiness, then stream a real sleep slice."""
     script = """
+import asyncio
 import sys
+import time
 from fastapi.testclient import TestClient
+from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 
-with TestClient(create_app()) as client:
+imports = []
+ready_sent = False
+
+def observe(event, args):
+    if event == "import" and args[0].startswith("scipy."):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            imports.append((ready_sent, False))
+        else:
+            imports.append((ready_sent, True))
+
+sys.addaudithook(observe)
+app = create_app()
+
+async def service(scope, receive, send):
+    async def record(message):
+        global ready_sent
+        await send(message)
+        if (scope.get("path") == "/ready" and message["type"] == "http.response.body"
+                and not message.get("more_body", False)):
+            ready_sent = True
+    await app(scope, receive, record)
+
+with TestClient(service) as client:
     response = client.get("/health")
     response.raise_for_status()
     assert response.json()["api"] == "ok"
     loaded = sorted(name for name in sys.modules if name.startswith("scipy."))
     assert not loaded, (len(loaded), loaded[:10])
+    deadline = time.monotonic() + 10
+    while True:
+        ready_sent = False
+        probe = client.get("/ready")
+        if probe.status_code != 503 or time.monotonic() >= deadline:
+            probe.raise_for_status()
+            break
+        assert not imports
+        time.sleep(0.025)
+    assert {"scipy.signal", "scipy.stats", "scipy.special"} <= sys.modules.keys()
+    assert imports and set(imports) == {(True, False)}
+    token = create_token("test_user", get_auth_secret())
+    response = client.post(
+        "/api/v1/sleep/audio/render",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"session_type": "sleep_induction", "duration_seconds": 28800.0,
+              "offset_seconds": 28798.0, "chunk_seconds": 2.0,
+              "start_stage": "wake", "end_stage": "n3", "sample_rate": 8000},
+    )
+    response.raise_for_status()
+    assert response.content.startswith(b"RIFF") and response.content[8:12] == b"WAVE"
+    assert set(imports) == {(True, False)}
 """
     result = subprocess.run(
         [sys.executable, "-c", script],

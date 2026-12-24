@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from fluctara import __version__
@@ -170,9 +171,11 @@ def probe_router(*, redis_configured: bool) -> APIRouter:
         unavailable = "unavailable" in checks.values()
         if unavailable:
             checks["status"] = "degraded"
+        warmup = getattr(request.state, "warm_after_ready", None)
         return JSONResponse(
             checks,
             status_code=503 if unavailable else 200,
+            background=BackgroundTask(warmup) if not unavailable and warmup else None,
             headers={"Cache-Control": "no-store"},
         )
 

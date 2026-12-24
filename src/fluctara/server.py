@@ -14,6 +14,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
+from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
 
@@ -167,6 +168,12 @@ def _open_process_database() -> None:
         _log.warning("process database open failed: %s", type(exc).__name__)
 
 
+def _load_numerical_kernels() -> None:
+    """Resolve the deferred DSP and analysis imports on a worker thread."""
+    for module in ("scipy.signal", "scipy.stats", "scipy.special"):
+        import_module(module)
+
+
 def _compose_lifespan(redis_url: str | None) -> Any:
     """Build the app lifespan: route warm-up always, backplane when configured.
 
@@ -226,12 +233,28 @@ def _compose_lifespan(redis_url: str | None) -> Any:
                 await asyncio.sleep(drain_interval)
                 await _drain_passkey_recovery()
 
+        warmup_started = False
+
+        async def warm_after_ready() -> None:
+            """Claim the first successful probe on this loop before yielding."""
+            nonlocal warmup_started
+            if warmup_started:
+                return
+            warmup_started = True
+            try:
+                await anyio.to_thread.run_sync(_load_numerical_kernels)
+            except ImportError:
+                _log.exception("Numerical kernel warm-up failed after readiness")
+
         recovery_drain_task = asyncio.create_task(_passkey_recovery_drain_loop())
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
         try:
             async with security_notice_worker(poll_interval) as worker_ready:
                 # ASGI copies lifespan state into the requests it serves.
-                state: dict[str, object] = {"security_notice_ready": worker_ready}
+                state: dict[str, object] = {
+                    "security_notice_ready": worker_ready,
+                    "warm_after_ready": warm_after_ready,
+                }
                 if redis_url:
                     from fluctara.ws.backplane import make_lifespan
 
