@@ -24,6 +24,8 @@ detail, while every valid value (including a numeric string) still returns 200.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -54,6 +56,12 @@ def _reset_service_state() -> None:
     eff_module._effectiveness_service = None
 
 
+@pytest.fixture
+def numeric_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Allow the signed-in account to submit protocol and measurement values."""
+    grant_biometrics("numeric_user")
+
+
 def _assert_400(resp: Response, needle: str) -> None:
     assert resp.status_code == 400
     body = resp.json()
@@ -66,16 +74,10 @@ def _assert_400(resp: Response, needle: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("numeric_consent")
 class TestAiProtocolOptimise:
     URL = "/api/v3/ai/protocol/optimize"
     _BASE = {"goal": "focus", "current_biometrics": {}}
-
-    @pytest.fixture(autouse=True)
-    def _biometric_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """These tests exercise value checks; the biometric choice has its own tests."""
-        monkeypatch.setattr(
-            "fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None
-        )
 
     @pytest.mark.parametrize("bad", ["abc", "", [1, 2], None, {"nested": 1}])
     def test_non_numeric_on_real_key_is_400(self, client: TestClient, bad: object) -> None:
@@ -166,16 +168,10 @@ class TestGammaCustomConfig:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("numeric_consent")
 class TestEffectivenessCalculate:
     URL = "/api/v2/effectiveness/calculate"
     _BASE = {"session_id": "s1", "user_id": "numeric_user", "goal": "focus"}
-
-    @pytest.fixture(autouse=True)
-    def _effectiveness_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """These tests exercise value checks; the biometric choice has its own tests."""
-        monkeypatch.setattr(
-            "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
-        )
 
     def test_bad_measurement_value_is_400(self, client: TestClient) -> None:
         resp = client.post(

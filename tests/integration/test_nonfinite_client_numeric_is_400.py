@@ -29,7 +29,7 @@ every finite value (including a numeric string) still passes.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -39,18 +39,10 @@ from httpx2 import Response
 import fluctara.api.v1.effectiveness_compat as eff_module
 import fluctara.api.v1.gamma_compat as gamma_module
 from fluctara.api.v1.chakrafreq import _coerce_answer_score, _coerce_score
+from fluctara.devices.wearables_compat import get_wearables_compat_service
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the report itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.cgmreportcompat.require_biometric_choice", lambda user_id: None
-    )
-
 
 NAN = float("nan")
 INF = float("inf")
@@ -107,20 +99,16 @@ def _assert_400(resp: Response, needle: str) -> None:
 class TestAiProtocolNonFinite:
     """AI protocol optimisation and session start refuse non-finite protocol numbers."""
 
-    @pytest.fixture(autouse=True)
-    def _biometric_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """These tests exercise value checks; the biometric choice has its own tests."""
-        monkeypatch.setattr(
-            "fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None
-        )
-
     OPTIMIZE = "/api/v3/ai/protocol/optimize"
     START = "/api/v3/ai/session/start"
     _BASE = {"goal": "focus", "current_biometrics": {}}
 
     @pytest.mark.parametrize("bad", [NAN, INF, NEG_INF])
-    def test_optimize_non_finite_is_400(self, client: TestClient, bad: float) -> None:
+    def test_optimize_non_finite_is_400(
+        self, client: TestClient, bad: float, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A non-finite protocol volume in an optimisation request is 400."""
+        grant_biometrics("nonfinite_user")
         resp = _post_nonfinite(
             client, self.OPTIMIZE, {**self._BASE, "current_protocol": {"volume": bad}}
         )
@@ -200,23 +188,22 @@ class TestEffectivenessNonFinite:
     URL = "/api/v2/effectiveness/calculate"
     _BASE = {"session_id": "s1", "user_id": "nonfinite_user", "goal": "focus"}
 
-    @pytest.fixture(autouse=True)
-    def _effectiveness_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """These tests exercise value checks; the biometric choice has its own tests."""
-        monkeypatch.setattr(
-            "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
-        )
-
     @pytest.mark.parametrize("bad", [NAN, INF])
-    def test_non_finite_measurement_is_400(self, client: TestClient, bad: float) -> None:
+    def test_non_finite_measurement_is_400(
+        self, client: TestClient, bad: float, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A non-finite entrainment ratio is 400."""
+        grant_biometrics("nonfinite_user")
         resp = _post_nonfinite(
             client, self.URL, {**self._BASE, "measurements": [{"entrainment_ratio": bad}]}
         )
         _assert_400(resp, "measurements[].entrainment_ratio must be finite")
 
-    def test_infinite_pause_count_is_400_not_overflow_500(self, client: TestClient) -> None:
+    def test_infinite_pause_count_is_400_not_overflow_500(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """An infinite pause count is 400, not an OverflowError 500."""
+        grant_biometrics("nonfinite_user")
         resp = _post_nonfinite(
             client, self.URL, {**self._BASE, "session_data": {"pause_count": INF}}
         )
@@ -275,8 +262,11 @@ class TestCgmReportNonFinite:
     URL = "/api/v2/cgm-report/generate-from-data"
 
     @pytest.mark.parametrize("bad", [NAN, INF, NEG_INF])
-    def test_non_finite_glucose_is_400(self, client: TestClient, bad: float) -> None:
+    def test_non_finite_glucose_is_400(
+        self, client: TestClient, bad: float, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A non-finite glucose value is 400."""
+        grant_biometrics("nonfinite_user")
         readings = [
             {"timestamp": "2026-07-17T06:00:00+00:00", "glucose_mg_dl": bad, "provider": "t"}
         ]
@@ -296,31 +286,49 @@ class TestWearablesNonFinite:
     SUMMARY = "/api/v2/apple-watch/daily-summary"
 
     @pytest.fixture(autouse=True)
-    def _biometric_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """These tests exercise value checks; the biometric choice has its own tests."""
-        monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.apple_watch._require_biometric_choice",
-            lambda user_id: None,
-        )
+    def _watch_readings(self) -> Iterator[None]:
+        """Keep the control sample local to the watch test."""
+        watch = get_wearables_compat_service().apple_watch
+        watch.forget_readings("nonfinite_user")
+        yield
+        watch.forget_readings("nonfinite_user")
 
-    def test_nan_heart_rate_is_400_and_nothing_stored(self, client: TestClient) -> None:
-        """A NaN heart rate is 400 and leaves the daily summary empty."""
+    def test_nan_heart_rate_is_400_and_nothing_stored(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """Only a finite sample sent after consent may appear on the sample day."""
+        day = "2026-07-17"
+        timestamp = f"{day}T06:00:00+00:00"
+        valid = {
+            "user_id": "nonfinite_user",
+            "data_type": "heart_rate",
+            "samples": [{"heart_rate": 72.0, "timestamp": timestamp}],
+        }
+        denied = client.post(self.PUSH, json=valid)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+
+        grant_biometrics("nonfinite_user")
         resp = _post_nonfinite(
             client,
             self.PUSH,
-            {
-                "user_id": "nonfinite_user",
-                "data_type": "heart_rate",
-                "samples": [{"heart_rate": NAN, "timestamp": "2026-07-17T06:00:00+00:00"}],
-            },
+            {**valid, "samples": [{"heart_rate": NAN, "timestamp": timestamp}]},
         )
         _assert_400(resp, "must be finite")
-        summary = client.get(self.SUMMARY, params={"date": "2026-07-17"})
+        summary = client.get(self.SUMMARY, params={"date": day})
         assert summary.status_code == 200
         assert summary.json() == {"valid": False, "message": "No data available"}
         sync = client.post("/api/v2/apple-watch/healthkit/sync", json={})
         assert sync.status_code == 200
         assert sync.json()["heart_rate_samples"] == 0
+
+        accepted = client.post(self.PUSH, json=valid)
+        assert accepted.status_code == 200
+        recorded = client.get(self.SUMMARY, params={"date": day})
+        assert recorded.status_code == 200
+        assert recorded.json()["date"] == day
+        assert recorded.json()["heart_rate_samples"] == 1
+        assert recorded.json()["heart_rate_avg"] == 72.0
 
 
 # ---------------------------------------------------------------------------
