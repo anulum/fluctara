@@ -416,6 +416,8 @@ def test_serial_decoder_reads_signed_samples_and_counter_wrap(device: DeviceType
 @pytest.mark.parametrize(
     ("device", "key", "channels", "rate"),
     [
+        (DeviceType.GFORCE_PRO, "emg_channels", 8, 500),
+        (DeviceType.GFORCE_DUAL, "emg_channels", 2, 500),
         (DeviceType.PIEEG, "eeg_channels", 8, 250),
     ],
 )
