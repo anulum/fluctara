@@ -30,6 +30,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -37,6 +38,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.privacy.cleanup_reads import withheld_accounts
 from fluctara.refusals import RequestRefusal
 from fluctara.sessions.group_state import (
     ALERT_METRIC,
@@ -172,6 +174,31 @@ def normalise_join_code(code: str) -> str:
 def _new_join_code() -> str:
     """Draw a six-character room code from the unambiguous alphabet."""
     return "".join(secrets.choice(JOIN_CODE_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
+
+
+def _clear_evs(seat: dict[str, Any]) -> bool:
+    """Empty a stored seat's scores and sharing choice; return whether it held any."""
+    shared = seat.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
+    held = seat["evs_score"] is not None or shared or bool(seat.get("evs_ring"))
+    if held:
+        seat.update(evs_score=None, share=ShareScope.NONE.value, evs_ring=[])
+    return held
+
+
+def _shown_room(data: dict[str, Any]) -> GroupRoom:
+    """Build the room as its members may read it.
+
+    A member's score whose erasure after a withdrawal has not finished counts as erased, and
+    so does every band that covers it. The stored room keeps it until the erasure succeeds.
+    """
+    scored = {p["user_id"] for p in data["participants"] if p["evs_score"] is not None}
+    if scored and (withheld := withheld_accounts(scored, "PUR-BIOMETRIC")):
+        data = deepcopy(data)
+        for seat in data["participants"]:
+            if seat["user_id"] in withheld:
+                _clear_evs(seat)
+        advance_release(data, average_tick(server_now()))
+    return _room_from_dict(data)
 
 
 class GroupRoomManager(PersistentEngineMixin):
@@ -360,7 +387,7 @@ class GroupRoomManager(PersistentEngineMixin):
         rooms: list[dict[str, Any]] = []
         for friend in RewardsStore(self._db).friends(user_id)["friends"]:
             for data in self._list_entities("room", user_id=friend, limit=50):
-                room = _room_from_dict(data)
+                room = _shown_room(data)
                 if (
                     room.host_user_id == friend
                     and room.visibility == RoomVisibility.FRIENDS.value
@@ -426,7 +453,7 @@ class GroupRoomManager(PersistentEngineMixin):
             return data
 
         updated = self._mutate("room", room_id, _pause)
-        return _room_from_dict(updated) if updated is not None else None
+        return _shown_room(updated) if updated is not None else None
 
     def resume_room(self, room_id: str, host_user_id: str) -> GroupRoom | None:
         """Resume a paused room; the host only, else ``None``.
@@ -455,7 +482,7 @@ class GroupRoomManager(PersistentEngineMixin):
             return data
 
         updated = self._mutate("room", room_id, _resume)
-        return _room_from_dict(updated) if updated is not None else None
+        return _shown_room(updated) if updated is not None else None
 
     def adapt_room(
         self,
@@ -506,7 +533,7 @@ class GroupRoomManager(PersistentEngineMixin):
             return data
 
         updated = self._mutate("room", room_id, _adapt)
-        return _room_from_dict(updated) if updated is not None else None
+        return _shown_room(updated) if updated is not None else None
 
     def join_by_id(self, room_id: str, user_id: str, display_name: str) -> GroupRoom | None:
         """Join, or rejoin, the room by its id; ``None`` when ``user_id`` may not.
@@ -557,8 +584,8 @@ class GroupRoomManager(PersistentEngineMixin):
         if updated is not None:
             if was_invited:
                 self._delete("invitation", f"{room_id}:{user_id}")
-            return _room_from_dict(updated)
-        return _room_from_dict(already_seated) if already_seated is not None else None
+            return _shown_room(updated)
+        return _shown_room(already_seated) if already_seated is not None else None
 
     def join_room(self, room_id: str, user_id: str, display_name: str) -> bool:
         """Seat ``user_id`` in a room that has not ended and has a free seat.
@@ -596,7 +623,7 @@ class GroupRoomManager(PersistentEngineMixin):
             return data
 
         updated = self._mutate("room", room_id, _start)
-        return _room_from_dict(updated) if updated is not None else None
+        return _shown_room(updated) if updated is not None else None
 
     def start_room(
         self, room_id: str, host_user_id: str, lead_seconds: int = DEFAULT_LEAD_SECONDS
@@ -625,7 +652,7 @@ class GroupRoomManager(PersistentEngineMixin):
 
         updated = self._mutate("room", room_id, _end)
         snapshot = updated if updated is not None else existing
-        return _room_from_dict(snapshot) if snapshot is not None else None
+        return _shown_room(snapshot) if snapshot is not None else None
 
     def leave_room(self, room_id: str, user_id: str) -> tuple[GroupRoom, bool] | None:
         """Remove ``user_id``'s seat with its score and choice; the host leaving ends the room.
@@ -655,7 +682,7 @@ class GroupRoomManager(PersistentEngineMixin):
             return data
 
         updated = self._mutate("room", room_id, _leave)
-        return (_room_from_dict(updated), ended_now) if updated is not None else None
+        return (_shown_room(updated), ended_now) if updated is not None else None
 
     def update_evs(self, room_id: str, user_id: str, evs_score: float) -> bool:
         """Store a seated participant's score; ``False`` when they are not seated."""
@@ -740,12 +767,8 @@ class GroupRoomManager(PersistentEngineMixin):
             for p in data["participants"]:
                 if p["user_id"] != user_id:
                     continue
-                shared = p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
-                changed = p["evs_score"] is not None or shared or bool(p.get("evs_ring"))
+                changed = _clear_evs(p)
                 if changed:
-                    p["evs_score"] = None
-                    p["share"] = ShareScope.NONE.value
-                    p["evs_ring"] = []
                     advance_release(data, tick)
                 return data
             return None
@@ -803,7 +826,7 @@ class GroupRoomManager(PersistentEngineMixin):
             if data["status"] != RoomStatus.ENDED.value:
                 continue
             advance_release(data, tick)
-            rooms.append(_room_from_dict(data))
+            rooms.append(_shown_room(data))
         return rooms
 
     def delete_room(self, room_id: str, host_user_id: str) -> bool:
@@ -880,7 +903,7 @@ class GroupRoomManager(PersistentEngineMixin):
     def get_room(self, room_id: str) -> GroupRoom | None:
         """Read a snapshot without advancing release ticks, or return None if missing."""
         data = self._load("room", room_id)
-        return _room_from_dict(data) if data is not None else None
+        return _shown_room(data) if data is not None else None
 
     def refresh_room(self, room_id: str) -> GroupRoom | None:
         """Return the room after running the release step for now; ``None`` if missing.
@@ -901,7 +924,7 @@ class GroupRoomManager(PersistentEngineMixin):
 
         updated = self._mutate("room", room_id, _advance)
         snapshot = updated if updated is not None else unchanged
-        return _room_from_dict(snapshot) if snapshot is not None else None
+        return _shown_room(snapshot) if snapshot is not None else None
 
     def group_evs_avg(self, room_id: str, viewer: str) -> float | None:
         """Return the room's average band as ``viewer`` may get it; ``None`` for a missing room."""
@@ -1007,7 +1030,7 @@ class GroupRoomManager(PersistentEngineMixin):
         changed = self._report(room_id, user_id, values, frozenset(_CHECK_IN_STATUSES))
         if changed is None:
             return None
-        return _room_from_dict(changed[0]), changed[1]
+        return _shown_room(changed[0]), changed[1]
 
     def _report(
         self, room_id: str, user_id: str, values: dict[str, Any], statuses: frozenset[str]
@@ -1064,7 +1087,7 @@ def export_hosted_room(data: dict[str, Any], host_user_id: str) -> dict[str, Any
     and notes only where they share them with the host, never their sharing choices, and
     none of the room's release state.
     """
-    return _room_from_dict(data).view_for(host_user_id)
+    return _shown_room(data).view_for(host_user_id)
 
 
 def export_group_seats(user_id: str, db: Session) -> list[dict[str, Any]]:

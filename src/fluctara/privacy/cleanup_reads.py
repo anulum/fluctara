@@ -168,6 +168,20 @@ def unavailable(user: str, purposes: frozenset[str]) -> bool:
         return True
 
 
+def withheld_accounts(accounts: set[str], purpose: str) -> set[str]:
+    """Name those accounts whose readings still wait for erasure, before others see them.
+
+    All of them if the consent journal cannot be consulted.
+    """
+    from fluctara.api.v1.privacy import get_rights_store
+
+    try:
+        pending = get_rights_store().pending_cleanups()
+    except sqlite3.Error, OSError, RuntimeError:
+        return accounts
+    return accounts.intersection(user for user, kind in pending if kind == purpose)
+
+
 async def protect_pending_reads(request: HTTPConnection) -> None:
     """Check only an authenticated operation that can return a retained reading."""
     if request.scope["type"] == "websocket":

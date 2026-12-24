@@ -50,7 +50,9 @@ disconnections.
 While removal is pending, affected reads and exports return `503` with
 `detail.code` set to `consent_cleanup_pending` and `Retry-After: 15`.
 The same protection applies if the journal cannot be read. Affected socket
-connections are refused. Other accounts and unrelated controls remain available.
+connections are refused. In a group room the other members see neither the
+score that is to be removed nor an average that covers it. Other accounts and
+unrelated controls remain available.
 The server retries on startup and every 15 seconds. A new grant first retries
 the removal. If the retry fails, the decision stays denied and the grant
 request returns `503`. No separate acknowledgement is required.
