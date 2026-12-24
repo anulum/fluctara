@@ -248,7 +248,7 @@ markers = [
 [tool.interrogate]
 # tools/coverage_ratchet.py derives the floor from exact Interrogate counts
 # in green main CI. Round down to six decimal places and only raise toward 100 %.
-fail_under = 89.983672
+fail_under = 90.006179
 
 [tool.importlinter]
 root_package = "fluctara"

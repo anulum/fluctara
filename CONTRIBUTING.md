@@ -466,7 +466,7 @@ The audio package requires 100% docstring coverage, including the signal
 analysis and rendering helpers.
 
 Interrogate counts private and public definitions across the production
-Python package. The package floor (89.983672%) rises after verified main runs.
+Python package. The package floor (90.006179%) rises after verified main runs.
 The commerce, devices, middleware, ops, privacy and WebSocket packages must
 stay at 100%. The native documentation audit also tracks the absolute public
 docstring debt.
