@@ -9,13 +9,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -43,17 +42,15 @@ def _session_payload(user_id: str = "dash_user") -> dict[str, Any]:
     }
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    for module in ("analytics", "analyticscompat.routes"):
-        monkeypatch.setattr(
-            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
-        )
+def _record_with_readings(client: TestClient, grant: Callable[[str], None]) -> None:
+    """Store a session with readings for the account of the client, which has agreed to it."""
+    grant("test_user")
+    reply = client.post("/api/v1/analytics/sessions/record", json=_session_payload())
+    assert reply.status_code == 200, reply.text
 
 
-def test_generate_chart_data(client: Any) -> None:
-    client.post("/api/v1/analytics/sessions/record", json=_session_payload())
+def test_generate_chart_data(client: Any, grant_biometrics: Callable[[str], None]) -> None:
+    _record_with_readings(client, grant_biometrics)
     resp = client.post(
         "/api/v1/analytics/charts",
         json={
@@ -78,8 +75,8 @@ def test_charts_available(client: Any) -> None:
     assert "session_count" in body["metrics"]
 
 
-def test_user_aliases(client: Any, tmp_path: Path) -> None:
-    client.post("/api/v1/analytics/sessions/record", json=_session_payload())
+def test_user_aliases(client: Any, tmp_path: Path, grant_biometrics: Callable[[str], None]) -> None:
+    _record_with_readings(client, grant_biometrics)
     metrics = client.get("/api/v1/analytics/users/dash_user/metrics")
     goals = client.get("/api/v1/analytics/users/dash_user/goals")
     sessions = client.get("/api/v1/analytics/users/dash_user/sessions")
