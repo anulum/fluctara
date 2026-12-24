@@ -21,12 +21,13 @@ import os
 import time
 import uuid
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from queue import Queue
 
 import pytest
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
@@ -34,9 +35,10 @@ from sqlalchemy.pool import NullPool
 from fluctara.clinical.orm_scip_compat_store import ORMScipCompatStore
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.models import EvidenceMigrationRecord
+from fluctara.db.models import EvidenceMigrationRecord, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.evidence.store import EvidenceFrameStore
+from fluctara.health_data.store import ConsentMissing, HealthDataStore
 from fluctara.ops.evidence_store_migration import (
     EvidenceMigrationError,
     configure_timescale,
@@ -526,3 +528,65 @@ class TestScipReadingsReservationOnPostgres:
             first.commit()
             assert second.execute(probe, {"subject": account}).scalar_one() is True
             second.rollback()
+
+
+def test_import_holds_bound_consent_until_commit(plain_pg_engine: Engine) -> None:
+    """Observe withdrawal waiting in PostgreSQL and refuse even a replay after it commits."""
+    GenericStore.metadata.tables[GenericStore.__tablename__].create(plain_pg_engine)
+    owner = "tracker-owner"
+    observed_at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    writer: Queue[int] = Queue()
+    with Session(plain_pg_engine) as importing, ThreadPoolExecutor(max_workers=1) as pool:
+        store = HealthDataStore(importing)
+        store.grant_consent(owner, source="oura", scope=["hrv_rmssd"])
+        bound = store.grant_consent(owner, source="oura", scope=["hrv_rmssd"])["id"]
+
+        def withdraw() -> bool:
+            """Withdraw the bound grant on an independent connection."""
+            # Keep the PID stable across the clean read rollback on this NullPool.
+            with plain_pg_engine.connect() as connection, Session(connection) as other:
+                other.execute(text("SET lock_timeout = '15s'"))
+                other.commit()
+                writer.put(other.execute(text("SELECT pg_backend_pid()")).scalar_one())
+                result = HealthDataStore(other).withdraw_consent(owner, bound)
+                return result is not None and result["revoked_at"] is not None
+
+        def observe_wait(session: Session) -> None:
+            """Check the specific blocking pair while the first transaction is open."""
+            withdrawal = pool.submit(withdraw)
+            pid = writer.get(timeout=5)
+            deadline = time.monotonic() + 8
+            probe = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
+            while time.monotonic() < deadline:
+                if session.scalar(probe, {"pid": pid}):
+                    waiting.append(withdrawal)
+                    return
+                assert not withdrawal.done(), "withdrawal finished before the import committed"
+                time.sleep(0.02)
+            pytest.fail("the importing session never blocked the withdrawal")
+
+        def submit(key: str) -> str:
+            """Identify the grant used by a real connector import."""
+            record = store.import_observation(
+                owner,
+                type_id="hrv_rmssd",
+                source="oura",
+                source_record_id=key,
+                consent_id=bound,
+                value=45.0,
+                started_at=observed_at,
+            )
+            return str(record["consent_id"])
+
+        waiting: list[Future[bool]] = []
+        event.listen(importing, "before_commit", observe_wait)
+        try:
+            assert submit("first") == bound
+        finally:
+            event.remove(importing, "before_commit", observe_wait)
+        assert waiting[0].result(timeout=15)
+        for key in ("first", "late"):
+            with pytest.raises(ConsentMissing):
+                submit(key)
+            assert not importing.in_transaction()
+        assert store.count_observations(owner) == 1
