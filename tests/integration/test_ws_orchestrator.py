@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import logging
+from collections.abc import Callable
 from typing import NoReturn
 
 import pytest
@@ -23,15 +24,6 @@ from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionOrchestrator
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the session and the scorer; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.ws.orchestrator.biometric_choice_refusal_reason", lambda user_id: None
-    )
-
 
 _token = None
 _client = None
@@ -193,12 +185,21 @@ def test_ws_unknown_action() -> None:
         assert resp["type"] == "error"
 
 
-def test_ws_tick() -> None:
+def test_ws_tick(grant_biometrics: Callable[[str], None]) -> None:
     """A tick during baseline answers the baseline state."""
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        # Keep the consent request outside the ten-second baseline window.
+        ws.send_json({"action": "tick", "data": {"eeg_channels": [[0.5, 0.6]]}})
+        assert ws.receive_json() == {
+            "type": "error",
+            "code": "privacy_choice_required",
+            "purpose": "PUR-BIOMETRIC",
+            "reason": "missing_grant",
+        }
+        grant_biometrics("test")
         ws.send_json({"action": "start", "goal": "relax", "baseline_duration_s": 10.0})
-        ws.receive_json()
+        assert ws.receive_json()["type"] == "session_started"
         ws.send_json({"action": "tick", "data": {"eeg_channels": [[0.5, 0.6]]}})
         resp = ws.receive_json()
         assert resp["type"] == "tick_result"

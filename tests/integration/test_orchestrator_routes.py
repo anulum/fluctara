@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import NoReturn
 
 import pytest
@@ -30,14 +30,6 @@ def _drop_every_orchestrator() -> Iterator[None]:
     """End every session a test leaves in the registry, so no device thread outlives it."""
     yield
     registry.reset()
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the session and the scorer; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.orchestrator.require_biometric_choice", lambda user_id: None
-    )
 
 
 def _client(account: str = "test") -> TestClient:
@@ -266,7 +258,9 @@ def test_each_account_runs_its_own_session() -> None:
     assert alice_status["state"] == "baseline"
 
 
-def test_tick_advances_only_the_callers_session() -> None:
+def test_tick_advances_only_the_callers_session(
+    grant_biometrics: Callable[[str], None],
+) -> None:
     """A REST tick feeds the caller's own session and answers what it produced."""
     registry.reset()
     alice, mallory = _client("alice"), _client("mallory")
@@ -275,6 +269,12 @@ def test_tick_advances_only_the_callers_session() -> None:
     idle = mallory.post("/api/v1/orchestrator/tick", json={"data": {}})
     assert idle.status_code == 200
     assert idle.json() == {"state": "idle"}
+
+    grant_biometrics("alice")
+    refused = mallory.post("/api/v1/orchestrator/tick", json={"data": {"coherence": 0.5}})
+    assert refused.status_code == 403
+    detail = refused.json()["detail"]
+    assert (detail["purpose"], detail["reason"]) == ("PUR-BIOMETRIC", "missing_grant")
 
     ticked = alice.post("/api/v1/orchestrator/tick", json={"data": {"coherence": 0.5}})
     assert ticked.status_code == 200
