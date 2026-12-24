@@ -77,3 +77,25 @@ class ArtifactLinksTest(unittest.TestCase):
                 source.write_text(text.replace(link, f"./{broken}"), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, broken):
                     check_links(site)
+
+    def test_section_addresses_and_sensory_meshes(self) -> None:
+        """Recognise a reference height and a 3D mesh without decoding script fragments."""
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            shutil.copytree(SITE, site)
+            source = site / FOLDER / "index.html"
+            valid = ("./body.html#hra1/male/18314", "../sensory/#structure/female/uterus")
+            invalid = (
+                "./body.html#hra1/male/18315",
+                "./body.html#structure/female/%68eart",
+                "../sensory/#structure/male/uterus",
+            )
+            links = "".join(f'<a href="{url}">Link</a>' for url in (*valid, *invalid))
+            html = source.read_text(encoding="utf-8")
+            source.write_text(html.replace("</body>", links + "</body>"), encoding="utf-8")
+            with self.assertRaises(ValueError) as caught:
+                check_links(site)
+            errors = str(caught.exception).splitlines()
+            self.assertEqual(len(errors), len(invalid))
+            for url in invalid:
+                self.assertTrue(any(e.endswith(url.lstrip(".")) for e in errors), errors)

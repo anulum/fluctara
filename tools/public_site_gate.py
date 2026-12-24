@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlparse
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.public_atlas_addresses import view_addresses
+from tools.public_atlas_addresses import has_fragment, view_patterns
 
 #: The root page is a welcome gate followed by the entry points into the topic
 #: pages. The long-form explanations that used to live here as sections now live
@@ -1225,7 +1225,7 @@ def validate(site_root: Path) -> list[str]:
         else:
             errors.extend(validate_page_basics(relative, parser))
 
-    views = view_addresses(site_root)
+    views = view_patterns(site_root)
     incoming: Counter[Path] = Counter()
     for source, parser in parsed_pages.items():
         relative = source.relative_to(site_root).as_posix()
@@ -1274,9 +1274,9 @@ def validate(site_root: Path) -> list[str]:
             incoming[target] += 1
             if parsed.fragment:
                 target_parser = parsed_pages.get(target)
-                fragment = unquote(parsed.fragment)
-                known = target_parser is None or fragment in target_parser.ids
-                if not known and fragment not in views.get(target, set()):
+                if target_parser is not None and not has_fragment(
+                    parsed.fragment, target_parser.ids, views.get(target)
+                ):
                     errors.append(f"{relative}: broken fragment link: {href}")
 
         for resource in parser.resources:

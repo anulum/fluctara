@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.public_atlas_addresses import view_addresses
+from tools.public_atlas_addresses import view_patterns
 
 
 class HyperlinkParser(HTMLParser):
@@ -92,10 +92,14 @@ def answered_views(site: Path) -> list[str]:
     Such a fragment names a view, not an element, so Lychee cannot find it. Every other
     fragment of the page stays checked.
     """
-    return [
-        f"^{re.escape(page.as_uri())}#(?:{'|'.join(map(re.escape, sorted(views)))})$"
-        for page, views in view_addresses(site).items()
-    ]
+    patterns = []
+    for page, views in view_patterns(site).items():
+        address = re.escape(page.as_uri())
+        if page.name == "index.html":
+            # Lychee resolves a directory URL without its trailing slash.
+            address = re.escape(page.parent.as_uri()) + r"(?:/index\.html|/)?"
+        patterns.append(f"^{address}#(?:{views.pattern})$")
+    return patterns
 
 
 def main() -> int:

@@ -14,7 +14,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from tools.public_atlas_addresses import view_addresses
+from tools.public_atlas_addresses import has_fragment, view_patterns
 from tools.public_seo_site import BASE_URL, VERIFICATION_FILE
 
 # The releases publish the versioned manual here, beside the site, and the address leads to the
@@ -50,8 +50,7 @@ def check_links(site: Path) -> tuple[int, int]:
                         and url.hostname == urlsplit(BASE_URL).hostname
                     ):
                         references.append((path, url, element.name == "a"))
-    for page, views in view_addresses(site).items():
-        anchors[page] |= views
+    views = view_patterns(site)
     errors = set()
     for source, url, link in references:
         if url.path == RELEASED_MANUAL:
@@ -64,8 +63,8 @@ def check_links(site: Path) -> tuple[int, int]:
         elif dest in anchors:
             if link:
                 navigation[source].add(dest)
-            fragment = unquote(url.fragment)
-            if fragment and fragment not in anchors[dest]:
+            fragment = url.fragment
+            if fragment and not has_fragment(fragment, anchors[dest], views.get(dest)):
                 errors.add(f"{source.relative_to(site)}: missing {url.path}#{fragment}")
     reached = set()
     pending = [site / "index.html"]
