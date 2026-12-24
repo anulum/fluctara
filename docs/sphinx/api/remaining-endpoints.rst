@@ -1126,6 +1126,17 @@ standard engine pattern with full CRUD operations:
      - 18
      - Wellness recommendations, activity tracking, coaching
 
+**WebXR session lifetime.** Under ``/api/v3/webxr/session/{id}``, a repeated
+``POST /start`` before stopping preserves the first start time. Samples can
+arrive before start. ``POST /stop`` freezes the sample counts and records
+the stop time once. A session stopped before start has no duration.
+Repeating stop returns the same result.
+
+After stop, a new start or a sample sent to ``/pose``, ``/hand``, ``/eye`` or
+``/biometrics`` returns HTTP 409 for an authorised caller. Create a new
+session to resume recording. The owner can still read or delete the
+stopped session. Consent and ownership checks still apply.
+
 **XR gaze and heart readings.** ``POST /api/v3/xr/eye-tracking/record`` keeps
 gaze fixations per session, and ``POST /api/v3/webxr/session/{id}/eye`` and
 ``/biometrics`` take gaze and heart samples (they count each sample and keep no

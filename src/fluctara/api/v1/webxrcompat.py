@@ -159,6 +159,34 @@ def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
     return session
 
 
+def _open_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Return the owner's session for a start or sample while the caller holds the lock.
+
+    Parameters
+    ----------
+    session_id : str
+        Session named by the request path.
+    user_id : str
+        Account identified by the authenticated token.
+
+    Returns
+    -------
+    dict[str, Any]
+        Live session record to update before releasing the lock.
+
+    Raises
+    ------
+    HTTPException
+        A missing or foreign session returns 404. A stopped session returns 409.
+    """
+    session = _owned_session(session_id, user_id)
+    if session["stopped_at"] is not None:
+        raise HTTPException(
+            409, "This WebXR session has stopped. Create a new session to continue."
+        )
+    return session
+
+
 def _new_session(user_id: str, environment: str, mode: str) -> dict[str, Any]:
     session_id = f"wxs_{uuid.uuid4().hex[:10]}"
     return {
@@ -218,10 +246,11 @@ def start_webxr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Mark a caller-owned WebXR session as started and return a snapshot."""
+    """Start once and return the original start time on retries before stop."""
     with _LOCK:
-        session = _owned_session(session_id, user_id)
-        session["started_at"] = time.time()
+        session = _open_session(session_id, user_id)
+        if session["started_at"] is None:
+            session["started_at"] = time.time()
         return dict(session)
 
 
@@ -230,9 +259,11 @@ def stop_webxr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Mark a caller-owned WebXR session as stopped and record elapsed duration."""
+    """Stop once, preserving the first stop time and any recorded duration on retries."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
+        if session["stopped_at"] is not None:
+            return dict(session)
         session["stopped_at"] = time.time()
         if session["started_at"] is not None:
             session["duration_seconds"] = session["stopped_at"] - session["started_at"]
@@ -269,7 +300,7 @@ def record_pose(
 ) -> dict[str, Any]:
     """Count a finite pose sample on the caller's WebXR session."""
     with _LOCK:
-        session = _owned_session(session_id, user_id)
+        session = _open_session(session_id, user_id)
         total = int(session["pose_samples"]) + 1
         session["pose_samples"] = total
     return {"recorded": True, "total_pose_samples": total}
@@ -283,7 +314,7 @@ def record_hand(
 ) -> dict[str, Any]:
     """Count a finite hand-tracking sample on the caller's WebXR session."""
     with _LOCK:
-        session = _owned_session(session_id, user_id)
+        session = _open_session(session_id, user_id)
         total = int(session["hand_samples"]) + 1
         session["hand_samples"] = total
     return {"recorded": True, "hand": sample.hand, "total_hand_samples": total}
@@ -298,7 +329,7 @@ def record_eye(
     """Count a gaze sample of the caller's session; needs the biometric choice."""
     require_biometric_choice(user_id)
     with _LOCK:
-        session = _owned_session(session_id, user_id)
+        session = _open_session(session_id, user_id)
         total = int(session["eye_samples"]) + 1
         session["eye_samples"] = total
     return {"recorded": True, "total_eye_samples": total}
@@ -313,7 +344,7 @@ def record_biometrics(
     """Count a heart sample of the caller's session; needs the biometric choice."""
     require_biometric_choice(user_id)
     with _LOCK:
-        session = _owned_session(session_id, user_id)
+        session = _open_session(session_id, user_id)
         total = int(session["biometric_samples"]) + 1
         session["biometric_samples"] = total
     return {

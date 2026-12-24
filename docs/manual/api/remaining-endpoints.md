@@ -720,6 +720,17 @@ checks the signed-in account and returns HTTP 403 with `privacy_choice_required`
 - [Withdrawing consent](user-sovereignty.md) clears the stored twin and the serving process's
   compatibility profiles. A later grant starts without the previous levels or learned recommendations.
 
+**WebXR session lifetime.** Under `/api/v3/webxr/session/{id}`, a repeated
+`POST /start` before stopping preserves the first start time. Samples can
+arrive before start. `POST /stop` freezes the sample counts and records
+the stop time once. A session stopped before start has no duration.
+Repeating stop returns the same result.
+
+After stop, a new start or a sample sent to `/pose`, `/hand`, `/eye` or
+`/biometrics` returns HTTP 409 for an authorised caller. Create a new
+session to resume recording. The owner can still read or delete the
+stopped session. Consent and ownership checks still apply.
+
 **XR gaze and heart readings.** `POST /api/v3/xr/eye-tracking/record` keeps gaze fixations per session, and
 `POST /api/v3/webxr/session/{id}/eye` and `/biometrics` take gaze and heart samples (they count each sample and keep
 no value). All three need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required`
