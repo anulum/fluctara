@@ -170,8 +170,9 @@ def _open_process_database() -> None:
 
 def _load_numerical_kernels() -> None:
     """Resolve the deferred DSP and analysis imports on a worker thread."""
-    for module in ("scipy.signal", "scipy.stats", "scipy.special"):
-        import_module(module)
+    import_module("scipy.signal")
+    import_module("scipy.stats")
+    import_module("scipy.special")
 
 
 def _numerical_warm_up() -> Callable[[], Awaitable[None]]:
