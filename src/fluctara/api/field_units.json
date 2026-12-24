@@ -257,6 +257,8 @@
     "SpectrumStudy.signal": "1",
     "StateResponse.time": "s",
     "StructuredProtocolRequest.duration": "min",
+    "SyncReceipt.pages": "1",
+    "SyncReceipt.skipped": "1",
     "UpdateRequest.dt": "s",
     "ValidateEEGRequest.eeg_data": "uV",
     "XRMappingRequest.radius": "m",

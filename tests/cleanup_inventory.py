@@ -176,6 +176,12 @@ OTHER_OPERATIONS = {
         "join_by_code join_room leave_room list_friends_rooms list_invitations "
         "pause_room resume_room set_self_report_share set_share start_room"
     ),
+    # Google returns only linking metadata, receipts or an empty acknowledgement.
+    # Reading imported observations still goes through the tracker routes.
+    "google_health": (
+        "authorize_google_health complete_google_health sync_google_health "
+        "disconnect_google_health google_health_status google_health_webhook"
+    ),
     "health_data": (
         "delete_observation grant_consent list_consents list_types record_observation "
         "withdraw_consent"

@@ -40,6 +40,7 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
 _SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset(
     {
         ("POST", "/api/v1/order-checkout/webhooks/polar"),
+        ("POST", "/api/v1/health-data/google-health/webhook"),
         # Terra authenticates this exact POST with its HMAC. The route then
         # refuses a missing signing secret. Any other method or path stays on
         # the bearer check, so a delivery is not accepted as an account session.

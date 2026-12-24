@@ -15,6 +15,7 @@ DELETE /api/v1/fnirs/device/{device_id}/disconnect disconnect_device_api_v1_fnir
 DELETE /api/v1/gamification/friends/{friend_id} remove_friend_api_v1_gamification_friends__friend_id__delete 200
 DELETE /api/v1/gamification/leaderboard/participation leave_leaderboard_api_v1_gamification_leaderboard_participation_delete 200
 DELETE /api/v1/health-data/consents/{consent_id} withdraw_consent_api_v1_health_data_consents__consent_id__delete 200
+DELETE /api/v1/health-data/google-health/connection disconnect_google_health_api_v1_health_data_google_health_connection_delete 200
 DELETE /api/v1/health-data/observations/{observation_id} delete_observation_api_v1_health_data_observations__observation_id__delete 200
 DELETE /api/v1/hub/partners/{partner_id}/api-key revoke_partner_key_api_v1_hub_partners__partner_id__api_key_delete 200
 DELETE /api/v1/hub/webhooks/{webhook_id} delete_webhook_api_v1_hub_webhooks__webhook_id__delete 200
@@ -410,6 +411,7 @@ GET /api/v1/hardwarev2/standalone-session/{session_id} get_session_api_v1_hardwa
 GET /api/v1/hardwarev2/status/{provider} get_status_api_v1_hardwarev2_status__provider__get 200
 GET /api/v1/hardwarev2/whoop/recovery whoop_recovery_api_v1_hardwarev2_whoop_recovery_get 200
 GET /api/v1/health-data/consents list_consents_api_v1_health_data_consents_get 200
+GET /api/v1/health-data/google-health/connection google_health_status_api_v1_health_data_google_health_connection_get 200
 GET /api/v1/health-data/observations list_observations_api_v1_health_data_observations_get 200
 GET /api/v1/health-data/observations/{observation_id} get_observation_api_v1_health_data_observations__observation_id__get 200
 GET /api/v1/health-data/today observations_today_api_v1_health_data_today_get 200
@@ -1709,6 +1711,10 @@ POST /api/v1/hardwarev2/providers/{provider}/connect connect_api_v1_hardwarev2_p
 POST /api/v1/hardwarev2/providers/{provider}/disconnect disconnect_api_v1_hardwarev2_providers__provider__disconnect_post 200
 POST /api/v1/hardwarev2/standalone-session start_standalone_session_api_v1_hardwarev2_standalone_session_post 200
 POST /api/v1/health-data/consents grant_consent_api_v1_health_data_consents_post 201
+POST /api/v1/health-data/google-health/authorize authorize_google_health_api_v1_health_data_google_health_authorize_post 200
+POST /api/v1/health-data/google-health/callback complete_google_health_api_v1_health_data_google_health_callback_post 200
+POST /api/v1/health-data/google-health/sync sync_google_health_api_v1_health_data_google_health_sync_post 200
+POST /api/v1/health-data/google-health/webhook google_health_webhook_api_v1_health_data_google_health_webhook_post 200,204
 POST /api/v1/health-data/observations record_observation_api_v1_health_data_observations_post 201
 POST /api/v1/hrv/adjust adjust_hrv_api_v1_hrv_adjust_post 200
 POST /api/v1/hrv/scan scan_hrv_api_v1_hrv_scan_post 200

@@ -12,11 +12,13 @@ account they belong to, so the privacy pipeline exports and erases them with eve
 that account holds. What they hold — heart rate, sleep, mood, the supplements someone takes —
 is health information, so the payload is sealed at rest with the other protected stores
 (:mod:`fluctara.db.field_seal`): a production deployment without the key fails the write rather
-than storing it in the clear. Two entity types:
+than storing it in the clear. Three entity types:
 
 ``observation`` (owner = account)
     One recorded observation, built and validated by
     :mod:`fluctara.health_data.observations`.
+``suppression`` (owner = account)
+    A sealed source record digest. A deleted import stays deleted across replays.
 ``consent`` (owner = account)
     One consent to import from a source, as :mod:`fluctara.health_data.consent` describes it.
 
@@ -31,6 +33,7 @@ import uuid
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from hashlib import sha256
 from heapq import nlargest
 from itertools import chain
 from operator import itemgetter
@@ -60,12 +63,19 @@ from fluctara.health_data.observations import (
 MAX_OBSERVATIONS_PER_ACCOUNT = 50_000
 """Most observations one account may hold."""
 
+MAX_GOOGLE_OBSERVATIONS = 40_000
+"""Leave at least ten thousand places outside the Google Health allocation."""
+
 MAX_CONSENTS_PER_ACCOUNT = 200
 """Most consent records one account may hold, granted or withdrawn."""
 
 
+class ObservationSuppressed(Exception):
+    """The account holder deleted this source reading."""
+
+
 class ObservationLimitReached(Exception):
-    """The account already holds :data:`MAX_OBSERVATIONS_PER_ACCOUNT` observations."""
+    """The account or the importing source has reached its observation limit."""
 
 
 class ConsentLimitReached(Exception):
@@ -80,12 +90,37 @@ class HealthDataStore(PersistentEngineMixin):
     """The observations and consents of every account, sealed at rest."""
 
     _engine_name = "health_data"
+    _account_namespace = 5526094
     _seal_at_rest = True
     """These rows are a person's health record; a stolen database file must yield ciphertext."""
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind to ``db``, or keep state in memory when no session is given."""
         self._init_persistent(db)
+        self._import_keys: tuple[str, str, dict[str, str]] | None = None
+
+    @contextmanager
+    def index_import(self, user_id: str, source: str) -> Iterator[None]:
+        """Index one serialised source run without retaining decrypted observations.
+
+        The caller holds exclusive import access for this account and provider.
+        Re-read matches by owner and ID so a concurrent deletion remains visible.
+        Keep the grant check inside each import, even on a duplicate.
+        """
+        previous = self._import_keys
+        self._import_keys = (user_id, source, self._source_keys(user_id, source))
+        try:
+            yield
+        finally:
+            self._import_keys = previous
+
+    def _source_keys(self, user_id: str, source: str) -> dict[str, str]:
+        """Count even records with no source ID, without treating them as duplicates."""
+        return {
+            row.get("dedupe_key") or row["id"]: row["id"]
+            for row in self._all_observations(user_id)
+            if row.get("source") == source
+        }
 
     @staticmethod
     def _now() -> datetime:
@@ -199,43 +234,47 @@ class HealthDataStore(PersistentEngineMixin):
         ``ObservationLimitReached`` — If the account already holds the maximum number of
         observations.
         """
-        return self._record(
-            user_id,
-            type_id=type_id,
-            provenance=Provenance.SELF_REPORT,
-            started_at=started_at,
-            value=value,
-            ended_at=ended_at,
-            note=note,
-        )
+        with self._writer(user_id):
+            return self._record(
+                user_id,
+                type_id=type_id,
+                provenance=Provenance.SELF_REPORT,
+                started_at=started_at,
+                value=value,
+                ended_at=ended_at,
+                note=note,
+            )
 
     @contextmanager
+    def _writer(self, user_id: str) -> Iterator[None]:
+        """Serialise imports, deletions and quota checks for one account."""
+        if self._db is None:
+            with self._mem_lock:
+                yield
+            return
+        clean = not self._has_uncommitted_writes()
+        try:
+            self.reserve(user_id)
+            yield
+        finally:
+            # A duplicate or rejection bypasses the normal commit in _store.
+            if clean and self._db.in_transaction():
+                self._db.rollback()
+
     def _import_consent(
         self, user_id: str, source: str, type_id: str, consent_id: str | None
-    ) -> Iterator[str]:
-        """Hold an explicitly bound grant through deduplication and the observation write."""
+    ) -> str:
+        """Check the grant inside the writer and hold its row through commit."""
         if consent_id is None:
             grant = find_consent(self.list_consents(user_id), source, type_id)
             if grant is None:
                 raise ConsentMissing
-            yield str(grant["id"])
-            return
-
-        db = self._db
-        if db is None:
-            with self._mem_lock:
-                grant = self._load_owned("consent", consent_id, user_id)
-                if grant is None or not covers(grant, source, type_id):
-                    raise ConsentMissing
-                yield consent_id
-            return
-
-        # SQLite reserves the writer. PostgreSQL locks the row that withdrawal updates.
-        # Read the column directly so a retained ORM object cannot mask a withdrawal.
-        clean = not self._has_uncommitted_writes()
-        try:
-            self._begin_immediate_if_sqlite()
-            payload = db.scalar(
+            consent_id = str(grant["id"])
+        if self._db is None:
+            grant = self._load_owned("consent", consent_id, user_id)
+        else:
+            # Read the column directly so a retained ORM object cannot mask withdrawal.
+            payload = self._db.scalar(
                 select(GenericStore.data_json)
                 .where(
                     GenericStore.engine == self._engine_name,
@@ -245,13 +284,10 @@ class HealthDataStore(PersistentEngineMixin):
                 )
                 .with_for_update()
             )
-            if payload is None or not covers(self._decode_payload(payload), source, type_id):
-                raise ConsentMissing
-            yield consent_id
-        finally:
-            # A duplicate or rejection bypasses the normal commit in _store.
-            if clean and db.in_transaction():
-                db.rollback()
+            grant = self._decode_payload(payload) if payload is not None else None
+        if grant is None or not covers(grant, source, type_id):
+            raise ConsentMissing
+        return consent_id
 
     def import_observation(
         self,
@@ -300,6 +336,13 @@ class HealthDataStore(PersistentEngineMixin):
         dict[str, Any]
             Imported measurement with its source identity.
 
+        Raises
+        ------
+        ObservationSuppressed
+            If the owner deleted this source record.
+        ObservationLimitReached
+            If the account or connected source has reached its reading limit.
+
         Notes
         -----
         ``ConsentMissing`` — If no active grant covers this account, source and type or
@@ -307,18 +350,27 @@ class HealthDataStore(PersistentEngineMixin):
 
         ``ObservationRefused`` — If the observation does not satisfy the rules of its
         type.
-
-        ``ObservationLimitReached`` — If the account already holds the maximum number of
-        observations.
         """
         source_name = normalise_source(source)
-        with self._import_consent(user_id, source_name, type_id, consent_id) as grant_id:
+        with self._writer(user_id):
+            grant_id = self._import_consent(user_id, source_name, type_id, consent_id)
+            index = self._import_keys
+            keys = (
+                index[2]
+                if index and index[:2] == (user_id, source_name)
+                else self._source_keys(user_id, source_name)
+            )
             if source_record_id:
                 key = dedupe_key(type_id, provenance, source_name, source_record_id)
-                existing = self._observation_with_key(user_id, key)
-                if existing is not None:
-                    return existing
-            return self._record(
+                if key in keys:
+                    existing = self.get_observation(user_id, keys[key])
+                    if existing is not None:
+                        return existing
+                if self._load_owned("suppression", self._marker(user_id, key), user_id):
+                    raise ObservationSuppressed
+            if source_name == "google_health" and len(keys) >= MAX_GOOGLE_OBSERVATIONS:
+                raise ObservationLimitReached
+            record = self._record(
                 user_id,
                 type_id=type_id,
                 provenance=provenance,
@@ -330,6 +382,8 @@ class HealthDataStore(PersistentEngineMixin):
                 consent_id=grant_id,
                 note=note,
             )
+            keys[record["dedupe_key"] or record["id"]] = record["id"]
+            return record
 
     def _record(
         self,
@@ -364,12 +418,10 @@ class HealthDataStore(PersistentEngineMixin):
         self._store("observation", record["id"], record, user_id=user_id)
         return dict(record)
 
-    def _observation_with_key(self, user_id: str, key: str) -> dict[str, Any] | None:
-        """Return the account's observation carrying this dedupe key, if it holds one."""
-        for record in self._all_observations(user_id):
-            if record.get("dedupe_key") == key:
-                return record
-        return None
+    @staticmethod
+    def _marker(user_id: str, key: str) -> str:
+        """Partition the source-specific digest by owner without exposing the digest."""
+        return sha256(f"{user_id}:{key}".encode()).hexdigest()
 
     def _all_observations(self, user_id: str) -> list[dict[str, Any]]:
         """Return the account's stored observations without reading other sources."""
@@ -421,7 +473,42 @@ class HealthDataStore(PersistentEngineMixin):
 
     def delete_observation(self, user_id: str, observation_id: str) -> bool:
         """Delete one observation of the account; report whether it held one."""
-        return self._delete_owned("observation", observation_id, user_id)
+        with self._writer(user_id):
+            record = self.get_observation(user_id, observation_id)
+            if record is None:
+                return False
+            key = record.get("dedupe_key")
+            if key:
+                return self._suppress_import(user_id, observation_id, key)
+            return self._delete_owned("observation", observation_id, user_id)
+
+    def _suppress_import(self, user_id: str, observation_id: str, key: str) -> bool:
+        """Transform the owned row in place so erasure cannot leave a new marker behind."""
+        marker = self._marker(user_id, key)
+        payload = {"digest": key}
+        if self._db is None:
+            self._delete_owned("observation", observation_id, user_id)
+            self._store("suppression", marker, payload, user_id=user_id)
+            return True
+        changed = (
+            self._db.query(GenericStore)
+            .filter_by(
+                engine=self._engine_name,
+                entity_type="observation",
+                entity_id=observation_id,
+                user_id=user_id,
+            )
+            .update(
+                {
+                    GenericStore.entity_type: "suppression",
+                    GenericStore.entity_id: marker,
+                    GenericStore.data_json: self._encode_payload(payload),
+                    GenericStore.version: GenericStore.version + 1,
+                }
+            )
+        )
+        self._commit()
+        return bool(changed)
 
     def count_observations(self, user_id: str, *, include_self_reports: bool = True) -> int:
         """Count records for a source receipt without disclosing hidden reports."""
@@ -435,6 +522,8 @@ class HealthDataStore(PersistentEngineMixin):
 
 __all__ = [
     "MAX_CONSENTS_PER_ACCOUNT",
+    "MAX_GOOGLE_OBSERVATIONS",
+    "ObservationSuppressed",
     "MAX_OBSERVATIONS_PER_ACCOUNT",
     "ConsentLimitReached",
     "ConsentMissing",

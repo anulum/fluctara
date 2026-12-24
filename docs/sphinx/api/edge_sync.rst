@@ -117,7 +117,7 @@ Official Constraints
 * The Fitbit row is historical. `Google closed the Fitbit Web API and
   Fitbit OAuth on 2026-11-02 <https://developers.google.com/health/about>`__.
   The legacy client refuses all requests locally. Google Health API access
-  requires fresh Google OAuth consent and is not integrated.
+  requires fresh Google OAuth consent. See the wellness tracker for the separate server connector.
 * Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync:
   `V2 API <https://cloud.ouraring.com/v2/docs>`__ and
   `authentication <https://cloud.ouraring.com/docs/authentication>`__.

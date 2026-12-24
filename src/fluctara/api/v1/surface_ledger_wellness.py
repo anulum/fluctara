@@ -130,6 +130,13 @@ WELLNESS_REGISTRATION_RECORDS: tuple[_R, ...] = (
         _D.IN_APP,
     ),
     _R(
+        "fluctara.api.v1.google_health",
+        "router",
+        _A.WELLNESS,
+        _D.PORT,
+        reason="Add Google Health linking and manual sync to the tracker.",
+    ),
+    _R(
         "fluctara.api.v1.schedule",
         "router",
         _A.WELLNESS,

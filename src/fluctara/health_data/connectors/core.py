@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.devices.provider_endpoints import ProviderAccess, endpoints
 from fluctara.health_data.consent import is_active, normalise_source
-from fluctara.health_data.store import ConsentMissing, HealthDataStore
+from fluctara.health_data.store import ConsentMissing, HealthDataStore, ObservationSuppressed
 
 MAX_PAGE_RECORDS = 500
 MAX_PAGES_PER_RUN = 20
@@ -58,6 +58,7 @@ class SyncPage:
     records: tuple[ImportRecord, ...]
     next_cursor: str | None
     has_more: bool
+    skipped: int = 0
 
 
 class ProviderAdapter(Protocol):
@@ -78,6 +79,7 @@ class SyncReceipt:
     processed: int
     pages: int
     has_more: bool
+    skipped: int = 0
 
 
 def _require_provider(provider: str) -> None:
@@ -130,6 +132,7 @@ class ConnectorAccountStore(PersistentEngineMixin):
         access_token: str,
         refresh_token: str = "",
         expires_at: str | None = None,
+        health_user_id: str | None = None,
     ) -> dict[str, str | bool]:
         """Keep a token only after provider OAuth and the account's own active consent.
 
@@ -168,6 +171,8 @@ class ConnectorAccountStore(PersistentEngineMixin):
             "binding_id": uuid4().hex,
             "connected_at": datetime.now(UTC).isoformat(),
         }
+        if health_user_id is not None:
+            state["health_user_id"] = health_user_id
         identity = self._id(user_id, provider)
         with self._key_lock("connection", identity):
             self._store("connection", identity, state, user_id=user_id)
@@ -208,10 +213,11 @@ class ConnectorAccountStore(PersistentEngineMixin):
 
 def _import_page(
     observations: HealthDataStore, user_id: str, provider: str, consent_id: str, page: SyncPage
-) -> None:
-    """Stop a partially saved page when the connection's own grant is withdrawn."""
-    try:
-        for row in page.records:
+) -> int:
+    """Count suppressed rows and stop immediately if the bound grant is withdrawn."""
+    suppressed = 0
+    for row in page.records:
+        try:
             observations.import_observation(
                 user_id,
                 type_id=row.type_id,
@@ -222,8 +228,11 @@ def _import_page(
                 value=row.value,
                 ended_at=row.ended_at,
             )
-    except ConsentMissing:
-        raise ConnectorRefused("connection consent has been withdrawn") from None
+        except ObservationSuppressed:
+            suppressed += 1
+        except ConsentMissing:
+            raise ConnectorRefused("connection consent has been withdrawn") from None
+    return suppressed
 
 
 def sync_incremental(
@@ -256,6 +265,7 @@ def sync_incremental(
         raise ConnectorRefused("provider credential expired; reauthorization required")
     cursor = state.get("cursor_token")
     processed = 0
+    skipped = 0
     pages = 0
     more = False
     for _ in range(MAX_PAGES_PER_RUN):
@@ -289,8 +299,9 @@ def sync_incremental(
         for row in page.records:
             if not row.source_record_id or row.type_id not in consent["scope"]:
                 raise ConnectorRefused("provider row is outside consent or lacks a source id")
-        _import_page(observations, user_id, provider, consent_id, page)
-        processed += len(page.records)
+        suppressed = _import_page(observations, user_id, provider, consent_id, page)
+        processed += len(page.records) - suppressed
+        skipped += page.skipped + suppressed
         next_cursor = page.next_cursor if page.next_cursor is not None else cursor
         connections.advance(
             user_id,
@@ -304,4 +315,4 @@ def sync_incremental(
         more = page.has_more
         if not more:
             break
-    return SyncReceipt(provider, processed, pages, more)
+    return SyncReceipt(provider, processed, pages, more, skipped)

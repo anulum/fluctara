@@ -107,6 +107,16 @@ _ENTRIES: tuple[ProviderEndpoints, ...] = (
         source="developer.whoop.com — OAuth 2.0 page and the v2 API reference",
     ),
     ProviderEndpoints(
+        provider="google_health",
+        display_name="Google Health",
+        access=ProviderAccess.DEVELOPER_CREDENTIALS,
+        authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        token_url="https://oauth2.googleapis.com/token",
+        api_base="https://health.googleapis.com/v4/",
+        requirement="Register an OAuth web client, verify restricted scopes and obtain consent.",
+        source="https://developers.google.com/health/migration",
+    ),
+    ProviderEndpoints(
         provider="fitbit",
         display_name="Fitbit Web API",
         access=ProviderAccess.RETIRED,
@@ -116,7 +126,7 @@ _ENTRIES: tuple[ProviderEndpoints, ...] = (
         requirement=(
             "Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. "
             "The Google Health API requires a new sign-in with Google OAuth. "
-            "FLUCTARA does not yet offer this connection."
+            "Use the separate Google Health tracker connector."
         ),
         source="https://developers.google.com/health/about",
     ),

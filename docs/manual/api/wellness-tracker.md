@@ -72,7 +72,7 @@ Tracker rows live in the shared store owned by the account, so the rights pipeli
 
 At most 50 000 observations and 200 consent records per account, and 500 observations per response. A device that syncs every heartbeat cannot fill the store on one person's behalf.
 
-## Connector core — not yet a live provider connection
+## Connector core
 
 `health_data/connectors/core.py` holds per-account provider credentials and an incremental cursor in a sealed GenericStore engine. An internal bind requires a published provider access route and that account's active source consent. A bounded sync runner checks that consent again, feeds each row through the existing validated/de-duplicating import method, and advances its cursor only after a page succeeds. A failed page can be replayed. Status and receipts expose no bearer or cursor token; the rights export strips these keys. Local disconnect removes local credentials but **does not revoke an OAuth grant at the provider, withdraw consent, or erase imported observations**; those are separate operations. Tests exercise this framework using a fake provider and real SQLite, not a vendor sandbox. Provider-specific workers must also serialise one account/provider sync across processes; this core does not claim a distributed lease or exactly-once concurrency.
 
@@ -84,4 +84,125 @@ readings retain their original consent and the cursor stays at the last
 completed page. Replaying the same reading after reconnecting preserves
 its original consent identifier.
 
-No Oura, WHOOP, Google Health, Huawei or Garmin route claims a live account sync yet. Provider OAuth callbacks, token refresh, upstream revocation and real-account qualification still require the provider-specific work and approved access recorded in `devices/provider_endpoints.py`. No connection is presented as available in the app until that work is complete.
+## Google Health
+
+The server can read a Google Health account through Google's v4 API.
+The old Fitbit client remains disabled. This connector has a local protocol
+test, with no device measurement or production Google account qualification.
+
+### Operator setup
+
+Register a Google OAuth web client and an HTTPS return page. Enable Google
+Health and obtain the approvals for the read permissions you use. Set
+`FLUCTARA_PHI_ENCRYPTION_KEY` and keep it stable across workers. Configure
+`FLUCTARA_GOOGLE_HEALTH_CLIENT_ID`, `FLUCTARA_GOOGLE_HEALTH_CLIENT_SECRET`
+and `FLUCTARA_GOOGLE_HEALTH_REDIRECT_URI`. A missing OAuth setting returns
+HTTP 501. Credential writes require encryption even in development.
+
+The built-in browser page is under Settings → Integrations → Google
+Health. Register the exact HTTPS URL of `/static/google-health.html`
+on the same origin as the API. Configure the reverse proxy to omit the
+query string from access logs for this path. The page drops the query
+from browser history before exchanging the code and sends no referrer.
+People who cancel the Google prompt can withdraw their local permission
+on that same page.
+
+Before authorisation, show the person which measurements you want, why
+you need them, where they are kept and how to disconnect and erase them.
+Use the data only for the agreed wellness feature. Follow Google's
+[Health API user data and research policy](https://developers.google.com/health/policies/health-api-user-data-and-research-policy),
+including its Limited Use requirements. Connecting a tracker grants no
+permission for a study or clinical use.
+
+### Link and import
+
+Use the account's authenticated session. GET `/connection` returns the
+local binding or null, without disclosing tokens or a Google identifier.
+All connector paths except the tracker consent routes
+start with `/api/v1/health-data/google-health`.
+
+1. POST `/api/v1/health-data/consents` with source `google_health` and a
+   nonempty scope of tracker types. Select only what you need. Supported
+   types are `heart_rate`, `hrv_rmssd`, `respiratory_rate` during sleep,
+   `body_mass`, `steps`, `sleep_session` and `sleep_duration`. The last two
+   measure elapsed seconds and reported hours asleep respectively.
+2. POST `/authorize` with the returned `consent_id`. Open `authorization_url`
+   in the browser. The server stores one encrypted PKCE verifier per account.
+   Starting again replaces the previous request. It expires in ten minutes.
+3. The registered return page must POST `state` and `code` as JSON to
+   `/callback` for the same authenticated person. Remove these values from
+   the page URL immediately and exclude them from logs and analytics.
+   Exchanging a code consumes its state even if the exchange fails.
+4. POST `/sync` and repeat while `has_more` is true. A run handles at most
+   20 pages. The first window begins at the source grant. Later runs resume
+   at the saved boundary. The server renews expiring tokens and checks
+   Google's account identifier. The receipt counts processed readings,
+   including replays. The tracker keeps the first reading for each source
+   identifier. A failed page leaves its cursor available for retry.
+5. DELETE `/connection` to remove local access and request revocation at
+   Google. If that request fails, check permissions in the Google account.
+   DELETE `/api/v1/health-data/consents/{consent_id}` stops further imports
+   under that grant. These operations preserve earlier observations.
+   Use `/api/v1/privacy/rights/jobs` for account erasure.
+
+Google sends hourly heart-rate averages through rollUp. Each request
+covers at most 14 days. Only complete UTC hours after permission count.
+The timestamp is the beginning of the hour. A partial first hour is
+excluded and the current hour waits for the next sync after it ends.
+The tracker accepts up to 40,000 Google readings per account across all
+types. The overall limit is 50,000, including manual and other entries.
+At either limit HTTP 409 leaves the page available for retry.
+
+The `skipped` count includes measurements outside tracker bounds,
+readings you already deleted and sleep that started before permission. A deletion keeps an encrypted digest of
+the source record key for your account so a later import cannot restore
+the reading. Account erasure removes these digests.
+
+### Signed notifications
+
+Register the exact HTTPS POST path `/webhook` under the connector prefix
+using [Google's subscription instructions](https://developers.google.com/health/webhooks).
+Set `FLUCTARA_GOOGLE_HEALTH_WEBHOOK_SECRET` to the complete HTTP authentication
+header value including its scheme. Set `FLUCTARA_GOOGLE_HEALTH_SUBSCRIPTION`
+to the comma-separated list of exact subscription names, one for each
+configured type. The authorised verification challenge returns 200.
+A signed batch returns 204 after the server checks the original bytes
+against Google's rotating public keys and records matching change signals.
+
+Only the next authenticated sync reads measurements. It rechecks the grant
+and finishes the current scan before handling new notices. A replay
+starts one day before the earliest pending change to cover local dates.
+It stays within the grant and never jumps past the last completed scan.
+The inbox remembers
+the last 128 distinct notices for a connection. An older redelivery can
+trigger another scan. UPSERT and DELETE are change signals. They do not
+overwrite or erase the original tracker history. For wire examples see
+[Google's notification format](https://developers.google.com/health/notifications).
+
+### Protocol check
+
+Run `python -m pytest tests/unit/test_google_*.py tests/integration/test_google_*.py`
+against an isolated test database. The local HTTP fixture exchanges a code,
+rotates credentials, checks the provider identity and imports a synthetic
+hourly average. A signed notice triggers one replay. Verify that a deleted
+observation stays deleted, a withdrawn consent blocks refresh, and disconnect
+removes credentials even if upstream revocation fails.
+
+Run `python -m fluctara.devices.bench.google_health --replay` for a
+synthetic three-hour comparison. Expect a mean of 70 bpm and
+a difference of 1 bpm from the synthetic reference. Qualification stays
+at `none`.
+
+For an authorised comparison with a device, use an existing Google
+connection with a single active heart-rate grant. Use a reference mean
+for a full UTC hour, ending on the hour. Let the device upload
+its data. Set `FLUCTARA_BENCH_ORIGIN` to the trusted HTTPS server origin,
+`FLUCTARA_BENCH_SESSION` to a short-lived account access token and
+`FLUCTARA_BENCH_REFERENCE_BPM` to that mean in whole bpm in a private process
+environment. Keep credentials out of shell history. Within 24 hours,
+run `python -m fluctara.devices.bench.google_health --live --owner-authorized --hour-ending TIME`
+with that end time. Discard the session token afterwards. The command
+synchronises the account, then compares the mean over that hour.
+An incomplete sync, missing readings or ambiguous permissions stop the
+comparison. A cloud account may combine devices. The result cannot
+establish the accuracy of any particular sensor.

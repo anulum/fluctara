@@ -93,6 +93,7 @@ RAW_BODY_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", "/api/v1/billing/webhook"),
         ("POST", "/api/v1/order-checkout/webhooks/polar"),
+        ("POST", "/api/v1/health-data/google-health/webhook"),
         ("POST", "/api/v1/public-purchases/checkout"),
         ("POST", "/api/v1/public-purchases/recover"),
         ("POST", "/api/v1/studio/experience-bundles/import"),
@@ -306,6 +307,9 @@ async def validation_error_response(request: Request, exc: Exception) -> JSONRes
     request bodies always produce a strict UTF-8 ``422`` JSON response.
     """
     assert isinstance(exc, RequestValidationError)
+    # This boundary also runs before routing for malformed Unicode.
+    if request.scope["path"].startswith("/api/v1/health-data/google-health/"):
+        return JSONResponse(status_code=422, content={"detail": "Invalid Google Health request"})
     detail = _encode_validation_errors(exc.errors())
     return JSONResponse(status_code=422, content={"detail": detail})
 
