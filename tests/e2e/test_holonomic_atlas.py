@@ -319,6 +319,10 @@ def test_missing_outlines_are_named(
     saved.write_text(whole_body(source, json.dumps(read_pack() | {"version": 2})), encoding="utf-8")
     page.goto(saved.as_uri())
     message.wait_for()
+    # A truncated data block must reach the same error state as an old pack.
+    saved.write_text(whole_body(source, '{"version":'), encoding="utf-8")
+    page.reload()
+    message.wait_for()
 
 
 def test_a_card_names_its_structure_on_the_3d_body(public_page: Page, public_site_url: str) -> None:

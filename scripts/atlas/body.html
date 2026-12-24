@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-MdxafnuuZRcEo7FM5xI2gEaTi39JpScioXPpK5Gu/r8='; script-src 'sha256-HznzId/6p9SNjARK9DnVXKOHsWW7JlhRuMCGv5TeefI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-MdxafnuuZRcEo7FM5xI2gEaTi39JpScioXPpK5Gu/r8='; script-src 'sha256-Dy1egdyIEDrWomtopUE2XcEtJxS4XJMQ0vitKmeIrRg='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole p{margin:12px 0}
 #whole a,#whole summary,#whole small{color:#86e4d3}
@@ -254,16 +254,27 @@ body :is(#wb,#wx,#muscleMap) {
 </details>
 </section>
 </main><script type="application/json" id="wpack"></script><script>(()=>{
-  // A saved copy carries the outlines. The website and the application load them as a file.
-  const own=document.getElementById('wpack');
-  const pack=own?JSON.parse(own.textContent):self.atlasSections||{};
-  // The page of the application saves a copy that carries the outlines.
-  const save=document.querySelector('a[download][href="./body.html"]');
-  if(save&&!own){
-    const block='<script type="application/json" id="wpack">'+JSON.stringify(pack)+'<\/script>';
-    const page=document.documentElement.outerHTML.replace(/<script src="\/[^"]*"><\/script>/,'')
-      .replace(/<script src="\.\/[^"]*"><\/script>/,()=>block);
+  let pack;
+  async function loadSections(){
+    const own=document.getElementById('wpack');
+    pack=own?JSON.parse(own.textContent):self.atlasSections||{};
+    const save=document.querySelector('a[download="body.html"]:not([href])');
+    // Capture only the packed outlines, before unpack adds the decoded coordinates.
+    const source=save?JSON.stringify(pack):null;
+    await Promise.all([unpack(pack.female),unpack(pack.male)]);
+    if(save)offerDownload(save,source);
+  }
+  function offerDownload(save,source){
+    // This file travels alone. Resolve links to the app before the file loses its origin.
+    const copy=document.documentElement.cloneNode(true);
+    copy.querySelector('.atlas-save').remove();
+    for(const link of copy.querySelectorAll('a[href]'))link.setAttribute('href',link.href);
+    copy.querySelector('script[src="/ui-init.js"]').remove();
+    copy.querySelector('script[src="./body-sections.js"]').replaceWith(document.createComment('outlines'));
+    const block='<script type="application/json" id="wpack">'+source.replaceAll('<','\\u003c')+'<\/script>';
+    const page=copy.outerHTML.replace('<!--outlines-->',()=>block);
     save.href=URL.createObjectURL(new Blob(['<!DOCTYPE html>'+page],{type:'text/html'}));
+    save.hidden=false;
   }
   const el=k=>document.getElementById('w'+k);
   const sex=el('s'),organ=el('o'),level=el('l'),rotation=el('r'),zoom=el('fit');
@@ -622,7 +633,7 @@ body :is(#wb,#wx,#muscleMap) {
     const rect=body.getBoundingClientRect(),py=(e.clientY-rect.top)*700/rect.height;
     jump(ref.levels.reduce((b,v,i)=>Math.abs(y(i)-py)<Math.abs(y(b)-py)?i:b,0));
   }
-  Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
+  loadSections().then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
     for(const b of views)b.onclick=()=>{rotation.value=b.dataset.yaw;projection()};
     sex.onchange=()=>{const key=organ.value;change();if(organ.value!==key)note(sex.value,key)};

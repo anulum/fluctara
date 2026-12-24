@@ -168,7 +168,10 @@ def app_copy(page: str) -> str:
     Devices page of the application.
     """
     page = page.replace(f'href="{SENSORY}"', 'href="/devices"')
-    page = page.replace(SECTIONS, f'<script src="./{APP_SECTIONS}"></script>')
+    if SECTIONS in page:
+        # Only offer a download once both references have decoded successfully.
+        page = replace_one(page, 'href="./body.html" download=', "hidden download=")
+        page = replace_one(page, SECTIONS, f'<script src="./{APP_SECTIONS}"></script>')
     first = page.index("<script")
     page = page[:first] + APP_POLICY + page[first:]
     return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
