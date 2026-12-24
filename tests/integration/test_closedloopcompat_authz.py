@@ -19,16 +19,17 @@ loop and its own bridge, and an unauthenticated caller is refused everywhere.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from starlette.testclient import TestClient
 
 from fluctara.closedloop import compat as clc
 from fluctara.intelligence import arsis_closedloop_compat as arc
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 _CL = "/api/v2/closedloop"
 _AR = "/api/v2/arsis-closedloop"
@@ -37,30 +38,23 @@ _ALICE = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
 _BOB = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the loop itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.closedloopcompat._require_biometric_choice", lambda user_id: None
-    )
-
-
 @pytest.fixture
-def api() -> TestClient:
-    return TestClient(create_app())
+def api(app: FastAPI) -> TestClient:
+    return TestClient(app)
 
 
 @pytest.fixture(autouse=True)
 def _reset_singletons() -> Iterator[None]:
-    """Every closed-loop bridge and orchestrator is process-global; reset both
-    maps around each test (stopping bridge monitor threads first) so no owner
-    state leaks between tests."""
+    """Stop each test account's monitor before dropping its loop."""
 
     def clear() -> None:
-        for bridge in list(arc._bridges.values()):
-            bridge.stop()
-        arc._bridges.clear()
-        clc._orchestrators.clear()
+        for owner in ("alice", "bob"):
+            bridge = arc._bridges.pop(owner, None)
+            if bridge is not None:
+                bridge.stop()
+            loop = clc._orchestrators.pop(owner, None)
+            if loop is not None:
+                loop.stop()
 
     clear()
     yield
@@ -86,7 +80,10 @@ def _bring_loop_to_running(api: TestClient, headers: dict[str, str]) -> None:
 
 
 class TestClosedLoopOwnerScoping:
-    def test_foreign_signature_history_is_isolated(self, api: TestClient) -> None:
+    def test_foreign_signature_history_is_isolated(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         _bring_loop_to_running(api, _ALICE)
         alice_sigs = api.get(_CL + "/history/signatures", headers=_ALICE, params={"limit": 60})
         assert alice_sigs.status_code == 200
@@ -97,7 +94,10 @@ class TestClosedLoopOwnerScoping:
         assert bob_sigs.status_code == 200
         assert bob_sigs.json() == []
 
-    def test_foreign_status_shows_own_loop_not_the_owners(self, api: TestClient) -> None:
+    def test_foreign_status_shows_own_loop_not_the_owners(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         _bring_loop_to_running(api, _ALICE)
         alice_status = api.get(_CL + "/status", headers=_ALICE)
         assert alice_status.json()["state"] == "running"
@@ -109,7 +109,11 @@ class TestClosedLoopOwnerScoping:
         assert bob_status.json()["state"] == "idle"
         assert bob_status.json()["metrics"]["total_samples"] == 0
 
-    def test_foreign_start_does_not_wipe_the_owners_loop(self, api: TestClient) -> None:
+    def test_foreign_start_does_not_wipe_the_owners_loop(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
+        grant_biometrics("bob")
         _bring_loop_to_running(api, _ALICE)
 
         # bob starting his own loop must not replace or reset alice's.
@@ -120,7 +124,11 @@ class TestClosedLoopOwnerScoping:
         assert alice_after.json()["state"] == "running"
         assert alice_after.json()["metrics"]["total_samples"] >= 31
 
-    def test_foreign_aggressiveness_change_does_not_touch_the_owner(self, api: TestClient) -> None:
+    def test_foreign_aggressiveness_change_does_not_touch_the_owner(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
+        grant_biometrics("bob")
         _bring_loop_to_running(api, _ALICE)
         api.post(_CL + "/start", headers=_BOB, json={"aggressiveness": 0.5})
 
@@ -134,9 +142,17 @@ class TestClosedLoopOwnerScoping:
         assert alice_after.json()["state"] == "running"
         assert alice_after.json()["metrics"]["total_samples"] >= 31
 
-    def test_two_owners_hold_independent_loops(self, api: TestClient) -> None:
+    def test_two_owners_hold_independent_loops(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         _bring_loop_to_running(api, _ALICE)
-        api.post(_CL + "/start", headers=_BOB, json={"aggressiveness": 0.5})
+        config = {"aggressiveness": 0.5}
+        denied = api.post(_CL + "/start", headers=_BOB, json=config)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("bob")
+        assert api.post(_CL + "/start", headers=_BOB, json=config).status_code == 200
         api.post(
             _CL + "/ingest",
             headers=_BOB,
@@ -148,7 +164,10 @@ class TestClosedLoopOwnerScoping:
         assert alice_status["metrics"]["total_samples"] >= 31
         assert bob_status["metrics"]["total_samples"] == 1
 
-    def test_owner_drives_own_loop_end_to_end(self, api: TestClient) -> None:
+    def test_owner_drives_own_loop_end_to_end(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("bob")
         started = api.post(_CL + "/start", headers=_BOB, json={"aggressiveness": 0.6})
         assert "calibrating" in started.json()["state"]
         for _ in range(30):
@@ -172,8 +191,14 @@ class TestClosedLoopOwnerScoping:
 
 
 class TestArsisBridgeOwnerScoping:
-    def test_foreign_bridge_status_is_isolated(self, api: TestClient) -> None:
-        api.post(_CL + "/start", headers=_ALICE, json={"aggressiveness": 0.5})
+    def test_foreign_bridge_status_is_isolated(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
+        assert (
+            api.post(_CL + "/start", headers=_ALICE, json={"aggressiveness": 0.5}).status_code
+            == 200
+        )
         started = api.post(_AR + "/start", headers=_ALICE, params={"session_id": "alice_bridge"})
         assert started.json()["session_id"] == "alice_bridge"
 
@@ -187,8 +212,14 @@ class TestArsisBridgeOwnerScoping:
         assert alice_status.json()["enabled"] is True
         assert alice_status.json()["current_session_id"] == "alice_bridge"
 
-    def test_foreign_stop_does_not_disable_the_owners_bridge(self, api: TestClient) -> None:
-        api.post(_CL + "/start", headers=_ALICE, json={"aggressiveness": 0.5})
+    def test_foreign_stop_does_not_disable_the_owners_bridge(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
+        assert (
+            api.post(_CL + "/start", headers=_ALICE, json={"aggressiveness": 0.5}).status_code
+            == 200
+        )
         api.post(_AR + "/start", headers=_ALICE, params={"session_id": "alice_bridge"})
 
         bob_stop = api.post(_AR + "/stop", headers=_BOB)

@@ -9,19 +9,14 @@
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
+
 from fastapi.testclient import TestClient
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the loop itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.closedloopcompat._require_biometric_choice", lambda user_id: None
-    )
-
-
-def test_closedloop_routes_support_control_state_and_histories(client: TestClient) -> None:
+def test_closedloop_routes_support_control_state_and_histories(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     status = client.get("/api/v2/closedloop/status")
     assert status.status_code == 200
     assert "state" in status.json()
@@ -41,6 +36,17 @@ def test_closedloop_routes_support_control_state_and_histories(client: TestClien
     assert len(rules_data) >= 5
     assert {"rule_id", "trigger_metric", "threshold"} <= set(rules_data[0])
 
+    denied = client.post("/api/v2/closedloop/start", json={"aggressiveness": 0.6})
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+    refused = client.post("/api/v2/closedloop/ingest", json={"heart_rate": 70})
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["reason"] == "missing_grant"
+    unchanged = client.get("/api/v2/closedloop/status").json()
+    assert unchanged["state"] == status.json()["state"]
+    assert unchanged["metrics"]["total_samples"] == status.json()["metrics"]["total_samples"]
+
+    grant_biometrics("test_user")
     started = client.post(
         "/api/v2/closedloop/start",
         json={

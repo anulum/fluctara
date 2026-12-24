@@ -10,17 +10,28 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.closedloop import compat as clc
+from fluctara.intelligence import arsis_closedloop_compat as arc
+
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the loop itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.closedloopcompat._require_biometric_choice", lambda user_id: None
-    )
+def _bridge_owner(grant_biometrics: Callable[[str], None]) -> Iterator[None]:
+    """Give this caller a choice and release the monitor even after a failed assertion."""
+    grant_biometrics("test_user")
+    try:
+        yield
+    finally:
+        bridge = arc._bridges.pop("test_user", None)
+        if bridge is not None:
+            bridge.stop()
+        loop = clc._orchestrators.pop("test_user", None)
+        if loop is not None:
+            loop.stop()
 
 
 def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client: TestClient) -> None:
@@ -95,7 +106,7 @@ def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(
 ) -> None:
     """Apply a qualifying editorial recommendation from actual ingested stress samples."""
     client.post("/api/v2/arsis-closedloop/stop")
-    client.post(
+    started_loop = client.post(
         "/api/v2/closedloop/start",
         json={
             "aggressiveness": 0.6,
@@ -105,6 +116,8 @@ def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(
         },
     )
 
+    assert started_loop.status_code == 200
+    assert started_loop.json()["success"] is True
     for index in range(30):
         sample = client.post(
             "/api/v2/closedloop/ingest",
