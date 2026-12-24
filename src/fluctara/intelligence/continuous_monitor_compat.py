@@ -743,21 +743,27 @@ class ContinuousMonitorCompatibilityService:
         self.summary_generator = SessionSummaryGenerator()
         self._alert_managers: dict[str, AlertManager] = {}
 
-    def status(self) -> dict[str, Any]:
-        """Return service counts and features."""
-        active_sessions = len(
-            [
-                session
-                for session in self.sessions.values()
-                if session.state is MonitoringState.ACTIVE
-            ]
-        )
+    def status(self, *, owner: str | None = None) -> dict[str, Any]:
+        """Return one account's counts and the service features.
+
+        The HTTP route supplies the authenticated owner. Direct Python callers
+        can omit the owner for the existing process-wide summary.
+        """
+        active = total = 0
+        for session in tuple(self.sessions.values()):
+            if owner is not None and session.user_id != owner:
+                continue
+            total += 1
+            if session.state is MonitoringState.ACTIVE:
+                active += 1
         return {
             "service": "continuous_monitor",
             "version": "1.0.0",
-            "active_sessions": active_sessions,
-            "total_sessions": len(self.sessions),
-            "baselines_stored": len(self.baselines),
+            "active_sessions": active,
+            "total_sessions": total,
+            "baselines_stored": len(self.baselines)
+            if owner is None
+            else int(owner in self.baselines),
             "features": [
                 "multi_source_aggregation",
                 "real_time_trends",

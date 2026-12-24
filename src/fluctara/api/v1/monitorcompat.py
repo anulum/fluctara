@@ -110,9 +110,9 @@ def _require_biometric_choice(user_id: str) -> None:
 
 
 @router.get("/status")
-def get_monitor_status() -> dict[str, Any]:
-    """Return service counts and features."""
-    return get_continuous_monitor_compat_service().status()
+def get_monitor_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's counts and the available monitoring features."""
+    return get_continuous_monitor_compat_service().status(owner=user_id)
 
 
 @router.post("/session/start")

@@ -154,3 +154,33 @@ def test_forgetting_counts_sessions_and_baselines() -> None:
     assert service.forget("monitor-mine") == 0
     service.start_session("monitor-session-only", ["manual"])
     assert service.forget("monitor-session-only") == 1
+
+
+def test_monitor_status_counts_only_the_signed_in_account() -> None:
+    """Stopped sessions remain in the owner's total until withdrawal clears them."""
+    alice, bob = _as("monitor-withdraw"), _as("monitor-other")
+    _grant("monitor-withdraw")
+    _grant("monitor-other")
+
+    def counts(account: TestClient) -> tuple[int, int, int]:
+        """Read all three counters through the authenticated status route."""
+        reply = account.get(f"{_BASE}/status")
+        assert reply.status_code == 200
+        data = reply.json()
+        return data["active_sessions"], data["total_sessions"], data["baselines_stored"]
+
+    start = f"{_BASE}/session/start"
+    sources = {"sources": ["manual"]}
+    assert TestClient(alice.app).get(f"{_BASE}/status").status_code == 401
+    assert alice.post(f"{_BASE}/baseline", json={"avg_heart_rate": 62.0}).is_success
+    first = alice.post(start, json=sources).json()["session_id"]
+    assert counts(alice) == (1, 1, 1)
+    assert counts(bob) == (0, 0, 0)
+    assert bob.post(start, json=sources).is_success
+    assert alice.post(start, json=sources).is_success
+    assert alice.post(f"{_BASE}/session/{first}/stop").is_success
+    assert counts(alice) == (1, 2, 1)
+    assert counts(bob) == (1, 1, 0)
+    assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").is_success
+    assert counts(alice) == (0, 0, 0)
+    assert counts(bob) == (1, 1, 0)

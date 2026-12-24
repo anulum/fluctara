@@ -776,6 +776,12 @@ bearer token; a session of another user answers 404 like a missing one, and
 the path user of ``GET /baseline/{id}`` is ignored. Sessions and baselines
 live in the serving process and do not survive a restart.
 
+``GET /status`` counts only the signed-in account's data. ``active_sessions``
+counts sessions still running. ``total_sessions`` also includes completed
+sessions until they are removed. ``baselines_stored`` is 1 if the account has
+a baseline and 0 otherwise. Withdrawing biometric consent clears all three
+counts for that account.
+
 Validation (422 before the service): ``sources`` lists one to five of
 ``apple_watch``, ``garmin``, ``whoop``, ``eeg`` and ``manual``; values are
 finite, with heart rate 20–300 bpm, SDNN, RMSSD and their baseline deviations
