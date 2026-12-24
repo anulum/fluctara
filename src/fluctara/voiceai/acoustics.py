@@ -41,7 +41,6 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import find_peaks, lfilter
 
 # Human voice fundamental frequency search band (Hz), covering low bass humming
 # (55 Hz) through soprano / child phonation (600 Hz).
@@ -208,6 +207,8 @@ def _hpf_subaudio(
     f0_end: float,
 ) -> npt.NDArray[np.float64]:
     """Zero-phase 2nd-order Butterworth HPF at ``12 Hz`` with period-matched boundary padding."""
+    from scipy.signal import lfilter
+
     n = raw.size
     if n < 4 or not math.isfinite(sr) or sr <= 2.5 * _SUBAUDIO_HPF_HZ:
         return raw.copy()
@@ -484,6 +485,8 @@ def speaking_rate_sps(samples: list[float] | npt.NDArray[np.floating[Any]], sr: 
     amplitude envelope, separated by at least ~120 ms (no human sustains >~8
     syllables/s), above an adaptive prominence floor.
     """
+    from scipy.signal import find_peaks
+
     arr = _as_float_array(samples)
     env, hop_s = _amplitude_envelope(arr, sr)
     if env.size < 3:

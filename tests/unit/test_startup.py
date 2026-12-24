@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import sys
 import time
@@ -342,6 +343,37 @@ def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> No
         if policy.path_prefix == ("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews")
     )
     assert vote_limiter.requests_per_window == 1000
+
+
+@pytest.mark.timeout(perf_budget(90.0))
+def test_health_before_first_numerical_request_defers_scipy(tmp_path: Path) -> None:
+    """A fresh worker can serve health without loading the numerical kernels."""
+    script = """
+import sys
+from fastapi.testclient import TestClient
+from fluctara.server import create_app
+
+with TestClient(create_app()) as client:
+    response = client.get("/health")
+    response.raise_for_status()
+    assert response.json()["api"] == "ok"
+    loaded = sorted(name for name in sys.modules if name.startswith("scipy."))
+    assert not loaded, (len(loaded), loaded[:10])
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env={
+            **os.environ,
+            "FLUCTARA_DB_PATH": str(tmp_path / "app.db"),
+            "FLUCTARA_AUTH_DB_PATH": str(tmp_path / "auth.db"),
+            "FLUCTARA_RIGHTS_DB_PATH": str(tmp_path / "rights.db"),
+            "FLUCTARA_DB_URL": "",
+        },
+        capture_output=True,
+        text=True,
+        timeout=perf_budget(75.0),
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_server_import_does_not_load_route_modules() -> None:

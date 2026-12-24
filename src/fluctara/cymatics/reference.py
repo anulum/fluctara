@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import cast
 
 import numpy as np
-from scipy.special import j0
 
 from fluctara.constants import SPEED_OF_SOUND_AIR_M_S
 from fluctara.cymatics.contracts import ChladniRequest, FaradayRequest, LissajousRequest
@@ -75,6 +74,8 @@ def faraday_grid(resolution: int, frequency: float, damping: float) -> list[floa
     -----
     ``pydantic.ValidationError`` — If finite or allocation bounds are violated.
     """
+    from scipy.special import j0
+
     req = FaradayRequest(
         resolution=resolution, frequency=frequency, viscosity=damping, amplitude=1.0
     )

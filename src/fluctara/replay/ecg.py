@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import butter, filtfilt, find_peaks
 
 _BANDPASS_ORDER = 2
 
@@ -62,6 +61,8 @@ def detect_rr_intervals(
     npt.NDArray[np.float64]
         R-R intervals in milliseconds; empty if fewer than two beats are found.
     """
+    from scipy.signal import butter, filtfilt, find_peaks
+
     window = max(1, int(integration_s * sample_rate))
     if ecg.size <= window:
         return np.empty(0, dtype=np.float64)

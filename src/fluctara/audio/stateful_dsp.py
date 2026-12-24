@@ -37,7 +37,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import butter, lfilter, sosfilt
 
 if TYPE_CHECKING:
     from fluctara_engine import RustNoiseGenerator
@@ -119,6 +118,8 @@ class PinkNoiseStream(_EngineNoiseStream):
 
     def _shape(self, states: npt.NDArray[np.uint64]) -> npt.NDArray[np.float32]:
         """Draw uniform samples on a 2²⁴ grid and shape them with Kellet's filters."""
+        from scipy.signal import lfilter
+
         steps = (states >> np.uint64(40)).astype(np.float32)
         white = np.asarray(steps / _GRID_24 * np.float32(2.0) - np.float32(1.0), dtype=np.float32)
         pink = np.zeros(white.size, dtype=np.float32)
@@ -151,6 +152,8 @@ class BrownNoiseStream(_EngineNoiseStream):
         computed via ``lfilter`` over a window; if any sample leaves ``[-1, 1]``,
         clamping restarts the leaky recurrence from that sample.
         """
+        from scipy.signal import lfilter
+
         white = (states >> np.uint64(11)).astype(np.float64) / _GRID_53 * 2.0 - 1.0
         levels = np.empty(white.size, dtype=np.float64)
         level = self._level
@@ -201,6 +204,8 @@ class BiquadLowpass:
 
     def apply(self, block: npt.NDArray[np.floating[Any]]) -> npt.NDArray[np.float64]:
         """Filter the next block of the signal and return it as float64."""
+        from scipy.signal import lfilter
+
         if block.size == 0:
             # SciPy's lfilter does not hand back the given state for an empty input; keep ours.
             return np.zeros(0, dtype=np.float64)
@@ -225,6 +230,8 @@ class ButterworthFilter:
         passes: int = 2,
     ) -> None:
         """Design the filter; every cutoff must lie strictly between 0 Hz and Nyquist."""
+        from scipy.signal import butter
+
         cutoffs = cutoff_hz if isinstance(cutoff_hz, tuple) else (cutoff_hz,)
         if order < 1 or passes < 1:
             raise ValueError("order and passes must be at least 1")
@@ -237,6 +244,8 @@ class ButterworthFilter:
 
     def apply(self, block: npt.NDArray[np.floating[Any]]) -> npt.NDArray[np.float64]:
         """Filter the next block of the signal through every pass and return it as float64."""
+        from scipy.signal import sosfilt
+
         filtered = np.asarray(block, dtype=np.float64)
         if filtered.size == 0:
             # SciPy's sosfilt refuses an empty input; an empty block changes no state.

@@ -21,7 +21,6 @@ from enum import StrEnum
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import sosfilt
 
 from fluctara.audio.rate_profiles import audio_rate_profile
 
@@ -138,6 +137,8 @@ def _weighted_power(
     sample_rate_hz: int,
     channel_roles: Sequence[ChannelRole],
 ) -> FloatArray:
+    from scipy.signal import sosfilt
+
     sos = _k_weighting_sos(sample_rate_hz)
     power = np.zeros(samples.shape[0], dtype=np.float64)
     for index, role in enumerate(channel_roles):

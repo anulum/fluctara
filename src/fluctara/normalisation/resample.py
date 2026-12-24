@@ -21,7 +21,6 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import resample_poly
 
 
 def resample_to(
@@ -48,6 +47,8 @@ def resample_to(
     ValueError
         If either rate is not positive, or the rates are not an integer ratio.
     """
+    from scipy.signal import resample_poly
+
     if source_rate <= 0.0 or target_rate <= 0.0:
         raise ValueError("sample rates must be positive")
     values = np.asarray(signal, dtype=np.float64)

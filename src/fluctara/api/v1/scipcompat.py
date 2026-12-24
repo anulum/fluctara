@@ -76,7 +76,6 @@ from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from scipy import stats as _scipy_stats
 
 from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.deps import get_current_user_id
@@ -1053,6 +1052,8 @@ def _measure_scores(outcomes: list[dict[str, Any]], measure: str) -> list[float]
 
 def _mean_ci(values: list[float]) -> tuple[float, list[float]]:
     """Sample mean and 95% t-confidence interval (interval collapses if n < 2)."""
+    from scipy import stats as _scipy_stats
+
     n = len(values)
     mean = fmean(values)
     if n < 2:
@@ -1074,6 +1075,8 @@ def compare_cohorts(
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Compare two owned cohorts via Welch's t-test, reporting undefined p when flat."""
+    from scipy import stats as _scipy_stats
+
     a = _require_owned_cohort(store, request.cohort_a, user_id)
     b = _require_owned_cohort(store, request.cohort_b, user_id)
     a_scores = _measure_scores(
@@ -1151,6 +1154,8 @@ def effectiveness_analysis(
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Run a one-sample t-test over recorded ``protocol`` deltas, handling zero spread."""
+    from scipy import stats as _scipy_stats
+
     deltas = store.protocol_deltas(
         user_id, protocol, include_readings=biometric_choice_given(user_id)
     )

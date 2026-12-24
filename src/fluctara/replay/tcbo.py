@@ -27,7 +27,6 @@ from typing import Protocol
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import hilbert
 
 from fluctara.biometrics.processing import _require_rust
 from fluctara.replay.edf import EdfReader
@@ -86,6 +85,8 @@ class TcboValidationReport:
 
 def _instantaneous_phase(channels: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """Hilbert instantaneous phase (radians) per channel, shape ``(n_channels, n_samples)``."""
+    from scipy.signal import hilbert
+
     analytic = np.asarray(hilbert(channels, axis=1), dtype=np.complex128)
     phase: npt.NDArray[np.float64] = np.angle(analytic)
     return phase

@@ -28,7 +28,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import welch
 
 _SCALE_FLOOR = 1e-9  # a spread below this is numerically a dead channel
 _LIVE_PERCENTILE = 90.0  # a "live" window's spread, robust to many dead windows
@@ -80,6 +79,8 @@ def _line_noise_ratio(
     signal: npt.NDArray[np.float64], sample_rate: float, mains_hz: float, band_hz: float
 ) -> float:
     """Power within ``±band_hz`` of the mains line as a fraction of total power."""
+    from scipy.signal import welch
+
     if sample_rate <= 2.0 * mains_hz:
         return 0.0  # mains line is at/above Nyquist — not observable
     nperseg = int(min(signal.size, max(64, sample_rate)))
