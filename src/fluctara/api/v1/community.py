@@ -439,10 +439,10 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """Mark a hosted group session active; 403 when missing or caller is not host."""
+    """Start an open group session as host. Missing, ended or unowned sessions return 403."""
     result = eng.start_group_session(session_id, user_id)
     if not result:
-        raise HTTPException(403, "Not host or session not found")
+        raise HTTPException(403, "Only the host can start an open session.")
     return result
 
 
@@ -452,7 +452,7 @@ def end_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """Mark a hosted group session ended; 403 when missing or caller is not host."""
+    """End a hosted group session, preserving the first end time on retries."""
     result = eng.end_group_session(session_id, user_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
@@ -466,7 +466,7 @@ def send_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """Append a chat message as a joined participant, or 404 when absent or non-member."""
+    """Post as a participant. Missing, ended and unjoined sessions return 404."""
     result = eng.send_message(session_id, user_id, req.user_name, req.content)
     if not result:
         raise HTTPException(404, "Session not found")

@@ -190,3 +190,23 @@ class TestUnauthenticated:
             ).status_code
             == 401
         )
+
+
+def test_terminal_group_session_keeps_the_first_end_and_transcript() -> None:
+    """Neither a host retry nor a participant can reopen a closed v1 conversation."""
+    host, guest = _as("host"), _as("guest")
+    sid = _host_session(host)
+    path = f"{_BASE}/sessions/{sid}"
+    assert guest.post(f"{path}/join").is_success
+    assert host.post(f"{path}/start").is_success
+    assert _post_message(guest, sid, "Guest", "before").is_success
+    transcript = guest.get(f"{path}/messages").json()
+    first = host.post(f"{path}/end").json()
+    assert first["status"] == "ended"
+    assert host.post(f"{path}/end").json() == first
+    assert guest.post(f"{path}/end").status_code == 403
+    assert host.post(f"{path}/start").status_code == 403
+    assert _post_message(guest, sid, "Guest", "after").status_code == 404
+    assert guest.get(f"{path}/messages").json() == transcript
+    assert guest.post(f"{path}/leave").is_success
+    assert guest.get(f"{path}/messages").json() == {"messages": []}

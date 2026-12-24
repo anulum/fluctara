@@ -213,40 +213,39 @@ Group Sessions
    * - POST
      - ``/sessions``
      - ``CreateSessionRequest``
-     - Create a group entrainment session. Provide ``host_id``,
-       ``host_name``, ``title``, ``description``, ``mode``
-       (``"guided"``, ``"freeform"``, ``"collaborative"``),
-       ``protocol`` dict, ``max_participants`` (2--100), and optional
-       ``scheduled_time``.
+     - The caller hosts the session. Supply ``host_name`` and ``title``.
+       Optional fields include ``description``, ``mode``, ``protocol``,
+       ``max_participants`` (2–100) and ``scheduled_time``.
    * - POST
      - ``/sessions/{session_id}/join``
-     - ``JoinLeaveRequest``
-     - Join a group session. Provide ``user_id``. 404 if the session
-       does not exist or is not joinable (full or ended).
+     - None
+     - Join as the caller. Missing, active, full or ended sessions return 404
+       for new participants.
    * - POST
      - ``/sessions/{session_id}/leave``
-     - ``JoinLeaveRequest``
-     - Leave a group session. 404 if not found.
+     - None
+     - Leave the session, including after it ends. Missing sessions return 404.
    * - POST
      - ``/sessions/{session_id}/start``
-     - Query params
-     - Start a group session. Only the ``host_id`` (query parameter)
-       can start the session. 403 if not the host or session not found.
+     - None
+     - Only the host can start a session. Missing or ended sessions and other
+       callers receive 403.
    * - POST
      - ``/sessions/{session_id}/end``
-     - Query params
-     - End a group session. Only the ``host_id`` can end it. 403 if
-       not the host or session not found.
+     - None
+     - Only the host can end a session. Retries keep the first ``ended_at``.
+       Other callers and missing sessions receive 403.
    * - POST
      - ``/sessions/{session_id}/messages``
      - ``SendMessageRequest``
-     - Send a chat message in a group session. Provide ``user_id``,
-       ``user_name``, and ``content``. 404 if session not found.
+     - Participants can send ``user_name`` and ``content``. Missing or ended
+       sessions and non-members receive 404.
    * - GET
      - ``/sessions/{session_id}/messages``
      - Query params
-     - Retrieve chat messages for a session. ``limit`` controls how
-       many to return (default 50).
+     - Participants can read the transcript even after the session ends. The
+       ``limit`` is 1–200 (default 50). Missing sessions and non-members receive
+       an empty list.
    * - GET
      - ``/sessions/active``
      - ---
@@ -264,7 +263,6 @@ Request Models
 .. code-block:: json
 
    {
-     "host_id": "user_42",
      "host_name": "Alice",
      "title": "Evening Meditation Circle",
      "description": "Guided theta meditation for relaxation",
@@ -274,20 +272,11 @@ Request Models
      "scheduled_time": "2026-03-25T20:00:00Z"
    }
 
-**JoinLeaveRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_99"
-   }
-
 **SendMessageRequest:**
 
 .. code-block:: json
 
    {
-     "user_id": "user_99",
      "user_name": "Bob",
      "content": "Ready to begin!"
    }

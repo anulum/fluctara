@@ -391,10 +391,10 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("group_session", session_id, _apply)
 
     def start_group_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
-        """Atomically mark the session active; ``None`` if absent or wrong host."""
+        """Start an open session as host. Ended sessions cannot restart."""
 
         def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
-            if s.get("host_id") != host_id:
+            if s.get("host_id") != host_id or s.get("status") == "ended":
                 return None
             s["status"] = "active"
             return s
@@ -402,13 +402,14 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("group_session", session_id, _apply)
 
     def end_group_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
-        """Atomically mark the session ended; ``None`` if absent or wrong host."""
+        """End a hosted session once. Retries preserve the first end time."""
 
         def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
             if s.get("host_id") != host_id:
                 return None
-            s["status"] = "ended"
-            s["ended_at"] = datetime.now(UTC).isoformat()
+            if s.get("status") != "ended":
+                s["status"] = "ended"
+                s["ended_at"] = datetime.now(UTC).isoformat()
             return s
 
         return self._mutate("group_session", session_id, _apply)
@@ -418,7 +419,7 @@ class ORMCommunityStore(PersistentEngineMixin):
     ) -> dict[str, Any] | None:
         """Atomically append a chat message; ``None`` if the caller may not post.
 
-        Only a participant may post to a session: the append is gated by a
+        Only a participant may post to an open session: the append is gated by a
         membership check on the live roster, so a caller who never joined cannot
         inject a message into another circle's transcript. A session that is
         absent and one the caller has not joined both yield ``None`` — the route
@@ -436,7 +437,7 @@ class ORMCommunityStore(PersistentEngineMixin):
         }
 
         def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
-            if user_id not in s.get("participants", []):
+            if s.get("status") == "ended" or user_id not in s.get("participants", []):
                 return None
             s.setdefault("messages", []).append(msg)
             return s

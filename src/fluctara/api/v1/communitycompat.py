@@ -812,8 +812,8 @@ def start_session(
     """Transition a scheduled group session to active when invoked by its host."""
     with _LOCK:
         session = _require_session(session_id)
-        if session["host_id"] != user_id or session["status"] == "active":
-            raise HTTPException(403, "Cannot start session (not host or already active)")
+        if session["host_id"] != user_id or session["status"] != "scheduled":
+            raise HTTPException(403, "Only the host can start a scheduled session.")
         session["status"] = "active"
         session["started_at"] = _now_iso()
     return {"status": "started"}

@@ -1042,3 +1042,18 @@ class TestChallenges:
         assert "alice" not in cm_module._challenges[c_bob1]["participants"]
         assert c_bob2 in cm_module._challenges
         assert cm_module.erase_user_data("alice") == 0
+
+
+def test_terminal_group_session_cannot_reopen_chat_or_join(client: TestClient) -> None:
+    """A late v3 start must not reopen a cancelled scheduled session."""
+    session = _create_session(client, scheduled_time="2030-12-31T18:00:00+00:00")["session"]
+    path = f"/api/v3/community/sessions/{session['session_id']}"
+    assert client.post(f"{path}/end").json() == {"status": "ended"}
+    assert client.post(f"{path}/start").status_code == 403
+    assert _as("guest").post(f"{path}/join", json={"user_name": "Guest"}).status_code == 400
+    assert (
+        client.post(f"{path}/chat", json={"user_name": "Alice", "content": "late"}).status_code
+        == 400
+    )
+    assert client.get(f"{path}/chat").json()["messages"] == []
+    assert client.post(f"{path}/end").json() == {"status": "ended"}

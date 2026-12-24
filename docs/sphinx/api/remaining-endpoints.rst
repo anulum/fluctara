@@ -819,6 +819,17 @@ Community profiles, a follow graph, a protocol marketplace, group sessions with
 chat, and community challenges. Everything is process state and is lost on
 restart.
 
+**Ending a group session.** Only the host can end a session. Repeating
+``POST /sessions/{session_id}/end`` leaves it closed. A later ``/start`` returns
+HTTP 403. Participants can still read the transcript or leave. To meet again,
+create a new session.
+
+- Under ``/api/v3/community``, a late join or chat post returns HTTP 400.
+- Under ``/api/v1/community``, the first ``ended_at`` is preserved and a late
+  join or message post returns HTTP 404.
+- In Python, ``GroupSessionManager`` keeps the first start and end times.
+  Once completed, the session refuses starts, joins and messages with ``None``.
+
 - **One like and one rating per account.** A repeated like changes nothing and
   a repeated rating replaces the caller's earlier one, so ``likes`` and
   ``rating_count`` count accounts (ratings before 2026-11-24 were all folded

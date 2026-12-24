@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from threading import RLock
 from typing import Any
 
 
@@ -398,6 +399,7 @@ class GroupSessionManager:
 
     def __init__(self) -> None:
         """Start with no sessions."""
+        self._lock = RLock()
         self._sessions: dict[str, GroupSession] = {}
         self._messages: dict[str, list[ChatMessage]] = {}
 
@@ -416,77 +418,89 @@ class GroupSessionManager:
             scheduled_time=data.get("scheduled_time", _now()),
             participants=[host_id],
         )
-        self._sessions[sid] = s
-        self._messages[sid] = []
-        return s
+        with self._lock:
+            self._sessions[sid] = s
+            self._messages[sid] = []
+            return s
 
     def join_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
         """Join a scheduled or active session; ``{"error": "session full"}`` at capacity."""
-        s = self._sessions.get(session_id)
-        if not s or s.status not in ("scheduled", "active"):
-            return None
-        if len(s.participants) >= s.max_participants:
-            return {"error": "session full"}
-        if user_id not in s.participants:
-            s.participants.append(user_id)
-        return asdict(s)
+        with self._lock:
+            s = self._sessions.get(session_id)
+            if not s or s.status not in ("scheduled", "active"):
+                return None
+            if len(s.participants) >= s.max_participants:
+                return {"error": "session full"}
+            if user_id not in s.participants:
+                s.participants.append(user_id)
+            return asdict(s)
 
     def leave_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
         """Leave a session; ``None`` when it does not exist."""
-        s = self._sessions.get(session_id)
-        if not s:
-            return None
-        if user_id in s.participants:
-            s.participants.remove(user_id)
-        return asdict(s)
+        with self._lock:
+            s = self._sessions.get(session_id)
+            if not s:
+                return None
+            if user_id in s.participants:
+                s.participants.remove(user_id)
+            return asdict(s)
 
     def start_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
-        """Mark the session active; only its host may, else ``None``."""
-        s = self._sessions.get(session_id)
-        if not s or s.host_id != host_id:
-            return None
-        s.status = "active"
-        s.started_at = _now()
-        return asdict(s)
+        """Start once as host. Completed sessions cannot restart."""
+        with self._lock:
+            s = self._sessions.get(session_id)
+            if not s or s.host_id != host_id or s.status == "completed":
+                return None
+            if s.status == "scheduled":
+                s.status = "active"
+                s.started_at = _now()
+            return asdict(s)
 
     def end_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
         """Mark the session completed; only its host may, else ``None``."""
-        s = self._sessions.get(session_id)
-        if not s or s.host_id != host_id:
-            return None
-        s.status = "completed"
-        s.ended_at = _now()
-        return asdict(s)
+        with self._lock:
+            s = self._sessions.get(session_id)
+            if not s or s.host_id != host_id:
+                return None
+            if s.status != "completed":
+                s.status = "completed"
+                s.ended_at = _now()
+            return asdict(s)
 
     def send_message(
         self, session_id: str, user_id: str, user_name: str, content: str
     ) -> dict[str, Any] | None:
-        """Post a message to the session; ``None`` when it does not exist."""
-        if session_id not in self._sessions:
-            return None
-        msg = ChatMessage(
-            message_id=_uid(),
-            session_id=session_id,
-            user_id=user_id,
-            user_name=user_name,
-            content=content,
-            timestamp=_now(),
-        )
-        self._messages[session_id].append(msg)
-        return asdict(msg)
+        """Post a message unless the session is missing or completed."""
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if not session or session.status == "completed":
+                return None
+            msg = ChatMessage(
+                message_id=_uid(),
+                session_id=session_id,
+                user_id=user_id,
+                user_name=user_name,
+                content=content,
+                timestamp=_now(),
+            )
+            self._messages[session_id].append(msg)
+            return asdict(msg)
 
     def get_messages(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
         """Return the session's last ``limit`` messages, oldest first."""
-        msgs = self._messages.get(session_id, [])
-        return [asdict(m) for m in msgs[-limit:]]
+        with self._lock:
+            msgs = self._messages.get(session_id, [])
+            return [asdict(m) for m in msgs[-limit:]]
 
     def list_active_sessions(self) -> list[dict[str, Any]]:
         """Return every active session."""
-        return [asdict(s) for s in self._sessions.values() if s.status == "active"]
+        with self._lock:
+            return [asdict(s) for s in self._sessions.values() if s.status == "active"]
 
     def list_scheduled_sessions(self) -> list[dict[str, Any]]:
         """Return every scheduled session."""
-        return [asdict(s) for s in self._sessions.values() if s.status == "scheduled"]
+        with self._lock:
+            return [asdict(s) for s in self._sessions.values() if s.status == "scheduled"]
 
 
 class ChallengeManager:

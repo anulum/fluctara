@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import fluctara.community.suite as community_module
 from fluctara.community.suite import CommunitySuite, get_suite
@@ -373,3 +375,39 @@ class TestCommunityPerformance:
             cm.marketplace.browse_protocols(goal="focus", limit=20)
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"community browse too slow: {elapsed:.3f}s"
+
+
+def test_terminal_group_session_retains_the_original_times_and_chat() -> None:
+    """The standalone manager closes a conversation once, including on retries."""
+    sessions = CommunitySuite().sessions
+    sid = sessions.create_session("host", "Host", {"title": "Focus"}).session_id
+    first = must(sessions.start_session(sid, "host"))
+    assert sessions.start_session(sid, "host") == first
+    assert sessions.send_message(sid, "host", "Host", "before")
+    ended = must(sessions.end_session(sid, "host"))
+    assert ended["status"] == "completed"
+    assert sessions.end_session(sid, "host") == ended
+    assert sessions.start_session(sid, "host") is None
+    assert sessions.send_message(sid, "host", "Host", "late") is None
+    assert sessions.join_session(sid, "guest") is None
+    assert sessions.list_active_sessions() == []
+    assert [m["content"] for m in sessions.get_messages(sid)] == ["before"]
+
+
+def test_concurrent_session_end_returns_one_time() -> None:
+    """Two simultaneous host requests observe the same completed session."""
+    sessions = CommunitySuite().sessions
+    sid = sessions.create_session("host", "Host", {"title": "Focus"}).session_id
+    ready = Barrier(2, timeout=10)
+
+    def finish() -> str:
+        """Submit an end request once both callers are ready."""
+        ready.wait()
+        return str(must(sessions.end_session(sid, "host"))["ended_at"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(finish)
+        second = pool.submit(finish)
+        assert (
+            first.result() == second.result() == must(sessions.end_session(sid, "host"))["ended_at"]
+        )
