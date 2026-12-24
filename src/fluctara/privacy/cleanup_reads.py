@@ -125,7 +125,10 @@ _BIOMETRIC = {
     ),
     "vibranaentrainmentcompat": "vibrana_entrainment_status",
     "voiceai": "get_twin get_twin_for_user voice_history",
-    "wearablescompat.apple_watch": "get_daily_summary get_watch_session_state",
+    "wearablescompat.apple_watch": (
+        "get_apple_watch_status get_daily_summary get_watch_session_state "
+        "stop_watch_session sync_healthkit"
+    ),
     "wearablescompat.terra": (
         "get_terra_activity_data get_terra_body_data get_terra_comprehensive_data "
         "get_terra_daily_data get_terra_nutrition_data get_terra_sleep_data"

@@ -142,6 +142,54 @@ def test_a_webhook_is_retained_only_with_the_owners_choice() -> None:
     assert _retained("terra-1") == 0
 
 
+def test_pending_watch_erasure_withholds_only_the_owners_readings() -> None:
+    """Protect retained session results between a durable denial and its cleanup retry."""
+    owner = "pending-watch"
+    purpose = "PUR-BIOMETRIC"
+    _grant(owner)
+    client = _as(owner)
+    assert client.post(f"{_WATCH}/register", json={"device_id": "first"}).is_success
+    start = client.post(f"{_WATCH}/session/start", json={"device_id": "first"})
+    session = start.json()["session_id"]
+    sample = {"data_type": "heart_rate", "samples": [{"heart_rate": 68.0}]}
+    assert client.post(f"{_WATCH}/healthkit/push", json=sample).is_success
+    sync = f"{_WATCH}/healthkit/sync"
+    status = f"{_WATCH}/status"
+    stop = f"{_WATCH}/session/{session}/stop"
+    assert client.post(sync, json={}).json()["heart_rate_samples"] == 1
+    assert client.get(status).json()["active_sessions"] == 1
+
+    store = get_rights_store()
+    store.record_grant(
+        owner,
+        purpose,
+        notice_version_for(purpose),
+        granted=False,
+        erase_on_denial=True,
+        decision_code="user.withdrawal",
+    )
+    assert purpose in store.pending_purposes(owner)
+    replies = [client.get(status), client.post(sync, json={}), client.post(stop)]
+    assert [reply.status_code for reply in replies] == [503, 503, 503]
+    for reply in replies:
+        assert reply.json()["detail"]["code"] == "consent_cleanup_pending"
+        assert reply.headers["Retry-After"] == "15"
+
+    assert client.post(f"{_WATCH}/register", json={"device_id": "second"}).is_success
+    assert len(client.get(f"{_WATCH}/devices").json()) == 2
+    other = _as("other-watch")
+    assert other.get(status).is_success
+    assert other.post(sync, json={}).is_success
+    assert other.post(stop).status_code == 404
+
+    retry = client.post(f"/api/v1/privacy/consent/withdraw/{purpose}")
+    assert retry.json() == {"withdrawn": False}
+    assert purpose not in store.pending_purposes(owner)
+    assert client.get(status).json()["active_sessions"] == 0
+    assert client.post(sync, json={}).json()["heart_rate_samples"] == 0
+    assert client.post(stop).status_code == 404
+
+
 def test_withdrawal_drops_samples_sessions_and_webhook_events() -> None:
     """After a withdrawal the account's readings are gone; devices and other accounts stay."""
     for user_id in ("wear-withdraw", "wear-other"):

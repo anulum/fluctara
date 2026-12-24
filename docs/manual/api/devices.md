@@ -159,6 +159,12 @@ A refusal has status 501 and this body; it names no credential or user value:
 
 Without a connection, Garmin stress and WHOOP strain, the Huawei data routes and the EmotiBit views answer 400, while recovery, sleep and activity return an empty list. Sessions, Terra users and EmotiBit devices of another account answer exactly like missing ones.
 
+**Apple Watch erasure.** While biometric erasure is pending for the signed-in
+account, watch status, HealthKit sync, session state, session stop and the
+daily summary return HTTP 503 with `consent_cleanup_pending`. Retry after
+the interval in `Retry-After`. Registration and the device list remain
+available. After erasure, a request to stop a deleted session returns 404.
+
 **Biometric choice.** Heart rates and RR intervals are biometric, so `POST /api/v2/apple-watch/healthkit/push` and `POST /api/v2/apple-watch/session/start` need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`); registering a watch does not. Withdrawing `PUR-BIOMETRIC` drops the account's pushed samples, its watch sessions with their readings and the Terra events retained for its connections; registered watches and provider connections stay. Until 2026-11-19 pushed samples and every verified Terra webhook were kept without the choice, and a `deauth` left the connection's retained events in memory where no export or erasure could reach them. The simulated providers generate their values from a seed and hold no person's readings.
 
 ## `/api/v2/eeg` — Simulated EEG sessions

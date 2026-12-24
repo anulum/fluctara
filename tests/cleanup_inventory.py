@@ -282,8 +282,8 @@ OTHER_OPERATIONS = {
         "analyze_voice generate_soundscape soundscape_types update_twin update_twin_for_user"
     ),
     "wearablescompat.apple_watch": (
-        "connect_simulated_watch get_apple_watch_status get_devices push_healthkit_data "
-        "register_device start_watch_session stop_watch_session sync_healthkit"
+        "connect_simulated_watch get_devices push_healthkit_data "
+        "register_device start_watch_session"
     ),
     "wearablescompat.terra": (
         "connect_terra_simulated disconnect_terra_user generate_terra_widget "

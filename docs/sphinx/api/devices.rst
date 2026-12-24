@@ -466,6 +466,12 @@ and the EmotiBit views answer 400, while recovery, sleep and activity return
 an empty list. Sessions, Terra users and EmotiBit devices of another account
 answer exactly like missing ones.
 
+**Apple Watch erasure.** While biometric erasure is pending for the signed-in
+account, watch status, HealthKit sync, session state, session stop and the
+daily summary return HTTP 503 with ``consent_cleanup_pending``. Retry after
+the interval in ``Retry-After``. Registration and the device list remain
+available. After erasure, a request to stop a deleted session returns 404.
+
 **Biometric choice.** Heart rates and RR intervals are biometric, so
 ``POST /api/v2/apple-watch/healthkit/push`` and
 ``POST /api/v2/apple-watch/session/start`` need the explicit ``PUR-BIOMETRIC``
