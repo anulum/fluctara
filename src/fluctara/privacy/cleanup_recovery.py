@@ -20,7 +20,6 @@ from threading import Lock
 
 from fastapi import HTTPException
 
-from fluctara.platform.service_storage import drain_worker
 from fluctara.privacy._pending_cleanup import CleanupJournal
 
 ERASED_PURPOSES = frozenset({"PUR-BIOMETRIC", "PUR-COGNITIVE", "PUR-DEVICE"})
@@ -137,6 +136,9 @@ async def cleanup_worker() -> AsyncIterator[None]:
     None
         The running service. Shutdown joins the thread before storage closes.
     """
+    # Routers import this module; the service storage would load the mail stack with it.
+    from fluctara.platform.service_storage import drain_worker
+
     async with drain_worker("consent") as submit:
         await submit(retry_pending_cleanups)
 
