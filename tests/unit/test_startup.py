@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import coverage
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
@@ -471,6 +472,74 @@ with TestClient(service) as client:
         timeout=perf_budget(75.0),
     )
     assert result.returncode == 0, result.stderr
+
+
+def _child_coverage(folder: Path) -> dict[str, str]:
+    """Return the settings that let a child process add its lines to a measured run."""
+    measured = coverage.Coverage.current()
+    if measured is None:
+        return {}
+    settings = folder / "child.coveragerc"
+    settings.write_text(
+        "[run]\nbranch = true\nparallel = true\nrelative_files = true\nsource = src/fluctara\n"
+        f"data_file = {os.path.abspath(str(measured.get_option('run:data_file')))}\n",
+        encoding="utf-8",
+    )
+    return {"COVERAGE_PROCESS_START": str(settings)}
+
+
+@pytest.mark.timeout(perf_budget(90.0))
+def test_ready_server_reports_a_damaged_scipy_once_and_keeps_serving(tmp_path: Path) -> None:
+    """An incomplete SciPy installation is logged after readiness and stops nothing else."""
+    damaged = tmp_path / "damaged" / "scipy"
+    damaged.mkdir(parents=True)
+    (damaged / "__init__.py").touch()
+    script = """
+import sys
+import time
+import coverage
+measured = coverage.process_startup()
+from fastapi.testclient import TestClient
+from fluctara.server import create_app
+
+with TestClient(create_app()) as client:
+    deadline = time.monotonic() + 10
+    while True:
+        probe = client.get("/ready")
+        if probe.status_code != 503 or time.monotonic() >= deadline:
+            probe.raise_for_status()
+            break
+        time.sleep(0.025)
+    assert "scipy.signal" not in sys.modules
+    client.get("/ready").raise_for_status()
+    response = client.get("/health")
+    response.raise_for_status()
+    assert response.json()["api"] == "ok"
+if measured is not None:
+    measured.stop()
+    measured.save()
+"""
+    inherited = os.environ.get("PYTHONPATH")
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env={
+            **os.environ,
+            **_child_coverage(tmp_path),
+            "PYTHONPATH": os.pathsep.join(filter(None, (str(damaged.parent), inherited))),
+            "FLUCTARA_DB_PATH": str(tmp_path / "app.db"),
+            "FLUCTARA_AUTH_DB_PATH": str(tmp_path / "auth.db"),
+            "FLUCTARA_RIGHTS_DB_PATH": str(tmp_path / "rights.db"),
+            "FLUCTARA_DB_URL": "",
+        },
+        capture_output=True,
+        text=True,
+        timeout=perf_budget(75.0),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("Numerical kernel warm-up failed after readiness") == 1
+    # The console renderer may colour the name, so the two parts are read separately.
+    assert "ModuleNotFoundError" in result.stdout
+    assert "'scipy.signal'" in result.stdout
 
 
 def test_server_import_does_not_load_route_modules() -> None:
