@@ -137,8 +137,7 @@ start with `/api/v1/health-data/google-health`.
    20 pages. The first window begins at the source grant. Later runs resume
    at the saved boundary. The server renews expiring tokens and checks
    Google's account identifier. The receipt counts processed readings,
-   including replays. The tracker keeps the first reading for each source
-   identifier. A failed page leaves its cursor available for retry.
+   including replays. A failed page leaves its cursor available for retry.
 5. DELETE `/connection` to remove local access and request revocation at
    Google. If that request fails, check permissions in the Google account.
    DELETE `/api/v1/health-data/consents/{consent_id}` stops further imports
@@ -173,10 +172,20 @@ Only the next authenticated sync reads measurements. It rechecks the grant
 and finishes the current scan before handling new notices. A replay
 starts one day before the earliest pending change to cover local dates.
 It stays within the grant and never jumps past the last completed scan.
-The inbox remembers
-the last 128 distinct notices for a connection. An older redelivery can
-trigger another scan. UPSERT and DELETE are change signals. They do not
-overwrite or erase the original tracker history. For wire examples see
+The inbox remembers the last 128 distinct notices for a connection.
+An older redelivery can trigger another scan. UPSERT and DELETE request
+a scan. Neither notice directly changes or erases tracker history.
+
+A late watch upload can change an hourly heart-rate mean, a weight
+reading or the start and end of a sleep session. Under the original
+active permission, the tracker updates the value and measurement times
+of the same source record together, even if only the times changed.
+For hours slept, it updates the start time and uses Google's reported
+minutes asleep, which can differ from time in bed. The observation ID,
+original recording time and consent stay the same. An unchanged record
+causes no write. Missing records stay in the tracker and locally deleted
+readings stay deleted.
+For wire examples see
 [Google's notification format](https://developers.google.com/health/notifications).
 
 ### Protocol check

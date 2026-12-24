@@ -16,3 +16,5 @@ Fluctara — Google Health
   Signed change notifications flag late readings for the next sync.
   Heart rate uses complete UTC hours. Sync preserves local deletions,
   counts skipped readings and limits Google imports to 40,000 entries.
+  Late uploads can correct an hourly mean, a weight reading or the times
+  of a sleep session in place under the original permission.

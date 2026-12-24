@@ -51,6 +51,9 @@ class Traffic:
     filters: list[tuple[str, str]] = field(default_factory=list)
     continuations: int = 0
     outlier: bool = False
+    measurement: float = 72.0
+    night: tuple[int, int] = (1, 8)
+    scope: str = _SCOPE
     lifetime: int = 3600
     token_status: int = 200
     revoke_status: int = 200
@@ -107,7 +110,7 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
                         "access_token": "second-access" if refresh else "initial-access",
                         "refresh_token": "second-refresh" if refresh else "initial-refresh",
                         "expires_in": 3600 if refresh else traffic.lifetime,
-                        "scope": _SCOPE,
+                        "scope": traffic.scope,
                     },
                 )
             elif self.path == "/revoke":
@@ -130,7 +133,7 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
                 {
                     "startTime": lower,
                     "endTime": (start + timedelta(hours=1)).isoformat(),
-                    "heartRate": {"beatsPerMinuteAvg": 72},
+                    "heartRate": {"beatsPerMinuteAvg": traffic.measurement},
                     "additionalField": "kept by provider",
                 }
             ]
@@ -148,7 +151,32 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
         def do_GET(self) -> None:
             target = urlsplit(self.path)
             traffic.reads.append((target.path, self.headers.get("Authorization", "")))
-            if target.path == "/v4/users/me/identity":
+            if target.path == "/v4/users/me/dataTypes/weight/dataPoints":
+                lower, upper = parse_qs(target.query)["filter"][0].split('"')[1::2]
+                traffic.filters.append((lower, upper))
+                point = {
+                    "name": "users/123/dataTypes/weight/dataPoints/reading",
+                    "weight": {
+                        "weightGrams": traffic.measurement * 1000,
+                        "sampleTime": {"physicalTime": lower},
+                    },
+                }
+                self.respond(200, {"dataPoints": [point] if lower == traffic.filters[0][0] else []})
+            elif target.path == "/v4/users/me/dataTypes/sleep/dataPoints":
+                lower, upper = parse_qs(target.query)["filter"][0].split('"')[1::2]
+                traffic.filters.append((lower, upper))
+                base = datetime.fromisoformat(traffic.filters[0][0])
+                start, end = (base + timedelta(hours=h) for h in traffic.night)
+                night = {
+                    "name": "users/123/dataTypes/sleep/dataPoints/night",
+                    "sleep": {
+                        "interval": {"startTime": start.isoformat(), "endTime": end.isoformat()},
+                        "summary": {"minutesAsleep": 390},
+                    },
+                }
+                within = datetime.fromisoformat(lower) <= end < datetime.fromisoformat(upper)
+                self.respond(200, {"dataPoints": [night] if within else []})
+            elif target.path == "/v4/users/me/identity":
                 if traffic.during_identity:
                     traffic.during_identity()
                 self.respond(200, {"healthUserId": traffic.identity})
@@ -185,7 +213,11 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
 
 @pytest.fixture
 def consent(db: Session) -> str:
-    grant = HealthDataStore(db).grant_consent("owner", source=_PROVIDER, scope=["heart_rate"])
+    return _historical_grant(db, "heart_rate")
+
+
+def _historical_grant(db: Session, kind: str) -> str:
+    grant = HealthDataStore(db).grant_consent("owner", source=_PROVIDER, scope=[kind])
     # Seed an existing grant with several complete hours of eligible history.
     from fluctara.db.field_seal import seal
 
@@ -413,13 +445,26 @@ def test_two_accounts_cannot_share_one_google_identity(
     assert service.sync("owner").processed == 1
 
 
-@pytest.mark.parametrize("delete", [True, False])
+@pytest.mark.parametrize(
+    ("kind", "data_type", "delete", "night"),
+    [
+        ("heart_rate", "heart-rate", False, None),
+        ("heart_rate", "heart-rate", True, None),
+        ("body_mass", "weight", False, None),
+        ("body_mass", "weight", True, None),
+        ("sleep_session", "sleep", False, (1, 9)),
+        ("sleep_session", "sleep", False, (2, 9)),
+        ("sleep_duration", "sleep", False, (2, 9)),
+    ],
+)
 def test_signed_notification_reopens_history_once(
     db: Session,
     service: GoogleConnection,
-    consent: str,
+    kind: str,
+    data_type: str,
     traffic: Traffic,
     delete: bool,
+    night: tuple[int, int] | None,
 ) -> None:
     """Exercise the HTTP callback, signed raw body, inbox and bounded import together."""
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -442,7 +487,9 @@ def test_signed_notification_reopens_history_once(
     api = TestClient(app)
     root = "/api/v1/health-data/google-health"
     account = {"Authorization": f"Bearer {create_token('owner', _AUTH_SECRET)}"}
-    state = _state(service, consent)
+    if night:
+        traffic.scope = "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
+    state = _state(service, _historical_grant(db, kind))
     assert (
         api.post(
             root + "/callback", headers=account, json={"state": state, "code": "code"}
@@ -451,8 +498,26 @@ def test_signed_notification_reopens_history_once(
     )
     assert api.post(root + "/sync", headers=account).json()["processed"] == 1
     start, end = traffic.filters[0]
+    (row,) = HealthDataStore(db).list_observations("owner")
+    assert row["type"] == kind
+    expected = row.copy()
+    if night:
+        traffic.night = night
+        base = datetime.fromisoformat(start)
+        assert row["started_at"] == (base + timedelta(hours=1)).isoformat()
+        expected["started_at"] = (base + timedelta(hours=night[0])).isoformat()
+        if kind == "sleep_session":
+            assert row["value"] == 7 * 3600
+            assert row["ended_at"] == (base + timedelta(hours=8)).isoformat()
+            expected["ended_at"] = (base + timedelta(hours=night[1])).isoformat()
+            expected["value"] = (night[1] - night[0]) * 3600
+        else:
+            assert row["value"] == 6.5 and row["ended_at"] is None
+    else:
+        assert row["value"] == 72
+        traffic.measurement = 73.5
+        expected["value"] = 73.5
     if delete:
-        (row,) = HealthDataStore(db).list_observations("owner")
         reply = api.delete(f"/api/v1/health-data/observations/{row['id']}", headers=account)
         assert reply.status_code == 200 and reply.json()["deleted"]
     body = json.dumps(
@@ -460,9 +525,9 @@ def test_signed_notification_reopens_history_once(
             {
                 "data": {
                     "version": "1",
-                    "clientProvidedSubscriptionName": "pulse",
+                    "clientProvidedSubscriptionName": "sleep" if night else "pulse",
                     "operation": "UPSERT",
-                    "dataType": "heart-rate",
+                    "dataType": data_type,
                     "healthUserId": traffic.identity,
                     "intervals": [{"physicalTimeInterval": {"startTime": start, "endTime": end}}],
                 }
@@ -480,7 +545,11 @@ def test_signed_notification_reopens_history_once(
         assert receipt["skipped"] == int(delete and attempt == 0)
     assert HealthDataStore(db).count_observations("owner") == int(not delete)
     assert traffic.filters[1][0] == start
-    assert len(traffic.filters) == 2
+    assert len(traffic.filters) == (2 if kind == "heart_rate" else 3)
+    if not delete:
+        with Session(db.get_bind()) as fresh:
+            (updated,) = HealthDataStore(fresh).list_observations("owner")
+        assert updated == expected
 
 
 def test_pending_notice_waits_for_running_scan(
@@ -740,3 +809,40 @@ def test_google_limit_keeps_room_for_self_reports() -> None:
             add(MAX_GOOGLE_OBSERVATIONS)
         tracker.record_self_report("owner", type_id="mood", started_at=moment, value=5)
     assert tracker.count_observations("owner") == MAX_GOOGLE_OBSERVATIONS + 1
+
+
+def test_google_correction_requires_original_grant_and_valid_value(
+    db: Session, consent: str
+) -> None:
+    """Keep the first grant, validate changes and reject withdrawn permission."""
+    from fluctara.health_data.observations import ObservationRefused
+    from fluctara.health_data.store import ConsentMissing
+
+    tracker = HealthDataStore(db)
+    another = tracker.grant_consent("owner", source=_PROVIDER, scope=["heart_rate"])
+    moment = datetime.now(UTC).isoformat()
+
+    def submit(grant: str, value: float) -> dict[str, Any]:
+        return tracker.import_observation(
+            "owner",
+            type_id="heart_rate",
+            source=_PROVIDER,
+            source_record_id="hour",
+            started_at=moment,
+            consent_id=grant,
+            value=value,
+            note="keep",
+        )
+
+    original = submit(consent, 71)
+    assert submit(consent, 71) == original
+    assert submit(another["id"], 75) == original
+    with pytest.raises(ObservationRefused):
+        submit(consent, 300)
+    assert tracker.list_observations("owner") == [original]
+    corrected = submit(consent, 76)
+    assert corrected == {**original, "value": 76.0}
+    assert tracker.withdraw_consent("owner", consent)
+    with pytest.raises(ConsentMissing):
+        submit(consent, 74)
+    assert tracker.list_observations("owner") == [corrected]

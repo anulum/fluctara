@@ -305,8 +305,8 @@ class HealthDataStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record one observation a device or application produced, under an active consent.
 
-        A record the source already sent is recognised by its dedupe key and the stored
-        observation is returned unchanged, so a resynchronisation adds nothing.
+        A replay does not add another observation. Google Health can revise the
+        value and measurement times together under the original active grant.
 
         Parameters
         ----------
@@ -365,7 +365,9 @@ class HealthDataStore(PersistentEngineMixin):
                 if key in keys:
                     existing = self.get_observation(user_id, keys[key])
                     if existing is not None:
-                        return existing
+                        return self._reconcile(
+                            user_id, grant_id, existing, value, started_at, ended_at
+                        )
                 if self._load_owned("suppression", self._marker(user_id, key), user_id):
                     raise ObservationSuppressed
             if source_name == "google_health" and len(keys) >= MAX_GOOGLE_OBSERVATIONS:
@@ -384,6 +386,36 @@ class HealthDataStore(PersistentEngineMixin):
             )
             keys[record["dedupe_key"] or record["id"]] = record["id"]
             return record
+
+    def _reconcile(
+        self,
+        user_id: str,
+        grant_id: str,
+        stored: dict[str, Any],
+        value: float | None,
+        started_at: str,
+        ended_at: str | None,
+    ) -> dict[str, Any]:
+        """Validate the Google value and measurement times under the original locked grant."""
+        if stored["source"] != "google_health" or stored["consent_id"] != grant_id:
+            return stored
+        corrected = build_observation(
+            observation_id=stored["id"],
+            type_id=stored["type"],
+            provenance=Provenance(stored["provenance"]),
+            started_at=started_at,
+            recorded_at=stored["recorded_at"],
+            value=value,
+            ended_at=ended_at,
+            source=stored["source"],
+            source_record_id=stored["source_record_id"],
+            consent_id=grant_id,
+            note=stored["note"],
+        )
+        if corrected == stored:
+            return stored
+        self._store("observation", stored["id"], corrected, user_id=user_id)
+        return dict(corrected)
 
     def _record(
         self,
