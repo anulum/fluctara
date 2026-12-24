@@ -34,6 +34,7 @@ class DeviceType(Enum):
     MUSE_2016 = "muse_2016"
     MUSE_2016_BLED = "muse_2016_bled"
     ENOPHONE = "enophone"
+    PIEEG = "pieeg"
     NEUROSITY_CROWN = "neurosity_crown"
     UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
     BRAINBIT = "brainbit"
@@ -394,6 +395,25 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Pair the headphones over Bluetooth first. Supply the Bluetooth address on "
                 "Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
+            ),
+        ),
+    ),
+    # 2026-12-24, BrainFlow 5.24.0, board 56. The unsigned subtraction loses
+    # negative polarity and wraps 0xFFFFFF (-1) to 4294967295 before scaling.
+    # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/pieeg/pieeg_board.cpp#L258-L269
+    DeviceType.PIEEG: DeviceInfo(
+        device_type=DeviceType.PIEEG,
+        category=DeviceCategory.EEG,
+        board_id=56,
+        eeg_channels=(1, 2, 3, 4, 5, 6, 7, 8),
+        sample_rate=250,
+        display_name="PiEEG",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "BrainFlow 5.24.0 loses EEG polarity. Recording and playback require a "
+                "verified driver that preserves signed voltages on Raspberry Pi.",
             ),
         ),
     ),
