@@ -36,12 +36,16 @@ _READINGS = {"heart_rate": 64.0, "hrv_rmssd": 45.0, "stress_index": 30.0}
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Empty outcome store, a fresh rights store and a private database per test."""
+    """Empty account stores, a fresh rights store and a private database per test."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
+    state._birth_dates.clear()
+    state._user_patterns.clear()
     state._session_outcomes.clear()
     yield
+    state._birth_dates.clear()
+    state._user_patterns.clear()
     state._session_outcomes.clear()
     reset_rights_store()
 
@@ -124,3 +128,40 @@ def test_forgetting_counts_only_outcomes_with_readings() -> None:
     assert state.forget_outcome_biometrics("advai-nobody", nobody) == 0
     state._session_outcomes["advai-plain"] = [{"biometrics": None}, {"biometrics": {}}]
     assert state.forget_outcome_biometrics("advai-plain", nobody) == 0
+
+
+def test_status_requires_an_account() -> None:
+    """A request without a bearer token cannot read account state."""
+    assert TestClient(create_app()).get(f"{_V3}/status").status_code == 401
+
+
+def test_status_counts_only_the_callers_birth_date_and_patterns() -> None:
+    """Independent account changes leave the other caller's status unchanged."""
+    alice, bob = _as("status-alice"), _as("status-bob")
+    path = f"{_V3}/status"
+    initial = bob.get(path)
+    assert initial.status_code == 200
+    empty = initial.json()
+    assert empty["features"]["biorhythm_calculation"] is True
+    assert empty["users_with_biorhythm"] == empty["users_with_patterns"] == 0
+
+    birth = {"user_id": "status-alice", "birth_date": "1990-05-15"}
+    assert alice.post(f"{_V3}/biorhythm/set-birthdate", json=birth).status_code == 200
+    assert bob.get(path, params={"user_id": "status-alice"}).json() == empty
+
+    learn = f"{_V3}/learn/session"
+    assert bob.post(learn, json=_outcome("status-bob", None)).status_code == 200
+    for client, expected in ((alice, (1, 0)), (bob, (0, 1))):
+        body = client.get(path).json()
+        counts = body["users_with_biorhythm"], body["users_with_patterns"]
+        assert counts == expected
+        assert all(type(value) is int for value in counts)
+        assert body["features"] == empty["features"]
+        assert body["ai_provider"] == empty["ai_provider"]
+
+    assert alice.post(learn, json=_outcome("status-alice", None)).status_code == 200
+    birth["user_id"] = "status-bob"
+    assert bob.post(f"{_V3}/biorhythm/set-birthdate", json=birth).status_code == 200
+    for client in (alice, bob):
+        body = client.get(path).json()
+        assert body["users_with_biorhythm"] == body["users_with_patterns"] == 1

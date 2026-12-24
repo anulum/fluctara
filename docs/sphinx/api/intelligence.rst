@@ -220,6 +220,12 @@ follows the same rule: the mean of the account's recorded outcomes, or ``null``.
 Account-specific operations take identity from the authenticated token;
 request bodies and paths do not select another account. The style list is public.
 
+``GET /api/v3/advanced-ai/status`` requires sign-in and returns the service
+features and configured provider. Both counts refer to the signed-in account.
+``users_with_biorhythm`` is 1 when the account has a stored birth date.
+``users_with_patterns`` is 1 when the account has learned patterns.
+Each field is 0 when its record is absent.
+
 **Biometric choice.** Both protocol generators require explicit ``PUR-BIOMETRIC``
 consent for a supplied ``current_state`` object, including an empty object. Omit it
 or send ``null`` for a template without state hints. A goal and experience level

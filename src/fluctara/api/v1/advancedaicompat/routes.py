@@ -504,12 +504,15 @@ def set_api_key(
 
 
 @router.get("/status")
-def get_status() -> dict[str, Any]:
-    """Return the service features, provider and how many accounts hold state."""
+def get_status(caller: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return service features, provider and two counts for the signed-in account.
+
+    Each count is one if the caller has the corresponding record and zero otherwise.
+    """
     with _LOCK:
         provider = _config["provider"]
-        users_with_biorhythm = len(_birth_dates)
-        users_with_patterns = len(_user_patterns)
+        users_with_biorhythm = int(caller in _birth_dates)
+        users_with_patterns = int(caller in _user_patterns)
     return {
         "phase": 21,
         "name": "Advanced AI & Personalization",
