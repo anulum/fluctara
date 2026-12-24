@@ -735,9 +735,9 @@ def _render_header_and_controls(crumbs: str) -> str:
         '<div class="tool-group" role="group" aria-label="Status">'
         '<span class="tool-label">Status</span>'
         '<button type="button" class="seg-btn" data-status="all" aria-pressed="true">All</button>'
-        '<button type="button" class="seg-btn" data-status="works_today" aria-pressed="false">'
-        '<span class="glyph" aria-hidden="true">✓</span> '
-        f"{STATUS_LABELS['works_today']['label']}</button>"
+        '<button type="button" class="seg-btn" data-status="works_today" aria-pressed="false" '
+        f'title="{_esc_attr(STATUS_LABELS["works_today"]["label"])}">'
+        '<span class="glyph" aria-hidden="true">✓</span> Adapter</button>'
         '<button type="button" class="seg-btn" data-status="simulated" aria-pressed="false">'
         '<span class="glyph glyph-sim" aria-hidden="true">◈</span> Simulated</button>'
         '<button type="button" class="seg-btn" data-status="planned" aria-pressed="false">'
