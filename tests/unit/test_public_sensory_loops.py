@@ -68,8 +68,35 @@ def test_build_loop_choreography_is_deterministic_cached_and_clearance_clean() -
                 assert isinstance(by_view, Mapping)
                 assert "front" in by_view
 
+    # The two scalp-to-ear loops have distinct timing and independently editable paths.
+    sleep = loops_map["sws-plas"]["by_figure"]
+    theta = loops_map["theta-gamma"]["by_figure"]
+    assert sleep == theta
+    sleep["neutral"]["standard"]["front"]["segments"].clear()
+    assert theta["neutral"]["standard"]["front"]["segments"]
+    assert build_loop_choreography() == second
+
     assert scale_x_coord(230.0, 1.08) == 230.0
     assert scale_x_coord(330.0, 0.92) == 322.0
+
+
+def test_route_preserves_a_straight_exit_after_an_equal_cost_arrival() -> None:
+    """The arrival heading at (4, 3) determines whether the last step costs a turn."""
+    width = loops_mod.GRID_NX
+    blocked = bytearray([1]) * (width * loops_mod.GRID_NY)
+    for y in range(6):
+        blocked[y * width : y * width + 6] = bytes(6)
+    blocked[4 * width + 4] = 1
+    body = bytearray(len(blocked))
+
+    assert route_astar(blocked, body, (-140.0, 4.0), (-120.0, 20.0), []) == [
+        (-140.0, 4.0),
+        (-136.0, 4.0),
+        (-132.0, 8.0),
+        (-128.0, 12.0),
+        (-124.0, 16.0),
+        (-120.0, 20.0),
+    ]
 
 
 def test_astar_unroutable_headband_and_missing_endpoint_branches(

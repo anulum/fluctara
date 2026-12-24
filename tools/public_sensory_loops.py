@@ -586,28 +586,36 @@ def build_loop_choreography(
             poly = _sample_silhouette_polygon(fig.silhouette_front, prop.scale_x)
             body_cache[(variant_id, prop.id)] = _build_body_grid(poly)
 
+    # Within this build all loops see the same figures and obstacles.
+    # Titles and rhythms differ even when the full routing problem is identical.
+    geometry: dict[tuple[str, str, str, str | None], dict[str, object]] = {}
     loops_out: dict[str, object] = {}
     for loop in loops:
         side: Literal["left", "right"] = "right" if loop.id == "server-macro" else "left"
-        by_figure: dict[str, object] = {}
-        for variant_id, fig in resolved_figures.items():
-            by_prop: dict[str, object] = {}
-            for prop in proportions:
-                body = body_cache[(variant_id, prop.id)]
-                by_view: dict[str, object] = {}
-                for view in ("front", "back"):
-                    view_key: BodyView = view
-                    routed = _route_one_loop(
-                        loop,
-                        fig.placements[view_key],
-                        short_labels,
-                        body,
-                        prop.scale_x,
-                    )
-                    if routed is not None:
-                        by_view[view_key] = routed
-                by_prop[prop.id] = by_view
-            by_figure[variant_id] = by_prop
+        key = (side, loop.source_id, loop.target_id, loop.secondary_target_id)
+        if key in geometry:
+            by_figure = copy.deepcopy(geometry[key])
+        else:
+            by_figure = {}
+            for variant_id, fig in resolved_figures.items():
+                by_prop: dict[str, object] = {}
+                for prop in proportions:
+                    body = body_cache[(variant_id, prop.id)]
+                    by_view: dict[str, object] = {}
+                    for view in ("front", "back"):
+                        view_key: BodyView = view
+                        routed = _route_one_loop(
+                            loop,
+                            fig.placements[view_key],
+                            short_labels,
+                            body,
+                            prop.scale_x,
+                        )
+                        if routed is not None:
+                            by_view[view_key] = routed
+                    by_prop[prop.id] = by_view
+                by_figure[variant_id] = by_prop
+            geometry[key] = by_figure
         loops_out[loop.id] = {
             "title": loop.decision_title,
             "sub": loop.decision_sub,
