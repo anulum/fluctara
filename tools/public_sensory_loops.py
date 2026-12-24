@@ -324,6 +324,10 @@ def route_astar(
     start_state = start_cid * 9
     best: dict[int, float] = {start_state: 0.0}
     came_from: dict[int, int] = {}
+    expanded = [math.inf] * _GRID_CELLS
+    arrival = [math.inf] * _GRID_CELLS
+    arrival[start_cid] = 0.0
+    turn_cost = 2.5
 
     adx0 = abs(sx - gx)
     ady0 = abs(sy - gy)
@@ -345,7 +349,15 @@ def route_astar(
         prev_slot = state_id % 9
         cx = cid % GRID_NX
         cy = cid // GRID_NX
-        for slot, dx, dy, base_step in _DIR_STEPS:
+        # A cheaper or equal arrival has already tried every exit here.
+        # Only continuing straight can avoid a turn it had to pay for.
+        # The start has no incoming direction and is expanded first.
+        if cost < expanded[cid]:
+            expanded[cid] = cost
+            moves = _DIR_STEPS
+        else:
+            moves = (_DIR_STEPS[prev_slot - 1],)
+        for slot, dx, dy, base_step in moves:
             nx = cx + dx
             ny = cy + dy
             if not (0 <= nx < GRID_NX and 0 <= ny < GRID_NY):
@@ -355,13 +367,19 @@ def route_astar(
                 continue
             step = base_step
             if prev_slot != 0 and prev_slot != slot:
-                step += 2.5
+                step += turn_cost
             body_kind = body[ncid]
             if body_kind == 2:
                 step += 5.0
             elif body_kind == 1:
                 step += 1.0
             next_cost = cost + step
+            # Two arrivals differ only in the first turn they would
+            # pay on departure. Keep ties in the original heap order.
+            if next_cost > arrival[ncid] + turn_cost:
+                continue
+            if next_cost < arrival[ncid]:
+                arrival[ncid] = next_cost
             nstate = ncid * 9 + slot
             if next_cost < best.get(nstate, 1e18):
                 best[nstate] = next_cost

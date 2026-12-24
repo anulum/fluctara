@@ -219,3 +219,29 @@ def test_validate_loop_choreography_refuses_every_malformed_or_colliding_case() 
     ] = [[eeg_pl.x, eeg_pl.y], [eeg_pl.x + 20.0, eeg_pl.y]]
     with pytest.raises(ValueError, match="violates clearance to marker 'scalp-eeg'"):
         validate_loop_choreography(hit_marker, figures=figs)
+
+
+def test_route_retains_a_straight_exit_after_a_cheaper_arrival() -> None:
+    """A single obstacle makes the approach direction matter at the final bend."""
+    width = loops_mod.GRID_NX
+    blocked = bytearray([1]) * (width * loops_mod.GRID_NY)
+    for row in range(9):
+        blocked[row * width : row * width + 9] = bytes(9)
+    blocked[7 * width + 7] = 1
+    body = bytearray(len(blocked))
+
+    def point(x: int, y: int) -> tuple[float, float]:
+        return (
+            loops_mod.X_MIN + x * loops_mod.GRID_STEP,
+            loops_mod.Y_MIN + y * loops_mod.GRID_STEP,
+        )
+
+    start, goal = point(0, 0), point(8, 8)
+    # Going diagonally to (6, 6) first would need three turns instead of two.
+    assert route_astar(blocked, body, start, goal, ()) == [
+        start,
+        *(point(i, i + 1) for i in range(8)),
+        goal,
+    ]
+    assert route_astar(blocked, body, start, goal, [(7, 7)]) == [point(i, i) for i in range(9)]
+    assert route_astar(blocked, body, goal, goal, ()) == [goal]
