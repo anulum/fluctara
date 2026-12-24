@@ -97,25 +97,17 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       });
     }
   }
-  function runs(alpha,start){
-    const spans=[];
-    for(let j=0;j<840;){
-      if(!alpha[start+j]){j++;continue}
-      const left=j;
-      while(j<840&&alpha[start+j])j++;
-      spans.push([left,j]);
-    }
-    return spans;
-  }
+  // Reuse the largest layer's scratch space. Clear its guard rows as well.
+  let zBuffer=new Float32Array(0),opacity=new Float32Array(0);
   // Only pair runs that overlap in the same order. A split or join keeps its own section.
   function matchRuns(a,b){
     return a.length===b.length&&a.every(([l,r],n)=>
       l<b[n][1]&&r>b[n][0]&&(!n||l>b[n-1][1])&&(n+1===b.length||r<b[n+1][0]));
   }
-  function sampleLayer(pixels,alpha,i,pitch,offset,red,green,blue){
-    const mid=y(i),self=runs(alpha,offset);
+  function sampleLayer(pixels,alpha,spans,i,pitch,offset,red,green,blue){
+    const mid=y(i),self=spans[i];
     for(const sign of [-1,1]){
-      const neighbour=offset+sign*840,other=runs(alpha,neighbour);
+      const neighbour=offset+sign*840,other=spans[i+sign]||[];
       const match=matchRuns(self,other);
       const start=Math.round(mid+(sign<0?-pitch/2:0));
       const end=Math.round(mid+(sign>0?pitch/2:0));
@@ -174,24 +166,39 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     const first=g.sections[0],last=g.sections.at(-1);
     if(first===undefined)return;
     const length=840*(last-first+3);
-    const z=new Float32Array(length).fill(-Infinity),alpha=new Float32Array(length);
+    if(zBuffer.length<length){
+      zBuffer=new Float32Array(length);
+      opacity=new Float32Array(length);
+    }
+    const z=zBuffer.fill(-Infinity,0,length),alpha=opacity,spans=[];
     for(const i of g.sections){
       const offset=(i-first+1)*840;
       for(const line of g.rows[i])projectRow(line,offset,z,dx,dz);
     }
     for(const i of g.sections){
       const offset=(i-first+1)*840;
-      for(let k=offset;k<offset+840;k++){
-        if(!Number.isFinite(z[k]))continue;
+      // Record each visible interval once. Only those pixels are read from alpha.
+      const row=spans[i]=[];
+      let start=-1;
+      for(let j=0;j<840;j++){
+        const k=offset+j;
+        if(!Number.isFinite(z[k])){
+          if(start>=0)row.push([start,j]);
+          start=-1;
+          continue;
+        }
+        if(start<0)start=j;
         const s=tone(z,k,pitch);
         alpha[k]=skin?s*(selected?.54:.4):selected?Math.min(1,.34+.78*s):s*.64;
       }
+      if(start>=0)row.push([start,840]);
     }
-    for(const i of g.sections)sampleLayer(pixels,alpha,i,pitch,(i-first+1)*840,red,green,blue);
+    for(const i of g.sections)sampleLayer(pixels,alpha,spans,i,pitch,(i-first+1)*840,red,green,blue);
   }
+  const pixels=raster.createImageData(840,700);
   function renderContours(a,shaded){
     if(!shaded)return renderFlat(a);
-    const pixels=raster.createImageData(840,700);
+    pixels.data.fill(0);
     const dx=tall*Math.cos(a),dz=-tall*Math.sin(a);
     const order=[...ref.groups].reverse().filter(g=>g!==chosen());
     for(const g of [...order,chosen()])shadeLayer(pixels.data,g,dx,dz,tall*pack.step);

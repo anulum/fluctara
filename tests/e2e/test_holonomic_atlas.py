@@ -1118,3 +1118,19 @@ def test_reference_history(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#wo").input_value() == "heart"
     assert page.locator("#ws").input_value() == "female"
     assert "site" not in readout.inner_text()
+
+
+def test_projection_after_switching_reference(public_page: Page, public_site_url: str) -> None:
+    """A tall reference must leave no pixels behind on returning to a shorter one."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html#structure/"
+    page.goto(url + "female/uterus")
+    page.wait_for_function("document.querySelector('#wo').value === 'uterus'")
+    canvas = page.locator("#wb")
+    front = canvas.evaluate("c=>c.toDataURL()")
+    page.goto(url + "male/kidneys")
+    page.wait_for_function("document.querySelector('#wo').value === 'kidneys'")
+    assert canvas.evaluate("c=>c.toDataURL()") != front
+    page.goto(url + "female/uterus")
+    page.wait_for_function("document.querySelector('#wo').value === 'uterus'")
+    assert canvas.evaluate("c=>c.toDataURL()") == front
