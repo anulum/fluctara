@@ -16,32 +16,25 @@ exactly once (no double-count from hydration).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.intelligence as intel
 from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests cover the optimiser and monitor; the consent gate has its own file."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.intelligence._require_biometric_choice", lambda user_id: None
-    )
+from fluctara.server import _AUTH_SECRET
 
 
 @pytest.fixture()
-def client(tmp_path: Path) -> Iterator[TestClient]:
+def client(app: FastAPI, tmp_path: Path) -> Iterator[TestClient]:
     init_db(sqlite_url_for_path(tmp_path / "durability.sqlite"))
     intel._optimizer = None
     intel._hydrated.clear()
-    c = TestClient(create_app())
+    c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
     try:
         yield c
@@ -51,15 +44,35 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
         intel._hydrated.clear()
 
 
-def _record(client: TestClient, reward: float, goal: str = "maximize_entrainment") -> None:
+def _record(
+    client: TestClient,
+    reward: float,
+    goal: str = "maximize_entrainment",
+    *,
+    with_readings: bool = False,
+    refused: bool = False,
+) -> None:
+    readings = (
+        {
+            "biometric_state": [0.5, 0.5, 0.5, 0.5],
+            "next_biometric_state": [0.6, 0.6, 0.6, 0.6],
+        }
+        if with_readings
+        else {}
+    )
     r = client.post(
         "/api/v1/intelligence/optimize/outcome",
         json={
             "goal": goal,
             "params": {"beat_frequency": 12.0, "modulation_depth": 0.7},
             "reward": reward,
+            **readings,
         },
     )
+    if refused:
+        assert r.status_code == 403
+        assert r.json()["detail"]["reason"] == "missing_grant"
+        return
     assert r.status_code == 200, r.text
 
 
@@ -85,6 +98,20 @@ def test_bandit_retains_history_across_restart(client: TestClient) -> None:
     profile = intel._lazy_optimizer().get_profile("alice")
     assert profile.session_count == 4
     assert profile.best_score == pytest.approx(0.9)
+
+
+def test_refused_transition_is_absent_after_restart(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Only accepted rewards reach the reloaded profile."""
+    _record(client, 0.95, with_readings=True, refused=True)
+    grant_biometrics("alice")
+    _record(client, 0.75, with_readings=True)
+    _restart()
+    _record(client, 0.25)
+    profile = intel._lazy_optimizer().get_profile("alice")
+    assert profile.session_count == 2
+    assert profile.best_score == pytest.approx(0.75)
 
 
 def test_live_outcome_is_counted_once_not_double(client: TestClient) -> None:
