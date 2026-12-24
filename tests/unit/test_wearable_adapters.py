@@ -141,6 +141,32 @@ def test_delivered_intervals_skip_energy_expended() -> None:
     assert received == [{"hr_bpm": 64, "hr_rr_ms": 1000.0}]
 
 
+@pytest.mark.parametrize(
+    "packet",
+    [
+        b"",
+        bytes([0]),
+        bytes([0x01, 60]),
+        bytes([0x08, 60, 1]),
+        bytes([0x10, 60]),
+        bytes([0x10, 60, 0]),
+        bytes([0x10, 60, 0, 4, 0]),
+        bytes([0x19, 60, 0, 1, 0]),
+        bytes([0x19, 60, 0, 1, 0, 0, 4, 0]),
+    ],
+)
+def test_incomplete_heart_rate_notification_is_rejected_before_delivery(packet: bytes) -> None:
+    """A truncated notification contributes no beats and leaves the next reading intact."""
+    adapter = WearableAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
+    received: list[dict[str, Any]] = []
+    adapter.start_stream(received.append)
+    with pytest.raises(ValueError, match="BLE"):
+        adapter.deliver_hr_notification(packet)
+    assert received == []
+    adapter.deliver_hr_notification(bytes([0, 64]))
+    assert received == [{"hr_bpm": 64}]
+
+
 def test_catalog_includes_wearables() -> None:
     """Device catalogue registers core wearable entries under the wearable category."""
     wearable_types = [

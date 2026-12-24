@@ -82,27 +82,30 @@ class WearableAdapter:
         The flags say whether the heart rate is 8 or 16 bits, whether a 2-byte Energy Expended
         field follows it (bit 3, skipped: it is not a beat interval) and whether R-R intervals
         in 1/1024 s close the packet (bit 4); the intervals are returned in milliseconds.
+
+        Raises
+        ------
+        ValueError
+            If a required field or a declared interval is missing or truncated.
         """
+        if not data:
+            raise ValueError("Missing BLE heart rate flags")
         flags = data[0]
-        hr_16bit = flags & 0x01
-        energy_present = (flags >> 3) & 0x01
-        rr_present = (flags >> 4) & 0x01
-
-        offset = 1
-        if hr_16bit:
-            hr = int.from_bytes(data[offset : offset + 2], "little")
-            offset += 2
-        else:
-            hr = data[offset]
-            offset += 1
-        if energy_present:
-            offset += 2
-
+        hr_end = 3 if flags & 0x01 else 2
+        if len(data) < hr_end:
+            raise ValueError("Incomplete BLE heart rate value")
+        offset = hr_end + (2 if flags & 0x08 else 0)
+        if len(data) < offset:
+            raise ValueError("Incomplete BLE energy expended field")
+        hr = int.from_bytes(data[1:hr_end], "little")
         rr_intervals = []
-        if rr_present:
-            while offset + 1 < len(data):
-                rr_raw = int.from_bytes(data[offset : offset + 2], "little")
+        if flags & 0x10:
+            # HRS 1.0 §3.1.1.4 requires one or more complete intervals.
+            remaining = len(data) - offset
+            if remaining < 2 or remaining % 2:
+                raise ValueError("Missing or incomplete BLE RR interval")
+            for start in range(offset, len(data), 2):
+                rr_raw = int.from_bytes(data[start : start + 2], "little")
                 rr_intervals.append(rr_raw * 1000.0 / 1024.0)
-                offset += 2
 
         return {"hr_bpm": hr, "rr_intervals_ms": rr_intervals}
