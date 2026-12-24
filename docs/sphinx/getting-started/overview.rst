@@ -135,9 +135,9 @@ Next steps
 - :doc:`first-session` — run an end-to-end session with EVS scoring.
 
 .. |metric:rust_crates| replace:: 20
-.. |metric:rest_routers| replace:: 200+
+.. |metric:rest_routers| replace:: 210+
 .. |metric:rest_operations| replace:: 2,300+
 .. |metric:ws_routers| replace:: 14
 .. |metric:ws_endpoints| replace:: 24
-.. |metric:device_types| replace:: 39
-.. |metric:device_adapters_unqualified| replace:: 17
+.. |metric:device_types| replace:: 67
+.. |metric:device_adapters_unqualified| replace:: 29

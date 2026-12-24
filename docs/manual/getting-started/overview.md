@@ -31,7 +31,7 @@ Real-time EEG and heart-rate feedback drives a PID controller that adjusts frequ
 |-----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Rust engine** (<!-- metric:rust_crates -->20<!-- /metric --> crates) | All numerically heavy work: audio synthesis, SCPN physics, DSP, EVS scoring, closed-loop control, stochastic computing. See [Rust Workspace](../architecture/rust-crates.md).                    |
 | **Python orchestration**    | Session management, ORM-backed persistence, device adapters, the clinical stack, and the intelligence layer — deferring all maths to Rust. See [Python Packages](../architecture/python-packages.md). |
-| **API surface**             | A versioned FastAPI server: <!-- metric:rest_routers -->200+<!-- /metric --> REST routers (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) and <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers (<!-- metric:ws_endpoints -->24<!-- /metric --> endpoints). See [Authentication & User Management](../api/authentication.md).                                   |
+| **API surface**             | A versioned FastAPI server: <!-- metric:rest_routers -->210+<!-- /metric --> REST routers (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) and <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers (<!-- metric:ws_endpoints -->24<!-- /metric --> endpoints). See [Authentication & User Management](../api/authentication.md).                                   |
 | **Embeddable SDK**          | `fluctara.embed` runs the closed loop in-process — no server, database, or hardware required.                                                                       |
 
 You can consume Fluctara three ways: as a **library** (generate audio in-process), as an **embeddable SDK** (run the regulation loop with no server), or as a **service** (the full REST/WebSocket backend).
@@ -40,7 +40,7 @@ You can consume Fluctara three ways: as a **library** (generate audio in-process
 
 - **Neurotech and digital-health product teams** who need a physics-grounded entrainment backend instead of building oscillator maths, DSP, and device plumbing from scratch.
 - **Researchers** in sleep, attention, autonomic (HRV) regulation, and consciousness science who want reproducible, parameterised protocols with per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7, ISI).
-- **Device and wearable makers** who want a ready adapter layer (<!-- metric:device_types -->39<!-- /metric --> catalogued device types across EEG, HR, fNIRS, and metabolic sensors; <!-- metric:device_adapters_unqualified -->17<!-- /metric --> with an unqualified local adapter and none hardware-qualified yet) feeding a closed-loop engine.
+- **Device and wearable makers** who want a ready adapter layer (<!-- metric:device_types -->67<!-- /metric --> catalogued device types across EEG, HR, fNIRS, and metabolic sensors; <!-- metric:device_adapters_unqualified -->29<!-- /metric --> with an unqualified local adapter and none hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation, or biofeedback products on a documented API rather than a black-box audio file.
 
 ## What you can build

@@ -233,14 +233,14 @@ Indices and tables
 .. |metric:rust_crates| replace:: 20
 .. |metric:rust_modules| replace:: 230+
 .. |metric:rust_tests| replace:: 1,100+
-.. |metric:rest_routers| replace:: 200+
+.. |metric:rest_routers| replace:: 210+
 .. |metric:rest_operations| replace:: 2,300+
 .. |metric:ws_routers| replace:: 14
 .. |metric:ws_endpoints| replace:: 24
 .. |metric:python_packages| replace:: 120+
-.. |metric:persistent_stores| replace:: 67
-.. |metric:device_types| replace:: 39
-.. |metric:device_adapters_unqualified| replace:: 17
+.. |metric:persistent_stores| replace:: 68
+.. |metric:device_types| replace:: 67
+.. |metric:device_adapters_unqualified| replace:: 29
 .. |metric:total_tests| replace:: 19,000+
 .. |metric:python_tests| replace:: 18,000+
 .. |metric:coverage_floor| replace:: 100.00 %
