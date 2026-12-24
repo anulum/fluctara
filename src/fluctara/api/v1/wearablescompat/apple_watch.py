@@ -25,7 +25,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.api.v1.wearablescompat.common import _iso_date
 from fluctara.devices.wearables_compat import get_wearables_compat_service
-from fluctara.refusals import refusal_detail
+from fluctara.refusals import RequestRefusal, refusal_detail
 
 
 def _require_biometric_choice(user_id: str) -> None:
@@ -80,21 +80,18 @@ def register_device(
     request: DeviceRegistrationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Register an Apple Watch reported by the caller's companion app."""
-    return get_wearables_compat_service().apple_watch.register_device(
-        user_id,
-        {
-            "device_id": request.device_id,
-            "name": request.name,
-            "model": request.model,
-            "os_version": request.os_version,
-        },
-    )
+    """Register a companion watch. A simulated device ID returns 409."""
+    try:
+        return get_wearables_compat_service().apple_watch.register_device(
+            user_id, request.model_dump()
+        )
+    except RequestRefusal as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
 
 
 @apple_watch_router.post("/connect-simulated")
 def connect_simulated_watch(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Connect a simulated Apple Watch, labelled as simulated."""
+    """Connect or reuse the caller's simulated watch without changing companion devices."""
     return get_wearables_compat_service().apple_watch.connect_simulated(user_id)
 
 

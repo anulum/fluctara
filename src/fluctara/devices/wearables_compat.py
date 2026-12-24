@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from fluctara.devices.wearables_compat_bridges.apple_watch import (
@@ -473,14 +474,16 @@ class WearablesCompatibilityService:
 
 
 _service: WearablesCompatibilityService | None = None
+_service_lock = Lock()
 
 
 def get_wearables_compat_service() -> WearablesCompatibilityService:
     """Return the process-wide compatibility service."""
     global _service
-    if _service is None:
-        _service = WearablesCompatibilityService()
-    return _service
+    with _service_lock:
+        if _service is None:
+            _service = WearablesCompatibilityService()
+        return _service
 
 
 def forget_wearable_readings(user_id: str, db: Session) -> int:

@@ -20,6 +20,7 @@ import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -171,6 +172,7 @@ class AppleWatchBridge:
     def __init__(self) -> None:
         """Start with no watch, session, adapter or pushed sample."""
         self._adapters: dict[str, AppleWatchAdapter] = {}
+        self._device_lock = Lock()
         self._devices: dict[str, list[AppleWatchDeviceRecord]] = {}
         self._sessions: dict[str, AppleWatchSessionRecord] = {}
         self._samples: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -201,34 +203,35 @@ class AppleWatchBridge:
             model=str(payload.get("model") or "Unknown"),
             os_version=str(payload.get("os_version") or "Unknown"),
         )
-        self._devices.setdefault(user_id, [])
-        self._devices[user_id] = [
-            item for item in self._devices[user_id] if item.device_id != device.device_id
-        ]
-        self._devices[user_id].append(device)
-        self._ensure_adapter(user_id)
+        with self._device_lock:
+            devices = self._devices.get(user_id, [])
+            if any(item.device_id == device.device_id and item.simulated for item in devices):
+                raise RequestRefusal("Device ID belongs to a simulated watch")
+            self._ensure_adapter(user_id)
+            self._devices[user_id] = [
+                item for item in devices if item.device_id != device.device_id
+            ] + [device]
         return device.to_dict()
 
     def connect_simulated(self, user_id: str) -> dict[str, Any]:
-        """Connect a simulated Apple Watch, registering one if needed."""
-        devices = self._devices.setdefault(user_id, [])
-        if not devices:
-            registered = self.register_device(
-                user_id,
-                {
-                    "name": "Apple Watch Simulated",
-                    "model": "Watch Ultra 2",
-                    "os_version": "watchOS 11",
-                },
+        """Reuse the account's simulator or create one separate from companion watches."""
+        with self._device_lock:
+            devices = self._devices.get(user_id, [])
+            for device in devices:
+                if device.simulated:
+                    return device.to_dict()
+            simulated = AppleWatchDeviceRecord(
+                user_id=user_id,
+                device_id=f"apple_sim_{uuid.uuid4().hex}",
+                name="Apple Watch Simulated",
+                model="Watch Ultra 2",
+                os_version="watchOS 11",
+                connected=True,
+                simulated=True,
             )
-            devices = self._devices[user_id]
-            devices[0].simulated = True
-            devices[0].connected = True
-            return registered | {"connected": True, "simulated": True}
-        device = devices[0]
-        device.connected = True
-        device.simulated = True
-        return device.to_dict()
+            self._ensure_adapter(user_id)
+            self._devices[user_id] = [*devices, simulated]
+            return simulated.to_dict()
 
     def get_devices(self, user_id: str) -> list[dict[str, Any]]:
         """List the caller's registered watches."""
@@ -455,8 +458,9 @@ class AppleWatchBridge:
     def purge_subject(self, subject_id: str) -> None:
         """Drop the subject's watch adapter, watches, samples and sessions."""
         session_ids = self._session_ids(subject_id)
-        self._adapters.pop(subject_id, None)
-        self._devices.pop(subject_id, None)
+        with self._device_lock:
+            self._adapters.pop(subject_id, None)
+            self._devices.pop(subject_id, None)
         self._samples.pop(subject_id, None)
         for session_id in session_ids:
             self._sessions.pop(session_id, None)

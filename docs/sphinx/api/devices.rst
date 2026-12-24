@@ -402,8 +402,10 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
        timestamps are excluded from both counts and daily summaries.
        The daily summary converts offsets to UTC before selecting a calendar day.
        ``GET /daily-summary`` takes a
-       ``date``, by default the current UTC day. ``POST /connect-simulated``
-       adds a watch marked ``simulated: true``.
+       ``date``, by default the current UTC day. ``POST /connect-simulated`` creates one separate watch marked
+       ``simulated: true`` per account and returns it on subsequent calls.
+       Companion watches keep their registration and session history.
+       ``POST /register`` returns 409 if the device ID belongs to the simulator.
      - ---
    * - ``/api/v2/wearables`` (Garmin, WHOOP)
      - ``POST /connect-simulated``; stress, recovery, sleep, activity, strain

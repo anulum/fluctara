@@ -439,3 +439,51 @@ def test_watch_legacy_bad_dates_do_not_hide_valid_samples() -> None:
     summary = client.get(f"{_WATCH}/daily-summary?date={instant.date()}").json()
     assert (summary["heart_rate_samples"], summary["heart_rate_avg"]) == (1, 71)
     assert client.post(f"{_WATCH}/healthkit/sync", json={}).json()["heart_rate_samples"] == 1
+
+
+def test_watch_simulation_keeps_registered_devices_and_session_ownership() -> None:
+    """A simulation must never relabel a companion device in the list or rights export."""
+    _grant("watch-mixed")
+    owner = _as("watch-mixed")
+    register = f"{_WATCH}/register"
+    original = owner.post(register, json={"device_id": "physical", "name": "My watch"}).json()
+    session = owner.post(f"{_WATCH}/session/start", json={"device_id": "physical"}).json()
+    assert original["simulated"] is False
+    simulated = owner.post(f"{_WATCH}/connect-simulated").json()
+    listed = owner.get(f"{_WATCH}/devices").json()
+    assert listed[0] == original
+    assert listed == [original, simulated]
+    assert simulated["device_id"] != original["device_id"]
+    assert simulated["connected"] and simulated["simulated"]
+    assert owner.post(f"{_WATCH}/connect-simulated").json() == simulated
+    assert _as("watch-separate").get(f"{_WATCH}/devices").json() == []
+
+    service = wearables_compat._service
+    assert service is not None
+    export = service.rights_process("access", "watch-mixed", "mixed")["artifact"]
+    assert export["apple_devices"] == listed
+    assert export["apple_sessions"][0]["device_id"] == session["device_id"] == "physical"
+    assert owner.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+    after = service.rights_process("portability", "watch-mixed", "after")["artifact"]
+    assert after["apple_sessions"] == []
+    assert after["apple_devices"] == listed
+
+
+def test_watch_simulation_cannot_be_replaced_by_companion_registration() -> None:
+    """Reject reuse of a simulated identifier but allow normal companion updates."""
+    owner = _as("watch-first-sim")
+    connect = f"{_WATCH}/connect-simulated"
+    with ThreadPoolExecutor(2) as pool:
+        calls = [pool.submit(owner.post, connect) for _ in range(2)]
+        first, second = [call.result(60).json() for call in calls]
+    assert first == second
+    register = f"{_WATCH}/register"
+    conflict = owner.post(register, json={"device_id": first["device_id"]})
+    assert conflict.status_code == 409
+    assert owner.post(register, json={"device_id": "real"}).status_code == 200
+    updated = owner.post(register, json={"device_id": "real", "name": "Updated"}).json()
+    assert updated["name"] == "Updated"
+    assert owner.get(f"{_WATCH}/devices").json() == [first, updated]
+    assert owner.post(connect).json() == first
