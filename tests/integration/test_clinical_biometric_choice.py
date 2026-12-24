@@ -13,18 +13,17 @@ the readings of the caller's outcomes to the no-data values and keeps the outcom
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.clinical as clinical
-from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
-from fluctara.clinical.outcomes import OutcomeTracker
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import notice_version_for
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 _PLAIN = {"protocol_id": "deep_focus", "duration_s": 600.0}
 _READINGS = {
@@ -39,24 +38,29 @@ _READINGS = {
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """An in-memory outcome store, a fresh rights store and a private database per test."""
+    """A private outcome store, a fresh rights store and a private database per test."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
-    monkeypatch.setattr(clinical, "_tracker", OutcomeTracker())
-    yield
-    reset_rights_store()
+    previous = clinical._tracker
+    clinical._tracker = None
+    try:
+        yield
+    finally:
+        clinical.reset_outcome_tracker()
+        clinical._tracker = previous
+        reset_rights_store()
 
 
-def _as(user_id: str) -> TestClient:
-    client = TestClient(create_app())
+def _as(app: FastAPI, user_id: str) -> TestClient:
+    client = TestClient(app)
     client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return client
 
 
-def test_readings_are_refused_and_plain_outcomes_stay_open() -> None:
+def test_readings_are_refused_and_plain_outcomes_stay_open(app: FastAPI) -> None:
     """An outcome with EVS or readings answers 403; protocol and duration alone are recorded."""
-    alice = _as("clinical-consent")
+    alice = _as(app, "clinical-consent")
     refused = alice.post("/api/v1/clinical/record", json=_READINGS)
     assert refused.status_code == 403
     detail = refused.json()["detail"]
@@ -64,18 +68,14 @@ def test_readings_are_refused_and_plain_outcomes_stay_open() -> None:
     assert alice.post("/api/v1/clinical/record", json=_PLAIN).status_code == 200
 
 
-def test_withdrawal_resets_readings_and_keeps_outcomes() -> None:
+def test_withdrawal_resets_readings_and_keeps_outcomes(
+    app: FastAPI, grant_biometrics: Callable[[str], None]
+) -> None:
     """The caller's outcomes keep protocol and duration; another account's keep everything."""
     for user_id in ("clinical-withdraw", "clinical-other"):
-        get_rights_store().record_grant(
-            user_id,
-            "PUR-BIOMETRIC",
-            notice_version_for("PUR-BIOMETRIC"),
-            granted=True,
-            decision_code="test.granted",
-        )
-    alice = _as("clinical-withdraw")
-    bob = _as("clinical-other")
+        grant_biometrics(user_id)
+    alice = _as(app, "clinical-withdraw")
+    bob = _as(app, "clinical-other")
     assert alice.post("/api/v1/clinical/record", json=_READINGS).status_code == 200
     assert alice.post("/api/v1/clinical/record", json=_PLAIN).status_code == 200
     assert bob.post("/api/v1/clinical/record", json=_READINGS).status_code == 200
@@ -84,6 +84,11 @@ def test_withdrawal_resets_readings_and_keeps_outcomes() -> None:
         "withdrawn": True
     }
 
+    denied = alice.post("/api/v1/clinical/record", json=_READINGS)
+    assert denied.status_code == 403
+    assert [o["evs_grade"] for o in bob.get("/api/v1/clinical/outcomes").json()["outcomes"]] == [
+        "B"
+    ]
     tracker = clinical._tracker
     assert tracker is not None
     mine = tracker.list_recent(user_id="clinical-withdraw")

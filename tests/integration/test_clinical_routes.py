@@ -11,10 +11,11 @@ from __future__ import annotations
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.clinical as clinical_mod
@@ -25,11 +26,11 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _fresh_client() -> TestClient:
+def _fresh_client(app: FastAPI) -> TestClient:
     clinical_mod._tracker = OutcomeTracker(":memory:")
     intelligence_mod._tracker = clinical_mod._tracker
     intelligence_mod._recommender = ProtocolRecommender()
-    c = TestClient(create_app())
+    c = TestClient(app)
     _tok = create_token("test", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {_tok}"
     return c
@@ -64,14 +65,9 @@ def _undo_fresh_client_aliases() -> Iterator[None]:
     intelligence_mod._recommender = saved_recommender
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise outcomes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.clinical.require_biometric_choice", lambda user_id: None)
-
-
-def test_record_outcome() -> None:
-    client = _fresh_client()
+def test_record_outcome(app: FastAPI, grant_biometrics: Callable[[str], None]) -> None:
+    grant_biometrics("test")
+    client = _fresh_client(app)
     r = client.post(
         "/api/v1/clinical/record",
         json={"protocol_id": "instant_calm", "duration_s": 600.0, "evs_grade": "B"},
@@ -80,8 +76,8 @@ def test_record_outcome() -> None:
     assert r.json()["protocol_id"] == "instant_calm"
 
 
-def test_list_outcomes() -> None:
-    client = _fresh_client()
+def test_list_outcomes(app: FastAPI) -> None:
+    client = _fresh_client(app)
     client.post(
         "/api/v1/clinical/record",
         json={"protocol_id": "instant_calm", "duration_s": 300.0},
@@ -91,8 +87,8 @@ def test_list_outcomes() -> None:
     assert len(r.json()["outcomes"]) == 1
 
 
-def test_fhir_resource() -> None:
-    client = _fresh_client()
+def test_fhir_resource(app: FastAPI) -> None:
+    client = _fresh_client(app)
     rec = client.post(
         "/api/v1/clinical/record",
         json={"protocol_id": "x", "duration_s": 100.0},
@@ -102,22 +98,22 @@ def test_fhir_resource() -> None:
     assert r.json()["resourceType"] == "Observation"
 
 
-def test_compliance() -> None:
-    client = _fresh_client()
+def test_compliance(app: FastAPI) -> None:
+    client = _fresh_client(app)
     r = client.get("/api/v1/clinical/compliance")
     assert r.status_code == 200
     assert r.json()["total_sessions"] == 0
 
 
-def test_recommend_empty_history() -> None:
-    client = _fresh_client()
+def test_recommend_empty_history(app: FastAPI) -> None:
+    client = _fresh_client(app)
     r = client.get("/api/v1/intelligence/recommend")
     assert r.status_code == 200
     assert len(r.json()["recommendations"]) >= 1
 
 
-def test_insights_not_found() -> None:
-    client = _fresh_client()
+def test_insights_not_found(app: FastAPI) -> None:
+    client = _fresh_client(app)
     r = client.get("/api/v1/intelligence/insights/nonexistent")
     assert r.status_code == 404
 
