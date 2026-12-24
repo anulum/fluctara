@@ -18,6 +18,13 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from time import monotonic, sleep
 
+import pytest
+
+from tests.unit._perf_budget import perf_budget
+
+# Up to three services start one after the other, and the periodic retry comes every 15 s.
+pytestmark = pytest.mark.timeout(perf_budget(120.0, coverage_multiplier=2.5))
+
 _CONSENT = "/api/v1/privacy/consent"
 _GRANT = {"purpose": "PUR-BIOMETRIC", "granted": True}
 _SAMPLE = {"samples": [{"t_s": 1.0, "hrv_rmssd": 44.0}]}
