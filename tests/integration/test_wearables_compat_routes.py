@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -60,15 +61,6 @@ def _retained_terra_events(terra_user_id: str) -> int:
     return len(service.terra._webhooks.get(terra_user_id, []))
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the bridge itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.wearablescompat.apple_watch._require_biometric_choice",
-        lambda user_id: None,
-    )
-
-
 @pytest.fixture(scope="module")
 def healthkit_client() -> TestClient:
     """A client with its own token subject so the singleton wearables service's
@@ -78,7 +70,9 @@ def healthkit_client() -> TestClient:
     return c
 
 
-def test_apple_watch_routes_support_registration_sessions_and_healthkit(client: TestClient) -> None:
+def test_apple_watch_routes_support_registration_sessions_and_healthkit(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Apple Watch registration, sessions and HealthKit pushes work end to end."""
     status = client.get("/api/v2/apple-watch/status")
     assert status.status_code == 200
@@ -108,11 +102,17 @@ def test_apple_watch_routes_support_registration_sessions_and_healthkit(client: 
     assert devices.status_code == 200
     assert len(devices.json()) >= 1
 
-    session = client.post(
-        "/api/v2/apple-watch/session/start",
-        json={"user_id": "watch_user", "device_id": "watch_device_1", "workout_type": "meditation"},
-    )
+    start = "/api/v2/apple-watch/session/start"
+    payload = {"user_id": "watch_user", "device_id": "watch_device_1", "workout_type": "meditation"}
+    grant_biometrics("watch_user")
+    denied = client.post(start, json=payload)
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+
+    grant_biometrics("test_user")
+    session = client.post(start, json=payload)
     assert session.status_code == 200
+    assert session.json()["user_id"] == "test_user"
     session_id = session.json()["session_id"]
 
     pushed = client.post(
@@ -526,6 +526,11 @@ class TestHealthKitPushBadValues:
     PUSH = "/api/v2/apple-watch/healthkit/push"
     SUMMARY = "/api/v2/apple-watch/daily-summary"
 
+    @pytest.fixture(autouse=True)
+    def _sample_consent(self, grant_biometrics: Callable[[str], None]) -> None:
+        """Allow this account to submit samples for value validation."""
+        grant_biometrics("r92_healthkit_user")
+
     @pytest.mark.parametrize("bad_value", ["abc", "12x", [1, 2], {"nested": 1}])
     def test_non_numeric_heart_rate_is_400(
         self, healthkit_client: TestClient, bad_value: object
@@ -631,8 +636,11 @@ class TestDailySummaryBadDate:
         r = healthkit_client.get(self.SUMMARY, params={"date": ""})
         assert r.status_code == 200
 
-    def test_no_date_defaults_to_the_utc_day(self, healthkit_client: TestClient) -> None:
+    def test_no_date_defaults_to_the_utc_day(
+        self, healthkit_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A missing summary date means the UTC day of the samples, wherever the server is."""
+        grant_biometrics("r92_healthkit_user")
         before = datetime.now(UTC)
         with server_zone_on_another_day(before):
             assert date.today() != before.date()
@@ -810,13 +818,13 @@ class TestWearableUnconnectedErrorPaths:
 
 
 @pytest.fixture(scope="module")
-def make_client() -> Callable[[str], TestClient]:
+def make_client(app: FastAPI) -> Callable[[str], TestClient]:
     """Factory for clients with distinct token subjects. The wearables service
     is a process singleton keyed by the token subject, so a fresh subject gives
     a scenario its own isolated per-user state."""
 
     def _make(subject: str) -> TestClient:
-        c = TestClient(create_app())
+        c = TestClient(app)
         c.headers["Authorization"] = f"Bearer {create_token(subject, get_auth_secret())}"
         return c
 
@@ -837,9 +845,10 @@ class TestAppleWatchConnectedPaths:
         assert r.json()["simulated"] is True
 
     def test_start_session_unknown_device_is_404(
-        self, make_client: Callable[[str], TestClient]
+        self, make_client: Callable[[str], TestClient], grant_biometrics: Callable[[str], None]
     ) -> None:
         """A session on an unregistered watch is 404."""
+        grant_biometrics("r92_apple_nodev")
         c = make_client("r92_apple_nodev")
         r = c.post(
             "/api/v2/apple-watch/session/start",
@@ -851,11 +860,12 @@ class TestAppleWatchConnectedPaths:
         )
 
     def test_healthkit_sync_reports_sample_counts(
-        self, make_client: Callable[[str], TestClient]
+        self, make_client: Callable[[str], TestClient], grant_biometrics: Callable[[str], None]
     ) -> None:
         """HealthKit sync reports the counts of pushed samples."""
+        grant_biometrics("r92_apple_sync")
         c = make_client("r92_apple_sync")
-        c.post(
+        pushed = c.post(
             "/api/v2/apple-watch/healthkit/push",
             json={
                 "data_type": "heart_rate",
@@ -868,15 +878,18 @@ class TestAppleWatchConnectedPaths:
                 ],
             },
         )
+        assert pushed.status_code == 200
+        assert pushed.json()["count"] == 2
         r = c.post("/api/v2/apple-watch/healthkit/sync", json={"days_back": 7})
         assert r.status_code == 200
         assert r.json()["status"] == "sync_requested"
         assert r.json()["heart_rate_samples"] == 1
 
     def test_push_sample_without_timestamp_is_stamped(
-        self, make_client: Callable[[str], TestClient]
+        self, make_client: Callable[[str], TestClient], grant_biometrics: Callable[[str], None]
     ) -> None:
         """A sample without a timestamp is stored with one."""
+        grant_biometrics("r92_apple_nots")
         c = make_client("r92_apple_nots")
         r = c.post(
             "/api/v2/apple-watch/healthkit/push",
@@ -1245,9 +1258,10 @@ class TestWearablesBranchMopUp:
         assert r.status_code == 501
 
     def test_push_hrv_without_value_is_stored(
-        self, make_client: Callable[[str], TestClient]
+        self, make_client: Callable[[str], TestClient], grant_biometrics: Callable[[str], None]
     ) -> None:
         """An RR sample without a value is stored."""
+        grant_biometrics("r92_hrv_noval")
         c = make_client("r92_hrv_noval")
         r = c.post(
             "/api/v2/apple-watch/healthkit/push",
@@ -1257,17 +1271,20 @@ class TestWearablesBranchMopUp:
         assert r.json()["count"] == 1
 
     def test_daily_summary_with_valueless_sample(
-        self, make_client: Callable[[str], TestClient]
+        self, make_client: Callable[[str], TestClient], grant_biometrics: Callable[[str], None]
     ) -> None:
         """A summary ignores samples without a numeric field."""
+        grant_biometrics("r92_apple_novalue")
         c = make_client("r92_apple_novalue")
-        c.post(
+        pushed = c.post(
             "/api/v2/apple-watch/healthkit/push",
             json={
                 "data_type": "heart_rate",
                 "samples": [{"timestamp": "2099-07-07T10:00:00", "note": "no numeric field"}],
             },
         )
+        assert pushed.status_code == 200
+        assert pushed.json()["count"] == 1
         r = c.get("/api/v2/apple-watch/daily-summary", params={"date": "2099-07-07"})
         assert r.status_code == 200
         assert r.json()["valid"] is False

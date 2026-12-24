@@ -30,27 +30,21 @@ owner's own access is unaffected.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.devices.wearables_compat as wearables_module
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
-def _as(user_id: str) -> TestClient:
-    c = TestClient(create_app())
+def _as(app: FastAPI, user_id: str) -> TestClient:
+    c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise ownership; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.wearablescompat.apple_watch._require_biometric_choice",
-        lambda user_id: None,
-    )
 
 
 @pytest.fixture(autouse=True)
@@ -61,15 +55,15 @@ def reset_service() -> None:
 
 
 @pytest.fixture
-def owner() -> TestClient:
+def owner(app: FastAPI) -> TestClient:
     """Return a client authenticated as the owning account."""
-    return _as("owner_alice")
+    return _as(app, "owner_alice")
 
 
 @pytest.fixture
-def attacker() -> TestClient:
+def attacker(app: FastAPI) -> TestClient:
     """Return a client authenticated as a different account."""
-    return _as("intruder_bob")
+    return _as(app, "intruder_bob")
 
 
 # -----------------------------------------------------------------------------
@@ -91,11 +85,11 @@ class TestStatusRoutesRequireIdentity:
     )
 
     @pytest.fixture
-    def anon(self) -> TestClient:
+    def anon(self, app: FastAPI) -> TestClient:
         """Return a client with no authentication."""
         # An explicitly token-less client — the shared ``client`` fixture injects a
         # bearer token, so it would never exercise the missing-identity path.
-        return TestClient(create_app())
+        return TestClient(app)
 
     @pytest.mark.parametrize("route", STATUS_ROUTES)
     def test_anonymous_status_is_401(self, anon: TestClient, route: str) -> None:
@@ -168,6 +162,11 @@ def _start_watch_session(client: TestClient) -> str:
 class TestAppleSessionOwnership:
     """Apple Watch sessions are confined to the account that started them."""
 
+    @pytest.fixture(autouse=True)
+    def _watch_owner_consent(self, grant_biometrics: Callable[[str], None]) -> None:
+        """Only the owner has agreed to start a watch session."""
+        grant_biometrics("owner_alice")
+
     def test_attacker_cannot_read_session_state(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
@@ -185,12 +184,23 @@ class TestAppleSessionOwnership:
         foreign = attacker.get(f"/api/v2/apple-watch/session/{sid}/state")
         missing = attacker.get("/api/v2/apple-watch/session/watch_absent/state")
         assert foreign.status_code == missing.status_code == 404
+        assert foreign.json() == {"detail": f"Session not found: {sid}"}
+        assert missing.json() == {"detail": "Session not found: watch_absent"}
 
     def test_attacker_cannot_stop_owner_session(
-        self, owner: TestClient, attacker: TestClient
+        self, owner: TestClient, attacker: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
         """Another account cannot stop a session, which keeps streaming."""
         sid = _start_watch_session(owner)
+        start = "/api/v2/apple-watch/session/start"
+        payload = {"device_id": "aw1", "workout_type": "meditation"}
+        denied = attacker.post(start, json=payload)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("intruder_bob")
+        foreign = attacker.post(start, json=payload)
+        assert foreign.status_code == 404
+        assert foreign.json() == {"detail": "Unknown Apple Watch device: aw1"}
         assert attacker.post(f"/api/v2/apple-watch/session/{sid}/stop").status_code == 404
         # The owner's session is still streaming (never stopped).
         assert owner.get(f"/api/v2/apple-watch/session/{sid}/state").json()["stopped_at"] is None
