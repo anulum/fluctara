@@ -26,6 +26,7 @@ from fluctara.contracts.device_bench import (
     DEVICE_BENCH_RECORD_SCHEMA_V1,
     ZERO_DIGEST,
     BenchCheck,
+    CapturedPacket,
     CheckOutcome,
     CitedThreshold,
     DeviceBenchRecord,
@@ -54,7 +55,7 @@ from fluctara.devices.bench.procedures import (
     CheckSpec,
     procedure_for,
 )
-from fluctara.devices.bench.replay import ReplayResult
+from fluctara.devices.bench.replay import BRAINFLOW_CHANNEL_PREFIX, ReplayResult
 from fluctara.devices.catalog import DeviceInfo, DeviceTransport, DeviceType
 from fluctara.devices.frames import signal_frame_channels
 
@@ -184,6 +185,22 @@ def _check(spec: CheckSpec, value: int | None) -> BenchCheck:
     )
 
 
+def _preset_rates(capture: DeviceSessionCapture, replay: ReplayResult) -> dict[str, int]:
+    """Measure only a consistent whole-number rate for each recorded BrainFlow preset."""
+    rates: dict[str, set[Fraction]] = {}
+    for packet, frame in zip(capture.packets, replay.frames, strict=True):
+        rate = frame.sampling_rate
+        rates.setdefault(packet.channel, set()).add(Fraction(rate.numerator_hz, rate.denominator))
+    result = {}
+    for label in ("default", "auxiliary"):
+        observed = rates.get(BRAINFLOW_CHANNEL_PREFIX + label, set())
+        if len(observed) == 1:
+            (rate_hz,) = observed
+            if rate_hz.denominator == 1:
+                result[f"{label}_rate_hz"] = rate_hz.numerator
+    return result
+
+
 def _measure(
     capture: DeviceSessionCapture,
     bench: BenchProcedure,
@@ -193,12 +210,24 @@ def _measure(
     values = {"reconnect_recoveries": reconnect_summary(capture.lifecycle).recoveries}
     if replay is None or not replay.frames or len(replay.frames) != len(capture.packets):
         return values
-    primary = replay.frames[0].stream_id
-    pairs = [
-        (packet, frame)
-        for packet, frame in zip(capture.packets, replay.frames, strict=True)
-        if frame.stream_id == primary
-    ]
+    blocks = zip(capture.packets, replay.frames, strict=True)
+    if any(check.check_id == "default_rate_hz" for check in bench.checks):
+        values.update(_preset_rates(capture, replay))
+        if "default_rate_hz" not in values:
+            return values
+        pairs = [(p, f) for p, f in blocks if p.channel == BRAINFLOW_CHANNEL_PREFIX + "default"]
+    else:
+        primary = replay.frames[0].stream_id
+        pairs = [(p, f) for p, f in blocks if f.stream_id == primary]
+    values.update(_primary_measurements(bench, pairs))
+    return values
+
+
+def _primary_measurements(
+    bench: BenchProcedure, pairs: Sequence[tuple[CapturedPacket, SignalFrame]]
+) -> dict[str, int]:
+    """Measure timing and signal quality on a single selected stream."""
+    values: dict[str, int] = {}
     frames = [frame for _, frame in pairs]
     rate = Fraction(frames[0].sampling_rate.numerator_hz, frames[0].sampling_rate.denominator)
     if rate.denominator == 1:

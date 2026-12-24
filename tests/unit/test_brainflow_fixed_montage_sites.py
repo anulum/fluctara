@@ -32,6 +32,8 @@ FIXED = (
     BoardIds.BRAINBIT_BOARD,
     BoardIds.BRAINBIT_BLED_BOARD,
     BoardIds.UNICORN_BOARD,
+    BoardIds.MUSE_2016_BOARD,
+    BoardIds.MUSE_2016_BLED_BOARD,
     BoardIds.MUSE_S_BLED_BOARD,
     BoardIds.MUSE_2_BLED_BOARD,
     BoardIds.CROWN_BOARD,

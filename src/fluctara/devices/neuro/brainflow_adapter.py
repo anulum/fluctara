@@ -383,6 +383,8 @@ FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
         23: ("CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4"),  # Crown, :470
         38: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2, :665
         39: ("TP9", "AF7", "AF8", "TP10"),  # Muse S, :699
+        41: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2016, :746
+        42: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2016 over BLED, :768
     }
 )
 
@@ -508,6 +510,34 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                     "2026-12-05), the guide's table row for the raw EEG stream; BrainFlow copies "
                     f"the values unscaled ({_BF}neurosity/notion_osc.cpp:218-219)",
                     claim=".brainwaves('raw') | Microvolt readings from 8 channels",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # Muse 2016 has no ancillary preset. The two transports use distinct decoders.
+        41: MappingProxyType(
+            {
+                key: _MUSE[key]
+                for key in ("eeg_channels", "accel_channels", "gyro_channels", "marker_channel")
+            }
+        ),
+        42: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:621-622 ((v - 0x800) * 125 / 256)",
+                ),
+                "accel_channels": UnitCitation(
+                    "g",
+                    LIBRARY_CODE,
+                    f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:481-489 (raw / 16384)",
+                ),
+                "gyro_channels": UnitCitation(
+                    "deg/s",
+                    LIBRARY_CODE,
+                    f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:497-508, "
+                    "muse/inc/muse_constants.h:33 (0.007476)",
                 ),
                 "marker_channel": _MARKER,
             }

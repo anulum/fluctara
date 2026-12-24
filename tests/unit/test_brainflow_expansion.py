@@ -14,6 +14,8 @@ import os
 import time
 from collections.abc import Callable
 from pathlib import Path
+from queue import Queue
+from typing import Any
 
 import numpy as np
 import pytest
@@ -50,6 +52,7 @@ SERIAL_BOARDS = {
     DeviceType.FREEEEG128: (128, 256),
     DeviceType.IRONBCI_32: (32, 512),
 }
+MUSE_2016 = (DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED)
 BRAINBIT = (DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED)
 CALLIBRI = {
     DeviceType.CALLIBRI_EEG: ("eeg", 250),
@@ -59,8 +62,19 @@ CALLIBRI = {
 
 
 @pytest.fixture(
-    params=[*BRAINBIT, *CALLIBRI, *SERIAL_BOARDS],
-    ids=["native", "bled112", "eeg", "emg", "ecg", "freeeeg32", "freeeeg128", "ironbci32"],
+    params=[*BRAINBIT, *CALLIBRI, *SERIAL_BOARDS, *MUSE_2016],
+    ids=[
+        "native",
+        "bled112",
+        "eeg",
+        "emg",
+        "ecg",
+        "freeeeg32",
+        "freeeeg128",
+        "ironbci32",
+        "muse2016",
+        "muse2016_bled",
+    ],
 )
 def device(request: pytest.FixtureRequest) -> DeviceType:
     """Select each local transport and signal mode independently."""
@@ -89,6 +103,17 @@ def playback(device: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
             data[6:9] = 5200
     path = tmp_path / "board.csv"
     DataFilter.write_file(data, str(path), "w")
+    if device in MUSE_2016:
+        aux = BoardShim.get_board_descr(DEVICE_CATALOG[device].board_id, 1)
+        motion = np.zeros((aux["num_rows"], 6 * 52))
+        motion[aux["timestamp_channel"]] = (
+            data[descr["timestamp_channel"], 0] + np.arange(6 * 52) / 52
+        )
+        for row in (*aux["accel_channels"], *aux["gyro_channels"]):
+            motion[row] = -row
+        auxiliary = tmp_path / "motion.csv"
+        DataFilter.write_file(motion, str(auxiliary), "w")
+        return BrainFlowPlayback({0: path, 1: auxiliary})
     return BrainFlowPlayback({0: path})
 
 
@@ -171,6 +196,38 @@ def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
         assert all(c.measure_id != "device.battery_charge" for c in frame.channels)
 
 
+def _check_muse_streams(events: Queue[dict[str, Any]], device_id: str) -> None:
+    """Collect both rates from the live fan-out even when motion arrives first."""
+    frames: dict[int, SignalFrame] = {}
+    deadline = time.monotonic() + 10
+    while len(frames) < 2:
+        assert time.monotonic() < deadline
+        data = events.get(timeout=5)
+        if data["device_id"] != device_id:
+            continue
+        frame = SignalFrame.model_validate(data["frame"])
+        assert frame.source.simulated and frame.time.role is TimeRole.SYNTHETIC_SIMULATION
+        assert frame.source.source_kind.startswith("brainflow.playback.")
+        assert frame.sampling_rate.denominator == 1
+        frames[frame.sampling_rate.numerator_hz] = frame
+    eeg, motion = frames[256], frames[52]
+    assert eeg.stream_id != motion.stream_id
+    assert [c.body_site.site_id for c in eeg.channels if c.body_site] == [
+        "TP9",
+        "AF7",
+        "AF8",
+        "TP10",
+    ]
+    assert [(c.measure_id, c.unit_ucum) for c in eeg.channels] == [("eeg.potential", "uV")] * 4 + [
+        ("event.marker", "1")
+    ]
+    assert [(c.measure_id, c.unit_ucum) for c in motion.channels] == [
+        ("imu.acceleration", "g")
+    ] * 3 + [("imu.angular_velocity", "deg/s")] * 3 + [("event.marker", "1")]
+    assert [v[0] for v in signal_frame_channels(eeg)] == [10, 20, 30, 40, 0]
+    assert [v[0] for v in signal_frame_channels(motion)] == [-1, -2, -3, -4, -5, -6, 0]
+
+
 def test_board_playback_respects_consent_and_withdrawal(
     device: DeviceType,
     playback: BrainFlowPlayback,
@@ -180,11 +237,14 @@ def test_board_playback_respects_consent_and_withdrawal(
     """Withdrawal disconnects the replay and clears the account's last frame."""
     owner = "replay-" + device.value
     manager = devices._lazy_manager()
+    events: Queue[dict[str, Any]] = Queue(maxsize=256)
+    manager.add_listener(events)
     before = manager.biometric_refusals
     try:
         denied = manager.connect(device, owner=owner, brainflow_playback=playback)
         _await_sample(lambda: manager.biometric_refusals > before)
         assert manager.latest_data(owner=owner) is None
+        assert events.empty()
         manager.disconnect(denied["device_id"], owner=owner)
         grant_biometrics(owner)
         montage = None
@@ -200,7 +260,10 @@ def test_board_playback_respects_consent_and_withdrawal(
         _await_sample(lambda: manager.latest_data(owner=owner) is not None)
         data = manager.latest_data(owner=owner)
         assert data is not None
-        _check_frame(device, SignalFrame.model_validate(data["frame"]))
+        if device in MUSE_2016:
+            _check_muse_streams(events, conn["device_id"])
+        else:
+            _check_frame(device, SignalFrame.model_validate(data["frame"]))
         if device in SERIAL_BOARDS:
             assert len(data["eeg_channels"]) == SERIAL_BOARDS[device][0] - 2
             assert len(data["emg_channels"]) == len(data["ecg_channels"]) == 1
@@ -213,6 +276,7 @@ def test_board_playback_respects_consent_and_withdrawal(
         assert manager.status(owner=owner)["connections"] == {}
         assert manager.latest_data(owner=owner) is None
     finally:
+        manager.remove_listener(events)
         manager.forget_biometrics(owner)
 
 
@@ -255,6 +319,9 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     if device in SERIAL_BOARDS:
         family = device.value
         rate = SERIAL_BOARDS[device][1]
+    if device in MUSE_2016:
+        family = "muse_2016"
+        rate = 256
     assert capture.procedure_id == f"bench.{mode}.{family}.signal_path"
     replay = replay_brainflow_capture(capture, bench_device_info(capture))
     assert replay.matches
@@ -272,7 +339,15 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     checks = {c.check_id: c.outcome for c in record.checks}
     # BrainFlow's synthetic board always runs at 250 Hz, regardless of the target.
     matching_rate = rate == 250
-    assert checks["declared_rate_hz"] is (CheckOutcome.PASS if matching_rate else CheckOutcome.FAIL)
+    if device in MUSE_2016:
+        assert checks["default_rate_hz"] is CheckOutcome.FAIL
+        # Synthetic motion shares the default frame, so there is no second stream.
+        assert {packet.channel for packet in capture.packets} == {"brainflow:default"}
+        assert checks["auxiliary_rate_hz"] is CheckOutcome.NOT_MEASURED
+    else:
+        assert checks["declared_rate_hz"] is (
+            CheckOutcome.PASS if matching_rate else CheckOutcome.FAIL
+        )
     assert checks["signal_path_reference"] is CheckOutcome.NOT_MEASURED
     assert record.verdict is (BenchVerdict.INCOMPLETE if matching_rate else BenchVerdict.FAIL)
 

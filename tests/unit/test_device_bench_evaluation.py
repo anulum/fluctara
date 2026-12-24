@@ -17,6 +17,7 @@ levels -1875 / +1875 uV. Expected values below follow from that by hand.
 from __future__ import annotations
 
 import hashlib
+from importlib.metadata import version
 
 import numpy as np
 import pytest
@@ -48,7 +49,12 @@ from fluctara.devices.bench.replay import (
     replay_lsl_capture,
 )
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceType
-from fluctara.devices.frames import SignalChannel, SignalFrameFactory, signal_frame_channels
+from fluctara.devices.frames import (
+    SignalChannel,
+    SignalFrameFactory,
+    exact_sampling_rate,
+    signal_frame_channels,
+)
 
 CYTON = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
 BLOCK_SAMPLES = 10
@@ -401,4 +407,69 @@ def test_an_unreferenced_path_measures_only_its_informational_checks() -> None:
     assert checks["signal_path_reference"] == (CheckOutcome.NOT_MEASURED, None)
     # 12 samples at 256 Hz take 46_875_000 ns, exactly the block spacing: no deviation.
     assert checks["arrival_jitter_p99_ns"] == (CheckOutcome.MEASURED_ONLY, 0)
+    assert record.verdict is BenchVerdict.INCOMPLETE
+
+
+def _muse_capture(
+    device: DeviceType, labels: tuple[str, ...]
+) -> tuple[DeviceSessionCapture, ReplayResult]:
+    info = DEVICE_CATALOG[device]
+    recorder = CaptureRecorder(payload_encoding=PayloadEncoding.BRAINFLOW_ROWS_F64LE, start_ns=0)
+    recorder.add_lifecycle(LifecycleKind.CONNECTED, arrival_ns=0)
+    sink = brainflow_chunk_sink(recorder, counter_row=0)
+    for i, label in enumerate(labels, 1):
+        rows = BoardShim.get_num_rows(info.board_id, int(label == "auxiliary"))
+        sink(label, np.zeros((rows, 4)), i * NOMINAL_BLOCK_NS)
+    recorder.add_lifecycle(
+        LifecycleKind.DISCONNECTED, arrival_ns=(len(labels) + 1) * NOMINAL_BLOCK_NS
+    )
+    procedure = "bench.eeg.muse_2016.signal_path"
+    target = _target(device.value).model_copy(update={"runtime_version": version("brainflow")})
+    draft = _seal(recorder, procedure, target)
+    for frame in replay_brainflow_capture(draft, info).frames:
+        recorder.add_frame(frame)
+    capture = _seal(recorder, procedure, target)
+    return capture, replay_brainflow_capture(capture, info)
+
+
+@pytest.mark.parametrize("device", [DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED])
+@pytest.mark.parametrize("first", ["auxiliary", "default"])
+def test_muse_bench_checks_both_rates_in_either_order(device: DeviceType, first: str) -> None:
+    """The first packet can be motion. Neither preset supplies the other's rate."""
+    other = "default" if first == "auxiliary" else "auxiliary"
+    capture, replay = _muse_capture(device, (first, other, first, other))
+    assert replay.matches
+    record = _evaluate(capture, replay)
+    checks = _checks(record)
+    # Each stream arrives every 80 ms. Four EEG samples span 15.625 ms.
+    assert checks["arrival_jitter_p99_ns"] == (CheckOutcome.MEASURED_ONLY, 64_375_000)
+    assert checks["default_rate_hz"] == (CheckOutcome.PASS, 256)
+    assert checks["auxiliary_rate_hz"] == (CheckOutcome.PASS, 52)
+    assert record.verdict is BenchVerdict.INCOMPLETE
+
+
+@pytest.mark.parametrize("rates", [(52, 53), (52.5, 52.5)])
+def test_muse_bench_withholds_missing_inconsistent_and_fractional_rates(
+    rates: tuple[float, float],
+) -> None:
+    """No default samples and no single integer motion rate leave both checks unresolved."""
+    device = DeviceType.MUSE_2016
+    capture, replay = _muse_capture(device, ("auxiliary", "auxiliary"))
+    frames = [
+        frame.model_copy(update={"sampling_rate": exact_sampling_rate(rate)})
+        for frame, rate in zip(replay.frames, rates, strict=True)
+    ]
+    record = _evaluate_with(
+        capture,
+        info=DEVICE_CATALOG[device],
+        replay=_with_frames(replay, frames),
+        receipt=_receipt(capture, replay),
+    )
+    checks = _checks(record)
+    assert checks["arrival_jitter_p99_ns"] == (CheckOutcome.NOT_MEASURED, None)
+    assert (
+        checks["default_rate_hz"]
+        == checks["auxiliary_rate_hz"]
+        == (CheckOutcome.NOT_MEASURED, None)
+    )
     assert record.verdict is BenchVerdict.INCOMPLETE

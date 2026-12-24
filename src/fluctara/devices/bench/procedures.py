@@ -408,10 +408,52 @@ def _freeeeg_procedure(device: DeviceType) -> BenchProcedure:
     )
 
 
+_MUSE_2016 = BenchProcedure(
+    procedure_id="bench.eeg.muse_2016.signal_path",
+    version=1,
+    title="Muse 2016 EEG and motion over BrainFlow",
+    device_types=frozenset({DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED}),
+    transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Keep the headset off the body. Record the unit digest, revision and firmware. "
+        "Use local Bluetooth Low Energy or specify the BLED112 serial port.",
+        "Capture ten minutes. Verify TP9, AF7, AF8 and TP10 in order at 256 Hz. "
+        "Check the separate 52 Hz motion stream for three acceleration and three rotation axes.",
+        "Rotate the headset about each axis and record the orientation. Check the markers "
+        "on both streams. Expect no optical pulse samples.",
+        "Reconnect using the same transport. Record another minute, seal each session "
+        "and compare both decoded streams with replay.",
+    ),
+    rationale=(
+        "The default and auxiliary streams can arrive in either order. Each must declare "
+        "its own rate. Arrival jitter uses EEG only. No amplitude or timing tolerance "
+        "has been established.",
+    ),
+    checks=(
+        *(
+            CheckSpec(
+                check_id=f"{preset}_rate_hz",
+                required=True,
+                unit_ucum="Hz",
+                scale_exponent=0,
+                description=f"Declared rate of the {preset} stream.",
+                comparator=Comparator.EQ,
+                limit=rate,
+                source_id=f"muse_2016.{preset}.sample_rate",
+            )
+            for preset, rate in (("default", 256), ("auxiliary", 52))
+        ),
+        *_WITHOUT_REFERENCE,
+    ),
+)
+
+
 _SPECIFIC = (
     _CYTON,
     _CYTON_DAISY,
     _BRAINBIT,
+    _MUSE_2016,
     _freeeeg_procedure(DeviceType.FREEEEG32),
     _freeeeg_procedure(DeviceType.FREEEEG128),
     _freeeeg_procedure(DeviceType.IRONBCI_32),

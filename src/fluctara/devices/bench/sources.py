@@ -60,6 +60,22 @@ SOURCES: MappingProxyType[str, CitedSource] = MappingProxyType(
         for source in (
             *(
                 CitedSource(
+                    source_id=f"muse_2016.{preset}.sample_rate",
+                    title=f"Muse 2016 {preset} preset",
+                    document="BrainFlow 5.24.0, retrieved 2026-12-24",
+                    locator=f"brainflow_boards.cpp, lines {native} and {bled}",
+                    url="https://github.com/brainflow-dev/brainflow/blob/"
+                    "915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/"
+                    "brainflow_boards.cpp#L737-L779",
+                    quote=f'{{"sampling_rate", {rate}}}',
+                )
+                for preset, rate, native, bled in (
+                    ("default", 256, 740, 762),
+                    ("auxiliary", 52, 751, 773),
+                )
+            ),
+            *(
+                CitedSource(
                     source_id=f"{model}.sample_rate",
                     title=f"{title} default preset",
                     document="BrainFlow 5.24.0, retrieved 2026-12-24",
