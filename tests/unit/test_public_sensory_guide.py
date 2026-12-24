@@ -137,7 +137,9 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
     assert emotibit["loops"] == []
     assert emotibit["qualification"]["rung"] == 0
     assert "disabled" in emotibit["qualification"]["label"]
-    assert "EmotiBit" not in by_transport["brainflow_local"]["note"]
+    local_note = by_transport["brainflow_local"]["note"]
+    assert isinstance(local_note, str)
+    assert "EmotiBit" not in local_note
     assert all("emotibit" not in goal["recommended"] for goal in goals)
     skin = next(goal for goal in goals if goal["id"] == "skin-temp-eda")
     assert "emotibit" in skin["planned"]
@@ -323,7 +325,8 @@ def test_shared_inputs_do_not_enable_interval_feedback() -> None:
     models = {entry["device_type"]: entry for entry in guide["device_directory"]}
     for model in ("freeeeg32", "freeeeg128", "ironbci_32"):
         item = models[model]
-        assert set(item["site_ids"]) == {"scalp-eeg", "chest-ecg", "surface-emg"}
+        assert item["site_ids"] == ["scalp-eeg", "chest-ecg", "surface-emg"]
+        assert item["primary_site_id"] == "scalp-eeg"
         assert {loop["id"] for loop in item["loops"]} == {"sws-plas", "theta-gamma"}
     for model in (
         "freeeeg32",

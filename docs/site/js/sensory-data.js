@@ -14378,16 +14378,16 @@
         "category": "eeg",
         "modality_label": "EEG (brainwaves)",
         "site_ids": [
-          "surface-emg",
+          "scalp-eeg",
           "chest-ecg",
-          "scalp-eeg"
+          "surface-emg"
         ],
         "body_sites": [
-          "Muscle surface (placement varies)",
+          "Scalp",
           "Chest (Precordium)",
-          "Scalp"
+          "Muscle surface (placement varies)"
         ],
-        "primary_site_id": "surface-emg",
+        "primary_site_id": "scalp-eeg",
         "manufacturer_name": "NeuroIDSS",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
@@ -14446,16 +14446,16 @@
         "category": "eeg",
         "modality_label": "EEG (brainwaves)",
         "site_ids": [
-          "surface-emg",
+          "scalp-eeg",
           "chest-ecg",
-          "scalp-eeg"
+          "surface-emg"
         ],
         "body_sites": [
-          "Muscle surface (placement varies)",
+          "Scalp",
           "Chest (Precordium)",
-          "Scalp"
+          "Muscle surface (placement varies)"
         ],
-        "primary_site_id": "surface-emg",
+        "primary_site_id": "scalp-eeg",
         "manufacturer_name": "NeuroIDSS",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
@@ -14514,16 +14514,16 @@
         "category": "eeg",
         "modality_label": "EEG (brainwaves)",
         "site_ids": [
-          "surface-emg",
+          "scalp-eeg",
           "chest-ecg",
-          "scalp-eeg"
+          "surface-emg"
         ],
         "body_sites": [
-          "Muscle surface (placement varies)",
+          "Scalp",
           "Chest (Precordium)",
-          "Scalp"
+          "Muscle surface (placement varies)"
         ],
-        "primary_site_id": "surface-emg",
+        "primary_site_id": "scalp-eeg",
         "manufacturer_name": "PiEEG",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",

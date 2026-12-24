@@ -427,8 +427,7 @@ def build_device_directory(
 ) -> list[dict[str, object]]:
     """Build one faceted, deep-linkable directory entry per catalogued ``DeviceType``."""
 
-    sites_by_device: dict[str, list[tuple[str, str]]] = {}
-    detail_by_device: dict[str, tuple[str, str, str]] = {}
+    sites_by_device: dict[str, list[tuple[bool, str, str, Mapping[str, object]]]] = {}
     for iface in interfaces:
         site_id = str(iface["id"])
         site_name = str(iface["site"])
@@ -440,29 +439,23 @@ def build_device_directory(
                 continue
             dt_val = str(dev["device_type"])
             is_secondary = bool(dev.get("secondary_modality"))
-            site_list = sites_by_device.setdefault(dt_val, [])
-            if is_secondary:
-                site_list.append((site_id, site_name))
-            else:
-                site_list.insert(0, (site_id, site_name))
-            if dt_val not in detail_by_device or not is_secondary:
-                pub_st = str(dev["public_status"])
-                assert pub_st in ("works_today", "simulated", "planned")
-                detail_by_device[dt_val] = (
-                    str(dev["detail"]),
-                    str(dev["technical_detail"]),
-                    pub_st,
-                )
+            assert str(dev["public_status"]) in ("works_today", "simulated", "planned")
+            sites_by_device.setdefault(dt_val, []).append((is_secondary, site_id, site_name, dev))
 
     entries: list[dict[str, object]] = []
     for dt, info in catalog.items():
         dt_val = dt.value
-        if dt_val not in detail_by_device:
+        sites = sites_by_device.get(dt_val)
+        if not sites:
             continue
-        site_pairs = sites_by_device.get(dt_val, [])
-        site_ids = [pair[0] for pair in site_pairs]
-        site_names = [pair[1] for pair in site_pairs]
-        detail, tech_detail, pub_status = detail_by_device[dt_val]
+        # Keep the app's anatomical order among peers, with secondary modalities last.
+        sites.sort(key=lambda site: site[0])
+        site_ids = [site[1] for site in sites]
+        site_names = [site[2] for site in sites]
+        primary = sites[0][3]
+        detail = str(primary["detail"])
+        tech_detail = str(primary["technical_detail"])
+        pub_status = str(primary["public_status"])
         transports = [path.transport.value for path in info.paths]
         transport_labels = [TRANSPORT_LABELS[t] for t in transports]
         platforms = device_platforms(info)
@@ -487,7 +480,7 @@ def build_device_directory(
             }.get(dt, CATEGORY_LABELS[info.category.value]),
             "site_ids": site_ids,
             "body_sites": site_names,
-            "primary_site_id": site_ids[0] if site_ids else "",
+            "primary_site_id": site_ids[0],
             "manufacturer_name": mfr_name,
             "public_status": pub_status,
             "integration": info.integration.value,
