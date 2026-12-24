@@ -438,6 +438,7 @@ python tools/check_python_api.py "$API_BASE"
 (cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
 python tools/check_complexity.py
 interrogate --config pyproject.toml src/fluctara
+interrogate --config pyproject.toml --fail-under 100 src/fluctara/commerce
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/ops
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy
@@ -461,8 +462,9 @@ lower recorded limits as functions improve.
 
 Interrogate counts private and public definitions across the production
 Python package. The package floor (89.983672%) rises after verified main runs.
-The middleware, ops, privacy and WebSocket packages must stay at 100%. The native
-documentation audit also tracks the absolute public docstring debt.
+The commerce, middleware, ops, privacy and WebSocket packages must stay at
+100%. The native documentation audit also tracks the absolute public docstring
+debt.
 
 ## Dependency and unused-code reports
 

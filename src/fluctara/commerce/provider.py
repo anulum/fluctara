@@ -269,6 +269,7 @@ class PolarProvider:
         return _polar_event(raw, payload_sha256=hashlib.sha256(canonical).hexdigest())
 
     def _headers(self) -> dict[str, str]:
+        """Prepare bearer authentication and JSON request and response headers."""
         return {
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/json",
@@ -277,6 +278,7 @@ class PolarProvider:
 
 
 def _polar_event(raw: Mapping[str, Any], *, payload_sha256: str) -> ProviderEvent:
+    """Validate a supported Polar order event and extract its payment and receipt details."""
     event_type = raw.get("type")
     if event_type not in {"order.created", "order.paid", "order.refunded"}:
         raise CommerceProviderError("unsupported Polar commerce event")
@@ -330,6 +332,7 @@ def _polar_event(raw: Mapping[str, Any], *, payload_sha256: str) -> ProviderEven
 
 
 def _required_string(value: Mapping[str, Any], key: str) -> str:
+    """Require a nonempty string field in the provider event."""
     item = value.get(key)
     if not isinstance(item, str) or not item:
         raise CommerceProviderError(f"Polar commerce event is missing {key}")
@@ -337,11 +340,13 @@ def _required_string(value: Mapping[str, Any], key: str) -> str:
 
 
 def _optional_string(value: Mapping[str, Any], key: str) -> str:
+    """Read an optional event string and return an empty string for other types."""
     item = value.get(key)
     return item if isinstance(item, str) else ""
 
 
 def _amount(value: Mapping[str, Any], key: str) -> int:
+    """Require a nonnegative integer amount and default an absent field to zero."""
     item = value.get(key, 0)
     if isinstance(item, bool) or not isinstance(item, int) or item < 0:
         raise CommerceProviderError(f"Polar commerce event has invalid {key}")
@@ -349,6 +354,7 @@ def _amount(value: Mapping[str, Any], key: str) -> int:
 
 
 def _datetime(value: object) -> datetime:
+    """Parse an offset-bearing Polar event time and convert it to UTC."""
     if not isinstance(value, str):
         raise CommerceProviderError("Polar commerce event has no timestamp")
     try:

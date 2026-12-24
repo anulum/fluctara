@@ -376,6 +376,7 @@ class CommerceDelivery:
         )
 
     def _complete_range(self, merchant_id: str, delivery_id: str, start: int, end: int) -> None:
+        """Merge served byte ranges and mark the active ticket complete on full delivery."""
         with self._lock(delivery_id):
             row = (
                 self._db.query(CommerceDeliveryRecord)
@@ -412,6 +413,7 @@ class CommerceDelivery:
             self._db.commit()
 
     def _entitlement(self, merchant_id: str, user_id: str, entitlement_id: str) -> Entitlement:
+        """Require an active entitlement belonging to the merchant and the requesting user."""
         row = (
             self._db.query(CommerceEntitlementRecord)
             .filter(
@@ -435,6 +437,7 @@ class CommerceDelivery:
         version: str,
         asset_id: str,
     ) -> ProgrammeAssetRecord:
+        """Find the merchant’s programme asset or report that it is missing."""
         row = (
             self._db.query(ProgrammeAssetRecord)
             .filter(
@@ -450,6 +453,7 @@ class CommerceDelivery:
         return row
 
     def _verified_path(self, asset: AssetPassport) -> Path:
+        """Resolve the paid asset under the configured root and check its content digest."""
         if self._asset_root is None:
             raise DeliveryUnavailableError("paid asset custody is not configured")
         root = self._asset_root
@@ -467,6 +471,7 @@ class CommerceDelivery:
         return path
 
     def _passport(self, row: ProgrammeAssetRecord) -> AssetPassport:
+        """Extract the asset identity, encoding and delivery metadata from the stored snapshot."""
         asset = ProgrammeAsset.model_validate_json(row.asset_json)
         return AssetPassport(
             asset_id=asset.asset_id,
@@ -481,6 +486,7 @@ class CommerceDelivery:
         )
 
     def _ticket_row(self, merchant_id: str, delivery_id: str) -> CommerceDeliveryRecord | None:
+        """Look up a delivery ticket by merchant and delivery ID."""
         return (
             self._db.query(CommerceDeliveryRecord)
             .filter(
@@ -497,6 +503,7 @@ class CommerceDelivery:
         state: DeliveryState,
         now: datetime,
     ) -> None:
+        """Persist the terminal ticket state with an updated timestamp and revision."""
         ticket = ticket.model_copy(update={"state": state, "updated_at": now})
         row.snapshot_json = ticket.model_dump_json()
         row.state = state
@@ -505,6 +512,7 @@ class CommerceDelivery:
         self._db.commit()
 
     def _token(self, merchant_id: str, user_id: str, identity: str) -> str:
+        """Derive a URL-safe delivery token bound to the merchant, user and delivery identity."""
         digest = hmac.new(
             self._token_key,
             f"delivery\0{merchant_id}\0{user_id}\0{identity}".encode(),
@@ -514,10 +522,12 @@ class CommerceDelivery:
 
     @staticmethod
     def _digest(token: str) -> str:
+        """Compute the SHA-256 digest of the encoded delivery token."""
         return hashlib.sha256(token.encode()).hexdigest()
 
     @staticmethod
     def _issued(ticket: DeliveryTicket, token: str) -> DeliveryTicketIssued:
+        """Combine the ticket, token and download path in the issue response."""
         return DeliveryTicketIssued(
             ticket=ticket,
             token=token,
@@ -526,6 +536,7 @@ class CommerceDelivery:
 
     @staticmethod
     def _range(value: str | None, total: int) -> tuple[int, int]:
+        """Parse one inclusive byte range or select the entire asset when the header is absent."""
         if value is None:
             return 0, total - 1
         match = _RANGE_PATTERN.fullmatch(value.strip())
@@ -547,6 +558,7 @@ class CommerceDelivery:
 
     @staticmethod
     def _merge_ranges(values: tuple[ByteRange, ...]) -> tuple[ByteRange, ...]:
+        """Coalesce overlapping and adjacent byte ranges in ascending order."""
         merged: list[ByteRange] = []
         for item in sorted(values, key=lambda value: (value.start, value.end)):
             if not merged or item.start > merged[-1].end + 1:
@@ -560,6 +572,7 @@ class CommerceDelivery:
 
     @staticmethod
     def _extension(media_type: str) -> str:
+        """Choose a download suffix for the media type and fall back to a binary extension."""
         return {
             "audio/flac": ".flac",
             "audio/mpeg": ".mp3",
@@ -569,8 +582,10 @@ class CommerceDelivery:
         }.get(media_type, ".bin")
 
     def _lock(self, identity: str) -> threading.RLock:
+        """Select the shared lock for a delivery identity."""
         return self._locks[hash(identity) % self._LOCK_COUNT]
 
     def _utcnow(self) -> datetime:
+        """Read the delivery clock in UTC, treating naive readings as UTC."""
         value = self._now()
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

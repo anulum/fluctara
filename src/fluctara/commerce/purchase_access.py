@@ -546,6 +546,7 @@ class PurchaseAccessService:
     def _active_session_row(
         self, merchant_id: str, session_token: str
     ) -> CommercePurchaseAccessRecord:
+        """Require a valid session token, live access window and current entitlement."""
         row = self._row_by_token(merchant_id, "session_token_digest", session_token)
         now = self._utcnow()
         self._require_live_access(row, now)
@@ -557,6 +558,7 @@ class PurchaseAccessService:
         return row
 
     def _session(self, row: CommercePurchaseAccessRecord, token: str) -> PurchaseSession:
+        """Build the purchase session from its access record, entitlement and expiry."""
         entitlement = self._entitlement(row.merchant_id, row.order_id)
         return PurchaseSession(
             purchase_id=row.purchase_id,
@@ -569,6 +571,7 @@ class PurchaseAccessService:
         )
 
     def _assets(self, row: CommercePurchaseAccessRecord) -> tuple[PurchaseAsset, ...]:
+        """Check purchased asset identities and digests against the entitled programme version."""
         members = (
             self._db.query(CommercePurchaseAssetRecord)
             .filter(
@@ -613,6 +616,7 @@ class PurchaseAccessService:
         )
 
     def _asset_members(self, merchant_id: str, purchase_id: str) -> tuple[tuple[str, str], ...]:
+        """List the purchase’s asset IDs and recorded digests in asset order."""
         rows = (
             self._db.query(CommercePurchaseAssetRecord)
             .filter(
@@ -625,6 +629,7 @@ class PurchaseAccessService:
         return tuple((row.asset_id, row.asset_sha256) for row in rows)
 
     def _entitlement(self, merchant_id: str, order_id: str) -> Entitlement:
+        """Load the entitlement snapshot for the merchant’s order."""
         row = (
             self._db.query(CommerceEntitlementRecord)
             .filter(
@@ -638,6 +643,7 @@ class PurchaseAccessService:
         return Entitlement.model_validate_json(row.snapshot_json)
 
     def _queue_access(self, row: CommercePurchaseAccessRecord) -> None:
+        """Queue a passwordless access email once per purchase and access generation."""
         ensure_purchase_access_mail_contract(self._mail_store)
         token = self._access_token(row)
         self._mail.queue_template(
@@ -660,6 +666,7 @@ class PurchaseAccessService:
     def _purchase_row(
         self, merchant_id: str, purchase_id: str
     ) -> CommercePurchaseAccessRecord | None:
+        """Look up a purchase by merchant and purchase ID."""
         return (
             self._db.query(CommercePurchaseAccessRecord)
             .filter(
@@ -672,6 +679,7 @@ class PurchaseAccessService:
     def _required_purchase(
         self, merchant_id: str, purchase_id: str
     ) -> CommercePurchaseAccessRecord:
+        """Require a purchase matching the merchant and purchase ID."""
         row = self._purchase_row(merchant_id, purchase_id)
         if row is None:
             raise PurchaseAccessNotFound("purchase not found")
@@ -680,6 +688,7 @@ class PurchaseAccessService:
     def _order_purchase(
         self, merchant_id: str, order_id: str
     ) -> CommercePurchaseAccessRecord | None:
+        """Find the merchant’s purchase record for an order, if present."""
         return (
             self._db.query(CommercePurchaseAccessRecord)
             .filter(
@@ -692,6 +701,7 @@ class PurchaseAccessService:
     def _row_by_token(
         self, merchant_id: str, field: str, token: str
     ) -> CommercePurchaseAccessRecord:
+        """Look up the merchant’s access record using a digest of the supplied token."""
         column = getattr(CommercePurchaseAccessRecord, field)
         digest = self._token_digest(token)
         row = (
@@ -707,17 +717,21 @@ class PurchaseAccessService:
         return row
 
     def _access_token(self, row: CommercePurchaseAccessRecord) -> str:
+        """Derive the access token for the purchase’s current access generation."""
         return self._derive("access", row.merchant_id, row.purchase_id, str(row.access_generation))
 
     def _session_token(self, row: CommercePurchaseAccessRecord) -> str:
+        """Derive the session token for the purchase’s current session generation."""
         return self._derive(
             "session", row.merchant_id, row.purchase_id, str(row.session_generation)
         )
 
     def _email_digest(self, email: str) -> str:
+        """Compute a keyed digest of the email address for purchase lookup."""
         return hmac.new(self._key, b"email\0" + email.encode(), hashlib.sha256).hexdigest()
 
     def _require_live_access(self, row: CommercePurchaseAccessRecord, now: datetime) -> datetime:
+        """Require active purchase access and return the end of its access window."""
         if row.state != PurchaseAccessState.ACTIVE:
             raise PurchaseAccessGone("purchase access is no longer active")
         if row.activated_at is None:
@@ -730,6 +744,7 @@ class PurchaseAccessService:
         return purchase_access_ends(row.activated_at)
 
     def _expire_if_needed(self, row: CommercePurchaseAccessRecord, now: datetime) -> bool:
+        """Clear expired access and report whether the purchase has reached its deadline."""
         if row.activated_at is None or purchase_access_ends(row.activated_at) > now:
             return False
         self._clear_access(row, PurchaseAccessState.EXPIRED, now)
@@ -741,6 +756,7 @@ class PurchaseAccessService:
         state: PurchaseAccessState,
         now: datetime,
     ) -> None:
+        """Change the purchase state and clear access and session credentials and deadlines."""
         row.state = state
         row.access_token_digest = None
         row.access_expires_at = None
@@ -749,25 +765,30 @@ class PurchaseAccessService:
         row.updated_at = now
 
     def _expire(self, row: CommercePurchaseAccessRecord, now: datetime) -> None:
+        """Persist purchase expiry and invalidate both access and session credentials."""
         self._clear_access(row, PurchaseAccessState.EXPIRED, now)
         self._commit("purchase access expiry conflicts")
 
     @staticmethod
     def _token_digest(token: str) -> str:
+        """Compute the SHA-256 digest used to look up a purchase token."""
         return hashlib.sha256(token.encode()).hexdigest()
 
     def _derive(self, purpose: str, *values: str) -> str:
+        """Derive a URL-safe token from the purpose and ordered identity components."""
         payload = "\0".join((purpose, *values)).encode()
         digest = hmac.new(self._key, payload, hashlib.sha256).digest()
         return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
     def _seal(self, value: str) -> str:
+        """Encrypt the purchase email with a fresh nonce and encode the sealed value."""
         nonce = os.urandom(12)
         key = hashlib.sha256(self._key + b"purchase-email-claim-aesgcm-v1").digest()
         ciphertext = AESGCM(key).encrypt(nonce, value.encode(), _SEAL_AAD)
         return _SEAL_PREFIX + base64.urlsafe_b64encode(nonce + ciphertext).decode()
 
     def _unseal(self, value: str) -> str:
+        """Check the seal format and authenticate the email before returning its plaintext."""
         if not value.startswith(_SEAL_PREFIX):
             raise PurchaseAccessUnavailable("purchase custody format is unsupported")
         try:
@@ -780,6 +801,7 @@ class PurchaseAccessService:
             raise PurchaseAccessUnavailable("purchase custody failed authentication") from exc
 
     def _commit(self, message: str) -> None:
+        """Commit purchase changes and roll back integrity failures as access conflicts."""
         try:
             self._db.commit()
         except IntegrityError as exc:
@@ -787,8 +809,10 @@ class PurchaseAccessService:
             raise PurchaseAccessConflict(message) from exc
 
     def _utcnow(self) -> datetime:
+        """Read the purchase clock and convert its output to UTC."""
         return self._utc(self._now())
 
     @staticmethod
     def _utc(value: datetime) -> datetime:
+        """Interpret naive purchase timestamps as UTC and convert aware values to UTC."""
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

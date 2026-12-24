@@ -225,4 +225,5 @@ class PrivateObjectDelivery:
 
 
 def _utc(value: datetime) -> datetime:
+    """Treat naive storage timestamps as UTC and convert aware timestamps to UTC."""
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

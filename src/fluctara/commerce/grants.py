@@ -296,6 +296,7 @@ class CommerceGrantStore(CommercePersistence):
         return result
 
     def _revoke_grants(self, merchant_id: str, entitlement_id: str, now: datetime) -> None:
+        """Revoke applicable download grants for the merchant’s entitlement."""
         rows = (
             self._db.query(CommerceDownloadGrantRecord)
             .filter(

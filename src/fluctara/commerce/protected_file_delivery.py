@@ -261,6 +261,7 @@ class ProtectedFileDelivery:
                 yield chunk
 
     def _verified_path(self, asset: PurchaseAsset) -> Path:
+        """Verify the protected asset at its digest path and cache the result on success."""
         path = (self._root / asset.artifact_sha256[:2] / asset.artifact_sha256).resolve()
         if not path.is_relative_to(self._root):
             raise ProtectedFileUnavailable("catalogued protected file is unavailable")
@@ -303,6 +304,7 @@ class ProtectedFileDelivery:
 
     @staticmethod
     def _file_identity(path: Path, expected_digest: str) -> _FileIdentity:
+        """Build a cache key from regular file metadata and the expected digest."""
         file_stat = path.stat()
         if not stat.S_ISREG(file_stat.st_mode):
             raise OSError("protected path is not a regular file")
@@ -316,6 +318,7 @@ class ProtectedFileDelivery:
         )
 
     def _integrity_cached(self, identity: _FileIdentity) -> bool:
+        """Check for a verified file identity and refresh its place in the cache on a hit."""
         with self._integrity_cache_lock:
             if identity not in self._integrity_cache:
                 return False
@@ -323,6 +326,7 @@ class ProtectedFileDelivery:
             return True
 
     def _remember_integrity(self, identity: _FileIdentity) -> None:
+        """Record a verified identity and evict the least recently used entries over the limit."""
         with self._integrity_cache_lock:
             self._integrity_cache[identity] = None
             self._integrity_cache.move_to_end(identity)
@@ -330,6 +334,7 @@ class ProtectedFileDelivery:
                 self._integrity_cache.popitem(last=False)
 
     def _encode(self, ticket: FileTicket) -> str:
+        """Encode the ticket payload and its signature as two URL-safe components."""
         payload = json.dumps(
             {
                 "asset": ticket.asset_id,
@@ -347,14 +352,17 @@ class ProtectedFileDelivery:
 
     @staticmethod
     def _encode_bytes(value: bytes) -> str:
+        """Encode bytes as URL-safe Base64 without trailing padding."""
         return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
 
     @staticmethod
     def _decode(value: str) -> bytes:
+        """Restore Base64 padding and decode a URL-safe ticket component."""
         return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
     @staticmethod
     def _range(value: str | None, total: int) -> tuple[int, int]:
+        """Parse an inclusive byte range or return the full file span for an absent header."""
         if value is None:
             return 0, total - 1
         match = _RANGE_PATTERN.fullmatch(value.strip())
@@ -376,6 +384,7 @@ class ProtectedFileDelivery:
 
     @staticmethod
     def _extension(media_type: str) -> str:
+        """Select the protected download extension, using a binary suffix for unknown types."""
         return {
             "audio/flac": ".flac",
             "audio/mpeg": ".mp3",
@@ -385,4 +394,5 @@ class ProtectedFileDelivery:
 
     @staticmethod
     def _utc(value: datetime) -> datetime:
+        """Interpret naive ticket times as UTC and convert aware times to UTC."""
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

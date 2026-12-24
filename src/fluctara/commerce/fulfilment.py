@@ -145,6 +145,7 @@ class CommerceFulfilment:
         order: Order,
         request: CheckoutCreate,
     ) -> CheckoutSession:
+        """Open or reuse a checkout keyed by merchant, customer, order and idempotency key."""
         identity = hashlib.sha256(
             f"{merchant_id}\0{customer_id}\0{order.order_id}\0{request.idempotency_key}".encode()
         ).hexdigest()[:32]
@@ -245,6 +246,7 @@ class CommerceFulfilment:
             return session
 
     def _checkout_snapshot(self, row: CommerceCheckoutRecord) -> CheckoutSession:
+        """Decode the stored session and reflect expiry when returning an overdue checkout."""
         session = CheckoutSession.model_validate_json(row.snapshot_json)
         if session.state is CheckoutState.OPEN and session.expires_at <= self._utcnow():
             return session.model_copy(update={"state": CheckoutState.EXPIRED})
@@ -361,6 +363,7 @@ class CommerceFulfilment:
         return tuple(self._journal_entry(row) for row in rows)
 
     def _process_row(self, row: CommerceProviderEventRecord, event: ProviderEvent) -> JournalState:
+        """Process a journalled provider event and defer failures eligible for retry."""
         try:
             if event.event_type == "order.created":
                 return self._finish(row, JournalState.IGNORED)
@@ -426,6 +429,7 @@ class CommerceFulfilment:
             return self._defer(row, exc)
 
     def _defer(self, row: CommerceProviderEventRecord, exc: Exception) -> JournalState:
+        """Record the failure and schedule a retry or move the exhausted event to dead letters."""
         row.retry_count += 1
         row.last_error = str(exc)[:512]
         if row.retry_count >= MAX_RETRIES:
@@ -440,6 +444,7 @@ class CommerceFulfilment:
         return state
 
     def _finish(self, row: CommerceProviderEventRecord, state: JournalState) -> JournalState:
+        """Commit the journal outcome and clear the previous error and retry schedule."""
         row.state = state
         row.last_error = ""
         row.next_retry_at = None
@@ -448,6 +453,7 @@ class CommerceFulfilment:
         return state
 
     def _validate_binding(self, merchant_id: str, event: ProviderEvent) -> None:
+        """Check the provider event against the identifiers held for the original checkout."""
         row = (
             self._db.query(CommerceCheckoutRecord)
             .filter(
@@ -589,6 +595,7 @@ class CommerceFulfilment:
         return expected_total
 
     def _mark_checkout_succeeded(self, merchant_id: str, provider_checkout_id: str) -> None:
+        """Record successful checkout completion and advance the stored revision."""
         row = (
             self._db.query(CommerceCheckoutRecord)
             .filter(
@@ -609,6 +616,7 @@ class CommerceFulfilment:
             self._db.commit()
 
     def _checkout_row(self, merchant_id: str, checkout_id: str) -> CommerceCheckoutRecord | None:
+        """Find a checkout by merchant and checkout ID."""
         return (
             self._db.query(CommerceCheckoutRecord)
             .filter(
@@ -619,6 +627,7 @@ class CommerceFulfilment:
         )
 
     def _event_row(self, event_id: str) -> CommerceProviderEventRecord | None:
+        """Find the Polar journal record for a provider event ID."""
         return (
             self._db.query(CommerceProviderEventRecord)
             .filter(
@@ -629,6 +638,7 @@ class CommerceFulfilment:
         )
 
     def _journal_entry(self, row: CommerceProviderEventRecord) -> EventJournalEntry:
+        """Convert a stored provider event into a journal entry with UTC timestamps."""
         return EventJournalEntry(
             event_id=row.event_id,
             event_type=row.event_type,
@@ -644,17 +654,21 @@ class CommerceFulfilment:
         )
 
     def _lock(self, identity: str) -> threading.RLock:
+        """Select the shared lock for a checkout or provider event identity."""
         return self._locks[hash(identity) % self._LOCK_COUNT]
 
     def _utcnow(self) -> datetime:
+        """Read the configured clock and return the time in UTC."""
         return self._utc(self._now())
 
     @staticmethod
     def _utc(value: datetime) -> datetime:
+        """Treat a naive journal timestamp as UTC and convert an aware timestamp to UTC."""
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
     @staticmethod
     def _timestamp(value: object) -> datetime:
+        """Parse a provider checkout timestamp with a required offset and return UTC."""
         if not isinstance(value, str):
             raise CommerceProviderError("provider checkout has no expiry")
         try:
@@ -667,6 +681,7 @@ class CommerceFulfilment:
 
     @staticmethod
     def _string(value: Mapping[str, object], key: str, default: str = "") -> str:
+        """Require a nonempty checkout string after applying the supplied default."""
         item = value.get(key, default)
         if not isinstance(item, str) or not item:
             raise CommerceProviderError(f"provider checkout has no {key}")

@@ -426,6 +426,7 @@ class CommerceStore(CommerceGrantStore):
             return view
 
     def _saleable_sku(self, merchant_id: str, sku_id: str) -> ProgrammeSku:
+        """Check that the selected SKU can be sold and digital content can be delivered."""
         row = (
             self._db.query(ProgrammeSkuRecord)
             .filter(
@@ -466,6 +467,7 @@ class CommerceStore(CommerceGrantStore):
 
     @staticmethod
     def _is_deliverable_asset(row: ProgrammeAssetRecord, sku: ProgrammeSku) -> bool:
+        """Match a master or encoded asset to the SKU’s programme and version."""
         try:
             asset = ProgrammeAsset.model_validate_json(row.asset_json)
         except ValidationError:
@@ -486,6 +488,7 @@ class CommerceStore(CommerceGrantStore):
         now: datetime,
         entitlement_row: CommerceEntitlementRecord | None,
     ) -> None:
+        """Apply a payment transition to the order and any affected entitlement."""
         if entitlement_row is not None and target in {
             PaymentState.PENDING,
             PaymentState.AUTHORISED,
@@ -592,6 +595,7 @@ class CommerceStore(CommerceGrantStore):
         state: EntitlementState,
         now: datetime,
     ) -> Entitlement:
+        """Update the entitlement and its grants without downgrading a revocation to suspension."""
         entitlement = Entitlement.model_validate_json(row.snapshot_json)
         if entitlement.state is EntitlementState.REVOKED and state is EntitlementState.SUSPENDED:
             return entitlement
@@ -608,6 +612,7 @@ class CommerceStore(CommerceGrantStore):
         return entitlement
 
     def _has_active_payment_attempt(self, merchant_id: str, order_id: str) -> bool:
+        """Check whether the order has a payment attempt in an active state."""
         rows = (
             self._db.query(CommercePaymentAttemptRecord)
             .filter(

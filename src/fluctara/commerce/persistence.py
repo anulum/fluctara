@@ -57,6 +57,7 @@ _ModelT = TypeVar("_ModelT", bound=BaseModel)
 
 
 def _utc(value: datetime) -> datetime:
+    """Interpret naive commerce timestamps as UTC and convert aware timestamps to UTC."""
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
@@ -98,6 +99,7 @@ class CommercePersistence:
         self._now = now or (lambda: datetime.now(UTC))
 
     def _lock(self, merchant_id: str, identity: str) -> threading.RLock:
+        """Select a shared lock using both the merchant and the record identity."""
         return self._locks[hash(f"{merchant_id}:{identity}") % self._LOCK_COUNT]
 
     def list_orders(self, merchant_id: str, user_id: str) -> tuple[OrderView, ...]:
@@ -140,6 +142,7 @@ class CommercePersistence:
         return self._view(merchant_id, order_id)
 
     def _view(self, merchant_id: str, order_id: str) -> OrderView:
+        """Assemble an order view with payment attempts, entitlements, grants and event history."""
         order = Order.model_validate_json(self._order_row(merchant_id, order_id).snapshot_json)
         attempts = tuple(
             PaymentAttempt.model_validate_json(row.snapshot_json)
@@ -198,6 +201,7 @@ class CommercePersistence:
         )
 
     def _order_row(self, merchant_id: str, order_id: str) -> CommerceOrderRecord:
+        """Require an order row under the specified merchant."""
         row = (
             self._db.query(CommerceOrderRecord)
             .filter(
@@ -213,6 +217,7 @@ class CommercePersistence:
     def _attempt_row(
         self, merchant_id: str, order_id: str, attempt_id: str
     ) -> CommercePaymentAttemptRecord:
+        """Require a payment attempt within the requested order."""
         row = (
             self._db.query(CommercePaymentAttemptRecord)
             .filter(
@@ -227,6 +232,7 @@ class CommercePersistence:
         return row
 
     def _entitlement_row(self, merchant_id: str, entitlement_id: str) -> CommerceEntitlementRecord:
+        """Require the merchant’s entitlement record or raise a lookup error."""
         row = (
             self._db.query(CommerceEntitlementRecord)
             .filter(
@@ -242,6 +248,7 @@ class CommercePersistence:
     def _entitlement_for_order(
         self, merchant_id: str, order_id: str
     ) -> CommerceEntitlementRecord | None:
+        """Find the entitlement associated with a merchant’s order, if any."""
         return (
             self._db.query(CommerceEntitlementRecord)
             .filter(
@@ -252,6 +259,7 @@ class CommercePersistence:
         )
 
     def _grant_order_id(self, merchant_id: str, user_id: str, digest: str) -> str:
+        """Trace a download grant through its entitlement to the originating order."""
         row = (
             self._db.query(CommerceDownloadGrantRecord)
             .filter(
@@ -278,6 +286,7 @@ class CommercePersistence:
 
     @staticmethod
     def _save_order(row: CommerceOrderRecord, order: Order, now: datetime) -> None:
+        """Advance the order revision and store its updated snapshot and timestamp."""
         updated = order.model_copy(update={"revision": order.revision + 1, "updated_at": now})
         row.snapshot_json = updated.model_dump_json()
         row.revision = updated.revision
@@ -287,6 +296,7 @@ class CommercePersistence:
     def _save_entitlement(
         row: CommerceEntitlementRecord, entitlement: Entitlement, now: datetime
     ) -> None:
+        """Copy the entitlement subject, snapshot and revision into the persistence row."""
         row.subject_user_id = entitlement.subject_user_id
         row.snapshot_json = entitlement.model_dump_json()
         row.revision = entitlement.revision
@@ -294,6 +304,7 @@ class CommercePersistence:
 
     @staticmethod
     def _save_grant(row: CommerceDownloadGrantRecord, grant: DownloadGrant, now: datetime) -> None:
+        """Refresh the grant timestamp and snapshot and advance the row revision."""
         updated = grant.model_copy(update={"updated_at": now})
         row.snapshot_json = updated.model_dump_json()
         row.revision += 1
@@ -310,6 +321,7 @@ class CommercePersistence:
         event_id: str | None = None,
         occurred_at: datetime | None = None,
     ) -> None:
+        """Append an audit event linked to the preceding event by its digest."""
         with self._db.no_autoflush:
             previous = (
                 self._db.query(CommerceEventRecord)
@@ -351,6 +363,7 @@ class CommercePersistence:
 
     @staticmethod
     def _event(row: CommerceEventRecord) -> CommerceEvent:
+        """Reconstruct a commerce event with its sequence and digest chain."""
         return CommerceEvent(
             sequence=row.sequence,
             event_id=row.event_id,
@@ -372,6 +385,7 @@ class CommercePersistence:
         request: object,
         response_type: type[_ModelT],
     ) -> _ModelT | None:
+        """Replay the saved response only if the action and request digest match the key."""
         row = (
             self._db.query(CommerceReplayRecord)
             .filter(
@@ -395,6 +409,7 @@ class CommercePersistence:
         request: object,
         response: BaseModel,
     ) -> None:
+        """Stage the request identity and serialised response for idempotent replay."""
         self._db.add(
             CommerceReplayRecord(
                 merchant_id=merchant_id,
@@ -407,6 +422,7 @@ class CommercePersistence:
         )
 
     def _token(self, purpose: str, merchant_id: str, idempotency_key: str) -> str:
+        """Derive a URL-safe token for a specific purpose, merchant and idempotency key."""
         digest = hmac.new(
             self._token_key,
             f"{purpose}\x00{merchant_id}\x00{idempotency_key}".encode(),
@@ -416,9 +432,11 @@ class CommercePersistence:
 
     @staticmethod
     def _secret_digest(secret: str) -> str:
+        """Return the SHA-256 digest of a commerce secret."""
         return hashlib.sha256(secret.encode()).hexdigest()
 
     def _commit(self, message: str) -> None:
+        """Commit the transaction and roll back integrity failures as commerce conflicts."""
         try:
             self._db.commit()
         except IntegrityError as exc:
@@ -426,6 +444,7 @@ class CommercePersistence:
             raise CommerceConflictError(message) from exc
 
     def _flush(self, message: str) -> None:
+        """Flush pending rows and roll back integrity failures as commerce conflicts."""
         try:
             self._db.flush()
         except IntegrityError as exc:
