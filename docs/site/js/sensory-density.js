@@ -405,14 +405,39 @@ export function anatomy() {
 		[6, 54, -3, 1.7],
 		[1, 75, 0, 1.6],
 	]);
-	// A separable tent filter softens voxel stair steps in the silhouette and
-	// its lighting normals. Leave the thin internal structures at full resolution.
-	for (const stride of [4, 4 * width, 4 * width * height]) {
-		const pass = new Uint8Array(field.length / 4);
-		for (let i = stride; i < field.length - stride; i += 4) {
-			pass[i / 4] = (field[i - stride] + 2 * field[i] + field[i + stride] + 2) >> 2;
-		}
-		for (let i = 0; i < pass.length; i++) field[4 * i] = pass[i];
-	}
+	softenSkin(field, width, height);
 	return field;
+}
+
+// Apply the same rounded tent filter to the skin channel in place. Preserve
+// the flat strides and zero end bands of each pass, including at slice seams.
+function softenSkin(field, width, height) {
+	// X only needs the preceding unfiltered sample.
+	let left = field[0];
+	field[0] = 0;
+	for (let i = 4; i < field.length - 4; i += 4) {
+		const value = field[i];
+		field[i] = (left + 2 * value + field[i + 4] + 2) >> 2;
+		left = value;
+	}
+	field[field.length - 4] = 0;
+
+	// Y needs one row and Z one plane. Save the original value before
+	// overwriting it so each tap reads the input to this pass.
+	const previous = new Uint8Array(width * height);
+	for (const stride of [4 * width, 4 * width * height]) {
+		const end = field.length - stride;
+		for (let i = 0; i < stride; i += 4) {
+			previous[i / 4] = field[i];
+			field[i] = 0;
+		}
+		for (let base = stride; base < end; base += stride) {
+			for (let j = 0; j < stride; j += 4) {
+				const value = field[base + j];
+				field[base + j] = (previous[j / 4] + 2 * value + field[base + j + stride] + 2) >> 2;
+				previous[j / 4] = value;
+			}
+		}
+		for (let i = end; i < field.length; i += 4) field[i] = 0;
+	}
 }

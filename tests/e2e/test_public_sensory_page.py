@@ -1870,6 +1870,40 @@ def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_u
         page.context.close()
 
 
+def test_uploaded_density_field(public_page: Page, public_site_url: str) -> None:
+    """Read all 72 RGBA slices, including the skin filter boundaries and internal anatomy."""
+    public_page.goto(public_site_url + "/sensory/")
+    public_page.locator(".volume-toggle").click()
+    canvas = public_page.locator(".volume-scene canvas").first
+    digest = canvas.evaluate(
+        """async canvas => {
+            const gl = canvas.getContext('webgl2');
+            const volume = gl.getParameter(gl.TEXTURE_BINDING_3D);
+            const target = gl.createFramebuffer();
+            const prior = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+            const slice = 192 * 384 * 4;
+            const pixels = new Uint8Array(slice * 72);
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target);
+            try {
+                for (let z = 0; z < 72; z++) {
+                    gl.framebufferTextureLayer(
+                        gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, volume, 0, z
+                    );
+                    gl.readPixels(0, 0, 192, 384, gl.RGBA, gl.UNSIGNED_BYTE, pixels, z * slice);
+                }
+            } finally {
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prior);
+                gl.deleteFramebuffer(target);
+            }
+            if (gl.getError() !== gl.NO_ERROR) throw Error('Cannot read density slices');
+            const hash = await crypto.subtle.digest('SHA-256', pixels);
+            return Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, '0')).join('');
+        }"""
+    )
+    # Reference texture from the original three full-volume passes, in increasing Z order.
+    assert digest == "b92db05f656516cd85dbb106ad49f4b7fe96f18db5d5cfb5499a915f228292ee"
+
+
 def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site_url: str) -> None:
     """Render the volume, rotate projected sites and retain selection after GPU loss."""
     page, console_errors, page_errors, off_origin = _open_audited_page(
