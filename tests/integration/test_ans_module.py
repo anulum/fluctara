@@ -12,27 +12,27 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Iterator
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import fluctara.api.v1.ans as ans_module
 from fluctara.platform.auth import create_token
 from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 from tests.unit._perf_budget import perf_budget
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the ANS routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.ans._require_biometric_choice", lambda user_id: None)
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('ans_test', _AUTH_SECRET)}"
-    return c
+    try:
+        yield c
+    finally:
+        ans_module._SESSIONS.clear()
 
 
 def test_protocol_catalogue_lists_five_modes(client: TestClient) -> None:
@@ -70,7 +70,10 @@ def test_recommend_defaults_to_goal(client: TestClient) -> None:
     assert payload["protocol"]["mode"] == "balanced"
 
 
-def test_recommend_uses_metrics_roundtrip(client: TestClient) -> None:
+def test_recommend_uses_metrics_roundtrip(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("ans_test")
     response = client.post(
         "/api/v1/ans/recommend",
         json={
@@ -107,7 +110,10 @@ def test_session_start_and_status_roundtrip(client: TestClient) -> None:
     assert payload["current_phase_index"] == 0
 
 
-def test_session_update_classifies_state(client: TestClient) -> None:
+def test_session_update_classifies_state(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("ans_test")
     started = client.post(
         "/api/v1/ans/session/start",
         json={"protocol_type": "parasympathetic"},
@@ -190,7 +196,10 @@ def test_breath_patterns_without_a_source_are_not_listed(client: TestClient) -> 
     assert listed.isdisjoint({"standard", "relaxing", "vagal"})
 
 
-def test_classify_returns_state(client: TestClient) -> None:
+def test_classify_returns_state(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("ans_test")
     response = client.post(
         "/api/v1/ans/classify", json={"lf_hf_ratio": 1.8, "rmssd": 18, "heart_rate": 88}
     )
@@ -205,7 +214,10 @@ def test_classify_returns_state(client: TestClient) -> None:
     }
 
 
-def test_classify_low_rmssd_reads_vagal_tone(client: TestClient) -> None:
+def test_classify_low_rmssd_reads_vagal_tone(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("ans_test")
     # Below the stress/parasympathetic ratio thresholds but RMSSD < 20 →
     # the low-vagal-tone branch.
     response = client.post(
@@ -244,7 +256,10 @@ def test_module_import_defers_protocol_stack() -> None:
     assert result.stdout.strip() == '{"before": false, "after": true}'
 
 
-def test_module_performance_budget(client: TestClient) -> None:
+def test_module_performance_budget(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("ans_test")
     budget_s = perf_budget(0.5)
     paths = (
         "/api/v1/ans/protocols",

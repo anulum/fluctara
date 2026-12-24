@@ -19,7 +19,7 @@ recommendation / breath-pattern / classifier surfaces stay shared.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import cast
 
 import pytest
@@ -28,7 +28,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.ans as ans_module
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 _ALICE_METRICS = {
     "lf_power": 0.7,
@@ -48,17 +48,6 @@ _BOB_METRICS = {
     "heart_rate": 55.0,
     "respiratory_rate": 6.0,
 }
-
-
-@pytest.fixture(scope="module")
-def app() -> FastAPI:
-    return create_app()
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the ANS routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.ans._require_biometric_choice", lambda user_id: None)
 
 
 @pytest.fixture(autouse=True)
@@ -103,22 +92,33 @@ def test_foreign_status_is_missing_byte_parity(app: FastAPI) -> None:
     foreign = bob.get(f"/api/v1/ans/session/{sid}/status")
     missing = bob.get("/api/v1/ans/session/ans_absent00000/status")
     assert foreign.status_code == missing.status_code == 404
+    assert foreign.content == missing.content
     assert foreign.json() == missing.json() == {"detail": "Session not found"}
 
 
-def test_foreign_update_rejected_record_untouched(app: FastAPI) -> None:
+def test_foreign_update_rejected_record_untouched(
+    app: FastAPI, grant_biometrics: Callable[[str], None]
+) -> None:
     """bob cannot forge metrics into alice's session; her record is unchanged."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
     sid = _start(alice)
-    alice.post(
+    grant_biometrics("alice")
+    updated = alice.post(
         "/api/v1/ans/session/update",
         json={"session_id": sid, "metrics": _ALICE_METRICS, "elapsed_seconds": 60.0},
     )
 
+    assert updated.status_code == 200
+    payload = {"session_id": sid, "metrics": _BOB_METRICS, "elapsed_seconds": 9999.0}
+    refused = bob.post("/api/v1/ans/session/update", json=payload)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["reason"] == "missing_grant"
+
+    grant_biometrics("bob")
     forged = bob.post(
         "/api/v1/ans/session/update",
-        json={"session_id": sid, "metrics": _BOB_METRICS, "elapsed_seconds": 9999.0},
+        json=payload,
     )
     assert forged.status_code == 404
     assert forged.json() == {"detail": "Session not found"}
@@ -188,14 +188,16 @@ def test_unauthenticated_scoped_routes_reject(app: FastAPI) -> None:
     )
 
 
-def test_shared_surfaces_stay_open_to_any_user(app: FastAPI) -> None:
-    """The catalogue, recommendation, breath patterns and classifier hold no
-    per-user data and stay shared across authenticated users."""
+def test_shared_surfaces_stay_open_to_any_user(
+    app: FastAPI, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Only classification of readings requires a grant among these requests."""
     bob = _client(app, "bob")
     assert bob.get("/api/v1/ans/protocols").status_code == 200
     assert bob.get("/api/v1/ans/protocols/balanced").status_code == 200
     assert bob.post("/api/v1/ans/recommend", json={"goal": "calm"}).status_code == 200
     assert bob.get("/api/v1/ans/breath-patterns").status_code == 200
+    grant_biometrics("bob")
     classified = bob.post(
         "/api/v1/ans/classify", json={"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
     )
