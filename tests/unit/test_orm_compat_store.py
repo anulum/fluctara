@@ -47,6 +47,7 @@ class TestInMemoryFallback:
         store.save_session(_session("sess_open", "alice", ended=False))
         store.save_session(_session("sess_done", "alice", ended=True))
         store.save_session(_session("sess_other", "bob", ended=False))
+        assert store.count_active_sessions() == 0
         assert store.count_active_sessions("alice") == 1
         assert store.count_active_sessions("eve") == 0
 
@@ -56,6 +57,7 @@ class TestInMemoryFallback:
         store.save_profile(_profile("alice"))
         store.save_profile(_profile("bob"))
         assert store.get_profile("alice") is not None
+        assert store.count_profiles() == 0
         assert store.count_profiles("alice") == 1
         assert store.count_profiles("bob") == 1
         assert store.count_profiles("eve") == 0

@@ -70,12 +70,14 @@ class ORMTherapyCompatStore(PersistentEngineMixin):
         """Persist ``session`` under its own id, owned by its ``user_id``."""
         self._store("session", session["id"], session, user_id=session["user_id"])
 
-    def count_active_sessions(self, user_id: str) -> int:
-        """Count every open session without decoding another account's data.
+    def count_active_sessions(self, user_id: str | None = None) -> int:
+        """Count the owner's open sessions, or zero if no owner was supplied.
 
         The end time is sealed. Stream only the owner's payloads in batches
         so the count stays exact without retaining a full history in memory.
         """
+        if not user_id:
+            return 0
         if self._db is None:
             sessions = self._list_entities("session", user_id=user_id, limit=None)
             return sum(session["ended_at"] is None for session in sessions)
@@ -101,8 +103,10 @@ class ORMTherapyCompatStore(PersistentEngineMixin):
         """Persist ``profile`` under its ``user_id``, owned by that same id."""
         self._store("profile", profile["user_id"], profile, user_id=profile["user_id"])
 
-    def count_profiles(self, user_id: str) -> int:
-        """Count the caller's profile without opening its contents."""
+    def count_profiles(self, user_id: str | None = None) -> int:
+        """Count the owner's profile without opening it, or zero without an owner."""
+        if not user_id:
+            return 0
         return self._count_entities("profile", user_id=user_id)
 
     # -- audit ----------------------------------------------------------------

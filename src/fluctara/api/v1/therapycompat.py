@@ -678,10 +678,14 @@ def _basic_session_view(session: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/status")
 def get_therapy_status(
-    user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
+    user_id: Annotated[str | None, Depends(get_current_user_id)] = None,
 ) -> dict[str, Any]:
-    """Return service status and the caller's active session and profile counts."""
+    """Return account counts for the authenticated caller.
+
+    HTTP requests require authentication. Direct Python calls with only
+    the store report the service state with zero visible records.
+    """
     with _LOCK:
         return {
             "status": "operational",

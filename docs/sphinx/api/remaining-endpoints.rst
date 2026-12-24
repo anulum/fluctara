@@ -466,7 +466,10 @@ Scripted sessions, an exercise library, template content, questionnaires, a ther
 **Therapy status.** ``GET /api/v3/therapy/status`` counts only the signed-in
 account's open sessions (``active_sessions``) and stored profile
 (``total_profiles``, either 0 or 1). Ending a session lowers the active
-count and leaves the profile in place.
+count and leaves the profile in place. HTTP requests require authentication.
+Direct Python calls to ``get_therapy_status(store)``, ``count_active_sessions()``
+and ``count_profiles()`` without a user ID return zero for both counts.
+Pass the signed-in user's ID to obtain that account's counts.
 
 **Mood and questionnaires.** Both ``/api/v1/therapy`` and ``/api/v3/therapy``
 require an active ``PUR-BIOMETRIC`` choice for logging and reading mood,

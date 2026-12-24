@@ -12,3 +12,4 @@ Fluctara — Therapy status
 
 - Therapy status now counts only the signed-in account's open sessions
   and profile. It no longer opens sessions belonging to other accounts.
+  Existing Python calls without a user ID report zero visible records.

@@ -155,6 +155,24 @@ class TestStatus:
         assert body["phase"] == 31
         assert body["frameworks"] == 6
 
+    def test_status_requires_authentication(self) -> None:
+        """A missing HTTP identity must still be rejected before the handler."""
+        with TestClient(create_app()) as anonymous:
+            assert anonymous.get("/api/v3/therapy/status").status_code == 401
+
+    def test_status_python_call_forms(self, client: TestClient) -> None:
+        """Keep positional store calls private even when several accounts have records."""
+        _start_session(client)
+        _start_session(_as("status_other"))
+        with get_session() as db:
+            store = ORMTherapyCompatStore(db)
+            assert store.count_active_sessions() == store.count_profiles() == 0
+            legacy = th_module.get_therapy_status(store)
+            assert legacy["active_sessions"] == legacy["total_profiles"] == 0
+            owned = th_module.get_therapy_status(store, user_id="test_user")
+            assert owned["active_sessions"] == owned["total_profiles"] == 1
+            assert owned["status"] == legacy["status"] == "operational"
+
     def test_status_counts_only_owned_records(self, client: TestClient) -> None:
         """Keep counts local across starts and ends, even with a foreign query id."""
         other = _as("status_other")
