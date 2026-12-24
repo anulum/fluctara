@@ -48,11 +48,13 @@ Device status
    * - Not integrated
      - Mendi
      - The vendor's Bluetooth protocol is not published.
-   * - Not integrated
+   * - Adapter implemented, unqualified
      - Fitbit
-     - `Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02
-       <https://developers.google.com/health/about>`__. Google Health API
-       access requires new Google OAuth consent through the separate wellness tracker connector.
+     - Once the operator configures Google Health, import saved readings
+       under Settings → Integrations → Google Health with fresh Google OAuth
+       consent. There is no live device stream.
+       `Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02
+       <https://developers.google.com/health/about>`__.
    * - Not integrated
      - Oura, WHOOP, Garmin, Huawei Health, Withings, Polar
        (AccessLink), Dexcom, Terra

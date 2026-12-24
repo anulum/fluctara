@@ -204,6 +204,28 @@ class TestNativeRestAuthz:
         assert "Oura Ring cannot be connected by this server (not_integrated)" in r.json()["detail"]
         assert "Needs an Oura API application" in r.json()["detail"]
 
+    def test_fitbit_import_is_not_a_live_connection(self, app_client: TestClient) -> None:
+        """The catalogue and direct connect refusal point to the same cloud import."""
+        headers = _auth(app_client, _ALICE)
+        response = app_client.get("/api/v1/devices/catalog", headers=headers)
+        assert response.status_code == 200
+        (fitbit,) = [d for d in response.json()["devices"] if d["device_type"] == "fitbit"]
+        assert fitbit["integration"] == "adapter_implemented_unqualified"
+        assert fitbit["server_connectable"] is False
+        (path,) = fitbit["paths"]
+        assert path["transport"] == "cloud_oauth"
+        assert path["status"] == fitbit["integration"]
+        assert "Settings → Integrations → Google Health" in path["requirement"]
+        assert "Google OAuth consent" in path["requirement"]
+
+        refused = app_client.post(
+            "/api/v1/devices/connect",
+            json={"device_type": "fitbit", "discovery_device_id": "device_alpha"},
+            headers=headers,
+        )
+        assert refused.status_code == 409
+        assert path["requirement"] in refused.json()["detail"]
+
     def test_catalog_projects_integration_truth(self, app_client: TestClient) -> None:
         """The catalogue reports each device's integration and server connectability."""
         client = app_client

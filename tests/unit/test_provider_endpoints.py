@@ -12,6 +12,7 @@ from __future__ import annotations
 from fluctara.devices.provider_endpoints import (
     PROVIDER_ENDPOINTS,
     UNPUBLISHED,
+    ProviderAccess,
     endpoints,
     requirement,
 )
@@ -30,14 +31,27 @@ def test_provider_endpoints_lookup_and_requirements() -> None:
 
 
 def test_retired_fitbit_has_no_callable_addresses() -> None:
-    """Legacy Fitbit and the live catalogue must agree on the successor and closure."""
-    from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
-
+    """The retired Fitbit API stays disabled even with a successor connector."""
     entry = PROVIDER_ENDPOINTS["fitbit"]
+    assert entry.access == ProviderAccess.RETIRED
     assert not (entry.authorize_url or entry.token_url or entry.api_base)
     assert entry.source == "https://developers.google.com/health/about"
-    (path,) = DEVICE_CATALOG[DeviceType.FITBIT].paths
-    assert path.status == IntegrationStatus.NOT_INTEGRATED
-    assert path.requirement == entry.requirement
-    assert "2026-11-02" in path.requirement
-    assert "Google Health API" in path.requirement
+    assert "2026-11-02" in entry.requirement
+    assert "Google Health API" in entry.requirement
+
+
+def test_fitbit_import_requires_google_health() -> None:
+    """Only the Google Health cloud path can import Fitbit readings."""
+    from fluctara.devices.catalog import (
+        DEVICE_CATALOG,
+        DeviceTransport,
+        DeviceType,
+        IntegrationStatus,
+    )
+
+    device = DEVICE_CATALOG[DeviceType.FITBIT]
+    (path,) = device.paths
+    assert path.transport == DeviceTransport.CLOUD_OAUTH
+    assert path.status == IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+    assert requirement("google_health") in path.requirement
+    assert not device.server_connectable

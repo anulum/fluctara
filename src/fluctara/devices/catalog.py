@@ -917,8 +917,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                provider_requirement("fitbit"),
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Import Fitbit readings in Settings → Integrations → Google Health "
+                "with fresh Google OAuth consent. No live device stream. "
+                "Operator setup: " + provider_requirement("google_health"),
             ),
         ),
     ),

@@ -12,7 +12,7 @@
 | Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
 | Not integrated | HeartMath | Its Bluetooth profile has not been verified. |
 | Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |
-| Not integrated | Fitbit | [Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about). Google Health API access requires new Google OAuth consent through the separate wellness tracker connector. |
+| Adapter implemented, unqualified | Fitbit | Once the operator configures Google Health, import saved readings under Settings → Integrations → Google Health with fresh Google OAuth consent. There is no live device stream. [Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about). |
 | Not integrated | Oura, WHOOP, Garmin, Huawei Health, Withings, Polar (AccessLink), Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
 | Not integrated | Apple Watch, Samsung Health | Need an iOS or approved Android companion app; none exists. |
 | Not integrated | FocusCalm, Eight Sleep, Spire, Lief, Apollo Neuro, FreeStyle Libre | No published device protocol or public data API was found. |
