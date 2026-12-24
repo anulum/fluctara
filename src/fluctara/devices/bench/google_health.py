@@ -66,12 +66,14 @@ class _Replay(BaseHTTPRequestHandler):
 
 
 def _bpm(value: object) -> float:
+    """Return a heart rate between 20 and 250 beats per minute; refuse anything else."""
     if isinstance(value, bool) or not isinstance(value, (float, int)) or not 20 <= value <= 250:
         raise ValueError("Invalid heart rate")
     return float(value)
 
 
 def _summary(mode: str, values: list[float], reference: int) -> dict[str, object]:
+    """Report the mean of the samples and its distance from the reference mean."""
     mean = fmean(values)
     return {
         "mode": mode,
@@ -168,6 +170,7 @@ def compare_live(
 
 
 def _live(authorized: bool, ending: str) -> dict[str, object]:
+    """Read the operator's origin, session and reference, then compare the stored hour."""
     if not authorized or not ending:
         raise ValueError("Explicit authorization and time required")
     origin = os.environ["FLUCTARA_BENCH_ORIGIN"]

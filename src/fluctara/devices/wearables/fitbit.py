@@ -24,6 +24,7 @@ SCOPES = ""
 
 
 def _refuse(operation: str) -> Never:
+    """Raise the refusal that names this operation and why it cannot be served."""
     raise ProviderIntegrationUnavailable("fitbit", operation, requirement("fitbit"))
 
 
