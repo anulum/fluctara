@@ -231,9 +231,7 @@ def render(page: TopicPage, *, target: Path | None = None, today: date | None = 
     )
     if not is_statistics:
         return body
-    return dated_output(
-        target, today or date.today(), lambda year: _statistics_spdx_header(year) + body
-    )
+    return dated_output(target, today, lambda year: _statistics_spdx_header(year) + body)
 
 
 def build(site_root: Path, *, today: date | None = None) -> list[Path]:

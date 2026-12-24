@@ -532,7 +532,7 @@ def render_atom_feed(site: Path, *, today: date | None = None) -> str:
     entries_block = f"\n{rendered_entries}\n" if rendered_entries else "\n"
     return dated_output(
         site / "feed.xml",
-        today or date.today(),
+        today,
         lambda year: _feed(year, feed_updated, entries_block),
     )
 

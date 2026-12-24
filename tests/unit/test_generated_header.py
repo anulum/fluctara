@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import os
 import shutil
-from datetime import date
+import time
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,26 @@ SITE = Path(__file__).resolve().parents[2] / "docs/site"
 def _year(text: str, year: int) -> None:
     assert f"© Concepts 1996–{year} Miroslav Šotek." in text
     assert f"© Code 2020–{year} Miroslav Šotek." in text
+
+
+def test_zurich_midnight_before_utc(tmp_path: Path) -> None:
+    """At 00:30 in Zurich the UTC ownership year is still December's."""
+    previous = os.environ.get("TZ")
+    try:
+        os.environ["TZ"] = "CET-1"
+        time.tzset()
+        instant = datetime(2026, 12, 31, 23, 30, tzinfo=UTC).astimezone()
+    finally:
+        if previous is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = previous
+        time.tzset()
+    assert instant.date() == JANUARY
+    data = tmp_path / "data"
+    data.mkdir()
+    shutil.copyfile(SITE / "data/public_evidence.json", data / "public_evidence.json")
+    _year(public_seo_site.render_atom_feed(tmp_path, today=instant), DECEMBER.year)
 
 
 @pytest.mark.parametrize("today", [DECEMBER, JANUARY])

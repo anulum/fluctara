@@ -626,7 +626,7 @@ def render_data_js(
 
     validate_snapshot(snapshot)
     encoded = json.dumps(snapshot, indent=2, ensure_ascii=False).replace("</", r"<\/")
-    return dated_output(target, today or date.today(), lambda year: _snapshot_script(encoded, year))
+    return dated_output(target, today, lambda year: _snapshot_script(encoded, year))
 
 
 def _snapshot_script(encoded: str, year: int) -> str:

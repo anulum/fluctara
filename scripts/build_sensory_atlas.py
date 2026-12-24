@@ -147,7 +147,7 @@ def whole_body(page: str, pack: str) -> str:
 
 def sections_script(pack: str, *, target: Path | None = None, today: date | None = None) -> str:
     """Return the section pack as the script that the website and the application load."""
-    return dated_output(target, today or date.today(), lambda year: _sections(pack, year))
+    return dated_output(target, today, lambda year: _sections(pack, year))
 
 
 def _sections(pack: str, year: int) -> str:
