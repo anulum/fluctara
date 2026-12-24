@@ -33,12 +33,6 @@ _test_engine = create_engine(
 _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests cover ownership and persistence; the consent gate has its own file."""
-    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
-
-
 def _override_get_db() -> Iterator[Any]:
     db = _TestSession()
     try:
@@ -179,11 +173,20 @@ class TestFnirsDevices:
 
 
 class TestFnirsSessions:
-    def test_session_lifecycle(self, client: TestClient) -> None:
+    def test_session_lifecycle(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A session is readable, listed by both aliases, and retired after stopping."""
+        body = {"user_id": "u1", "device": "generic"}
+        grant_biometrics("u1")
+        denied = client.post("/api/v1/fnirs/session/start", json=body)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        assert client.get("/api/v1/fnirs/session/active").json()["sessions"] == []
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/session/start",
-            json={"user_id": "u1", "device": "generic"},
+            json=body,
         )
         assert r.status_code == 200
         sid = r.json()["id"]
@@ -223,7 +226,10 @@ class TestFnirsSessions:
 
 
 class TestFnirsAnalysis:
-    def test_hemodynamics(self, client: TestClient) -> None:
+    def test_hemodynamics(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/analyze/hemodynamics",
             json={
@@ -235,7 +241,10 @@ class TestFnirsAnalysis:
         )
         assert r.status_code == 200
 
-    def test_signal_quality(self, client: TestClient) -> None:
+    def test_signal_quality(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/analyze/signal-quality",
             json={"raw_data": [1.0] * 100, "sampling_rate": 10.0},
@@ -243,14 +252,16 @@ class TestFnirsAnalysis:
         assert r.status_code == 200
         assert "quality" in r.json()
 
-    def test_activation(self, client: TestClient) -> None:
+    def test_activation(self, client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/analyze/activation",
             json={"baseline": 1.0, "current": 1.5, "threshold_sd": 2.0},
         )
         assert r.status_code == 200
 
-    def test_laterality(self, client: TestClient) -> None:
+    def test_laterality(self, client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/analyze/laterality",
             json={"left": 0.6, "right": 0.4},
@@ -259,8 +270,11 @@ class TestFnirsAnalysis:
 
 
 class TestFnirsTraining:
-    def test_start_training(self, client: TestClient) -> None:
+    def test_start_training(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Training consumes the created session and persists one feedback sample."""
+        grant_biometrics("test_user")
         sr = client.post(
             "/api/v1/fnirs/session/start",
             json={"user_id": "u1", "device": "generic"},
@@ -296,7 +310,10 @@ class TestFnirsTraining:
         assert r3.json()["samples_collected"] == 1
         assert r3.json()["avg_value"] == 0.5
 
-    def test_training_feedback_unknown(self, client: TestClient) -> None:
+    def test_training_feedback_unknown(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/training/nonexistent/feedback",
             json={"values": {}},
@@ -326,7 +343,10 @@ class TestFnirsProtocols:
 
 
 class TestFnirsFusion:
-    def test_fuse_modalities(self, client: TestClient) -> None:
+    def test_fuse_modalities(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/fusion/analyze",
             json={
@@ -337,7 +357,10 @@ class TestFnirsFusion:
         )
         assert r.status_code == 200
 
-    def test_validate_fusion_three(self, client: TestClient) -> None:
+    def test_validate_fusion_three(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/fusion/validate",
             json={"fnirs": {"x": 1}, "eeg": {"x": 1}, "hrv": {"x": 1}},
@@ -348,7 +371,10 @@ class TestFnirsFusion:
         assert body["modalities_present"] == 3
         assert body["fusion_quality"] == "high"
 
-    def test_validate_fusion_two(self, client: TestClient) -> None:
+    def test_validate_fusion_two(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/fusion/validate",
             json={"fnirs": {"x": 1}, "eeg": {"x": 1}},
@@ -356,7 +382,10 @@ class TestFnirsFusion:
         assert r.status_code == 200
         assert r.json()["fusion_quality"] == "medium"
 
-    def test_validate_fusion_single(self, client: TestClient) -> None:
+    def test_validate_fusion_single(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v1/fnirs/fusion/validate",
             json={"fnirs": {"x": 1}},

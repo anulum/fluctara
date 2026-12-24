@@ -64,12 +64,6 @@ def alice(app: FastAPI) -> TestClient:
     return c
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests cover ownership and persistence; the consent gate has its own file."""
-    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
-
-
 def _as(app: FastAPI, uid: str) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
@@ -146,7 +140,10 @@ class TestDeviceOwnerConfinement:
 
 
 class TestSessionOwnerConfinement:
-    def test_foreign_get_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
+    def test_foreign_get_is_not_found(
+        self, app: FastAPI, alice: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         sid = _start_session(alice)
         bob = _as(app, "bob")
         assert bob.get(f"/api/v1/fnirs/session/{sid}").status_code == 404
@@ -155,7 +152,10 @@ class TestSessionOwnerConfinement:
         assert owner.status_code == 200
         assert owner.json()["user_id"] == "alice"
 
-    def test_foreign_stop_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
+    def test_foreign_stop_is_not_found(
+        self, app: FastAPI, alice: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         sid = _start_session(alice)
         bob = _as(app, "bob")
         assert bob.post(f"/api/v1/fnirs/session/{sid}/stop").status_code == 404
@@ -164,8 +164,9 @@ class TestSessionOwnerConfinement:
         assert alice.post(f"/api/v1/fnirs/session/{sid}/stop").status_code == 200
 
     def test_active_listing_scoped_and_excludes_ended(
-        self, app: FastAPI, alice: TestClient
+        self, app: FastAPI, alice: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        grant_biometrics("alice")
         active_sid = _start_session(alice)
         ended_sid = _start_session(alice)
         alice.post(f"/api/v1/fnirs/session/{ended_sid}/stop")
@@ -180,10 +181,17 @@ class TestSessionOwnerConfinement:
 
 
 class TestTrainingOwnerConfinement:
-    def test_foreign_feedback_and_end_are_not_found(self, app: FastAPI, alice: TestClient) -> None:
+    def test_foreign_feedback_and_end_are_not_found(
+        self, app: FastAPI, alice: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         sid = _start_session(alice)
         tid = _start_training(alice, sid)
         bob = _as(app, "bob")
+        refused = bob.post(f"/api/v1/fnirs/training/{tid}/feedback", json={"values": {"hbo": 9.9}})
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("bob")
         assert (
             bob.post(
                 f"/api/v1/fnirs/training/{tid}/feedback", json={"values": {"hbo": 9.9}}
@@ -204,7 +212,10 @@ class TestTrainingOwnerConfinement:
 class TestSharedCalculatorsAndCatalogues:
     """Stateless calculators and static reference are shared across callers."""
 
-    def test_analysis_calculators_shared(self, app: FastAPI) -> None:
+    def test_analysis_calculators_shared(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("bob")
         bob = _as(app, "bob")
         assert (
             bob.post(

@@ -19,7 +19,7 @@ samples survive the round-trip.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -61,12 +61,6 @@ def _fresh_db() -> Iterator[None]:
     yield
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests cover ownership and persistence; the consent gate has its own file."""
-    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
-
-
 def _as(user_id: str) -> TestClient:
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
@@ -86,7 +80,10 @@ class TestRestartSurvival:
         assert [d["id"] for d in revived] == [did]
         assert revived[0] == created.json()
 
-    def test_session_and_ended_status_persist_across_suites(self) -> None:
+    def test_session_and_ended_status_persist_across_suites(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fn")
         alice = _as("alice-fn")
         sid = alice.post("/api/v1/fnirs/session/start", json={"device": "nirx"}).json()["id"]
         assert alice.post(f"/api/v1/fnirs/session/{sid}/stop").json()["ended_at"] is not None
@@ -96,23 +93,40 @@ class TestRestartSurvival:
         assert revived["id"] == sid
         assert revived["ended_at"] is not None
 
-    def test_training_samples_round_trip_through_the_database(self) -> None:
+    def test_training_samples_round_trip_through_the_database(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fn")
         alice = _as("alice-fn")
         sid = alice.post("/api/v1/fnirs/session/start", json={"device": "generic"}).json()["id"]
         tid = alice.post(
             "/api/v1/fnirs/training/start",
             json={"session_id": sid, "protocol": "focus_training", "difficulty": 3},
         ).json()["id"]
-        # Two feedback submissions accumulate two samples.
+        feedback = f"/api/v1/fnirs/training/{tid}/feedback"
+        other = _as("mallory-fn")
+        foreign = {"values": {"hbo": 99.0}}
+        denied = other.post(feedback, json=foreign)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("mallory-fn")
+        assert other.post(feedback, json=foreign).status_code == 404
+
+        # Only the two owner samples may appear in a fresh database session.
         for value in (10.0, 11.0):
-            alice.post(f"/api/v1/fnirs/training/{tid}/feedback", json={"values": {"hbo": value}})
+            accepted = alice.post(feedback, json={"values": {"hbo": value}})
+            assert accepted.status_code == 200
 
         with _TestSession() as fresh_db:
             summary = FNIRSSuite(db=fresh_db).neurofeedback.end_training(tid, user_id="alice-fn")
         assert summary["training_id"] == tid
         assert summary["samples_collected"] == 2
+        assert summary["avg_value"] == 10.5
 
-    def test_owner_lives_in_the_store_column_for_a_session(self) -> None:
+    def test_owner_lives_in_the_store_column_for_a_session(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fn")
         alice = _as("alice-fn")
         sid = alice.post("/api/v1/fnirs/session/start", json={"device": "generic"}).json()["id"]
 
@@ -128,7 +142,10 @@ class TestRestartSurvival:
             )
             assert row.user_id == "alice-fn"
 
-    def test_owner_scoping_holds_on_the_db_backend(self) -> None:
+    def test_owner_scoping_holds_on_the_db_backend(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fn")
         alice = _as("alice-fn")
         sid = alice.post("/api/v1/fnirs/session/start", json={"device": "generic"}).json()["id"]
         did = alice.post("/api/v1/fnirs/device/connect", json={"device": "sensai"}).json()["id"]

@@ -41,12 +41,6 @@ _BASE = "/api/v1/fnirs"
 _app = create_app()
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests cover the analysis; the consent gate has its own file."""
-    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
-
-
 def _as(user_id: str = "fn-user") -> TestClient:
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
@@ -54,7 +48,10 @@ def _as(user_id: str = "fn-user") -> TestClient:
 
 
 class TestSignalQualityAndLaterality:
-    def test_signal_quality_of_a_flat_signal_is_excellent(self) -> None:
+    def test_signal_quality_of_a_flat_signal_is_excellent(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("fn-user")
         cm = _as()
         body = cm.post(
             f"{_BASE}/analyze/signal-quality",
@@ -75,7 +72,8 @@ class TestSignalQualityAndLaterality:
         body = _as().get(f"{_BASE}/analyze/signal-quality").json()
         assert body["quality"] == "excellent"
 
-    def test_laterality_left_dominant(self) -> None:
+    def test_laterality_left_dominant(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("fn-user")
         body = _as().post(f"{_BASE}/analyze/laterality", json={"left": 2.0, "right": 1.0}).json()
         assert body["laterality_index"] == 0.3333
         assert body["dominant"] == "left"
@@ -94,7 +92,9 @@ class TestActivationAndHemodynamicsAliases:
         assert body["activated"] is True
         assert body["delta"] == 0.5
 
-    def test_hemodynamics_frontend_alias_shape(self) -> None:
+    def test_hemodynamics_frontend_alias_shape(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
         cm = _as()
         body = cm.get(f"{_BASE}/analyze/hemodynamics").json()
         assert {"hbo", "hbr", "hbt", "coe"} <= set(body)
@@ -111,6 +111,7 @@ class TestActivationAndHemodynamicsAliases:
             == 422
         )
         # Single-wavelength list returns a structured insufficient_channels error instead of 500.
+        grant_biometrics("fn-user")
         short_wl = cm.post(
             f"{_BASE}/analyze/hemodynamics",
             json={
@@ -124,7 +125,8 @@ class TestActivationAndHemodynamicsAliases:
 
 
 class TestFusionValidate:
-    def test_two_modalities_is_medium(self) -> None:
+    def test_two_modalities_is_medium(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("fn-user")
         cm = _as()
         body = cm.post(
             f"{_BASE}/fusion/validate",
@@ -160,7 +162,10 @@ class TestFusionValidate:
         )
         assert ok_full.status_code == 200
 
-    def test_single_modality_without_fnirs_is_invalid(self) -> None:
+    def test_single_modality_without_fnirs_is_invalid(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("fn-user")
         body = (
             _as()
             .post(
