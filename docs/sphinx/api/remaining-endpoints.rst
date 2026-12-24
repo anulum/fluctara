@@ -1126,6 +1126,16 @@ standard engine pattern with full CRUD operations:
      - 18
      - Wellness recommendations, activity tracking, coaching
 
+**XR session lifetime.** ``POST /api/v3/xr/session/{id}/end`` preserves the
+first end time and duration on retries. The operator's active session count
+excludes ended sessions. After the session ends, changing spatial audio,
+adding a source or recording gaze returns HTTP 409 for an authorised caller.
+Start a new session to continue. Consent and ownership checks still apply.
+
+The owner can still read the gaze analysis. Withdrawing biometric consent
+removes the fixations even after the session ends. Account erasure removes
+the session itself.
+
 **WebXR session lifetime.** Under ``/api/v3/webxr/session/{id}``, a repeated
 ``POST /start`` before stopping preserves the first start time. Samples can
 arrive before start. ``POST /stop`` freezes the sample counts and records

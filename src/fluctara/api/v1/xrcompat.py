@@ -129,6 +129,32 @@ def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
     return session
 
 
+def _open_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Select the caller's live XR session under the lock held through the write.
+
+    Parameters
+    ----------
+    session_id : str
+        Session named by the request.
+    user_id : str
+        Account identified by the token.
+
+    Returns
+    -------
+    dict[str, Any]
+        The session that can still receive gaze or audio changes.
+
+    Raises
+    ------
+    HTTPException
+        A missing or foreign session returns 404. An ended session returns 409.
+    """
+    session = _owned_session(session_id, user_id)
+    if session["ended_at"] is not None:
+        raise HTTPException(409, "This XR session has ended. Start a new session to continue.")
+    return session
+
+
 @router.get("/status")
 def xr_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
     """Report how many XR sessions and rooms run across the platform; operators only."""
@@ -137,7 +163,7 @@ def xr_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
             "service": "XR Immersive",
             "phase": 27,
             "available": True,
-            "active_sessions": len(_sessions),
+            "active_sessions": sum(s["ended_at"] is None for s in _sessions.values()),
             "active_rooms": len(_rooms),
             "environment_count": len(_ENVIRONMENTS),
         }
@@ -178,7 +204,10 @@ def start_xr_session(
             "spatial_position": {"azimuth": 0.0, "elevation": 0.0, "distance": 1.0},
             "audio_sources": [],
         }
-    return _sessions[session_id]
+        return {
+            **_sessions[session_id],
+            "audio_sources": _sessions[session_id]["audio_sources"].copy(),
+        }
 
 
 @router.post("/session/{session_id}/end")
@@ -186,12 +215,13 @@ def end_xr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Mark the caller's XR session ended and record elapsed seconds."""
+    """End the session once and return its original result on retries."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
-        session["ended_at"] = time.time()
-        session["duration_seconds"] = session["ended_at"] - session["started_at"]
-    return session
+        if session["ended_at"] is None:
+            session["ended_at"] = time.time()
+            session["duration_seconds"] = session["ended_at"] - session["started_at"]
+        return dict(session)
 
 
 @router.post("/session/{session_id}/spatial-audio")
@@ -202,13 +232,13 @@ def configure_spatial_audio(
 ) -> dict[str, Any]:
     """Update spherical spatial-audio coordinates on the caller's XR session."""
     with _LOCK:
-        session = _owned_session(session_id, user_id)
+        session = _open_session(session_id, user_id)
         session["spatial_position"] = {
             "azimuth": request.azimuth,
             "elevation": request.elevation,
             "distance": request.distance,
         }
-    return {"session_id": session_id, "spatial_position": session["spatial_position"]}
+        return {"session_id": session_id, "spatial_position": session["spatial_position"]}
 
 
 @router.post("/session/{session_id}/audio-source")
@@ -219,7 +249,7 @@ def add_audio_source(
 ) -> dict[str, Any]:
     """Append a new audio source record to the caller's XR session."""
     with _LOCK:
-        session = _owned_session(session_id, user_id)
+        session = _open_session(session_id, user_id)
         source = request.model_dump()
         source["source_id"] = f"src_{uuid.uuid4().hex[:8]}"
         session["audio_sources"].append(source)
@@ -270,7 +300,7 @@ def record_eye_tracking(
     """Record gaze fixations for the caller's session; needs the biometric choice."""
     require_biometric_choice(user_id)
     with _LOCK:
-        _owned_session(request.session_id, user_id)
+        _open_session(request.session_id, user_id)
         records = _eye_records.setdefault(request.session_id, [])
         for fixation in request.fixations:
             records.append({"timestamp": time.time(), **fixation})

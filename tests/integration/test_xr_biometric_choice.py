@@ -14,6 +14,7 @@ for the caller's XR sessions, while the sessions and other accounts' fixations s
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -26,6 +27,7 @@ import fluctara.api.v1.webxrcompat as webxr
 import fluctara.api.v1.xrcompat as xr
 from fluctara.api.v1.privacy import get_rights_store, require_biometric_choice, reset_rights_store
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.privacy.adapters import CompatMemoryRightsAdapter
 from fluctara.privacy.registry import notice_version_for
 from fluctara.privacy.rights import ComponentStatus, RightsOperation
@@ -135,6 +137,82 @@ def test_forgetting_counts_fixations() -> None:
     assert xr.forget_eye_tracking("xr-mine", nobody) == 0
 
 
+@pytest.fixture
+def xr_operator() -> Iterator[TestClient]:
+    """Use the service's operator configuration and restore it after this case."""
+    previous = os.environ.get(OPERATOR_ENV)
+    os.environ[OPERATOR_ENV] = "xr-operator"
+    try:
+        yield _as("xr-operator")
+    finally:
+        if previous is None:
+            os.environ.pop(OPERATOR_ENV, None)
+        else:
+            os.environ[OPERATOR_ENV] = previous
+
+
+def test_xr_end_preserves_the_first_result_and_excludes_finished_sessions(
+    xr_operator: TestClient,
+) -> None:
+    """Operator counts follow open sessions and retrying end preserves the first duration."""
+    client = _as("xr-active")
+    sid = _xr_session(client)
+    other = _xr_session(xr_operator)
+    status = f"{_XR}/status"
+    assert xr_operator.get(status).json()["active_sessions"] == 2
+    end = f"{_XR}/session/{sid}/end"
+    first = client.post(end).json()
+    assert first["duration_seconds"] == first["ended_at"] - first["started_at"]
+    assert client.post(end).json() == first
+    assert xr_operator.get(status).json()["active_sessions"] == 1
+    assert xr_operator.post(f"{_XR}/session/{other}/end").is_success
+    assert xr_operator.get(status).json()["active_sessions"] == 0
+
+
+def test_xr_end_freezes_gaze_and_audio_without_preventing_erasure() -> None:
+    """Closed sessions keep authorised reads, normal access refusals and deletion."""
+    user = "xr-ended"
+    _grant(user)
+    client = _as(user)
+    sid = _xr_session(client)
+    path = f"{_XR}/session/{sid}"
+    record = f"{_XR}/eye-tracking/record"
+    analysis = f"{_XR}/eye-tracking/{sid}/analysis"
+    body = {"session_id": sid, "fixations": [_FIXATION]}
+    writes = [
+        (record, body),
+        (f"{path}/spatial-audio", {"azimuth": 40}),
+        (f"{path}/audio-source", {"frequency_hz": 125}),
+    ]
+    for url, payload in writes:
+        assert client.post(url, json=payload).is_success
+    ended = client.post(f"{path}/end").json()
+    replies = [client.post(url, json=payload) for url, payload in writes]
+    assert [r.status_code for r in replies] == [409, 409, 409]
+    for reply in replies:
+        assert reply.json() == {
+            "detail": "This XR session has ended. Start a new session to continue."
+        }
+    assert client.post(f"{path}/end").json() == ended
+    assert client.get(analysis).json()["fixation_count"] == 1
+
+    other = _as("xr-foreign")
+    assert other.post(record, json=body).status_code == 403
+    _grant("xr-foreign")
+    for url, payload in writes:
+        assert other.post(url, json=payload).status_code == 404
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+    assert client.post(record, json=body).status_code == 403
+    assert client.get(analysis).json()["fixation_count"] == 0
+    assert client.post(f"{path}/end").json() == ended
+    result = CompatMemoryRightsAdapter().process(RightsOperation.ERASURE, user, "xr-ended")
+    assert result.status == ComponentStatus.COMPLETED
+    assert client.get(analysis).status_code == 404
+    assert client.post(f"{path}/end").status_code == 404
+
+
 def test_webxr_retries_preserve_the_first_start_and_stop() -> None:
     """A retry cannot rewrite the session's timestamps or measured duration."""
     client = _as("webxr-retry")
@@ -242,3 +320,31 @@ def test_webxr_stop_includes_a_sample_already_inside_the_write_lock() -> None:
         stopped = stop.result(60).json()
     assert stopped["eye_samples"] == 1
     assert client.get(path).json() == stopped
+
+
+@pytest.mark.parametrize("admitted_only", [True, False])
+def test_xr_gaze_and_end_are_serialised(admitted_only: bool) -> None:
+    """End can overtake a consent check but cannot split the open check from its write."""
+    owner = "xr-race"
+    _grant(owner)
+    client = _as(owner)
+    sid = _xr_session(client)
+    body = {"session_id": sid, "fixations": [_FIXATION]}
+    check = require_biometric_choice if admitted_only else xr._open_session
+    with (
+        ThreadPoolExecutor(2) as pool,
+        held_after_check(check.__code__) as (checked, resume),
+    ):
+        gaze = pool.submit(client.post, f"{_XR}/eye-tracking/record", json=body)
+        assert checked.wait(60)
+        end = pool.submit(client.post, f"{_XR}/session/{sid}/end")
+        if admitted_only:
+            assert end.result(60).is_success
+        else:
+            with pytest.raises(TimeoutError):
+                end.result(0.5)
+        resume.set()
+        assert gaze.result(60).status_code == (409 if admitted_only else 200)
+        assert end.result(60).is_success
+    summary = client.get(f"{_XR}/eye-tracking/{sid}/analysis").json()
+    assert summary["fixation_count"] == (0 if admitted_only else 1)
