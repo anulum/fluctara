@@ -257,6 +257,7 @@ def audio_routing_toolchain_sha256() -> str:
 
 
 def _find_node(records: list[Any], node_name: str) -> dict[str, Any]:
+    """Require exactly one PipeWire node with the requested name."""
     matches = [
         record
         for record in records
@@ -270,6 +271,7 @@ def _find_node(records: list[Any], node_name: str) -> dict[str, Any]:
 
 
 def _endpoint(record: dict[str, Any]) -> AudioEndpointInventory:
+    """Read the node identity, channel layout and sample rate from the PipeWire record."""
     props = _props(record)
     try:
         node_id = int(record["id"])
@@ -293,6 +295,7 @@ def _endpoint(record: dict[str, Any]) -> AudioEndpointInventory:
 
 
 def _endpoint_rate(record: dict[str, Any]) -> int:
+    """Use the sole advertised format’s fixed rate or its default within the allowed range."""
     info = record.get("info")
     if not isinstance(info, dict):
         raise AudioRoutingProbeError("PipeWire endpoint info is missing")
@@ -318,6 +321,7 @@ def _endpoint_rate(record: dict[str, Any]) -> int:
 
 
 def _active_playback_streams(records: list[Any], playback_node_id: int) -> int:
+    """Count distinct output nodes with active or running links to the playback target."""
     output_nodes: set[int] = set()
     for record in records:
         if not isinstance(record, dict) or record.get("type") != "PipeWire:Interface:Link":
@@ -336,6 +340,7 @@ def _active_playback_streams(records: list[Any], playback_node_id: int) -> int:
 
 
 def _props(record: dict[str, Any]) -> dict[str, Any]:
+    """Return the node properties or an empty mapping for incomplete metadata."""
     info = record.get("info")
     props = info.get("props") if isinstance(info, dict) else None
     return props if isinstance(props, dict) else {}
@@ -345,6 +350,7 @@ def _require_inventory_matches_plan(
     plan: AudioRoutingPlan,
     inventory: AudioRoutingInventory,
 ) -> None:
+    """Reject playback or capture formats that differ from the planned probe."""
     if (
         inventory.playback.sample_rate != plan.sample_rate
         or inventory.capture.sample_rate != plan.sample_rate
@@ -355,6 +361,7 @@ def _require_inventory_matches_plan(
 
 
 def _start_recorder(plan: AudioRoutingPlan, capture_path: Path) -> subprocess.Popen[bytes]:
+    """Start the recorder with the selected PipeWire environment and capture destination."""
     try:
         return start_recorder(_record_command(plan, capture_path), env=_process_environment())
     except OSError as exc:
@@ -362,6 +369,7 @@ def _start_recorder(plan: AudioRoutingPlan, capture_path: Path) -> subprocess.Po
 
 
 def _wait_for_recorder(capture_path: Path, recorder: subprocess.Popen[bytes]) -> None:
+    """Wait up to five seconds for a live recorder to write at least 44 bytes."""
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
         if recorder.poll() is not None:
@@ -373,6 +381,7 @@ def _wait_for_recorder(capture_path: Path, recorder: subprocess.Popen[bytes]) ->
 
 
 def _stop_recorder(recorder: subprocess.Popen[bytes]) -> None:
+    """Interrupt recording and kill the process if it misses the shutdown deadline."""
     if recorder.poll() is not None:
         return
     recorder.send_signal(signal.SIGINT)
@@ -384,6 +393,7 @@ def _stop_recorder(recorder: subprocess.Popen[bytes]) -> None:
 
 
 def _record_command(plan: AudioRoutingPlan, capture_path: Path) -> tuple[str, ...]:
+    """Build the capture command for the planned input node and channel map."""
     return (
         "pw-record",
         "--target",
@@ -405,6 +415,7 @@ def _record_command(plan: AudioRoutingPlan, capture_path: Path) -> tuple[str, ..
 
 
 def _playback_command(plan: AudioRoutingPlan, stimulus_path: Path) -> tuple[str, ...]:
+    """Build the playback command for the stimulus and the planned output node."""
     return (
         "pw-play",
         "--target",
@@ -426,10 +437,12 @@ def _playback_command(plan: AudioRoutingPlan, stimulus_path: Path) -> tuple[str,
 
 
 def _channel_map(channels: int) -> str:
+    """List the auxiliary PipeWire ports in zero-based channel order."""
     return ",".join(f"AUX{index}" for index in range(channels))
 
 
 def _run_process(command: tuple[str, ...], *, timeout: float) -> subprocess.CompletedProcess[str]:
+    """Run a timed probe command and translate process errors into probe failures."""
     try:
         return run_text(command, env=_process_environment(), timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -437,6 +450,7 @@ def _run_process(command: tuple[str, ...], *, timeout: float) -> subprocess.Comp
 
 
 def _process_environment() -> dict[str, str]:
+    """Pass only the search path and available PipeWire connection settings to the probe."""
     environment = {"PATH": os.environ.get("PATH", os.defpath)}
     for name in ("XDG_RUNTIME_DIR", "PIPEWIRE_REMOTE"):
         value = os.environ.get(name)
@@ -446,6 +460,7 @@ def _process_environment() -> dict[str, str]:
 
 
 def _read_capture(path: Path) -> tuple[npt.NDArray[np.float64], int]:
+    """Read frames as a two-dimensional float64 array and return the sample rate in hertz."""
     try:
         samples, sample_rate = sf.read(path, dtype="float64", always_2d=True)
     except (OSError, RuntimeError) as exc:
@@ -454,6 +469,7 @@ def _read_capture(path: Path) -> tuple[npt.NDArray[np.float64], int]:
 
 
 def _capture_frame_count(path: Path) -> int:
+    """Read the frame count from the capture header without loading the samples."""
     try:
         return int(sf.info(path).frames)
     except (OSError, RuntimeError) as exc:
@@ -461,6 +477,7 @@ def _capture_frame_count(path: Path) -> int:
 
 
 def _retain_private_capture(source: Path, destination: Path) -> None:
+    """Copy the recording to a new owner-only file and flush its contents to disk."""
     target = destination.expanduser().resolve()
     if target.exists() or target.is_symlink():
         raise AudioRoutingProbeError("raw capture destination already exists")
@@ -477,6 +494,7 @@ def _retain_private_capture(source: Path, destination: Path) -> None:
 
 
 def _tool_version(command: tuple[str, ...]) -> str:
+    """Read up to 256 characters from the first version line of a successful command."""
     result = _run_process(command, timeout=5.0)
     if result.returncode != 0:
         raise AudioRoutingProbeError("PipeWire tool version query failed")
@@ -487,6 +505,7 @@ def _tool_version(command: tuple[str, ...]) -> str:
 
 
 def _file_sha256(path: Path) -> str:
+    """Compute the source file’s SHA-256 digest in one-mebibyte blocks."""
     digest = hashlib.sha256()
     try:
         with path.open("rb") as stream:
@@ -498,6 +517,7 @@ def _file_sha256(path: Path) -> str:
 
 
 def _utc(value: datetime) -> datetime:
+    """Convert an offset-aware probe timestamp to UTC and reject ambiguous local times."""
     if value.tzinfo is None or value.utcoffset() is None:
         raise AudioRoutingProbeError("audio routing timestamp must include a UTC offset")
     return value.astimezone(UTC)

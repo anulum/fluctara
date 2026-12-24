@@ -39,6 +39,7 @@ def reconcile_recovery(
 
 
 def _deletion_check(database_target: str) -> RecoveryCheck:
+    """Fail if any deletion tombstone awaits reconciliation or the query fails."""
     try:
         engine = create_engine(database_target, pool_pre_ping=True)
         try:
@@ -71,6 +72,7 @@ def _commerce_checks(
     resource_targets: Mapping[str, Path],
     recovery_key: bytes,
 ) -> tuple[RecoveryCheck, ...]:
+    """Check entitlements, downloads and purchase exports for the restored canary."""
     canary = plan.commerce_canary
     database_target = database_targets[canary.database_role]
     asset_root = resource_targets[canary.asset_resource_role]
@@ -151,6 +153,7 @@ def _commerce_checks(
 
 
 def _failed_commerce_checks() -> tuple[RecoveryCheck, ...]:
+    """Mark all three commerce checks as failed with zero verified items."""
     return tuple(
         RecoveryCheck(name=name, state=CheckState.FAILED, count=0)
         for name in (

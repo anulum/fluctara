@@ -159,6 +159,7 @@ class MailReadinessReport:
         return "\n".join(lines)
 
     def _real_send_flag_enabled(self) -> bool:
+        """Read the recorded send flag and default to disabled if its check is absent."""
         for check in self.checks:
             if check.name == "real_send_flag":
                 return "enabled" in check.evidence
@@ -277,6 +278,7 @@ def run_webhouse_mail_readiness(
 
 
 def _mx_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    """Require at least one MX record and match every host against the provider suffix."""
     try:
         records = resolver.mx_records(config.domain)
     except MailReadinessError as exc:
@@ -290,6 +292,7 @@ def _mx_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadine
 
 
 def _spf_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    """Check for one SPF record with the configured include and no explicit permissive all."""
     try:
         txt_records = resolver.txt_records(config.domain)
     except MailReadinessError as exc:
@@ -307,6 +310,7 @@ def _spf_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadin
 
 
 def _dmarc_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    """Require a DMARC policy of quarantine or reject at the configured domain."""
     try:
         records = resolver.txt_records(f"_dmarc.{config.domain}")
     except MailReadinessError as exc:
@@ -319,6 +323,7 @@ def _dmarc_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailRead
 
 
 def _dkim_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    """Look for a DKIM version and public key tag at the configured selector."""
     name = f"{config.dkim_selector}._domainkey.{config.domain}"
     try:
         records = resolver.txt_records(name)
@@ -331,6 +336,7 @@ def _dkim_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadi
 
 
 def _smtp_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailReadinessCheck:
+    """Report whether the SMTP probe negotiated STARTTLS with the configured server."""
     try:
         evidence = tls_probe.smtp_starttls(config.smtp_host, config.smtp_port)
     except MailReadinessError as exc:
@@ -339,6 +345,7 @@ def _smtp_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailRea
 
 
 def _imap_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailReadinessCheck:
+    """Report whether the IMAP probe verified TLS on the configured host and port."""
     try:
         evidence = tls_probe.imap_tls(config.imap_host, config.imap_port)
     except MailReadinessError as exc:
@@ -347,6 +354,7 @@ def _imap_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailRea
 
 
 def _role_mailbox_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    """Check the role mailbox inventory against the requested readiness mode."""
     return _evidence_file_check(
         name="role_mailboxes",
         path=config.role_mailbox_inventory_path,
@@ -358,6 +366,7 @@ def _role_mailbox_check(config: MailReadinessConfig) -> MailReadinessCheck:
 
 
 def _legal_review_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    """Check whether the legal review file is available when sending requires it."""
     return _evidence_file_check(
         name="legal_review",
         path=config.legal_review_path,
@@ -369,6 +378,7 @@ def _legal_review_check(config: MailReadinessConfig) -> MailReadinessCheck:
 
 
 def _seed_evidence_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    """Look for a message ID and passing DMARC plus either DKIM or SPF in seed evidence."""
     if config.seed_evidence_path is None:
         passed = not config.require_real_send_ready and not config.allow_real_send
         summary = (
@@ -403,6 +413,7 @@ def _evidence_file_check(
     ready_summary: str,
     config: MailReadinessConfig,
 ) -> MailReadinessCheck:
+    """Allow deferred evidence only when neither sending nor send readiness is requested."""
     if path is None:
         passed = not config.require_real_send_ready and not config.allow_real_send
         summary = deferred_summary if passed else required_summary
@@ -418,6 +429,7 @@ def _evidence_file_check(
 
 
 def _real_send_flag_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    """Reject an enabled send flag without a configured seed evidence file."""
     if config.allow_real_send and config.seed_evidence_path is None:
         return MailReadinessCheck(
             "real_send_flag",
@@ -434,6 +446,7 @@ def _real_send_flag_check(config: MailReadinessConfig) -> MailReadinessCheck:
 
 
 def _dmarc_policy(records: Iterable[str]) -> str | None:
+    """Read the first DMARC policy tag and normalise its value for comparison."""
     for record in records:
         for part in record.split(";"):
             key, separator, value = part.strip().partition("=")
@@ -443,20 +456,24 @@ def _dmarc_policy(records: Iterable[str]) -> str | None:
 
 
 def _failed(name: str, summary: str, evidence: str) -> MailReadinessCheck:
+    """Record a failed readiness check with its summary and supporting evidence."""
     return MailReadinessCheck(name, False, summary, evidence)
 
 
 def _join_evidence(values: Sequence[str]) -> str:
+    """Join evidence values for display and label an empty result explicitly."""
     if not values:
         return "none"
     return ", ".join(values)
 
 
 def _redacted_path(path: Path) -> str:
+    """Expand the home directory and resolve the evidence path for the report."""
     return str(path.expanduser().resolve())
 
 
 def _run_dig(*args: str) -> tuple[str, ...]:
+    """Run dig with a time limit and collect the nonempty response lines."""
     try:
         # Fixed executable with shell=False; user values are dig arguments only.
         completed = subprocess.run(  # nosec B603
@@ -475,6 +492,7 @@ def _run_dig(*args: str) -> tuple[str, ...]:
 
 
 def _unquote_txt_record(record: str) -> str:
+    """Join quoted TXT fragments in order and trim unquoted responses."""
     parts = re.findall(r'"([^"]*)"', record)
     if parts:
         return "".join(parts)
@@ -492,6 +510,7 @@ def _connect(protocol: str, host: str, port: int, timeout_s: float) -> socket.so
 
 
 def _write_line(sock: socket.socket, line: str) -> None:
+    """Send an ASCII command terminated by the SMTP line ending."""
     try:
         sock.sendall(f"{line}\r\n".encode("ascii"))
     except TimeoutError as exc:
@@ -501,6 +520,7 @@ def _write_line(sock: socket.socket, line: str) -> None:
 
 
 def _read_smtp_response(sock: socket.socket) -> str:
+    """Read one SMTP response chunk and replace undecodable ASCII bytes."""
     try:
         line = sock.recv(4096).decode("ascii", errors="replace")
     except TimeoutError as exc:
@@ -513,6 +533,7 @@ def _read_smtp_response(sock: socket.socket) -> str:
 
 
 def _read_smtp_multiline(sock: socket.socket) -> str:
+    """Collect SMTP response chunks until the final reply line arrives."""
     chunks = [_read_smtp_response(sock)]
     while not _smtp_response_complete("".join(chunks)):
         chunks.append(_read_smtp_response(sock))
@@ -520,6 +541,7 @@ def _read_smtp_multiline(sock: socket.socket) -> str:
 
 
 def _smtp_response_complete(response: str) -> bool:
+    """Recognise a final SMTP line by the three-digit code followed by a space."""
     lines = [line for line in response.splitlines() if line]
     if not lines:
         return False
@@ -528,6 +550,7 @@ def _smtp_response_complete(response: str) -> bool:
 
 
 def _cipher_name(tls: ssl.SSLSocket) -> str:
+    """Return the negotiated cipher name or an explicit unknown value."""
     cipher = tls.cipher()
     if cipher is None:
         return "unknown"

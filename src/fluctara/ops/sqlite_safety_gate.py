@@ -143,6 +143,7 @@ def run_sqlite_safety_gate(
 
 
 def _validate_roots(backup_root: Path, staging_root: Path) -> None:
+    """Require separate backup and staging trees with neither nested in the other."""
     backup = backup_root.expanduser().resolve()
     staging = staging_root.expanduser().resolve()
     if backup == staging:
@@ -154,6 +155,7 @@ def _validate_roots(backup_root: Path, staging_root: Path) -> None:
 
 
 def _staging_targets(databases: Sequence[DatabaseSpec], staging_root: Path) -> dict[str, Path]:
+    """Choose unused staging paths for distinct roles and reject live database paths."""
     if not databases:
         raise SafetyGateError("at least one database is required")
     target_root = staging_root.expanduser().resolve()
@@ -172,6 +174,7 @@ def _staging_targets(databases: Sequence[DatabaseSpec], staging_root: Path) -> d
 
 
 def _verify_staging_targets(targets: Mapping[str, Path]) -> None:
+    """Require a successful integrity check for every staged database."""
     for role, target in targets.items():
         try:
             integrity = staging_integrity_check(target)
@@ -188,6 +191,7 @@ def _staging_environment(
     manifest_path: Path,
     staging_root: Path,
 ) -> dict[str, str]:
+    """Prepare the command environment with the manifest and staged database paths."""
     env = os.environ.copy()
     env["FLUCTARA_GATE_MANIFEST"] = str(manifest_path)
     env["FLUCTARA_GATE_STAGING_ROOT"] = str(staging_root.expanduser().resolve())
@@ -218,12 +222,14 @@ def _ordered_commands(
     migration_command: CommandSpec | None,
     smoke_commands: Sequence[CommandSpec],
 ) -> tuple[CommandSpec, ...]:
+    """Place the optional migration before the smoke checks in execution order."""
     if migration_command is None:
         return tuple(smoke_commands)
     return (migration_command, *tuple(smoke_commands))
 
 
 def _run_command(command: CommandSpec, env: Mapping[str, str]) -> CommandResult:
+    """Capture command output and raise a gate error on a nonzero exit status."""
     completed = subprocess.run(
         command.argv,
         check=False,

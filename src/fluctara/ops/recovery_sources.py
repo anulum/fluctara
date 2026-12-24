@@ -64,6 +64,7 @@ def export_recovery_sources(plan: RecoveryPlan, scratch: Path) -> list[ExportedF
 
 
 def _export_sqlite(source: SQLiteDatabaseSource, scratch: Path) -> ExportedFile:
+    """Create a SQLite backup and identify its database file for the bundle."""
     backup_root = scratch / f"sqlite-{source.role}"
     manifest_path = create_sqlite_backups(
         [DatabaseSpec(source.role, Path(source.source_path))],
@@ -82,6 +83,7 @@ def _export_sqlite(source: SQLiteDatabaseSource, scratch: Path) -> ExportedFile:
 
 
 def _export_postgres(source: PostgreSQLDatabaseSource, scratch: Path) -> ExportedFile:
+    """Dump the configured PostgreSQL database to an archive in the scratch directory."""
     database_url = _required_environment(source.source_url_env, "source database URL")
     archive = scratch / f"postgres-{source.role}.dump"
     command = (
@@ -110,6 +112,7 @@ def _export_postgres(source: PostgreSQLDatabaseSource, scratch: Path) -> Exporte
 
 
 def _export_filesystem(source: FilesystemResourceSource) -> list[ExportedFile]:
+    """Collect files in deterministic order and reject symbolic links within the tree."""
     root = Path(source.source_path).expanduser().resolve()
     if root.is_symlink() or not root.exists():
         raise RecoverySourceError("filesystem recovery source is missing or unsafe")
@@ -138,6 +141,7 @@ def _export_filesystem(source: FilesystemResourceSource) -> list[ExportedFile]:
 
 
 def _export_s3(source: S3ResourceSource, scratch: Path) -> list[ExportedFile]:
+    """Fetch objects under the configured prefix and reject an empty export."""
     try:
         origin, _ = validate_s3_endpoint_origin(source.endpoint_url)
     except ValueError as exc:
@@ -206,6 +210,7 @@ def _export_s3(source: S3ResourceSource, scratch: Path) -> list[ExportedFile]:
 
 
 def _required_environment(name: str, purpose: str) -> str:
+    """Read a required environment value and report its purpose if missing."""
     value = os.environ.get(name)
     if not value:
         raise RecoverySourceError(f"{purpose} environment reference is unset")
@@ -213,6 +218,7 @@ def _required_environment(name: str, purpose: str) -> str:
 
 
 def _object_relative(prefix: str, key: str) -> str:
+    """Strip the configured prefix from an object key and validate the remaining path."""
     expected = f"{prefix}/"
     if not key.startswith(expected):
         raise RecoverySourceError("object key escapes the configured prefix")
@@ -220,6 +226,7 @@ def _object_relative(prefix: str, key: str) -> str:
 
 
 def _safe_relative(value: str) -> str:
+    """Require a nonempty relative POSIX path without parent traversal."""
     path = PurePosixPath(value)
     if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
         raise RecoverySourceError("recovery source path is unsafe")

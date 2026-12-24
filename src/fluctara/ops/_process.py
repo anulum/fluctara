@@ -48,6 +48,7 @@ def start_recorder(argv: tuple[str, ...], *, env: Mapping[str, str]) -> subproce
 
 
 def _arguments(argv: tuple[str, ...]) -> tuple[str, ...]:
+    """Reject an empty argument tuple or an empty executable name before starting a process."""
     if not isinstance(argv, tuple) or not argv or not argv[0]:
         raise ValueError("A non-empty argument vector is required")
     return argv

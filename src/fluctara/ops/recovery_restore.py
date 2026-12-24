@@ -160,6 +160,7 @@ def rollback_recovery_drill(drill_root: Path) -> None:
 
 
 def _prepare_drill_root(root: Path, bundle_root: Path) -> None:
+    """Create a private, marked drill directory separate from the bundle tree."""
     if root.exists():
         raise RecoveryDrillError("recovery drill destination already exists")
     if root == bundle_root or root.is_relative_to(bundle_root) or bundle_root.is_relative_to(root):
@@ -177,6 +178,7 @@ def _restore_entries(
     entries: tuple[BundleEntry, ...],
     recovery_key: bytes,
 ) -> tuple[dict[str, str], dict[str, Path], tuple[RecoveryCheck, ...]]:
+    """Restore the bundle entries and return database targets, resource paths and checks."""
     database_sources = {source.role: source for source in plan.databases}
     database_targets: dict[str, str] = {}
     resource_targets: dict[str, Path] = {}
@@ -232,6 +234,7 @@ def _restore_entries(
 
 
 def _restore_postgres(source: PostgreSQLDatabaseSource, archive: Path) -> str:
+    """Restore a PostgreSQL archive into the configured drill database and return its URL."""
     target_url = os.environ.get(source.restore_url_env)
     if not target_url:
         raise RecoveryDrillError("PostgreSQL restore URL environment reference is unset")
@@ -257,6 +260,7 @@ def _restore_postgres(source: PostgreSQLDatabaseSource, archive: Path) -> str:
 
 
 def _utc(value: datetime) -> datetime:
+    """Require an explicit UTC offset and convert the drill timestamp to UTC."""
     if value.tzinfo is None or value.utcoffset() is None:
         raise RecoveryDrillError("recovery timestamp must include a UTC offset")
     return value.astimezone(UTC)

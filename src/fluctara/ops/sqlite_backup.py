@@ -334,6 +334,7 @@ def _require_integrity(path: Path, message: str) -> str:
 
 
 def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
+    """Back up one database and record its integrity result and journal mode."""
     source = database.path.expanduser().resolve()
     if not source.exists() or not source.is_file():
         raise BackupError(f"source database does not exist: {source}")
@@ -361,6 +362,7 @@ def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
 
 
 def _restore_one(backup_path: Path, target_path: Path) -> None:
+    """Restore the snapshot to the target and check the restored database for corruption."""
     target_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     _sqlite_backup(backup_path, target_path)
     _require_integrity(target_path, f"restored database failed integrity check: {target_path}")
@@ -383,6 +385,7 @@ def _unlink_sqlite_sidecars(path: Path) -> None:
 
 
 def _sqlite_backup(source: Path, target: Path) -> None:
+    """Copy a read-only source via SQLite and check the temporary snapshot before replacement."""
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.tmp")
     if temporary.exists():
@@ -413,6 +416,7 @@ def _sqlite_backup(source: Path, target: Path) -> None:
 
 
 def _target_map(targets: list[DatabaseSpec]) -> dict[str, Path]:
+    """Resolve target paths by database role and reject duplicate roles."""
     target_by_role: dict[str, Path] = {}
     for target in targets:
         if target.role in target_by_role:
@@ -422,6 +426,7 @@ def _target_map(targets: list[DatabaseSpec]) -> dict[str, Path]:
 
 
 def _write_manifest_atomic(path: Path, manifest: BackupManifest) -> None:
+    """Replace the manifest atomically with an owner-only JSON file."""
     temporary = path.with_name(f".{path.name}.tmp")
     temporary.write_text(json.dumps(manifest.to_json(), indent=2, sort_keys=True) + "\n")
     temporary.chmod(0o600)
@@ -430,6 +435,7 @@ def _write_manifest_atomic(path: Path, manifest: BackupManifest) -> None:
 
 
 def _read_manifest(path: Path) -> BackupManifestJson:
+    """Decode the backup manifest and validate its structure before returning it."""
     try:
         raw = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:
@@ -439,6 +445,7 @@ def _read_manifest(path: Path) -> BackupManifestJson:
 
 
 def _validate_manifest_shape(raw: Any) -> None:
+    """Check the manifest fields and validate each database entry."""
     if not isinstance(raw, dict):
         raise BackupError("backup manifest must be a JSON object")
     if not isinstance(raw.get("schema_version"), int):
@@ -457,6 +464,7 @@ def _validate_manifest_shape(raw: Any) -> None:
 
 
 def _validate_entry_shape(raw: Any) -> None:
+    """Check the required fields and journal mode of one manifest entry."""
     if not isinstance(raw, dict):
         raise BackupError("backup manifest entry must be a JSON object")
     for key in ("role", "source_path", "backup_path", "sha256", "integrity_check"):
@@ -470,8 +478,10 @@ def _validate_entry_shape(raw: Any) -> None:
 
 
 def _readonly_uri(path: Path) -> str:
+    """Build a SQLite URI that opens the resolved database path in read-only mode."""
     return path.resolve().as_uri() + "?mode=ro"
 
 
 def _utc_timestamp() -> str:
+    """Return the current UTC time to the second with a trailing Z."""
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")

@@ -96,6 +96,8 @@ class RollbackReceipt:
 
 @dataclass(frozen=True)
 class _SnapshotFrame:
+    """Pair a decoded frame with its owner, tenant, receipt time and payload digest."""
+
     owner_id: str
     tenant_id: str | None
     received_at: datetime
@@ -105,6 +107,8 @@ class _SnapshotFrame:
 
 @dataclass(frozen=True)
 class _Snapshot:
+    """Keep the ordered frames together with the digest used to compare stores."""
+
     frames: tuple[_SnapshotFrame, ...]
     sha256: str
 
@@ -280,6 +284,7 @@ def _migrate_sessions(
     timescale_enabled: bool,
     backup_manifest: Path | None,
 ) -> MigrationReceipt:
+    """Copy and verify one migration, removing its imports if verification fails."""
     started_at = datetime.now(UTC)
     initial = _snapshot(source)
     source.rollback()
@@ -351,6 +356,7 @@ def _migrate_sessions(
 
 
 def _mark_failed_and_remove_imports(session: Session, migration_id: str) -> None:
+    """Delete rows attributed to this migration and record its failure on the target."""
     rows = session.scalars(
         select(EvidenceFrameRecord).where(EvidenceFrameRecord.migration_id == migration_id)
     ).all()
@@ -374,6 +380,7 @@ def _mark_failed_and_remove_imports(session: Session, migration_id: str) -> None
 
 
 def _snapshot(session: Session) -> _Snapshot:
+    """Check the correspondence between source keys and payload rows before decoding."""
     rows = session.scalars(
         select(EvidenceFrameRecord).order_by(
             EvidenceFrameRecord.owner_id,
@@ -400,6 +407,7 @@ def _snapshot_for_identities(
     session: Session,
     source_frames: tuple[_SnapshotFrame, ...],
 ) -> _Snapshot:
+    """Read the target frames selected by the source owner, tenant and frame identities."""
     frames: list[_SnapshotFrame] = []
     store = EvidenceFrameStore(session)
     for item in source_frames:
@@ -418,6 +426,7 @@ def _snapshot_for_identities(
 
 
 def _snapshot_rows(rows: Sequence[EvidenceFrameRecord]) -> _Snapshot:
+    """Unseal each payload and verify its digest and identifying fields against the row."""
     frames: list[_SnapshotFrame] = []
     for row in rows:
         plaintext = field_seal.unseal(row.payload_json)
@@ -451,6 +460,7 @@ def _snapshot_rows(rows: Sequence[EvidenceFrameRecord]) -> _Snapshot:
 
 
 def _snapshot_frames(frames: tuple[_SnapshotFrame, ...]) -> _Snapshot:
+    """Order frames by owner, tenant and frame ID before computing the snapshot digest."""
     ordered = tuple(
         sorted(frames, key=lambda item: (item.owner_id, item.tenant_id or "", item.frame.frame_id))
     )
@@ -475,6 +485,7 @@ def _backup_sqlite_source(
     backup_root: Path | None,
     migration_id: str,
 ) -> Path | None:
+    """Back up a file-backed SQLite source before switching evidence stores."""
     url = make_url(source_url)
     database = url.database
     if url.get_backend_name() != "sqlite" or database is None or database in ("", ":memory:"):
@@ -490,6 +501,7 @@ def _backup_sqlite_source(
 
 
 def _database_fingerprint(database_url: str) -> str:
+    """Hash the database location and driver without including credentials or query options."""
     url = make_url(database_url)
     identity = {
         "backend": url.get_backend_name(),
@@ -504,12 +516,14 @@ def _database_fingerprint(database_url: str) -> str:
 
 
 def _validate_migration_id(value: str) -> str:
+    """Require a migration identifier of one to 128 characters from the permitted set."""
     if _MIGRATION_ID.fullmatch(value) is None:
         raise ValueError("migration_id must be 1-128 safe identifier characters")
     return value
 
 
 def _utc(value: datetime) -> datetime:
+    """Treat naive database timestamps as UTC and convert aware values to UTC."""
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)

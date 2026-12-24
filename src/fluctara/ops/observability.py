@@ -439,6 +439,7 @@ class OperationalObservability:
         request: OperationalObservationCreate,
         now: datetime,
     ) -> tuple[OperationalAlertRecord, bool]:
+        """Open or update a correlated incident and reject reuse of a resolved correlation."""
         incident = _digest(
             {
                 "owner_id": owner,
@@ -490,6 +491,7 @@ class OperationalObservability:
         return alert, True
 
     def _alert_view(self, row: OperationalAlertRecord) -> OperationalAlert:
+        """Combine the stored alert with its required paging record."""
         page = self._session.scalar(
             select(OperationalPageRecord).where(OperationalPageRecord.alert_id == row.alert_id)
         )
@@ -509,6 +511,7 @@ class OperationalObservability:
         )
 
     def _observation(self, owner: str, idempotency_key: str) -> OperationalObservationRecord | None:
+        """Find the observation for one owner and idempotency key."""
         return self._session.scalar(
             select(OperationalObservationRecord).where(
                 OperationalObservationRecord.owner_id == owner,
@@ -518,6 +521,7 @@ class OperationalObservability:
 
     @staticmethod
     def _observation_view(row: OperationalObservationRecord) -> OperationalObservation:
+        """Convert a stored observation into the response returned to the caller."""
         return OperationalObservation(
             event_id=row.event_id,
             idempotency_key=row.idempotency_key,
@@ -541,6 +545,7 @@ class OperationalObservability:
         fact: ProjectionFact,
         now: datetime,
     ) -> OperationalProjectionRecord:
+        """Build a projection row with a stable identity for the owner and fact."""
         identity = _digest(
             {
                 "owner_id": owner,
@@ -560,6 +565,7 @@ class OperationalObservability:
         )
 
     def _commit(self) -> None:
+        """Roll back a failed commit and report it as an operational store error."""
         try:
             self._session.commit()
         except Exception as exc:
@@ -568,11 +574,13 @@ class OperationalObservability:
 
     @classmethod
     def _lock(cls, identity: str) -> threading.RLock:
+        """Select the shared lock for an identity using a stable digest."""
         digest = hashlib.sha256(identity.encode()).digest()
         return cls._locks[int.from_bytes(digest[:2], "big") % cls._LOCK_COUNT]
 
 
 def _needs_alert(request: OperationalObservationCreate) -> bool:
+    """Check severity and outcome before applying signal thresholds in matching units."""
     if request.severity is OperationalSeverity.CRITICAL:
         return True
     if request.outcome in {OperationalOutcome.FAILED, OperationalOutcome.STOPPED}:
@@ -588,6 +596,7 @@ def _needs_alert(request: OperationalObservationCreate) -> bool:
 
 
 def _max_severity(current: str, requested: OperationalSeverity) -> str:
+    """Keep the higher severity when another observation joins the incident."""
     order = {
         OperationalSeverity.INFO.value: 0,
         OperationalSeverity.WARNING.value: 1,
@@ -597,17 +606,20 @@ def _max_severity(current: str, requested: OperationalSeverity) -> str:
 
 
 def _validate_owner(value: str) -> str:
+    """Require a printable owner identifier of one to 128 characters."""
     if _OWNER.fullmatch(value) is None:
         raise ValueError("operational owner_id must contain 1-128 printable characters")
     return value
 
 
 def _digest(value: object) -> str:
+    """Hash a compact JSON representation with keys in deterministic order."""
     payload = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _utc(value: datetime) -> datetime:
+    """Treat naive observation timestamps as UTC and convert aware values to UTC."""
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)

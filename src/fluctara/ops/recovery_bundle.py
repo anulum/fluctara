@@ -200,6 +200,7 @@ def _export_and_encrypt(
     root: Path,
     recovery_key: bytes,
 ) -> tuple[BundleEntry, ...]:
+    """Export the planned sources in private scratch space and encrypt each payload in order."""
     payload_root = root / "payload"
     payload_root.mkdir(mode=0o700)
     entries: list[BundleEntry] = []
@@ -217,6 +218,7 @@ def _export_and_encrypt(
 
 
 def _encrypt_export(exported: ExportedFile, target: Path, recovery_key: bytes) -> BundleEntry:
+    """Encrypt one exported file and record the plaintext and ciphertext digests."""
     plaintext = exported.path.read_bytes()
     plaintext_digest = hashlib.sha256(plaintext).hexdigest()
     nonce = secrets.token_bytes(12)
@@ -247,6 +249,7 @@ def _encrypt_export(exported: ExportedFile, target: Path, recovery_key: bytes) -
 
 
 def _entry_aad(entry: BundleEntry) -> bytes:
+    """Encode the file identity and plaintext metadata as authenticated data."""
     return json.dumps(
         {
             "file_kind": entry.file_kind.value,
@@ -262,6 +265,7 @@ def _entry_aad(entry: BundleEntry) -> bytes:
 
 
 def _write_manifest(root: Path, manifest: RecoveryManifest, recovery_key: bytes) -> None:
+    """Write the canonical manifest and its authentication tag to separate files."""
     rendered = (canonical_recovery_json(manifest) + "\n").encode()
     signature = hmac.new(_authentication_key(recovery_key), rendered, hashlib.sha256).hexdigest()
     _write_private(root / MANIFEST_NAME, rendered)
@@ -269,6 +273,7 @@ def _write_manifest(root: Path, manifest: RecoveryManifest, recovery_key: bytes)
 
 
 def _write_private(path: Path, payload: bytes) -> None:
+    """Create an owner-only file exclusively and flush the payload to disk."""
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "wb") as stream:
         stream.write(payload)
@@ -277,18 +282,22 @@ def _write_private(path: Path, payload: bytes) -> None:
 
 
 def _authentication_key(key: bytes) -> bytes:
+    """Derive the key used to authenticate the recovery manifest."""
     return _derive_key(key, b"fluctara-recovery-manifest-auth-v1")
 
 
 def _encryption_key(key: bytes) -> bytes:
+    """Derive the key used to encrypt recovery payloads."""
     return _derive_key(key, b"fluctara-recovery-payload-encryption-v1")
 
 
 def _derive_key(key: bytes, info: bytes) -> bytes:
+    """Derive a 32-byte key for the supplied purpose using HKDF with SHA-256."""
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(key)
 
 
 def _inside(root: Path, relative: str) -> Path:
+    """Resolve a bundle path and reject paths that escape the root."""
     candidate = (root / relative).resolve()
     if not candidate.is_relative_to(root):
         raise RecoveryBundleError("recovery path escapes its bundle root")
@@ -296,6 +305,7 @@ def _inside(root: Path, relative: str) -> Path:
 
 
 def _require_bundle_root(root: Path) -> None:
+    """Require a valid bundle marker and reject symbolic links to the marker."""
     marker = root / BUNDLE_MARKER
     if not marker.is_file() or marker.is_symlink():
         raise RecoveryBundleError("recovery bundle marker is missing")
@@ -304,10 +314,12 @@ def _require_bundle_root(root: Path) -> None:
 
 
 def _remove_task_directory(path: Path) -> None:
+    """Remove the task directory and all of its contents."""
     shutil.rmtree(path)
 
 
 def _utc(value: datetime) -> datetime:
+    """Require an explicit UTC offset and convert the bundle timestamp to UTC."""
     if value.tzinfo is None or value.utcoffset() is None:
         raise RecoveryBundleError("recovery timestamp must include a UTC offset")
     return value.astimezone(UTC)
