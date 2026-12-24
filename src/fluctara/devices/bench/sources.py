@@ -78,6 +78,14 @@ SOURCES: MappingProxyType[str, CitedSource] = MappingProxyType(
                 quote="00 : Pulsed at fCLK / 2^21; 01 : Pulsed at fCLK / 2^20",
             ),
             CitedSource(
+                source_id="brainbit.eeg.sample_rate",
+                title="BrainBit device recommendations",
+                document="BrainBit Developer Zone, retrieved 2026-12-24",
+                locator="BrainBit EEG channels and sampling frequency",
+                url="https://sdk.brainbit.com/device-recommendation/",
+                quote="a sampling frequency of 250 Hz",
+            ),
+            CitedSource(
                 source_id="openbci.cyton.sample_rate",
                 title="Cyton Data Format",
                 document=_OPENBCI_DOCS,

@@ -29,6 +29,8 @@ from fluctara.devices.neuro.brainflow_adapter import (
 )
 
 FIXED = (
+    BoardIds.BRAINBIT_BOARD,
+    BoardIds.BRAINBIT_BLED_BOARD,
     BoardIds.UNICORN_BOARD,
     BoardIds.MUSE_S_BLED_BOARD,
     BoardIds.MUSE_2_BLED_BOARD,

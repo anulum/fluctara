@@ -114,6 +114,8 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.MUSE_S: "MUSE_S_BOARD",
         DeviceType.NEUROSITY_CROWN: "CROWN_BOARD",
         DeviceType.UNICORN_HYBRID_BLACK: "UNICORN_BOARD",
+        DeviceType.BRAINBIT: "BRAINBIT_BOARD",
+        DeviceType.BRAINBIT_BLED: "BRAINBIT_BLED_BOARD",
         DeviceType.EMOTIBIT: "EMOTIBIT_BOARD",
         DeviceType.SHIMMER3_GSR_PLUS: "SHIMMER3_BOARD",
     }

@@ -118,6 +118,15 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
             ("event.marker", "1"),
         }
     ),
+    DeviceType.BRAINBIT: frozenset(
+        {
+            ("eeg.potential", "uV"),
+            ("electrode.impedance", "Ohm"),
+            ("device.battery_charge", "%"),
+            ("event.marker", "1"),
+        }
+    ),
+    DeviceType.BRAINBIT_BLED: frozenset({("eeg.potential", "uV"), ("event.marker", "1")}),
     DeviceType.UNICORN_HYBRID_BLACK: frozenset(
         {
             ("eeg.potential", "uV"),
@@ -133,6 +142,7 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
 #: Rows a catalogued board declares and refuses by design, as (preset, key, reason). Shimmer3
 #: stores its accelerometer, gyroscope, temperature, ECG and battery rows as raw ADC counts.
 EXPECTED_REFUSED: Mapping[DeviceType, frozenset[tuple[int, str, str]]] = {
+    DeviceType.BRAINBIT_BLED: frozenset({(0, "battery_channel", UNIT_NOT_CITED)}),
     DeviceType.SHIMMER3_GSR_PLUS: frozenset(
         {
             (0, "ecg_channels", RAW_COUNTS_UNCALIBRATED),
@@ -235,7 +245,7 @@ def test_every_citation_names_its_kind_and_source(info: Any) -> None:
             assert len(citation.claim.split()) < 15, key
 
 
-def test_the_vendor_statements_are_the_crown_and_unicorn_rows() -> None:
+def test_the_vendor_statements_are_the_brainbit_crown_and_unicorn_rows() -> None:
     """The weaker kind is visible: these units are the vendor's words, not read in code."""
     vendor = {
         (info.board_id, key): citation.claim
@@ -245,13 +255,18 @@ def test_the_vendor_statements_are_the_crown_and_unicorn_rows() -> None:
     }
     crown = BoardIds.CROWN_BOARD.value
     unicorn = BoardIds.UNICORN_BOARD.value
+    brainbit = BoardIds.BRAINBIT_BOARD.value
     assert set(vendor) == {
+        (brainbit, "resistance_channels"),
+        (brainbit, "battery_channel"),
         (crown, "eeg_channels"),
         (unicorn, "eeg_channels"),
         (unicorn, "accel_channels"),
         (unicorn, "gyro_channels"),
         (unicorn, "battery_channel"),
     }
+    assert "Ohm" in vendor[(brainbit, "resistance_channels")]
+    assert "0 to 100%" in vendor[(brainbit, "battery_channel")]
     assert "Microvolt readings" in vendor[(crown, "eeg_channels")]
     assert vendor[(unicorn, "eeg_channels")] == "EEG channel 1 in microvolts"
     assert vendor[(unicorn, "accel_channels")] == "Accelerometer X in g"

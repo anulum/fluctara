@@ -239,6 +239,29 @@ SOURCED_ROW_UNITS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
             "BrainFlow 5.24.0 (915009af) openbci/ganglion_wifi.cpp:240-243 starts the rows at "
             "0.0, :300 fills them"
         ),
+        # BrainBit caches each reading until its next notification.
+        (7, "resistance_channels"): SourcedRowUnit(
+            "impedance",
+            "electrode.impedance",
+            "Ohm",
+            0.0,
+            "https://sdk.brainbit.com/class-description-channeltype/ (retrieved 2026-12-24), "
+            "Resistance. BrainFlow 5.24.0 (915009af) neuromd/brainbit.cpp:45-48, 419-422, "
+            "470-501 copies the last reading for T3, T4, O1 and O2.",
+            kind=VENDOR_STATEMENT,
+            claim="Electrode resistance. Unit of measurement: Ohm.",
+        ),
+        (7, "battery_channel"): SourcedRowUnit(
+            "battery",
+            "device.battery_charge",
+            "%",
+            -1.0,
+            "https://sdk.brainbit.com/class-description-batterychannel/ (retrieved 2026-12-24), "
+            "BatteryChannel. BrainFlow 5.24.0 (915009af) neuromd/brainbit.cpp:44, 423, "
+            "461-469 stores the last notification unchanged.",
+            kind=VENDOR_STATEMENT,
+            claim="battery level in the range from 0 to 100%",
+        ),
         # UNICORN_BOARD: the value g.tec's library reports in every scan, not a placeholder.
         (8, "battery_channel"): SourcedRowUnit(
             "battery",
@@ -331,6 +354,8 @@ _MUSE = {
 #: deliberately absent: their channels carry no site until the user declares one.
 FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
     {
+        7: ("T3", "T4", "O1", "O2"),  # BrainBit, :277
+        18: ("T3", "T4", "O1", "O2"),  # BrainBit BLED112, :381
         8: ("Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"),  # Unicorn, :289
         21: ("TP9", "AF7", "AF8", "TP10"),  # Muse S over BLED, :402
         22: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2 over BLED, :436
@@ -393,6 +418,28 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                 ),
                 "accel_channels": UnitCitation(
                     "g", LIBRARY_CODE, f"{_BF}openbci/cyton_daisy.cpp:55, :154-169 (pairs averaged)"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # BrainBit and the legacy BLED112 transport use different drivers.
+        7: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}neuromd/brainbit.cpp:415-418 (T3, T4, O1, O2 in volts times 1e6)",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        18: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}neuromd/brainbit_bglib/callbacks.cpp:209-252 "
+                    "(2.4 V times 1e6 divided by 0xFFFFF and gain 6)",
                 ),
                 "marker_channel": _MARKER,
             }

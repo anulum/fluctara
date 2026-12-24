@@ -296,9 +296,57 @@ _CYTON_DAISY = _test_signal_procedure(
     rate_source="openbci.cyton_daisy.sample_rate",
     counter=CounterSpec(modulus=128, divisor=2),
 )
+_WITHOUT_REFERENCE = (
+    CheckSpec(
+        check_id="signal_path_reference",
+        required=True,
+        unit_ucum="1",
+        scale_exponent=0,
+        description="A sourced signal-path reference; none exists for this path yet.",
+    ),
+    *_INFORMATIONAL,
+)
+_BRAINBIT = BenchProcedure(
+    procedure_id="bench.eeg.brainbit.signal_path",
+    version=1,
+    title="BrainBit four-channel signal path over BrainFlow",
+    device_types=frozenset({DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED}),
+    transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Keep the headset off the body. Record the hardware revision, firmware and unit digest.",
+        "For BrainBit use one discoverable headset on Windows or macOS. For BLED112 supply "
+        "the dongle serial port and confirm the selected address.",
+        "Capture ten minutes. Verify four EEG rows in T3, T4, O1, O2 order at 250 Hz. "
+        "Check the marker separately from EEG.",
+        "For the native driver check the last reported resistance and battery values. "
+        "Exclude unreported samples. For BLED112 confirm the battery row was refused.",
+        "Disconnect, reconnect the same device and record another minute. Seal the capture "
+        "and compare the decoded content with its replay.",
+    ),
+    rationale=(
+        "BrainBit describes the electrodes and sampling rate at "
+        "https://sdk.brainbit.com/device-recommendation/ (retrieved 2026-12-24). "
+        "These are layout checks. No amplitude or timing tolerance is established.",
+    ),
+    checks=(
+        CheckSpec(
+            check_id="declared_rate_hz",
+            required=True,
+            unit_ucum="Hz",
+            scale_exponent=0,
+            description="Sampling rate the replayed frames declare.",
+            comparator=Comparator.EQ,
+            limit=250,
+            source_id="brainbit.eeg.sample_rate",
+        ),
+        *_WITHOUT_REFERENCE,
+    ),
+)
+_SPECIFIC = (_CYTON, _CYTON_DAISY, _BRAINBIT)
 _REFERENCED = frozenset(
     (device, transport)
-    for bench in (_CYTON, _CYTON_DAISY)
+    for bench in _SPECIFIC
     for device in bench.device_types
     for transport in bench.transports
 )
@@ -321,20 +369,11 @@ _UNREFERENCED = BenchProcedure(
         "No primary source gives a signal-path reference for these paths in version 1, so the "
         "required reference check cannot be measured and the record stays incomplete.",
     ),
-    checks=(
-        CheckSpec(
-            check_id="signal_path_reference",
-            required=True,
-            unit_ucum="1",
-            scale_exponent=0,
-            description="A sourced signal-path reference; none exists for this path yet.",
-        ),
-        *_INFORMATIONAL,
-    ),
+    checks=_WITHOUT_REFERENCE,
 )
 
 PROCEDURES: MappingProxyType[tuple[str, int], BenchProcedure] = MappingProxyType(
-    {(bench.procedure_id, bench.version): bench for bench in (_CYTON, _CYTON_DAISY, _UNREFERENCED)}
+    {(bench.procedure_id, bench.version): bench for bench in (*_SPECIFIC, _UNREFERENCED)}
 )
 
 
@@ -396,7 +435,7 @@ def procedure_for(
         raise ValueError(
             f"no adapter is implemented for {device_type.value} over {transport.value}"
         )
-    for bench in (_CYTON, _CYTON_DAISY):
+    for bench in _SPECIFIC:
         if device_type in bench.device_types and transport in bench.transports:
             return bench
     return _UNREFERENCED
