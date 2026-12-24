@@ -72,7 +72,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if self._enable_hsts:
             response.headers[HSTS_HEADER] = HSTS_VALUE
         # Relax CSP for Swagger/ReDoc so CDN scripts load.
-        if any(request.url.path.startswith(p) for p in _DOCS_PATHS):
+        if any(request.scope["path"].startswith(p) for p in _DOCS_PATHS):
             response.headers[CSP_HEADER] = CSP_DOCS
         else:
             response.headers[CSP_HEADER] = self._csp

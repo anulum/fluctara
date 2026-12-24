@@ -203,12 +203,11 @@ class RateLimiterMiddleware:
 
     def _matches(self, request: Request, policy: RateLimitPolicy) -> bool:
         """Apply path exclusions before checking the prefix or exact path and allowed methods."""
-        if request.url.path in policy.excluded_paths:
+        path: str = request.scope["path"]  # what the router matches, unlike ``request.url``
+        if path in policy.excluded_paths:
             return False
-        prefix_matches = policy.path_prefix is not None and request.url.path.startswith(
-            policy.path_prefix
-        )
-        exact_matches = request.url.path in policy.exact_paths
+        prefix_matches = policy.path_prefix is not None and path.startswith(policy.path_prefix)
+        exact_matches = path in policy.exact_paths
         if (policy.path_prefix or policy.exact_paths) and not (prefix_matches or exact_matches):
             return False
         return not policy.methods or request.method.upper() in policy.methods

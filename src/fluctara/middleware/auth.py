@@ -115,7 +115,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         the matching CSRF token. Successful verification supplies the
         account, authentication method, starting tier and operator status.
         """
-        path = request.url.path
+        # The router matches this value. ``request.url`` drops tabs and line breaks from it.
+        path: str = request.scope["path"]
         public_get = request.method == "GET" and any(
             path == prefix or path.startswith(f"{prefix}/") for prefix in _PUBLIC_GET_PREFIXES
         )

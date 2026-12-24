@@ -138,7 +138,7 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
             content_type = request.headers.get("content-type", "").lower()
             media_type = content_type.split(";", 1)[0].strip()
             streamed_limit = (
-                self._streamed_zip_paths.get(request.url.path)
+                self._streamed_zip_paths.get(request.scope["path"])
                 if request.method == "POST" and media_type == "application/zip"
                 else None
             )

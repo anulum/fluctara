@@ -261,7 +261,8 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
         from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 
-        if request.url.path in QUOTA_EXEMPT_PATHS:
+        path: str = request.scope["path"]  # what the router matches, unlike ``request.url``
+        if path in QUOTA_EXEMPT_PATHS:
             exempt: Response = await call_next(request)
             return exempt
         user_id = getattr(request.state, "user_id", None) or anonymous_key(
@@ -278,7 +279,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
                 self._evict_oldest()
 
         authenticated = bool(getattr(request.state, "user_id", None))
-        if authenticated and request.url.path == AMBIENT_CHUNK_PATH:
+        if authenticated and path == AMBIENT_CHUNK_PATH:
             admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
             if admission_id:
                 metered = await run_in_threadpool(
@@ -287,7 +288,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
                 if metered:
                     admitted_response: Response = await call_next(request)
                     return admitted_response
-        elif authenticated and request.url.path == SLEEP_AUDIO_RENDER_PATH:
+        elif authenticated and path == SLEEP_AUDIO_RENDER_PATH:
             admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
             if admission_id:
                 active = await run_in_threadpool(
@@ -325,7 +326,6 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
             )
 
         # Resource-specific quotas
-        path = request.url.path
         for prefix, resource_name in RESOURCE_PATHS.items():
             if path != AMBIENT_CHUNK_PATH and path.startswith(prefix):
                 used = await self._increment_bucket(user_id, resource_name)
