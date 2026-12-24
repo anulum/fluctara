@@ -35,7 +35,7 @@ from fluctara.devices.bench.evaluate import evaluate_capture
 from fluctara.devices.bench.replay import replay_brainflow_capture, replay_conformance_receipt
 from fluctara.devices.bench.session import bench_device_info, record_brainflow_session
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
-from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
+from fluctara.devices.errors import DeviceNotIntegratedError, LocalHardwareRuntimeRequiredError
 from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro.brainflow_adapter import (
@@ -43,6 +43,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     BrainFlowAdapter,
     BrainFlowPlayback,
     describe_brainflow_presets,
+    parse_brainflow_descriptor,
 )
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -410,3 +411,42 @@ def test_serial_decoder_reads_signed_samples_and_counter_wrap(device: DeviceType
     finally:
         os.close(slave)
         os.close(master)
+
+
+@pytest.mark.parametrize(
+    ("device", "key", "channels", "rate"),
+    [
+        (DeviceType.PIEEG, "eeg_channels", 8, 250),
+    ],
+)
+def test_unavailable_board_refuses_voltage_and_replay(
+    device: DeviceType, key: str, channels: int, rate: int, tmp_path: Path
+) -> None:
+    """A real descriptor does not establish that the driver supplies signed microvolts."""
+    info = DEVICE_CATALOG[device]
+    descriptor = BoardShim.get_board_descr(info.board_id, 0)
+    assert descriptor[key] == list(range(1, channels + 1))
+    assert descriptor["sampling_rate"] == info.sample_rate == rate
+    assert parse_brainflow_descriptor(0, descriptor, board_id=info.board_id) is None
+    assert describe_brainflow_presets(info.board_id, fallback_rate_hz=rate) == []
+
+    adapter = BrainFlowAdapter(info)
+    assert adapter.active_modalities == ()
+    assert adapter.replay_streams() == []
+    with pytest.raises(DeviceNotIntegratedError):
+        adapter.connect()
+
+    manager = DeviceOrchestrator()
+    row = next(item for item in manager.list_catalog() if item["device_type"] == device.value)
+    assert row["integration"] == IntegrationStatus.NOT_INTEGRATED.value
+    assert row["server_connectable"] is False
+    with pytest.raises(DeviceNotIntegratedError):
+        manager.connect(device, owner="alice", capability_device_id="device_alpha")
+    with pytest.raises(ValueError, match="no BrainFlow path to replay"):
+        manager.connect(
+            device,
+            owner="alice",
+            capability_device_id="device_alpha",
+            brainflow_playback=BrainFlowPlayback({0: tmp_path / "recording.tsv"}),
+        )
+    assert manager.status()["connections"] == {}

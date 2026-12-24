@@ -112,6 +112,7 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.OPENBCI_GANGLION: "GANGLION_BOARD",
         DeviceType.MUSE_2016: "MUSE_2016_BOARD",
         DeviceType.MUSE_2016_BLED: "MUSE_2016_BLED_BOARD",
+        DeviceType.PIEEG: "PIEEG_BOARD",
         DeviceType.ENOPHONE: "ENOPHONE_BOARD",
         DeviceType.MUSE_2: "MUSE_2_BOARD",
         DeviceType.MUSE_S: "MUSE_S_BOARD",

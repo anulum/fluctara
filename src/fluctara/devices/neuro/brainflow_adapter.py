@@ -56,7 +56,7 @@ from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
-from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceTransport
 from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
     BrainFlowVersionUnauditedError,
@@ -771,6 +771,17 @@ def _extract_channel_rows(raw: object) -> list[int]:
     return []
 
 
+# A known unusable BrainFlow path must not inherit generic ExG units from
+# the descriptor or from the catalogue fallback used during offline replay.
+_UNAVAILABLE_BRAINFLOW_BOARDS = frozenset(
+    info.board_id
+    for info in DEVICE_CATALOG.values()
+    if info.board_id >= 0
+    and not info.brainflow_connectable
+    and any(path.transport is DeviceTransport.BRAINFLOW_LOCAL for path in info.paths)
+)
+
+
 def _descriptor_rate(
     descr: Mapping[str, Any],
     fallback_rate_hz: float,
@@ -778,6 +789,8 @@ def _descriptor_rate(
     installed_version: str | None,
 ) -> float | None:
     """Resolve a rate only for descriptors whose board version permits streaming."""
+    if board_id in _UNAVAILABLE_BRAINFLOW_BOARDS:
+        return None
     if board_id in CATALOGUED_ROW_CITATIONS and installed_version != AUDITED_BRAINFLOW_VERSION:
         # Units proved for one release say nothing about another.
         return None
@@ -964,7 +977,8 @@ def describe_brainflow_presets(
 ) -> list[BrainFlowPresetLayout]:
     """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
 
-    Preset ``0`` (default) is always retained when present. Additional presets
+    Boards with an unavailable local BrainFlow path return no layouts.
+    For usable boards, the default preset is retained when present. Additional presets
     (auxiliary / ancillary) are included whenever they introduce at least one
     modality not already covered by an earlier preset, so boards such as Muse 2/S
     and EmotiBit stream all native modalities while boards whose default preset is
@@ -1494,6 +1508,8 @@ class BrainFlowAdapter:
 
     def _fallback_layout(self) -> BrainFlowPresetLayout | None:
         """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
+        if self._info.board_id in _UNAVAILABLE_BRAINFLOW_BOARDS:
+            return None
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
             return None
         sites = fixed_montage_sites(self._info.board_id, list(self._info.eeg_channels))
