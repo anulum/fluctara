@@ -477,19 +477,22 @@ def _capture_frame_count(path: Path) -> int:
 
 
 def _retain_private_capture(source: Path, destination: Path) -> None:
-    """Copy the recording to a new owner-only file and flush its contents to disk."""
-    target = destination.expanduser().resolve()
-    if target.exists() or target.is_symlink():
-        raise AudioRoutingProbeError("raw capture destination already exists")
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    """Publish a complete owner-only recording without replacing an existing entry."""
+    target = destination.expanduser().absolute()
     try:
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with source.open("rb") as input_stream, os.fdopen(descriptor, "wb") as output_stream:
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (
+            source.open("rb") as input_stream,
+            tempfile.NamedTemporaryFile(dir=target.parent, mode="wb") as output_stream,
+        ):
             shutil.copyfileobj(input_stream, output_stream, length=1024 * 1024)
             output_stream.flush()
             os.fsync(output_stream.fileno())
+            # A hard link claims the final name atomically and leaves any winner untouched.
+            os.link(output_stream.name, target)
+    except FileExistsError as exc:
+        raise AudioRoutingProbeError("raw capture destination already exists") from exc
     except OSError as exc:
-        target.unlink(missing_ok=True)
         raise AudioRoutingProbeError("raw capture custody failed") from exc
 
 

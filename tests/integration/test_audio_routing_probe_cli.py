@@ -13,8 +13,10 @@ import json
 import stat
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from threading import Barrier
 from typing import Any, cast
 
 import pytest
@@ -287,12 +289,38 @@ def test_raw_capture_custody_is_explicit_private_and_verified(
 ) -> None:
     _install_fake_pipewire(tmp_path, monkeypatch)
     raw = tmp_path / "private" / "capture.wav"
-    envelope = run_audio_routing_probe(_plan(retain_raw_capture=True), raw_capture_path=raw)
-    assert envelope.receipt.raw_capture_retained
+    start = Barrier(2)
+
+    def retain() -> bool:
+        """Start both probes together and distinguish a name collision from other errors."""
+        start.wait(timeout=10)
+        try:
+            envelope = run_audio_routing_probe(_plan(retain_raw_capture=True), raw_capture_path=raw)
+        except AudioRoutingProbeError as exc:
+            assert "already exists" in str(exc)
+            return False
+        assert envelope.receipt.raw_capture_retained
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(retain) for _ in range(2)]
+        assert sorted(attempt.result() for attempt in attempts) == [False, True]
     assert raw.is_file()
     assert stat.S_IMODE(raw.stat().st_mode) == 0o600
+    assert list(raw.parent.iterdir()) == [raw]
+    recording = raw.read_bytes()
+    assert recording.startswith(b"RIFF")
     with pytest.raises(AudioRoutingProbeError, match="already exists"):
         run_audio_routing_probe(_plan(retain_raw_capture=True), raw_capture_path=raw)
+    assert raw.read_bytes() == recording
+
+    link = tmp_path / "redirect.wav"
+    target = tmp_path / "other.wav"
+    link.symlink_to(target)
+    with pytest.raises(AudioRoutingProbeError, match="already exists"):
+        run_audio_routing_probe(_plan(retain_raw_capture=True), raw_capture_path=link)
+    assert link.is_symlink()
+    assert not target.exists()
 
 
 def test_inventory_counts_only_active_distinct_playback_streams(
