@@ -1024,18 +1024,37 @@ class TestTerraWebhook:
         assert response.status_code == 200
         assert response.json()["signature_verified"] is True
 
-    def test_signed_delivery_is_exempt_from_the_anonymous_quota(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An exhausted free budget does not refuse a signed Terra delivery."""
-        from fluctara.middleware import quota_manager as quota
+    @pytest.mark.usefixtures("terra_replay_db")
+    def test_signed_delivery_is_exempt_from_the_anonymous_quota(self) -> None:
+        """An exhausted free budget does not refuse or count a signed Terra delivery."""
+        from fluctara.middleware.quota_manager import TIER_QUOTAS
+        from fluctara.middleware.shared_counters import SqliteSharedCounterStore
 
-        monkeypatch.setitem(quota.TIER_QUOTAS, "free", 1)
         metered = "/api/v1/membership/tiers/zzz-nonexistent-for-quota-test"
-        issued_at = int(time.time())
-        with TestClient(create_app(), client=("203.0.113.50", 50000)) as client:
+        app = create_app()
+        address = "203.0.113.50"
+        with TestClient(app, client=(address, 50000)) as client:
+            store = app.state.shared_counters
+            assert isinstance(store, SqliteSharedCounterStore)
+            limit = TIER_QUOTAS["free"]
+
+            def count_request() -> int:
+                """Charge one request to the anonymous client's daily budget."""
+                return store.increment_quota(
+                    subject_key=f"anonymous:{address}", bucket="_total", window_seconds=86400
+                )
+
+            for expected in range(1, limit):
+                assert count_request() == expected
             assert client.get(metered).status_code == 404
-            assert client.get(metered).status_code == 429
+            refused = client.get(metered)
+            assert refused.status_code == 429
+            assert refused.json() == {
+                "detail": "Daily request quota exceeded",
+                "tier": "free",
+                "limit": limit,
+            }
+            issued_at = int(time.time())
             statuses = [
                 client.post(
                     self.URL,
@@ -1048,6 +1067,8 @@ class TestTerraWebhook:
                 ).status_code
                 for offset in range(5)
             ]
+            # The refused request counted once. The five signed deliveries did not.
+            assert count_request() == limit + 2
         assert statuses == [200, 200, 200, 200, 200]
 
     def test_replay_is_already_processed_and_a_stale_copy_stays_invalid(
