@@ -16,9 +16,11 @@ Tests cover:
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from fluctara.spaceweather.observation import (
     BASIS,
@@ -29,13 +31,6 @@ from fluctara.spaceweather.observation import (
     geomagnetic_activity,
 )
 from fluctara.spaceweather.provider import SpaceWeatherProvider
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
-
 
 # ─── Observation model ───
 
@@ -224,11 +219,22 @@ class TestPipelineWiring:
 class TestCGMAPI:
     """CGM routes used by the session pipeline."""
 
-    def test_adaptation_returns_glucose_data(self, client: Any) -> None:
+    def test_adaptation_returns_glucose_data(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A supplied reading gets the adaptation rule's full answer."""
-        r = client.post("/api/v1/cgm/adaptation", json={"glucose_mg_dl": 120, "trend": "stable"})
+        path = "/api/v1/cgm/adaptation"
+        sample = {"glucose_mg_dl": 120, "trend": "stable"}
+        denied = client.post(path, json=sample)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("test_user")
+        r = client.post(path, json=sample)
         assert r.status_code == 200
         d = r.json()
+        assert d["current_glucose_mg_dl"] == 120
+        assert d["source"] == "caller_supplied"
+        assert d["protocol_action"] == "continue"
         assert "current_glucose_mg_dl" in d
         assert "trend" in d
         assert "protocol_action" in d
@@ -237,7 +243,7 @@ class TestCGMAPI:
         assert d["glucose_range"] in {"below_range", "above_range", "in_range"}
         assert d["protocol_action"] in {"pause", "shift_alpha", "continue"}
 
-    def test_demo_readings_returns_24h(self, client: Any) -> None:
+    def test_demo_readings_returns_24h(self, client: TestClient) -> None:
         """The demonstration day has 96 labelled readings."""
         r = client.post("/api/v1/cgm/demo-readings")
         assert r.status_code == 200
@@ -254,10 +260,13 @@ class TestCGMAPI:
             assert reading["device"] == "demo_cgm"
             assert 40 <= reading["value_mg_dl"] <= 310
 
-    def test_summary_with_demo_readings(self, client: Any) -> None:
+    def test_summary_with_demo_readings(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The demonstration day can be summarised."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
+        grant_biometrics("test_user")
         s = client.post("/api/v1/cgm/summary", json={"readings": readings})
         assert s.status_code == 200
         d = s.json()
@@ -269,10 +278,13 @@ class TestCGMAPI:
         assert 0.0 <= d["time_in_range_pct"] <= 100.0
         assert d["min_mg_dl"] <= d["mean_mg_dl"] <= d["max_mg_dl"]
 
-    def test_hourly_profile_with_demo_readings(self, client: Any) -> None:
+    def test_hourly_profile_with_demo_readings(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The demonstration day has an average for every hour."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
+        grant_biometrics("test_user")
         h = client.post("/api/v1/cgm/hourly", json={"readings": readings})
         assert h.status_code == 200
         d = h.json()
@@ -282,15 +294,23 @@ class TestCGMAPI:
             assert 0 <= int(hour_str) <= 23
             assert isinstance(avg, float)
 
-    def test_export_csv_format(self, client: Any) -> None:
+    def test_export_csv_format(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The demonstration day exports a header and 96 rows."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
+        grant_biometrics("test_user")
         c = client.post("/api/v1/cgm/export/csv", json={"readings": readings})
         assert c.status_code == 200
         lines = c.text.strip().split("\n")
         assert lines[0] == "timestamp,value_mg_dl,device"
         assert len(lines) == 97  # header + 96 readings
+        for line, reading in zip(lines[1:], readings, strict=True):
+            timestamp, value, device = line.split(",")
+            assert timestamp == reading["timestamp"]
+            assert float(value) == reading["value_mg_dl"]
+            assert device == reading["device"]
 
 
 # ─── CGMReportBuilder: unit tests ───
