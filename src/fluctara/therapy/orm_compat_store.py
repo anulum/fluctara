@@ -41,15 +41,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from fluctara.db.models import AuditEntry
+from fluctara.db.models import AuditEntry, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
-
-# A generous ceiling for the global status aggregate. ``get_therapy_status``
-# reports the process-wide active-session count; because a sealed row cannot be
-# filtered in SQL on its JSON payload, the count is computed by unsealing and
-# scanning the session rows. This bound keeps that scan finite; a compat stub is
-# never expected to hold anywhere near this many live sessions.
-_STATUS_SCAN_LIMIT = 100_000
 
 
 class ORMTherapyCompatStore(PersistentEngineMixin):
@@ -77,16 +70,22 @@ class ORMTherapyCompatStore(PersistentEngineMixin):
         """Persist ``session`` under its own id, owned by its ``user_id``."""
         self._store("session", session["id"], session, user_id=session["user_id"])
 
-    def count_active_sessions(self) -> int:
-        """Count sessions still open (``ended_at`` is ``None``) across all users.
+    def count_active_sessions(self, user_id: str) -> int:
+        """Count every open session without decoding another account's data.
 
-        Mirrors the original global ``active_sessions`` gauge. Sealed rows cannot
-        be filtered in SQL on the JSON payload, so this unseals and scans up to
-        :data:`_STATUS_SCAN_LIMIT` session rows — acceptable for a status
-        aggregate on a compat stub.
+        The end time is sealed. Stream only the owner's payloads in batches
+        so the count stays exact without retaining a full history in memory.
         """
-        sessions = self._list_entities("session", limit=_STATUS_SCAN_LIMIT)
-        return sum(1 for s in sessions if s["ended_at"] is None)
+        if self._db is None:
+            sessions = self._list_entities("session", user_id=user_id, limit=None)
+            return sum(session["ended_at"] is None for session in sessions)
+
+        rows = (
+            self._db.query(GenericStore.data_json)
+            .filter_by(engine=self._engine_name, entity_type="session", user_id=user_id)
+            .yield_per(64)
+        )
+        return sum(self._decode_payload(payload)["ended_at"] is None for (payload,) in rows)
 
     # -- profiles -------------------------------------------------------------
 
@@ -102,9 +101,9 @@ class ORMTherapyCompatStore(PersistentEngineMixin):
         """Persist ``profile`` under its ``user_id``, owned by that same id."""
         self._store("profile", profile["user_id"], profile, user_id=profile["user_id"])
 
-    def count_profiles(self) -> int:
-        """Count stored profiles across all users (global status gauge)."""
-        return self._count_entities("profile")
+    def count_profiles(self, user_id: str) -> int:
+        """Count the caller's profile without opening its contents."""
+        return self._count_entities("profile", user_id=user_id)
 
     # -- audit ----------------------------------------------------------------
 

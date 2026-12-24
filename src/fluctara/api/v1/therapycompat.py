@@ -678,16 +678,17 @@ def _basic_session_view(session: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/status")
 def get_therapy_status(
+    user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    """Return the surface status and session and profile counts."""
+    """Return service status and the caller's active session and profile counts."""
     with _LOCK:
         return {
             "status": "operational",
             "phase": 31,
             "module": "ai_therapeutic_engine",
-            "active_sessions": store.count_active_sessions(),
-            "total_profiles": store.count_profiles(),
+            "active_sessions": store.count_active_sessions(user_id),
+            "total_profiles": store.count_profiles(user_id),
             "frameworks": len(_FRAMEWORKS_CATALOGUE),
         }
 

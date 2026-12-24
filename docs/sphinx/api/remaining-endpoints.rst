@@ -463,6 +463,11 @@ Therapy
 
 Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.
 
+**Therapy status.** ``GET /api/v3/therapy/status`` counts only the signed-in
+account's open sessions (``active_sessions``) and stored profile
+(``total_profiles``, either 0 or 1). Ending a session lowers the active
+count and leaves the profile in place.
+
 **Mood and questionnaires.** Both ``/api/v1/therapy`` and ``/api/v3/therapy``
 require an active ``PUR-BIOMETRIC`` choice for logging and reading mood,
 weekly summaries, questionnaire scoring and progress. A refusal returns

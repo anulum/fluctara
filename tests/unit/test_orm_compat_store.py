@@ -46,7 +46,9 @@ class TestInMemoryFallback:
         store = ORMTherapyCompatStore(db=None)
         store.save_session(_session("sess_open", "alice", ended=False))
         store.save_session(_session("sess_done", "alice", ended=True))
-        assert store.count_active_sessions() == 1
+        store.save_session(_session("sess_other", "bob", ended=False))
+        assert store.count_active_sessions("alice") == 1
+        assert store.count_active_sessions("eve") == 0
 
     def test_profile_round_trip_and_count(self) -> None:
         store = ORMTherapyCompatStore(db=None)
@@ -54,7 +56,9 @@ class TestInMemoryFallback:
         store.save_profile(_profile("alice"))
         store.save_profile(_profile("bob"))
         assert store.get_profile("alice") is not None
-        assert store.count_profiles() == 2
+        assert store.count_profiles("alice") == 1
+        assert store.count_profiles("bob") == 1
+        assert store.count_profiles("eve") == 0
 
     def test_record_audit_is_a_noop_without_a_db(self) -> None:
         store = ORMTherapyCompatStore(db=None)

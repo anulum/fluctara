@@ -155,6 +155,59 @@ class TestStatus:
         assert body["phase"] == 31
         assert body["frameworks"] == 6
 
+    def test_status_counts_only_owned_records(self, client: TestClient) -> None:
+        """Keep counts local across starts and ends, even with a foreign query id."""
+        other = _as("status_other")
+
+        def counts(account: TestClient) -> tuple[int, int]:
+            """Read the authenticated account's integer gauges over HTTP."""
+            response = account.get("/api/v3/therapy/status?user_id=test_user")
+            assert response.status_code == 200, response.text
+            body = response.json()
+            active, profiles = body["active_sessions"], body["total_profiles"]
+            assert type(active) is int and type(profiles) is int
+            return active, profiles
+
+        first = _start_session(client)
+        assert counts(other) == (0, 0)
+        _start_session(client)
+        _start_session(other)
+        assert counts(client) == (2, 1)
+        assert counts(other) == (1, 1)
+        ended = client.post(f"/api/v3/therapy/session/{first['session_id']}/end", json={})
+        assert ended.status_code == 200, ended.text
+        assert counts(client) == (1, 1)
+        assert counts(other) == (1, 1)
+
+    def test_status_includes_older_open_sessions(self, client: TestClient) -> None:
+        """Count beyond a single batch and the default 100-row listing."""
+        with get_session() as db:
+            store = ORMTherapyCompatStore(db=db)
+            for index in range(130):
+                store.save_session(
+                    {
+                        "id": f"sess_{index:012d}",
+                        "user_id": "test_user",
+                        "ended_at": None if index % 2 else "2026-01-01T00:00:00Z",
+                    }
+                )
+        response = client.get("/api/v3/therapy/status")
+        assert response.status_code == 200, response.text
+        assert response.json()["active_sessions"] == 65
+
+    def test_status_never_opens_foreign_records(self, client: TestClient) -> None:
+        """An unreadable foreign session and profile cannot disrupt the caller."""
+        _start_session(_as("status_other"))
+        _start_session(client)
+        with get_session() as db:
+            rows = db.query(GenericStore).filter_by(engine="therapy_compat", user_id="status_other")
+            assert rows.update({GenericStore.data_json: "phi1:invalid"}) == 2
+            db.commit()
+        response = client.get("/api/v3/therapy/status")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert (body["active_sessions"], body["total_profiles"]) == (1, 1)
+
 
 # -----------------------------------------------------------------------------
 # Sessions
