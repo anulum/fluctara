@@ -473,3 +473,34 @@ def test_muse_bench_withholds_missing_inconsistent_and_fractional_rates(
         == (CheckOutcome.NOT_MEASURED, None)
     )
     assert record.verdict is BenchVerdict.INCOMPLETE
+
+
+@pytest.mark.parametrize("lost", [0, 1, 3])
+def test_enophone_distinguishes_loss_from_counter_wrap(lost: int) -> None:
+    """Count gaps across the 16-bit boundary without treating wraparound as loss."""
+    info = DEVICE_CATALOG[DeviceType.ENOPHONE]
+    recorder = CaptureRecorder(payload_encoding=PayloadEncoding.BRAINFLOW_ROWS_F64LE, start_ns=0)
+    sink = brainflow_chunk_sink(recorder, counter_row=0)
+    recorder.add_lifecycle(LifecycleKind.CONNECTED, arrival_ns=0)
+    for index, counter in enumerate((65534, 65535, lost, lost + 1)):
+        data = np.zeros((BoardShim.get_num_rows(info.board_id), 1))
+        data[0, 0] = counter
+        data[1:5, 0] = (-23.5, 11.25, -7.75, 3.125)
+        elapsed = index + (lost if index >= 2 else 0)
+        data[5, 0] = 1_796_334_000.0 + elapsed / 250
+        sink("default", data, (elapsed + 1) * 4_000_000)
+    recorder.add_lifecycle(LifecycleKind.DISCONNECTED, arrival_ns=(5 + lost) * 4_000_000)
+    procedure = "bench.eeg.enophone.signal_path"
+    target = _target("enophone").model_copy(update={"runtime_version": version("brainflow")})
+    draft = _seal(recorder, procedure, target)
+    for frame in replay_brainflow_capture(draft, info).frames:
+        recorder.add_frame(frame)
+    capture = _seal(recorder, procedure, target)
+    replay = replay_brainflow_capture(capture, info)
+    assert replay.matches
+    record = _evaluate(capture, replay)
+    checks = _checks(record)
+    assert checks["declared_rate_hz"] == (CheckOutcome.PASS, 250)
+    assert checks["lost_samples"] == (CheckOutcome.MEASURED_ONLY, lost)
+    assert checks["signal_path_reference"] == (CheckOutcome.NOT_MEASURED, None)
+    assert record.verdict is BenchVerdict.INCOMPLETE

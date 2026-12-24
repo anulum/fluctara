@@ -62,7 +62,7 @@ CALLIBRI = {
 
 
 @pytest.fixture(
-    params=[*BRAINBIT, *CALLIBRI, *SERIAL_BOARDS, *MUSE_2016],
+    params=[*BRAINBIT, *CALLIBRI, *SERIAL_BOARDS, *MUSE_2016, DeviceType.ENOPHONE],
     ids=[
         "native",
         "bled112",
@@ -74,6 +74,7 @@ CALLIBRI = {
         "ironbci32",
         "muse2016",
         "muse2016_bled",
+        "enophone",
     ],
 )
 def device(request: pytest.FixtureRequest) -> DeviceType:
@@ -97,6 +98,8 @@ def playback(device: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
     else:
         for row in descr["eeg_channels"]:
             data[row] = row * 10
+        if device is DeviceType.ENOPHONE:
+            data[1:5] = np.array([-23.5, 11.25, -7.75, 3.125])[:, None]
         if device in BRAINBIT:
             data[descr["battery_channel"]] = -1
         if device is DeviceType.BRAINBIT:
@@ -180,6 +183,13 @@ def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
         for i, c in enumerate(frame.channels)
         if c.body_site is not None
     ]
+    if device is DeviceType.ENOPHONE:
+        assert sites == [("A2", -23.5), ("A1", 11.25), ("C4", -7.75), ("C3", 3.125)]
+        assert [(c.measure_id, c.unit_ucum) for c in frame.channels] == [
+            ("eeg.potential", "uV")
+        ] * 4 + [("event.marker", "1")]
+        assert frame.sampling_rate.numerator_hz == 250 * frame.sampling_rate.denominator
+        return
     assert sites == [("T3", 10), ("T4", 20), ("O1", 30), ("O2", 40)]
     missing = {n.channel_index for n in frame.quality if n.code == "not_reported"}
     if device is DeviceType.BRAINBIT:
@@ -319,6 +329,8 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     if device in SERIAL_BOARDS:
         family = device.value
         rate = SERIAL_BOARDS[device][1]
+    if device is DeviceType.ENOPHONE:
+        family = device.value
     if device in MUSE_2016:
         family = "muse_2016"
         rate = 256

@@ -381,6 +381,7 @@ FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
         21: ("TP9", "AF7", "AF8", "TP10"),  # Muse S over BLED, :402
         22: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2 over BLED, :436
         23: ("CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4"),  # Crown, :470
+        37: ("A2", "A1", "C4", "C3"),  # Enophone, :654
         38: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2, :665
         39: ("TP9", "AF7", "AF8", "TP10"),  # Muse S, :699
         41: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2016, :746
@@ -510,6 +511,17 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                     "2026-12-05), the guide's table row for the raw EEG stream; BrainFlow copies "
                     f"the values unscaled ({_BF}neurosity/notion_osc.cpp:218-219)",
                     claim=".brainwaves('raw') | Microvolt readings from 8 channels",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        37: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}enophone/enophone.cpp:159-177 (signed integer division by 256, "
+                    "then times 5 V / 8388608 / 100 times 1e6)",
                 ),
                 "marker_channel": _MARKER,
             }

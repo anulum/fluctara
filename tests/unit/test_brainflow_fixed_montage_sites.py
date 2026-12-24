@@ -37,6 +37,7 @@ FIXED = (
     BoardIds.MUSE_S_BLED_BOARD,
     BoardIds.MUSE_2_BLED_BOARD,
     BoardIds.CROWN_BOARD,
+    BoardIds.ENOPHONE_BOARD,
     BoardIds.MUSE_2_BOARD,
     BoardIds.MUSE_S_BOARD,
 )

@@ -99,6 +99,7 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
         )
         for device in (DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED)
     },
+    DeviceType.ENOPHONE: frozenset({("eeg.potential", "uV"), ("event.marker", "1")}),
     DeviceType.MUSE_2: frozenset(
         {
             ("eeg.potential", "uV"),

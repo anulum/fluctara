@@ -449,10 +449,37 @@ _MUSE_2016 = BenchProcedure(
 )
 
 
+_ENOPHONE = BenchProcedure(
+    procedure_id="bench.eeg.enophone.signal_path",
+    version=1,
+    title="Enophone Bluetooth EEG over BrainFlow",
+    device_types=frozenset({DeviceType.ENOPHONE}),
+    transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Keep the headphones off the body. Record the hardware revision, firmware and unit "
+        "digest. Pair locally and select the paired address, required on Linux.",
+        "Capture ten minutes. Check EEG polarity and connector order A2, A1, C4, C3 with "
+        "a documented bench signal. Verify 250 Hz and a separate marker.",
+        "Inspect the packet number across the transition from 65535 to zero. Report missing "
+        "samples separately from host arrival jitter.",
+        "Reconnect to the same headphones, record another minute and seal both captures. "
+        "Compare decoded content with replay. Keep pairing addresses out of shared logs.",
+    ),
+    rationale=(
+        "BrainFlow 5.24.0 enophone/enophone.cpp:125-179 timestamps on the host and takes "
+        "the packet number modulo 65536. No signal amplitude tolerance is established.",
+    ),
+    checks=_rate_checks(250, "enophone.sample_rate"),
+    counter=CounterSpec(modulus=65536, divisor=1),
+)
+
+
 _SPECIFIC = (
     _CYTON,
     _CYTON_DAISY,
     _BRAINBIT,
+    _ENOPHONE,
     _MUSE_2016,
     _freeeeg_procedure(DeviceType.FREEEEG32),
     _freeeeg_procedure(DeviceType.FREEEEG128),

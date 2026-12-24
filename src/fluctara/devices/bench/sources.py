@@ -86,6 +86,7 @@ SOURCES: MappingProxyType[str, CitedSource] = MappingProxyType(
                     quote=f'{{"sampling_rate", {rate}}}',
                 )
                 for model, title, rate, line in (
+                    ("enophone", "Enophone", 250, 648),
                     ("freeeeg32", "FreeEEG32", 512, 362),
                     ("freeeeg128", "FreeEEG128", 256, 940),
                     ("ironbci_32", "IronBCI32", 512, 1149),
