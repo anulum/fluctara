@@ -15,7 +15,7 @@ attribute everything to the caller, and reject cross-user writes.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 
@@ -29,12 +29,6 @@ from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.intelligence.session_feed import band_to_goal
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise recordings; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.sessions.require_biometric_choice", lambda user_id: None)
 
 
 @pytest.fixture(scope="module")
@@ -51,6 +45,11 @@ def client(
     """Keep every case's durable session and intelligence stores isolated."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
+    previous_tracker = intel._tracker
+    previous_store = sessions_module._store
+    previous_service = arsis._service
+    previous_optimizer = intel._optimizer
+    previous_hydrated = intel._hydrated.copy()
     intel._optimizer = None
     intel._tracker = None
     intel._hydrated.clear()
@@ -61,16 +60,22 @@ def client(
     try:
         yield c
     finally:
-        intel._optimizer = None
-        intel._tracker = None
+        if sessions_module._store is not None:
+            sessions_module._store.close()
+        if intel._tracker is not None:
+            intel._tracker.close()
+        arsis.reset_arsis_service()
+        sessions_module._store = previous_store
+        intel._tracker = previous_tracker
+        arsis._service = previous_service
+        intel._optimizer = previous_optimizer
         intel._hydrated.clear()
-        arsis._service = None
-        sessions_module._store = None
+        intel._hydrated.update(previous_hydrated)
 
 
 def _complete_session(client: TestClient, *, target_hz: float = 10.0, evs: float = 82.0) -> str:
     sid = client.post("/api/v1/sessions", json={"protocol_id": "alpha_10hz"}).json()["id"]
-    client.post(
+    recording = client.post(
         f"/api/v1/sessions/{sid}/recording",
         json={
             "samples": [
@@ -79,6 +84,8 @@ def _complete_session(client: TestClient, *, target_hz: float = 10.0, evs: float
             ]
         },
     )
+    assert recording.status_code == 200
+    assert recording.json() == {"session_id": sid, "samples_added": 2}
     r = client.patch(
         f"/api/v1/sessions/{sid}",
         json={"duration_s": 600, "evs_avg": evs, "evs_grade": "B", "evs_peak": 90.0},
@@ -87,7 +94,10 @@ def _complete_session(client: TestClient, *, target_hz: float = 10.0, evs: float
     return cast("str", sid)
 
 
-def test_completion_feeds_all_three_engines(client: TestClient) -> None:
+def test_completion_feeds_all_three_engines(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("alice")
     sid = _complete_session(client)
     assert client.get(f"/api/v1/sessions/{sid}").json()["state"]["intelligence_fed"] is True
 
@@ -102,10 +112,16 @@ def test_completion_feeds_all_three_engines(client: TestClient) -> None:
     assert stats["average_effectiveness"] is None
 
 
-def test_completion_is_idempotent(client: TestClient) -> None:
+def test_completion_is_idempotent(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("alice")
     sid = _complete_session(client)
     # A second PATCH carrying a score must not feed the engines again.
-    client.patch(f"/api/v1/sessions/{sid}", json={"evs_avg": 82.0})
+    replay = client.patch(f"/api/v1/sessions/{sid}", json={"evs_avg": 82.0})
+    assert replay.status_code == 200
+    stats = arsis.get_arsis_service().get_user_stats("alice")
+    assert stats["score_summaries"]["session_evs"] == {"samples": 1, "mean": 0.82}
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
     assert len(intel._lazy_tracker().list_recent(10)) == 1
 
@@ -117,25 +133,51 @@ def test_session_is_attributed_to_creator(client: TestClient) -> None:
     assert stored.user_id == "alice"
 
 
-def test_other_user_cannot_update_session(client: TestClient) -> None:
+def test_other_user_cannot_update_session(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     sid = client.post("/api/v1/sessions", json={"protocol_id": "x"}).json()["id"]
     bob = TestClient(client.app)
     bob.headers["Authorization"] = f"Bearer {create_token('bob', _AUTH_SECRET)}"
+    grant_biometrics("bob")
     assert bob.patch(f"/api/v1/sessions/{sid}", json={"evs_avg": 50.0}).status_code == 404
 
 
-def test_completion_without_recording_still_feeds_recommender(client: TestClient) -> None:
+def test_completion_without_recording_still_feeds_recommender(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     # No telemetry → no delivered frequency → optimiser/ARSIS skipped, but the
     # recommender's outcome tracker still records the session.
     sid = client.post("/api/v1/sessions", json={"protocol_id": "p"}).json()["id"]
-    client.patch(f"/api/v1/sessions/{sid}", json={"duration_s": 300, "evs_avg": 70.0})
+    path = f"/api/v1/sessions/{sid}"
+    recording = client.post(
+        f"{path}/recording", json={"samples": [{"t_s": 1.0, "target_hz": 10.0, "eeg_alpha": 0.5}]}
+    )
+    assert recording.status_code == 403
+    assert recording.json()["detail"]["reason"] == "missing_grant"
+    assert client.get(f"{path}/recording").json()["sample_count"] == 0
+
+    score = {"duration_s": 300, "evs_avg": 70.0}
+    denied = client.patch(path, json=score)
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+    assert not client.get(path).json()["state"].get("intelligence_fed")
+    assert intel._lazy_tracker().list_recent(10) == []
+    assert intel._lazy_optimizer().get_profile("alice").session_count == 0
+    stats = arsis.get_arsis_service().get_user_stats("alice")
+    assert stats["score_summaries"]["session_evs"]["samples"] == 0
+    grant_biometrics("alice")
+    assert client.patch(path, json=score).status_code == 200
     assert len(intel._lazy_tracker().list_recent(10)) == 1
     assert intel._lazy_optimizer().get_profile("alice").session_count == 0
 
 
-def test_fed_outcome_is_owner_scoped_end_to_end(client: TestClient) -> None:
+def test_fed_outcome_is_owner_scoped_end_to_end(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     # The feed binds the outcome to the session's creator, so /insights and
     # /recommend read it back for that user only.
+    grant_biometrics("alice")
     _complete_session(client)
     outcome_sid = intel._lazy_tracker().list_recent(1)[0].session_id
 
@@ -153,12 +195,16 @@ def test_fed_outcome_is_owner_scoped_end_to_end(client: TestClient) -> None:
     ]
 
 
-def test_fed_outcome_persists_across_restart(client: TestClient) -> None:
+def test_fed_outcome_persists_across_restart(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    grant_biometrics("alice")
     _complete_session(client)
     # Restart: drop the in-memory engines; hydration replays the persisted reward.
     intel._optimizer = None
     intel._hydrated.clear()
     client.post("/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"})
+    assert ("alice", "maximize_entrainment") in intel._hydrated
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
 
 
