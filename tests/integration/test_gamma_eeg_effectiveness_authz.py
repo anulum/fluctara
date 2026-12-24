@@ -18,7 +18,7 @@ stateful route rejects an anonymous caller with 401.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from starlette.testclient import TestClient
@@ -62,14 +62,6 @@ def _calc_payload(session_id: str, *, stressed: bool) -> dict[str, object]:
         "measurements": [m, m],
         "session_data": {"duration_s": 600, "target_duration_s": 600, "completed": True},
     }
-
-
-@pytest.fixture(autouse=True)
-def _effectiveness_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
-    )
 
 
 @pytest.fixture(scope="module")
@@ -190,7 +182,10 @@ class TestEegOwnerScoping:
 
 
 class TestEffectivenessOwnerScoping:
-    def test_foreign_cannot_read_score(self, api: TestClient) -> None:
+    def test_foreign_cannot_read_score(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         assert (
             api.post(
                 "/api/v2/effectiveness/calculate",
@@ -201,21 +196,41 @@ class TestEffectivenessOwnerScoping:
         )
         assert api.get("/api/v2/effectiveness/session/s1", headers=_BOB).status_code == 404
 
-    def test_foreign_calculate_does_not_overwrite(self, api: TestClient) -> None:
+    def test_foreign_calculate_does_not_overwrite(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         alice = api.post(
             "/api/v2/effectiveness/calculate",
             json=_calc_payload("s1", stressed=False),
             headers=_ALICE,
         )
+        assert alice.status_code == 200
         alice_score = alice.json()["overall_score"]
-        api.post(
-            "/api/v2/effectiveness/calculate", json=_calc_payload("s1", stressed=True), headers=_BOB
-        )
-        after = api.get("/api/v2/effectiveness/session/s1", headers=_ALICE)
+        calculate = "/api/v2/effectiveness/calculate"
+        session = "/api/v2/effectiveness/session/s1"
+        payload = _calc_payload("s1", stressed=True)
+        denied = api.post(calculate, json=payload, headers=_BOB)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        assert api.get(session, headers=_BOB).status_code == 404
+
+        grant_biometrics("bob")
+        bob = api.post(calculate, json=payload, headers=_BOB)
+        assert bob.status_code == 200
+        assert bob.json()["overall_score"] != alice_score
+        stored = api.get(session, headers=_BOB)
+        assert stored.status_code == 200
+        assert stored.json() == bob.json()
+        after = api.get(session, headers=_ALICE)
         assert after.status_code == 200
+        assert after.json() == alice.json()
         assert after.json()["overall_score"] == alice_score
 
-    def test_owner_reads_own_score(self, api: TestClient) -> None:
+    def test_owner_reads_own_score(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         api.post(
             "/api/v2/effectiveness/calculate",
             json=_calc_payload("s1", stressed=False),
@@ -225,7 +240,11 @@ class TestEffectivenessOwnerScoping:
         assert got.status_code == 200
         assert got.json()["session_id"] == "s1"
 
-    def test_statistics_are_owner_scoped(self, api: TestClient) -> None:
+    def test_statistics_are_owner_scoped(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
+        grant_biometrics("bob")
         api.post(
             "/api/v2/effectiveness/calculate",
             json=_calc_payload("s1", stressed=False),
@@ -250,7 +269,10 @@ class TestEffectivenessOwnerScoping:
             == 1
         )
 
-    def test_service_session_scores_keyed_by_owner(self, api: TestClient) -> None:
+    def test_service_session_scores_keyed_by_owner(
+        self, api: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("bob")
         # A body user_id cannot smuggle a score under another owner's key: the
         # route derives the owner from the token, not the request body.
         api.post(

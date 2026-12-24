@@ -11,6 +11,7 @@ effectiveness compatibility routes."""
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable, Iterator
 from types import TracebackType
 from typing import Any
 
@@ -20,14 +21,6 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 from fluctara.api.v1.genus import GENUS_PROTOCOL
-
-
-@pytest.fixture(autouse=True)
-def _effectiveness_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
-    )
 
 
 class _HoldTrackingRLock:
@@ -128,30 +121,49 @@ def test_gamma_lifecycle_and_safety(client: TestClient) -> None:
     assert history.json()["sessions"]
 
 
-def test_effectiveness_baseline_and_stats_flow(client: TestClient) -> None:
+@pytest.fixture
+def empty_score_history() -> Iterator[None]:
+    """Isolate the authenticated caller's baseline and scores between flows."""
+    service = effectiveness_compat._get_effectiveness_service()
+    service.forget("test_user")
+    yield
+    service.forget("test_user")
+
+
+@pytest.mark.usefixtures("empty_score_history")
+def test_effectiveness_baseline_and_stats_flow(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     metrics = client.get("/api/v2/effectiveness/metrics")
     assert metrics.status_code == 200
     assert metrics.json()["metrics"]
 
-    baseline = client.post(
-        "/api/v2/effectiveness/baseline",
-        json={
-            "user_id": "eff_user",
-            "heart_rate_avg": 70.0,
-            "hrv_rmssd": 40.0,
-            "hrv_sdnn": 50.0,
-            "stress_index": 55.0,
-            "coherence_ratio": 0.3,
-            "alpha_power": 12.0,
-            "theta_power": 8.0,
-        },
-    )
+    path = "/api/v2/effectiveness/baseline"
+    payload = {
+        "user_id": "eff_user",
+        "heart_rate_avg": 70.0,
+        "hrv_rmssd": 40.0,
+        "hrv_sdnn": 50.0,
+        "stress_index": 55.0,
+        "coherence_ratio": 0.3,
+        "alpha_power": 12.0,
+        "theta_power": 8.0,
+    }
+    grant_biometrics("eff_user")
+    denied = client.post(path, json=payload)
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+    assert client.get(path + "/eff_user").json()["has_baseline"] is False
+
+    grant_biometrics("test_user")
+    baseline = client.post(path, json=payload)
     assert baseline.status_code == 200
     assert baseline.json()["success"] is True
 
     baseline_get = client.get("/api/v2/effectiveness/baseline/eff_user")
     assert baseline_get.status_code == 200
     assert baseline_get.json()["has_baseline"] is True
+    assert baseline_get.json()["user_id"] == "test_user"
 
     score = client.post(
         "/api/v2/effectiveness/calculate",
@@ -386,11 +398,14 @@ def test_effectiveness_levels_and_goals(client: TestClient) -> None:
     assert client.get("/api/v2/effectiveness/goals").json()["goals"]
 
 
-def test_effectiveness_trend_over_multiple_sessions(client: TestClient) -> None:
-    effectiveness_compat._effectiveness_service = None
+@pytest.mark.usefixtures("empty_score_history")
+def test_effectiveness_trend_over_multiple_sessions(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     # A caller with no stored baseline or sessions reads empty defaults.
     assert client.get("/api/v2/effectiveness/baseline/nobody").json()["has_baseline"] is False
     assert client.get("/api/v2/effectiveness/statistics/nobody").json()["session_count"] == 0
+    grant_biometrics("test_user")
     for i in range(4):
         payload = {
             "session_id": f"trend_{i}",
