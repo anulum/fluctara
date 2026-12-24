@@ -149,6 +149,13 @@ covers at most 14 days. Only complete UTC hours after permission count.
 The timestamp is the beginning of the hour. A partial first hour is
 excluded and the current hour waits for the next sync after it ends.
 Google Health, Oura, WHOOP and Withings share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
+
+Disconnecting removes local access first. Google receives the refresh
+token for revocation. Oura, WHOOP and Withings require an access token.
+If it expires within a minute or has expired, the server tries one
+renewal solely to revoke access or cancel callbacks. It stores no new
+credentials. If renewal fails, it tries the old token. Check the provider
+account if remote cleanup fails. Always unlink Withings separately.
 At either limit HTTP 409 leaves the page available for retry.
 
 The `skipped` count includes measurements outside tracker bounds,
@@ -166,6 +173,11 @@ to the comma-separated list of exact subscription names, one for each
 configured type. The authorised verification challenge returns 200.
 A signed batch returns 204 after the server checks the original bytes
 against Google's rotating public keys and records matching change signals.
+
+If the identity lookup fails after token renewal, sync again. The server
+keeps the rotated pair encrypted and checks identity before any reading.
+A different identity removes the local connection and leaves past
+readings untouched.
 
 Only the next authenticated sync reads measurements. It rechecks the grant
 and finishes the current scan before handling new notices. A replay
@@ -260,8 +272,10 @@ with source `oura` and one or more of `heart_rate`, `steps`, `sleep_session`,
    returns connection status or null.
 3. POST `/sync` to read up to 20 pages. Repeat while `has_more` is true.
    The server rotates expiring credentials and verifies the Oura identity.
-   If refresh fails after Oura consumed the single-use token, disconnect
-   and link again. A completed scan overlaps the last day on the next
+   If the refresh request itself fails after Oura consumes the token,
+   disconnect and link again. If only the identity lookup fails, sync
+   again. No readings are fetched until the renewed identity matches.
+   A completed scan overlaps the last day on the next
    sync to catch late uploads. Duplicate readings count as processed.
    The same source record can revise its value and measurement times under
    the original permission. Oura, Google Health, WHOOP and Withings share a limit of
@@ -333,7 +347,9 @@ The eight-character state belongs to this account and expires after ten
 minutes or one use. GET `/connection` returns link status. Repeat POST
 `/sync` while `has_more` is true. Each scan starts no earlier than consent,
 uses windows up to 14 days and checks the owner on every row. Completed
-scans overlap by a day. A failed refresh may require reconnecting.
+scans overlap by a day. A failed refresh request may require reconnecting.
+If only the identity check fails, sync again to retry it with the saved
+credentials. A different identity removes the local connection.
 
 Optionally configure the public HTTPS URL ending in
 `/api/v1/health-data/whoop/webhook` in the WHOOP developer dashboard.

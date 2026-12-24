@@ -30,9 +30,14 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
-from fluctara.health_data.connectors.core import ConnectorAccountStore, ConnectorRefused
+from fluctara.health_data.connectors.core import (
+    ConnectorAccountStore,
+    ConnectorRefused,
+    sync_incremental,
+)
 from fluctara.health_data.connectors.google_connection import GoogleConnection
 from fluctara.health_data.connectors.google_oauth import GoogleOAuthError
+from fluctara.health_data.connectors.google_records import GoogleHealthAdapter
 from fluctara.health_data.store import HealthDataStore, ObservationSuppressed
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
 from fluctara.privacy.rights import RightsOperation
@@ -58,6 +63,8 @@ class Traffic:
     token_status: int = 200
     revoke_status: int = 200
     identity: str = "google-owner-12"
+    identity_status: int = 200
+    during_refresh: Callable[[], None] | None = None
     during_identity: Callable[[], None] | None = None
 
 
@@ -86,7 +93,9 @@ def traffic() -> Traffic:
 
 
 @pytest.fixture
-def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
+def google_client(traffic: Traffic) -> Iterator[httpx.Client]:
+    """Route the service and independent readers to the same loopback server."""
+
     class Handler(BaseHTTPRequestHandler):
         def respond(self, status: int, body: object) -> None:
             self.send_response(status)
@@ -103,6 +112,8 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
             traffic.forms.append(form)
             if self.path == "/token":
                 refresh = form["grant_type"] == ["refresh_token"]
+                if refresh and traffic.during_refresh:
+                    traffic.during_refresh()
                 self.respond(
                     traffic.token_status,
                     {
@@ -179,7 +190,7 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
             elif target.path == "/v4/users/me/identity":
                 if traffic.during_identity:
                     traffic.during_identity()
-                self.respond(200, {"healthUserId": traffic.identity})
+                self.respond(traffic.identity_status, {"healthUserId": traffic.identity})
             else:
                 self.respond(404, {})
 
@@ -203,12 +214,18 @@ def service(db: Session, traffic: Traffic) -> Iterator[GoogleConnection]:
                 event_hooks={"request": [reroute]},
                 trust_env=False,
             ) as client:
-                yield GoogleConnection(
-                    db, client, "client", "secret", "https://app.example.org/callback"
-                )
+                yield client
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.fixture
+def service(db: Session, google_client: httpx.Client) -> GoogleConnection:
+    """Bind a fresh Google connection to the test database and loopback client."""
+    return GoogleConnection(
+        db, google_client, "client", "secret", "https://app.example.org/callback"
+    )
 
 
 @pytest.fixture
@@ -399,15 +416,87 @@ def test_identity_failure_revokes_unbound_grant(
     assert ConnectorAccountStore(db).status("owner", _PROVIDER) is None
 
 
+@pytest.mark.parametrize("retry", [True, False])
+def test_refresh_identity_outage(
+    db: Session,
+    service: GoogleConnection,
+    consent: str,
+    traffic: Traffic,
+    google_client: httpx.Client,
+    retry: bool,
+) -> None:
+    """Keep rotated credentials for verification or revocation across service restarts."""
+    traffic.lifetime = 45
+    service.complete("owner", _state(service, consent), "grant-code")
+    traffic.identity_status = 503
+    with pytest.raises(GoogleOAuthError):
+        service.sync("owner")
+    identity = ("/v4/users/me/identity", "Bearer second-access")
+    assert traffic.reads == [("/v4/users/me/identity", "Bearer initial-access"), identity]
+    assert traffic.forms[1]["refresh_token"] == ["initial-refresh"]
+    traffic.identity_status = 200
+
+    with Session(db.get_bind()) as fresh:
+        tracker = HealthDataStore(fresh)
+        end = datetime.now(UTC)
+        reader = GoogleHealthAdapter(google_client, ("heart_rate",), end - timedelta(days=1), end)
+        with pytest.raises(ConnectorRefused):
+            sync_incremental(
+                "owner", reader, connections=ConnectorAccountStore(fresh), observations=tracker
+            )
+        assert len(traffic.reads) == 2 and not traffic.filters
+        assert tracker.count_observations("owner") == 0
+        restarted = GoogleConnection(
+            fresh, google_client, "client", "secret", "https://app.example.org/callback"
+        )
+        if retry:
+            assert restarted.sync("owner").processed == 1
+            assert traffic.reads[2:] == [identity, (_POINTS, "Bearer second-access")]
+            assert tracker.count_observations("owner") == 1
+        assert restarted.disconnect("owner")
+        assert restarted.status("owner", _PROVIDER) is None
+    assert traffic.forms[2:] == [{"token": ["second-refresh"]}]
+
+
+def test_withdrawal_during_refresh(
+    db: Session, service: GoogleConnection, consent: str, traffic: Traffic
+) -> None:
+    """A withdrawal committed before the token response prevents rotation and import."""
+    traffic.lifetime = 45
+    service.complete("owner", _state(service, consent), "grant-code")
+    engine = db.get_bind()
+    withdrawn: list[bool] = []
+
+    def withdraw() -> None:
+        """Commit the owner's withdrawal on an independent provider-side thread."""
+        with Session(engine) as other:
+            withdrawn.append(HealthDataStore(other).withdraw_consent("owner", consent) is not None)
+
+    traffic.during_refresh = withdraw
+    with pytest.raises(ConnectorRefused):
+        service.sync("owner")
+    assert withdrawn == [True]
+    assert traffic.forms[1]["refresh_token"] == ["initial-refresh"]
+    assert traffic.reads == [("/v4/users/me/identity", "Bearer initial-access")]
+    assert HealthDataStore(db).count_observations("owner") == 0
+    assert service.disconnect("owner")
+    assert traffic.forms[2:] == [{"token": ["initial-refresh"]}]
+
+
 def test_refresh_cannot_substitute_a_different_health_account(
     db: Session, service: GoogleConnection, consent: str, traffic: Traffic
 ) -> None:
+    """Remove a mismatched binding before any data request or later retry."""
     traffic.lifetime = 45
     service.complete("owner", _state(service, consent), "grant-code")
     traffic.identity = "somebody-else"
     with pytest.raises(ConnectorRefused):
         service.sync("owner")
     assert traffic.reads[-1] == ("/v4/users/me/identity", "Bearer second-access")
+    assert service.status("owner", _PROVIDER) is None
+    with pytest.raises(ConnectorRefused):
+        service.sync("owner")
+    assert not service.disconnect("owner")
     assert not traffic.filters
     assert HealthDataStore(db).count_observations("owner") == 0
 
@@ -662,8 +751,9 @@ def test_parallel_worker_is_refused_and_reservation_released(
     assert _state(service, consent)
 
 
+@pytest.mark.parametrize("during_identity", [True, False])
 def test_new_connection_wins_during_refresh(
-    db: Session, service: GoogleConnection, consent: str, traffic: Traffic
+    db: Session, service: GoogleConnection, consent: str, traffic: Traffic, during_identity: bool
 ) -> None:
     """A replacement binding must never receive a previous grant's access token."""
     traffic.lifetime = 40
@@ -671,19 +761,26 @@ def test_new_connection_wins_during_refresh(
     engine = db.get_bind()
 
     def replace_connection() -> None:
+        """Commit a new binding independently of the in-flight request."""
         with Session(engine) as other:
             ConnectorAccountStore(other).bind(
                 "owner",
                 _PROVIDER,
                 consent_id=consent,
                 access_token="replacement",
+                refresh_token="replacement-refresh",
                 health_user_id="other-health-id",
             )
 
-    traffic.during_identity = replace_connection
+    if during_identity:
+        traffic.during_identity = replace_connection
+    else:
+        traffic.during_refresh = replace_connection
     with pytest.raises(ConnectorRefused, match="changed during refresh"):
         service.sync("owner")
     assert not traffic.filters
+    assert service.disconnect("owner")
+    assert traffic.forms[-1] == {"token": ["replacement-refresh"]}
 
 
 def test_sync_with_full_encrypted_history(

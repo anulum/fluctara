@@ -32,10 +32,11 @@ from sqlalchemy.orm import Session
 from fluctara.api.v1.whoop import whoop_connection
 from fluctara.db.deps import get_db
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.field_seal import seal
+from fluctara.db.field_seal import seal, unseal
 from fluctara.db.models import Base, GenericStore
 from fluctara.health_data.connectors.core import ConnectorRefused
 from fluctara.health_data.connectors.whoop_connection import WhoopConnection
+from fluctara.health_data.connectors.whoop_oauth import WhoopOAuthError
 from fluctara.health_data.store import HealthDataStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -56,7 +57,10 @@ class Band:
     forms: list[dict[str, list[str]]] = field(default_factory=list)
     revoked: list[str] = field(default_factory=list)
     reads: list[str] = field(default_factory=list)
+    reject_expired: bool = False
     fail_refresh: bool = False
+    fail_profile: bool = False
+    events: list[tuple[str, str]] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -89,7 +93,7 @@ def band() -> Band:
 
 
 @pytest.fixture
-def service(db: Session, band: Band) -> Iterator[WhoopConnection]:
+def provider_client(band: Band) -> Iterator[httpx.Client]:
     """Use the production connection with a local OAuth and data server."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -119,15 +123,22 @@ def service(db: Session, band: Band) -> Iterator[WhoopConnection]:
 
         def do_DELETE(self) -> None:
             assert self.path == "/developer/v2/user/access"
-            band.revoked.append(self.headers["Authorization"])
-            self.send_response(204)
+            bearer = self.headers["Authorization"]
+            band.revoked.append(bearer)
+            refused = band.reject_expired and bearer == "Bearer access-before"
+            self.send_response(401 if refused else 204)
             self.end_headers()
 
         def do_GET(self) -> None:
             target = urlsplit(self.path)
             if target.path == "/developer/v2/user/profile/basic":
+                band.events.append(("profile", self.headers["Authorization"]))
+                if band.fail_profile:
+                    self.reply({}, 503)
+                    return
                 self.reply({"user_id": band.owner, "email": "private@example.org"})
             elif target.path == "/developer/v2/activity/sleep":
+                band.events.append(("sleep", self.headers["Authorization"]))
                 band.reads.append(self.headers["Authorization"])
                 query = parse_qs(target.query)
                 start = datetime.fromisoformat(query["start"][0])
@@ -171,12 +182,23 @@ def service(db: Session, band: Band) -> Iterator[WhoopConnection]:
                 trust_env=False,
                 event_hooks={"request": [local]},
             ) as client:
-                yield WhoopConnection(
-                    db, client, "client", "test-secret", "https://example.org/static/whoop.html"
-                )
+                yield client
         finally:
             server.shutdown()
             thread.join()
+
+
+def _connect(db: Session, client: httpx.Client) -> WhoopConnection:
+    """Construct a new connector over the provider transport and the supplied session."""
+    return WhoopConnection(
+        db, client, "client", "test-secret", "https://example.org/static/whoop.html"
+    )
+
+
+@pytest.fixture
+def service(db: Session, provider_client: httpx.Client) -> WhoopConnection:
+    """Bind the production connector to the test account store."""
+    return _connect(db, provider_client)
 
 
 def _state(db: Session, service: WhoopConnection, owner: str = "owner") -> str:
@@ -278,6 +300,91 @@ def test_failed_rotation_never_reads_data(
     assert not band.reads
     assert service.disconnect("owner")
     assert band.revoked == ["Bearer access-before"]
+
+
+@pytest.mark.parametrize("fail_refresh", [False, True])
+def test_disconnect_after_expiry(
+    db: Session, service: WhoopConnection, band: Band, fail_refresh: bool
+) -> None:
+    """Refresh only for revocation and retire local routing even on a remote failure."""
+    service.complete("owner", _state(db, service), "code")
+    account = select(GenericStore).filter_by(engine="health_connectors", user_id="owner")
+    route = account.filter_by(entity_type="whoop_inbox")
+    assert db.scalars(route).one().user_id == "owner"
+    row = db.scalars(account.filter_by(entity_type="connection")).one()
+    stored = json.loads(unseal(row.data_json))
+    stored["expires_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    row.data_json = seal(json.dumps(stored))
+    db.commit()
+
+    band.reject_expired = True
+    band.fail_refresh = fail_refresh
+    if fail_refresh:
+        with pytest.raises(WhoopOAuthError):
+            service.disconnect("owner")
+        assert band.revoked == ["Bearer access-before"]
+    else:
+        assert service.disconnect("owner")
+        assert band.revoked == ["Bearer access-after"]
+    assert len(band.forms) == 2
+    assert band.forms[1]["grant_type"] == ["refresh_token"]
+    assert band.forms[1]["refresh_token"] == ["rotate-before"]
+    assert band.events == [("profile", "Bearer access-before")]
+    assert not band.reads
+    assert service.status("owner", "whoop") is None
+    with Session(db.get_bind()) as fresh:
+        assert fresh.scalars(route).first() is None
+        assert fresh.scalars(account.filter_by(entity_type="connection")).first() is None
+
+
+def test_profile_outage_after_rotation(
+    db: Session, service: WhoopConnection, band: Band, provider_client: httpx.Client
+) -> None:
+    """Recover after a 503 without spending the original refresh token twice."""
+    service.complete("owner", _state(db, service), "code")
+    band.fail_profile = True
+    with pytest.raises(ConnectorRefused):
+        service.sync("owner")
+    assert not band.reads
+    assert band.forms[1]["refresh_token"] == ["rotate-before"]
+    assert band.events == [
+        ("profile", "Bearer access-before"),
+        ("profile", "Bearer access-after"),
+    ]
+    db.rollback()
+    band.fail_profile = False
+    with Session(db.get_bind()) as fresh:
+        resumed = _connect(fresh, provider_client)
+        assert resumed.sync("owner").processed == 2
+        assert band.events[2:] == [
+            ("profile", "Bearer access-after"),
+            ("sleep", "Bearer access-after"),
+        ]
+        assert len(band.forms) == 2
+        rows = HealthDataStore(fresh).list_observations("owner")
+        assert {row["type"] for row in rows} == {"sleep_duration", "sleep_session"}
+        assert resumed.disconnect("owner")
+        assert band.revoked == ["Bearer access-after"]
+
+
+@pytest.mark.parametrize("outage", [False, True])
+def test_identity_change_after_rotation(
+    db: Session, service: WhoopConnection, band: Band, outage: bool
+) -> None:
+    """A changed profile ends the binding even if verification first failed."""
+    service.complete("owner", _state(db, service), "code")
+    if outage:
+        band.fail_profile = True
+        with pytest.raises(ConnectorRefused):
+            service.sync("owner")
+        band.fail_profile = False
+    band.owner = 102
+    with pytest.raises(ConnectorRefused):
+        service.sync("owner")
+    assert band.events[-1] == ("profile", "Bearer access-after")
+    assert not band.reads and len(band.forms) == 2
+    assert service.status("owner", "whoop") is None
+    assert not HealthDataStore(db).list_observations("owner")
 
 
 def test_whoop_cannot_consume_space_reserved_for_manual_entries(

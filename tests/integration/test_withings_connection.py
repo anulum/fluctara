@@ -29,10 +29,11 @@ from sqlalchemy.orm import Session
 from fluctara.api.v1.withings import withings_connection
 from fluctara.db.deps import get_db
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.field_seal import seal
+from fluctara.db.field_seal import seal, unseal
 from fluctara.db.models import Base, GenericStore
 from fluctara.health_data.connectors.core import ConnectorRefused
-from fluctara.health_data.connectors.withings_connection import WithingsConnection
+from fluctara.health_data.connectors.withings_connection import WithingsConnection, WithingsInbox
+from fluctara.health_data.connectors.withings_notifications import WithingsWebhookError
 from fluctara.health_data.store import HealthDataStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -56,6 +57,8 @@ class Scale:
     revoked: list[str] = field(default_factory=list)
     reads: list[str] = field(default_factory=list)
     fail_refresh: bool = False
+    reject_expired: bool = False
+    notify_auth: list[str] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -127,8 +130,12 @@ def service(db: Session, scale: Scale) -> Iterator[WithingsConnection]:
             )
 
         def notify(self, form: dict[str, list[str]]) -> None:
+            scale.notify_auth.append(self.headers["Authorization"])
             action = form["action"][0]
             if action == "list":
+                if scale.reject_expired and self.headers["Authorization"] == "Bearer access-before":
+                    self.reply({"status": 401})
+                    return
                 self.reply(
                     {
                         "status": 0,
@@ -320,6 +327,41 @@ def test_foreign_identity_and_erasure(
     service.complete("other", _state(db, service, "other"), "third")
 
 
+def test_refresh_identity_change_releases_binding(
+    db: Session, service: WithingsConnection, scale: Scale
+) -> None:
+    """Discard the local link without reading or revoking on a different account."""
+    service.complete("owner", _state(db, service), "code")
+    original = scale.owner
+    token = parse_qs(urlsplit(scale.callbacks["1"]).query)["token"][0]
+    stamp = int(scale.start.timestamp())
+    notice = f"userid={original}&appli=1&startdate={stamp}&enddate={stamp}".encode()
+    inbox = WithingsInbox(db)
+    inbox.deliver(token, notice)
+    scale.notify_auth.clear()
+    scale.owner = original + 1
+    with pytest.raises(ConnectorRefused, match="identity changed"):
+        service.sync("owner")
+    assert scale.forms[-1]["grant_type"] == ["refresh_token"]
+    assert scale.forms[-1]["refresh_token"] == ["rotate-before"]
+    assert not scale.reads and not scale.notify_auth and not scale.revoked
+    assert service.status("owner", "withings") is None
+    with Session(db.get_bind()) as fresh:
+        assert not fresh.scalars(
+            select(GenericStore)
+            .filter_by(engine="health_connectors", user_id="owner")
+            .where(GenericStore.entity_type.in_(("connection", "withings_inbox")))
+        ).all()
+    with pytest.raises(WithingsWebhookError):
+        inbox.deliver(token, notice)
+
+    scale.owner = original
+    service.complete("other", _state(db, service, "other"), "new-code")
+    assert service.status("other", "withings") is not None
+    with pytest.raises(WithingsWebhookError):
+        inbox.deliver(token, notice)
+
+
 def test_failed_rotation_never_reads_data(
     db: Session, service: WithingsConnection, scale: Scale
 ) -> None:
@@ -331,6 +373,76 @@ def test_failed_rotation_never_reads_data(
     assert not scale.reads
     assert service.disconnect("owner")
     assert scale.revoked == ["Bearer access-before"] * 2
+
+
+def _expired_connection(db: Session, service: WithingsConnection, scale: Scale) -> None:
+    """Move the sealed expiry into the past and retire the old access token remotely."""
+    service.complete("owner", _state(db, service), "code")
+    row = db.scalars(
+        select(GenericStore).filter_by(
+            engine="health_connectors", entity_type="connection", user_id="owner"
+        )
+    ).one()
+    account = json.loads(unseal(row.data_json))
+    account["expires_at"] = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    row.data_json = seal(json.dumps(account))
+    db.commit()
+    scale.reject_expired = True
+    scale.forms.clear()
+    scale.notify_auth.clear()
+
+
+def _assert_disconnect_cleanup(db: Session, service: WithingsConnection, scale: Scale) -> None:
+    """Check one renewal attempt, no measurements and durable removal of the binding."""
+    (form,) = scale.forms
+    assert form["grant_type"] == ["refresh_token"]
+    assert form["refresh_token"] == ["rotate-before"]
+    assert not scale.reads
+    assert service.status("owner", "withings") is None
+    with Session(db.get_bind()) as fresh:
+        assert not fresh.scalars(
+            select(GenericStore)
+            .filter_by(engine="health_connectors", user_id="owner")
+            .where(GenericStore.entity_type.in_(("connection", "withings_inbox")))
+        ).all()
+
+
+def test_expired_disconnect_renews_before_removing_subscriptions(
+    db: Session, service: WithingsConnection, scale: Scale
+) -> None:
+    """List and revoke both subscriptions with the renewed credential."""
+    _expired_connection(db, service, scale)
+    assert service.disconnect("owner")
+    _assert_disconnect_cleanup(db, service, scale)
+    assert scale.notify_auth == ["Bearer access-after"] * 3
+    assert scale.revoked == ["Bearer access-after"] * 2
+    assert not scale.callbacks
+
+
+def test_expired_disconnect_reports_rejected_fallback(
+    db: Session, service: WithingsConnection, scale: Scale
+) -> None:
+    """An expired fallback cannot clean up remotely but local access still ends."""
+    _expired_connection(db, service, scale)
+    scale.fail_refresh = True
+    with pytest.raises(WithingsWebhookError):
+        service.disconnect("owner")
+    _assert_disconnect_cleanup(db, service, scale)
+    assert scale.notify_auth == ["Bearer access-before"]
+    assert not scale.revoked and set(scale.callbacks) == {"1", "4"}
+
+
+def test_expired_disconnect_rejects_changed_identity(
+    db: Session, service: WithingsConnection, scale: Scale
+) -> None:
+    """A successful refresh for another account must never reach Notify."""
+    _expired_connection(db, service, scale)
+    scale.owner += 1
+    with pytest.raises(ConnectorRefused):
+        service.disconnect("owner")
+    _assert_disconnect_cleanup(db, service, scale)
+    assert not scale.notify_auth and not scale.revoked
+    assert set(scale.callbacks) == {"1", "4"}
 
 
 def test_withings_cannot_consume_space_reserved_for_manual_entries(

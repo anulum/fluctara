@@ -24,8 +24,10 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from fluctara.db.orm.shared import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.devices.provider_endpoints import ProviderAccess, endpoints
 from fluctara.health_data.consent import is_active, normalise_source
@@ -181,6 +183,49 @@ class ConnectorAccountStore(PersistentEngineMixin):
             raise ConnectorRefused("connection changed during bind")
         return status
 
+    def _write_refresh(
+        self,
+        user_id: str,
+        provider: str,
+        expected: dict[str, str | None],
+        changes: dict[str, str | None] | None,
+    ) -> None:
+        """Update a locked binding without releasing the caller's consent reservation.
+
+        A missing change set retires only the credentials that failed verification.
+        A concurrent replacement or newer rotation must survive either outcome.
+        """
+        assert self._db is not None
+        row = self._db.scalar(
+            select(GenericStore)
+            .where(
+                GenericStore.engine == self._engine_name,
+                GenericStore.entity_type == "connection",
+                GenericStore.entity_id == self._id(user_id, provider),
+                GenericStore.user_id == user_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        current = self._decode_payload(row.data_json) if row is not None else {}
+        if row is None or any(
+            current.get(key) != expected.get(key)
+            for key in (
+                "binding_id",
+                "consent_id",
+                "access_token",
+                "refresh_token",
+                "identity_pending",
+            )
+        ):
+            raise ConnectorRefused("connection changed during refresh")
+        if changes is None:
+            self._db.delete(row)
+        else:
+            row.data_json = self._encode_payload({**current, **changes})
+            row.version += 1
+        self._commit()
+
     def advance(
         self,
         user_id: str,
@@ -252,6 +297,8 @@ def sync_incremental(
     state = connections._credentials(user_id, provider)
     if state is None:
         raise ConnectorRefused("no local connection for this account and provider")
+    if state.get("identity_pending"):
+        raise ConnectorRefused("provider identity verification pending")
     consent_id = str(state["consent_id"])
     binding_id = str(state["binding_id"])
     consent = next(

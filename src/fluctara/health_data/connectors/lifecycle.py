@@ -60,7 +60,7 @@ class BoundConnection(ConnectorAccountStore):
     _oauth_type: type[GoogleHealthOAuth] | type[OuraOAuth] | type[WhoopOAuth] | type[WithingsOAuth]
     _scopes: Callable[[tuple[str, ...]], tuple[str, ...]]
     _revoke: Callable[[httpx.Client, str], None] | None = None
-    _revocation_field: str
+    _revocation_field = "access_token"
     _oauth_error: type[ValueError]
 
     def __init__(
@@ -199,26 +199,59 @@ class BoundConnection(ConnectorAccountStore):
             raise ConnectorRefused(f"{self._label} is not connected")
         return account
 
+    def _save_refresh(
+        self,
+        owner: str,
+        account: dict[str, Any],
+        grant: dict[str, Any],
+        changes: dict[str, str | None] | None,
+    ) -> None:
+        """Recheck the original grant under the writer, with no network call inside."""
+        with self._tracker._writer(owner):
+            if changes is not None:
+                try:
+                    self._tracker._import_consent(
+                        owner, self._provider, grant["scope"][0], grant["id"]
+                    )
+                except ConsentMissing:
+                    raise ConnectorRefused(
+                        f"{self._label} consent withdrawn during refresh"
+                    ) from None
+            self._write_refresh(owner, self._provider, account, changes)
+
     def _renew(self, owner: str, account: dict[str, Any], grant: dict[str, Any]) -> None:
-        """Rotate credentials without rewinding pagination or replacing another binding."""
+        """Persist a rotated pair before any separate identity request can fail."""
+        expiry = datetime.fromisoformat(account["expires_at"])
+        pending = account.get("identity_pending")
+        now = datetime.now(UTC)
+        if not pending and expiry > now + timedelta(seconds=60):
+            return
         oauth = self._oauth(grant)
-        tokens = oauth.refresh(account["refresh_token"])
-        if oauth.health_user_id(tokens.access_token) != account["health_user_id"]:
+        changes: dict[str, str | None] = {"identity_pending": None}
+        if not pending or expiry <= now:
+            tokens = oauth.refresh(account["refresh_token"])
+            changes.update(
+                access_token=tokens.access_token,
+                refresh_token=tokens.refresh_token,
+                expires_at=_expiry(tokens),
+            )
+            # Withings supplies identity in the exchange itself. The other
+            # providers need a second HTTP request that can fail independently.
+            identity = getattr(tokens, "health_user_id", None)
+            if identity is None:
+                staged = {**changes, "identity_pending": "1"}
+                self._save_refresh(owner, account, grant, staged)
+                account = {**account, **staged}
+                changes = {"identity_pending": None}
+        else:
+            identity = None
+        if identity is None:
+            identity = oauth.health_user_id(account["access_token"])
+        if identity != account["health_user_id"]:
+            self._save_refresh(owner, account, grant, None)
+            self._inbox.unregister(owner, account["health_user_id"])
             raise ConnectorRefused(f"{self._label} identity changed")
-        self._grant(owner, grant["id"])
-
-        def rotate(current: dict[str, Any]) -> dict[str, Any] | None:
-            if current["binding_id"] != account["binding_id"]:
-                return None
-            return {
-                **current,
-                "access_token": tokens.access_token,
-                "refresh_token": tokens.refresh_token,
-                "expires_at": _expiry(tokens),
-            }
-
-        if not self._mutate("connection", self._id(owner, self._provider), rotate):
-            raise ConnectorRefused(f"{self._label} connection changed during refresh")
+        self._save_refresh(owner, account, grant, changes)
 
     def _reader(
         self, scope: tuple[str, ...], start: datetime, identity: str
@@ -231,10 +264,7 @@ class BoundConnection(ConnectorAccountStore):
         with self._exclusive(user_id):
             account = self._account(user_id)
             grant = self._grant(user_id, account["consent_id"])
-            if datetime.fromisoformat(account["expires_at"]) <= datetime.now(UTC) + timedelta(
-                seconds=60
-            ):
-                self._renew(user_id, account, grant)
+            self._renew(user_id, account, grant)
             binding = account["binding_id"]
             start = datetime.fromisoformat(grant["granted_at"])
             adapter = self._reader(tuple(grant["scope"]), start, account["health_user_id"])
@@ -269,8 +299,37 @@ class BoundConnection(ConnectorAccountStore):
                 return False
             self.disconnect_local(user_id, self._provider)
             self._inbox.unregister(user_id, str(account["health_user_id"]))
-            self._retire(account)
+            self._retire(self._for_revocation(user_id, account))
             return True
+
+    def _for_revocation(self, owner: str, account: dict[str, str | None]) -> dict[str, str | None]:
+        """Try once to obtain a usable access token for remote cleanup only.
+
+        The local binding is already gone. Even after withdrawal, use the
+        original scope to validate the response, without fetching a profile
+        or writing the replacement credentials back to storage.
+        """
+        expires = account.get("expires_at")
+        if self._revocation_field != "access_token" or not expires:
+            return account
+        if datetime.fromisoformat(expires) > datetime.now(UTC) + timedelta(seconds=60):
+            return account
+        try:
+            grant = next(
+                item
+                for item in self._tracker.list_consents(owner)
+                if item["id"] == account["consent_id"] and item["source"] == self._provider
+            )
+            tokens = self._oauth(grant).refresh(str(account["refresh_token"]))
+        except StopIteration, ConnectorRefused, httpx.HTTPError:
+            # The old token may still be accepted during the expiry margin.
+            return account
+        if (
+            getattr(tokens, "health_user_id", account["health_user_id"])
+            != account["health_user_id"]
+        ):
+            raise ConnectorRefused(f"{self._label} identity changed")
+        return {**account, "access_token": tokens.access_token}
 
     def _retire(self, account: dict[str, str | None]) -> None:
         """Withdraw the remote grant after dropping all local access."""
