@@ -793,6 +793,12 @@
     ];
 
     chosen.forEach(function (item) {
+      if (item.id.indexOf('callibri_') === 0) {
+        warnings.push('Callibri uses one mode at a time. Selecting another mode replaces it.');
+      }
+      if (['freeeeg32', 'freeeeg128', 'ironbci_32'].indexOf(item.id) !== -1) {
+        warnings.push(item.label + ': this preview assumes the default EEG assignments.');
+      }
       if (item.role === 'eeg') {
         eegCount += 1;
       }
@@ -821,7 +827,8 @@
           platforms.push(pl);
         }
       });
-      var tag = item.public_status === 'planned' ? ' [PLANNED]' : ' [WORKS TODAY]';
+      var status = snapshot.status_labels[item.public_status];
+      var tag = !status || item.public_status === 'planned' ? ' [PLANNED]' : ' [' + status.label + ']';
       bidsLines.push('  - ' + item.bids_file + '  # ' + item.label + tag);
     });
 
@@ -849,7 +856,7 @@
     var activeSites = [];
     chosen.forEach(function (item) {
       if (item.public_status === 'works_today') {
-        item.site_ids.forEach(function (sid) {
+        (item.loop_site_ids || item.site_ids).forEach(function (sid) {
           if (activeSites.indexOf(sid) === -1) {
             activeSites.push(sid);
           }
@@ -1026,8 +1033,13 @@
         var idx = rigState.selected.indexOf(item.id);
         if (idx !== -1) {
           rigState.selected.splice(idx, 1);
-        } else if (rigState.selected.length < rigCfg.max_selection) {
-          rigState.selected.push(item.id);
+        } else {
+          if (item.id.indexOf('callibri_') === 0) {
+            rigState.selected = rigState.selected.filter(function (id) {
+              return id.indexOf('callibri_') !== 0;
+            });
+          }
+          if (rigState.selected.length < rigCfg.max_selection) rigState.selected.push(item.id);
         }
         renderRigBuilder();
       });

@@ -43,7 +43,7 @@
   });
 
   var statusMeta = {
-    works_today: { cls: 's-works', label: '✓ Works today' },
+    works_today: { cls: 's-works', label: snapshot.status_labels.works_today.glyph + ' ' + snapshot.status_labels.works_today.label },
     simulated: { cls: 's-sim', label: '◈ Simulated' },
     planned: { cls: 's-planned', label: '○ Planned' },
   };
@@ -352,9 +352,9 @@
     var recHeading = el(
       'h3',
       'goal-subhead',
-      'Recommended today (' +
+      'Available adapters (' +
         goal.recommended.length +
-        ' · adapter implemented, qualification pending)'
+        ' · hardware unverified)'
     );
     goalResultsEl.appendChild(recHeading);
 
@@ -363,7 +363,7 @@
         el(
           'p',
           'goal-empty',
-          'No dedicated hardware device works today for this goal. Audio-coupled tactile ' +
+          'No dedicated device adapter is available for this goal. Audio-coupled tactile ' +
             'channels and runtime haptics remain available in the session runtime.'
         )
       );
@@ -384,7 +384,7 @@
         el(
           'h3',
           'goal-subhead',
-          'Planned for this goal (' + goal.planned.length + ' · not built yet)'
+          'Planned for this goal (' + goal.planned.length + ' · unavailable for live use)'
         )
       );
       var ul = el('ul', 'goal-planned-list');
@@ -438,7 +438,7 @@
     var plats = [];
     var prices = [];
     directory.forEach(function (dev) {
-      mods.push([dev.category, dev.modality_label]);
+      mods.push([dev.modality_label, dev.modality_label]);
       dev.body_sites.forEach(function (s, idx) {
         sites.push([dev.site_ids[idx], s]);
       });
@@ -463,7 +463,7 @@
   }
 
   function matchesDevice(dev) {
-    if (state.modality !== 'all' && dev.category !== state.modality) {
+    if (state.modality !== 'all' && dev.modality_label !== state.modality) {
       return false;
     }
     if (state.site !== 'all' && dev.site_ids.indexOf(state.site) === -1) {
@@ -661,7 +661,7 @@
       wrapFold(
         document.querySelector('.table-section'),
         1,
-        'Show complete ' + snapshot.interfaces.length + '-site sensory interface inventory table'
+        'Show ' + snapshot.interfaces.length + '-site sensory summary and device links'
       ),
     ].filter(Boolean);
 

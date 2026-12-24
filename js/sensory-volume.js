@@ -90,9 +90,9 @@ void main() {
   colour = sum * smoothstep(.10,.29,peak);
 }`;
 
-// Resolve subpixel branches from the original triangles. Keep the default
+// Resolve fine contours from the original triangles. Keep the default
 // framebuffer single-sampled for the density pass and for camera interaction.
-function nerveTarget(gl) {
+function meshTarget(gl) {
 	let target, samples;
 	function release() {
 		if (!target) return;
@@ -163,10 +163,10 @@ function renderer(canvas) {
 	if (!gl) throw new Error('WebGL 2 unavailable');
 	const program = gl.createProgram();
 	const field = gl.createTexture();
-	const nerves = nerveTarget(gl);
+	const mesh = meshTarget(gl);
 	function dispose() {
 		gl.useProgram(null);
-		nerves.release();
+		mesh.release();
 		gl.deleteTexture(field);
 		gl.deleteProgram(program);
 	}
@@ -210,7 +210,7 @@ function renderer(canvas) {
 			plane = uniform('sectionZ');
 		return {
 			dispose,
-			nerves,
+			mesh,
 			draw(view, bounds, layer, section, margin) {
 				gl.useProgram(program);
 				gl.viewport(-margin, 0, canvas.width + 2 * margin, canvas.height);
@@ -248,6 +248,15 @@ function project(point, camera, frame, width, height) {
 	];
 }
 
+const lungDepth = -1;
+const nerveStart = -7;
+
+function animatedSection(layer, cut) {
+	// The nerve signal starts at zero opacity. The lungs glow even at rest.
+	if (layer === 'skin') return false;
+	return layer === 'circulation' ? cut >= lungDepth : cut > nerveStart;
+}
+
 // Reuse the volume between camera changes. Project the moving sources against the
 // same camera and section plane without marching another ray for every pulse.
 function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, pulse) {
@@ -270,7 +279,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	if (density !== 'neural') {
 		glow([6, 64, 7], 9 + 4 * beat, '#ff344d', 0.35 + 0.55 * beat);
 		for (const side of [-1, 1]) {
-			glow([side * 12, 65 + breath * 3, -1], 12 + 4 * breath, '#2bdee6', 0.09 + 0.33 * breath);
+			glow([side * 12, 65 + breath * 3, lungDepth], 12 + 4 * breath, '#2bdee6', 0.09 + 0.33 * breath);
 			const f = pulse % 1;
 			const y = 70 + f * 170;
 			const x = Math.min(15, Math.max(0, y - 103) * 0.57);
@@ -283,7 +292,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 			glow([5 * side, 13, 2], 9, '#9774ff', 0.28 + 0.17 * Math.sin(phase));
 			const f = (time * 0.6) % 1;
 			glow(
-				[side * (2 + 5 * f), 21 + f * 48, -7 + 12 * f],
+				[side * (2 + 5 * f), 21 + f * 48, nerveStart + 12 * f],
 				2.8,
 				'#ffcf67',
 				0.9 * Math.sin(f * Math.PI),
@@ -298,7 +307,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 const stripLabels = new WeakMap();
 function stripLines(ctx, site, width) {
 	const saved = stripLabels.get(site);
-	if (saved?.width === width && saved.label === site.label) return saved.lines;
+	if (saved?.width === width && saved.label === site.label) return saved;
 	let lines = [site.label];
 	let widest = ctx.measureText(site.label).width;
 	if (widest > width) {
@@ -312,8 +321,9 @@ function stripLines(ctx, site, width) {
 			}
 		}
 	}
-	stripLabels.set(site, { label: site.label, width, lines });
-	return lines;
+	const layout = { label: site.label, width, lines, widest };
+	stripLabels.set(site, layout);
+	return layout;
 }
 
 function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) {
@@ -350,7 +360,7 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 		const caption = { left: x - cell / 2 + 2, top: 4, width: cell - 4, height: 27 };
 		ctx.fillRect(caption.left, caption.top, caption.width, caption.height);
 		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
-		const lines = stripLines(ctx, site, cell - 10);
+		const { lines } = stripLines(ctx, site, cell - 10);
 		if (lines.length === 1) ctx.fillText(lines[0], x, 18, cell - 10);
 		else {
 			ctx.fillText(lines[0], x, 11, cell - 10);
@@ -431,12 +441,66 @@ function selectedLabel(ctx, points, id, width, height) {
 	ctx.restore();
 }
 
+// Keep names clear of sensor hit targets and of the depth-cut strip.
+// Moving a row below a nearby marker keeps a stationary caption legible.
+function compactRoutes(ctx, visible, points, width, height, top, blocked) {
+	const span = Math.min(146, Math.floor(width * 0.26));
+	const ordered = points.filter(p => p.x >= width - span - 23).sort(routeOrder);
+	const bottom = height - 6;
+	let next = top;
+	ctx.save();
+	ctx.textAlign = 'left';
+	for (const [index, { site, x, y, covered }] of visible.entries()) {
+		ctx.font = '600 12px system-ui';
+		const { lines, widest } = stripLines(ctx, site, span);
+		const role = site.output ? (blocked ? 'OUTPUT BLOCKED' : 'OUTPUT') : 'INPUT';
+		const headings = covered ? [role, 'BEHIND SKIN'] : [role];
+		const headingWidth = Math.max(...headings.map(text => text.length * 7));
+		const left = width - Math.min(span, Math.max(headingWidth, Math.ceil(widest))) - 7;
+		if (left - x < 18) continue;
+		const size = (headings.length + lines.length) * 14;
+		const limit = bottom - size - (visible.length - index - 1) * 54;
+		let row = Math.min(limit, Math.max(next, y - size / 2));
+		for (const p of ordered) {
+			if (p.x < left - 16 || p.y < row - 12) continue;
+			if (p.y > row + size + 12) break;
+			row = p.y + 13;
+		}
+		if (row < next || row > limit) continue;
+		next = row + size + 12;
+		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
+		ctx.strokeStyle = colour;
+		ctx.globalAlpha = 0.7;
+		ctx.lineWidth = 1;
+		ctx.beginPath();
+		ctx.moveTo(x + 10, y);
+		ctx.lineTo(left - 6, row + size / 2);
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		ctx.strokeStyle = '#05121eee';
+		ctx.lineWidth = 3;
+		for (const [i, text] of [...headings, ...lines].entries()) {
+			const heading = i < headings.length;
+			ctx.font = heading ? 'bold 11px monospace' : '600 12px system-ui';
+			ctx.fillStyle = heading ? colour : '#e4f3fa';
+			const baseline = row + 7 + i * 14;
+			ctx.strokeText(text, left, baseline, span);
+			ctx.fillText(text, left, baseline, span);
+		}
+	}
+	ctx.restore();
+}
+
 // Label only on-screen landmarks with room for a separate annotation column.
 // Keep the height order of the sensors and reserve space for the off-screen strip.
 function routeLabels(ctx, route, points, width, height, blocked) {
-	if (width < 640) return;
 	const visible = route.filter(p => !p.outside);
-	const top = visible.length === route.length ? 30 : 78;
+	const clipped = visible.length !== route.length;
+	if (width < 640) {
+		compactRoutes(ctx, visible, points, width, height, clipped ? 56 : 8, blocked);
+		return;
+	}
+	const top = clipped ? 78 : 30;
 	const gap = 50;
 	if (!visible.length || height < top + gap * (visible.length - 1) + 26) return;
 	ctx.save();
@@ -524,7 +588,41 @@ function feedbackLayout(route, wide, width) {
 	};
 }
 
-function drawPaths(ctx, points, state, seconds, width, height, probing) {
+// The cubic parameter is not proportional to screen distance. Keep one
+// cumulative length table per active lane and reuse it until the curve moves.
+function laneTravel() {
+	const steps = 48;
+	const lengths = new Float64Array(steps + 1);
+	let fromX, fromY, control, toX, toY;
+	return (position, fraction, x, y, bend, ax, port) => {
+		if (x !== fromX || y !== fromY || bend !== control || ax !== toX || port !== toY) {
+			fromX = x;
+			fromY = y;
+			control = bend;
+			toX = ax;
+			toY = port;
+			let lastX = x, lastY = y;
+			for (let i = 1; i <= steps; i++) {
+				const [px, py] = position(i / steps);
+				lengths[i] = lengths[i - 1] + Math.hypot(px - lastX, py - lastY);
+				lastX = px;
+				lastY = py;
+			}
+		}
+		const target = fraction * lengths[steps];
+		let low = 0, high = steps;
+		while (high - low > 1) {
+			const mid = (low + high) >> 1;
+			if (lengths[mid] < target) low = mid;
+			else high = mid;
+		}
+		const span = lengths[high] - lengths[low];
+		const part = span ? (target - lengths[low]) / span : 0;
+		return position((low + part) / steps);
+	};
+}
+
+function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 	const gate = state.blocked;
 	const input = '#63ebff',
 		output = '#ffb15d',
@@ -599,7 +697,9 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 			}
 			if (active && state.playing && !state.reduced) {
 				const progress = seconds % 1;
-				const [px, py] = position(measure ? progress : 1 - progress);
+				if (!lanes[index]) lanes[index] = laneTravel();
+				const fraction = measure ? progress : 1 - progress;
+				const [px, py] = lanes[index](position, fraction, x, y, bend, ax, port);
 				ctx.beginPath();
 				ctx.arc(px, py, 4, 0, Math.PI * 2);
 				ctx.fillStyle = '#fff';
@@ -916,6 +1016,7 @@ export function mountVolume(root, select, fallback) {
 		signature = '',
 		motionFrame = null,
 		limited = false,
+		refineAt = 0,
 		settle = 0;
 	function schedule() {
 		if (!disposed && model && (visible || dirty) && !document.hidden && !frameId) {
@@ -977,6 +1078,7 @@ export function mountVolume(root, select, fallback) {
 		}
 	}
 
+	const lanes = [];
 	function drawSites(locate, anchor, cut, behind, time) {
 		points = projectedSites(
 			ctx,
@@ -989,7 +1091,7 @@ export function mountVolume(root, select, fallback) {
 			behind,
 		);
 		separateMarkers(ctx, points, model.selected, width, height);
-		drawPaths(ctx, points, model, time, width, height, atlas?.probing());
+		drawPaths(ctx, points, model, time, width, height, atlas?.probing(), lanes);
 		if (!model.controller && !atlas?.probing())
 			selectedLabel(ctx, points, model.selected, width, height);
 	}
@@ -1000,6 +1102,12 @@ export function mountVolume(root, select, fallback) {
 		if (!dirty && now - last < 32) {
 			schedule();
 			return;
+		}
+		// A delayed animation frame can arrive after the idle deadline.
+		// Draw the pending pose at motion resolution before allowing refinement.
+		if (visible && refineAt) {
+			settle = setTimeout(refine, Math.max(0, refineAt - performance.now()));
+			refineAt = 0;
 		}
 		const time = model.reduced ? 0 : now / 1000;
 		const [span, centre] = { full: [272, 128], torso: [164, 78], head: [63, 24], chest: [59, 63] }[
@@ -1023,7 +1131,7 @@ export function mountVolume(root, select, fallback) {
 		const selected = showSites && anchor(model.selected);
 		const clipped = selected && selected[2] > cut;
 		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
-		const behind = atlas?.behindSkin(camera, cut, Boolean(settle));
+		const behind = atlas?.behindSkin(camera, cut);
 		updateSectionReadout(level, cut, selected, clipped, behind);
 
 		// An expanded layer list can push the canvas off screen even while
@@ -1071,10 +1179,11 @@ export function mountVolume(root, select, fallback) {
 				canvas.width = w;
 				canvas.height = h;
 			}
-			if (!branches) gpu.nerves.release();
-			if (branches && !settle) gpu.nerves.draw(() => atlas.draw(camera, bounds, cut));
-			else if (atlas) atlas.draw(camera, bounds, cut);
-			else {
+			if (atlas) {
+				if (settle) atlas.draw(camera, bounds, cut);
+				else gpu.mesh.draw(() => atlas.draw(camera, bounds, cut));
+			} else {
+				gpu.mesh.release();
 				const frame = settle ? [bounds[0] * fraction, ...bounds.slice(1)] : bounds;
 				gpu.draw(camera, frame, layer.value, Number(section.value), settle ? 0 : trim);
 			}
@@ -1097,7 +1206,7 @@ export function mountVolume(root, select, fallback) {
 		if (
 			!model.reduced &&
 			(pulseVisible ||
-				(!atlas && layer.value !== 'skin') ||
+				(!atlas && animatedSection(layer.value, cut)) ||
 				(showSites && model.playing && !model.blocked && model.controller))
 		)
 			schedule();
@@ -1144,15 +1253,17 @@ export function mountVolume(root, select, fallback) {
 		dirty = false;
 	}
 
+	function refine() {
+		settle = 0;
+		motionFrame = null;
+		limited = false;
+		refresh();
+	}
 	function interact() {
 		atlas?.cancelPick();
 		clearTimeout(settle);
-		settle = setTimeout(() => {
-			settle = 0;
-			motionFrame = null;
-			limited = false;
-			refresh();
-		}, 180);
+		settle = 0;
+		refineAt = performance.now() + 180;
 		refresh();
 	}
 	function rotate(dx, dy) {
@@ -1348,10 +1459,10 @@ export function mountVolume(root, select, fallback) {
 		if (!atlas) return;
 		const point = atlas.anchor(id);
 		const cut = sectionPlane(Number(section.value));
-		if (!atlas.behindSkin(orientation(), cut, false)?.(point)) return;
+		if (!atlas.behindSkin(orientation(), cut)?.(point)) return;
 		for (const yaw of [0, Math.PI / 2, 3 * Math.PI / 2, Math.PI]) {
 			const camera = [Math.cos(yaw), Math.sin(yaw), 0, 1];
-			if (!atlas.behindSkin(camera, cut, false)?.(point)) {
+			if (!atlas.behindSkin(camera, cut)?.(point)) {
 				angle = yaw;
 				tilt = 0;
 				return;
@@ -1400,10 +1511,11 @@ export function mountVolume(root, select, fallback) {
 			: null;
 		drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, probe };
 	};
-	overlay.onpointermove = (e) => {
+	function advanceDrag(e) {
 		if (!drag || drag.id !== e.pointerId) return;
 		const dx = e.clientX - drag.x,
 			dy = e.clientY - drag.y;
+		if (dx === 0 && dy === 0) return;
 		if (!drag.moved && Math.hypot(dx, dy) < 4) return;
 		drag.moved = true;
 		if (drag.probe) {
@@ -1412,27 +1524,16 @@ export function mountVolume(root, select, fallback) {
 		} else rotate(dx * 0.012, dy * 0.009);
 		drag.x = e.clientX;
 		drag.y = e.clientY;
-	};
+	}
+	overlay.onpointermove = advanceDrag;
 	// A secondary touch can lose implicit capture while the first still rotates.
 	overlay.onpointercancel = overlay.onlostpointercapture = (e) => {
 		if (drag?.id === e.pointerId) drag = null;
 	};
-	function finishProbeDrag(e) {
-		if (
-			drag.moved &&
-			drag.probe &&
-			drag.probe === atlas &&
-			atlas.probing() &&
-			width &&
-			height
-		) {
-			atlas.step((e.clientX - drag.x) / width, (e.clientY - drag.y) / height);
-		}
-	}
-
 	overlay.onpointerup = (e) => {
 		if (!drag || drag.id !== e.pointerId) return;
-		finishProbeDrag(e);
+		// Release can carry the last displacement, even without a preceding move.
+		advanceDrag(e);
 		if (!drag.moved) {
 			const rect = overlay.getBoundingClientRect();
 			if (atlas?.probing()) {

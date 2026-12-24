@@ -290,6 +290,13 @@ function rayDepth(mesh, camera, origin, cut, x, y, threshold = Infinity) {
 			absU * ry + absT * (absC * rz + absS * rx) + 1e-6
 		)
 			continue;
+		// A marker ray only needs skin in front of its origin. Bound the
+		// nearest possible face before projecting any triangle in this block.
+		if (threshold !== Infinity) {
+			const depth = t * cy + u * (c * cz - s * cx);
+			const reach = absT * ry + absU * (absC * rz + absS * rx);
+			if (depth + reach < threshold - 1e-6) continue;
+		}
 		const end = Math.min(start + blockSize, faces.length);
 		for (let k = start; k < end; k += 3) {
 			for (let h = 0; h < 3; h++) {
@@ -474,6 +481,7 @@ const anchors = {
 	'mouth-breath': [0.1, -24.4, 9.8],
 	'face-expression': [4.2, -25.5, 7.8],
 	'body-tactile': [0.1, 17.3, 12.2],
+	'surface-emg': [-24.6, 8.2, -2.7],
 	'arm-glucose': [24.5, 8.2, -2.7],
 	'wrist-emotibit': [-25.1, 41.4, 4.7],
 	'wrist-wearables': [25.4, 41.1, 4.6],
@@ -505,6 +513,7 @@ const referenceSites = {
 		'chest-motion': [0.1, -6.9, 7.1],
 		'chest-breath': [-0.0, 11.9, 12.1],
 		'body-tactile': [1.2, 18.4, 14.1],
+		'surface-emg': [-27.4, 6.2, -4.0],
 		'arm-glucose': [26.2, 6.4, -3.8],
 		'wrist-emotibit': [-35.1, 31.9, 2.9],
 		'wrist-wearables': [34.2, 32.0, 3.0],
@@ -526,6 +535,7 @@ const referenceSites = {
 		'chest-motion': [-0.1, -7.9, 9.1],
 		'chest-breath': [0.1, 10.9, 14.8],
 		'body-tactile': [1.1, 18.1, 15.2],
+		'surface-emg': [-28.5, 5.9, -4.0],
 		'arm-glucose': [29.0, 5.7, -4.0],
 		'wrist-emotibit': [-37.7, 32.2, 2.1],
 		'wrist-wearables': [37.8, 32.0, 2.3],
@@ -677,11 +687,10 @@ export function mountAtlas(
 	const skinIndex = geometry.indexOf(skin);
 	const blockedSites = new Map();
 	let direction = '';
-	function behindSkin(camera, cut, busy) {
+	function behindSkin(camera, cut) {
 		if (!skin || !toggles[skinIndex].checked || (isolated >= 0 && isolated !== skinIndex)) return;
 		const pose = [...camera, cut].join('/');
 		if (pose !== direction) {
-			if (busy) return;
 			direction = pose;
 			blockedSites.clear();
 		}

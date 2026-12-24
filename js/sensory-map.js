@@ -27,6 +27,10 @@
   var stepperGateEl = document.getElementById('stepper-gate');
   var loopPlayBtn = document.getElementById('loop-play-btn');
   var tbodyEl = document.getElementById('inventory-tbody');
+  var inventoryPaths = Object.create(null);
+  document.querySelectorAll('#inventory-tbody a[data-inventory-site]').forEach(function (link) {
+    inventoryPaths[link.getAttribute('data-inventory-site')] = link.getAttribute('href');
+  });
   var visibleCountEl = document.getElementById('visible-count');
   var waveCanvas = document.getElementById('wave-canvas');
   var motionBtn = document.getElementById('motion-toggle');
@@ -318,7 +322,12 @@
       } else if (liveState === 'simulated') {
         stText.textContent = '◈ SIMULATED';
       } else {
-        stText.textContent = item.callout_status || statusInfo.glyph + ' ' + statusInfo.label;
+        // Keep the complete qualification in the marker description and inspector.
+        var caption = item.callout_status || statusInfo.glyph + ' ' + statusInfo.label;
+        var adapter = snapshot.status_labels.works_today;
+        stText.textContent = caption === adapter.glyph + ' ' + adapter.label
+          ? adapter.glyph + ' Adapter · unverified'
+          : caption;
       }
       g.appendChild(stText);
 
@@ -655,7 +664,13 @@
         if (structure && structure.signal.aborted) return;
         volume = module.mountVolume(bodySvg.parentNode, function (id) {
           selectSite(id, false);
-        }, function () { close(true); });
+        }, function () {
+          // The focused canvas or dialog control disappears with the viewer.
+          var panel = bodySvg.parentNode.querySelector('.sensory-volume');
+          var restore = panel && panel.contains(document.activeElement);
+          close(true);
+          if (restore) button.focus();
+        });
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
         syncTrace();
@@ -1484,7 +1499,7 @@
     var devEl = document.getElementById('insp-devices');
     devEl.textContent = '';
     var statusBadgeMap = {
-      works_today: ['s-works', '✓ Works today'],
+      works_today: ['s-works', snapshot.status_labels.works_today.glyph + ' ' + snapshot.status_labels.works_today.label],
       partial: ['s-partial', '◐ Partial'],
       simulated: ['s-sim', '◈ Simulated'],
       planned: ['s-planned', '○ Planned'],
@@ -1509,7 +1524,13 @@
       var st = document.createElement('span');
       var entry = statusBadgeMap[dev.public_status] || ['s-planned', '○ Planned'];
       st.className = 'device-cat-status ' + entry[0];
-      st.textContent = dev.status_plain ? entry[1] + ' · ' + dev.status_plain : entry[1];
+      var meta = snapshot.status_labels[dev.public_status];
+      var extra = dev.status_plain && (!meta || dev.status_plain !== meta.label);
+      var repeatsLabel = extra && meta &&
+        dev.status_plain.toLowerCase().indexOf(meta.label.toLowerCase() + ' · ') === 0;
+      st.textContent = repeatsLabel
+        ? meta.glyph + ' ' + dev.status_plain
+        : extra ? entry[1] + ' · ' + dev.status_plain : entry[1];
 
       var det = document.createElement('span');
       det.className = 'device-detail';
@@ -1719,7 +1740,6 @@
     }
     tbodyEl.textContent = '';
     var shown = 0;
-    var seenIds = Object.create(null);
     snapshot.interfaces.forEach(function (item) {
       var visible = matchesFilters(item);
       if (visible) {
@@ -1745,57 +1765,16 @@
       c3.textContent = item.modality;
 
       var c4 = document.createElement('td');
-      var devList = document.createElement('div');
-      devList.className = 'tbl-dev-list';
-      var chipClassMap = {
-        works_today: 's-works',
-        simulated: 's-sim',
-        planned: 's-planned',
-      };
       var rowDevices = devicesForActiveFilter(item);
-      rowDevices.forEach(function (d) {
-        var row = document.createElement('span');
-        row.className = 'tbl-dev';
-        if (d.device_type) {
-          row.setAttribute('data-device-type', d.device_type);
-          if (!seenIds[d.device_type]) {
-            seenIds[d.device_type] = true;
-            row.id = d.device_type;
-          }
-        }
-        row.setAttribute('data-public-status', d.public_status);
-        row.setAttribute('data-integration', d.integration);
-
-        var nameSpan = document.createElement('span');
-        nameSpan.className = 'tbl-dev-name';
-        nameSpan.textContent = d.name;
-        row.appendChild(nameSpan);
-
-        var dStatusInfo = snapshot.status_labels[d.public_status] || snapshot.status_labels.planned;
-        var chip = document.createElement('span');
-        chip.className = 'device-cat-status ' + (chipClassMap[d.public_status] || 's-planned');
-        chip.textContent = dStatusInfo.glyph + ' ' + dStatusInfo.label;
-        row.appendChild(document.createTextNode(' '));
-        row.appendChild(chip);
-
-        if (d.manufacturer && d.manufacturer.url) {
-          row.appendChild(document.createTextNode(' '));
-          var link = createManufacturerLink(d);
-          link.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-          });
-          row.appendChild(link);
-          if (d.manufacturer.model_note) {
-            row.appendChild(document.createTextNode(' '));
-            var tNote = document.createElement('span');
-            tNote.className = 'mn';
-            tNote.textContent = d.manufacturer.model_note;
-            row.appendChild(tNote);
-          }
-        }
-        devList.appendChild(row);
+      var link = document.createElement('a');
+      link.setAttribute('data-inventory-site', item.id);
+      link.href = inventoryPaths[item.id] || '/sensory/devices/#site-' + item.id;
+      var total = item.devices.length;
+      link.textContent = 'View all ' + total + (total === 1 ? ' route' : ' routes');
+      link.addEventListener('click', function (event) {
+        event.stopPropagation();
       });
-      c4.appendChild(devList);
+      c4.appendChild(link);
 
       var c5 = document.createElement('td');
       c5.className = 'td-mono';
@@ -1816,7 +1795,7 @@
         selectSite(item.id);
       });
       tr.addEventListener('keydown', function (event) {
-        // A manufacturer link owns its own keyboard activation.
+        // The directory link owns its own keyboard activation.
         if (event.target !== tr) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
