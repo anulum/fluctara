@@ -11,8 +11,12 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
+import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -20,9 +24,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 from tests.account_clock import server_zone_on_another_day
+from tests.overtaking_support import held_after_check
 
 TERRA_WEBHOOK_SECRET = "terra-webhook-test-secret"
 
@@ -45,11 +51,6 @@ def _terra_signature(
         "sha256",
     ).hexdigest()
     return f"t={timestamp},v1={digest}"
-
-
-def _retain_every_owner(_owner: str) -> bool:
-    """Keep the Terra event so a replay can show the stored list stays put."""
-    return True
 
 
 def _retained_terra_events(terra_user_id: str) -> int:
@@ -961,6 +962,29 @@ class TestHuaweiConnectedPaths:
         assert r.status_code == 200
 
 
+@pytest.fixture
+def terra_replay_db(tmp_path: Path) -> Iterator[Path]:
+    """Give both webhook receivers the same private replay database."""
+    key = "FLUCTARA_SHARED_COUNTERS_DB_PATH"
+    previous = os.environ.get(key)
+    path = tmp_path / "counters.sqlite"
+    os.environ[key] = str(path)
+    try:
+        yield path
+    finally:
+        if previous is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = previous
+
+
+def _terra_delivery_state(path: Path) -> str:
+    """Read the sole Terra claim without creating a database or changing its lease."""
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+        [(state,)] = db.execute("SELECT state FROM webhook_replay WHERE namespace = 'terra'")
+    return str(state)
+
+
 class TestTerraWebhook:
     """Terra webhook verification and event handling."""
 
@@ -1027,16 +1051,13 @@ class TestTerraWebhook:
         assert statuses == [200, 200, 200, 200, 200]
 
     def test_replay_is_already_processed_and_a_stale_copy_stays_invalid(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, grant_biometrics: Callable[[str], None]
     ) -> None:
         """A second copy of one signed delivery is already processed and is not stored again.
 
         A timestamp outside five minutes stays HTTP 400.
         """
-        monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.terra.biometric_choice_given",
-            _retain_every_owner,
-        )
+        grant_biometrics("replay-owner")
         payload = json.dumps(
             {
                 "type": "auth",
@@ -1063,14 +1084,12 @@ class TestTerraWebhook:
         assert old.json()["detail"] == "Invalid webhook signature"
 
     def test_two_apps_share_one_processed_terra_delivery(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        terra_replay_db: Path,
+        grant_biometrics: Callable[[str], None],
     ) -> None:
         """The same delivery is already processed on a second app, and the stored list stays put."""
-        monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
-        monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.terra.biometric_choice_given",
-            _retain_every_owner,
-        )
+        grant_biometrics("replay-workers")
         payload = json.dumps(
             {
                 "type": "auth",
@@ -1091,17 +1110,19 @@ class TestTerraWebhook:
         assert again.status_code == 200
         assert again.json()["detail"] == "already processed"
         assert _retained_terra_events("terra-replay-workers") == 1
+        assert _terra_delivery_state(terra_replay_db) == "processed"
 
     def test_a_delivery_still_in_progress_is_503_with_retry_after(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        terra_replay_db: Path,
+        grant_biometrics: Callable[[str], None],
     ) -> None:
         """The same signed delivery, arriving while the first is processed, is asked to retry.
 
-        The owner's biometric choice is read while the first delivery holds its
-        claim, so the second delivery is sent from there, through a second app
-        that shares the replay store. Only the first event is retained.
+        Pause after the owner check while the first delivery holds its claim.
+        A second app shares the replay store. Only the first event is retained.
         """
-        monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
+        grant_biometrics("in-progress")
         payload = json.dumps(
             {
                 "type": "auth",
@@ -1113,32 +1134,28 @@ class TestTerraWebhook:
             }
         )
         signature = _terra_signature(payload)
-        # Status, Retry-After and detail of the delivery sent while the first is processed.
-        concurrent: list[tuple[int, str | None, str]] = []
+        body = {"payload": payload, "signature": signature}
+        sender = TestClient(create_app())
+        second = TestClient(create_app())
+        with (
+            ThreadPoolExecutor(2) as pool,
+            held_after_check(biometric_choice_given.__code__) as (checked, resume),
+        ):
+            delivery = pool.submit(sender.post, self.URL, json=body)
+            assert checked.wait(60)
+            assert _terra_delivery_state(terra_replay_db) == "inflight"
+            response = pool.submit(second.post, self.URL, json=body).result(60)
+            resume.set()
+            first = delivery.result(60)
 
-        def retain_while_redelivered(_owner: str) -> bool:
-            second = TestClient(create_app())
-            response = second.post(self.URL, json={"payload": payload, "signature": signature})
-            concurrent.append(
-                (
-                    response.status_code,
-                    response.headers.get("Retry-After"),
-                    response.json()["detail"],
-                )
-            )
-            return True
-
-        monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.terra.biometric_choice_given", retain_while_redelivered
-        )
-        first = TestClient(create_app()).post(
-            self.URL, json={"payload": payload, "signature": signature}
-        )
-
+        concurrent = [
+            (response.status_code, response.headers.get("Retry-After"), response.json()["detail"])
+        ]
         assert first.status_code == 200
         assert first.json()["retained"] is True
         assert concurrent == [(503, "2", "webhook is already being processed")]
         assert _retained_terra_events("terra-in-progress") == 1
+        assert _terra_delivery_state(terra_replay_db) == "processed"
 
     def test_a_non_ascii_v1_is_400(self) -> None:
         """A non-ASCII ``v1`` of the digest length is a client error, not a crash."""
