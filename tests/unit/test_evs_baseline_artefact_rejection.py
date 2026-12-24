@@ -10,14 +10,16 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.evs.scorer import EVSScorer
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 if TYPE_CHECKING:
     from fluctara_engine import _EVSBaseline
@@ -164,13 +166,10 @@ def test_mostly_artefactual_baseline_is_refused_and_preserves_prior_baseline() -
 
 
 def test_rest_and_websocket_routes_report_rejected_windows_and_refusals(
-    monkeypatch: pytest.MonkeyPatch,
+    app: FastAPI,
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """REST /baseline/finalize, /baseline/stop, and /ws/evs surface baseline_report and refusals."""
-    monkeypatch.setattr("fluctara.api.v1.evs.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr("fluctara.ws.evs.biometric_choice_refusal_reason", lambda user_id: None)
-
-    app = create_app()
     user_id = "evs-artefact-parity-user"
     token = create_token(user_id, _AUTH_SECRET)
     client = TestClient(app)
@@ -182,6 +181,29 @@ def test_rest_and_websocket_routes_report_rejected_windows_and_refusals(
 
     assert client.post("/api/v1/evs/reset", headers=headers).status_code == 200
     assert client.post("/api/v1/evs/baseline/start", headers=headers).status_code == 200
+    denied = client.post(
+        "/api/v1/evs/baseline/sample", headers=headers, json={"voltages": with_blink}
+    )
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+
+    with client.websocket_connect(f"/ws/evs?token={token}") as pending:
+        pending.send_json({"action": "configure", "sample_rate": 256.0})
+        assert pending.receive_json()["type"] == "configured"
+        pending.send_json({"action": "baseline_start"})
+        assert pending.receive_json()["type"] == "baseline_started"
+        pending.send_json({"action": "baseline_data", "voltages": with_blink})
+        assert pending.receive_json() == {
+            "type": "error",
+            "code": "privacy_choice_required",
+            "purpose": "PUR-BIOMETRIC",
+            "reason": "missing_grant",
+        }
+        pending.send_json({"action": "baseline_finalize"})
+        assert pending.receive_json() == {"type": "error", "msg": "not configured"}
+
+    # Continue the same REST baseline. Only the accepted batch may count.
+    grant_biometrics(user_id)
     assert (
         client.post(
             "/api/v1/evs/baseline/sample", headers=headers, json={"voltages": with_blink}
