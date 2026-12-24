@@ -68,7 +68,7 @@ def test_the_build_has_three_stages_and_the_wheel_builder_uses_the_runtime_pytho
     toolchain, builder, runtime = (stage.splitlines()[0] for stage in _stages())
     digest = "@sha256:[0-9a-f]{64}"
     assert re.fullmatch(f"FROM rust:1\\.100\\.1-slim{digest} AS rust-toolchain", toolchain)
-    assert re.fullmatch(f"FROM python:3\\.14\\.10-slim{digest}", runtime)
+    assert re.fullmatch(f"FROM python:3\\.14\\.11-slim{digest}", runtime)
     assert builder == f"{runtime} AS wheel-builder"
 
 
