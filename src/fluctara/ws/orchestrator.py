@@ -24,6 +24,7 @@ from fluctara.sessions.orchestrator import (
     CGM_READING_REFUSED,
     SESSION_START_UNAVAILABLE,
     CgmReadingRejected,
+    SessionOrchestrator,
     SessionSafetyUnavailable,
     SessionStateConflict,
 )
@@ -41,78 +42,84 @@ def _first_problem(exc: ValidationError) -> str:
     return f"{field}: {error['msg']}"
 
 
+def _start(orch: SessionOrchestrator, msg: dict[str, Any]) -> dict[str, Any]:
+    """Validate the start fields and open the session, or say why it cannot start."""
+    goal_str = msg.get("goal", "relax")
+    try:
+        goal = SessionGoal(goal_str)
+    except ValueError:
+        return {"type": "error", "msg": f"Unknown goal: {goal_str}"}
+    try:
+        config = StartSessionRequest(
+            goal=goal,
+            protocol_id=msg.get("protocol_id"),
+            device_type=msg.get("device_type", "synthetic_eeg"),
+            baseline_duration_s=msg.get("baseline_duration_s", 30.0),
+            target_duration_s=msg.get("target_duration_s", 600.0),
+            cooldown_s=msg.get("cooldown_s", 30.0),
+        )
+    except ValidationError as exc:
+        return {"type": "error", "msg": _first_problem(exc)}
+    try:
+        result = orch.start(config)
+    except SessionSafetyUnavailable as exc:
+        logger.warning(
+            "session start refused: safety subsystem unavailable: %s",
+            ", ".join(exc.subsystems),
+        )
+        return {"type": "error", "msg": SESSION_START_UNAVAILABLE}
+    except (SessionStateConflict, DeviceNotIntegratedError) as exc:
+        return {"type": "error", "msg": str(exc)}
+    except RuntimeError as exc:
+        logger.warning("session start unavailable: %s", exc)
+        return {"type": "error", "msg": SESSION_START_UNAVAILABLE}
+    return {"type": "session_started", **result}
+
+
+def _telemetry(orch: SessionOrchestrator, msg: dict[str, Any]) -> dict[str, Any]:
+    """Return the newest telemetry events, at most ``MAX_LIST_LIMIT``."""
+    n = msg.get("n", 50)
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_LIST_LIMIT:
+        return {
+            "type": "error",
+            "msg": f"telemetry.n must be an integer from 1 to {MAX_LIST_LIMIT}",
+        }
+    return {"type": "telemetry", "events": orch.telemetry(n)}
+
+
+def _tick(orch: SessionOrchestrator, user_id: str, msg: dict[str, Any]) -> dict[str, Any]:
+    """Advance the session; readings in the message need the biometric choice."""
+    data = msg.get("data", {})
+    if not isinstance(data, dict):
+        return {"type": "error", "msg": "tick.data must be an object"}
+    if data:
+        refusal = biometric_choice_refusal_reason(user_id)
+        if refusal is not None:
+            return biometric_choice_required_frame(refusal)
+    try:
+        event = orch.tick(data)
+    except CgmReadingRejected:
+        return {"type": "error", "msg": CGM_READING_REFUSED}
+    if event:
+        return {"type": "tick_result", **event}
+    return {"type": "tick_result", "state": orch.state.value}
+
+
 def _reply(user_id: str, msg: dict[str, Any]) -> dict[str, Any]:
     """Resolve the current session and run its blocking operations on one worker."""
     orch = orchestrator_for(user_id)
     action = msg.get("action")
-
     if action == "start":
-        goal_str = msg.get("goal", "relax")
-        try:
-            goal = SessionGoal(goal_str)
-        except ValueError:
-            return {"type": "error", "msg": f"Unknown goal: {goal_str}"}
-        try:
-            config = StartSessionRequest(
-                goal=goal,
-                protocol_id=msg.get("protocol_id"),
-                device_type=msg.get("device_type", "synthetic_eeg"),
-                baseline_duration_s=msg.get("baseline_duration_s", 30.0),
-                target_duration_s=msg.get("target_duration_s", 600.0),
-                cooldown_s=msg.get("cooldown_s", 30.0),
-            )
-        except ValidationError as exc:
-            return {"type": "error", "msg": _first_problem(exc)}
-        try:
-            result = orch.start(config)
-        except SessionSafetyUnavailable as exc:
-            logger.warning(
-                "session start refused: safety subsystem unavailable: %s",
-                ", ".join(exc.subsystems),
-            )
-            return {"type": "error", "msg": SESSION_START_UNAVAILABLE}
-        except (SessionStateConflict, DeviceNotIntegratedError) as exc:
-            return {"type": "error", "msg": str(exc)}
-        except RuntimeError as exc:
-            logger.warning("session start unavailable: %s", exc)
-            return {"type": "error", "msg": SESSION_START_UNAVAILABLE}
-        return {"type": "session_started", **result}
-
-    elif action == "abort":
-        summary = orch.abort()
-        return {"type": "session_aborted", **summary}
-
-    elif action == "status":
+        return _start(orch, msg)
+    if action == "abort":
+        return {"type": "session_aborted", **orch.abort()}
+    if action == "status":
         return {"type": "status", **orch.status()}
-
-    elif action == "telemetry":
-        n = msg.get("n", 50)
-        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_LIST_LIMIT:
-            return {
-                "type": "error",
-                "msg": f"telemetry.n must be an integer from 1 to {MAX_LIST_LIMIT}",
-            }
-        return {"type": "telemetry", "events": orch.telemetry(n)}
-
-    elif action == "tick":
-        data = msg.get("data", {})
-        if not isinstance(data, dict):
-            return {"type": "error", "msg": "tick.data must be an object"}
-        if data:
-            refusal = biometric_choice_refusal_reason(user_id)
-            if refusal is not None:
-                return biometric_choice_required_frame(refusal)
-        try:
-            event = orch.tick(data)
-        except CgmReadingRejected:
-            return {"type": "error", "msg": CGM_READING_REFUSED}
-        if event:
-            return {"type": "tick_result", **event}
-        else:
-            return {"type": "tick_result", "state": orch.state.value}
-
-    else:
-        return {"type": "error", "msg": f"unknown action: {action}"}
+    if action == "telemetry":
+        return _telemetry(orch, msg)
+    if action == "tick":
+        return _tick(orch, user_id, msg)
+    return {"type": "error", "msg": f"unknown action: {action}"}
 
 
 @router.websocket("/ws/orchestrator")
