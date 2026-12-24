@@ -131,10 +131,11 @@ def main() -> int:
 
     # The strict MkDocs build checks anchors in source. Lychee can resolve a
     # directory's index.html yet misread valid fragments in its directory URL.
-    for directory, link_root, fragments in (
-        (manual, root, "none"),
-        (sphinx, root, "anchor-only"),
-        (site, site, "anchor-only"),
+    # The website links to elements behind such URLs, so there the index is named.
+    for directory, link_root, fragments, index in (
+        (manual, root, "none", ()),
+        (sphinx, root, "anchor-only", ()),
+        (site, site, "anchor-only", ("--index-files=index.html",)),
     ):
         check = subprocess.run(
             [
@@ -142,6 +143,7 @@ def main() -> int:
                 "--offline",
                 "--no-progress",
                 f"--include-fragments={fragments}",
+                *index,
                 *(f"--exclude={view}" for view in answered_views(directory)),
                 "--root-dir",
                 str(link_root),
