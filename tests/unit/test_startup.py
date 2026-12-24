@@ -369,26 +369,40 @@ def test_shared_route_dependencies_expose_resolved_types() -> None:
 
 @pytest.mark.timeout(perf_budget(90.0))
 def test_health_before_first_numerical_request_defers_scipy(tmp_path: Path) -> None:
-    """Serve health, warm SciPy after readiness, then stream a real sleep slice."""
+    """Check the first health, readiness, sleep and device requests in a cold process."""
     script = """
 import asyncio
 import sys
 import time
 from fastapi.testclient import TestClient
-from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.platform.auth import ACCESS_COOKIE, create_token, get_auth_secret
 from fluctara.server import create_app
 
 imports = []
+device_imports = []
+transports = {
+    "fluctara.devices.orchestrator",
+    "fluctara.devices.neuro.brainflow_adapter",
+    "fluctara.devices.neuro.lsl_adapter",
+}
 ready_sent = False
 
 def observe(event, args):
-    if event == "import" and args[0].startswith("scipy."):
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            imports.append((ready_sent, False))
-        else:
-            imports.append((ready_sent, True))
+    if event != "import":
+        return
+    name = args[0]
+    if name not in transports and not name.startswith("scipy."):
+        return
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        on_loop = False
+    else:
+        on_loop = True
+    if name in transports:
+        device_imports.append((name, on_loop))
+    else:
+        imports.append((ready_sent, on_loop))
 
 sys.addaudithook(observe)
 app = create_app()
@@ -430,6 +444,18 @@ with TestClient(service) as client:
     response.raise_for_status()
     assert response.content.startswith(b"RIFF") and response.content[8:12] == b"WAVE"
     assert set(imports) == {(True, False)}
+    import fluctara.devices as devices
+    assert set(devices.__all__) <= set(dir(devices))
+    assert not hasattr(devices, "UnknownDeviceManager")
+    assert transports.isdisjoint(sys.modules), transports.intersection(sys.modules)
+    client.cookies.set(ACCESS_COOKIE, token)
+    with client.websocket_connect("/ws/devices") as socket:
+        socket.send_json({"action": "status"})
+        assert socket.receive_json()["type"] == "status"
+    assert transports <= sys.modules.keys()
+    assert set(device_imports) == {(name, False) for name in transports}
+    from fluctara.devices import DeviceOrchestrator
+    assert DeviceOrchestrator is sys.modules["fluctara.devices.orchestrator"].DeviceOrchestrator
 """
     result = subprocess.run(
         [sys.executable, "-c", script],

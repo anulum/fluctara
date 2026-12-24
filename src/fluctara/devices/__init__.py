@@ -7,6 +7,8 @@
 # Fluctara — Init
 """Device catalogue, capability discovery and the connection orchestrator."""
 
+from typing import TYPE_CHECKING, Any
+
 from fluctara.devices.capability import (
     CapabilityConflictError,
     CapabilityDiscoveryService,
@@ -23,7 +25,25 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.errors import DeviceNotIntegratedError
-from fluctara.devices.orchestrator import DeviceOrchestrator
+
+if TYPE_CHECKING:
+    from fluctara.devices.orchestrator import DeviceOrchestrator
+
+
+def __getattr__(name: str) -> Any:
+    """Keep hardware adapters out of catalogue and capability imports."""
+    if name != "DeviceOrchestrator":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from fluctara.devices.orchestrator import DeviceOrchestrator
+
+    globals()[name] = DeviceOrchestrator
+    return DeviceOrchestrator
+
+
+def __dir__() -> list[str]:
+    """Include the public orchestrator before its first use."""
+    return sorted(set(globals()).union(__all__))
+
 
 __all__ = [
     "DEVICE_CATALOG",

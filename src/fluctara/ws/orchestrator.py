@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -62,7 +63,7 @@ async def orchestrator_stream(ws: WebSocket) -> None:
             if not isinstance(msg, dict):
                 await ws.send_json({"type": "error", "msg": "message must be an object"})
                 continue
-            orch = orchestrator_for(user_id)
+            orch = await asyncio.to_thread(orchestrator_for, user_id)
             action = msg.get("action")
 
             if action == "start":

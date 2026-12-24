@@ -15,6 +15,7 @@ import json
 import logging
 import math
 from queue import Queue
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -42,16 +43,18 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 _manager: DeviceOrchestrator | None = None
+_MANAGER_LOCK = Lock()
 
 
 def _lazy_manager() -> DeviceOrchestrator:
     """Create the shared device manager on first use with biometric consent checks enabled."""
     global _manager
-    if _manager is None:
-        from fluctara.devices.orchestrator import DeviceOrchestrator
+    with _MANAGER_LOCK:
+        if _manager is None:
+            from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
-    return _manager
+            _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
+        return _manager
 
 
 def disconnect_physical_devices(user_id: str) -> int:
@@ -426,7 +429,7 @@ async def devices_stream(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    mgr = _lazy_manager()
+    mgr = await asyncio.to_thread(_lazy_manager)
     queue: Queue[dict[str, Any]] = Queue(maxsize=100)
     mgr.add_listener(queue)
     loop = asyncio.get_running_loop()
