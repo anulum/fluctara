@@ -153,6 +153,7 @@ def test_publication_checks_the_generated_and_offline_atlas() -> None:
         "scripts/atlas/**",
         "scripts/atlas_sections.py",
         "scripts/build_sensory_atlas.py",
+        "scripts/generated_header.py",
     } <= _trigger_paths(workflow)
     steps = workflow["jobs"]["site-build"]["steps"]
     upload = next(

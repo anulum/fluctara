@@ -50,7 +50,7 @@ def test_published_and_standalone_contours() -> None:
     saved = OFFLINE.read_text(encoding="utf-8").split('id="wpack">')[1].split("</script>")[0]
     assert json.loads(saved) == _pack() == read_pack()
     assert SCRIPT.read_text(encoding="utf-8") == sections_script(
-        json.dumps(_pack(), separators=(",", ":"))
+        json.dumps(_pack(), separators=(",", ":")), target=SCRIPT
     )
 
 

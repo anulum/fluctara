@@ -26,9 +26,12 @@ import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from datetime import date
 from html import escape
 from pathlib import Path
 from urllib.parse import urlparse
+
+from scripts.generated_header import dated_output
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import (
@@ -616,16 +619,23 @@ def validate_snapshot(
             raise SensorySiteError(f"forbidden public copy detected in snapshot: {phrase!r}")
 
 
-def render_data_js(snapshot: Mapping[str, object]) -> str:
+def render_data_js(
+    snapshot: Mapping[str, object], *, target: Path | None = None, today: date | None = None
+) -> str:
     """Serialise the validated body-map snapshot as a strict-CSP static JS file."""
 
     validate_snapshot(snapshot)
     encoded = json.dumps(snapshot, indent=2, ensure_ascii=False).replace("</", r"<\/")
+    return dated_output(target, today or date.today(), lambda year: _snapshot_script(encoded, year))
+
+
+def _snapshot_script(encoded: str, year: int) -> str:
+    """Wrap a validated snapshot in the public script."""
     return (
         f"// {_SPDX_TAG}: AGPL-3.0-or-later\n"
         "// Commercial license available\n"
-        "// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n"
-        "// © Code 2020–2026 Miroslav Šotek. All rights reserved.\n"
+        f"// © Concepts 1996–{year} Miroslav Šotek. All rights reserved.\n"
+        f"// © Code 2020–{year} Miroslav Šotek. All rights reserved.\n"
         "// ORCID: 0009-0009-3560-0851\n"
         "// Contact: www.anulum.li | protoscience@anulum.li\n"
         "// Fluctara — Generated sensory body map snapshot (fluctara.devices.catalog)\n"
@@ -1089,15 +1099,15 @@ def validate_rendered_html(html: str) -> None:
             raise SensorySiteError(f"forbidden public copy detected in rendered HTML: {phrase!r}")
 
 
-def build(site_root: Path) -> list[Path]:
+def build(site_root: Path, *, today: date | None = None) -> list[Path]:
     """Write ``docs/site/sensory/index.html`` and ``docs/site/js/sensory-data.js``."""
 
     snapshot = build_snapshot()
     html = render_html(snapshot)
-    data_js = render_data_js(snapshot)
 
     html_path = site_root / "sensory" / "index.html"
     js_path = site_root / "js" / "sensory-data.js"
+    data_js = render_data_js(snapshot, target=js_path, today=today)
     html_path.parent.mkdir(parents=True, exist_ok=True)
     js_path.parent.mkdir(parents=True, exist_ok=True)
     html_path.write_text(html, encoding="utf-8")
@@ -1105,13 +1115,14 @@ def build(site_root: Path) -> list[Path]:
     return [html_path, js_path]
 
 
-def check(site_root: Path) -> list[str]:
+def check(site_root: Path, *, today: date | None = None) -> list[str]:
     """Report drift if committed HTML or JS files differ from the current catalogue render."""
 
     snapshot = build_snapshot()
+    js_path = site_root / "js" / "sensory-data.js"
     expected = {
         site_root / "sensory" / "index.html": render_html(snapshot),
-        site_root / "js" / "sensory-data.js": render_data_js(snapshot),
+        js_path: render_data_js(snapshot, target=js_path, today=today),
     }
     drift: list[str] = []
     for path, content in expected.items():

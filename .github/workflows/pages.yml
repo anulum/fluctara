@@ -17,6 +17,7 @@ on:
       - 'scripts/atlas/**'
       - 'scripts/atlas_sections.py'
       - 'scripts/build_sensory_atlas.py'
+      - 'scripts/generated_header.py'
       - 'tools/public_catalogue_site.py'
       - 'tools/public_locale_site.py'
       - 'tools/public_site_links.py'

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from datetime import date
 from pathlib import Path
 
 from scripts.build_sensory_atlas import (
@@ -67,7 +68,7 @@ DESCRIPTIONS = {
 }
 
 
-def render(name: str) -> dict[Path, str]:
+def render(name: str, *, site: Path | None = None, today: date | None = None) -> dict[Path, str]:
     """Keep the original article, tools and source references inside the site navigation."""
     source = (SITE / name).read_text(encoding="utf-8")
     key = Path(name).stem
@@ -102,7 +103,10 @@ def render(name: str) -> dict[Path, str]:
         source = whole_body(source, pack)
         article = article.replace(SECTIONS, "")
         scripts.insert(0, "atlas-body-sections.js")
-        result[Path("js") / scripts[0]] = sections_script(pack)
+        relative = Path("js") / scripts[0]
+        result[relative] = sections_script(
+            pack, target=site / relative if site is not None else None, today=today
+        )
     if " download=" in article:
         target = f"offline/{name}.txt"
         article = article.replace(f'href="./{name}" download=', f'href="./{target}" download=')
@@ -165,7 +169,7 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     for name in PAGES:
-        for relative, text in render(name).items():
+        for relative, text in render(name, site=args.site).items():
             path = args.site / relative
             if path.is_file() and path.read_text(encoding="utf-8") == text:
                 continue

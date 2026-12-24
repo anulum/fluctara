@@ -23,8 +23,20 @@ import io
 import json
 import re
 import zipfile
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING or __package__:
+    from scripts.generated_header import dated_output
+else:
+    # A direct invocation adds scripts/ to the import path. A launcher
+    # using run_path from the repository root keeps the package path.
+    try:
+        from generated_header import dated_output
+    except ModuleNotFoundError:
+        from scripts.generated_header import dated_output
 
 SITE = Path(__file__).resolve().parent / "atlas"
 #: The 3D body as a standalone copy names it. The website and the application use their own page.
@@ -133,13 +145,18 @@ def whole_body(page: str, pack: str) -> str:
     return replace_one(page, SECTIONS, SECTIONS.replace("><", f">{pack.strip()}<"))
 
 
-def sections_script(pack: str) -> str:
+def sections_script(pack: str, *, target: Path | None = None, today: date | None = None) -> str:
     """Return the section pack as the script that the website and the application load."""
+    return dated_output(target, today or date.today(), lambda year: _sections(pack, year))
+
+
+def _sections(pack: str, year: int) -> str:
+    """Keep the source attribution independent of the file's ownership dates."""
     # REUSE-IgnoreStart
     return f"""// SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–{year} Miroslav Šotek. All rights reserved.
+// © Code 2020–{year} Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Outlines of the HuBMAP reference bodies
@@ -194,10 +211,13 @@ def app_copy(page: str) -> str:
     return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
 
 
-def app_files(pages: dict[str, str], pack: str) -> dict[str, str]:
+def app_files(
+    pages: dict[str, str], pack: str, *, directory: Path | None = None, today: date | None = None
+) -> dict[str, str]:
     """Build the app and its downloads from the same pristine source pages."""
     copies = {name: app_copy(text) for name, text in pages.items()}
-    copies[APP_SECTIONS] = sections_script(pack)
+    target = directory / APP_SECTIONS if directory is not None else None
+    copies[APP_SECTIONS] = sections_script(pack, target=target, today=today)
     for name, source in pages.items():
         if 'class="atlas-save"' in source and SECTIONS not in source:
             copies[name + ".txt"] = standalone_download(
@@ -224,13 +244,13 @@ def check_pages(pages: dict[str, str]) -> None:
                 raise ValueError(f"Stale {tag} policy in {name}")
 
 
-def build(site: Path, app_atlas: Path | None = None) -> bytes:
+def build(site: Path, app_atlas: Path | None = None, *, today: date | None = None) -> bytes:
     """Produce a deterministic archive after checking optional web/app parity."""
     pages = {p: (site / p).read_text(encoding="utf-8") for p in PAGES}
     pages["index.html"] = app_index(site, pages["index.html"])
     pack = (site / PACK).read_text(encoding="utf-8")
     if app_atlas is not None:
-        for name, text in app_files(pages, pack).items():
+        for name, text in app_files(pages, pack, directory=app_atlas, today=today).items():
             if (app_atlas / name).read_text(encoding="utf-8") != text:
                 raise ValueError(f"App atlas differs from the website: {name}")
     pages["body.html"] = whole_body(pages["body.html"], pack)

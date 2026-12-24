@@ -110,8 +110,9 @@ def main() -> None:
         pages[name] = result
     if args.app:
         pack = (SITE / PACK).read_text(encoding="utf-8")
-        for name, text in app_files(pages, pack).items():
-            files[args.app / "public" / ROUTE.parent / name] = text.encode("utf-8")
+        directory = args.app / "public" / ROUTE.parent
+        for name, text in app_files(pages, pack, directory=directory).items():
+            files[directory / name] = text.encode("utf-8")
         files[args.app / DEVICE_SCAN] = SCAN.read_bytes()
         # Keep portable calibration data in tests, outside the published atlas.
         for fixture in (CALIBRATION, CALIBRATION.with_suffix(".json.license")):

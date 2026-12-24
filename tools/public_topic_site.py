@@ -20,8 +20,11 @@ from __future__ import annotations
 import argparse
 import sys
 from dataclasses import replace
+from datetime import date
 from html import escape
 from pathlib import Path
+
+from scripts.generated_header import dated_output
 
 from tools.public_site_shell import breadcrumb, footer, navigation, page_head
 from tools.public_topic_content import (
@@ -128,17 +131,15 @@ def _evidence_switcher(slug: str) -> str:
     )
 
 
-def _statistics_spdx_header(slug: str) -> str:
+def _statistics_spdx_header(year: int) -> str:
     """Return the canonical HTML comment licence header for ``/statistics/``."""
 
-    if slug != "statistics":
-        return ""
     return (
         "<!--\n"
         f"{_HTML_SPDX_TAG}: AGPL-3.0-or-later\n"
         "Commercial license available\n"
-        "© Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n"
-        "© Code 2020–2026 Miroslav Šotek. All rights reserved.\n"
+        f"© Concepts 1996–{year} Miroslav Šotek. All rights reserved.\n"
+        f"© Code 2020–{year} Miroslav Šotek. All rights reserved.\n"
         "ORCID: 0009-0009-3560-0851\n"
         "Contact: www.anulum.li | protoscience@anulum.li\n"
         "Fluctara — Public aggregate user statistics page\n"
@@ -173,7 +174,7 @@ def _statistics_readout(slug: str) -> str:
     )
 
 
-def render(page: TopicPage) -> str:
+def render(page: TopicPage, *, target: Path | None = None, today: date | None = None) -> str:
     """Render one complete topic page."""
 
     validate(page)
@@ -190,9 +191,8 @@ def render(page: TopicPage) -> str:
         for href, label in page.related
     )
     is_statistics = page.slug == "statistics"
-    return (
-        _statistics_spdx_header(page.slug)
-        + page_head(
+    body = (
+        page_head(
             page.title,
             page.description,
             canonical,
@@ -229,9 +229,14 @@ def render(page: TopicPage) -> str:
 """
         + footer(1, canonical)
     )
+    if not is_statistics:
+        return body
+    return dated_output(
+        target, today or date.today(), lambda year: _statistics_spdx_header(year) + body
+    )
 
 
-def build(site_root: Path) -> list[Path]:
+def build(site_root: Path, *, today: date | None = None) -> list[Path]:
     """Write every topic page and return the paths written."""
 
     written: list[Path] = []
@@ -241,7 +246,7 @@ def build(site_root: Path) -> list[Path]:
             continue
         target = site_root / page.slug / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(render(page), encoding="utf-8")
+        target.write_text(render(page, target=target, today=today), encoding="utf-8")
         written.append(target)
     return written
 
@@ -258,7 +263,7 @@ def held_as_draft(page: TopicPage) -> bool:
     return OWNER_PLACEHOLDER in render(page)
 
 
-def write_drafts(review_root: Path) -> list[Path]:
+def write_drafts(review_root: Path, *, today: date | None = None) -> list[Path]:
     """Render the held pages somewhere private so they can actually be read.
 
     A draft nobody can look at is reviewed by nobody. These go under
@@ -273,12 +278,12 @@ def write_drafts(review_root: Path) -> list[Path]:
             continue
         target = review_root / page.slug / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(render(page), encoding="utf-8")
+        target.write_text(render(page, target=target, today=today), encoding="utf-8")
         written.append(target)
     return written
 
 
-def check(site_root: Path) -> list[str]:
+def check(site_root: Path, *, today: date | None = None) -> list[str]:
     """Report every topic page whose committed bytes differ from the render."""
 
     drift: list[str] = []
@@ -289,7 +294,7 @@ def check(site_root: Path) -> list[str]:
         if not target.is_file():
             drift.append(f"{page.slug}: page is missing")
             continue
-        if target.read_text(encoding="utf-8") != render(page):
+        if target.read_text(encoding="utf-8") != render(page, target=target, today=today):
             drift.append(f"{page.slug}: committed page differs from the current copy")
     return drift
 

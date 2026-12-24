@@ -124,7 +124,9 @@ def test_release_from_synchronised_devices(tmp_path: Path, monkeypatch: pytest.M
         build_sensory_atlas.build(SITE, peer)
     download.write_bytes(data)
     sections = peer / build_sensory_atlas.APP_SECTIONS
-    assert sections.read_text(encoding="utf-8") == build_sensory_atlas.sections_script(pack)
+    assert sections.read_text(encoding="utf-8") == build_sensory_atlas.sections_script(
+        pack, target=sections
+    )
     sections.write_text("stale", encoding="utf-8")
     with pytest.raises(ValueError, match=r"App atlas differs from the website: body-sections\.js"):
         build_sensory_atlas.build(SITE, peer)

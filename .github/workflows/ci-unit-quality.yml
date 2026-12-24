@@ -323,6 +323,7 @@ jobs:
         run: |
           coverage run --branch --source=scripts,tools \
             -m pytest tests/unit/test_build_sensory_review.py tests/unit/test_build_sensory_sections.py \
+            tests/unit/test_generated_header.py \
             tests/unit/test_public_atlas_site.py tests/unit/test_sensory_atlas_bundle.py \
             tests/unit/test_sync_sensory_atlas.py tests/unit/test_sensory_cohort.py \
             tests/unit/test_atlas_examples.py tests/unit/test_build_atlas_figure.py -q --timeout=90
@@ -333,7 +334,7 @@ jobs:
             scripts/build_sensory_atlas.py scripts/build_sensory_sections.py scripts/build_sensory_review.py \
             scripts/sync_sensory_atlas.py scripts/validate_sensory_cohort.py tools/public_atlas_site.py \
             scripts/build_atlas_examples.py scripts/atlas_sections.py scripts/hubmap_models.py \
-            scripts/build_atlas_figure.py
+            scripts/build_atlas_figure.py scripts/generated_header.py
       - name: Enforce exact non-compliant files list coverage
         env:
           COVERAGE_FILE: /tmp/fluctara-non-compliant-files-coverage/.coverage

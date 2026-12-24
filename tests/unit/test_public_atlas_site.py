@@ -29,7 +29,7 @@ PUBLIC = Path(__file__).resolve().parents[2] / "docs/site"
 
 @pytest.mark.parametrize("name", PAGES)
 def test_public_edition(name: str) -> None:
-    assets = render(name)
+    assets = render(name, site=PUBLIC)
     for path, text in assets.items():
         assert (PUBLIC / path).read_bytes() == text.encode()
     html = assets[Path(ROUTE) / name]
@@ -51,7 +51,9 @@ def test_public_edition(name: str) -> None:
         if name == "body.html":
             pack = (SITE / PACK).read_text(encoding="utf-8")
             source = whole_body(source, pack)
-            assert assets[Path("js/atlas-body-sections.js")] == sections_script(pack)
+            assert assets[Path("js/atlas-body-sections.js")] == sections_script(
+                pack, target=PUBLIC / "js/atlas-body-sections.js"
+            )
             order = re.findall(r'<script src="\.\./js/(atlas-[\w-]+)\.js" defer>', html)
             assert order == ["atlas-body-sections", "atlas-body"]
         saved = assets[Path(ROUTE) / "offline" / f"{name}.txt"]

@@ -19,11 +19,13 @@ import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 from xml.sax.saxutils import quoteattr as xml_quoteattr
+
+from scripts.generated_header import dated_output
 
 from tools.public_structured_data import page_graph
 
@@ -460,7 +462,7 @@ def _rfc3339(value: str) -> str:
     return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def render_atom_feed(site: Path) -> str:
+def render_atom_feed(site: Path, *, today: date | None = None) -> str:
     """Render a deterministic Atom 1.0 feed from approved public site manifests.
 
     Only published evidence claims and approved reliability records are emitted,
@@ -528,12 +530,21 @@ def render_atom_feed(site: Path) -> str:
         for updated, entry_id, href, title, summary, category in entries
     )
     entries_block = f"\n{rendered_entries}\n" if rendered_entries else "\n"
+    return dated_output(
+        site / "feed.xml",
+        today or date.today(),
+        lambda year: _feed(year, feed_updated, entries_block),
+    )
+
+
+def _feed(year: int, feed_updated: str, entries_block: str) -> str:
+    """Wrap the approved entries without changing their publication dates."""
     return (
         "<!--\n"
         f"{_SPDX_TAG}: AGPL-3.0-or-later\n"
         "Commercial license available\n"
-        "© Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n"
-        "© Code 2020–2026 Miroslav Šotek. All rights reserved.\n"
+        f"© Concepts 1996–{year} Miroslav Šotek. All rights reserved.\n"
+        f"© Code 2020–{year} Miroslav Šotek. All rights reserved.\n"
         "ORCID: 0009-0009-3560-0851\n"
         "Contact: www.anulum.li | protoscience@anulum.li\n"
         "Fluctara — Public Atom 1.0 updates feed\n"
@@ -599,13 +610,13 @@ def validate_seznam_token(site: Path) -> str:
     return token
 
 
-def build(site: Path) -> list[PageRecord]:
+def build(site: Path, *, today: date | None = None) -> list[PageRecord]:
     """Write deterministic robots, sitemap, Atom feed, IndexNow, and TDM reservation artifacts."""
 
     records = inventory(site)
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
     (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
-    (site / "feed.xml").write_text(render_atom_feed(site), encoding="utf-8")
+    (site / "feed.xml").write_text(render_atom_feed(site, today=today), encoding="utf-8")
     (site / INDEXNOW_KEY_FILE).write_text(f"{INDEXNOW_KEY}\n", encoding="utf-8")
     (site / TDMREP_PATH).parent.mkdir(exist_ok=True)
     (site / TDMREP_PATH).write_text(TDMREP, encoding="utf-8")
@@ -613,7 +624,7 @@ def build(site: Path) -> list[PageRecord]:
     return records
 
 
-def validate(site: Path) -> list[PageRecord]:
+def validate(site: Path, *, today: date | None = None) -> list[PageRecord]:
     """Validate metadata and exact generated SEO artifacts."""
 
     records = inventory(site)
@@ -623,7 +634,7 @@ def validate(site: Path) -> list[PageRecord]:
     if (site / "sitemap.xml").read_text(encoding="utf-8") != expected_sitemap:
         raise SEOError("sitemap.xml differs from indexable canonical routes")
     feed_path = site / "feed.xml"
-    expected_feed = render_atom_feed(site)
+    expected_feed = render_atom_feed(site, today=today)
     if not feed_path.is_file() or feed_path.read_text(encoding="utf-8") != expected_feed:
         raise SEOError("feed.xml differs from the governed Atom feed")
     key_file = site / INDEXNOW_KEY_FILE
