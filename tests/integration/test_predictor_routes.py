@@ -9,14 +9,19 @@
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
+
 from fastapi.testclient import TestClient
 
+from fluctara.platform.auth import create_token, get_auth_secret
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.predictor.require_biometric_choice", lambda user_id: None)
+_SESSION = {
+    "goal": "focus",
+    "protocol": "alpha_10hz",
+    "duration_minutes": 12,
+    "frequency_hz": 10.0,
+    "completed": True,
+}
 
 
 def test_predictor_status_reports_arsis_runtime(client: TestClient) -> None:
@@ -26,15 +31,21 @@ def test_predictor_status_reports_arsis_runtime(client: TestClient) -> None:
     assert response.json()["service"] == "arsis"
 
 
-def test_predictor_recommendation_uses_biometric_context(client: TestClient) -> None:
-    response = client.post(
-        "/api/v2/predictor/recommend",
-        json={
-            "biometrics": {"heart_rate": 68.0, "stress_level": 24.0},
-            "requested_goal": "focus",
-            "num_recommendations": 2,
-        },
-    )
+def test_predictor_recommendation_uses_biometric_context(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    path = "/api/v2/predictor/recommend"
+    request = {
+        "biometrics": {"heart_rate": 68.0, "stress_level": 24.0},
+        "requested_goal": "focus",
+        "num_recommendations": 2,
+    }
+    assert client.post(path, json={"requested_goal": "focus"}).status_code == 200
+    refused = client.post(path, json=request)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["reason"] == "missing_grant"
+    grant_biometrics("test_user")
+    response = client.post(path, json=request)
 
     assert response.status_code == 200
     body = response.json()
@@ -44,16 +55,7 @@ def test_predictor_recommendation_uses_biometric_context(client: TestClient) -> 
 
 
 def test_predictor_session_record_uses_authenticated_owner(client: TestClient) -> None:
-    response = client.post(
-        "/api/v2/predictor/session/record",
-        json={
-            "goal": "focus",
-            "protocol": "alpha_10hz",
-            "duration_minutes": 12,
-            "frequency_hz": 10.0,
-            "completed": True,
-        },
-    )
+    response = client.post("/api/v2/predictor/session/record", json=_SESSION)
 
     assert response.status_code == 200
     body = response.json()
@@ -93,12 +95,22 @@ def test_predictor_preferences_update_authenticated_profile(client: TestClient) 
 
 
 def test_predictor_stats_ignore_foreign_path_identity(client: TestClient) -> None:
-    response = client.get("/api/v2/predictor/user/another-user/stats")
+    path = "/api/v2/predictor/user/another-user/stats"
+    other = {"Authorization": f"Bearer {create_token('another-user', get_auth_secret())}"}
+    other_before = client.get(path, headers=other).json()
+    assert other_before["user_id"] == "another-user"
+    before = client.get("/api/v2/predictor/user/test_user/stats").json()
+    recorded = client.post("/api/v2/predictor/session/record", json=_SESSION)
+    assert recorded.status_code == 200
+    response = client.get(path)
 
     assert response.status_code == 200
     body = response.json()
     assert body["user_id"] == "test_user"
     assert body["total_sessions"] >= 1
+    assert body["total_sessions"] == before["total_sessions"] + 1
+    other_after = client.get(path, headers=other).json()
+    assert other_after["total_sessions"] == other_before["total_sessions"]
 
 
 def test_predictor_goals_expose_supported_catalogue(client: TestClient) -> None:
