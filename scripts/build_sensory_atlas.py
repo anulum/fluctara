@@ -21,6 +21,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -156,6 +157,20 @@ APP_POLICY = '<script src="/ui-init.js"></script>'
 """The application's parser-blocking script that registers the default Trusted Types policy."""
 
 
+def standalone_download(source: str, atlas_url: str) -> str:
+    """A single download has no sibling pages. Keep scripts and section data verbatim."""
+    markup, marker, scripts = source.partition("<script")
+    markup, count = re.subn(
+        r'<p class="atlas-save"><a [^>]* download="[^"]+">[^<]*</a></p>',
+        '<p class="atlas-save">This viewer works offline. Other pages need a connection.</p>',
+        markup,
+    )
+    if count != 1:
+        raise ValueError("Expected one atlas download link")
+    markup = markup.replace('href="./', f'href="{atlas_url}/')
+    return markup + marker + scripts
+
+
 def app_copy(page: str) -> str:
     """Load the application's Trusted Types policy before the first script of an app copy.
 
@@ -172,9 +187,23 @@ def app_copy(page: str) -> str:
         # Only offer a download once both references have decoded successfully.
         page = replace_one(page, 'href="./body.html" download=', "hidden download=")
         page = replace_one(page, SECTIONS, f'<script src="./{APP_SECTIONS}"></script>')
+    elif 'class="atlas-save"' in page:
+        page = re.sub(r'href="(\./[a-z]+\.html)" download=', r'href="\1.txt" download=', page)
     first = page.index("<script")
     page = page[:first] + APP_POLICY + page[first:]
     return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
+
+
+def app_files(pages: dict[str, str], pack: str) -> dict[str, str]:
+    """Build the app and its downloads from the same pristine source pages."""
+    copies = {name: app_copy(text) for name, text in pages.items()}
+    copies[APP_SECTIONS] = sections_script(pack)
+    for name, source in pages.items():
+        if 'class="atlas-save"' in source and SECTIONS not in source:
+            copies[name + ".txt"] = standalone_download(
+                source, "https://app.fluctara.com/human-holonomic-atlas"
+            )
+    return copies
 
 
 def check_pages(pages: dict[str, str]) -> None:
@@ -201,9 +230,7 @@ def build(site: Path, app_atlas: Path | None = None) -> bytes:
     pages["index.html"] = app_index(site, pages["index.html"])
     pack = (site / PACK).read_text(encoding="utf-8")
     if app_atlas is not None:
-        copies = {name: app_copy(text) for name, text in pages.items()}
-        copies[APP_SECTIONS] = sections_script(pack)
-        for name, text in copies.items():
+        for name, text in app_files(pages, pack).items():
             if (app_atlas / name).read_text(encoding="utf-8") != text:
                 raise ValueError(f"App atlas differs from the website: {name}")
     pages["body.html"] = whole_body(pages["body.html"], pack)

@@ -13,8 +13,16 @@ import sys
 from pathlib import Path
 
 import pytest
-from scripts.build_sensory_atlas import PACK, PAGES, SECTIONS, SITE, sections_script, whole_body
-from tools.public_atlas_site import ROUTE, render, standalone_download
+from scripts.build_sensory_atlas import (
+    PACK,
+    PAGES,
+    SECTIONS,
+    SITE,
+    sections_script,
+    standalone_download,
+    whole_body,
+)
+from tools.public_atlas_site import ROUTE, render
 
 PUBLIC = Path(__file__).resolve().parents[2] / "docs/site"
 
@@ -66,7 +74,7 @@ def test_overview_has_no_download() -> None:
     """The web overview depends on separate assets and cannot be offered as one file."""
     overview = (SITE / "index.html").read_text(encoding="utf-8")
     with pytest.raises(ValueError, match="one atlas download link"):
-        standalone_download(overview)
+        standalone_download(overview, "https://fluctara.com/human-holonomic-atlas")
 
 
 def test_public_build_and_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

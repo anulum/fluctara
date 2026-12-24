@@ -100,6 +100,29 @@ def test_release_from_synchronised_devices(tmp_path: Path, monkeypatch: pytest.M
         assert standalone == build_sensory_atlas.whole_body(page, pack)
         assert build_sensory_atlas.app_copy(page).encode() == (peer / "body.html").read_bytes()
         assert build_sensory_atlas.APP_POLICY not in standalone
+    downloads = {path.name for path in peer.glob("*.html.txt")}
+    assert downloads == {
+        name + ".txt"
+        for name in build_sensory_atlas.PAGES
+        if name not in {"index.html", "body.html"}
+    }
+    for filename in sorted(downloads):
+        name = filename.removesuffix(".txt")
+        online = (peer / name).read_text(encoding="utf-8")
+        assert f'href="./{filename}" download="{name}"' in online
+        saved = (peer / filename).read_text(encoding="utf-8")
+        original = (SITE / name).read_text(encoding="utf-8")
+        assert saved.split("<script>", 1)[1] == original.split("<script>", 1)[1]
+        assert build_sensory_atlas.APP_POLICY not in saved
+        assert 'href="./' not in saved and " download=" not in saved
+        for target in build_sensory_atlas.PAGES:
+            assert f'href="https://app.fluctara.com/human-holonomic-atlas/{target}"' in saved
+    download = peer / "motion.html.txt"
+    data = download.read_bytes()
+    download.write_bytes(data + b"stale")
+    with pytest.raises(ValueError, match=r"App atlas differs from the website: motion\.html\.txt"):
+        build_sensory_atlas.build(SITE, peer)
+    download.write_bytes(data)
     sections = peer / build_sensory_atlas.APP_SECTIONS
     assert sections.read_text(encoding="utf-8") == build_sensory_atlas.sections_script(pack)
     sections.write_text("stale", encoding="utf-8")

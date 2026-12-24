@@ -21,16 +21,14 @@ if TYPE_CHECKING or __package__:
     from scripts.atlas_sections import read_pack
     from scripts.build_atlas_figure import apply_figure
     from scripts.build_sensory_atlas import (
-        APP_SECTIONS,
         PACK,
         PAGES,
         SITE,
-        app_copy,
+        app_files,
         app_index,
         apply_menu,
         digest,
         replace_one,
-        sections_script,
     )
     from scripts.build_sensory_review import (
         BEGIN,
@@ -46,16 +44,14 @@ else:
     from atlas_sections import read_pack
     from build_atlas_figure import apply_figure
     from build_sensory_atlas import (
-        APP_SECTIONS,
         PACK,
         PAGES,
         SITE,
-        app_copy,
+        app_files,
         app_index,
         apply_menu,
         digest,
         replace_one,
-        sections_script,
     )
     from build_sensory_review import (
         BEGIN,
@@ -99,6 +95,7 @@ def main() -> None:
     overview = SITE / "index.html"
     index = apply_figure(overview.read_text(encoding="utf-8"), read_pack())
     files[overview] = index.encode("utf-8")
+    pages: dict[str, str] = {}
     for name in PAGES:
         if name == "index.html":
             result = app_index(SITE, index)
@@ -110,11 +107,11 @@ def main() -> None:
                 else apply_menu(apply_theme(path.read_text(encoding="utf-8"), theme), name)
             )
             files[path] = result.encode("utf-8")
-        if args.app:
-            files[args.app / "public" / ROUTE.parent / name] = app_copy(result).encode("utf-8")
+        pages[name] = result
     if args.app:
-        sections = sections_script((SITE / PACK).read_text(encoding="utf-8"))
-        files[args.app / "public" / ROUTE.parent / APP_SECTIONS] = sections.encode("utf-8")
+        pack = (SITE / PACK).read_text(encoding="utf-8")
+        for name, text in app_files(pages, pack).items():
+            files[args.app / "public" / ROUTE.parent / name] = text.encode("utf-8")
         files[args.app / DEVICE_SCAN] = SCAN.read_bytes()
         # Keep portable calibration data in tests, outside the published atlas.
         for fixture in (CALIBRATION, CALIBRATION.with_suffix(".json.license")):

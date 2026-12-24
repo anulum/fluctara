@@ -25,6 +25,7 @@ from scripts.build_sensory_atlas import (
     SENSORY,
     SITE,
     sections_script,
+    standalone_download,
     whole_body,
 )
 
@@ -66,20 +67,6 @@ DESCRIPTIONS = {
 }
 
 
-def standalone_download(source: str) -> str:
-    """A single download has no sibling pages. Keep scripts and section data verbatim."""
-    markup, marker, scripts = source.partition("<script")
-    markup, count = re.subn(
-        r'<p class="atlas-save"><a [^>]* download="[^"]+">[^<]*</a></p>',
-        '<p class="atlas-save">This viewer works offline. Other pages need a connection.</p>',
-        markup,
-    )
-    if count != 1:
-        raise ValueError("Expected one atlas download link")
-    markup = markup.replace('href="./', f'href="{BASE_URL}/{ROUTE}/')
-    return markup + marker + scripts
-
-
 def render(name: str) -> dict[Path, str]:
     """Keep the original article, tools and source references inside the site navigation."""
     source = (SITE / name).read_text(encoding="utf-8")
@@ -119,7 +106,7 @@ def render(name: str) -> dict[Path, str]:
     if " download=" in article:
         target = f"offline/{name}.txt"
         article = article.replace(f'href="./{name}" download=', f'href="./{target}" download=')
-        result[Path(ROUTE) / target] = standalone_download(source)
+        result[Path(ROUTE) / target] = standalone_download(source, f"{BASE_URL}/{ROUTE}")
     article = article.replace(f'href="{SENSORY}"', 'href="../sensory/"')
     article = article.replace("<main", '<div class="atlas-page"').replace("</main>", "</div>")
     article = re.sub(r"<button(?![^>]*\btype=)", '<button type="button"', article)
