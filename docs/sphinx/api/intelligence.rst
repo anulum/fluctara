@@ -224,7 +224,11 @@ request bodies and paths do not select another account. The style list is public
 features and configured provider. Both counts refer to the signed-in account.
 ``users_with_biorhythm`` is 1 when the account has a stored birth date.
 ``users_with_patterns`` is 1 when the account has learned patterns.
-Each field is 0 when its record is absent.
+Each field is 0 when its record is absent. These counts reflect the birth date
+and goal ratings, so they remain available during biometric erasure.
+While erasure is pending, ``GET /api/v3/advanced-ai/learn/patterns/{user_id}``
+returns HTTP 503 with ``consent_cleanup_pending``. Once erasure finishes,
+ratings remain available. Renewing consent does not restore old readings.
 
 **Coach status.** ``GET /api/v2/coach/status`` reports service capabilities
 and two counts for the signed-in account. ``user_count`` is 1 if the account

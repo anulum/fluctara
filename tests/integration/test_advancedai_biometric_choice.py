@@ -15,6 +15,7 @@ the readings from the caller's recorded outcomes and keeps the outcomes.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -22,10 +23,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1.advancedaicompat import state
-from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.api.v1.privacy import get_rights_store, require_biometric_choice, reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.overtaking_support import held_after_check, withdraw_beside
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -120,6 +122,51 @@ def test_withdrawal_removes_readings_from_recorded_outcomes() -> None:
     outcomes = state._session_outcomes[user]
     assert [entry["biometrics"] for entry in outcomes] == [None, None]
     assert [entry["effectiveness"] for entry in outcomes] == [70.0, 70.0]
+
+
+def test_status_and_outcomes_when_withdrawal_overtakes_learning() -> None:
+    """Keep profile flags and ratings while erasing both old and late readings."""
+    user = "advai-late"
+    client = _as(user)
+    consent = "/api/v1/privacy/consent"
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    learn = f"{_V3}/learn/session"
+    patterns = f"{_V3}/learn/patterns/{user}"
+    status = f"{_V3}/status"
+    birth = {"user_id": user, "birth_date": "1990-05-15"}
+    assert client.post(consent, json=grant).is_success
+    assert client.post(f"{_V3}/biorhythm/set-birthdate", json=birth).is_success
+    outcome = _outcome(user, _READINGS)
+    assert client.post(learn, json=outcome).is_success
+    before = client.get(status).json()
+    assert before["users_with_biorhythm"] == before["users_with_patterns"] == 1
+    assert state._session_outcomes[user][0]["biometrics"] == _READINGS
+
+    with ThreadPoolExecutor(2) as pool:
+        with held_after_check(require_biometric_choice.__code__) as (checked, resume):
+            late = pool.submit(client.post, learn, json={**outcome, "effectiveness": 85.0})
+            assert checked.wait(60)
+            withdrawal = withdraw_beside(
+                pool, lambda: client.post(f"{consent}/withdraw/PUR-BIOMETRIC")
+            )
+            assert not withdrawal.done()
+            assert state._session_outcomes[user][0]["biometrics"] is None
+            pending = client.get(patterns)
+            assert pending.status_code == 503
+            assert pending.json()["detail"]["code"] == "consent_cleanup_pending"
+            assert client.get(status).json() == before
+            resume.set()
+            assert late.result(60).is_success
+        assert withdrawal.result(60).json() == {"withdrawn": True}
+
+    assert client.get(status).json() == before
+    ratings = client.get(patterns).json()["patterns"]["goal_effectiveness"]
+    assert ratings == {"focus": [70.0, 85.0]}
+    assert [row["biometrics"] for row in state._session_outcomes[user]] == [None, None]
+    assert client.post(learn, json=outcome).status_code == 403
+    assert client.post(consent, json=grant).is_success
+    assert client.post(learn, json=outcome).is_success
+    assert [row["biometrics"] for row in state._session_outcomes[user]] == [None, None, _READINGS]
 
 
 def test_forgetting_counts_only_outcomes_with_readings() -> None:
