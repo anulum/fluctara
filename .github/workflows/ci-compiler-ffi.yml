@@ -278,6 +278,7 @@ jobs:
             tests/integration/test_ssgf_without_rust.py \
             tests/integration/test_entrainment_without_rust.py \
             tests/integration/test_evs_without_rust.py \
+            tests/integration/test_evs_account_routes.py::test_every_route_answers_503_without_the_engine \
             tests/integration/test_scpn_without_rust.py \
             tests/integration/test_closedloop_without_rust.py \
             "$runner::test_engine_construction_raises" \
