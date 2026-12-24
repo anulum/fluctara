@@ -148,7 +148,7 @@ Google sends hourly heart-rate averages through rollUp. Each request
 covers at most 14 days. Only complete UTC hours after permission count.
 The timestamp is the beginning of the hour. A partial first hour is
 excluded and the current hour waits for the next sync after it ends.
-Google Health, Oura and WHOOP share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
+Google Health, Oura, WHOOP and Withings share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
 At either limit HTTP 409 leaves the page available for retry.
 
 The `skipped` count includes measurements outside tracker bounds,
@@ -264,7 +264,7 @@ with source `oura` and one or more of `heart_rate`, `steps`, `sleep_session`,
    and link again. A completed scan overlaps the last day on the next
    sync to catch late uploads. Duplicate readings count as processed.
    The same source record can revise its value and measurement times under
-   the original permission. Oura, Google Health and WHOOP share a limit of
+   the original permission. Oura, Google Health, WHOOP and Withings share a limit of
    40,000 readings within the 50,000 entries per account.
 4. DELETE `/connection` to remove local access and request revocation
    at Oura. The implementation uses GET for Oura's documented revocation
@@ -356,3 +356,61 @@ with the exact offset-aware start within the last 48 hours. One absolute
 difference in minutes does not establish accuracy or device qualification.
 
 See [WHOOP OAuth](https://developer.whoop.com/docs/developing/oauth/), [webhooks](https://developer.whoop.com/docs/developing/webhooks/), [API reference](https://developer.whoop.com/api/).
+
+## Withings
+
+Use Settings → Integrations → Withings after uploading readings to
+Withings. Select the readings to import, give permission and sign in
+with Withings. Return to the same browser session. **Sync readings**
+imports saved records from the start of permission. This connection
+does not stream live signals.
+
+- `user.metrics` allows device measurements. The tracker converts the
+  reported scale exponent to kilograms for body mass and beats per
+  minute for heart rate. It excludes objectives and ambiguous readings.
+- `user.activity` allows completed daily steps and sleep summaries.
+  Steps cover whole days in the reported time zone. A sleep session
+  measures elapsed seconds. Time asleep uses reported sleep seconds
+  converted to hours. Sleep score and average breaths per minute are
+  separate choices. Only selected readings enter the tracker.
+
+Register a public API application. Configure `FLUCTARA_WITHINGS_CLIENT_ID`,
+`FLUCTARA_WITHINGS_CLIENT_SECRET` and `FLUCTARA_WITHINGS_REDIRECT_URI`.
+Use an exact HTTPS return URL ending in `/static/withings.html` on a
+public domain. Enable encrypted storage with `FLUCTARA_PHI_ENCRYPTION_KEY`.
+Missing settings return HTTP 501. Use the same origin for notifications
+and the browser return. Exclude query strings, form bodies and credentials
+from proxy, access and tracing logs before enabling callbacks.
+
+Under `/api/v1/health-data/withings`, POST `/authorize` with the original
+`consent_id`. POST `/callback` with the returned `code` and one-use
+`state` within ten minutes. The server sends comma-separated permissions,
+binds the returned user ID to one local account and checks it again on
+token renewal. GET `/connection` shows link status. Repeat POST `/sync`
+while `has_more` is true. Scans use three-day windows and overlap by two
+days on the next completed scan. Replays respect local deletions.
+
+Allow HEAD and POST to `/api/v1/health-data/withings/webhook`. HEAD
+answers the availability check. During linking the server subscribes
+only to selected categories, 1 for weight, 4 for heart rate, 16 for
+activity and 44 for sleep. Withings sends form data to a callback URL
+with a secret unique to that connection. This verifies possession of
+the URL. It does not sign the body. Notifications only schedule a
+consent-bound read from Withings on the next sync. Restrict ingress
+to the current Withings notification sources at the reverse proxy.
+
+Withdrawing permission stops imports. DELETE `/connection` removes local
+credentials and attempts to cancel subscriptions for that connection.
+To revoke the app's access, unlink it in Withings too. Do this even if
+subscription removal fails. Earlier readings stay in the tracker until
+you remove them or erase your account.
+
+Run `python -m fluctara.devices.bench.withings --replay` for a synthetic
+scale comparison. For an authorised account set `FLUCTARA_BENCH_ORIGIN`
+to the HTTPS origin, `FLUCTARA_BENCH_SESSION` to the session credential
+and `FLUCTARA_BENCH_REFERENCE_KG` to an independent reference in kilograms.
+Run `python -m fluctara.devices.bench.withings --live --owner-authorized --measured-at TIME`
+with the exact offset-aware measurement time within the last 48 hours.
+One absolute difference in kilograms cannot establish device accuracy.
+
+See [Withings API](https://developer.withings.com/api-reference/), [notifications](https://developer.withings.com/developer-guide/v3/data-api/notifications/notification-overview/), [unlinking a partner app](https://support.withings.com/hc/en-us/articles/50079004286609-Partner-Apps-Function-Connecting-Your-Accounts).

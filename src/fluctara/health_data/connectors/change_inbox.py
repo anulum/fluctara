@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
@@ -90,10 +90,18 @@ class ChangeInbox(PersistentEngineMixin):
         """Forget this owner's routing key and pending work at disconnect."""
         self._delete_owned(self._entity, _index(health_user_id), user_id)
 
-    def _route(self, identity: str, changes: list[tuple[str, str, datetime]]) -> None:
+    def _route(
+        self,
+        identity: str,
+        changes: list[tuple[str, str, datetime]],
+        *,
+        verify_binding: Callable[[str | None], None] | None = None,
+    ) -> None:
         """Check the exact grant once per identity and coalesce the batch atomically."""
         key = _index(identity)
         route = self._load(self._entity, key)
+        if verify_binding is not None:
+            verify_binding(route["binding_id"] if route else None)
         if route is None:
             return
         owner, binding = route["user_id"], route["binding_id"]

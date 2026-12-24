@@ -43,6 +43,8 @@ _SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset(
         ("GET", "/api/v1/health-data/oura/webhook"),
         ("POST", "/api/v1/health-data/oura/webhook"),
         ("POST", "/api/v1/health-data/whoop/webhook"),
+        ("POST", "/api/v1/health-data/withings/webhook"),
+        ("HEAD", "/api/v1/health-data/withings/webhook"),
         ("POST", "/api/v1/health-data/google-health/webhook"),
         # Terra authenticates this exact POST with its HMAC. The route then
         # refuses a missing signing secret. Any other method or path stays on

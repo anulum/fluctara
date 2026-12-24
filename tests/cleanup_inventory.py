@@ -178,6 +178,10 @@ OTHER_OPERATIONS = {
     ),
     # Google returns only linking metadata, receipts or an empty acknowledgement.
     # Reading imported observations still goes through the tracker routes.
+    "withings": (
+        "authorize_withings complete_withings sync_withings disconnect_withings withings_status "
+        "withings_webhook verify_withings_webhook"
+    ),
     "whoop": (
         "authorize_whoop complete_whoop sync_whoop disconnect_whoop whoop_status whoop_webhook"
     ),

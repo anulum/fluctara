@@ -24,6 +24,11 @@
         ['whoop', {
             source: 'whoop', route: '/whoop', provider: 'WHOOP', name: 'WHOOP',
             origin: 'https://api.prod.whoop.com'
+        }],
+        ['withings', {
+            source: 'withings', route: '/withings', provider: 'Withings', name: 'Withings',
+            origin: 'https://account.withings.com',
+            disconnectNotice: ' To revoke access, unlink Fluctara in the Withings app.'
         }]
     ]);
     const config = providers.get(document.querySelector('main').dataset.provider);
@@ -134,7 +139,8 @@
     });
     byId('disconnect').onclick = () => run(async () => {
         await send(connector + '/connection', 'DELETE');
-        status.textContent = 'Disconnected. Earlier readings remain in your tracker.';
+        status.textContent = 'Disconnected. Earlier readings remain in your tracker.' +
+            (config.disconnectNotice || '');
     });
     await run(async () => {
         if (!query.size) {

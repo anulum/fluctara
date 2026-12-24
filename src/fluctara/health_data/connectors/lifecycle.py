@@ -37,9 +37,11 @@ if TYPE_CHECKING:
     from fluctara.health_data.connectors.oura_records import OuraAdapter
     from fluctara.health_data.connectors.whoop_oauth import WhoopOAuth, WhoopTokens
     from fluctara.health_data.connectors.whoop_records import WhoopAdapter
+    from fluctara.health_data.connectors.withings_oauth import WithingsOAuth, WithingsTokens
+    from fluctara.health_data.connectors.withings_records import WithingsAdapter
 
 
-def _expiry(tokens: GoogleTokens | OuraTokens | WhoopTokens) -> str:
+def _expiry(tokens: GoogleTokens | OuraTokens | WhoopTokens | WithingsTokens) -> str:
     return (datetime.now(UTC) + timedelta(seconds=tokens.expires_in)).isoformat()
 
 
@@ -54,10 +56,10 @@ class BoundConnection(ConnectorAccountStore):
     # share one user quota, so two providers must not index it concurrently.
     _worker = "google_worker"
     _inbox_type: type[ChangeInbox]
-    _adapter: type[GoogleHealthAdapter] | type[OuraAdapter]
-    _oauth_type: type[GoogleHealthOAuth] | type[OuraOAuth] | type[WhoopOAuth]
+    _adapter: type[GoogleHealthAdapter] | type[OuraAdapter] | type[WithingsAdapter]
+    _oauth_type: type[GoogleHealthOAuth] | type[OuraOAuth] | type[WhoopOAuth] | type[WithingsOAuth]
     _scopes: Callable[[tuple[str, ...]], tuple[str, ...]]
-    _revoke: Callable[[httpx.Client, str], None]
+    _revoke: Callable[[httpx.Client, str], None] | None = None
     _revocation_field: str
     _oauth_error: type[ValueError]
 
@@ -104,7 +106,9 @@ class BoundConnection(ConnectorAccountStore):
                 return item
         raise ConnectorRefused(f"active {self._label} consent required")
 
-    def _oauth(self, grant: dict[str, Any]) -> GoogleHealthOAuth | OuraOAuth | WhoopOAuth:
+    def _oauth(
+        self, grant: dict[str, Any]
+    ) -> GoogleHealthOAuth | OuraOAuth | WhoopOAuth | WithingsOAuth:
         return self._oauth_type(self._client, *self._config, self._scopes(tuple(grant["scope"])))
 
     def begin(self, user_id: str, consent_id: str) -> str:
@@ -149,15 +153,16 @@ class BoundConnection(ConnectorAccountStore):
                 # Revoking this grant could also disconnect the existing owner.
                 raise
             except Exception:
-                with suppress(self._oauth_error):
-                    self._revoke(self._client, getattr(tokens, self._revocation_field))
+                if self._revoke is not None:
+                    with suppress(self._oauth_error):
+                        self._revoke(self._client, getattr(tokens, self._revocation_field))
                 raise
 
     def _attach(
         self,
         owner: str,
         grant: dict[str, Any],
-        tokens: GoogleTokens | OuraTokens | WhoopTokens,
+        tokens: GoogleTokens | OuraTokens | WhoopTokens | WithingsTokens,
         identity: str,
     ) -> dict[str, str | bool]:
         """Serialise the final consent check and token write with withdrawal."""
@@ -178,11 +183,15 @@ class BoundConnection(ConnectorAccountStore):
                 f"{self._label} consent withdrawn during authorization"
             ) from None
         try:
-            self._inbox.register(owner, identity, str(self._account(owner)["binding_id"]))
+            self._register(owner, identity, grant)
         except Exception:
             self.disconnect_local(owner, self._provider)
             raise
         return status
+
+    def _register(self, owner: str, identity: str, grant: dict[str, Any]) -> None:
+        """Route verified changes only to the newly sealed account generation."""
+        self._inbox.register(owner, identity, str(self._account(owner)["binding_id"]))
 
     def _account(self, owner: str) -> dict[str, Any]:
         account = self._credentials(owner, self._provider)
@@ -213,7 +222,7 @@ class BoundConnection(ConnectorAccountStore):
 
     def _reader(
         self, scope: tuple[str, ...], start: datetime, identity: str
-    ) -> GoogleHealthAdapter | OuraAdapter | WhoopAdapter:
+    ) -> GoogleHealthAdapter | OuraAdapter | WhoopAdapter | WithingsAdapter:
         """Construct the provider reader after validating its binding and grant."""
         return self._adapter(self._client, scope, start, datetime.now(UTC))
 
@@ -260,5 +269,10 @@ class BoundConnection(ConnectorAccountStore):
                 return False
             self.disconnect_local(user_id, self._provider)
             self._inbox.unregister(user_id, str(account["health_user_id"]))
-            self._revoke(self._client, str(account[self._revocation_field]))
+            self._retire(account)
             return True
+
+    def _retire(self, account: dict[str, str | None]) -> None:
+        """Withdraw the remote grant after dropping all local access."""
+        assert self._revoke is not None
+        self._revoke(self._client, str(account[self._revocation_field]))

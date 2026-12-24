@@ -19,6 +19,7 @@ DELETE /api/v1/health-data/google-health/connection disconnect_google_health_api
 DELETE /api/v1/health-data/observations/{observation_id} delete_observation_api_v1_health_data_observations__observation_id__delete 200
 DELETE /api/v1/health-data/oura/connection disconnect_oura_api_v1_health_data_oura_connection_delete 200
 DELETE /api/v1/health-data/whoop/connection disconnect_whoop_api_v1_health_data_whoop_connection_delete 200
+DELETE /api/v1/health-data/withings/connection disconnect_withings_api_v1_health_data_withings_connection_delete 200
 DELETE /api/v1/hub/partners/{partner_id}/api-key revoke_partner_key_api_v1_hub_partners__partner_id__api_key_delete 200
 DELETE /api/v1/hub/webhooks/{webhook_id} delete_webhook_api_v1_hub_webhooks__webhook_id__delete 200
 DELETE /api/v1/lif/workspace delete_lif_workspace_api_v1_lif_workspace_delete 200
@@ -422,6 +423,7 @@ GET /api/v1/health-data/today observations_today_api_v1_health_data_today_get 20
 GET /api/v1/health-data/trends/{type_id} observation_trend_api_v1_health_data_trends__type_id__get 200
 GET /api/v1/health-data/types list_types_api_v1_health_data_types_get 200
 GET /api/v1/health-data/whoop/connection whoop_status_api_v1_health_data_whoop_connection_get 200
+GET /api/v1/health-data/withings/connection withings_status_api_v1_health_data_withings_connection_get 200
 GET /api/v1/hub/partners list_partners_api_v1_hub_partners_get 200
 GET /api/v1/hub/partners/{partner_id} get_partner_api_v1_hub_partners__partner_id__get 200
 GET /api/v1/hub/templates list_templates_api_v1_hub_templates_get 200
@@ -1729,6 +1731,10 @@ POST /api/v1/health-data/whoop/authorize authorize_whoop_api_v1_health_data_whoo
 POST /api/v1/health-data/whoop/callback complete_whoop_api_v1_health_data_whoop_callback_post 200
 POST /api/v1/health-data/whoop/sync sync_whoop_api_v1_health_data_whoop_sync_post 200
 POST /api/v1/health-data/whoop/webhook whoop_webhook_api_v1_health_data_whoop_webhook_post 200
+POST /api/v1/health-data/withings/authorize authorize_withings_api_v1_health_data_withings_authorize_post 200
+POST /api/v1/health-data/withings/callback complete_withings_api_v1_health_data_withings_callback_post 200
+POST /api/v1/health-data/withings/sync sync_withings_api_v1_health_data_withings_sync_post 200
+POST /api/v1/health-data/withings/webhook withings_webhook_api_v1_health_data_withings_webhook_post 200
 POST /api/v1/hrv/adjust adjust_hrv_api_v1_hrv_adjust_post 200
 POST /api/v1/hrv/scan scan_hrv_api_v1_hrv_scan_post 200
 POST /api/v1/hub/partners register_partner_api_v1_hub_partners_post 200

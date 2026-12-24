@@ -148,10 +148,8 @@ _ENTRIES: tuple[ProviderEndpoints, ...] = (
         token_url="https://wbsapi.withings.net/v2/oauth2",
         api_base="https://wbsapi.withings.net",
         requirement=(
-            "Register an application with Withings. Two documented departures from plain "
-            "OAuth 2.0: "
-            "the scope parameter is comma-separated, and the token request carries an action field "
-            "(requesttoken or requestrefreshtoken) beside the grant type."
+            "Register an application with Withings. Separate OAuth scopes with commas. "
+            "Send action=requesttoken for both code exchange and refresh."
         ),
         source="developer.withings.com — OAuth authorization URL and the oauth2 web service",
     ),

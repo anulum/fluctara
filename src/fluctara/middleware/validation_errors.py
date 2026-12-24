@@ -95,6 +95,7 @@ RAW_BODY_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/order-checkout/webhooks/polar"),
         ("POST", "/api/v1/health-data/oura/webhook"),
         ("POST", "/api/v1/health-data/whoop/webhook"),
+        ("POST", "/api/v1/health-data/withings/webhook"),
         ("POST", "/api/v1/health-data/google-health/webhook"),
         ("POST", "/api/v1/public-purchases/checkout"),
         ("POST", "/api/v1/public-purchases/recover"),
@@ -310,6 +311,8 @@ async def validation_error_response(request: Request, exc: Exception) -> JSONRes
     """
     assert isinstance(exc, RequestValidationError)
     # This boundary also runs before routing for malformed Unicode.
+    if request.scope["path"].startswith("/api/v1/health-data/withings/"):
+        return JSONResponse(status_code=422, content={"detail": "Invalid Withings request"})
     if request.scope["path"].startswith("/api/v1/health-data/whoop/"):
         return JSONResponse(status_code=422, content={"detail": "Invalid WHOOP request"})
     if request.scope["path"].startswith("/api/v1/health-data/oura/"):

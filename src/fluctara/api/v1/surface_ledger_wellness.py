@@ -130,6 +130,13 @@ WELLNESS_REGISTRATION_RECORDS: tuple[_R, ...] = (
         _D.IN_APP,
     ),
     _R(
+        "fluctara.api.v1.withings",
+        "router",
+        _A.WELLNESS,
+        _D.PORT,
+        reason="Link Withings and import consented observations from the tracker.",
+    ),
+    _R(
         "fluctara.api.v1.whoop",
         "router",
         _A.WELLNESS,
