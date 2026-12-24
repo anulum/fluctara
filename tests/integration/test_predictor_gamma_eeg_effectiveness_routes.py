@@ -54,6 +54,9 @@ class _HoldTrackingRLock:
 
 
 def test_eeg_session_flow(client: TestClient) -> None:
+    """The simulated 10 Hz signal has the same spectrum with either backend."""
+    from importlib.util import find_spec
+
     devices = client.get("/api/v2/eeg/devices")
     assert devices.status_code == 200
     assert any(item["device_type"] == "simulated" for item in devices.json()["devices"])
@@ -69,7 +72,25 @@ def test_eeg_session_flow(client: TestClient) -> None:
     state = client.get("/api/v2/eeg/session/state")
     assert state.status_code == 200
     assert state.json()["recording"] is True
-    assert "dominant_band" in state.json()["state"]
+    snapshot = state.json()["state"]
+    service = eeg_compat._get_eeg_service("test_user")
+    if find_spec("fluctara_engine") is None:
+        assert service._engine is None
+    else:
+        assert service._engine is not None
+
+    assert snapshot["simulated"] is True
+    assert snapshot["peak_frequency_hz"] == 10.0
+    assert snapshot["dominant_band"] == "alpha"
+    # The two 10 Hz tones add in phase. The 20 Hz harmonic falls in beta.
+    # For 256 samples the symmetric Hann window has mean square 3/8 * 255/256.
+    # A sine contributes half its squared amplitude, half in positive frequencies.
+    scale = (3 / 8) * (255 / 256) / 4
+    alpha = 1.35**2 * scale
+    beta = 0.15**2 * scale
+    assert snapshot["band_powers"]["alpha"] == pytest.approx(alpha, abs=0.0001)
+    assert snapshot["band_powers"]["beta"] == pytest.approx(beta, abs=0.0001)
+    assert snapshot["entrainment_ratio"] == pytest.approx(alpha / (alpha + beta), abs=0.001)
 
     stop = client.post("/api/v2/eeg/session/stop")
     assert stop.status_code == 200
@@ -367,15 +388,6 @@ def test_eeg_invalid_device_rejected(client: TestClient, monkeypatch: pytest.Mon
     assert (
         client.post("/api/v2/eeg/connect", json={"device_type": "nonexistent"}).status_code == 400
     )
-
-    # Exercise BiometricsAnalyzer RuntimeError fallback to pure-Python spectrum.
-    def _unavailable() -> Any:
-        raise RuntimeError("native engine unavailable")
-
-    monkeypatch.setattr(eeg_compat, "BiometricsAnalyzer", _unavailable)
-    fallback_svc = eeg_compat.EEGCompatibilityService()
-    assert fallback_svc._engine is None
-    monkeypatch.undo()
 
     # Verify is_connected and is_recording acquire self._lock.
     eeg_svc = eeg_compat.EEGCompatibilityService()
