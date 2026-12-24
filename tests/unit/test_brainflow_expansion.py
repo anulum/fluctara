@@ -418,6 +418,20 @@ def test_serial_decoder_reads_signed_samples_and_counter_wrap(device: DeviceType
     [
         (DeviceType.GFORCE_PRO, "emg_channels", 8, 500),
         (DeviceType.GFORCE_DUAL, "emg_channels", 2, 500),
+        (DeviceType.ANT_NEURO_EE_410, "emg_channels", 8, 2000),
+        (DeviceType.ANT_NEURO_EE_411, "eeg_channels", 8, 2000),
+        (DeviceType.ANT_NEURO_EE_430, "eeg_channels", 8, 512),
+        (DeviceType.ANT_NEURO_EE_211, "eeg_channels", 64, 2000),
+        (DeviceType.ANT_NEURO_EE_212, "eeg_channels", 32, 2000),
+        (DeviceType.ANT_NEURO_EE_213, "eeg_channels", 16, 2000),
+        (DeviceType.ANT_NEURO_EE_214, "eeg_channels", 32, 2000),
+        (DeviceType.ANT_NEURO_EE_215, "eeg_channels", 64, 2000),
+        (DeviceType.ANT_NEURO_EE_221, "eeg_channels", 16, 16000),
+        (DeviceType.ANT_NEURO_EE_222, "eeg_channels", 32, 16000),
+        (DeviceType.ANT_NEURO_EE_223, "eeg_channels", 32, 16000),
+        (DeviceType.ANT_NEURO_EE_224, "eeg_channels", 64, 16000),
+        (DeviceType.ANT_NEURO_EE_225, "eeg_channels", 64, 16000),
+        (DeviceType.ANT_NEURO_EE_511, "eeg_channels", 24, 4096),
         (DeviceType.PIEEG, "eeg_channels", 8, 250),
     ],
 )
@@ -428,6 +442,11 @@ def test_unavailable_board_refuses_voltage_and_replay(
     info = DEVICE_CATALOG[device]
     descriptor = BoardShim.get_board_descr(info.board_id, 0)
     assert descriptor[key] == list(range(1, channels + 1))
+    assert list(info.eeg_channels) == descriptor.get("eeg_channels", [])
+    if device.value.startswith("ant_neuro_"):
+        assert set(descriptor[key]).intersection(descriptor["resistance_channels"])
+        assert info.category.value == ("eeg" if key == "eeg_channels" else "biofeedback")
+        assert "impedance" in info.paths[0].requirement
     assert descriptor["sampling_rate"] == info.sample_rate == rate
     assert parse_brainflow_descriptor(0, descriptor, board_id=info.board_id) is None
     assert describe_brainflow_presets(info.board_id, fallback_rate_hz=rate) == []

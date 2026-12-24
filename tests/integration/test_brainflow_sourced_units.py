@@ -283,15 +283,14 @@ def test_battery_rows_stream_in_percent_where_the_driver_says_so(board: BoardIds
 def test_impedance_and_battery_rows_without_a_cited_unit_are_refused() -> None:
     """The synthetic board's impedance and battery rows have no unit, so they never stream.
 
-    ANT Neuro EE-410 streams its EMG rows. BrainFlow lists rows 1-10 as impedance too; rows
-    1-8 are already EMG (first key wins) and rows 9-10 have no cited unit, so they are refused.
+    EE-410 shares all eight bipolar rows with impedance. Without the recording mode
+    the adapter must refuse the entire preset, including the two remaining rows.
     """
     synthetic = BoardShim.get_board_descr(BoardIds.SYNTHETIC_BOARD.value, 0)
     ant = BoardShim.get_board_descr(BoardIds.ANT_NEURO_EE_410_BOARD.value, 0)
     unsourced = set(synthetic["resistance_channels"]) | {synthetic["battery_channel"]}
 
     layout = _layout(BoardIds.SYNTHETIC_BOARD, 0)
-    ant_layout = _layout(BoardIds.ANT_NEURO_EE_410_BOARD, 0)
 
     assert not unsourced & set(layout.row_indices)
     assert [(r.descriptor_key, r.rows, r.reason) for r in layout.refused] == [
@@ -299,11 +298,9 @@ def test_impedance_and_battery_rows_without_a_cited_unit_are_refused() -> None:
         ("battery_channel", (synthetic["battery_channel"],), UNIT_NOT_CITED),
     ]
     assert UNIT_NOT_CITED == "unit_not_cited"
-    assert _rows(ant_layout, "emg.potential") == tuple(ant["emg_channels"])
-    emg_rows = set(ant["emg_channels"])
-    assert [(r.descriptor_key, r.rows) for r in ant_layout.refused] == [
-        ("resistance_channels", tuple(r for r in ant["resistance_channels"] if r not in emg_rows))
-    ]
+    assert set(ant["emg_channels"]) == set(range(1, 9))
+    assert set(ant["resistance_channels"]) == set(range(1, 11))
+    assert describe_brainflow_presets(BoardIds.ANT_NEURO_EE_410_BOARD.value) == []
 
 
 def test_the_synthetic_stream_carries_no_refused_row() -> None:

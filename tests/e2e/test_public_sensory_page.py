@@ -383,7 +383,7 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         assert marker_button.and_(scalp_marker).count() == 1
         description_id = scalp_marker.get_attribute("aria-describedby")
         assert description_id
-        assert "4 planned" in (page.locator(f"#{description_id}").text_content() or "")
+        assert "18 planned" in (page.locator(f"#{description_id}").text_content() or "")
         pieeg = page.locator('#insp-devices li[data-device-type="pieeg"]')
         assert pieeg.get_attribute("data-public-status") == "planned"
         detail = pieeg.locator(".device-detail").inner_text()
@@ -417,7 +417,12 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
                 if links[spec.id].split("#")[0] != route:
                     continue
                 section = page.locator(f"section#site-{spec.id}")
-                assert section.locator("h2").inner_text() == spec.site
+                heading = (
+                    f"{spec.site} · {spec.short_label}"
+                    if spec.id in {"forehead-fnirs", "forehead-ppg"}
+                    else spec.site
+                )
+                assert section.locator("h2").inner_text() == heading
                 rows = section.locator(".dl > span")
                 assert rows.count() == len(spec.catalog_devices) + len(spec.runtime_devices)
                 for dt in spec.catalog_devices:
@@ -673,8 +678,14 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#dir-more-btn").click()
         assert page.locator("#device-cards .dev-card").count() == 48
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 53
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 67
         assert page.locator("#dir-more-btn").is_hidden()
+        eego = page.locator('#device-cards .dev-card[data-device-type^="ant_neuro_ee_"]')
+        assert eego.count() == 14
+        assert eego.locator(".loop-chip").count() == 0
+        for card in eego.all():
+            assert card.get_attribute("data-public-status") == "planned"
+            assert "volts or ohms" in card.locator(".mn").inner_text()
         pieeg = page.locator('#device-cards .dev-card[data-device-type="pieeg"]')
         assert pieeg.get_attribute("data-public-status") == "planned"
         assert pieeg.locator(".loop-chip").count() == 0

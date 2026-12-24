@@ -189,6 +189,20 @@ def test_brainflow_synthetic_board_emits_multimodal_frames_with_hardware_timesta
         orchestrator.disconnect(device_id, owner="researcher-1")
 
 
+def test_uncited_impedance_does_not_reclaim_an_assigned_signal_row() -> None:
+    """Only unclaimed rows count as refusals in a generic layout with known EMG."""
+    layout = parse_brainflow_descriptor(
+        0,
+        {"sampling_rate": 500, "emg_channels": [1, 2], "resistance_channels": [1, 2, 3, 4]},
+    )
+    assert layout is not None
+    assert layout.row_indices == (1, 2)
+    assert [channel.measure_id for channel in layout.channels] == ["emg.potential"] * 2
+    assert [(r.descriptor_key, r.rows, r.reason) for r in layout.refused] == [
+        ("resistance_channels", (3, 4), brainflow_adapter.UNIT_NOT_CITED)
+    ]
+
+
 def test_dynamic_preset_discovery_and_adaptive_poll_intervals() -> None:
     """Multi-preset boards resolve distinct modalities and adapt poll cadence by rate."""
     assert default_poll_interval_s(256.0) == HIGH_RATE_DEFAULT_POLL_S == 0.006

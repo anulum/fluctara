@@ -63,6 +63,27 @@ class QualificationRecord:
 #: testing records are published.
 QUALIFICATION_RECORDS: Mapping[DeviceType, QualificationRecord] = {}
 
+# The EE-410 takes electrode pairs for bipolar EEG. Its BrainFlow descriptor
+# groups those rows as EMG. No scalp montage is implied by this placement.
+# ANT Neuro EE-41x/43x user manual, revision 3 (2024-04-18), pp. 11, 22-23.
+# https://academy.ant-neuro.com/web/content/43640?download=true&unique=a21de9560002f0fd339ffa6f64f128055b5fab71
+EEGO_MODELS = (
+    DeviceType.ANT_NEURO_EE_410,
+    DeviceType.ANT_NEURO_EE_411,
+    DeviceType.ANT_NEURO_EE_430,
+    DeviceType.ANT_NEURO_EE_211,
+    DeviceType.ANT_NEURO_EE_212,
+    DeviceType.ANT_NEURO_EE_213,
+    DeviceType.ANT_NEURO_EE_214,
+    DeviceType.ANT_NEURO_EE_215,
+    DeviceType.ANT_NEURO_EE_221,
+    DeviceType.ANT_NEURO_EE_222,
+    DeviceType.ANT_NEURO_EE_223,
+    DeviceType.ANT_NEURO_EE_224,
+    DeviceType.ANT_NEURO_EE_225,
+    DeviceType.ANT_NEURO_EE_511,
+)
+
 #: Editorial price-class hints for every real-product catalogue device (EU retail
 #: baseline, checked 2026-12-03). Unlisted generic or synthetic devices default
 #: to ``"software"``.
@@ -80,6 +101,7 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.FREEEEG32: "unknown",
     DeviceType.FREEEEG128: "unknown",
     DeviceType.IRONBCI_32: "unknown",
+    **{model: "unknown" for model in EEGO_MODELS},
     DeviceType.PIEEG: "unknown",
     DeviceType.ENOPHONE: "unknown",
     DeviceType.BRAINBIT: "mid",
@@ -328,6 +350,26 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         page_kind="product",
         model_note=("IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."),
     ),
+    **{
+        model: ManufacturerLink(
+            manufacturer="ANT Neuro",
+            url="https://www.ant-neuro.com/products/eeg-solutions",
+            allowed_host="www.ant-neuro.com",
+            checked_date="2026-12-24",
+            page_kind="product",
+            model_note=(
+                (
+                    "EE-410 has eight bipolar inputs for electrode pairs. BrainFlow labels "
+                    "these rows as EMG. "
+                    if model is DeviceType.ANT_NEURO_EE_410
+                    else "Electrode placement depends on the cap and recording setup. "
+                )
+                + "Rates shown are BrainFlow defaults. Recording and playback are unavailable "
+                "because the same rows can contain volts or ohms."
+            ),
+        )
+        for model in EEGO_MODELS
+    },
     DeviceType.PIEEG: ManufacturerLink(
         manufacturer="PiEEG",
         url="https://www.pieeg.com/store/pieeg",
@@ -779,6 +821,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
+            *EEGO_MODELS,
             DeviceType.PIEEG,
             DeviceType.ENOPHONE,
             DeviceType.BRAINBIT,

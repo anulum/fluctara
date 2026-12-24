@@ -295,6 +295,314 @@
         "model_note": "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. Recording and playback are unavailable."
       }
     },
+    "ant_neuro_ee_410": {
+      "device_type": "ant_neuro_ee_410",
+      "display_name": "ANT Neuro eego EE-410",
+      "category": "biofeedback",
+      "sample_rate": 2000,
+      "eeg_channel_count": 0,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "EE-410 has eight bipolar inputs for electrode pairs. BrainFlow labels these rows as EMG. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_411": {
+      "device_type": "ant_neuro_ee_411",
+      "display_name": "ANT Neuro eego EE-411",
+      "category": "eeg",
+      "sample_rate": 2000,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_430": {
+      "device_type": "ant_neuro_ee_430",
+      "display_name": "ANT Neuro eego EE-430",
+      "category": "eeg",
+      "sample_rate": 512,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_211": {
+      "device_type": "ant_neuro_ee_211",
+      "display_name": "ANT Neuro eego EE-211",
+      "category": "eeg",
+      "sample_rate": 2000,
+      "eeg_channel_count": 64,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_212": {
+      "device_type": "ant_neuro_ee_212",
+      "display_name": "ANT Neuro eego EE-212",
+      "category": "eeg",
+      "sample_rate": 2000,
+      "eeg_channel_count": 32,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_213": {
+      "device_type": "ant_neuro_ee_213",
+      "display_name": "ANT Neuro eego EE-213",
+      "category": "eeg",
+      "sample_rate": 2000,
+      "eeg_channel_count": 16,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_214": {
+      "device_type": "ant_neuro_ee_214",
+      "display_name": "ANT Neuro eego EE-214",
+      "category": "eeg",
+      "sample_rate": 2000,
+      "eeg_channel_count": 32,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_215": {
+      "device_type": "ant_neuro_ee_215",
+      "display_name": "ANT Neuro eego EE-215",
+      "category": "eeg",
+      "sample_rate": 2000,
+      "eeg_channel_count": 64,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_221": {
+      "device_type": "ant_neuro_ee_221",
+      "display_name": "ANT Neuro eego EE-221",
+      "category": "eeg",
+      "sample_rate": 16000,
+      "eeg_channel_count": 16,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_222": {
+      "device_type": "ant_neuro_ee_222",
+      "display_name": "ANT Neuro eego EE-222",
+      "category": "eeg",
+      "sample_rate": 16000,
+      "eeg_channel_count": 32,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_223": {
+      "device_type": "ant_neuro_ee_223",
+      "display_name": "ANT Neuro eego EE-223",
+      "category": "eeg",
+      "sample_rate": 16000,
+      "eeg_channel_count": 32,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_224": {
+      "device_type": "ant_neuro_ee_224",
+      "display_name": "ANT Neuro eego EE-224",
+      "category": "eeg",
+      "sample_rate": 16000,
+      "eeg_channel_count": 64,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_225": {
+      "device_type": "ant_neuro_ee_225",
+      "display_name": "ANT Neuro eego EE-225",
+      "category": "eeg",
+      "sample_rate": 16000,
+      "eeg_channel_count": 64,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
+    "ant_neuro_ee_511": {
+      "device_type": "ant_neuro_ee_511",
+      "display_name": "ANT Neuro eego EE-511",
+      "category": "eeg",
+      "sample_rate": 4096,
+      "eeg_channel_count": 24,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ANT Neuro",
+        "url": "https://www.ant-neuro.com/products/eeg-solutions",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+      }
+    },
     "neurosity_crown": {
       "device_type": "neurosity_crown",
       "display_name": "Neurosity Crown",
@@ -1211,10 +1519,10 @@
       "status_counts": {
         "works_today": 17,
         "simulated": 1,
-        "planned": 4
+        "planned": 18
       },
-      "status_breakdown": "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned",
-      "callout_status": "✓17 · ◈1 · ○4",
+      "status_breakdown": "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
+      "callout_status": "✓17 · ◈1 · ○18",
       "has_simulated": true,
       "views": [
         "front",
@@ -1463,6 +1771,286 @@
             "url": "https://www.pieeg.com/store/ironbci-32",
             "hint": "opens the manufacturer's site",
             "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-410 (2000 Hz)",
+          "display_name": "ANT Neuro eego EE-410",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_410",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_410 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "EE-410 has eight bipolar inputs for electrode pairs. BrainFlow labels these rows as EMG. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-411 (8 ch · 2000 Hz)",
+          "display_name": "ANT Neuro eego EE-411",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_411",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_411 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-430 (8 ch · 512 Hz)",
+          "display_name": "ANT Neuro eego EE-430",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_430",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_430 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-211 (64 ch · 2000 Hz)",
+          "display_name": "ANT Neuro eego EE-211",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_211",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_211 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-212 (32 ch · 2000 Hz)",
+          "display_name": "ANT Neuro eego EE-212",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_212",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_212 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-213 (16 ch · 2000 Hz)",
+          "display_name": "ANT Neuro eego EE-213",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_213",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_213 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-214 (32 ch · 2000 Hz)",
+          "display_name": "ANT Neuro eego EE-214",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_214",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_214 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-215 (64 ch · 2000 Hz)",
+          "display_name": "ANT Neuro eego EE-215",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_215",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_215 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-221 (16 ch · 16000 Hz)",
+          "display_name": "ANT Neuro eego EE-221",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_221",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_221 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-222 (32 ch · 16000 Hz)",
+          "display_name": "ANT Neuro eego EE-222",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_222",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_222 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-223 (32 ch · 16000 Hz)",
+          "display_name": "ANT Neuro eego EE-223",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_223",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_223 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-224 (64 ch · 16000 Hz)",
+          "display_name": "ANT Neuro eego EE-224",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_224",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_224 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-225 (64 ch · 16000 Hz)",
+          "display_name": "ANT Neuro eego EE-225",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_225",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_225 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "ANT Neuro eego EE-511 (24 ch · 4096 Hz)",
+          "display_name": "ANT Neuro eego EE-511",
+          "source": "catalog",
+          "device_type": "ant_neuro_ee_511",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "technical_detail": "device_type=ant_neuro_ee_511 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "ANT Neuro",
+            "url": "https://www.ant-neuro.com/products/eeg-solutions",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
           }
         },
         {
@@ -11874,7 +12462,7 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 23,
+        "catalog_devices": 37,
         "implemented_devices": 20,
         "note": "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)"
       },
@@ -11954,6 +12542,20 @@
         ],
         "planned": [
           "pieeg",
+          "ant_neuro_ee_410",
+          "ant_neuro_ee_411",
+          "ant_neuro_ee_430",
+          "ant_neuro_ee_211",
+          "ant_neuro_ee_212",
+          "ant_neuro_ee_213",
+          "ant_neuro_ee_214",
+          "ant_neuro_ee_215",
+          "ant_neuro_ee_221",
+          "ant_neuro_ee_222",
+          "ant_neuro_ee_223",
+          "ant_neuro_ee_224",
+          "ant_neuro_ee_225",
+          "ant_neuro_ee_511",
           "emotiv_epoc_x"
         ]
       },
@@ -12650,6 +13252,706 @@
           "url": "https://www.pieeg.com/store/pieeg",
           "hint": "opens the manufacturer's site",
           "model_note": "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. Recording and playback are unavailable."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_410",
+        "anchor_id": "ant_neuro_ee_410",
+        "display_name": "ANT Neuro eego EE-410",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_410 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "EE-410 has eight bipolar inputs for electrode pairs. BrainFlow labels these rows as EMG. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_411",
+        "anchor_id": "ant_neuro_ee_411",
+        "display_name": "ANT Neuro eego EE-411",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_411 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_430",
+        "anchor_id": "ant_neuro_ee_430",
+        "display_name": "ANT Neuro eego EE-430",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_430 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_211",
+        "anchor_id": "ant_neuro_ee_211",
+        "display_name": "ANT Neuro eego EE-211",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_211 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_212",
+        "anchor_id": "ant_neuro_ee_212",
+        "display_name": "ANT Neuro eego EE-212",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_212 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_213",
+        "anchor_id": "ant_neuro_ee_213",
+        "display_name": "ANT Neuro eego EE-213",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_213 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_214",
+        "anchor_id": "ant_neuro_ee_214",
+        "display_name": "ANT Neuro eego EE-214",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_214 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_215",
+        "anchor_id": "ant_neuro_ee_215",
+        "display_name": "ANT Neuro eego EE-215",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_215 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_221",
+        "anchor_id": "ant_neuro_ee_221",
+        "display_name": "ANT Neuro eego EE-221",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_221 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_222",
+        "anchor_id": "ant_neuro_ee_222",
+        "display_name": "ANT Neuro eego EE-222",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_222 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_223",
+        "anchor_id": "ant_neuro_ee_223",
+        "display_name": "ANT Neuro eego EE-223",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_223 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_224",
+        "anchor_id": "ant_neuro_ee_224",
+        "display_name": "ANT Neuro eego EE-224",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_224 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_225",
+        "anchor_id": "ant_neuro_ee_225",
+        "display_name": "ANT Neuro eego EE-225",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_225 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+        }
+      },
+      {
+        "device_type": "ant_neuro_ee_511",
+        "anchor_id": "ant_neuro_ee_511",
+        "display_name": "ANT Neuro eego EE-511",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ANT Neuro",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)",
+          "Linux (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "technical_detail": "device_type=ant_neuro_ee_511 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "ANT Neuro",
+          "url": "https://www.ant-neuro.com/products/eeg-solutions",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
         }
       },
       {
@@ -17490,8 +18792,8 @@
       "excluded_boundary": 35,
       "by_access_tier": {
         "works_today": 16,
-        "open_bridge": 61,
-        "planned_sdk_oauth": 42,
+        "open_bridge": 60,
+        "planned_sdk_oauth": 43,
         "excluded_boundary": 35
       }
     },
@@ -17671,21 +18973,35 @@
         "name": "ANT Neuro",
         "region": "Netherlands, EU",
         "segment": "research-eeg",
-        "models": "eego sports, eego mylab, eego rt (8–256 ch)",
+        "models": "eego EE-410, EE-411, EE-430, EE-211 to EE-215, EE-221 to EE-225 and EE-511",
         "modalities": [
           "Scalp EEG",
-          "HD-EEG"
+          "Bipolar EEG"
         ],
         "site_ids": [
           "scalp-eeg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "planned_sdk_oauth",
         "transports": [
-          "BrainFlow",
-          "LSL"
+          "BrainFlow (Windows and Linux, planned)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "The driver can use the same rows for voltage in volts and impedance in ohms. Recording and playback require verified mode selection, unit conversion and SDK review.",
+        "catalog_device_types": [
+          "ant_neuro_ee_410",
+          "ant_neuro_ee_411",
+          "ant_neuro_ee_430",
+          "ant_neuro_ee_211",
+          "ant_neuro_ee_212",
+          "ant_neuro_ee_213",
+          "ant_neuro_ee_214",
+          "ant_neuro_ee_215",
+          "ant_neuro_ee_221",
+          "ant_neuro_ee_222",
+          "ant_neuro_ee_223",
+          "ant_neuro_ee_224",
+          "ant_neuro_ee_225",
+          "ant_neuro_ee_511"
+        ]
       },
       {
         "id": "brain-products",
@@ -21838,6 +23154,286 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "ant_neuro_ee_410": {
+        "device_type": "ant_neuro_ee_410",
+        "display_name": "ANT Neuro eego EE-410",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_411": {
+        "device_type": "ant_neuro_ee_411",
+        "display_name": "ANT Neuro eego EE-411",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_430": {
+        "device_type": "ant_neuro_ee_430",
+        "display_name": "ANT Neuro eego EE-430",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_211": {
+        "device_type": "ant_neuro_ee_211",
+        "display_name": "ANT Neuro eego EE-211",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_212": {
+        "device_type": "ant_neuro_ee_212",
+        "display_name": "ANT Neuro eego EE-212",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_213": {
+        "device_type": "ant_neuro_ee_213",
+        "display_name": "ANT Neuro eego EE-213",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_214": {
+        "device_type": "ant_neuro_ee_214",
+        "display_name": "ANT Neuro eego EE-214",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_215": {
+        "device_type": "ant_neuro_ee_215",
+        "display_name": "ANT Neuro eego EE-215",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_221": {
+        "device_type": "ant_neuro_ee_221",
+        "display_name": "ANT Neuro eego EE-221",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_222": {
+        "device_type": "ant_neuro_ee_222",
+        "display_name": "ANT Neuro eego EE-222",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_223": {
+        "device_type": "ant_neuro_ee_223",
+        "display_name": "ANT Neuro eego EE-223",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_224": {
+        "device_type": "ant_neuro_ee_224",
+        "display_name": "ANT Neuro eego EE-224",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_225": {
+        "device_type": "ant_neuro_ee_225",
+        "display_name": "ANT Neuro eego EE-225",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ant_neuro_ee_511": {
+        "device_type": "ant_neuro_ee_511",
+        "display_name": "ANT Neuro eego EE-511",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "neurosity_crown": {
         "device_type": "neurosity_crown",
         "display_name": "Neurosity Crown",
@@ -23087,6 +24683,328 @@
           "loop_site_ids": [
             "scalp-eeg"
           ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_410",
+          "label": "ANT Neuro eego EE-410",
+          "source": "catalog",
+          "role": "biofeedback",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_411",
+          "label": "ANT Neuro eego EE-411",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_430",
+          "label": "ANT Neuro eego EE-430",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_211",
+          "label": "ANT Neuro eego EE-211",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_212",
+          "label": "ANT Neuro eego EE-212",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_213",
+          "label": "ANT Neuro eego EE-213",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_214",
+          "label": "ANT Neuro eego EE-214",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_215",
+          "label": "ANT Neuro eego EE-215",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_221",
+          "label": "ANT Neuro eego EE-221",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_222",
+          "label": "ANT Neuro eego EE-222",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_223",
+          "label": "ANT Neuro eego EE-223",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_224",
+          "label": "ANT Neuro eego EE-224",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_225",
+          "label": "ANT Neuro eego EE-225",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ant_neuro_ee_511",
+          "label": "ANT Neuro eego EE-511",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)",
+            "Linux (planned)"
+          ],
+          "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },

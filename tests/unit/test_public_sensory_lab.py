@@ -63,6 +63,12 @@ def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> 
     assert dossiers["pieeg"]["bench_state"] == "adapter_not_built"
     rig = default_lab["rig_builder"]
     assert isinstance(rig, Mapping)
+    eego = [item for item in rig["items"] if item["id"].startswith("ant_neuro_ee_")]
+    assert len(eego) == 14
+    for amplifier in eego:
+        assert dossiers[amplifier["id"]]["bench_state"] == "adapter_not_built"
+        assert amplifier["loop_site_ids"] == []
+        assert "eeg.edf" in amplifier["bids_file"]
     pieeg = next(item for item in rig["items"] if item["id"] == "pieeg")
     assert pieeg["public_status"] == "planned"
     assert pieeg["platforms"] == ["Raspberry Pi (planned)"]

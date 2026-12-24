@@ -145,6 +145,18 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
     assert pieeg["loops"] == []
     assert pieeg["qualification"]["stage_id"] == "not_integrated"
     research = next(g for g in goals if g["id"] == "eeg-research")
+    eego = {key for key in by_dt if key.startswith("ant_neuro_ee_")}
+    assert len(eego) == 14
+    assert eego <= set(research["planned"])
+    assert eego.isdisjoint(research["recommended"])
+    for key in eego:
+        item = by_dt[key]
+        assert item["site_ids"] == ["scalp-eeg"]
+        assert item["platforms"] == ["Windows (planned)", "Linux (planned)"]
+        assert item["loops"] == []
+        assert item["qualification"]["stage_id"] == "not_integrated"
+        assert "volts or ohms" in item["manufacturer"]["model_note"]
+    assert "eight bipolar" in by_dt["ant_neuro_ee_410"]["manufacturer"]["model_note"]
     assert "pieeg" in research["planned"]
     assert "pieeg" not in research["recommended"]
 

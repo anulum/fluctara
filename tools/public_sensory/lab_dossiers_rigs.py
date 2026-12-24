@@ -175,6 +175,8 @@ def build_rig_builder_payload(
         plats = device_platforms(info)
         if dt in {DeviceType.CALLIBRI_EMG, DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
             bids_file = "sub-01_ses-01_task-fluctara_recording-emg_physio.tsv.gz"
+        elif dt is DeviceType.ANT_NEURO_EE_410:
+            bids_file = bids_file_for_category(DeviceCategory.EEG)
         elif dt is DeviceType.CALLIBRI_ECG:
             bids_file = "sub-01_ses-01_task-fluctara_recording-ecg_physio.tsv.gz"
         else:

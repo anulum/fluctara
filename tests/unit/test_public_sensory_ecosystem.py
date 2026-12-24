@@ -96,15 +96,15 @@ def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None
         DeviceType.MUSE_2016: ("interaxon-muse", muse_sites),
         DeviceType.MUSE_2016_BLED: ("interaxon-muse", muse_sites),
     }
-    for device, (vendor, sites) in expected.items():
+    for device, (vendor_id, site_ids) in expected.items():
         matches = [row for row in rows if device.value in row["catalog_device_types"]]
-        assert [row["id"] for row in matches] == [vendor]
+        assert [row["id"] for row in matches] == [vendor_id]
         assert matches[0]["access_tier"] == "works_today"
         info = DEVICE_CATALOG[device]
         assert info.brainflow_connectable
         assert info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
-        assert {site.id for site in INTERFACE_SPECS if device in site.catalog_devices} == sites
-        assert sites <= set(matches[0]["site_ids"])
+        assert {site.id for site in INTERFACE_SPECS if device in site.catalog_devices} == site_ids
+        assert site_ids <= set(matches[0]["site_ids"])
 
     # IronBCI32 accounts for the vendor's adapter. PiEEG-8 is still blocked.
     vendors = [row for row in rows if "pieeg" in row["catalog_device_types"]]
@@ -113,6 +113,17 @@ def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None
     assert not DEVICE_CATALOG[DeviceType.PIEEG].server_connectable
     sites = [s.id for s in INTERFACE_SPECS if DeviceType.PIEEG in s.catalog_devices]
     assert sites == ["scalp-eeg"]
+
+    eego = next(row for row in rows if row["id"] == "ant-neuro")
+    models = {device for device in DeviceType if device.value.startswith("ant_neuro_ee_")}
+    assert len(models) == 14
+    assert set(eego["catalog_device_types"]) == {device.value for device in models}
+    assert eego["access_tier"] == "planned_sdk_oauth"
+    assert eego["site_ids"] == ["scalp-eeg"]
+    for model in models:
+        assert not DEVICE_CATALOG[model].server_connectable
+        assigned_sites = [site.id for site in INTERFACE_SPECS if model in site.catalog_devices]
+        assert assigned_sites == ["scalp-eeg"]
 
     vendor = next(row for row in rows if row["id"] == "oymotion")
     assert vendor["access_tier"] == "planned_sdk_oauth"

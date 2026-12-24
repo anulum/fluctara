@@ -176,21 +176,35 @@
       "name": "ANT Neuro",
       "region": "Netherlands, EU",
       "segment": "research-eeg",
-      "models": "eego sports, eego mylab, eego rt (8–256 ch)",
+      "models": "eego EE-410, EE-411, EE-430, EE-211 to EE-215, EE-221 to EE-225 and EE-511",
       "modalities": [
         "Scalp EEG",
-        "HD-EEG"
+        "Bipolar EEG"
       ],
       "site_ids": [
         "scalp-eeg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "planned_sdk_oauth",
       "transports": [
-        "BrainFlow",
-        "LSL"
+        "BrainFlow (Windows and Linux, planned)"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "The driver can use the same rows for voltage in volts and impedance in ohms. Recording and playback require verified mode selection, unit conversion and SDK review.",
+      "catalog_device_types": [
+        "ant_neuro_ee_410",
+        "ant_neuro_ee_411",
+        "ant_neuro_ee_430",
+        "ant_neuro_ee_211",
+        "ant_neuro_ee_212",
+        "ant_neuro_ee_213",
+        "ant_neuro_ee_214",
+        "ant_neuro_ee_215",
+        "ant_neuro_ee_221",
+        "ant_neuro_ee_222",
+        "ant_neuro_ee_223",
+        "ant_neuro_ee_224",
+        "ant_neuro_ee_225",
+        "ant_neuro_ee_511"
+      ]
     },
     {
       "id": "brain-products",

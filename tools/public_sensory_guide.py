@@ -29,6 +29,7 @@ from fluctara.devices.catalog import (
 )
 from tools.public_sensory_content import (
     DEVICE_PRICE_CLASSES,
+    EEGO_MODELS,
     MANUFACTURER_LINKS,
     PLAIN_STATUS_LABELS,
     PRICE_CLASS_LABELS,
@@ -215,6 +216,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
+            *EEGO_MODELS,
             DeviceType.PIEEG,
             DeviceType.OPENBCI_CYTON,
             DeviceType.OPENBCI_CYTON_DAISY,
@@ -349,6 +351,8 @@ def device_platforms(info: DeviceInfo) -> list[str]:
     """Use the board's actual host when the transport label is too broad."""
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
         return ["Windows (planned)"]
+    if info.device_type in EEGO_MODELS:
+        return ["Windows (planned)", "Linux (planned)"]
     if info.device_type is DeviceType.PIEEG:
         return ["Raspberry Pi (planned)"]
     return list(
@@ -365,6 +369,7 @@ def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
     if dt in {DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
         return [site for site in sites if site == "scalp-eeg"]
     if dt in {
+        *EEGO_MODELS,
         DeviceType.CALLIBRI_ECG,
         DeviceType.PIEEG,
         DeviceType.GFORCE_PRO,

@@ -35,6 +35,20 @@ class DeviceType(Enum):
     MUSE_2016_BLED = "muse_2016_bled"
     ENOPHONE = "enophone"
     PIEEG = "pieeg"
+    ANT_NEURO_EE_410 = "ant_neuro_ee_410"
+    ANT_NEURO_EE_411 = "ant_neuro_ee_411"
+    ANT_NEURO_EE_430 = "ant_neuro_ee_430"
+    ANT_NEURO_EE_211 = "ant_neuro_ee_211"
+    ANT_NEURO_EE_212 = "ant_neuro_ee_212"
+    ANT_NEURO_EE_213 = "ant_neuro_ee_213"
+    ANT_NEURO_EE_214 = "ant_neuro_ee_214"
+    ANT_NEURO_EE_215 = "ant_neuro_ee_215"
+    ANT_NEURO_EE_221 = "ant_neuro_ee_221"
+    ANT_NEURO_EE_222 = "ant_neuro_ee_222"
+    ANT_NEURO_EE_223 = "ant_neuro_ee_223"
+    ANT_NEURO_EE_224 = "ant_neuro_ee_224"
+    ANT_NEURO_EE_225 = "ant_neuro_ee_225"
+    ANT_NEURO_EE_511 = "ant_neuro_ee_511"
     NEUROSITY_CROWN = "neurosity_crown"
     UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
     BRAINBIT = "brainbit"
@@ -193,6 +207,32 @@ class DeviceInfo:
     def server_connectable(self) -> bool:
         """Report whether this server process has an adapter that can reach the device."""
         return self.brainflow_connectable or self.lsl_connectable
+
+
+def _ant_neuro(
+    device: DeviceType, model: str, board_id: int, eeg_count: int, rate: int
+) -> DeviceInfo:
+    """Describe nominal eego rows without interpreting their recording mode."""
+    # Checked 2026-12-24. The driver copies volts or ohms into overlapping rows.
+    # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/ant_neuro/eemagine/sdk/amplifier.h#L165-L205
+    # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/ant_neuro/ant_neuro.cpp#L318-L364
+    # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/ant_neuro/LICENSE#L7-L42
+    return DeviceInfo(
+        device_type=device,
+        category=DeviceCategory.EEG if eeg_count else DeviceCategory.BIOFEEDBACK,
+        board_id=board_id,
+        eeg_channels=tuple(range(1, eeg_count + 1)),
+        sample_rate=rate,
+        display_name=f"ANT Neuro eego EE-{model}",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Recording and playback require a verified distinction between voltage "
+                "(volts) and impedance (ohms), unit conversion and review of SDK terms.",
+            ),
+        ),
+    )
 
 
 DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
@@ -419,6 +459,25 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
         ),
     ),
+    **{
+        device: _ant_neuro(device, model, board_id, eeg_count, rate)
+        for device, model, board_id, eeg_count, rate in (
+            (DeviceType.ANT_NEURO_EE_410, "410", 24, 0, 2000),
+            (DeviceType.ANT_NEURO_EE_411, "411", 25, 8, 2000),
+            (DeviceType.ANT_NEURO_EE_430, "430", 26, 8, 512),
+            (DeviceType.ANT_NEURO_EE_211, "211", 27, 64, 2000),
+            (DeviceType.ANT_NEURO_EE_212, "212", 28, 32, 2000),
+            (DeviceType.ANT_NEURO_EE_213, "213", 29, 16, 2000),
+            (DeviceType.ANT_NEURO_EE_214, "214", 30, 32, 2000),
+            (DeviceType.ANT_NEURO_EE_215, "215", 31, 64, 2000),
+            (DeviceType.ANT_NEURO_EE_221, "221", 32, 16, 16000),
+            (DeviceType.ANT_NEURO_EE_222, "222", 33, 32, 16000),
+            (DeviceType.ANT_NEURO_EE_223, "223", 34, 32, 16000),
+            (DeviceType.ANT_NEURO_EE_224, "224", 35, 64, 16000),
+            (DeviceType.ANT_NEURO_EE_225, "225", 36, 64, 16000),
+            (DeviceType.ANT_NEURO_EE_511, "511", 51, 24, 4096),
+        )
+    },
     DeviceType.NEUROSITY_CROWN: DeviceInfo(
         device_type=DeviceType.NEUROSITY_CROWN,
         category=DeviceCategory.EEG,

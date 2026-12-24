@@ -115,7 +115,7 @@ def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -
     catalog_devices = snapshot["catalog_devices"]
     assert isinstance(catalog_devices, Mapping)
     assert set(catalog_devices.keys()) == {dt.value for dt in DEVICE_CATALOG}
-    assert len(catalog_devices) == 53
+    assert len(catalog_devices) == 67
     for model in ("gforce_pro", "gforce_dual"):
         device = catalog_devices[model]
         assert device["public_status"] == "planned"
@@ -378,7 +378,7 @@ def test_manufacturer_links_contract_and_refusals() -> None:
 
     expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
     assert set(MANUFACTURER_LINKS) == expected_real
-    assert len(expected_real) == 47
+    assert len(expected_real) == 61
     assert MANUFACTURER_LINKS[DeviceType.GFORCE_PRO].url == (
         "https://developer.oymotion.com/gForcePro/gForcePro/"
     )
@@ -513,7 +513,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
         counts_by_integration[info.integration] += 1
     assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 28
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 23
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 37
 
     html = _published_inventory()
     assert MANUFACTURER_DISCLAIMER in html
@@ -521,10 +521,10 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
 
     # Check every occurrence, including a device listed on multiple body sites.
     dev_spans = re.findall(r'<span( [^>]*data-dt="[^"]+"[^>]*>.*?)</span>', html, re.DOTALL)
+    inventory = _load_snapshot_from_js()["interfaces"]
+    assert isinstance(inventory, list)
     assert len(dev_spans) == sum(
-        bool(device.get("device_type"))
-        for item in _load_snapshot_from_js()["interfaces"]
-        for device in item["devices"]
+        bool(device.get("device_type")) for item in inventory for device in item["devices"]
     )
 
     seen_catalog_devices: set[str] = set()
@@ -570,7 +570,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     )
     assert (
         by_id["scalp-eeg"]["status_breakdown"]
-        == "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned"
+        == "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned"
     )
     assert (
         by_id["chest-ecg"]["status_breakdown"]

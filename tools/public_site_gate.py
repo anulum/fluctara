@@ -189,6 +189,7 @@ SENSORY_MANUFACTURER_HOSTS = frozenset(
         "github.com",
         "developer.oymotion.com",
         "www.oymotion.com",
+        "www.ant-neuro.com",
         "www.pieeg.com",
         "www.eno.fm",
         "lief.ai",
