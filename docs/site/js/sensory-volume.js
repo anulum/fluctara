@@ -90,9 +90,9 @@ void main() {
   colour = sum * smoothstep(.10,.29,peak);
 }`;
 
-// Resolve subpixel branches from the original triangles. Keep the default
+// Resolve fine contours from the original triangles. Keep the default
 // framebuffer single-sampled for the density pass and for camera interaction.
-function nerveTarget(gl) {
+function meshTarget(gl) {
 	let target, samples;
 	function release() {
 		if (!target) return;
@@ -163,10 +163,10 @@ function renderer(canvas) {
 	if (!gl) throw new Error('WebGL 2 unavailable');
 	const program = gl.createProgram();
 	const field = gl.createTexture();
-	const nerves = nerveTarget(gl);
+	const mesh = meshTarget(gl);
 	function dispose() {
 		gl.useProgram(null);
-		nerves.release();
+		mesh.release();
 		gl.deleteTexture(field);
 		gl.deleteProgram(program);
 	}
@@ -210,7 +210,7 @@ function renderer(canvas) {
 			plane = uniform('sectionZ');
 		return {
 			dispose,
-			nerves,
+			mesh,
 			draw(view, bounds, layer, section, margin) {
 				gl.useProgram(program);
 				gl.viewport(-margin, 0, canvas.width + 2 * margin, canvas.height);
@@ -1117,10 +1117,11 @@ export function mountVolume(root, select, fallback) {
 				canvas.width = w;
 				canvas.height = h;
 			}
-			if (!branches) gpu.nerves.release();
-			if (branches && !settle) gpu.nerves.draw(() => atlas.draw(camera, bounds, cut));
-			else if (atlas) atlas.draw(camera, bounds, cut);
-			else {
+			if (atlas) {
+				if (settle) atlas.draw(camera, bounds, cut);
+				else gpu.mesh.draw(() => atlas.draw(camera, bounds, cut));
+			} else {
+				gpu.mesh.release();
 				const frame = settle ? [bounds[0] * fraction, ...bounds.slice(1)] : bounds;
 				gpu.draw(camera, frame, layer.value, Number(section.value), settle ? 0 : trim);
 			}

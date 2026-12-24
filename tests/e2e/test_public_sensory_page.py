@@ -2139,7 +2139,7 @@ def test_reference_surface_light(public_page: Page, public_site_url: str) -> Non
             )
             assert ref.input_value() == variant
             scene.scroll_into_view_if_needed()
-            count, bright = page.get_by_label("Atlas region").evaluate(
+            count, bright, edges = page.get_by_label("Atlas region").evaluate(
                 """async region => {
                     const c = document.querySelector(".volume-scene canvas");
                     const gl = c.getContext("webgl2");
@@ -2149,18 +2149,20 @@ def test_reference_surface_light(public_page: Page, public_site_url: str) -> Non
                     await new Promise(requestAnimationFrame);
                     const pixels = new Uint8Array(c.width * c.height * 4);
                     gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-                    let count = 0, bright = 0;
+                    let count = 0, bright = 0, edges = 0;
                     for (let i = 0; i < pixels.length; i += 4) {
-                        // A single layer at the default 22 percent opacity.
+                        // Half coverage at the silhouette, then the full 22 percent layer.
+                        if (Math.abs(pixels[i+3] - 28) <= 1) edges++;
                         if (Math.abs(pixels[i+3] - 56) > 1) continue;
                         count++;
                         if (pixels[i] >= 31 && pixels[i+1] >= 46 && pixels[i+2] >= 47) bright++;
                     }
-                    return [count, bright];
+                    return [count, bright, edges];
                 }"""
             )
             assert count > 1000
             assert bright > 0.06 * count, (variant, count, bright)
+            assert edges > 30, (variant, edges)
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
