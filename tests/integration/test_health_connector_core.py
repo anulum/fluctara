@@ -31,7 +31,7 @@ from fluctara.health_data.connectors.core import (
     sync_incremental,
 )
 from fluctara.health_data.observations import ObservationRefused
-from fluctara.health_data.store import HealthDataStore
+from fluctara.health_data.store import ConsentMissing, HealthDataStore
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
 from fluctara.privacy.rights import RightsOperation
 
@@ -415,3 +415,105 @@ def test_retired_fitbit_refuses_binding_and_sync(db: Session) -> None:
     with pytest.raises(ConnectorRefused, match="2026-11-02"):
         sync_incremental("owner", provider, connections=connections, observations=observations)
     assert provider.calls == []
+
+
+def test_overlapping_grants_keep_the_binding_and_original_provenance(db: Session) -> None:
+    """Replaying a row under a new connection leaves its original authorisation intact."""
+    observations, connections, first = _bound(db)
+    second = observations.grant_consent("owner", source="oura", scope=["hrv_rmssd"])["id"]
+    observations.grant_consent("owner", source="oura", scope=["steps"])
+    row = ImportRecord("hrv_rmssd", "night-1", _moment(2), 42.0)
+    later = ImportRecord("hrv_rmssd", "night-2", _moment(1), 48.0)
+    for grant, records in ((second, (row,)), (first, (row, later))):
+        connections.bind("owner", "oura", consent_id=grant, access_token="test-access-token")
+        sync_incremental(
+            "owner",
+            FakeProvider({None: SyncPage(records, "next", False)}),
+            connections=connections,
+            observations=observations,
+        )
+    observations.record_self_report("owner", type_id="mood", started_at=_moment(1), value=6)
+    saved = observations.list_observations("owner", include_self_reports=False)
+    assert len(saved) == 2
+    assert {r["source_record_id"]: r["consent_id"] for r in saved} == {
+        "night-1": second,
+        "night-2": first,
+    }
+
+
+def test_bound_grant_cannot_borrow_another_grants_scope(db: Session) -> None:
+    """A second active grant cannot supply a permission the connection lacks."""
+    observations, connections, _ = _bound(db)
+    observations.grant_consent("owner", source="oura", scope=["steps"])
+    steps = ImportRecord("steps", "walk", _moment(1), 90.0)
+    with pytest.raises(ConnectorRefused, match="outside consent"):
+        sync_incremental(
+            "owner",
+            FakeProvider({None: SyncPage((steps,), "next", False)}),
+            connections=connections,
+            observations=observations,
+        )
+    assert observations.count_observations("owner") == 0
+    assert not _has_cursor(connections)
+
+
+def test_bound_grant_withdrawn_between_rows_stops_the_page(db: Session) -> None:
+    """A withdrawal committed by another session blocks the next row despite overlap."""
+    observations, connections, bound = _bound(db)
+    observations.grant_consent("owner", source="oura", scope=["hrv_rmssd"])
+    rows = (
+        ImportRecord("hrv_rmssd", "before", _moment(2), 42.0),
+        ImportRecord("hrv_rmssd", "after", _moment(1), 49.0),
+    )
+
+    def withdraw(session: Session) -> None:
+        with Session(session.get_bind()) as other:
+            assert HealthDataStore(other).withdraw_consent("owner", bound) is not None
+
+    event.listen(db, "after_commit", withdraw, once=True)
+    replay = FakeProvider({None: SyncPage(rows, "next", False)})
+    with pytest.raises(ConnectorRefused, match="withdrawn"):
+        sync_incremental("owner", replay, connections=connections, observations=observations)
+    saved = observations.list_observations("owner")
+    assert [(r["source_record_id"], r["consent_id"]) for r in saved] == [("before", bound)]
+    assert not _has_cursor(connections)
+    with pytest.raises(ConnectorRefused, match="withdrawn"):
+        sync_incremental("owner", replay, connections=connections, observations=observations)
+    assert replay.calls == [None]
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_explicit_import_checks_ownership_and_scope_before_replay(
+    db: Session, persistent: bool
+) -> None:
+    """Only an active grant for this account, provider and type can authorise a retry."""
+    store = HealthDataStore(db if persistent else None)
+    grant = store.grant_consent("owner", source="oura", scope=["hrv_rmssd"])["id"]
+    foreign = store.grant_consent("other", source="oura", scope=["hrv_rmssd"])["id"]
+    wrong = store.grant_consent("owner", source="whoop", scope=["hrv_rmssd"])["id"]
+    narrow = store.grant_consent("owner", source="oura", scope=["steps"])["id"]
+
+    def submit(consent_id: str) -> dict[str, Any]:
+        return store.import_observation(
+            "owner",
+            consent_id=consent_id,
+            source="oura",
+            source_record_id="night",
+            started_at=_moment(1),
+            type_id="hrv_rmssd",
+            value=50.0,
+        )
+
+    saved = submit(grant)
+    assert saved["consent_id"] == grant
+    assert submit(grant)["id"] == saved["id"]
+    assert not db.in_transaction()
+    for rejected in ("", foreign, wrong, narrow):
+        with pytest.raises(ConsentMissing):
+            submit(rejected)
+        assert not db.in_transaction()
+    store.grant_consent("owner", source="oura", scope=["hrv_rmssd"])
+    assert store.withdraw_consent("owner", grant) is not None
+    with pytest.raises(ConsentMissing):
+        submit(grant)
+    assert store.count_observations("owner") == 1

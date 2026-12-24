@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.devices.provider_endpoints import ProviderAccess, endpoints
 from fluctara.health_data.consent import is_active, normalise_source
-from fluctara.health_data.store import HealthDataStore
+from fluctara.health_data.store import ConsentMissing, HealthDataStore
 
 MAX_PAGE_RECORDS = 500
 MAX_PAGES_PER_RUN = 20
@@ -206,6 +206,26 @@ class ConnectorAccountStore(PersistentEngineMixin):
             return self._delete_owned("connection", identity, user_id)
 
 
+def _import_page(
+    observations: HealthDataStore, user_id: str, provider: str, consent_id: str, page: SyncPage
+) -> None:
+    """Stop a partially saved page when the connection's own grant is withdrawn."""
+    try:
+        for row in page.records:
+            observations.import_observation(
+                user_id,
+                type_id=row.type_id,
+                source=provider,
+                consent_id=consent_id,
+                source_record_id=row.source_record_id,
+                started_at=row.started_at,
+                value=row.value,
+                ended_at=row.ended_at,
+            )
+    except ConsentMissing:
+        raise ConnectorRefused("connection consent has been withdrawn") from None
+
+
 def sync_incremental(
     user_id: str,
     adapter: ProviderAdapter,
@@ -269,17 +289,8 @@ def sync_incremental(
         for row in page.records:
             if not row.source_record_id or row.type_id not in consent["scope"]:
                 raise ConnectorRefused("provider row is outside consent or lacks a source id")
-        for row in page.records:
-            observations.import_observation(
-                user_id,
-                type_id=row.type_id,
-                source=provider,
-                source_record_id=row.source_record_id,
-                started_at=row.started_at,
-                value=row.value,
-                ended_at=row.ended_at,
-            )
-            processed += 1
+        _import_page(observations, user_id, provider, consent_id, page)
+        processed += len(page.records)
         next_cursor = page.next_cursor if page.next_cursor is not None else cursor
         connections.advance(
             user_id,

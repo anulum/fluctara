@@ -29,16 +29,20 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from heapq import nlargest
 from itertools import chain
 from operator import itemgetter
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from fluctara.db.models import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.health_data.consent import (
+    covers,
     find_consent,
     new_consent,
     normalise_scope,
@@ -205,6 +209,50 @@ class HealthDataStore(PersistentEngineMixin):
             note=note,
         )
 
+    @contextmanager
+    def _import_consent(
+        self, user_id: str, source: str, type_id: str, consent_id: str | None
+    ) -> Iterator[str]:
+        """Hold an explicitly bound grant through deduplication and the observation write."""
+        if consent_id is None:
+            grant = find_consent(self.list_consents(user_id), source, type_id)
+            if grant is None:
+                raise ConsentMissing
+            yield str(grant["id"])
+            return
+
+        db = self._db
+        if db is None:
+            with self._mem_lock:
+                grant = self._load_owned("consent", consent_id, user_id)
+                if grant is None or not covers(grant, source, type_id):
+                    raise ConsentMissing
+                yield consent_id
+            return
+
+        # SQLite reserves the writer. PostgreSQL locks the row that withdrawal updates.
+        # Read the column directly so a retained ORM object cannot mask a withdrawal.
+        clean = not self._has_uncommitted_writes()
+        try:
+            self._begin_immediate_if_sqlite()
+            payload = db.scalar(
+                select(GenericStore.data_json)
+                .where(
+                    GenericStore.engine == self._engine_name,
+                    GenericStore.entity_type == "consent",
+                    GenericStore.entity_id == consent_id,
+                    GenericStore.user_id == user_id,
+                )
+                .with_for_update()
+            )
+            if payload is None or not covers(self._decode_payload(payload), source, type_id):
+                raise ConsentMissing
+            yield consent_id
+        finally:
+            # A duplicate or rejection bypasses the normal commit in _store.
+            if clean and db.in_transaction():
+                db.rollback()
+
     def import_observation(
         self,
         user_id: str,
@@ -217,6 +265,7 @@ class HealthDataStore(PersistentEngineMixin):
         ended_at: str | None = None,
         provenance: Provenance = Provenance.CONNECTED_APP,
         note: str = "",
+        consent_id: str | None = None,
     ) -> dict[str, Any]:
         """Record one observation a device or application produced, under an active consent.
 
@@ -243,19 +292,19 @@ class HealthDataStore(PersistentEngineMixin):
             Origin and acquisition context of the imported observation.
         note : str
             Additional context supplied with consent.
+        consent_id : str | None
+            Exact grant bound to the connection. Omission selects the first covering grant.
 
         Returns
         -------
         dict[str, Any]
             Imported measurement with its source identity.
 
-        Raises
-        ------
-        ConsentMissing
-            If no active consent of the account covers this source and type.
-
         Notes
         -----
+        ``ConsentMissing`` — If no active grant covers this account, source and type or
+        the specified grant does not cover them.
+
         ``ObservationRefused`` — If the observation does not satisfy the rules of its
         type.
 
@@ -263,26 +312,24 @@ class HealthDataStore(PersistentEngineMixin):
         observations.
         """
         source_name = normalise_source(source)
-        consent = find_consent(self.list_consents(user_id), source_name, type_id)
-        if consent is None:
-            raise ConsentMissing
-        if source_record_id:
-            key = dedupe_key(type_id, provenance, source_name, source_record_id)
-            existing = self._observation_with_key(user_id, key)
-            if existing is not None:
-                return existing
-        return self._record(
-            user_id,
-            type_id=type_id,
-            provenance=provenance,
-            started_at=started_at,
-            value=value,
-            ended_at=ended_at,
-            source=source_name,
-            source_record_id=source_record_id,
-            consent_id=str(consent["id"]),
-            note=note,
-        )
+        with self._import_consent(user_id, source_name, type_id, consent_id) as grant_id:
+            if source_record_id:
+                key = dedupe_key(type_id, provenance, source_name, source_record_id)
+                existing = self._observation_with_key(user_id, key)
+                if existing is not None:
+                    return existing
+            return self._record(
+                user_id,
+                type_id=type_id,
+                provenance=provenance,
+                started_at=started_at,
+                value=value,
+                ended_at=ended_at,
+                source=source_name,
+                source_record_id=source_record_id,
+                consent_id=grant_id,
+                note=note,
+            )
 
     def _record(
         self,

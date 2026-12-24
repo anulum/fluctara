@@ -144,6 +144,14 @@ erase imported observations. A provider-specific worker must serialize sync
 per account/provider across processes; this core does not provide a distributed
 lease or claim cross-process exactly-once import.
 
+Each connector import uses the exact consent recorded when the account
+connected. The tracker checks the owner, source, scope and withdrawal
+state again before saving each reading. Another active grant cannot take
+over a withdrawn permission. If withdrawal interrupts a page, earlier
+readings retain their original consent and the cursor stays at the last
+completed page. Replaying the same reading after reconnecting preserves
+its original consent identifier.
+
 The framework is exercised against a fake provider and real SQLite. Provider
 OAuth callbacks, refresh, upstream revocation, a vendor sandbox or real-account
 sync and app connection UI remain unimplemented. No route claims a connected
