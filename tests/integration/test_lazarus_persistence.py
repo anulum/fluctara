@@ -27,7 +27,7 @@ import importlib.util
 import json
 import math
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -75,13 +75,6 @@ def _override_get_db() -> Iterator[Any]:
 
 _app = create_app()
 _app.dependency_overrides[get_db] = _override_get_db
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise persistence; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr("fluctara.ws.lazarus.biometric_choice_refusal_reason", lambda user_id: None)
 
 
 @pytest.fixture(autouse=True)
@@ -173,7 +166,8 @@ class TestStoreRoundTrip:
 
 
 class TestRestartSurvival:
-    def test_session_survives_a_restart(self) -> None:
+    def test_session_survives_a_restart(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("laz_alice")
         client = _as("laz_alice")
         sid = _run_session(client, "longevity", updates=40)
         pre = _store_load("laz_alice")
@@ -185,7 +179,10 @@ class TestRestartSurvival:
         assert got["active"] is True
         assert got["session_id"] == sid
 
-    def test_phase_vector_round_trips_exactly(self) -> None:
+    def test_phase_vector_round_trips_exactly(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("laz_phase")
         client = _as("laz_phase")
         _run_session(client, "immune_boost", updates=25)
         pre = _store_load("laz_phase")
@@ -200,7 +197,10 @@ class TestRestartSurvival:
         assert live is not None
         assert list(live) == pytest.approx(pre_phases)
 
-    def test_epigenetic_markers_accumulate_and_survive(self) -> None:
+    def test_epigenetic_markers_accumulate_and_survive(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("laz_marker")
         client = _as("laz_marker")
         _run_session(client, "cellular_regeneration", updates=60)
         pre = _store_load("laz_marker")
@@ -212,7 +212,8 @@ class TestRestartSurvival:
         summary = _as("laz_marker").post(f"{_BASE}/sessions/stop").json()
         assert summary["epigenetic_markers"] == pytest.approx(pre_session.epigenetic_markers)
 
-    def test_update_continues_after_restart(self) -> None:
+    def test_update_continues_after_restart(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("laz_cont")
         client = _as("laz_cont")
         _run_session(client, "cognitive_enhancement", updates=10)
         _restart()
@@ -226,7 +227,8 @@ class TestRestartSurvival:
         assert "phi" in result
         assert "error" not in result
 
-    def test_stop_deletes_the_row(self) -> None:
+    def test_stop_deletes_the_row(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("laz_stop")
         client = _as("laz_stop")
         sid = _run_session(client, "emotional_balance", updates=5)
         assert _rows() == {("session", "laz_stop"): "laz_stop"}
@@ -237,7 +239,10 @@ class TestRestartSurvival:
         assert _store_load("laz_stop") is None
         assert _as("laz_stop").get(f"{_BASE}/session").json() == {"active": False}
 
-    def test_update_without_a_session_persists_nothing(self) -> None:
+    def test_update_without_a_session_persists_nothing(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("laz_ghost")
         # No session, nothing stored: update reports no active session and the
         # write-back is skipped rather than persisting an empty row.
         result = (
@@ -250,13 +255,19 @@ class TestRestartSurvival:
 
 
 class TestOwnerIsolation:
-    def test_one_owner_cannot_see_another_owners_session(self) -> None:
+    def test_one_owner_cannot_see_another_owners_session(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("iso_a")
         _run_session(_as("iso_a"), "longevity", updates=3)
         _restart()
         # B, over a fresh process, has no session of its own and cannot read A's.
         assert _as("iso_b").get(f"{_BASE}/session").json() == {"active": False}
 
-    def test_one_owner_cannot_stop_another_owners_session(self) -> None:
+    def test_one_owner_cannot_stop_another_owners_session(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("iso2_a")
         _run_session(_as("iso2_a"), "longevity", updates=3)
         _restart()
         stop = _as("iso2_b").post(f"{_BASE}/sessions/stop").json()
@@ -264,12 +275,58 @@ class TestOwnerIsolation:
         # A's row is untouched.
         assert _store_load("iso2_a") is not None
 
-    def test_row_carries_the_owner(self) -> None:
+    def test_row_carries_the_owner(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("iso_row")
         _run_session(_as("iso_row"), "wound_healing", updates=2)
         assert _rows() == {("session", "iso_row"): "iso_row"}
 
 
 class TestCrossTransport:
+    def test_refused_updates_leave_the_stored_session_unchanged(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """Both transports respect the choice, even on an already connected socket."""
+        owner = "xt_choice"
+        client = _as(owner)
+        sid = _run_session(client, "longevity", updates=0)
+
+        def stored_payload() -> str:
+            with _TestSession() as db:
+                row = (
+                    db.query(GenericStore)
+                    .filter_by(engine="coherencehealing", entity_type="session", entity_id=owner)
+                    .one()
+                )
+                return str(row.data_json)
+
+        before = stored_payload()
+        reading = {"dt": 0.05, "biometric_coherence": 0.9}
+        denied = client.post(f"{_BASE}/sessions/update", json=reading)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        assert stored_payload() == before
+
+        with client.websocket_connect(_ws_url(owner)) as ws:
+            ws.send_json({"action": "update", **reading})
+            assert ws.receive_json() == {
+                "type": "error",
+                "code": "privacy_choice_required",
+                "purpose": "PUR-BIOMETRIC",
+                "reason": "missing_grant",
+            }
+            assert stored_payload() == before
+            grant_biometrics(owner)
+            ws.send_json({"action": "update", **reading})
+            state = ws.receive_json()
+            assert state["type"] == "state"
+            assert "phi" in state and "error" not in state
+
+        assert stored_payload() != before
+        _restart()
+        status = client.get(f"{_BASE}/session").json()
+        assert status["session_id"] == sid
+        assert status["phi"] == pytest.approx(state["phi"])
+
     def test_ws_started_session_is_visible_to_rest(self) -> None:
         client = TestClient(_app)
         with client.websocket_connect(_ws_url("xt_ws")) as ws:
@@ -284,7 +341,10 @@ class TestCrossTransport:
         assert got["active"] is True
         assert got["session_id"] == sid
 
-    def test_rest_started_session_is_visible_to_ws(self) -> None:
+    def test_rest_started_session_is_visible_to_ws(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("xt_rest")
         sid = _run_session(_as("xt_rest"), "longevity", updates=4)
         client = TestClient(_app)
         with client.websocket_connect(_ws_url("xt_rest")) as ws:
@@ -297,13 +357,16 @@ class TestCrossTransport:
         assert loaded is not None
         assert loaded[0].session_id == sid
 
-    def test_alternating_transports_never_overwrite_each_others_progress(self) -> None:
+    def test_alternating_transports_never_overwrite_each_others_progress(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """REST and WebSocket updates of one session accumulate instead of overwriting.
 
         With one engine per transport, REST kept its own live copy after the WebSocket
         hydrated and advanced the session; the next REST update continued from the stale
         copy and its save erased the WebSocket progress.
         """
+        grant_biometrics("xt_alt")
         _run_session(_as("xt_alt"), "longevity", updates=1)
         client = TestClient(_app)
         with client.websocket_connect(_ws_url("xt_alt")) as ws:
@@ -456,6 +519,7 @@ class TestHydrationParityAndLegacyFixture:
 
     def test_pre_change_stored_row_fixture_hydrates_and_continues_under_canonical_matrix(
         self,
+        grant_biometrics: Callable[[str], None],
     ) -> None:
         """A session row saved under the earlier additive matrix hydrates and steps cleanly."""
         pre_change_phases = [
@@ -512,6 +576,7 @@ class TestHydrationParityAndLegacyFixture:
         assert status.json()["active"] is True
         assert status.json()["session_id"] == "aaaa000000000001"
 
+        grant_biometrics("legacy_owner")
         step = client.post(
             f"{_BASE}/sessions/update",
             json={"dt": 0.02, "biometric_coherence": 0.7},

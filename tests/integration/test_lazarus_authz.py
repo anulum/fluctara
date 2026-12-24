@@ -20,7 +20,7 @@ foreign attempt, and an unauthenticated caller is rejected before any action.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 
 import pytest
@@ -34,13 +34,6 @@ from fluctara.server import _AUTH_SECRET, create_app
 _APP = create_app()
 _ALICE = create_token("alice", _AUTH_SECRET)
 _MALLORY = create_token("mallory", _AUTH_SECRET)
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr("fluctara.ws.lazarus.biometric_choice_refusal_reason", lambda user_id: None)
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +67,10 @@ class TestLazarusRestOwnership:
         assert body["session_id"] == sid
         assert body["target"] == "longevity"
 
-    def test_owner_updates_and_stops_own_session(self) -> None:
+    def test_owner_updates_and_stops_own_session(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice")
         client = TestClient(_APP)
         sid = self._start(client, _ALICE)
         r = client.post(
@@ -93,7 +89,8 @@ class TestLazarusRestOwnership:
         r = client.get("/api/v1/lazarus/session", headers=_hdr(_MALLORY))
         assert r.json() == {"active": False}
 
-    def test_foreign_update_is_rejected(self) -> None:
+    def test_foreign_update_is_rejected(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("mallory")
         client = TestClient(_APP)
         self._start(client, _ALICE)
         r = client.post(
@@ -109,7 +106,10 @@ class TestLazarusRestOwnership:
         r = client.post("/api/v1/lazarus/sessions/stop", headers=_hdr(_MALLORY))
         assert r.json() == {"error": "no session"}
 
-    def test_owner_session_survives_foreign_attempts(self) -> None:
+    def test_owner_session_survives_foreign_attempts(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("mallory")
         client = TestClient(_APP)
         sid = self._start(client, _ALICE)
         client.post(
@@ -148,7 +148,8 @@ class TestLazarusWsOwnership:
         assert started["type"] == "started"
         return cast("str", started["session_id"])
 
-    def test_owner_drives_own_session(self) -> None:
+    def test_owner_drives_own_session(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("alice")
         # A single socket: start, update and read status on the caller's session.
         with TestClient(_APP).websocket_connect(f"/ws/lazarus/seed?token={_ALICE}") as ws:
             ws.send_json({"action": "start", "target": "immune_boost"})
@@ -167,7 +168,8 @@ class TestLazarusWsOwnership:
         self._start_ws(_ALICE)
         assert self._op(_MALLORY, "status") == {"type": "status", "active": False}
 
-    def test_foreign_update_is_rejected(self) -> None:
+    def test_foreign_update_is_rejected(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("mallory")
         self._start_ws(_ALICE)
         result = self._op(_MALLORY, "update", dt=0.01, biometric_coherence=0.9)
         assert result == {"type": "state", "error": "no active session"}
@@ -177,7 +179,10 @@ class TestLazarusWsOwnership:
         result = self._op(_MALLORY, "stop")
         assert result == {"type": "stopped", "error": "no session"}
 
-    def test_owner_session_survives_foreign_attempts(self) -> None:
+    def test_owner_session_survives_foreign_attempts(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("mallory")
         self._start_ws(_ALICE)
         self._op(_MALLORY, "update", dt=0.01, biometric_coherence=0.9)
         self._op(_MALLORY, "stop")
