@@ -40,11 +40,20 @@ def site(tmp_path: Path) -> Path:
     return copy
 
 
+def _sitemap_addresses() -> list[str]:
+    """The addresses of the committed sitemap, sorted, with any repetition kept."""
+
+    sitemap = ET.fromstring((SITE / "sitemap.xml").read_text(encoding="utf-8"))
+    locations = sitemap.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")
+    return sorted(location.text or "" for location in locations)
+
+
 def test_committed_site_carries_the_reservation_everywhere() -> None:
     """The committed tree validates, including robots, tdmrep.json and page metadata."""
 
     records = validate(SITE)
-    assert sum(record.indexable for record in records) == 46
+    addresses = [record.canonical for record in records if record.indexable and record.canonical]
+    assert sorted(addresses) == _sitemap_addresses()
     assert (SITE / TDMREP_PATH).read_text(encoding="utf-8") == TDMREP
     robots = (SITE / "robots.txt").read_text(encoding="utf-8")
     assert robots == ROBOTS
@@ -187,7 +196,8 @@ def test_every_indexable_route_advertises_atom_feed_autodiscovery() -> None:
     )
     records = validate(SITE)
     indexable = [record for record in records if record.indexable]
-    assert len(indexable) == 46
+    addresses = [record.canonical for record in indexable if record.canonical]
+    assert sorted(addresses) == _sitemap_addresses()
     for record in indexable:
         html = (SITE / record.relative).read_text(encoding="utf-8")
         assert expected in html, f"{record.relative} missing Atom autodiscovery link"
