@@ -168,6 +168,42 @@ last_reviewed = 2026-12-03
 review_interval_days = 45
 
 [[pages]]
+id = "sensory_devices"
+path = "/sensory/devices/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["biofeedback device list", "sensory device inventory"]
+last_reviewed = 2026-12-24
+review_interval_days = 45
+
+[[pages]]
+id = "sensory_devices_eeg"
+path = "/sensory/devices/eeg/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["EEG device list", "EEG amplifier compatibility"]
+last_reviewed = 2026-12-24
+review_interval_days = 45
+
+[[pages]]
+id = "sensory_devices_sensors"
+path = "/sensory/devices/sensors/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["biosignal sensor list", "heart rate sensor inventory"]
+last_reviewed = 2026-12-24
+review_interval_days = 45
+
+[[pages]]
+id = "sensory_devices_outputs"
+path = "/sensory/devices/outputs/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["haptic output devices", "biofeedback output devices"]
+last_reviewed = 2026-12-24
+review_interval_days = 45
+
+[[pages]]
 id = "atlas_index"
 path = "/human-holonomic-atlas/"
 indexable = true

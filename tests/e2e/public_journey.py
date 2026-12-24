@@ -128,6 +128,13 @@ ATLAS_ROUTES = (
     ),
 )
 
+#: The device inventory: an index of every catalogued device and one page each for
+#: EEG devices, other sensors and outputs.
+DEVICE_ROUTES = (
+    "/sensory/devices/",
+    *(f"/sensory/devices/{name}/" for name in ("eeg", "outputs", "sensors")),
+)
+
 PUBLIC_ROUTES = (
     "/",
     *TOP_LEVEL_DOCUMENT_ROUTES,
@@ -135,6 +142,7 @@ PUBLIC_ROUTES = (
     *EVIDENCE_ROUTES,
     *PROGRAMME_ROUTES,
     *ATLAS_ROUTES,
+    *DEVICE_ROUTES,
 )
 
 #: The sale state markers the generator writes, mirroring
