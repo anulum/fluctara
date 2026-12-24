@@ -31,6 +31,8 @@ class DeviceType(Enum):
     OPENBCI_GANGLION = "openbci_ganglion"
     MUSE_2 = "muse_2"
     MUSE_S = "muse_s"
+    MUSE_2016 = "muse_2016"
+    MUSE_2016_BLED = "muse_2016_bled"
     NEUROSITY_CROWN = "neurosity_crown"
     UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
     BRAINBIT = "brainbit"
@@ -340,6 +342,40 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, "
                 "and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+            ),
+        ),
+    ),
+    DeviceType.MUSE_2016: DeviceInfo(
+        device_type=DeviceType.MUSE_2016,
+        category=DeviceCategory.EEG,
+        board_id=41,
+        eeg_channels=(1, 2, 3, 4),
+        channel_map=("TP9", "AF7", "AF8", "TP10"),
+        sample_rate=256,
+        display_name="Muse 2016",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Use local BrainFlow with Bluetooth Low Energy. "
+                "Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+            ),
+        ),
+    ),
+    DeviceType.MUSE_2016_BLED: DeviceInfo(
+        device_type=DeviceType.MUSE_2016_BLED,
+        category=DeviceCategory.EEG,
+        board_id=42,
+        eeg_channels=(1, 2, 3, 4),
+        channel_map=("TP9", "AF7", "AF8", "TP10"),
+        sample_rate=256,
+        display_name="Muse 2016 via BLED112",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Supply the dongle serial port for the deprecated BLED112 driver. "
+                "Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
             ),
         ),
     ),
