@@ -239,19 +239,17 @@ class SessionOrchestrator:
 
         Raises
         ------
-        Exception
-            An error interrupted session startup.
         SessionSafetyUnavailable
             If EVS, biometrics, or the closed-loop coordinator failed to initialise.
             The orchestrator stays idle.
         SessionStateConflict
-            The session is already running or the registry has retired this instance.
+            A session is starting or running, or the registry has retired this instance.
 
         Notes
         -----
-        ``RuntimeError`` — If a session is already running, or the device manager cannot
-        connect the device (``DeviceNotIntegratedError``); a refused connection leaves
-        the orchestrator idle with no session.
+        An error of the device connection passes through unchanged, for example
+        ``DeviceNotIntegratedError`` when the device manager cannot connect the device.
+        The orchestrator is then idle with no session.
         """
         with self._lock:
             if self._safety_unavailable:
