@@ -42,7 +42,7 @@ SENSORY_GUIDE_JS = Path("docs/site/js/sensory-guide.js")
 
 
 def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
-    """All 3 body variants, 3 frames, primary citations, GDPR note, and 6 EEG montages match."""
+    """All 3 body variants, 3 frames, primary citations, GDPR note, and EEG montages match."""
 
     anatomy = build_anatomy_payload(DEVICE_CATALOG)
     validate_anatomy_payload(anatomy, DEVICE_CATALOG)
@@ -64,6 +64,12 @@ def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
     assert by_dt["muse_2"]["reference"] == ["Fpz"]
     assert by_dt["muse_s"]["electrodes"] == ["TP9", "AF7", "AF8", "TP10"]
     assert "Athena has not been tested" in str(by_dt["muse_s"]["note"])
+    for model in ("brainbit", "brainbit_bled"):
+        assert by_dt[model]["electrodes"] == ["T3", "T4", "O1", "O2"]
+        assert by_dt[model]["reference"] == ["Fpz"]
+        assert by_dt[model]["sample_rate"] == 250
+        assert by_dt[model]["configurable"] is False
+    assert "BLED112" in str(by_dt["brainbit_bled"]["label"])
     assert by_dt["neurosity_crown"]["electrodes"] == [
         "CP3",
         "C3",

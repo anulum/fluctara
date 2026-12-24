@@ -727,13 +727,14 @@ def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
         assert isinstance(devices, Sequence)
         devices_html = _render_device_cell(devices, status_labels, seen_anchor_ids)
         status_cell = escape(str(item["status_breakdown"]), quote=False)
+        # HTML closes each td at the next cell or row end. Keep every static cell.
         rows.append(
             "<tr>"
             f'<th scope="row">{escape(str(item["site"]), quote=False)}</th>'
-            f'<td class="tm">{escape(direction_label, quote=False)}</td>'
-            f"<td>{escape(str(item['modality']), quote=False)}</td>"
-            f"<td>{devices_html}</td>"
-            f'<td class="tm">{status_cell}</td>'
+            f'<td class="tm">{escape(direction_label, quote=False)}'
+            f"<td>{escape(str(item['modality']), quote=False)}"
+            f"<td>{devices_html}"
+            f'<td class="tm">{status_cell}'
             "</tr>"
         )
     return "".join(rows)

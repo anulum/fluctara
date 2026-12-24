@@ -71,6 +71,8 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.OPENBCI_GANGLION: "mid",
     DeviceType.MUSE_2: "mid",
     DeviceType.MUSE_S: "mid",
+    DeviceType.BRAINBIT: "mid",
+    DeviceType.BRAINBIT_BLED: "mid",
     DeviceType.NEUROSITY_CROWN: "mid",
     DeviceType.UNICORN_HYBRID_BLACK: "mid",
     DeviceType.EMOTIV_EPOC_X: "mid",
@@ -233,6 +235,24 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         checked_date="2026-12-03",
         page_kind="product",
         model_note="Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara.",
+    ),
+    DeviceType.BRAINBIT: ManufacturerLink(
+        manufacturer="BrainBit",
+        url="https://brainbit.com/hardware-solutions/brainbit-headband/",
+        allowed_host="brainbit.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note="Original four-channel headband. Use local Bluetooth on Windows or macOS.",
+    ),
+    DeviceType.BRAINBIT_BLED: ManufacturerLink(
+        manufacturer="BrainBit",
+        url="https://brainbit.com/hardware-solutions/brainbit-headband/",
+        allowed_host="brainbit.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "Same headband with a BLED112 dongle. This legacy driver requires a serial port."
+        ),
     ),
     DeviceType.NEUROSITY_CROWN: ManufacturerLink(
         manufacturer="Neurosity",
@@ -620,6 +640,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.OPENBCI_GANGLION,
             DeviceType.MUSE_2,
             DeviceType.MUSE_S,
+            DeviceType.BRAINBIT,
+            DeviceType.BRAINBIT_BLED,
             DeviceType.NEUROSITY_CROWN,
             DeviceType.UNICORN_HYBRID_BLACK,
             DeviceType.LSL_STREAM,

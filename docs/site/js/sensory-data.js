@@ -254,6 +254,50 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "brainbit": {
+      "device_type": "brainbit",
+      "display_name": "BrainBit",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "BrainBit",
+        "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Original four-channel headband. Use local Bluetooth on Windows or macOS."
+      }
+    },
+    "brainbit_bled": {
+      "device_type": "brainbit_bled",
+      "display_name": "BrainBit via BLED112",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "BrainBit",
+        "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Same headband with a BLED112 dongle. This legacy driver requires a serial port."
+      }
+    },
     "synthetic_hr": {
       "device_type": "synthetic_hr",
       "display_name": "Synthetic Heart Rate",
@@ -901,12 +945,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 8,
+        "works_today": 10,
         "simulated": 1,
         "planned": 3
       },
-      "status_breakdown": "✓ 8 works today · ◈ 1 simulated · ○ 3 planned",
-      "callout_status": "✓8 · ◈1 · ○3",
+      "status_breakdown": "✓ 10 works today · ◈ 1 simulated · ○ 3 planned",
+      "callout_status": "✓10 · ◈1 · ○3",
       "has_simulated": true,
       "views": [
         "front",
@@ -1035,6 +1079,46 @@
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          }
+        },
+        {
+          "name": "BrainBit (4 ch · 250 Hz)",
+          "display_name": "BrainBit",
+          "source": "catalog",
+          "device_type": "brainbit",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values.",
+          "technical_detail": "device_type=brainbit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "BrainBit",
+            "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Original four-channel headband. Use local Bluetooth on Windows or macOS."
+          }
+        },
+        {
+          "name": "BrainBit via BLED112 (4 ch · 250 Hz)",
+          "display_name": "BrainBit via BLED112",
+          "source": "catalog",
+          "device_type": "brainbit_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport.",
+          "technical_detail": "device_type=brainbit_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "BrainBit",
+            "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Same headband with a BLED112 dongle. This legacy driver requires a serial port."
           }
         },
         {
@@ -11032,8 +11116,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 9,
-        "implemented_devices": 9,
+        "catalog_devices": 11,
+        "implemented_devices": 11,
         "note": "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)"
       },
       {
@@ -11084,7 +11168,9 @@
           "openbci_ganglion",
           "muse_2",
           "muse_s",
-          "neurosity_crown"
+          "neurosity_crown",
+          "brainbit",
+          "brainbit_bled"
         ],
         "planned": [
           "emotiv_insight",
@@ -11680,6 +11766,134 @@
           "manufacturer": "g.tec medical engineering",
           "url": "https://www.gtec.at/product/unicorn-hybrid-black-bci-platform/",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "brainbit",
+        "anchor_id": "brainbit",
+        "display_name": "BrainBit",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "BrainBit",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values.",
+        "technical_detail": "device_type=brainbit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "BrainBit",
+          "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Original four-channel headband. Use local Bluetooth on Windows or macOS."
+        }
+      },
+      {
+        "device_type": "brainbit_bled",
+        "anchor_id": "brainbit_bled",
+        "display_name": "BrainBit via BLED112",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "BrainBit",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport.",
+        "technical_detail": "device_type=brainbit_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "BrainBit",
+          "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Same headband with a BLED112 dongle. This legacy driver requires a serial port."
         }
       },
       {
@@ -13746,6 +13960,46 @@
         "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
       },
       {
+        "device_type": "brainbit",
+        "label": "BrainBit (4 ch)",
+        "display_name": "BrainBit",
+        "sample_rate": 250,
+        "channel_count": 4,
+        "electrodes": [
+          "T3",
+          "T4",
+          "O1",
+          "O2"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Reference at Fpz, separate common electrode (GND)",
+        "configurable": false,
+        "citation": "BrainBit Developer Zone, Device recommendation (sdk.brainbit.com/device-recommendation/, checked 2026-12-24). Channel order from BrainFlow 5.24.0, boards 7 and 18.",
+        "note": "T3 and T4 are the temporal sites now called T7 and T8. O1 and O2 sit over the back of the head. Local Bluetooth on Windows or macOS."
+      },
+      {
+        "device_type": "brainbit_bled",
+        "label": "BrainBit BLED112 (4 ch)",
+        "display_name": "BrainBit via BLED112",
+        "sample_rate": 250,
+        "channel_count": 4,
+        "electrodes": [
+          "T3",
+          "T4",
+          "O1",
+          "O2"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Reference at Fpz, separate common electrode (GND)",
+        "configurable": false,
+        "citation": "BrainBit Developer Zone, Device recommendation (sdk.brainbit.com/device-recommendation/, checked 2026-12-24). Channel order from BrainFlow 5.24.0, boards 7 and 18.",
+        "note": "T3 and T4 are the temporal sites now called T7 and T8. O1 and O2 sit over the back of the head. Legacy USB dongle with a serial port."
+      },
+      {
         "device_type": "neurosity_crown",
         "label": "Neurosity Crown (8 ch)",
         "display_name": "Neurosity Crown",
@@ -15696,8 +15950,8 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 12,
-        "open_bridge": 66,
+        "works_today": 13,
+        "open_bridge": 65,
         "planned_sdk_oauth": 41,
         "excluded_boundary": 35
       }
@@ -16180,7 +16434,7 @@
         "name": "BrainBit LLC",
         "region": "USA",
         "segment": "research-eeg",
-        "models": "BrainBit, BrainBit Flex, Callibri",
+        "models": "BrainBit Headband, BrainBit Flex, Callibri",
         "modalities": [
           "EEG",
           "sEMG",
@@ -16191,12 +16445,15 @@
           "jaw-semg",
           "chest-ecg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
           "BrainFlow"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Only the four-channel BrainBit Headband has local BrainFlow adapters (native and legacy BLED112). Hardware qualification is pending. Flex and Callibri are separate models.",
+        "catalog_device_types": [
+          "brainbit",
+          "brainbit_bled"
+        ]
       },
       {
         "id": "freeeeg32-neuroidss",
@@ -19983,6 +20240,46 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "brainbit": {
+        "device_type": "brainbit",
+        "display_name": "BrainBit",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "brainbit_bled": {
+        "device_type": "brainbit_bled",
+        "display_name": "BrainBit via BLED112",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "synthetic_hr": {
         "device_type": "synthetic_hr",
         "display_name": "Synthetic Heart Rate",
@@ -20731,6 +21028,48 @@
             "Local desktop host",
             "Chromium desktop",
             "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "brainbit",
+          "label": "BrainBit",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "brainbit_bled",
+          "label": "BrainBit via BLED112",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
           ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false

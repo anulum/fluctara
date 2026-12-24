@@ -190,6 +190,8 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         explicit_devices=(
             DeviceType.MUSE_2,
             DeviceType.MUSE_S,
+            DeviceType.BRAINBIT,
+            DeviceType.BRAINBIT_BLED,
             DeviceType.NEUROSITY_CROWN,
             DeviceType.OPENBCI_GANGLION,
             DeviceType.EMOTIV_INSIGHT,

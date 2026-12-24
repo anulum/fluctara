@@ -478,7 +478,7 @@
       "name": "BrainBit LLC",
       "region": "USA",
       "segment": "research-eeg",
-      "models": "BrainBit, BrainBit Flex, Callibri",
+      "models": "BrainBit Headband, BrainBit Flex, Callibri",
       "modalities": [
         "EEG",
         "sEMG",
@@ -489,12 +489,15 @@
         "jaw-semg",
         "chest-ecg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
         "BrainFlow"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Only the four-channel BrainBit Headband has local BrainFlow adapters (native and legacy BLED112). Hardware qualification is pending. Flex and Callibri are separate models.",
+      "catalog_device_types": [
+        "brainbit",
+        "brainbit_bled"
+      ]
     },
     {
       "id": "freeeeg32-neuroidss",

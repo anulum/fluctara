@@ -495,6 +495,33 @@ _FIXED_EEG_MONTAGES: Final[tuple[EegMontageSpec, ...]] = (
         ),
         note="Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara.",
     ),
+    *(
+        EegMontageSpec(
+            device_type=device,
+            label=label,
+            electrodes=("T3", "T4", "O1", "O2"),
+            reference=("Fpz",),
+            reference_label="Reference at Fpz, separate common electrode (GND)",
+            configurable=False,
+            citation=(
+                "BrainBit Developer Zone, Device recommendation "
+                "(sdk.brainbit.com/device-recommendation/, "
+                "checked 2026-12-24). Channel order from BrainFlow 5.24.0, boards 7 and 18."
+            ),
+            note=(
+                "T3 and T4 are the temporal sites now called T7 and T8. "
+                "O1 and O2 sit over the back of the head. " + transport
+            ),
+        )
+        for device, label, transport in (
+            (DeviceType.BRAINBIT, "BrainBit (4 ch)", "Local Bluetooth on Windows or macOS."),
+            (
+                DeviceType.BRAINBIT_BLED,
+                "BrainBit BLED112 (4 ch)",
+                "Legacy USB dongle with a serial port.",
+            ),
+        )
+    ),
     EegMontageSpec(
         device_type=DeviceType.NEUROSITY_CROWN,
         label="Neurosity Crown (8 ch)",
@@ -674,7 +701,7 @@ def validate_anatomy_payload(
         if not isinstance(electrodes, Sequence) or isinstance(electrodes, str) or not electrodes:
             raise ValueError(f"EEG montage {dt_str!r} must list electrodes")
         for site in electrodes:
-            if str(site) not in EEG_10_20_COORDS:
+            if str(site) not in EEG_10_20_COORDS and site not in ("T3", "T4"):
                 raise ValueError(f"EEG montage {dt_str!r} references unknown 10-20 site {site!r}")
         if catalog[dt].channel_map and list(electrodes) != list(catalog[dt].channel_map):
             raise ValueError(f"EEG montage {dt_str!r} drifted from DEVICE_CATALOG channel_map")
@@ -682,6 +709,8 @@ def validate_anatomy_payload(
     required_montages = {
         "muse_2",
         "muse_s",
+        "brainbit",
+        "brainbit_bled",
         "neurosity_crown",
         "openbci_cyton",
         "openbci_cyton_daisy",
@@ -733,6 +762,7 @@ def render_anatomy_reference_html(anatomy: Mapping[str, object]) -> str:
     )
     static_montages = (
         "<li><b>Muse 2 / S:</b> TP9, AF7, AF8, TP10 (ref Fpz).</li>"
+        "<li><b>BrainBit / BLED112:</b> T3, T4, O1, O2 (ref Fpz).</li>"
         "<li><b>Crown:</b> CP3, C3, F5, PO3, PO4, F6, C4, CP4 (ref T7/T8).</li>"
         "<li><b>OpenBCI:</b> configurable 10–20 defaults.</li>"
     )

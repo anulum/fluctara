@@ -349,8 +349,11 @@
       refSet[name] = true;
     });
 
-    Object.keys(coords).forEach(function (site) {
-      var pt = coords[site];
+    // A temporal electrode has one position, even when the board uses its older name.
+    Object.keys(coords).forEach(function (position) {
+      var pt = coords[position];
+      var alias = position === 'T7' ? 'T3' : position === 'T8' ? 'T4' : null;
+      var site = alias && (activeSet[alias] || refSet[alias]) ? alias : position;
       var isActive = Boolean(activeSet[site]);
       var isRef = Boolean(refSet[site]);
       var cls = 'eeg-node' + (isActive ? ' is-active' : isRef ? ' is-ref' : '');
