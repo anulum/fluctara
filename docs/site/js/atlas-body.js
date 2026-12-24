@@ -77,43 +77,128 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   buffer.width=body.width;buffer.height=body.height;
   const depth=el('depth'),views=el('views').querySelectorAll('button');
   let lastView='';
-  function renderContours(a,shaded){
+  function renderFlat(a){
     image.clearRect(0,0,420,700);
     // Y increases posteriorly. Sensory uses positive anterior Z.
     const dx=tall*Math.cos(a),dz=-tall*Math.sin(a),half=tall*pack.step/2;
     const order=[...ref.groups].reverse().filter(g=>g!==chosen());
-    const nearest=new Float32Array(420);
     for(const g of [...order,chosen()]){
       const skin=g.key==='skin',selected=g===chosen();
       image.fillStyle=skin?'#649caa':g.colour;
       g.rows.forEach((lines,i)=>{
         if(!lines.length)return;
         const top=y(i);
-        nearest.fill(-Infinity);
-        if(!shaded)image.globalAlpha=skin?(selected?.3:.13):selected?.93:.36;
+        image.globalAlpha=skin?(selected?.3:.13):selected?.93:.36;
         for(const line of lines)line.slice(1).forEach((to,n)=>{
           const [left,right]=[line[n],to].map(([u,v])=>[210+u*dx+v*dz,u*dz-v*dx]).sort((p,q)=>p[0]-q[0]);
           const wide=right[0]-left[0];
-          if(!shaded)return image.fillRect(left[0]-.6,top-half,wide+1.2,2*half);
-          for(let j=Math.max(0,Math.floor(left[0]));j<=Math.min(419,Math.floor(right[0]));j++){
-            const part=wide?Math.min(1,Math.max(0,(j+.5-left[0])/wide)):0;
-            nearest[j]=Math.max(nearest[j],left[1]+part*(right[1]-left[1]));
-          }
+          return image.fillRect(left[0]-.6,top-half,wide+1.2,2*half);
         });
-        if(!shaded)return;
-        const from=Math.round(top-half),to=Math.round(top+half);
-        for(let j=0;j<nearest.length;j++){
-          const d=nearest[j];
-          if(!Number.isFinite(d))continue;
-          const left=nearest[j-2],right=nearest[j+2];
-          const slope=Number.isFinite(left)&&Number.isFinite(right)?(right-left)/4:0;
-          const light=Math.max(0,(1+.55*slope)/Math.sqrt(1+slope*slope));
-          const shade=.38+.43*light+.18*Math.tanh(d/60);
-          image.globalAlpha=skin?shade*(selected?.54:.4):selected?Math.min(1,.34+.78*shade):shade*.64;
-          image.fillRect(j,from,1,to-from);
-        }
       });
     }
+  }
+  function runs(alpha,start){
+    const spans=[];
+    for(let j=0;j<840;){
+      if(!alpha[start+j]){j++;continue}
+      const left=j;
+      while(j<840&&alpha[start+j])j++;
+      spans.push([left,j]);
+    }
+    return spans;
+  }
+  // Only pair runs that overlap in the same order. A split or join keeps its own section.
+  function matchRuns(a,b){
+    return a.length===b.length&&a.every(([l,r],n)=>
+      l<b[n][1]&&r>b[n][0]&&(!n||l>b[n-1][1])&&(n+1===b.length||r<b[n+1][0]));
+  }
+  function sampleLayer(pixels,alpha,i,pitch,offset,red,green,blue){
+    const mid=y(i),self=runs(alpha,offset);
+    for(const sign of [-1,1]){
+      const neighbour=offset+sign*840,other=runs(alpha,neighbour);
+      const match=matchRuns(self,other);
+      const start=Math.round(mid+(sign<0?-pitch/2:0));
+      const end=Math.round(mid+(sign>0?pitch/2:0));
+      for(let h=start;h<end;h++){
+        const t=Math.abs(h+.5-mid)/pitch;
+        for(let n=0;n<self.length;n++){
+          const [l,r]=self[n],[u,v]=match?other[n]:self[n];
+          const left=l+(u-l)*t,right=r+(v-r)*t;
+          for(let j=Math.floor(left);j<Math.ceil(right);j++){
+            const phase=(j+.5-left)/(right-left);
+            const a=alpha[offset+Math.min(r-1,Math.max(l,Math.floor(l+phase*(r-l))))];
+            const b=match?alpha[neighbour+Math.min(v-1,Math.max(u,Math.floor(u+phase*(v-u))))]:a;
+            const cover=Math.min(j+1,right)-Math.max(j,left);
+            blend(pixels,(h*840+j)*4,(a+(b-a)*t)*cover,red,green,blue);
+          }
+        }
+      }
+    }
+  }
+  function blend(pixels,p,weight,red,green,blue){
+    const under=pixels[p+3]*(1-weight)/255,sum=weight+under;
+    pixels[p]=(red*weight+pixels[p]*under)/sum;
+    pixels[p+1]=(green*weight+pixels[p+1]*under)/sum;
+    pixels[p+2]=(blue*weight+pixels[p+2]*under)/sum;
+    pixels[p+3]=255*sum;
+  }
+  // Sample twice per horizontal pixel before reducing to the display width.
+  const rows=document.createElement('canvas'),raster=rows.getContext('2d');
+  rows.width=840;rows.height=700;
+  function projectRow(line,offset,depth,dx,dz){
+    let x=0,z=0;
+    for(let n=0;n<line.length;n++){
+      const u=line[n][0],v=line[n][1],px=420+2*(u*dx+v*dz),pz=u*dz-v*dx;
+      if(n){
+        const left=Math.max(0,Math.floor(Math.min(x,px)));
+        const right=Math.min(839,Math.floor(Math.max(x,px)));
+        for(let j=left;j<=right;j++){
+          const t=px===x?0:Math.min(1,Math.max(0,(j+.5-x)/(px-x)));
+          depth[offset+j]=Math.max(depth[offset+j],z+t*(pz-z));
+        }
+      }
+      x=px;z=pz;
+    }
+  }
+  function tone(d,k,pitch){
+    const left=d[k-4],right=d[k+4],above=d[k-840],below=d[k+840];
+    const x=Number.isFinite(left+right)?(right-left)/4:0;
+    const y=Number.isFinite(above+below)?(below-above)/(2*pitch):0;
+    const light=Math.max(0,(1+.55*x+.48*y)/Math.sqrt(1+x*x+y*y));
+    return .31+.51*light+.18*Math.tanh(d[k]/60);
+  }
+  function shadeLayer(pixels,g,dx,dz,pitch){
+    const skin=g.key==='skin',selected=g===chosen();
+    const rgb=parseInt((skin?'#649caa':g.colour).slice(1),16);
+    const red=rgb>>16,green=(rgb>>8)&255,blue=rgb&255;
+    const first=g.sections[0],last=g.sections.at(-1);
+    if(first===undefined)return;
+    const length=840*(last-first+3);
+    const z=new Float32Array(length).fill(-Infinity),alpha=new Float32Array(length);
+    for(const i of g.sections){
+      const offset=(i-first+1)*840;
+      for(const line of g.rows[i])projectRow(line,offset,z,dx,dz);
+    }
+    for(const i of g.sections){
+      const offset=(i-first+1)*840;
+      for(let k=offset;k<offset+840;k++){
+        if(!Number.isFinite(z[k]))continue;
+        const s=tone(z,k,pitch);
+        alpha[k]=skin?s*(selected?.54:.4):selected?Math.min(1,.34+.78*s):s*.64;
+      }
+    }
+    for(const i of g.sections)sampleLayer(pixels,alpha,i,pitch,(i-first+1)*840,red,green,blue);
+  }
+  function renderContours(a,shaded){
+    if(!shaded)return renderFlat(a);
+    const pixels=raster.createImageData(840,700);
+    const dx=tall*Math.cos(a),dz=-tall*Math.sin(a);
+    const order=[...ref.groups].reverse().filter(g=>g!==chosen());
+    for(const g of [...order,chosen()])shadeLayer(pixels.data,g,dx,dz,tall*pack.step);
+    image.globalAlpha=1;
+    raster.putImageData(pixels,0,0);
+    image.clearRect(0,0,420,700);
+    image.drawImage(rows,0,0,420,700);
   }
   function projection(){
     const shaded=depth.getAttribute('aria-pressed')==='true';

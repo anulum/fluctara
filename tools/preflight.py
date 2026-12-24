@@ -262,6 +262,7 @@ BROWSER_TEST_FILES: tuple[str, ...] = (
     "tests/e2e/test_public_site_layout.py",
     "tests/e2e/test_holonomic_atlas.py",
     "tests/e2e/test_sensory_atlas_bundle_offline.py",
+    "tests/e2e/test_atlas_projection.py",
     "tests/e2e/test_sensory_surface_map.py",
     "tests/e2e/test_public_sensory_page.py",
     "tests/e2e/test_public_share.py",
