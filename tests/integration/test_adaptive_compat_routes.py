@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -22,14 +22,6 @@ from fluctara.intelligence.adaptive_session_compat import (
     AdaptiveSessionNotFoundError,
     AdjustmentType,
 )
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.adaptivecompat.require_biometric_choice", lambda user_id: None
-    )
 
 
 def test_service_owner_none_uses_the_plain_key() -> None:
@@ -101,7 +93,9 @@ def test_apply_hold_steady_marks_the_session_holding() -> None:
     assert session.current_frequency == 10.0
 
 
-def test_adaptive_routes_support_session_baseline_sampling_and_summary(client: TestClient) -> None:
+def test_adaptive_routes_support_session_baseline_sampling_and_summary(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     status = client.get("/api/v2/adaptive/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -136,6 +130,17 @@ def test_adaptive_routes_support_session_baseline_sampling_and_summary(client: T
     assert started.status_code == 200
     assert started.json()["state"] == "ramping_up"
 
+    path = "/api/v2/adaptive/session/adaptive-compat-1"
+    eeg = {"band_powers": {"alpha": 20.0, "beta": 10.0}}
+    for operation, body in (("baseline", {"eeg_samples": [eeg]}), ("sample", {"eeg_data": eeg})):
+        refused = client.post(f"{path}/{operation}", json=body)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+    unchanged = client.get(path + "/state").json()
+    assert unchanged["baseline_ready"] is False
+    assert unchanged["samples_processed"] == 0
+
+    # A simulated baseline is available without a biometric choice.
     baseline = client.post(
         "/api/v2/adaptive/session/adaptive-compat-1/baseline",
         json={"session_id": "adaptive-compat-1", "duration_seconds": 3},
@@ -153,6 +158,7 @@ def test_adaptive_routes_support_session_baseline_sampling_and_summary(client: T
     assert responsiveness.status_code == 200
     assert responsiveness.json()["responsiveness"] == 0.9
 
+    grant_biometrics("test_user")
     weak_sample = client.post(
         "/api/v2/adaptive/session/adaptive-compat-1/sample",
         json={
@@ -286,9 +292,14 @@ def test_adaptive_route_keeps_an_unrelated_key_error_a_server_fault(
     ],
 )
 def test_adaptive_http_refuses_malformed_eeg_without_mutation(
-    refusal_client: TestClient, operation: str, field: str, malformed: dict[str, object]
+    refusal_client: TestClient,
+    operation: str,
+    field: str,
+    malformed: dict[str, object],
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """Refuse structural, numeric and nonfinite samples before any stored state changes."""
+    grant_biometrics("test_user")
     caller = refusal_client
     base = "/api/v2/adaptive/session"
     identity = "refusal-" + uuid4().hex
@@ -323,6 +334,7 @@ def test_adaptive_http_refuses_malformed_eeg_without_mutation(
 
 def test_adaptive_http_preserves_authored_band_refusal_and_default_samples(
     client: TestClient,
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """Keep intentional domain text and the simulator's empty/all-zero sample semantics."""
     base = "/api/v2/adaptive"
@@ -342,6 +354,7 @@ def test_adaptive_http_preserves_authored_band_refusal_and_default_samples(
         ).status_code
         == 200
     )
+    grant_biometrics("test_user")
     for sample in [{}, {"alpha": 0}, {"band_powers": {"alpha": -1}, "signal_quality": 2}]:
         response = client.post(base + f"/session/{identity}/sample", json={"eeg_data": sample})
         assert response.status_code == 200, response.text

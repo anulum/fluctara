@@ -18,7 +18,7 @@ callers get 401.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import cast
 
 import pytest
@@ -33,14 +33,6 @@ _ALICE = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
 _BOB = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
 _BASE = "/api/v2/adaptive"
 _CREATE_BODY = {"session_id": "x", "target_frequency": 10.0, "target_band": "alpha"}
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.adaptivecompat.require_biometric_choice", lambda user_id: None
-    )
 
 
 @pytest.fixture(scope="module")
@@ -117,14 +109,24 @@ class TestAdaptiveSessionOwnerScoping:
         assert state["current_state"] == "not_started"
         assert state["baseline_ready"] is False
 
-    def test_foreign_sample_does_not_advance_owner_session(self, client: TestClient) -> None:
+    def test_foreign_sample_does_not_advance_owner_session(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         _create(client, _ALICE, "sample-id")
-        client.post(f"{_BASE}/session/sample-id/start", headers=_ALICE)
-        client.post(
-            f"{_BASE}/session/sample-id/baseline", json={"duration_seconds": 2}, headers=_ALICE
-        )
-        client.post(f"{_BASE}/session/sample-id/sample", json={}, headers=_ALICE)
+        grant_biometrics("alice")
+        path = f"{_BASE}/session/sample-id"
+        assert client.post(path + "/start", headers=_ALICE).status_code == 200
+        baseline = client.post(path + "/baseline", json={"duration_seconds": 2}, headers=_ALICE)
+        assert baseline.status_code == 200
+        body = {"eeg_data": {"band_powers": {"alpha": 20.0, "beta": 10.0}}}
+        assert client.post(path + "/sample", json=body, headers=_ALICE).status_code == 200
         before = _state(client, _ALICE, "sample-id").json()["samples_processed"]
+        assert before == 1
+        refused = client.post(path + "/sample", json=body, headers=_BOB)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("bob")
+        assert client.post(path + "/sample", json=body, headers=_BOB).status_code == 404
         # bob's sample against alice's id is refused (his namespace has no session).
         assert (
             client.post(f"{_BASE}/session/sample-id/sample", json={}, headers=_BOB).status_code
