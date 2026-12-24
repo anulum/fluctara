@@ -306,6 +306,25 @@ _WITHOUT_REFERENCE = (
     ),
     *_INFORMATIONAL,
 )
+
+
+def _rate_checks(rate_hz: int, source_id: str) -> tuple[CheckSpec, ...]:
+    """Require the cited rate and leave the independent signal reference unresolved."""
+    return (
+        CheckSpec(
+            check_id="declared_rate_hz",
+            required=True,
+            unit_ucum="Hz",
+            scale_exponent=0,
+            description="Sampling rate the replayed frames declare.",
+            comparator=Comparator.EQ,
+            limit=rate_hz,
+            source_id=source_id,
+        ),
+        *_WITHOUT_REFERENCE,
+    )
+
+
 _BRAINBIT = BenchProcedure(
     procedure_id="bench.eeg.brainbit.signal_path",
     version=1,
@@ -329,21 +348,43 @@ _BRAINBIT = BenchProcedure(
         "https://sdk.brainbit.com/device-recommendation/ (retrieved 2026-12-24). "
         "These are layout checks. No amplitude or timing tolerance is established.",
     ),
-    checks=(
-        CheckSpec(
-            check_id="declared_rate_hz",
-            required=True,
-            unit_ucum="Hz",
-            scale_exponent=0,
-            description="Sampling rate the replayed frames declare.",
-            comparator=Comparator.EQ,
-            limit=250,
-            source_id="brainbit.eeg.sample_rate",
-        ),
-        *_WITHOUT_REFERENCE,
-    ),
+    checks=_rate_checks(250, "brainbit.eeg.sample_rate"),
 )
-_SPECIFIC = (_CYTON, _CYTON_DAISY, _BRAINBIT)
+
+
+def _callibri_procedure(device: DeviceType, mode: str, rate_hz: int) -> BenchProcedure:
+    """Keep each mutually exclusive mode tied to its driver and sampling rate."""
+    return BenchProcedure(
+        procedure_id=f"bench.{mode}.callibri.signal_path",
+        version=1,
+        title=f"Callibri Yellow {mode.upper()} signal path over BrainFlow",
+        device_types=frozenset({device}),
+        transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+        tier=EvidenceTier.SIGNAL_PATH,
+        steps=(
+            "Keep the unit off the body. Record its revision, firmware and unit digest. "
+            "Use a single discoverable Callibri Yellow on Windows 10 or later or macOS.",
+            f"Select {device.value} alone with the standard electrodes. Capture ten minutes. "
+            f"Verify one {mode.upper()} channel at {rate_hz} Hz and a separate marker.",
+            "Disconnect before changing mode. Reconnect in the same mode, capture another "
+            "minute and compare each sealed recording with its replay.",
+        ),
+        rationale=(
+            "BrainFlow configures a different rate per mode. A matching declared rate "
+            "does not establish a signal amplitude or timing tolerance.",
+        ),
+        checks=_rate_checks(rate_hz, f"callibri.{mode}.sample_rate"),
+    )
+
+
+_SPECIFIC = (
+    _CYTON,
+    _CYTON_DAISY,
+    _BRAINBIT,
+    _callibri_procedure(DeviceType.CALLIBRI_EEG, "eeg", 250),
+    _callibri_procedure(DeviceType.CALLIBRI_EMG, "emg", 1000),
+    _callibri_procedure(DeviceType.CALLIBRI_ECG, "ecg", 125),
+)
 _REFERENCED = frozenset(
     (device, transport)
     for bench in _SPECIFIC

@@ -115,6 +115,9 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.NEUROSITY_CROWN: "CROWN_BOARD",
         DeviceType.UNICORN_HYBRID_BLACK: "UNICORN_BOARD",
         DeviceType.BRAINBIT: "BRAINBIT_BOARD",
+        DeviceType.CALLIBRI_EEG: "CALLIBRI_EEG_BOARD",
+        DeviceType.CALLIBRI_EMG: "CALLIBRI_EMG_BOARD",
+        DeviceType.CALLIBRI_ECG: "CALLIBRI_ECG_BOARD",
         DeviceType.BRAINBIT_BLED: "BRAINBIT_BLED_BOARD",
         DeviceType.EMOTIBIT: "EMOTIBIT_BOARD",
         DeviceType.SHIMMER3_GSR_PLUS: "SHIMMER3_BOARD",
@@ -122,6 +125,8 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
     # What the boards without catalogue EEG rows stream (Shimmer3: only its audited EDA).
     non_eeg_modalities = {
         DeviceType.EMOTIBIT: {"ppg", "eda", "temperature", "accel", "gyro"},
+        DeviceType.CALLIBRI_EMG: {"emg"},
+        DeviceType.CALLIBRI_ECG: {"ecg"},
         DeviceType.SHIMMER3_GSR_PLUS: {"eda"},
     }
     brainflow_types = {

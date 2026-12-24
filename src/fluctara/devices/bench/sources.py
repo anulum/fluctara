@@ -58,6 +58,19 @@ SOURCES: MappingProxyType[str, CitedSource] = MappingProxyType(
     {
         source.source_id: source
         for source in (
+            *(
+                CitedSource(
+                    source_id=f"callibri.{mode}.sample_rate",
+                    title=f"Callibri {mode.upper()} driver settings",
+                    document="BrainFlow 5.24.0, retrieved 2026-12-24",
+                    locator=f"neuromd/callibri_{mode}.cpp, line 14",
+                    url="https://github.com/brainflow-dev/brainflow/blob/"
+                    "915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/"
+                    f"neuromd/callibri_{mode}.cpp#L14",
+                    quote=f"device_set_SamplingFrequency (device, SamplingFrequencyHz{rate})",
+                )
+                for mode, rate in (("eeg", 250), ("emg", 1000), ("ecg", 125))
+            ),
             CitedSource(
                 source_id="ti.ads1299.oscillator",
                 title=_ADS1299_TITLE,

@@ -324,6 +324,14 @@ _BF = (
     f"BrainFlow {AUDITED_BRAINFLOW_VERSION} ({AUDITED_BRAINFLOW_COMMIT[:8]}) src/board_controller/"
 )
 _EBFW = "EmotiBit_FeatherWing (2b5eeae4f107e679df6b3986f031b2edf02a381b) "
+_CALLIBRI_SIGNAL = UnitCitation(
+    "uV",
+    LIBRARY_CODE,
+    f"{_BF}neuromd/callibri.cpp:231-246 (signal times 1e6 into row 1), "
+    "brainflow_boards.cpp:295-324 (one of EEG, EMG or ECG). "
+    "https://github.com/BrainbitLLC/neurosdk2-cpp#signal-callibri-kolibri "
+    "(retrieved 2026-12-24), Receiving signal, values in volts.",
+)
 _MARKER = UnitCitation(
     "1", LIBRARY_CODE, f"{_BF}board.cpp:170-178, :201 (the caller's insert_marker value)"
 )
@@ -444,6 +452,9 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                 "marker_channel": _MARKER,
             }
         ),
+        9: MappingProxyType({"eeg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
+        10: MappingProxyType({"emg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
+        11: MappingProxyType({"ecg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         # UNICORN_BOARD: g.tec's library delivers the values and BrainFlow copies them unscaled.
         8: MappingProxyType(
             {

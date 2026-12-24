@@ -126,6 +126,9 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
             ("event.marker", "1"),
         }
     ),
+    DeviceType.CALLIBRI_EEG: frozenset({("eeg.potential", "uV"), ("event.marker", "1")}),
+    DeviceType.CALLIBRI_EMG: frozenset({("emg.potential", "uV"), ("event.marker", "1")}),
+    DeviceType.CALLIBRI_ECG: frozenset({("ecg.potential", "uV"), ("event.marker", "1")}),
     DeviceType.BRAINBIT_BLED: frozenset({("eeg.potential", "uV"), ("event.marker", "1")}),
     DeviceType.UNICORN_HYBRID_BLACK: frozenset(
         {

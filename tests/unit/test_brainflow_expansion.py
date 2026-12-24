@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — BrainFlow board expansion
-"""Exercise catalogued headsets through BrainFlow playback and synthetic capture."""
+"""Exercise catalogued devices through BrainFlow playback and synthetic capture."""
 
 from __future__ import annotations
 
@@ -44,31 +44,45 @@ from fluctara.devices.neuro.brainflow_adapter import (
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 
+BRAINBIT = (DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED)
+CALLIBRI = {
+    DeviceType.CALLIBRI_EEG: ("eeg", 250),
+    DeviceType.CALLIBRI_EMG: ("emg", 1000),
+    DeviceType.CALLIBRI_ECG: ("ecg", 125),
+}
 
-@pytest.fixture(params=[DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED], ids=["native", "bled112"])
-def headset(request: pytest.FixtureRequest) -> DeviceType:
-    """Select each local transport independently."""
+
+@pytest.fixture(params=[*BRAINBIT, *CALLIBRI], ids=["native", "bled112", "eeg", "emg", "ecg"])
+def device(request: pytest.FixtureRequest) -> DeviceType:
+    """Select each local transport and signal mode independently."""
     return DeviceType(request.param.value)
 
 
 @pytest.fixture
-def playback(headset: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
-    """Use distinct electrode values and both reported and missing auxiliary readings."""
-    board = DEVICE_CATALOG[headset].board_id
-    assert board is not None
-    descr = BoardShim.get_board_descr(board, 0)
-    data = np.zeros((descr["num_rows"], 1500))
-    data[descr["timestamp_channel"]] = time.time() + np.arange(1500) / 250
-    for row in descr["eeg_channels"]:
-        data[row] = row * 10
-    data[descr["battery_channel"]] = -1
-    if headset is DeviceType.BRAINBIT:
-        data[6:9] = 5200
-    path = tmp_path / "headset.csv"
+def playback(device: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
+    """Use the board's actual dimensions and distinct values for each electrode."""
+    descr = BoardShim.get_board_descr(DEVICE_CATALOG[device].board_id, 0)
+    rate = descr["sampling_rate"]
+    samples = 6 * rate
+    data = np.zeros((descr["num_rows"], samples))
+    data[descr["timestamp_channel"]] = time.time() + np.arange(samples) / rate
+    if device in CALLIBRI:
+        mode, expected_rate = CALLIBRI[device]
+        assert rate == expected_rate
+        assert descr[mode + "_channels"] == [1]
+        data[1] = -25.5
+    else:
+        for row in descr["eeg_channels"]:
+            data[row] = row * 10
+        data[descr["battery_channel"]] = -1
+        if device is DeviceType.BRAINBIT:
+            data[6:9] = 5200
+    path = tmp_path / "board.csv"
     DataFilter.write_file(data, str(path), "w")
     return BrainFlowPlayback({0: path})
 
 
+@pytest.mark.parametrize("headset", BRAINBIT, ids=["native", "bled112"])
 def test_brainbit_auxiliary_rows_require_driver_specific_units(headset: DeviceType) -> None:
     """The legacy dongle provides a battery byte with no cited unit."""
     board = DEVICE_CATALOG[headset].board_id
@@ -99,11 +113,21 @@ def _await_sample(condition: Callable[[], bool]) -> None:
         time.sleep(0.01)
 
 
-def _check_frame(headset: DeviceType, frame: SignalFrame) -> None:
+def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
     assert frame.source.simulated
     assert frame.time.role is TimeRole.SYNTHETIC_SIMULATION
     assert frame.source.source_kind.startswith("brainflow.playback.")
     values = signal_frame_channels(frame)
+    if device in CALLIBRI:
+        mode, rate = CALLIBRI[device]
+        assert frame.sampling_rate.numerator_hz == rate * frame.sampling_rate.denominator
+        assert [(c.measure_id, c.unit_ucum) for c in frame.channels] == [
+            (f"{mode}.potential", "uV"),
+            ("event.marker", "1"),
+        ]
+        assert all(c.body_site is None for c in frame.channels)
+        assert values[0][0] == -25.5
+        return
     sites = [
         (c.body_site.site_id, float(values[i][0]))
         for i, c in enumerate(frame.channels)
@@ -111,7 +135,7 @@ def _check_frame(headset: DeviceType, frame: SignalFrame) -> None:
     ]
     assert sites == [("T3", 10), ("T4", 20), ("O1", 30), ("O2", 40)]
     missing = {n.channel_index for n in frame.quality if n.code == "not_reported"}
-    if headset is DeviceType.BRAINBIT:
+    if device is DeviceType.BRAINBIT:
         impedance = [
             i for i, c in enumerate(frame.channels) if c.measure_id == "electrode.impedance"
         ]
@@ -125,28 +149,28 @@ def _check_frame(headset: DeviceType, frame: SignalFrame) -> None:
         assert all(c.measure_id != "device.battery_charge" for c in frame.channels)
 
 
-def test_brainbit_playback_respects_consent_and_withdrawal(
-    headset: DeviceType,
+def test_board_playback_respects_consent_and_withdrawal(
+    device: DeviceType,
     playback: BrainFlowPlayback,
     client: TestClient,
     grant_biometrics: Callable[[str], None],
 ) -> None:
     """Withdrawal disconnects the replay and clears the account's last frame."""
-    owner = "replay-" + headset.value
+    owner = "replay-" + device.value
     manager = devices._lazy_manager()
     before = manager.biometric_refusals
     try:
-        denied = manager.connect(headset, owner=owner, brainflow_playback=playback)
+        denied = manager.connect(device, owner=owner, brainflow_playback=playback)
         _await_sample(lambda: manager.biometric_refusals > before)
         assert manager.latest_data(owner=owner) is None
         manager.disconnect(denied["device_id"], owner=owner)
         grant_biometrics(owner)
-        conn = manager.connect(headset, owner=owner, brainflow_playback=playback)
+        conn = manager.connect(device, owner=owner, brainflow_playback=playback)
         assert conn["qualification"] == IntegrationStatus.SIMULATED.value
         _await_sample(lambda: manager.latest_data(owner=owner) is not None)
         data = manager.latest_data(owner=owner)
         assert data is not None
-        _check_frame(headset, SignalFrame.model_validate(data["frame"]))
+        _check_frame(device, SignalFrame.model_validate(data["frame"]))
         response = client.post(
             "/api/v1/privacy/consent",
             headers={"Authorization": f"Bearer {create_token(owner, get_auth_secret())}"},
@@ -159,8 +183,8 @@ def test_brainbit_playback_respects_consent_and_withdrawal(
         manager.forget_biometrics(owner)
 
 
-def test_hosted_profile_refuses_headset_replay(
-    headset: DeviceType, playback: BrainFlowPlayback
+def test_hosted_profile_refuses_device_replay(
+    device: DeviceType, playback: BrainFlowPlayback
 ) -> None:
     """Both entry points enforce the hosted runtime boundary before opening playback."""
     key = "FLUCTARA_LOCAL_HARDWARE_ENABLED"
@@ -169,9 +193,9 @@ def test_hosted_profile_refuses_headset_replay(
     try:
         manager = DeviceOrchestrator()
         with pytest.raises(LocalHardwareRuntimeRequiredError):
-            manager.connect(headset, brainflow_playback=playback)
+            manager.connect(device, brainflow_playback=playback)
         with pytest.raises(LocalHardwareRuntimeRequiredError):
-            BrainFlowAdapter(DEVICE_CATALOG[headset], playback=playback).connect()
+            BrainFlowAdapter(DEVICE_CATALOG[device], playback=playback).connect()
         assert manager.status()["connections"] == {}
     finally:
         if previous is None:
@@ -180,34 +204,38 @@ def test_hosted_profile_refuses_headset_replay(
             os.environ[key] = previous
 
 
-def test_brainbit_synthetic_bench_cannot_qualify_hardware(headset: DeviceType) -> None:
+def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> None:
     """A replayable synthetic capture can prove the declared rate alone."""
     capture = record_brainflow_session(
-        headset,
+        device,
         synthetic=True,
         tier=EvidenceTier.SIGNAL_PATH,
-        capture_id="bench.brainbit.synthetic",
+        capture_id="bench.board.synthetic",
         duration_s=0.5,
         unit_serial_sha256="sha256:" + hashlib.sha256(b"synthetic-unit").hexdigest(),
         firmware_version="synthetic",
         site_id="bench.test",
     )
     assert capture.authority is CaptureAuthority.SYNTHETIC_FIXTURE
-    assert capture.procedure_id == "bench.eeg.brainbit.signal_path"
+    mode, rate = CALLIBRI.get(device, ("eeg", 250))
+    family = "callibri" if device in CALLIBRI else "brainbit"
+    assert capture.procedure_id == f"bench.{mode}.{family}.signal_path"
     replay = replay_brainflow_capture(capture, bench_device_info(capture))
     assert replay.matches
     record = evaluate_capture(
         capture,
-        info=DEVICE_CATALOG[headset],
+        info=DEVICE_CATALOG[device],
         replay=replay,
         receipt=replay_conformance_receipt(capture, replay),
-        record_id="bench.brainbit.record",
+        record_id="bench.board.record",
         operator_id="bench.operator",
         evaluator_version="test",
         evaluated_at_utc_us=time.time_ns() // 1000,
         limitations=("Synthetic session only.",),
     )
     checks = {c.check_id: c.outcome for c in record.checks}
-    assert checks["declared_rate_hz"] is CheckOutcome.PASS
+    # BrainFlow's synthetic board always runs at 250 Hz, regardless of the target.
+    matching_rate = rate == 250
+    assert checks["declared_rate_hz"] is (CheckOutcome.PASS if matching_rate else CheckOutcome.FAIL)
     assert checks["signal_path_reference"] is CheckOutcome.NOT_MEASURED
-    assert record.verdict is BenchVerdict.INCOMPLETE
+    assert record.verdict is (BenchVerdict.INCOMPLETE if matching_rate else BenchVerdict.FAIL)
