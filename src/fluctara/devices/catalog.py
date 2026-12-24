@@ -36,6 +36,9 @@ class DeviceType(Enum):
     CALLIBRI_EEG = "callibri_eeg"
     CALLIBRI_EMG = "callibri_emg"
     CALLIBRI_ECG = "callibri_ecg"
+    FREEEEG32 = "freeeeg32"
+    FREEEEG128 = "freeeeg128"
+    IRONBCI_32 = "ironbci_32"
     EMOTIV_EPOC_X = "emotiv_epoc_x"
     EMOTIV_INSIGHT = "emotiv_insight"
     FOCUSCALM = "focuscalm"
@@ -456,6 +459,54 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz "
                 "using the standard electrodes. Select one Callibri mode at a time.",
+            ),
+        ),
+    ),
+    DeviceType.FREEEEG32: DeviceInfo(
+        device_type=DeviceType.FREEEEG32,
+        category=DeviceCategory.EEG,
+        board_id=17,
+        eeg_channels=tuple(range(1, 33)),
+        sample_rate=512,
+        display_name="FreeEEG32",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults "
+                "to EEG and may be assigned to EMG or ECG for this connection.",
+            ),
+        ),
+    ),
+    DeviceType.FREEEEG128: DeviceInfo(
+        device_type=DeviceType.FREEEEG128,
+        category=DeviceCategory.EEG,
+        board_id=52,
+        eeg_channels=tuple(range(1, 129)),
+        sample_rate=256,
+        display_name="FreeEEG128",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults "
+                "to EEG and may be assigned to EMG or ECG for this connection.",
+            ),
+        ),
+    ),
+    DeviceType.IRONBCI_32: DeviceInfo(
+        device_type=DeviceType.IRONBCI_32,
+        category=DeviceCategory.EEG,
+        board_id=65,
+        eeg_channels=tuple(range(1, 33)),
+        sample_rate=512,
+        display_name="IronBCI32",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults "
+                "to EEG and may be assigned to EMG or ECG for this connection.",
             ),
         ),
     ),
