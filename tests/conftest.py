@@ -207,6 +207,21 @@ def _restore_audio_engine_hooks() -> Iterator[None]:
             setattr(_audio_engine, name, value)
 
 
+@pytest.fixture(autouse=True)
+def _restore_device_managers() -> Iterator[None]:
+    """Put back the device managers of the REST and WebSocket modules after each test.
+
+    Many tests install a manager of their own, most of them without the consent check. Left in
+    place it accepts the frames of every account that a later test in the same process uses.
+    """
+    from fluctara.api.v1 import devices as rest_devices
+    from fluctara.ws import devices as socket_devices
+
+    managers = rest_devices._manager, socket_devices._manager
+    yield
+    rest_devices._manager, socket_devices._manager = managers
+
+
 def make_authed_client(app: ASGIApp | None = None) -> TestClient:
     """Create a TestClient with auth headers for module-level use."""
     c = TestClient(app or create_app())
