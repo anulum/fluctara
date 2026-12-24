@@ -14,31 +14,14 @@ recommendation table remain fixed reference data that says how it chooses.
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
+
 from fastapi.testclient import TestClient
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
 
 _E = "/api/v1/apollo"
 _REQUIREMENT = DEVICE_CATALOG[DeviceType.APOLLO_NEURO].paths[0].requirement
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.apollocompat.require_biometric_choice", lambda user_id: None
-    )
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    """Return a client authenticated as ``test_user``."""
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
 
 
 class TestApolloCompat:
@@ -97,13 +80,28 @@ class TestApolloCompat:
         assert len(ids) == 7
         assert "sleep_renew" in ids
 
-    def test_recommend_states_its_basis(self, client: TestClient) -> None:
-        """A listed combination is looked up and the answer says hrv and stress are unused."""
-        r = client.post(
-            f"{_E}/recommend", json={"state": "stressed", "time_of_day": "evening", "hrv": 40}
-        )
+    def test_recommend_states_its_basis(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """HRV needs consent even though the recommendation uses only state and time."""
+        path = f"{_E}/recommend"
+        context = {"state": "stressed", "time_of_day": "evening"}
+        plain = client.post(path, json=context)
+        assert plain.status_code == 200
+        assert plain.json()["context"]["hrv"] is None
+
+        payload = {**context, "hrv": 40}
+        refused = client.post(path, json=payload)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+
+        grant_biometrics("test_user")
+        r = client.post(path, json=payload)
         assert r.status_code == 200
         body = r.json()
+        assert body["recommended_vibe"] == plain.json()["recommended_vibe"]
+        assert body["vibe_details"] == plain.json()["vibe_details"]
+        assert body["basis"] == plain.json()["basis"]
         assert body["recommended_vibe"] == "relax_unwind"
         assert body["context"]["hrv"] == 40
         assert "hrv and stress are not used" in body["basis"]
