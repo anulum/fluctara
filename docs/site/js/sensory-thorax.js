@@ -363,7 +363,14 @@ function upload(gl, geometry) {
 		gl.linkProgram(program);
 		if (!gl.getProgramParameter(program, gl.LINK_STATUS))
 			throw new Error('Atlas shader unavailable');
+		// Tilt leaves screen X unchanged. The largest XZ radius bounds every
+		// yaw, including layers that are hidden when the atlas first opens.
+		let radiusSquared = 0;
 		const meshes = geometry.map(({ layer, positions, normal, faces }, i) => {
+			for (let j = 0; j < positions.length; j += 3) {
+				const x = positions[j], z = positions[j + 2];
+				radiusSquared = Math.max(radiusSquared, x * x + z * z);
+			}
 			const vao = gl.createVertexArray();
 			arrays.push(vao);
 			gl.bindVertexArray(vao);
@@ -415,9 +422,12 @@ function upload(gl, geometry) {
 			colour = loc('colour');
 		return {
 			dispose,
-			draw(camera, bounds, section, enabled, opacity, isolated) {
+			radius: Math.sqrt(radiusSquared),
+			draw(camera, bounds, section, enabled, opacity, isolated, margin) {
 				gl.useProgram(program);
-				gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+				const width = gl.drawingBufferWidth;
+				const inset = Math.round(margin * width / gl.canvas.width);
+				gl.viewport(-inset, 0, width + 2 * inset, gl.drawingBufferHeight);
 				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 				gl.enable(gl.DEPTH_TEST);
 				gl.frontFace(gl.CW);
@@ -1240,6 +1250,8 @@ export function mountAtlas(
 		reference,
 		heart: hra ? (female ? [4, 0, 0] : [3, 0, 5]) : [2.5, 0, 4],
 		whole,
+		/** Horizontal radius about the model origin, in atlas units. */
+		radius: gpu.radius,
 		region,
 		anchor,
 		// Only the original HRA skin can supply a public section height. Never
@@ -1280,8 +1292,8 @@ export function mountAtlas(
 		},
 		heartVisible: () =>
 			heartIndex >= 0 && toggles[heartIndex].checked && (isolated < 0 || isolated === heartIndex),
-		draw(camera, bounds, section) {
-			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated);
+		draw(camera, bounds, section, margin = 0) {
+			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated, margin);
 		},
 		dispose() {
 			card.remove();

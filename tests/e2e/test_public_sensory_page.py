@@ -3613,7 +3613,7 @@ def test_nerve_detail_preserves_thin_edges(public_page: Page, public_site_url: s
             const gl = canvas.getContext('webgl2');
             const observer = new MutationObserver(() => {
                 const { width, height } = canvas;
-                if (width <= canvas.clientWidth) return;
+                if (height <= canvas.clientHeight) return;
                 const pixels = new Uint8Array(width * height * 4);
                 gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
                 let solid = 0, edges = 0;
@@ -4226,12 +4226,40 @@ def test_volume_motion_keeps_camera_frame(public_page: Page, public_site_url: st
         page.keyboard.press("Escape")
         page.get_by_label("Reference anatomy").select_option("female")
         page.locator(".thorax-credit").get_by_text("Human Reference Atlas", exact=False).wait_for()
+        scene.evaluate("el => el.style.cssText += ';width:760px;max-width:none;height:490px'")
+        scene.scroll_into_view_if_needed()
         page.wait_for_function(
             """() => {
-                const [body, overlay] = document.querySelectorAll('.volume-scene canvas');
-                return body.getBoundingClientRect().width === overlay.getBoundingClientRect().width;
+                const body = document.querySelector('.volume-scene canvas');
+                return body.height === Math.round(490 * 1.25);
             }"""
         )
+        for region in ("full", "left", "full"):
+            frame = scene.evaluate(
+                """async (scene, region) => {
+                    const [body, overlay] = scene.querySelectorAll('canvas');
+                    const gl = body.getContext('webgl2');
+                    const select = document.querySelector('[aria-label="Atlas region"]');
+                    select.value = region;
+                    select.dispatchEvent(new Event('change'));
+                    await new Promise(requestAnimationFrame);
+                    const [x, y, width, height] = gl.getParameter(gl.VIEWPORT);
+                    const box = body.getBoundingClientRect();
+                    const labels = overlay.getBoundingClientRect();
+                    return [x, y, width, height, body.width, box.width,
+                        box.left + box.right - labels.left - labels.right, labels.width];
+                }""",
+                region,
+            )
+            x, y, width, height, pixels, visible, offset, labels = frame
+            assert (y, width, height, labels) == (0, 950, 613, 760)
+            assert pixels == width + 2 * x
+            assert abs(offset) < 0.1
+            assert visible == pytest.approx(labels * pixels / width, abs=0.1)
+            if region == "full":
+                assert 0 < pixels < width / 2
+            else:
+                assert x == 0
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
