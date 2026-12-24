@@ -31,6 +31,8 @@ class DeviceType(Enum):
     MUSE_S = "muse_s"
     NEUROSITY_CROWN = "neurosity_crown"
     UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
+    BRAINBIT = "brainbit"
+    BRAINBIT_BLED = "brainbit_bled"
     EMOTIV_EPOC_X = "emotiv_epoc_x"
     EMOTIV_INSIGHT = "emotiv_insight"
     FOCUSCALM = "focuscalm"
@@ -367,6 +369,42 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 "Local installation with the headset paired over Bluetooth; BrainFlow opens the "
                 "first paired Unicorn through g.tec's library and streams 8-channel EEG, "
                 "accelerometer, gyroscope and battery.",
+            ),
+        ),
+    ),
+    DeviceType.BRAINBIT: DeviceInfo(
+        device_type=DeviceType.BRAINBIT,
+        category=DeviceCategory.EEG,
+        board_id=7,
+        eeg_channels=(1, 2, 3, 4),
+        sample_rate=250,
+        channel_map=("T3", "T4", "O1", "O2"),
+        display_name="BrainBit",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local BrainFlow on Windows or macOS. Use one discoverable headset. "
+                "Four EEG channels at 250 Hz. Electrode resistance and battery rows "
+                "hold the last reported values.",
+            ),
+        ),
+    ),
+    DeviceType.BRAINBIT_BLED: DeviceInfo(
+        device_type=DeviceType.BRAINBIT_BLED,
+        category=DeviceCategory.EEG,
+        board_id=18,
+        eeg_channels=(1, 2, 3, 4),
+        sample_rate=250,
+        channel_map=("T3", "T4", "O1", "O2"),
+        display_name="BrainBit via BLED112",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. "
+                "Four EEG channels at 250 Hz. The battery row has no verified unit. "
+                "BrainFlow has deprecated this transport.",
             ),
         ),
     ),
