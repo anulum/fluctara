@@ -37,7 +37,7 @@ dependencies = [
     # `_IncludedRouter` wrappers), handled by tests/conftest.registered_paths.
     "fastapi>=0.138",
     # The group WebSocket cleanup handles WebSocketDisconnected, added in 1.7.0.
-    "starlette>=1.7.0",
+    "starlette>=1.11.2",
     # Use the default SansIO WebSocket backend with its declared dependency floor.
     "uvicorn[standard]>=0.50.2",
     "pydantic>=2.12.1",
@@ -54,7 +54,7 @@ dependencies = [
     # Security-advisory floors for transitive dependencies (pip-audit):
     "aiohttp>=3.14.5",
     "idna>=3.15",
-    "urllib3>=2.7.0",
+    "urllib3>=2.8.1",
 ]
 
 [project.optional-dependencies]
@@ -104,12 +104,12 @@ dev = [
     "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
     "bandit==1.9.4",              # fleet-standard pin; security static-analysis (P3 baseline)
     "httpx>=0.28.0",
-    "httpx2>=2.17.0",             # Starlette TestClient transport
+    "httpx2>=2.18.2",             # Starlette TestClient transport
     "jsonschema>=4.23.0",         # Draft 2020-12 contract fixtures (tests only)
     "pyswisseph>=2.10.3",         # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
 parity = [
-    "httpx2>=2.17.0", # optional SCPN comparison CLI
+    "httpx2>=2.18.2", # optional SCPN comparison CLI
 ]
 docs = [
     # The manual is MkDocs Material with mkdocstrings in place of Sphinx autodoc;
@@ -164,7 +164,7 @@ test = [
     "pytest-benchmark>=5.0",
     "pytest-timeout>=2.3",    # per-test --timeout=30 in CI and tools/preflight.py
     "httpx>=0.28.0",
-    "httpx2>=2.17.0",         # Starlette TestClient transport
+    "httpx2>=2.18.2",         # Starlette TestClient transport
     "jsonschema>=4.23.0",     # Draft 2020-12 contract fixtures (tests only)
     "pyswisseph>=2.10.3",     # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
