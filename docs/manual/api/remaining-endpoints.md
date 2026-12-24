@@ -741,6 +741,13 @@ After stop, a new start or a sample sent to `/pose`, `/hand`, `/eye` or
 session to resume recording. The owner can still read or delete the
 stopped session. Consent and ownership checks still apply.
 
+**XR fixation duration.** Each fixation sent to `POST /api/v3/xr/eye-tracking/record`
+may include `duration_ms` as a number or numeric string. Omit it for 200 ms.
+Zero is valid. The server rejects the entire batch with HTTP 400 if a duration
+is negative, nonnumeric, boolean, null or nonfinite, or if the session total
+would overflow. Earlier measurements remain available through
+`GET /api/v3/xr/eye-tracking/{session_id}/analysis`.
+
 **XR gaze and heart readings.** `POST /api/v3/xr/eye-tracking/record` keeps gaze fixations per session, and
 `POST /api/v3/webxr/session/{id}/eye` and `/biometrics` take gaze and heart samples (they count each sample and keep
 no value). All three need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required`

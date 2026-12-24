@@ -36,8 +36,10 @@ Withdrawing the choice drops the fixations recorded for the caller's sessions
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
+from dataclasses import dataclass, field
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
@@ -55,7 +57,17 @@ router = APIRouter(prefix="/api/v3/xr", tags=["xr"])
 _LOCK = RLock()
 _sessions: dict[str, dict[str, Any]] = {}
 _rooms: dict[str, dict[str, Any]] = {}
-_eye_records: dict[str, list[dict[str, Any]]] = {}
+
+
+@dataclass
+class _GazeHistory:
+    """Keep the session total and the readings together for withdrawal and erasure."""
+
+    records: list[dict[str, Any]] = field(default_factory=list)
+    total_ms: float = 0.0
+
+
+_eye_records: dict[str, _GazeHistory] = {}
 
 _ENVIRONMENTS = [
     {"env_id": "forest_glade", "name": "Forest Glade", "theme": "nature"},
@@ -113,7 +125,7 @@ def forget_eye_tracking(user_id: str, db: Session) -> int:
     del db
     with _LOCK:
         owned = [sid for sid, item in _sessions.items() if item["user_id"] == user_id]
-        return sum(len(_eye_records.pop(sid, [])) for sid in owned)
+        return sum(len(_eye_records.pop(sid, _GazeHistory()).records) for sid in owned)
 
 
 def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
@@ -292,6 +304,16 @@ def join_social_room(
     return room
 
 
+def _duration_ms(value: object) -> float:
+    """Accept numeric strings from older clients without coercing booleans."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError
+    duration = float(value)
+    if not math.isfinite(duration) or duration < 0:
+        raise ValueError
+    return duration
+
+
 @router.post("/eye-tracking/record")
 def record_eye_tracking(
     request: EyeTrackingRecordRequest,
@@ -301,10 +323,21 @@ def record_eye_tracking(
     require_biometric_choice(user_id)
     with _LOCK:
         _open_session(request.session_id, user_id)
-        records = _eye_records.setdefault(request.session_id, [])
-        for fixation in request.fixations:
-            records.append({"timestamp": time.time(), **fixation})
-        total = len(records)
+        history = _eye_records.get(request.session_id)
+        if history is None:
+            history = _GazeHistory()
+        try:
+            durations = [_duration_ms(f.get("duration_ms", 200.0)) for f in request.fixations]
+            total_ms = math.fsum([history.total_ms, *durations])
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(
+                400, "Use finite, non-negative duration_ms values with a finite session total."
+            ) from exc
+        for fixation, duration in zip(request.fixations, durations, strict=True):
+            history.records.append({"timestamp": time.time(), **fixation, "duration_ms": duration})
+        history.total_ms = total_ms
+        _eye_records[request.session_id] = history
+        total = len(history.records)
     return {"recorded": len(request.fixations), "total": total}
 
 
@@ -316,15 +349,16 @@ def analyze_eye_tracking(
     """Summarise recorded gaze fixation count and duration for an owned session."""
     with _LOCK:
         _owned_session(session_id, user_id)
-        records = list(_eye_records.get(session_id, []))
-    if not records:
-        return {"session_id": session_id, "fixation_count": 0, "average_duration_ms": 0.0}
-    durations = [float(r.get("duration_ms", 200.0)) for r in records]
+        history = _eye_records.get(session_id)
+        if not history or not history.records:
+            return {"session_id": session_id, "fixation_count": 0, "average_duration_ms": 0.0}
+        count = len(history.records)
+        total_ms = history.total_ms
     return {
         "session_id": session_id,
-        "fixation_count": len(records),
-        "average_duration_ms": round(sum(durations) / len(durations), 2),
-        "total_duration_ms": round(sum(durations), 2),
+        "fixation_count": count,
+        "average_duration_ms": round(total_ms / count, 2),
+        "total_duration_ms": round(total_ms, 2),
     }
 
 
@@ -341,7 +375,7 @@ def erase_user_data(user_id: str) -> int:
         owned_sessions = [sid for sid, sess in _sessions.items() if sess.get("user_id") == user_id]
         for sid in owned_sessions:
             del _sessions[sid]
-            leftover = _eye_records.pop(sid, [])
+            leftover = _eye_records.pop(sid, _GazeHistory()).records
             removed += 1 + len(leftover)
         hosted_rooms = [rid for rid, room in _rooms.items() if room.get("host_user_id") == user_id]
         for rid in hosted_rooms:

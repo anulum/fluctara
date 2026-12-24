@@ -130,8 +130,10 @@ def test_withdrawal_drops_the_callers_fixations_only() -> None:
 
 def test_forgetting_counts_fixations() -> None:
     """The forgetter reports how many fixations it dropped."""
-    xr._sessions["xrs_a"] = {"session_id": "xrs_a", "user_id": "xr-mine"}
-    xr._eye_records["xrs_a"] = [dict(_FIXATION), dict(_FIXATION)]
+    client = _as("xr-mine")
+    _grant("xr-mine")
+    batch = {"session_id": _xr_session(client), "fixations": [_FIXATION, _FIXATION]}
+    assert client.post(f"{_XR}/eye-tracking/record", json=batch).is_success
     nobody = cast("Session", None)
     assert xr.forget_eye_tracking("xr-mine", nobody) == 2
     assert xr.forget_eye_tracking("xr-mine", nobody) == 0
@@ -348,3 +350,68 @@ def test_xr_gaze_and_end_are_serialised(admitted_only: bool) -> None:
         assert end.result(60).is_success
     summary = client.get(f"{_XR}/eye-tracking/{sid}/analysis").json()
     assert summary["fixation_count"] == (0 if admitted_only else 1)
+
+
+def test_fixation_duration_rejects_whole_batch_and_keeps_analysis_readable() -> None:
+    """A bad duration cannot change the count or break later valid measurements."""
+    client = _as("xr-duration")
+    _grant("xr-duration")
+    sid = _xr_session(client)
+    record = f"{_XR}/eye-tracking/record"
+    analysis = f"{_XR}/eye-tracking/{sid}/analysis"
+    first = {"session_id": sid, "fixations": [{"duration_ms": "125"}, {"x": 0.1}]}
+    assert client.post(record, json=first).json() == {"recorded": 2, "total": 2}
+    other = _as("xr-duration-other")
+    malformed = {"session_id": sid, "fixations": [{"duration_ms": "oops"}]}
+    assert other.post(record, json=malformed).status_code == 403
+    _grant("xr-duration-other")
+    assert other.post(record, json=malformed).status_code == 404
+    invalid: tuple[object, ...] = (
+        "oops",
+        "NaN",
+        "Infinity",
+        "1e400",
+        -1,
+        True,
+        None,
+        [],
+        {},
+        10**400,
+    )
+    for bad in invalid:
+        batch = {"session_id": sid, "fixations": [_FIXATION, {"duration_ms": bad}]}
+        assert client.post(record, json=batch).status_code == 400
+        assert client.get(analysis).json()["total_duration_ms"] == 325
+    last = {"session_id": sid, "fixations": [{"duration_ms": 0}, {"duration_ms": 250}]}
+    assert client.post(record, json=last).json() == {"recorded": 2, "total": 4}
+    assert client.get(analysis).json() == {
+        "session_id": sid,
+        "fixation_count": 4,
+        "average_duration_ms": 143.75,
+        "total_duration_ms": 575,
+    }
+    assert client.post(f"{_XR}/session/{sid}/end").is_success
+    assert client.post(record, json=malformed).status_code == 409
+
+
+def test_fixation_duration_total_must_fit_within_and_across_batches() -> None:
+    """The session total must stay finite and be cleared with the readings."""
+    client = _as("xr-sum")
+    _grant("xr-sum")
+    sid = _xr_session(client)
+    record = f"{_XR}/eye-tracking/record"
+    analysis = f"{_XR}/eye-tracking/{sid}/analysis"
+    large = {"duration_ms": 1e308}
+    single = {"session_id": sid, "fixations": [large]}
+    assert (
+        client.post(record, json={"session_id": sid, "fixations": [large, large]}).status_code
+        == 400
+    )
+    assert client.get(analysis).json()["fixation_count"] == 0
+    assert client.post(record, json=single).is_success
+    assert client.post(record, json=single).status_code == 400
+    assert client.get(analysis).json()["total_duration_ms"] == 1e308
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").is_success
+    _grant("xr-sum")
+    assert client.post(record, json=single).json() == {"recorded": 1, "total": 1}
+    assert client.get(analysis).json()["total_duration_ms"] == 1e308
