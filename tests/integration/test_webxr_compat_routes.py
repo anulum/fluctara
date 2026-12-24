@@ -9,36 +9,27 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.webxrcompat import erase_user_data
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the XR routes; the biometric choice has its own tests."""
-    for module in ("xrcompat", "webxrcompat"):
-        monkeypatch.setattr(
-            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
-        )
+def _cleanup_webxr() -> Iterator[None]:
+    """Release the sessions and rooms created through the authenticated test client."""
+    yield
+    erase_user_data("test_user")
+    erase_user_data("guest")
 
 
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
-
-
-def _as(user_id: str) -> TestClient:
-    # A second authenticated caller; webxr room state is module-global so a fresh
-    # app instance still joins/leaves the same rooms.
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
-    return c
+def _headers(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_token(user_id, _AUTH_SECRET)}"}
 
 
 class TestWebXRCompat:
@@ -48,7 +39,7 @@ class TestWebXRCompat:
         """Session and room counts span the platform, so only an operator reads them."""
         assert client.get("/api/v3/webxr/status").status_code == 403
         monkeypatch.setenv(OPERATOR_ENV, "xr-operator")
-        r = _as("xr-operator").get("/api/v3/webxr/status")
+        r = client.get("/api/v3/webxr/status", headers=_headers("xr-operator"))
         assert r.status_code == 200
         body = r.json()
         assert body["available"] is True
@@ -60,7 +51,9 @@ class TestWebXRCompat:
         envs = r.json()["environments"]
         assert any(e["env_id"] == "calm_room" for e in envs)
 
-    def test_session_full_lifecycle(self, client: TestClient) -> None:
+    def test_session_full_lifecycle(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         # create
         r = client.post(
             "/api/v3/webxr/session/create",
@@ -86,17 +79,19 @@ class TestWebXRCompat:
         )
         assert r4.status_code == 200
         assert r4.json()["hand"] == "left"
-        # eye
-        r5 = client.post(
-            f"/api/v3/webxr/session/{sid}/eye",
-            json={"gaze_origin": [0.0, 1.6, 0.0], "gaze_direction": [0.0, 0.0, -1.0]},
-        )
+        eye = {"gaze_origin": [0.0, 1.6, 0.0], "gaze_direction": [0.0, 0.0, -1.0]}
+        readings = {"hrv_rmssd": 45.0, "heart_rate": 65.0, "coherence": 0.7}
+        path = f"/api/v3/webxr/session/{sid}"
+        for stream, data in (("eye", eye), ("biometrics", readings)):
+            denied = client.post(f"{path}/{stream}", json=data)
+            assert denied.status_code == 403
+            assert denied.json()["detail"]["reason"] == "missing_grant"
+        before = client.get(f"{path}/visualization").json()
+        assert before["eye_samples"] == before["biometric_samples"] == 0
+        grant_biometrics("test_user")
+        r5 = client.post(f"{path}/eye", json=eye)
         assert r5.status_code == 200
-        # biometrics
-        r6 = client.post(
-            f"/api/v3/webxr/session/{sid}/biometrics",
-            json={"hrv_rmssd": 45.0, "heart_rate": 65.0, "coherence": 0.7},
-        )
+        r6 = client.post(f"{path}/biometrics", json=readings)
         assert r6.status_code == 200
         # JSON booleans are refused across numeric sample fields.
         for path, bad_body in (
@@ -121,6 +116,7 @@ class TestWebXRCompat:
         body = r7.json()
         assert body["pose_samples"] == 1
         assert body["hand_samples"] == 1
+        assert body["eye_samples"] == body["biometric_samples"] == 1
         # session lookup
         r8 = client.get(f"/api/v3/webxr/session/{sid}")
         assert r8.status_code == 200
@@ -144,7 +140,7 @@ class TestWebXRCompat:
         assert r.status_code == 404
 
     def test_room_lifecycle(self, client: TestClient) -> None:
-        guest = _as("guest")
+        guest = _headers("guest")
         # create — the host is the token user.
         r = client.post(
             "/api/v3/webxr/room/create",
@@ -154,14 +150,14 @@ class TestWebXRCompat:
         assert r.json()["host_user_id"] == "test_user"
         room_id = r.json()["room_id"]
         # join as a distinct authenticated caller
-        r2 = guest.post("/api/v3/webxr/room/join", json={"room_id": room_id})
+        r2 = client.post("/api/v3/webxr/room/join", headers=guest, json={"room_id": room_id})
         assert r2.status_code == 200
         assert "guest" in r2.json()["participants"]
         # get
         r3 = client.get(f"/api/v3/webxr/room/{room_id}")
         assert r3.status_code == 200
         # leave
-        r4 = guest.post("/api/v3/webxr/room/leave", json={"room_id": room_id})
+        r4 = client.post("/api/v3/webxr/room/leave", headers=guest, json={"room_id": room_id})
         assert r4.status_code == 200
         assert "guest" not in r4.json()["participants"]
 
@@ -199,14 +195,20 @@ class TestWebXRSessionErrorPaths:
         )
         assert r.status_code == 404
 
-    def test_eye_unknown_session(self, client: TestClient) -> None:
+    def test_eye_unknown_session(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v3/webxr/session/nonexistent/eye",
             json={"gaze_origin": [0, 0, 0], "gaze_direction": [0, 0, -1]},
         )
         assert r.status_code == 404
 
-    def test_biometrics_unknown_session(self, client: TestClient) -> None:
+    def test_biometrics_unknown_session(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v3/webxr/session/nonexistent/biometrics",
             json={"hrv_rmssd": 50.0},
@@ -258,7 +260,9 @@ class TestWebXRRoomEdgeCases:
         rejoin = client.post("/api/v3/webxr/room/join", json={"room_id": room_id})
         assert rejoin.status_code == 200
         assert rejoin.json()["participants"] == ["test_user"]
-        r2 = _as("guest").post("/api/v3/webxr/room/join", json={"room_id": room_id})
+        r2 = client.post(
+            "/api/v3/webxr/room/join", headers=_headers("guest"), json={"room_id": room_id}
+        )
         assert r2.status_code == 409
 
     def test_room_leave_unknown_room(self, client: TestClient) -> None:
@@ -272,7 +276,9 @@ class TestWebXRRoomEdgeCases:
         )
         room_id = r.json()["room_id"]
         # A stranger who never joined — covers the no-op branch.
-        r2 = _as("stranger").post("/api/v3/webxr/room/leave", json={"room_id": room_id})
+        r2 = client.post(
+            "/api/v3/webxr/room/leave", headers=_headers("stranger"), json={"room_id": room_id}
+        )
         assert r2.status_code == 200
 
     def test_room_get_unknown(self, client: TestClient) -> None:

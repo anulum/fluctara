@@ -21,7 +21,10 @@ remain an intentionally shared primitive: any account holding the opaque
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.spatialcompat as spat
@@ -29,34 +32,19 @@ import fluctara.api.v1.webxrcompat as wxr
 import fluctara.api.v1.xrcompat as xr
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the XR routes; the biometric choice has its own tests."""
-    for module in ("xrcompat", "webxrcompat"):
-        monkeypatch.setattr(
-            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
-        )
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    # Header-less: every request carries its own bearer so we can wield two
-    # distinct identities against the surfaces.
-    return TestClient(create_app())
-
-
-@pytest.fixture(autouse=True)
-def reset_state() -> None:
-    xr._sessions.clear()
-    xr._rooms.clear()
-    xr._eye_records.clear()
-    wxr._sessions.clear()
-    wxr._rooms.clear()
-    spat._SCENES.clear()
-    spat._scene_owner.clear()
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    """Requests supply their own bearer, including deliberately anonymous requests."""
+    try:
+        yield TestClient(app)
+    finally:
+        for owner in ("alice-real-id", "mallory-real-id"):
+            xr.erase_user_data(owner)
+            wxr.erase_user_data(owner)
+            spat.erase_user_data(owner)
 
 
 def _auth(user_id: str) -> dict[str, str]:
@@ -139,7 +127,10 @@ class TestXREyeTrackingIsolation:
         ).json()["session_id"]
         return value
 
-    def test_foreign_cannot_record(self, client: TestClient) -> None:
+    def test_foreign_cannot_record(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("mallory-real-id")
         sid = self._session(client, ALICE)
         r = client.post(
             "/api/v3/xr/eye-tracking/record",
@@ -148,7 +139,10 @@ class TestXREyeTrackingIsolation:
         )
         assert r.status_code == 404
 
-    def test_owner_can_record_and_analyze(self, client: TestClient) -> None:
+    def test_owner_can_record_and_analyze(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-real-id")
         sid = self._session(client, ALICE)
         rec = client.post(
             "/api/v3/xr/eye-tracking/record",
@@ -287,7 +281,10 @@ class TestWebXRSessionIsolation:
         assert stop.status_code == 200
         assert "duration_seconds" not in stop.json()
 
-    def test_foreign_cannot_record_any_stream(self, client: TestClient) -> None:
+    def test_foreign_cannot_record_any_stream(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("mallory-real-id")
         sid = self._session(client, ALICE)
         pose = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
         eye = {"gaze_origin": [0.0, 0.0, 0.0], "gaze_direction": [0.0, 0.0, 1.0]}
@@ -314,7 +311,14 @@ class TestWebXRSessionIsolation:
             == 404
         )
 
-    def test_owner_can_record_all_streams(self, client: TestClient) -> None:
+        counts = client.get(f"/api/v3/webxr/session/{sid}/visualization", headers=ALICE).json()
+        assert counts["eye_samples"] == counts["biometric_samples"] == 0
+        assert counts["pose_samples"] == counts["hand_samples"] == 0
+
+    def test_owner_can_record_all_streams(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-real-id")
         sid = self._session(client, ALICE)
         pose = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
         eye = {"gaze_origin": [0.0, 0.0, 0.0], "gaze_direction": [0.0, 0.0, 1.0]}
