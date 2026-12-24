@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
@@ -61,6 +62,17 @@ def _fresh_client() -> TestClient:
     return c
 
 
+def _generated_sample() -> dict[str, Any]:
+    """Wait until the connected generator has delivered a sample for this account."""
+    manager = devices_mod._manager
+    assert manager is not None
+    deadline = time.monotonic() + 10
+    while (sample := manager.latest_data(owner="test")) is None:
+        assert time.monotonic() < deadline, "no generated sample within ten seconds"
+        time.sleep(0.01)
+    return sample
+
+
 def test_get_catalog() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/devices/catalog")
@@ -89,19 +101,18 @@ def test_connect_synthetic_eeg() -> None:
     assert "device_id" in r.json()
     assert r.json()["qualification"] == "simulated_unqualified"
     assert r.json()["capability_device_id"] is None
-    mgr = devices_mod._manager
-    assert mgr is not None
     device_id = r.json()["device_id"]
-    mgr._store_and_dispatch(
-        device_id,
-        None,
-        {"eeg_channels": [[1.0, 2.0]], "hr_rr_ms": None, "timestamp": 123.0},
-    )
-    sample = client.get("/api/v1/devices/data")
-    assert sample.status_code == 200
-    assert sample.json()["device_id"] == device_id
-    assert sample.json()["timestamp"] == 123.0
-    mgr.disconnect(device_id)
+    try:
+        first = _generated_sample()
+        # The generator goes on, so the route answers with this sample or a later one.
+        sample = client.get("/api/v1/devices/data")
+        assert sample.status_code == 200
+        assert sample.json()["device_id"] == device_id
+        assert sample.json()["timestamp"] >= first["timestamp"]
+        assert len(sample.json()["eeg_channels"]) == len(first["eeg_channels"])
+    finally:
+        gone = client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
+    assert gone.json() == {"status": "disconnected"}
 
 
 def test_connect_unknown_device_returns_400() -> None:
@@ -254,25 +265,21 @@ def test_lazy_manager_initialises_when_unset(monkeypatch: pytest.MonkeyPatch) ->
     assert devices_mod.disconnect_physical_devices("test") == 0
     assert tracker.hold_count == before_disconnect + 1
 
-    # Seed a cached sample, then verify forget_device_biometrics acquires
+    # Wait for a cached sample, then verify forget_device_biometrics acquires
     # _MANAGER_LOCK and clears it.
     conn = c.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
     assert conn.status_code == 200
     device_id = conn.json()["device_id"]
-    devices_mod._manager._store_and_dispatch(
-        device_id,
-        None,
-        {"eeg_channels": [[0.5, 0.7]], "hr_rr_ms": None, "timestamp": 456.0},
-    )
-    before_forget = tracker.hold_count
-    assert devices_mod.forget_device_biometrics("test", Session()) == 1
-    assert tracker.hold_count == before_forget + 1
-    assert c.get("/api/v1/devices/data").json() == {
-        "eeg_channels": None,
-        "hr_rr_ms": None,
-        "timestamp": None,
-    }
-    devices_mod._manager.disconnect(device_id)
+    try:
+        cached = _generated_sample()
+        before_forget = tracker.hold_count
+        assert devices_mod.forget_device_biometrics("test", Session()) == 1
+        assert tracker.hold_count == before_forget + 1
+        # The synthetic generator goes on, so a sample may follow; the cached one is gone.
+        left = c.get("/api/v1/devices/data").json()["timestamp"]
+        assert left is None or left > cached["timestamp"]
+    finally:
+        devices_mod._manager.disconnect(device_id)
 
 
 def test_connect_synthetic_hr_with_bpm() -> None:
