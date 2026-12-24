@@ -303,6 +303,10 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_planned
         assert _visible_row_count() == len(expected_planned)
         assert set(_inventory_links(page, "planned")) == expected_planned
+        wrist = page.locator('#markers-layer .site-marker[data-site-id="wrist-wearables"]')
+        wrist.dispatch_event("click")
+        assert page.locator('#insp-devices li[data-device-type="fitbit"]').count() == 0
+        assert page.locator('#insp-devices li[data-device-type="oura_ring"]').count() == 1
         marker = page.locator('#markers-layer .site-marker[data-site-id="surface-emg"]')
         marker.dispatch_event("click")
         devices = page.locator("#insp-devices li")
@@ -318,7 +322,6 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
             "forehead-fnirs",
             "eyes-gaze",
             "face-expression",
-            "wrist-wearables",
             "arm-glucose",
             "wrist-apollo",
         }
@@ -326,6 +329,12 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_works
         assert _visible_row_count() == len(expected_works)
         assert set(_inventory_links(page, "works_today")) == expected_works
+        wrist.dispatch_event("click")
+        assert devices.count() == 1
+        assert devices.get_attribute("data-device-type") == "fitbit"
+        assert devices.get_attribute("data-integration") == "adapter_implemented_unqualified"
+        assert "Google Health" in devices.inner_text()
+        assert "No live device stream" in devices.inner_text()
 
         page.locator('[data-status="all"]').click()
         assert len(_visible_marker_ids()) == len(INTERFACE_SPECS)
@@ -714,7 +723,10 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 28
+        assert page.locator("#device-cards .dev-card").count() == 29
+        fitbit = page.locator('#device-cards .dev-card[data-device-type="fitbit"]')
+        assert "Google Health (cloud import)" in fitbit.inner_text()
+        assert fitbit.locator(".loop-chip").count() == 0
         page.locator("#facet-manufacturer").select_option("OpenBCI")
         assert page.locator("#device-cards .dev-card").count() == 3
         page.locator("#guide-search").fill("cyton")

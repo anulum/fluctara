@@ -2124,19 +2124,19 @@
       "segment": "cardiorespiratory-wearables",
       "models": "Pixel Watch, Fitbit (Google Health API)",
       "modalities": [
-        "Wrist PPG",
-        "Continuous EDA",
-        "Sleep",
-        "HRV"
+        "Heart rate",
+        "HRV (RMSSD)",
+        "Sleep duration",
+        "Steps"
       ],
       "site_ids": [
         "wrist-wearables"
       ],
-      "access_tier": "planned_sdk_oauth",
+      "access_tier": "works_today",
       "transports": [
         "Cloud OAuth"
       ],
-      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "qualification_note": "Rung 1/4 · Google Health import requires operator setup and fresh Google OAuth consent. No live stream. Hardware and production account access remain unverified.",
       "catalog_device_types": [
         "fitbit"
       ]

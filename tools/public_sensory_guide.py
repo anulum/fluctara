@@ -179,7 +179,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         ),
         categories=(DeviceCategory.HR, DeviceCategory.WEARABLE),
         explicit_devices=(DeviceType.HEARTMATH, DeviceType.SPIRE, DeviceType.LIEF),
-        excluded_devices=(DeviceType.TERRA_UNIFIED,),
+        excluded_devices=(DeviceType.FITBIT, DeviceType.TERRA_UNIFIED),
     ),
     GoalSpec(
         id="eeg-home",
@@ -348,7 +348,9 @@ def build_compatibility_rows(
 
 
 def device_platforms(info: DeviceInfo) -> list[str]:
-    """Use the board's actual host when the transport label is too broad."""
+    """Use the device's actual host when the transport label is too broad."""
+    if info.device_type is DeviceType.FITBIT:
+        return ["Google Health (cloud import)"]
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
         return ["Windows (planned)"]
     if info.device_type in EEGO_MODELS:
@@ -365,12 +367,13 @@ def device_platforms(info: DeviceInfo) -> list[str]:
 
 
 def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
-    """Keep raw voltage and optional assignments out of interval-driven loops."""
+    """Exclude cloud imports, raw voltage and optional channels from live loops."""
     if dt in {DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
         return [site for site in sites if site == "scalp-eeg"]
     if dt in {
         *EEGO_MODELS,
         DeviceType.CALLIBRI_ECG,
+        DeviceType.FITBIT,
         DeviceType.PIEEG,
         DeviceType.GFORCE_PRO,
         DeviceType.GFORCE_DUAL,

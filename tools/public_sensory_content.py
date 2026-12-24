@@ -493,6 +493,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.FITBIT: ManufacturerLink(
         manufacturer="Google Fitbit",
+        model_note="Google Health import requires fresh Google OAuth consent. No live stream.",
         url="https://store.google.com/category/watches_trackers",
         allowed_host="store.google.com",
         checked_date="2026-12-03",
@@ -1116,12 +1117,13 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         short_label="Wearables (OAuth)",
         wave_kind="slow",
         summary=(
-            "Longitudinal overnight sleep staging, resting HRV, and daily activity context "
-            "from consumer wearables."
+            "Compare sleep duration, resting HRV and daily activity over time. "
+            "Available readings depend on the wearable and the permissions you grant."
         ),
         note=(
-            "Explicitly marked unavailable on fluctara.com/sessions/ until operator "
-            "credentials or companion apps exist."
+            "Import Fitbit records in Settings → Integrations → Google Health. "
+            "The operator must configure Google OAuth. This import cannot drive live feedback. "
+            "Other wrist and ring connections listed here are planned."
         ),
         views=("front", "back"),
         front=MarkerPlacement(x=374, y=430, lx=428, ly=450, align="start"),

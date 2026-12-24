@@ -1132,19 +1132,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. The Google Health API requires a new sign-in with Google OAuth. FLUCTARA does not yet offer this connection."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import Fitbit readings in Settings → Integrations → Google Health with fresh Google OAuth consent. No live device stream. Operator setup: Register an OAuth web client, verify restricted scopes and obtain consent."
         }
       ],
       "manufacturer": {
         "manufacturer": "Google Fitbit",
         "url": "https://store.google.com/category/watches_trackers",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "Google Health import requires fresh Google OAuth consent. No live stream."
       }
     },
     "garmin": {
@@ -3695,15 +3696,15 @@
       "site": "Wrist / Finger",
       "modality": "Sleep, HRV & Activity Wearables",
       "direction": "measures",
-      "status": "planned",
-      "catalog_status": "not_integrated",
+      "status": "works_today",
+      "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 0,
+        "works_today": 1,
         "simulated": 0,
-        "planned": 10
+        "planned": 9
       },
-      "status_breakdown": "○ Planned",
-      "callout_status": "○ Planned",
+      "status_breakdown": "✓ 1 with adapters · hardware unverified · ○ 9 planned",
+      "callout_status": "✓1 · ○9",
       "has_simulated": false,
       "views": [
         "front",
@@ -3727,7 +3728,7 @@
       },
       "short_label": "Wearables (OAuth)",
       "wave_kind": "slow",
-      "summary": "Longitudinal overnight sleep staging, resting HRV, and daily activity context from consumer wearables.",
+      "summary": "Compare sleep duration, resting HRV and daily activity over time. Available readings depend on the wearable and the permissions you grant.",
       "devices": [
         {
           "name": "Oura Ring",
@@ -3772,18 +3773,19 @@
           "display_name": "Fitbit",
           "source": "catalog",
           "device_type": "fitbit",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. The Google Health API requires a new sign-in with Google OAuth. FLUCTARA does not yet offer this connection.",
-          "technical_detail": "device_type=fitbit · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import Fitbit readings in Settings → Integrations → Google Health with fresh Google OAuth consent. No live device stream. Operator setup: Register an OAuth web client, verify restricted scopes and obtain consent.",
+          "technical_detail": "device_type=fitbit · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Google Fitbit",
             "url": "https://store.google.com/category/watches_trackers",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "Google Health import requires fresh Google OAuth consent. No live stream."
           }
         },
         {
@@ -3920,7 +3922,7 @@
           }
         }
       ],
-      "note": "Explicitly marked unavailable on fluctara.com/sessions/ until operator credentials or companion apps exist.",
+      "note": "Import Fitbit records in Settings → Integrations → Google Health. The operator must configure Google OAuth. This import cannot drive live feedback. Other wrist and ring connections listed here are planned.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -12494,7 +12496,6 @@
         "planned": [
           "oura_ring",
           "whoop_band",
-          "fitbit",
           "garmin",
           "samsung_health",
           "huawei_health",
@@ -15415,9 +15416,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "Google Fitbit",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -15425,28 +15426,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "Google Health (cloud import)"
         ],
         "price_class": "low",
         "price_label": "Under €250",
-        "goals": [
-          "hrv-breath"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. The Google Health API requires a new sign-in with Google OAuth. FLUCTARA does not yet offer this connection.",
-        "technical_detail": "device_type=fitbit · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import Fitbit readings in Settings → Integrations → Google Health with fresh Google OAuth consent. No live device stream. Operator setup: Register an OAuth web client, verify restricted scopes and obtain consent.",
+        "technical_detail": "device_type=fitbit · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Google Fitbit",
           "url": "https://store.google.com/category/watches_trackers",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "Google Health import requires fresh Google OAuth consent. No live stream."
         }
       },
       {
@@ -18791,9 +18791,9 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 16,
+        "works_today": 17,
         "open_bridge": 60,
-        "planned_sdk_oauth": 43,
+        "planned_sdk_oauth": 42,
         "excluded_boundary": 35
       }
     },
@@ -20921,19 +20921,19 @@
         "segment": "cardiorespiratory-wearables",
         "models": "Pixel Watch, Fitbit (Google Health API)",
         "modalities": [
-          "Wrist PPG",
-          "Continuous EDA",
-          "Sleep",
-          "HRV"
+          "Heart rate",
+          "HRV (RMSSD)",
+          "Sleep duration",
+          "Steps"
         ],
         "site_ids": [
           "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · Google Health import requires operator setup and fresh Google OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "fitbit"
         ]
@@ -23938,12 +23938,12 @@
         "device_type": "fitbit",
         "display_name": "Fitbit",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
         "acceptance_gates": {
           "latency_p99_max_ms": 500.0,
           "jitter_max_ms": 25.0,

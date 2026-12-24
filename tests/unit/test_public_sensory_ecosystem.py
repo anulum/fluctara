@@ -79,6 +79,20 @@ def test_ecosystem_dataset_and_payload_validate_against_draft_2020_12_schema() -
             }
 
 
+def test_fitbit_import_is_separate_from_local_sensor_streams() -> None:
+    """Google Health provides historical records without a live Fitbit transport."""
+    payload = build_ecosystem_payload()
+    rows = cast(list[dict[str, Any]], payload["manufacturers"])
+    fitbit = next(row for row in rows if row["id"] == "google-fitbit")
+    assert fitbit["catalog_device_types"] == ["fitbit"]
+    assert fitbit["site_ids"] == ["wrist-wearables"]
+    assert fitbit["access_tier"] == "works_today"
+    assert fitbit["transports"] == ["Cloud OAuth"]
+    assert set(fitbit["modalities"]) == {"Heart rate", "HRV (RMSSD)", "Sleep duration", "Steps"}
+    assert "No live stream" in fitbit["qualification_note"]
+    assert not DEVICE_CATALOG[DeviceType.FITBIT].server_connectable
+
+
 def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None:
     """Check individual board modes independently of the manufacturer's broader product line."""
     payload = build_ecosystem_payload()

@@ -129,6 +129,23 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
         for dt_val in planned:
             assert by_dt[str(dt_val)]["public_status"] == "planned"
 
+    fitbit = by_dt["fitbit"]
+    assert fitbit["site_ids"] == ["wrist-wearables"]
+    assert fitbit["transports"] == ["cloud_oauth"]
+    assert fitbit["platforms"] == ["Google Health (cloud import)"]
+    assert fitbit["public_status"] == "works_today"
+    assert fitbit["integration"] == "adapter_implemented_unqualified"
+    assert fitbit["qualification"]["rung"] == 1
+    assert "fresh Google OAuth consent" in fitbit["detail"]
+    assert "No live device stream" in fitbit["detail"]
+    assert fitbit["loops"] == []
+    assert "hrv-breath" not in fitbit["goals"]
+    breathing = next(g for g in goals if g["id"] == "hrv-breath")
+    assert "fitbit" not in breathing["recommended"]
+    assert "fitbit" not in breathing["planned"]
+    assert by_dt["oura_ring"]["platforms"] == ["Planned (cloud OAuth)"]
+    assert by_dt["oura_ring"]["public_status"] == "planned"
+
     for model, channels, placement in (("gforce_pro", 8, "Arm"), ("gforce_dual", 2, "Wrist")):
         item = by_dt[model]
         assert item["modality_label"] == "Surface EMG"
