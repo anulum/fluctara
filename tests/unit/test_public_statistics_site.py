@@ -40,8 +40,9 @@ def _copy_site(tmp_path: Path) -> Path:
 def test_statistics_page_renders_spdx_header_readout_and_strict_csp() -> None:
     """Committed ``/statistics/index.html`` matches the generator and narrows CSP strictly."""
     assert STATISTICS in TOPIC_PAGES
-    rendered = render(STATISTICS)
-    committed = (SITE / "statistics/index.html").read_text(encoding="utf-8")
+    page = SITE / "statistics/index.html"
+    rendered = render(STATISTICS, target=page)
+    committed = page.read_text(encoding="utf-8")
     assert committed == rendered
     spdx_tag = "SPDX-" + "License-Identifier"
     assert committed.startswith(f"<!--\n{spdx_tag}: AGPL-3.0-or-later\n")

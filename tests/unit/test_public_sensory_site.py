@@ -962,7 +962,7 @@ def test_generated_device_rows_carry_no_class_and_no_indentation() -> None:
 def test_directory_links_survive_family_split_and_page_limits() -> None:
     """Exercise real catalogue links on both sides of the directory size limit."""
     snapshot = _load_snapshot_from_js()
-    full = render_inventory(snapshot, HTML_BYTE_BUDGET)
+    full = render_inventory(snapshot, HTML_BYTE_BUDGET, site_root=SITE)
     main = SENSORY_HTML.read_text(encoding="utf-8")
     assert main.count('data-inventory-site="') == len(INTERFACE_SPECS)
     assert full.legacy_links in main
