@@ -63,7 +63,7 @@ from fluctara.health_data.observations import (
 MAX_OBSERVATIONS_PER_ACCOUNT = 50_000
 """Most observations one account may hold."""
 
-_CLOUD_SOURCES = frozenset({"google_health", "oura"})
+_CLOUD_SOURCES = frozenset({"google_health", "oura", "whoop"})
 _MAX_CLOUD_OBSERVATIONS = 40_000
 MAX_GOOGLE_OBSERVATIONS = _MAX_CLOUD_OBSERVATIONS
 """Shared cloud limit, retaining the original public Google ceiling name."""
@@ -308,7 +308,7 @@ class HealthDataStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record one observation a device or application produced, under an active consent.
 
-        A replay does not add another observation. Google Health and Oura can revise the
+        A replay does not add another observation. Cloud providers can revise the
         value and measurement times together under the original active grant.
 
         Parameters

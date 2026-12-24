@@ -148,7 +148,7 @@ Google sends hourly heart-rate averages through rollUp. Each request
 covers at most 14 days. Only complete UTC hours after permission count.
 The timestamp is the beginning of the hour. A partial first hour is
 excluded and the current hour waits for the next sync after it ends.
-Google Health and Oura share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
+Google Health, Oura and WHOOP share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
 At either limit HTTP 409 leaves the page available for retry.
 
 The `skipped` count includes measurements outside tracker bounds,
@@ -264,7 +264,7 @@ with source `oura` and one or more of `heart_rate`, `steps`, `sleep_session`,
    and link again. A completed scan overlaps the last day on the next
    sync to catch late uploads. Duplicate readings count as processed.
    The same source record can revise its value and measurement times under
-   the original permission. Oura and Google Health share a limit of
+   the original permission. Oura, Google Health and WHOOP share a limit of
    40,000 readings within the 50,000 entries per account.
 4. DELETE `/connection` to remove local access and request revocation
    at Oura. The implementation uses GET for Oura's documented revocation
@@ -301,3 +301,58 @@ each distinct sample equally. It cannot establish continuous coverage
 or qualify a ring. Live OAuth and hardware still require operator testing.
 
 See [Oura authentication](https://cloud.ouraring.com/docs/authentication) and the [Oura V2 API](https://cloud.ouraring.com/v2/docs).
+
+## WHOOP
+
+In Settings → Integrations → WHOOP, choose readings and grant permission.
+Sign in with WHOOP and return to the same browser session. Use **Sync readings**
+after your band has uploaded to WHOOP. This imports saved records. It cannot
+drive live feedback. A WHOOP account can link to only one local account.
+
+The connector requests `offline` for renewal and `read:profile` to check the
+account ID. Each selected group adds its corresponding permission.
+
+- `read:sleep` supplies session length in seconds, time asleep in hours
+  and respiratory rate in breaths per minute. Time asleep sums light,
+  slow-wave and REM stages. It excludes wake time.
+- `read:workout` supplies workout intervals in seconds.
+- `read:recovery` supplies resting heart rate in beats per minute and
+  RMSSD in milliseconds. These use the recovery record creation time.
+  Neither is an instantaneous sample. Sleep performance is a percentage
+  of sleep need met and is excluded from the tracker score.
+
+Register a WHOOP application and set `FLUCTARA_WHOOP_CLIENT_ID`,
+`FLUCTARA_WHOOP_CLIENT_SECRET` and `FLUCTARA_WHOOP_REDIRECT_URI` on the
+server. Register the exact HTTPS return URL ending in `/static/whoop.html`.
+Enable encrypted storage with `FLUCTARA_PHI_ENCRYPTION_KEY`. Missing
+configuration returns HTTP 501. Keep secrets and callback queries out of logs.
+
+Under `/api/v1/health-data/whoop`, POST `/authorize` with the original
+`consent_id` and POST `/callback` with the returned `code` and `state`.
+The eight-character state belongs to this account and expires after ten
+minutes or one use. GET `/connection` returns link status. Repeat POST
+`/sync` while `has_more` is true. Each scan starts no earlier than consent,
+uses windows up to 14 days and checks the owner on every row. Completed
+scans overlap by a day. A failed refresh may require reconnecting.
+
+Optionally configure the public HTTPS URL ending in
+`/api/v1/health-data/whoop/webhook` in the WHOOP developer dashboard.
+POST verifies the signature over the millisecond timestamp and raw body
+within five minutes. Signed sleep, recovery and workout updates or deletions
+queue a rescan on the next sync. Notifications carry no replacement values.
+A missing remote row does not erase local history. Delete local readings
+explicitly. Replays respect local deletion.
+
+Withdrawing permission stops imports. DELETE `/connection` removes local
+access and requests revocation from WHOOP. Check access in WHOOP if
+revocation fails. Both actions preserve previously imported readings.
+
+Run `python -m fluctara.devices.bench.whoop --replay` for a synthetic
+comparison. For an authorised account set `FLUCTARA_BENCH_ORIGIN` to the
+HTTPS origin, `FLUCTARA_BENCH_SESSION` to the session credential and
+`FLUCTARA_BENCH_REFERENCE_MINUTES` to independent minutes asleep. Run
+`python -m fluctara.devices.bench.whoop --live --owner-authorized --sleep-start TIME`
+with the exact offset-aware start within the last 48 hours. One absolute
+difference in minutes does not establish accuracy or device qualification.
+
+See [WHOOP OAuth](https://developer.whoop.com/docs/developing/oauth/), [webhooks](https://developer.whoop.com/docs/developing/webhooks/), [API reference](https://developer.whoop.com/api/).

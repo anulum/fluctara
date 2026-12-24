@@ -178,6 +178,9 @@ OTHER_OPERATIONS = {
     ),
     # Google returns only linking metadata, receipts or an empty acknowledgement.
     # Reading imported observations still goes through the tracker routes.
+    "whoop": (
+        "authorize_whoop complete_whoop sync_whoop disconnect_whoop whoop_status whoop_webhook"
+    ),
     "oura": (
         "authorize_oura complete_oura sync_oura disconnect_oura oura_status "
         "verify_oura_webhook oura_webhook"

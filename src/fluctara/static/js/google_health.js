@@ -12,12 +12,27 @@
     const query = new URLSearchParams(location.search);
     history.replaceState(null, '', location.pathname);
     const root = '/api/v1/health-data';
-    const oura = document.querySelector('main').dataset.provider === 'oura';
-    const connector = root + (oura ? '/oura' : '/google-health');
-    const source = oura ? 'oura' : 'google_health';
-    const provider = oura ? 'Oura' : 'Google';
-    const name = oura ? 'Oura' : 'Google Health';
-    const origin = oura ? 'https://cloud.ouraring.com' : 'https://accounts.google.com';
+    const providers = new Map([
+        [undefined, {
+            source: 'google_health', route: '/google-health', provider: 'Google', name: 'Google Health',
+            origin: 'https://accounts.google.com'
+        }],
+        ['oura', {
+            source: 'oura', route: '/oura', provider: 'Oura', name: 'Oura',
+            origin: 'https://cloud.ouraring.com'
+        }],
+        ['whoop', {
+            source: 'whoop', route: '/whoop', provider: 'WHOOP', name: 'WHOOP',
+            origin: 'https://api.prod.whoop.com'
+        }]
+    ]);
+    const config = providers.get(document.querySelector('main').dataset.provider);
+    if (!config) {
+        byId('status').textContent = 'Unknown tracker provider. Return to settings.';
+        return;
+    }
+    const {source, route, provider, name, origin} = config;
+    const connector = root + route;
     const status = byId('status');
     const link = byId('link');
     const sync = byId('sync');

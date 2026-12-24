@@ -35,9 +35,11 @@ if TYPE_CHECKING:
     from fluctara.health_data.connectors.google_records import GoogleHealthAdapter
     from fluctara.health_data.connectors.oura_oauth import OuraOAuth, OuraTokens
     from fluctara.health_data.connectors.oura_records import OuraAdapter
+    from fluctara.health_data.connectors.whoop_oauth import WhoopOAuth, WhoopTokens
+    from fluctara.health_data.connectors.whoop_records import WhoopAdapter
 
 
-def _expiry(tokens: GoogleTokens | OuraTokens) -> str:
+def _expiry(tokens: GoogleTokens | OuraTokens | WhoopTokens) -> str:
     return (datetime.now(UTC) + timedelta(seconds=tokens.expires_in)).isoformat()
 
 
@@ -47,12 +49,13 @@ class BoundConnection(ConnectorAccountStore):
     _provider: str
     _label: str
     _pending: str
+    _state_bytes = 32
     # Retain the existing reservation across upgrades. All cloud imports
     # share one user quota, so two providers must not index it concurrently.
     _worker = "google_worker"
     _inbox_type: type[ChangeInbox]
     _adapter: type[GoogleHealthAdapter] | type[OuraAdapter]
-    _oauth_type: type[GoogleHealthOAuth] | type[OuraOAuth]
+    _oauth_type: type[GoogleHealthOAuth] | type[OuraOAuth] | type[WhoopOAuth]
     _scopes: Callable[[tuple[str, ...]], tuple[str, ...]]
     _revoke: Callable[[httpx.Client, str], None]
     _revocation_field: str
@@ -101,7 +104,7 @@ class BoundConnection(ConnectorAccountStore):
                 return item
         raise ConnectorRefused(f"active {self._label} consent required")
 
-    def _oauth(self, grant: dict[str, Any]) -> GoogleHealthOAuth | OuraOAuth:
+    def _oauth(self, grant: dict[str, Any]) -> GoogleHealthOAuth | OuraOAuth | WhoopOAuth:
         return self._oauth_type(self._client, *self._config, self._scopes(tuple(grant["scope"])))
 
     def begin(self, user_id: str, consent_id: str) -> str:
@@ -110,7 +113,7 @@ class BoundConnection(ConnectorAccountStore):
             if self.status(user_id, self._provider):
                 raise ConnectorRefused(f"disconnect {self._label} first")
             grant = self._grant(user_id, consent_id)
-            state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+            state, verifier = secrets.token_urlsafe(self._state_bytes), secrets.token_urlsafe(32)
             url = self._oauth(grant).authorization_url(state, verifier)
             self._store(
                 self._pending,
@@ -151,7 +154,11 @@ class BoundConnection(ConnectorAccountStore):
                 raise
 
     def _attach(
-        self, owner: str, grant: dict[str, Any], tokens: GoogleTokens | OuraTokens, identity: str
+        self,
+        owner: str,
+        grant: dict[str, Any],
+        tokens: GoogleTokens | OuraTokens | WhoopTokens,
+        identity: str,
     ) -> dict[str, str | bool]:
         """Serialise the final consent check and token write with withdrawal."""
         try:
@@ -204,6 +211,12 @@ class BoundConnection(ConnectorAccountStore):
         if not self._mutate("connection", self._id(owner, self._provider), rotate):
             raise ConnectorRefused(f"{self._label} connection changed during refresh")
 
+    def _reader(
+        self, scope: tuple[str, ...], start: datetime, identity: str
+    ) -> GoogleHealthAdapter | OuraAdapter | WhoopAdapter:
+        """Construct the provider reader after validating its binding and grant."""
+        return self._adapter(self._client, scope, start, datetime.now(UTC))
+
     def sync(self, user_id: str) -> SyncReceipt:
         """Finish the saved window before handling a verified change notice."""
         with self._exclusive(user_id):
@@ -215,7 +228,7 @@ class BoundConnection(ConnectorAccountStore):
                 self._renew(user_id, account, grant)
             binding = account["binding_id"]
             start = datetime.fromisoformat(grant["granted_at"])
-            adapter = self._adapter(self._client, tuple(grant["scope"]), start, datetime.now(UTC))
+            adapter = self._reader(tuple(grant["scope"]), start, account["health_user_id"])
             cursor = account["cursor_token"]
             pending = self._inbox.pending_since(user_id, binding)
             if pending and not adapter.in_progress(cursor):
