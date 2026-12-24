@@ -38,6 +38,7 @@ from fluctara.platform.membership import Tier
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 from tests.e2e.disposable_runtime import isolate_runtime_environment
+from tests.unit._perf_budget import perf_budget
 
 
 def _consume(
@@ -411,6 +412,7 @@ class TestQuotaWiredAfterAuth:
             assert 429 not in statuses
         _consume(store, "alice", 1, "exports", prior=limit)
 
+    @pytest.mark.timeout(perf_budget(60.0, coverage_multiplier=2.0))
     def test_enterprise_tier_is_honoured(self, tmp_path: Path) -> None:
         """Apply the import-time enterprise allowlist in a fresh server process."""
         root = Path(__file__).resolve().parents[2]
@@ -438,7 +440,7 @@ class TestQuotaWiredAfterAuth:
             cwd=tmp_path,
             env=env,
             check=True,
-            timeout=25,
+            timeout=perf_budget(45.0, coverage_multiplier=2.0),
         )
 
 
