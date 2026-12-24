@@ -1332,12 +1332,11 @@
         "wrist-emotibit",
         "hand-palmar-eda"
       ],
-      "access_tier": "works_today",
+      "access_tier": "planned_sdk_oauth",
       "transports": [
-        "BrainFlow",
-        "OSC / LSL"
+        "BrainFlow (disabled)"
       ],
-      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "qualification_note": "Live connections are disabled. Previously saved EmotiBit recordings remain available for playback.",
       "catalog_device_types": [
         "emotibit"
       ]
@@ -3562,7 +3561,7 @@
       "site_id": "wrist-emotibit",
       "rate_and_unit": "25–250 Hz · PPI ms",
       "status": "works_today",
-      "boundary_note": "EmotiBit optical PPG implemented; Polar Verity Sense and smart rings queued."
+      "boundary_note": "Polar Verity Sense PMD provides optical PPG through the browser. Live EmotiBit PPG is disabled. Generic BLE oximeters report pulse rate and oxygen saturation, without the optical waveform."
     },
     {
       "id": "spo2-mod",
@@ -3732,7 +3731,7 @@
       "site_id": "head-imu",
       "rate_and_unit": "25–200 Hz · g / deg/s",
       "status": "works_today",
-      "boundary_note": "Head/chest/wrist IMU piggybacked on Muse, Polar H10, and EmotiBit; Movella DOT queued."
+      "boundary_note": "Head and chest motion from Muse and Polar H10. Live EmotiBit motion is disabled. Movella DOT remains planned."
     },
     {
       "id": "palmar-eda-mod",
@@ -3742,7 +3741,7 @@
       "site_id": "hand-palmar-eda",
       "rate_and_unit": "4–128 Hz · µS",
       "status": "works_today",
-      "boundary_note": "Wrist EDA implemented via EmotiBit; palmar eccrine Shimmer/PLUX/BIOPAC queued."
+      "boundary_note": "Original Shimmer3 GSR+ supports finger EDA. Live EmotiBit EDA is disabled. PLUX and BIOPAC remain planned."
     },
     {
       "id": "icg-eit-mod",
@@ -3782,7 +3781,7 @@
       "site_id": "core-temp",
       "rate_and_unit": "0.01–1 Hz · °C / mmol/L",
       "status": "works_today",
-      "boundary_note": "Skin and body temp implemented via EmotiBit and standard Bluetooth SIG GATT 0x1809 Health Thermometer; heat-flux CORE, non-clinical CGM, and sweat queued."
+      "boundary_note": "Bluetooth SIG 0x1809 Health Thermometer supports temperature readings. Live EmotiBit temperature is disabled. Heat flux, CGM and sweat sensing remain planned."
     }
   ],
   "actuation_modalities": [

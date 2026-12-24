@@ -93,6 +93,27 @@ def test_fitbit_import_is_separate_from_local_sensor_streams() -> None:
     assert not DEVICE_CATALOG[DeviceType.FITBIT].server_connectable
 
 
+def test_emotibit_recordings_do_not_advertise_live_sensors() -> None:
+    """Other adapters remain available independently of EmotiBit playback."""
+    payload = build_ecosystem_payload()
+    rows = cast(list[dict[str, Any]], payload["manufacturers"])
+    board = next(row for row in rows if row["id"] == "emotibit")
+    assert board["access_tier"] == "planned_sdk_oauth"
+    assert "playback" in board["qualification_note"]
+    assert not DEVICE_CATALOG[DeviceType.EMOTIBIT].server_connectable
+    modalities = cast(list[dict[str, Any]], payload["sensing_modalities"])
+    by_id = {row["id"]: row for row in modalities}
+    assert "Polar Verity Sense" in by_id["peripheral-ppg-mod"]["boundary_note"]
+    for key in (
+        "peripheral-ppg-mod",
+        "imu-kinematics-mod",
+        "palmar-eda-mod",
+        "thermal-metabolic-mod",
+    ):
+        assert by_id[key]["status"] == "works_today"
+        assert "disabled" in by_id[key]["boundary_note"]
+
+
 def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None:
     """Check individual board modes independently of the manufacturer's broader product line."""
     payload = build_ecosystem_payload()

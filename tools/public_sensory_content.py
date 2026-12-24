@@ -572,6 +572,10 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.EMOTIBIT: ManufacturerLink(
         manufacturer="EmotiBit",
+        model_note=(
+            "Live connections are disabled pending a BrainFlow driver update. "
+            "Existing recordings can still be played back."
+        ),
         url="https://www.emotibit.com/",
         allowed_host="www.emotibit.com",
         checked_date="2026-12-03",
@@ -1090,14 +1094,15 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         short_label="Temp / EDA / PPG",
         wave_kind="eda",
         summary=(
-            "Multimodal autonomic physiology at the wrist or arm: skin temperature, "
-            "electrodermal activity (EDA), optical PPG, and 6-axis IMU (EmotiBit); "
-            "finger-electrode EDA from a wrist-worn Shimmer3 GSR+."
+            "The Shimmer3 GSR+ measures electrodermal activity (EDA) through finger "
+            "electrodes. Existing EmotiBit recordings may include skin temperature, EDA, "
+            "optical PPG and six-axis motion."
         ),
         note=(
-            "EmotiBit needs a local installation on its LAN; Shimmer3 GSR+ (original hardware "
-            "version 3; the Shimmer3R is refused) needs one with its Bluetooth serial port and "
-            "streams EDA only. Hardware qualification open."
+            "EmotiBit playback remains available. Live connections are disabled pending a "
+            "BrainFlow driver update. Only the original Shimmer3 GSR+ (hardware version 3) "
+            "streams EDA through a local Bluetooth serial port. Shimmer3R is unsupported. "
+            "Hardware qualification remains open."
         ),
         views=("front", "back"),
         front=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),

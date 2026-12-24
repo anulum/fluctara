@@ -82,9 +82,14 @@ def build_qualification_dossiers(
             bench_label = "Synthetic loopback fixture (never promoted to physical hardware)"
             v3_stage = "Software verification fixture only"
         elif info.integration is not IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
-            bench_state = "adapter_not_built"
-            bench_label = "Adapter not built yet (Rung 0/4 — planned)"
-            v3_stage = "Not evaluated (adapter precedes bench harness)"
+            if dt is DeviceType.EMOTIBIT:
+                bench_state = "connection_disabled"
+                bench_label = "Live connection disabled (Rung 0/4). Recorded playback available."
+                v3_stage = "Live verification awaits a BrainFlow driver update"
+            else:
+                bench_state = "adapter_not_built"
+                bench_label = "Adapter not built yet (Rung 0/4 — planned)"
+                v3_stage = "Not evaluated (adapter precedes bench harness)"
         else:
             rung_num = int(qual["rung"]) if isinstance(qual["rung"], int) else 1
             bench_state = "awaiting_physical_unit"

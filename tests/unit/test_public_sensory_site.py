@@ -511,9 +511,9 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 29
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 28
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 36
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 37
 
     html = _published_inventory()
     assert MANUFACTURER_DISCLAIMER in html
@@ -544,6 +544,9 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
             "planned": ("s-planned", "○ Planned"),
         }[expected_tier]
         assert f'<b class="dc {expected_chip[0]}">{expected_chip[1]}</b>' in block
+        if dt is DeviceType.EMOTIBIT:
+            assert "Live connections are disabled" in block
+            assert "Existing recordings can still be played back" in block
         if dt is DeviceType.FITBIT:
             assert "Google Health import" in block and "No live stream" in block
         if dt in NON_PRODUCT_CATALOG_DEVICES:

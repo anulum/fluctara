@@ -129,6 +129,20 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
         for dt_val in planned:
             assert by_dt[str(dt_val)]["public_status"] == "planned"
 
+    emotibit = by_dt["emotibit"]
+    assert emotibit["site_ids"] == ["wrist-emotibit"]
+    assert emotibit["platforms"] == ["Local desktop host (live connection disabled)"]
+    assert emotibit["integration"] == "not_integrated"
+    assert emotibit["public_status"] == "planned"
+    assert emotibit["loops"] == []
+    assert emotibit["qualification"]["rung"] == 0
+    assert "disabled" in emotibit["qualification"]["label"]
+    assert "EmotiBit" not in by_transport["brainflow_local"]["note"]
+    assert all("emotibit" not in goal["recommended"] for goal in goals)
+    skin = next(goal for goal in goals if goal["id"] == "skin-temp-eda")
+    assert "emotibit" in skin["planned"]
+    assert "shimmer3_gsr_plus" in skin["recommended"]
+
     fitbit = by_dt["fitbit"]
     assert fitbit["site_ids"] == ["wrist-wearables"]
     assert fitbit["transports"] == ["cloud_oauth"]

@@ -1345,19 +1345,20 @@
       "category": "biofeedback",
       "sample_rate": 25,
       "eeg_channel_count": 0,
-      "integration": "adapter_implemented_unqualified",
-      "public_status": "works_today",
+      "integration": "not_integrated",
+      "public_status": "planned",
       "paths": [
         {
           "transport": "brainflow_local",
-          "status": "adapter_implemented_unqualified",
-          "requirement": "Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow."
+          "status": "not_integrated",
+          "requirement": "The BrainFlow 5.24.0 driver does not limit the size of an EmotiBit packet. Connections are disabled until a fixed release is available and pinned."
         }
       ],
       "manufacturer": {
         "manufacturer": "EmotiBit",
         "url": "https://www.emotibit.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "Live connections are disabled pending a BrainFlow driver update. Existing recordings can still be played back."
       }
     },
     "shimmer3_gsr_plus": {
@@ -3540,12 +3541,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 4,
+        "works_today": 3,
         "simulated": 0,
-        "planned": 0
+        "planned": 1
       },
-      "status_breakdown": "✓ Adapter ready · hardware unverified",
-      "callout_status": "✓ Adapter ready · hardware unverified",
+      "status_breakdown": "✓ 3 with adapters · hardware unverified · ○ 1 planned",
+      "callout_status": "✓3 · ○1",
       "has_simulated": false,
       "views": [
         "front",
@@ -3569,25 +3570,26 @@
       },
       "short_label": "Temp / EDA / PPG",
       "wave_kind": "eda",
-      "summary": "Multimodal autonomic physiology at the wrist or arm: skin temperature, electrodermal activity (EDA), optical PPG, and 6-axis IMU (EmotiBit); finger-electrode EDA from a wrist-worn Shimmer3 GSR+.",
+      "summary": "The Shimmer3 GSR+ measures electrodermal activity (EDA) through finger electrodes. Existing EmotiBit recordings may include skin temperature, EDA, optical PPG and six-axis motion.",
       "devices": [
         {
           "name": "EmotiBit (25 Hz)",
           "display_name": "EmotiBit",
           "source": "catalog",
           "device_type": "emotibit",
-          "integration": "adapter_implemented_unqualified",
-          "public_status": "works_today",
-          "status_plain": "Adapter ready · hardware unverified",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
-          "technical_detail": "device_type=emotibit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "detail": "Local BrainFlow (planned · not integrated yet): The BrainFlow 5.24.0 driver does not limit the size of an EmotiBit packet. Connections are disabled until a fixed release is available and pinned.",
+          "technical_detail": "device_type=emotibit · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "EmotiBit",
             "url": "https://www.emotibit.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "Live connections are disabled pending a BrainFlow driver update. Existing recordings can still be played back."
           }
         },
         {
@@ -3639,7 +3641,7 @@
           "technical_detail": "device_type=generic_ble_thermometer · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         }
       ],
-      "note": "EmotiBit needs a local installation on its LAN; Shimmer3 GSR+ (original hardware version 3; the Shimmer3R is refused) needs one with its Bluetooth serial port and streams EDA only. Hardware qualification open.",
+      "note": "EmotiBit playback remains available. Live connections are disabled pending a BrainFlow driver update. Only the original Shimmer3 GSR+ (hardware version 3) streams EDA through a local Bluetooth serial port. Shimmer3R is unsupported. Hardware qualification remains open.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -12465,8 +12467,8 @@
         "safari_ios": "Via local host",
         "firefox": "Via local host",
         "catalog_devices": 37,
-        "implemented_devices": 20,
-        "note": "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)"
+        "implemented_devices": 19,
+        "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
         "transport": "lsl_local",
@@ -12565,12 +12567,13 @@
         "title": "Skin, temperature & EDA",
         "summary": "Electrodermal arousal (EDA/GSR), peripheral skin temperature, optical PPG, and slow metabolic context.",
         "recommended": [
-          "emotibit"
+          "shimmer3_gsr_plus"
         ],
         "planned": [
           "oura_ring",
           "withings",
           "eightsleep",
+          "emotibit",
           "dexcom",
           "freestyle_libre"
         ]
@@ -15893,9 +15896,9 @@
         ],
         "primary_site_id": "wrist-emotibit",
         "manufacturer_name": "EmotiBit",
-        "public_status": "works_today",
-        "integration": "adapter_implemented_unqualified",
-        "status_plain": "Adapter ready · hardware unverified",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
         "transports": [
           "brainflow_local"
         ],
@@ -15903,7 +15906,7 @@
           "Local BrainFlow"
         ],
         "platforms": [
-          "Local desktop host"
+          "Local desktop host (live connection disabled)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
@@ -15912,19 +15915,20 @@
         ],
         "loops": [],
         "qualification": {
-          "rung": 1,
+          "rung": 0,
           "total_rungs": 4,
-          "stage_id": "adapter_implemented",
-          "label": "1/4 · Adapter implemented",
+          "stage_id": "not_integrated",
+          "label": "0/4 · Live connection disabled",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
-        "technical_detail": "device_type=emotibit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "detail": "Local BrainFlow (planned · not integrated yet): The BrainFlow 5.24.0 driver does not limit the size of an EmotiBit packet. Connections are disabled until a fixed release is available and pinned.",
+        "technical_detail": "device_type=emotibit · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "EmotiBit",
           "url": "https://www.emotibit.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "Live connections are disabled pending a BrainFlow driver update. Existing recordings can still be played back."
         }
       },
       {
@@ -15955,7 +15959,9 @@
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [],
+        "goals": [
+          "skin-temp-eda"
+        ],
         "loops": [],
         "qualification": {
           "rung": 1,
@@ -18791,9 +18797,9 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 17,
+        "works_today": 16,
         "open_bridge": 60,
-        "planned_sdk_oauth": 42,
+        "planned_sdk_oauth": 43,
         "excluded_boundary": 35
       }
     },
@@ -20129,12 +20135,11 @@
           "wrist-emotibit",
           "hand-palmar-eda"
         ],
-        "access_tier": "works_today",
+        "access_tier": "planned_sdk_oauth",
         "transports": [
-          "BrainFlow",
-          "OSC / LSL"
+          "BrainFlow (disabled)"
         ],
-        "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+        "qualification_note": "Live connections are disabled. Previously saved EmotiBit recordings remain available for playback.",
         "catalog_device_types": [
           "emotibit"
         ]
@@ -22359,7 +22364,7 @@
         "site_id": "wrist-emotibit",
         "rate_and_unit": "25–250 Hz · PPI ms",
         "status": "works_today",
-        "boundary_note": "EmotiBit optical PPG implemented; Polar Verity Sense and smart rings queued."
+        "boundary_note": "Polar Verity Sense PMD provides optical PPG through the browser. Live EmotiBit PPG is disabled. Generic BLE oximeters report pulse rate and oxygen saturation, without the optical waveform."
       },
       {
         "id": "spo2-mod",
@@ -22529,7 +22534,7 @@
         "site_id": "head-imu",
         "rate_and_unit": "25–200 Hz · g / deg/s",
         "status": "works_today",
-        "boundary_note": "Head/chest/wrist IMU piggybacked on Muse, Polar H10, and EmotiBit; Movella DOT queued."
+        "boundary_note": "Head and chest motion from Muse and Polar H10. Live EmotiBit motion is disabled. Movella DOT remains planned."
       },
       {
         "id": "palmar-eda-mod",
@@ -22539,7 +22544,7 @@
         "site_id": "hand-palmar-eda",
         "rate_and_unit": "4–128 Hz · µS",
         "status": "works_today",
-        "boundary_note": "Wrist EDA implemented via EmotiBit; palmar eccrine Shimmer/PLUX/BIOPAC queued."
+        "boundary_note": "Original Shimmer3 GSR+ supports finger EDA. Live EmotiBit EDA is disabled. PLUX and BIOPAC remain planned."
       },
       {
         "id": "icg-eit-mod",
@@ -22579,7 +22584,7 @@
         "site_id": "core-temp",
         "rate_and_unit": "0.01–1 Hz · °C / mmol/L",
         "status": "works_today",
-        "boundary_note": "Skin and body temp implemented via EmotiBit and standard Bluetooth SIG GATT 0x1809 Health Thermometer; heat-flux CORE, non-clinical CGM, and sweat queued."
+        "boundary_note": "Bluetooth SIG 0x1809 Health Thermometer supports temperature readings. Live EmotiBit temperature is disabled. Heat flux, CGM and sweat sensing remain planned."
       }
     ],
     "actuation_modalities": [
@@ -24138,12 +24143,12 @@
         "device_type": "emotibit",
         "display_name": "EmotiBit",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 1,
-        "rung_label": "1/4 · Adapter implemented",
+        "rung": 0,
+        "rung_label": "0/4 · Live connection disabled",
         "verified": false,
-        "bench_state": "awaiting_physical_unit",
-        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
-        "v3_stage": "V3 Verification pending physical hardware replay",
+        "bench_state": "connection_disabled",
+        "bench_status_label": "Live connection disabled (Rung 0/4). Recorded playback available.",
+        "v3_stage": "Live verification awaits a BrainFlow driver update",
         "acceptance_gates": {
           "latency_p99_max_ms": 150.0,
           "jitter_max_ms": 8.0,
@@ -25224,16 +25229,14 @@
           "site_labels": [
             "Wrist / Arm"
           ],
-          "public_status": "works_today",
+          "public_status": "planned",
           "transports": [
             "Local BrainFlow"
           ],
           "platforms": [
-            "Local desktop host"
+            "Local desktop host (live connection disabled)"
           ],
-          "loop_site_ids": [
-            "wrist-emotibit"
-          ],
+          "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-eda-ppg_physio.tsv.gz",
           "a2dp_wireless": false
         },
@@ -25466,11 +25469,10 @@
         {
           "id": "multimodal_bids",
           "label": "Multimodal BIDS Lab Rig",
-          "summary": "16-channel EEG, Polar H10 ECG, EmotiBit EDA/PPG, wired audio, and tactile stem.",
+          "summary": "16-channel EEG, Polar H10 ECG, wired audio, and tactile stem.",
           "items": [
             "openbci_cyton_daisy",
             "polar_h10",
-            "emotibit",
             "ears_wired_dac",
             "tactile_4ch"
           ]

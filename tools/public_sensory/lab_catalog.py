@@ -235,13 +235,10 @@ RIG_PRESETS: Final[tuple[Mapping[str, object], ...]] = (
     {
         "id": "multimodal_bids",
         "label": "Multimodal BIDS Lab Rig",
-        "summary": (
-            "16-channel EEG, Polar H10 ECG, EmotiBit EDA/PPG, wired audio, and tactile stem."
-        ),
+        "summary": "16-channel EEG, Polar H10 ECG, wired audio, and tactile stem.",
         "items": [
             "openbci_cyton_daisy",
             "polar_h10",
-            "emotibit",
             "ears_wired_dac",
             "tactile_4ch",
         ],

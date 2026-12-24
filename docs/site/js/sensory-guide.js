@@ -384,7 +384,7 @@
         el(
           'h3',
           'goal-subhead',
-          'Planned for this goal (' + goal.planned.length + ' · not built yet)'
+          'Planned for this goal (' + goal.planned.length + ' · unavailable for live use)'
         )
       );
       var ul = el('ul', 'goal-planned-list');

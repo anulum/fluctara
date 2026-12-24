@@ -143,7 +143,7 @@ _COMPAT_SPECS: Final[tuple[tuple[str, str, str, str, str, str, str], ...]] = (
         "No",
         "Via local host",
         "Via local host",
-        "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)",
+        "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)",
     ),
     (
         DeviceTransport.LSL_LOCAL.value,
@@ -233,6 +233,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         ),
         categories=(DeviceCategory.METABOLIC,),
         explicit_devices=(
+            DeviceType.SHIMMER3_GSR_PLUS,
             DeviceType.EMOTIBIT,
             DeviceType.OURA_RING,
             DeviceType.WITHINGS,
@@ -271,7 +272,11 @@ def resolve_qualification(
             "rung": 0,
             "total_rungs": 4,
             "stage_id": "not_integrated",
-            "label": "0/4 · Not integrated yet",
+            "label": (
+                "0/4 · Live connection disabled"
+                if info.device_type is DeviceType.EMOTIBIT
+                else "0/4 · Not integrated yet"
+            ),
             "unit_received_date": None,
             "record_url": None,
         }
@@ -349,6 +354,8 @@ def build_compatibility_rows(
 
 def device_platforms(info: DeviceInfo) -> list[str]:
     """Use the device's actual host when the transport label is too broad."""
+    if info.device_type is DeviceType.EMOTIBIT:
+        return ["Local desktop host (live connection disabled)"]
     if info.device_type is DeviceType.FITBIT:
         return ["Google Health (cloud import)"]
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
@@ -373,6 +380,7 @@ def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
     if dt in {
         *EEGO_MODELS,
         DeviceType.CALLIBRI_ECG,
+        DeviceType.EMOTIBIT,
         DeviceType.FITBIT,
         DeviceType.PIEEG,
         DeviceType.GFORCE_PRO,

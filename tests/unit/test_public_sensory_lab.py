@@ -69,6 +69,15 @@ def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> 
         assert dossiers[amplifier["id"]]["bench_state"] == "adapter_not_built"
         assert amplifier["loop_site_ids"] == []
         assert "eeg.edf" in amplifier["bids_file"]
+    emotibit = next(item for item in rig["items"] if item["id"] == "emotibit")
+    assert emotibit["public_status"] == "planned"
+    assert emotibit["site_ids"] == ["wrist-emotibit"]
+    assert emotibit["loop_site_ids"] == []
+    assert all("emotibit" not in preset["items"] for preset in rig["presets"])
+    held = dossiers["emotibit"]
+    assert held["bench_state"] == "connection_disabled"
+    assert held["verified"] is False and held["measured"] is None
+    assert "playback" in held["bench_status_label"]
     pieeg = next(item for item in rig["items"] if item["id"] == "pieeg")
     assert pieeg["public_status"] == "planned"
     assert pieeg["platforms"] == ["Raspberry Pi (planned)"]

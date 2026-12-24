@@ -296,6 +296,7 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
             "chest-ecg",
             "chest-hr",
             "chest-breath",
+            "wrist-emotibit",
             "wrist-wearables",
             "arm-glucose",
             "wrist-apollo",
@@ -303,6 +304,13 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_planned
         assert _visible_row_count() == len(expected_planned)
         assert set(_inventory_links(page, "planned")) == expected_planned
+        arm = page.locator('#markers-layer .site-marker[data-site-id="wrist-emotibit"]')
+        arm.dispatch_event("click")
+        held = page.locator("#insp-devices li")
+        assert held.count() == 1
+        assert held.get_attribute("data-device-type") == "emotibit"
+        assert held.get_attribute("data-integration") == "not_integrated"
+        assert "Existing recordings can still be played back" in held.inner_text()
         wrist = page.locator('#markers-layer .site-marker[data-site-id="wrist-wearables"]')
         wrist.dispatch_event("click")
         assert page.locator('#insp-devices li[data-device-type="fitbit"]').count() == 0
@@ -329,6 +337,9 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_works
         assert _visible_row_count() == len(expected_works)
         assert set(_inventory_links(page, "works_today")) == expected_works
+        arm.dispatch_event("click")
+        assert page.locator('#insp-devices li[data-device-type="emotibit"]').count() == 0
+        assert page.locator('#insp-devices li[data-device-type="shimmer3_gsr_plus"]').count() == 1
         wrist.dispatch_event("click")
         assert devices.count() == 1
         assert devices.get_attribute("data-device-type") == "fitbit"
@@ -723,7 +734,8 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 29
+        assert page.locator("#device-cards .dev-card").count() == 28
+        assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
         fitbit = page.locator('#device-cards .dev-card[data-device-type="fitbit"]')
         assert "Google Health (cloud import)" in fitbit.inner_text()
         assert fitbit.locator(".loop-chip").count() == 0
@@ -1298,6 +1310,13 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
         assert "recording-emg" in page.locator("#rig-bids-manifest").inner_text()
         assert page.locator(".rig-loop-row.is-unlocked").count() == 0
         page.locator("#rig-clear-btn").click()
+        emotibit = page.locator('[data-rig-item="emotibit"]')
+        assert emotibit.get_attribute("data-rig-status") == "planned"
+        emotibit.click()
+        assert "live connection disabled" in page.locator("#rig-host-out").inner_text()
+        assert "eda-ppg" in page.locator("#rig-bids-manifest").inner_text()
+        assert page.locator(".rig-loop-row.is-unlocked").count() == 0
+        page.locator("#rig-clear-btn").click()
         pieeg = page.locator('[data-rig-item="pieeg"]')
         assert pieeg.get_attribute("data-rig-status") == "planned"
         pieeg.click()
@@ -1315,6 +1334,8 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
 
         # 4. Interactive Multi-Sensor Rig Builder + simultaneous body-map highlight + BIDS manifest.
         page.locator('[data-rig-preset="multimodal_bids"]').click()
+        assert emotibit.get_attribute("aria-pressed") == "false"
+        assert "EmotiBit" not in page.locator("#rig-bids-manifest").inner_text()
         page.locator("#rig-highlight-btn").click()
         assert page.locator("#markers-layer .site-marker.in-rig").count() >= 4
         manifest = page.locator("#rig-bids-manifest").text_content() or ""
