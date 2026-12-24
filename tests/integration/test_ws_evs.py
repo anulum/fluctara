@@ -9,51 +9,36 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.evs.scorer import _HAS_RUST
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the session and the scorer; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.ws.evs.biometric_choice_refusal_reason", lambda user_id: None)
-
+from fluctara.server import _AUTH_SECRET
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
-_app = None
-_token = None
+
+@pytest.fixture(autouse=True)
+def _scorer_account(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
+    """Grant the scoring account permission through the authenticated privacy route."""
+    grant_biometrics("test")
+    client.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
 
 
 def _ws_url(path: str) -> str:
-    global _token
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    return f"{path}?token={_token}"
-
-
-def _fresh_client() -> TestClient:
-    global _app, _token
-    if _app is None:
-        _app = create_app()
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {_token}"
-    return c
+    """Sign a fresh upgrade for the consenting account."""
+    return f"{path}?token={create_token('test', _AUTH_SECRET)}"
 
 
 def _alpha_voltages(n: int, sr: float = 256.0, amplitude: float = 30.0) -> list[float]:
     return [amplitude * math.sin(2 * math.pi * 10.0 * i / sr) for i in range(n)]
 
 
-def test_ws_evs_configure() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_configure(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         resp = ws.receive_json()
         assert resp["type"] == "configured"
@@ -61,8 +46,8 @@ def test_ws_evs_configure() -> None:
         assert resp["sample_rate"] == 256.0
 
 
-def test_ws_evs_baseline_flow() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_baseline_flow(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         ws.receive_json()
 
@@ -83,8 +68,8 @@ def test_ws_evs_baseline_flow() -> None:
         assert "alpha" in resp["baseline"]
 
 
-def test_ws_evs_sample_streaming() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_sample_streaming(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json(
             {
                 "action": "configure",
@@ -115,15 +100,16 @@ def test_ws_evs_sample_streaming() -> None:
             resp = ws.receive_json()
             if resp["type"] == "evs_snapshot":
                 snapshots.append(resp["data"])
-            elif resp["type"] == "batch_complete":
+            else:
+                assert resp["type"] == "batch_complete"
                 break
 
         assert len(snapshots) > 0
         assert "evs_score" in snapshots[0]
 
 
-def test_ws_evs_session_stop() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_session_stop(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         ws.receive_json()
         ws.send_json({"action": "start"})
@@ -134,8 +120,8 @@ def test_ws_evs_session_stop() -> None:
         assert "verification_grade" in resp["data"]
 
 
-def test_ws_evs_reset() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_reset(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         ws.receive_json()
         ws.send_json({"action": "reset"})
@@ -143,15 +129,15 @@ def test_ws_evs_reset() -> None:
         assert resp["type"] == "reset"
 
 
-def test_ws_evs_error_on_unknown_action() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_error_on_unknown_action(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_evs_error_before_configure() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
+def test_ws_evs_error_before_configure(client: TestClient) -> None:
+    with client.websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "samples", "voltages": [1.0, 2.0]})
         resp = ws.receive_json()
         assert resp["type"] == "error"

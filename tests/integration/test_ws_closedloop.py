@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from importlib.util import find_spec
 from typing import Any
 
@@ -18,43 +19,32 @@ from starlette.websockets import WebSocketDisconnect
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import reset_coordinators, set_coordinator
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 from tests.closedloop_clock_support import PacedClock
 
 _HAS_RUST = find_spec("fluctara_engine") is not None
 
-_token = None
-
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the loop; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.ws.closedloop.biometric_choice_refusal_reason", lambda user_id: None
-    )
+def _loop_account(client: TestClient, grant_biometrics: Callable[[str], None]) -> Iterator[None]:
+    """Give each test its own coordinator and a real grant for the socket owner."""
+    grant_biometrics("test")
+    reset_coordinators()
+    # Tests send live data faster than real time. The clock paces those readings.
+    set_coordinator("test", ClosedLoopCoordinator(monotonic=PacedClock()))
+    client.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    try:
+        yield
+    finally:
+        reset_coordinators()
 
 
 def _ws_url(path: str) -> str:
-    global _token
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    return f"{path}?token={_token}"
+    """Sign a fresh upgrade for the consenting account."""
+    return f"{path}?token={create_token('test', _AUTH_SECRET)}"
 
 
-def _fresh_client() -> TestClient:
-    global _token
-    reset_coordinators()
-    # Tests send live data faster than real time; the paced clock stands for real delivery.
-    set_coordinator("test", ClosedLoopCoordinator(monotonic=PacedClock()))
-    c = TestClient(create_app())
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_token}"
-    return c
-
-
-def test_ws_status() -> None:
-    client = _fresh_client()
+def test_ws_status(client: TestClient) -> None:
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "status"})
         resp = ws.receive_json()
@@ -62,8 +52,7 @@ def test_ws_status() -> None:
         assert "running" in resp
 
 
-def test_ws_rejects_an_unauthenticated_upgrade() -> None:
-    client = _fresh_client()
+def test_ws_rejects_an_unauthenticated_upgrade(client: TestClient) -> None:
     with (
         pytest.raises(WebSocketDisconnect) as rejected,
         client.websocket_connect("/ws/closedloop") as ws,
@@ -73,16 +62,14 @@ def test_ws_rejects_an_unauthenticated_upgrade() -> None:
     assert rejected.value.code == 1008
 
 
-def test_ws_stop() -> None:
-    client = _fresh_client()
+def test_ws_stop(client: TestClient) -> None:
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "stop"})
         resp = ws.receive_json()
         assert resp["type"] == "stopped"
 
 
-def test_ws_history() -> None:
-    client = _fresh_client()
+def test_ws_history(client: TestClient) -> None:
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "history"})
         resp = ws.receive_json()
@@ -90,16 +77,14 @@ def test_ws_history() -> None:
         assert resp["events"] == []
 
 
-def test_ws_unknown_action() -> None:
-    client = _fresh_client()
+def test_ws_unknown_action(client: TestClient) -> None:
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_ingest_when_idle_returns_null_event() -> None:
-    client = _fresh_client()
+def test_ws_ingest_when_idle_returns_null_event(client: TestClient) -> None:
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "data": {"hrv_coherence": 0.8}})
         resp = ws.receive_json()
@@ -107,8 +92,7 @@ def test_ws_ingest_when_idle_returns_null_event() -> None:
         assert resp["event"] is None
 
 
-def test_ws_ingest_rejects_non_dict_data() -> None:
-    client = _fresh_client()
+def test_ws_ingest_rejects_non_dict_data(client: TestClient) -> None:
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "data": "not-a-dict"})
         resp = ws.receive_json()
@@ -117,9 +101,8 @@ def test_ws_ingest_rejects_non_dict_data() -> None:
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
-def test_ws_start_configures_biometrics_engine() -> None:
+def test_ws_start_configures_biometrics_engine(client: TestClient) -> None:
     """`start` wires the biometrics engine so ingested HRV can drive the rules."""
-    client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "start"})
         started = ws.receive_json()
@@ -131,11 +114,10 @@ def test_ws_start_configures_biometrics_engine() -> None:
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
-def test_ws_real_biometrics_hrv_drives_a_frequency_update() -> None:
+def test_ws_real_biometrics_hrv_drives_a_frequency_update(client: TestClient) -> None:
     """End-to-end over the real Rust engine: a started session fed a stream of
     RR intervals (plus EEG) computes HRV, runs the adaptation rules, and emits
     at least one typed `frequency_update` with a numeric target."""
-    client = _fresh_client()
     eeg = [[0.01 * ((i % 17) - 8) for i in range(300)]]
     # A spread of RR intervals so the HRV analyser has enough beats to score.
     rr_stream = [760.0, 1080.0, 720.0, 1100.0, 690.0, 1010.0, 880.0, 940.0, 700.0, 1120.0]
@@ -167,19 +149,15 @@ class _FixedEventCoordinator(ClosedLoopCoordinator):
         return {"timestamp": 1.0, "evs_score": 55.0, "outcomes": [], "action": self._action}
 
 
-def _client_with(action: str) -> TestClient:
-    client = _fresh_client()
-    set_coordinator("test", _FixedEventCoordinator(action))
-    return client
-
-
 @pytest.mark.parametrize(
     "action",
     ["no_action", "switch_protocol:deep_focus", "adjust_frequency:nan", "adjust_frequency:abc"],
 )
-def test_ws_events_without_a_frequency_do_not_drop_the_socket(action: str) -> None:
+def test_ws_events_without_a_frequency_do_not_drop_the_socket(
+    client: TestClient, action: str
+) -> None:
     """Only a finite adjust_frequency yields a frequency update; the socket keeps serving."""
-    client = _client_with(action)
+    set_coordinator("test", _FixedEventCoordinator(action))
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "data": {"eeg_channels": [[0.1]]}})
         adaptation = ws.receive_json()
@@ -189,9 +167,9 @@ def test_ws_events_without_a_frequency_do_not_drop_the_socket(action: str) -> No
         assert ws.receive_json()["type"] == "status"
 
 
-def test_ws_adjust_frequency_event_sends_the_new_target() -> None:
+def test_ws_adjust_frequency_event_sends_the_new_target(client: TestClient) -> None:
     """A finite adjust_frequency action is followed by a frequency update."""
-    client = _client_with("adjust_frequency:11.5")
+    set_coordinator("test", _FixedEventCoordinator("adjust_frequency:11.5"))
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "data": {}})
         assert ws.receive_json()["type"] == "adaptation"
@@ -204,9 +182,8 @@ def test_ws_adjust_frequency_event_sends_the_new_target() -> None:
         }
 
 
-def test_ws_non_object_message_is_refused_and_the_socket_stays_open() -> None:
+def test_ws_non_object_message_is_refused_and_the_socket_stays_open(client: TestClient) -> None:
     """A JSON array or string is answered with an error, not a dropped connection."""
-    client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json([1, 2])
         assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
@@ -215,9 +192,8 @@ def test_ws_non_object_message_is_refused_and_the_socket_stays_open() -> None:
 
 
 @pytest.mark.parametrize("n", ["5", 0, True, 201, 2.5])
-def test_ws_history_refuses_an_invalid_count(n: object) -> None:
+def test_ws_history_refuses_an_invalid_count(client: TestClient, n: object) -> None:
     """history.n must be an integer within the stored history bound."""
-    client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "history", "n": n})
         assert ws.receive_json() == {
@@ -248,9 +224,10 @@ def _eeg_frame_payload(sequence: int = 1, num_hz: int = 250, den: int = 1) -> di
     return payload
 
 
-def test_ws_closedloop_kuramoto_attach_canonical_frame_ingest_summary_and_unplug() -> None:
+def test_ws_closedloop_kuramoto_attach_canonical_frame_ingest_summary_and_unplug(
+    client: TestClient,
+) -> None:
     """`/ws/closedloop` attaches Kuramoto, projects canonical `SignalFrame`s, and hot-unplugs."""
-    client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json(
             {
@@ -309,10 +286,9 @@ def test_ws_closedloop_kuramoto_attach_canonical_frame_ingest_summary_and_unplug
     ],
 )
 def test_refused_attachment_preserves_other_socket(
-    existing: bool, invalid: dict[str, object]
+    client: TestClient, existing: bool, invalid: dict[str, object]
 ) -> None:
     """A rejected batch must leave the account's bridge and its first binding untouched."""
-    client = _fresh_client()
     url = _ws_url("/ws/closedloop")
     with client.websocket_connect(url) as reader, client.websocket_connect(url) as writer:
         binding = {"stream_id": "eeg.alpha", "kuramoto_obs_idx": 0}
@@ -337,7 +313,7 @@ def test_refused_attachment_preserves_other_socket(
         assert writer.receive_json()["type"] == "kuramoto_attached"
 
 
-def test_ws_closedloop_frame_adaptation_and_validation_refusals() -> None:
+def test_ws_closedloop_frame_adaptation_and_validation_refusals(client: TestClient) -> None:
     """Canonical `SignalFrame` adaptation emits `frequency_update`; bad payloads return errors."""
 
     class _FrameEventCoordinator(ClosedLoopCoordinator):
@@ -351,7 +327,6 @@ def test_ws_closedloop_frame_adaptation_and_validation_refusals() -> None:
             }
             return outcome
 
-    client = _fresh_client()
     set_coordinator("test", _FrameEventCoordinator())
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "frame": _eeg_frame_payload(sequence=1)})
@@ -407,6 +382,7 @@ def test_ws_closedloop_frame_adaptation_and_validation_refusals() -> None:
 
 
 def test_ws_closedloop_runtime_error_surfaces_safe_message(
+    client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`RuntimeError` across `start` and sensor actions maps to a fixed safe sentence."""
@@ -430,7 +406,6 @@ def test_ws_closedloop_runtime_error_surfaces_safe_message(
         raise RuntimeError("no rust")
 
     monkeypatch.setattr(bio_mod, "ClosedLoopController", _raise_no_rust)
-    client = _fresh_client()
     set_coordinator("test", _FaultingCoordinator())
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         for cmd in (
@@ -444,9 +419,8 @@ def test_ws_closedloop_runtime_error_surfaces_safe_message(
             assert ws.receive_json() == {"type": "error", "msg": "Rust engine not available"}
 
 
-def test_bridge_replacement_keeps_live_channels_outside_the_batch() -> None:
+def test_bridge_replacement_keeps_live_channels_outside_the_batch(client: TestClient) -> None:
     """Replacing the bridge must not replace the projector or reset an unrelated stream."""
-    client = _fresh_client()
     url = _ws_url("/ws/closedloop")
     with client.websocket_connect(url) as reader, client.websocket_connect(url) as writer:
         reader.send_json(
