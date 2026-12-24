@@ -149,16 +149,20 @@ class PreferencesRequest(BaseModel):
 
 @router.get("/api/v1/arsis/status")
 @router.get("/api/v2/arsis/status", include_in_schema=False)
-def get_status() -> dict[str, Any]:
-    """Report ARSIS availability and loaded-profile counts.
+def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report ARSIS availability and the caller's loaded profile counts.
+
+    Parameters
+    ----------
+    user_id : str
+        Account from the authenticated request.
 
     Returns
     -------
     dict[str, Any]
-        ARSIS initialisation flag, catalogue counts and process-loaded profile/session
-        counts.
+        Service readiness, catalogue sizes and the caller's cached profile and session counts.
     """
-    return _lazy_service().status()
+    return _lazy_service().status(owner=user_id)
 
 
 @router.post("/api/v1/arsis/recommendations")

@@ -529,6 +529,13 @@ aliases are `/api/v2/predictor/recommend`, `/session/record`,
 `/effectiveness/record`, `PUT /preferences`, `/user/{path_user_id}/stats`,
 `/status`, `/goals` and `/protocols`. Identity comes from the authenticated token. On the predictor alias, a recommendation with `biometrics` needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19); on the `/api/v1/arsis` and `/api/v2/arsis` recommendation paths, a context that supplies any value (HRV, heart rate, stress, recovery, sleep or body battery) needs it too, and an empty context needs none (since 2026-11-22).
 
+On both ARSIS versions and the Predictor alias, `GET /status` reports
+`users` as 1 if the signed-in account has a profile loaded in this
+process and 0 otherwise. `tracked_sessions` counts sessions for that
+profile alone. A cold profile gives zero for both counts and HTTP 200,
+even if saved history exists. Reading status neither loads nor creates
+a profile. Readiness and catalogue sizes remain service-wide.
+
 | ARSIS operation | Recorded or returned data |
 |---|---|
 | `GET /preferences` | Deep independent authenticated owner settings, without a save; defaults are empty collections. |

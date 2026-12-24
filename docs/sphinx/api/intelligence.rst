@@ -951,6 +951,13 @@ Source Files
 ARSIS observation provenance
 ----------------------------
 
+On both ARSIS versions and the Predictor alias, ``GET /status`` reports
+``users`` as 1 if the signed-in account has a profile loaded in this
+process and 0 otherwise. ``tracked_sessions`` counts sessions for that
+profile alone. A cold profile gives zero for both counts and HTTP 200,
+even if saved history exists. Reading status neither loads nor creates
+a profile. Readiness and catalogue sizes remain service-wide.
+
 The ``/api/v1/arsis`` and ``/api/v2/arsis`` operations and
 ``/api/v2/predictor`` compatibility aliases share one metadata/observation
 service. ``session/record`` persists reported controls and completion with

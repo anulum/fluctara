@@ -27,16 +27,20 @@ router = APIRouter(prefix="/api/v2/predictor", tags=["predictor"])
 
 
 @router.get("/status")
-def get_predictor_status() -> dict[str, Any]:
-    """Expose ARSIS availability through the predictor compatibility alias.
+def get_predictor_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report ARSIS availability and the caller's loaded profile counts.
+
+    Parameters
+    ----------
+    user_id : str
+        Account from the authenticated request.
 
     Returns
     -------
     dict[str, Any]
-        ARSIS availability and process-loaded counts; this alias does not establish a
-        qualified predictor.
+        Service readiness, catalogue sizes and the caller's cached profile and session counts.
     """
-    return _lazy_service().status()
+    return _lazy_service().status(owner=user_id)
 
 
 @router.post("/recommend")

@@ -141,3 +141,34 @@ def test_http_scalar_preferences_refuse_nonfinite_values(
     )
     assert response.status_code == 422
     assert workspace_client.get("/api/v1/arsis/preferences").json()["sensitivity_profile"] == {}
+
+
+@pytest.mark.parametrize("prefix", ["/api/v1/arsis", "/api/v2/arsis", "/api/v2/predictor"])
+def test_status_isolates_loaded_profiles(workspace_client: TestClient, prefix: str) -> None:
+    """Each alias counts the caller only and leaves cold profiles on disk."""
+    client = workspace_client
+    path = f"{prefix}/status?user_id=preference-owner"
+    other = {"Authorization": f"Bearer {create_token('other-owner', get_auth_secret())}"}
+    record = "/api/v1/arsis/session/record"
+    session = {"goal": "focus", "protocol": "focus", "duration_minutes": 5, "frequency_hz": 10}
+    assert client.post(record, json=session).status_code == 200
+    cold = client.get(path, headers=other)
+    assert cold.status_code == 200
+    assert cold.json()["users"] == cold.json()["tracked_sessions"] == 0
+    service = arsis.get_arsis_service()
+    assert service.status()["users"] == 1
+    for _ in range(2):
+        assert client.post(record, headers=other, json=session).status_code == 200
+    overall = service.status()
+    assert overall["users"] == 2
+    assert overall["tracked_sessions"] == 3
+    assert client.get(path).json() == {**overall, "users": 1, "tracked_sessions": 1}
+    assert client.get(path, headers=other).json() == {
+        **overall,
+        "users": 1,
+        "tracked_sessions": 2,
+    }
+    service.close()
+    arsis._service = None
+    assert client.get(path).json() == cold.json()
+    assert arsis.get_arsis_service().status()["users"] == 0

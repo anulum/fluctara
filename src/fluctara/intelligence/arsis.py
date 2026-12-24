@@ -119,8 +119,13 @@ class ARSISService:
             stored = self._profile_store.delete(user_id)
         return int(cached is not None or stored)
 
-    def status(self) -> dict[str, Any]:
+    def status(self, *, owner: str | None = None) -> dict[str, Any]:
         """Report service availability and counts of profiles loaded this process.
+
+        Parameters
+        ----------
+        owner : str | None
+            Restrict counts to this cached account. Omit for the internal process summary.
 
         Returns
         -------
@@ -129,12 +134,19 @@ class ARSISService:
             census of the whole durable database.
         """
         with self._lock:
+            if owner is None:
+                users = len(self._profiles)
+                sessions = sum(p.total_sessions for p in self._profiles.values())
+            else:
+                profile = self._profiles.get(owner)
+                users = int(profile is not None)
+                sessions = profile.total_sessions if profile is not None else 0
             return {
                 "status": "ok",
                 "service": "arsis",
                 "initialized": self._initialized,
-                "users": len(self._profiles),
-                "tracked_sessions": sum(p.total_sessions for p in self._profiles.values()),
+                "users": users,
+                "tracked_sessions": sessions,
                 "available_goals": len(GOAL_DESCRIPTIONS),
                 "available_protocols": len(PROTOCOL_LIBRARY),
             }
