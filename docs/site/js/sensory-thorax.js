@@ -290,6 +290,13 @@ function rayDepth(mesh, camera, origin, cut, x, y, threshold = Infinity) {
 			absU * ry + absT * (absC * rz + absS * rx) + 1e-6
 		)
 			continue;
+		// A marker ray only needs skin in front of its origin. Bound the
+		// nearest possible face before projecting any triangle in this block.
+		if (threshold !== Infinity) {
+			const depth = t * cy + u * (c * cz - s * cx);
+			const reach = absT * ry + absU * (absC * rz + absS * rx);
+			if (depth + reach < threshold - 1e-6) continue;
+		}
 		const end = Math.min(start + blockSize, faces.length);
 		for (let k = start; k < end; k += 3) {
 			for (let h = 0; h < 3; h++) {
@@ -677,11 +684,10 @@ export function mountAtlas(
 	const skinIndex = geometry.indexOf(skin);
 	const blockedSites = new Map();
 	let direction = '';
-	function behindSkin(camera, cut, busy) {
+	function behindSkin(camera, cut) {
 		if (!skin || !toggles[skinIndex].checked || (isolated >= 0 && isolated !== skinIndex)) return;
 		const pose = [...camera, cut].join('/');
 		if (pose !== direction) {
-			if (busy) return;
 			direction = pose;
 			blockedSites.clear();
 		}

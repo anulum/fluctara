@@ -1131,7 +1131,7 @@ export function mountVolume(root, select, fallback) {
 		const selected = showSites && anchor(model.selected);
 		const clipped = selected && selected[2] > cut;
 		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
-		const behind = atlas?.behindSkin(camera, cut, Boolean(settle));
+		const behind = atlas?.behindSkin(camera, cut);
 		updateSectionReadout(level, cut, selected, clipped, behind);
 
 		// An expanded layer list can push the canvas off screen even while
@@ -1459,10 +1459,10 @@ export function mountVolume(root, select, fallback) {
 		if (!atlas) return;
 		const point = atlas.anchor(id);
 		const cut = sectionPlane(Number(section.value));
-		if (!atlas.behindSkin(orientation(), cut, false)?.(point)) return;
+		if (!atlas.behindSkin(orientation(), cut)?.(point)) return;
 		for (const yaw of [0, Math.PI / 2, 3 * Math.PI / 2, Math.PI]) {
 			const camera = [Math.cos(yaw), Math.sin(yaw), 0, 1];
-			if (!atlas.behindSkin(camera, cut, false)?.(point)) {
+			if (!atlas.behindSkin(camera, cut)?.(point)) {
 				angle = yaw;
 				tilt = 0;
 				return;

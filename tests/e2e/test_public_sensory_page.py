@@ -2520,6 +2520,46 @@ def test_surface_section_tracks_registered_sites(public_page: Page, public_site_
         page.context.close()
 
 
+def test_skin_visibility_during_rotation(public_page: Page, public_site_url: str) -> None:
+    """Keep the far chest marked behind skin on both moving and settled frames."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_label("Reference anatomy").select_option("female")
+        page.get_by_label("Atlas region").select_option("full")
+        page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        page.get_by_role("button", name="Turn 180°").click()
+        status = page.get_by_text("Selected site behind skin", exact=False)
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        status.wait_for()
+        frames = status.evaluate("""async status => {
+            const [body, overlay] = document.querySelectorAll('.volume-scene canvas');
+            const frames = [];
+            const observer = new MutationObserver(() => frames.push([
+                body.height, !status.hidden && status.textContent.includes('behind skin')
+            ]));
+            observer.observe(body, {attributes: true, attributeFilter: ['height']});
+            try {
+                overlay.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight'}));
+                const end = performance.now() + 5000;
+                while (frames.length < 2 && performance.now() < end) {
+                    await new Promise(requestAnimationFrame);
+                }
+                return frames;
+            } finally {
+                observer.disconnect();
+            }
+        }""")
+        assert len(frames) == 2 and frames[0][0] < frames[1][0], frames
+        assert all(behind for _, behind in frames), frames
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_skin_occlusion_follows_camera_and_layers(public_page: Page, public_site_url: str) -> None:
     """A chest marker remains registered but lies behind the skin in the reverse view."""
     page, errors, exceptions, external = _open_audited_page(
