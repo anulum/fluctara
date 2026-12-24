@@ -377,10 +377,44 @@ def _callibri_procedure(device: DeviceType, mode: str, rate_hz: int) -> BenchPro
     )
 
 
+def _freeeeg_procedure(device: DeviceType) -> BenchProcedure:
+    """Check the serial driver's physical inputs once, regardless of their ExG labels."""
+    info = DEVICE_CATALOG[device]
+    return BenchProcedure(
+        procedure_id=f"bench.eeg.{device.value}.signal_path",
+        version=1,
+        title=f"{info.display_name} serial inputs over BrainFlow",
+        device_types=frozenset({device}),
+        transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+        tier=EvidenceTier.SIGNAL_PATH,
+        steps=(
+            "Keep the board off the body. Record the unit digest, hardware revision, firmware "
+            "and input wiring. Select its local serial port.",
+            f"Capture ten minutes at {info.sample_rate} Hz. Verify {len(info.eeg_channels)} "
+            "distinct inputs in connector order. Count each input once across EEG, EMG and "
+            "ECG. Exclude the marker and packet number.",
+            "Check polarity and row order with a documented bench signal. Compare the packet "
+            "counter across wraparound and record any gaps.",
+            "Reconnect on the same port. Record one more minute, seal both sessions and "
+            "compare their decoded samples with replay.",
+        ),
+        rationale=(
+            "The driver reads a one-byte packet number and signed 24-bit inputs "
+            "(BrainFlow 5.24.0, freeeeg/freeeeg.cpp:172-177). The descriptor supplies a "
+            "nominal rate only. No amplitude tolerance is established.",
+        ),
+        checks=_rate_checks(info.sample_rate, f"{device.value}.sample_rate"),
+        counter=CounterSpec(modulus=256, divisor=1),
+    )
+
+
 _SPECIFIC = (
     _CYTON,
     _CYTON_DAISY,
     _BRAINBIT,
+    _freeeeg_procedure(DeviceType.FREEEEG32),
+    _freeeeg_procedure(DeviceType.FREEEEG128),
+    _freeeeg_procedure(DeviceType.IRONBCI_32),
     _callibri_procedure(DeviceType.CALLIBRI_EEG, "eeg", 250),
     _callibri_procedure(DeviceType.CALLIBRI_EMG, "emg", 1000),
     _callibri_procedure(DeviceType.CALLIBRI_ECG, "ecg", 125),

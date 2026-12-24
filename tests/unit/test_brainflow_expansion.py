@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from brainflow.board_shim import BoardShim
+from brainflow.board_shim import BoardShim, BrainFlowInputParams
 from brainflow.data_filter import DataFilter
 from fastapi.testclient import TestClient
 
@@ -34,6 +34,7 @@ from fluctara.devices.bench.replay import replay_brainflow_capture, replay_confo
 from fluctara.devices.bench.session import bench_device_info, record_brainflow_session
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
+from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro.brainflow_adapter import (
     UNIT_NOT_CITED,
@@ -44,6 +45,11 @@ from fluctara.devices.neuro.brainflow_adapter import (
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 
+SERIAL_BOARDS = {
+    DeviceType.FREEEEG32: (32, 512),
+    DeviceType.FREEEEG128: (128, 256),
+    DeviceType.IRONBCI_32: (32, 512),
+}
 BRAINBIT = (DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED)
 CALLIBRI = {
     DeviceType.CALLIBRI_EEG: ("eeg", 250),
@@ -52,7 +58,10 @@ CALLIBRI = {
 }
 
 
-@pytest.fixture(params=[*BRAINBIT, *CALLIBRI], ids=["native", "bled112", "eeg", "emg", "ecg"])
+@pytest.fixture(
+    params=[*BRAINBIT, *CALLIBRI, *SERIAL_BOARDS],
+    ids=["native", "bled112", "eeg", "emg", "ecg", "freeeeg32", "freeeeg128", "ironbci32"],
+)
 def device(request: pytest.FixtureRequest) -> DeviceType:
     """Select each local transport and signal mode independently."""
     return DeviceType(request.param.value)
@@ -74,7 +83,8 @@ def playback(device: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
     else:
         for row in descr["eeg_channels"]:
             data[row] = row * 10
-        data[descr["battery_channel"]] = -1
+        if device in BRAINBIT:
+            data[descr["battery_channel"]] = -1
         if device is DeviceType.BRAINBIT:
             data[6:9] = 5200
     path = tmp_path / "board.csv"
@@ -118,6 +128,18 @@ def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
     assert frame.time.role is TimeRole.SYNTHETIC_SIMULATION
     assert frame.source.source_kind.startswith("brainflow.playback.")
     values = signal_frame_channels(frame)
+    if device in SERIAL_BOARDS:
+        count, rate = SERIAL_BOARDS[device]
+        assert frame.sampling_rate.numerator_hz == rate * frame.sampling_rate.denominator
+        assert [(c.measure_id, c.unit_ucum) for c in frame.channels] == [
+            ("emg.potential", "uV"),
+            *[("eeg.potential", "uV")] * (count - 2),
+            ("ecg.potential", "uV"),
+            ("event.marker", "1"),
+        ]
+        assert all(c.body_site is None for c in frame.channels)
+        assert [v[0] for v in values] == [*range(10, 10 * count + 1, 10), 0]
+        return
     if device in CALLIBRI:
         mode, rate = CALLIBRI[device]
         assert frame.sampling_rate.numerator_hz == rate * frame.sampling_rate.denominator
@@ -165,12 +187,23 @@ def test_board_playback_respects_consent_and_withdrawal(
         assert manager.latest_data(owner=owner) is None
         manager.disconnect(denied["device_id"], owner=owner)
         grant_biometrics(owner)
-        conn = manager.connect(device, owner=owner, brainflow_playback=playback)
+        montage = None
+        if device in SERIAL_BOARDS:
+            count, _ = SERIAL_BOARDS[device]
+            montage = BrainFlowExgMontage.model_validate(
+                [{"row": 1, "modality": "emg"}, {"row": count, "modality": "ecg"}]
+            )
+        conn = manager.connect(
+            device, owner=owner, brainflow_playback=playback, brainflow_exg_montage=montage
+        )
         assert conn["qualification"] == IntegrationStatus.SIMULATED.value
         _await_sample(lambda: manager.latest_data(owner=owner) is not None)
         data = manager.latest_data(owner=owner)
         assert data is not None
         _check_frame(device, SignalFrame.model_validate(data["frame"]))
+        if device in SERIAL_BOARDS:
+            assert len(data["eeg_channels"]) == SERIAL_BOARDS[device][0] - 2
+            assert len(data["emg_channels"]) == len(data["ecg_channels"]) == 1
         response = client.post(
             "/api/v1/privacy/consent",
             headers={"Authorization": f"Bearer {create_token(owner, get_auth_secret())}"},
@@ -219,6 +252,9 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     assert capture.authority is CaptureAuthority.SYNTHETIC_FIXTURE
     mode, rate = CALLIBRI.get(device, ("eeg", 250))
     family = "callibri" if device in CALLIBRI else "brainbit"
+    if device in SERIAL_BOARDS:
+        family = device.value
+        rate = SERIAL_BOARDS[device][1]
     assert capture.procedure_id == f"bench.{mode}.{family}.signal_path"
     replay = replay_brainflow_capture(capture, bench_device_info(capture))
     assert replay.matches
@@ -239,3 +275,51 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     assert checks["declared_rate_hz"] is (CheckOutcome.PASS if matching_rate else CheckOutcome.FAIL)
     assert checks["signal_path_reference"] is CheckOutcome.NOT_MEASURED
     assert record.verdict is (BenchVerdict.INCOMPLETE if matching_rate else BenchVerdict.FAIL)
+
+
+@pytest.mark.parametrize("device", SERIAL_BOARDS, ids=lambda d: d.value)
+def test_serial_inputs_are_shared_without_duplicating_samples(device: DeviceType) -> None:
+    """Default to EEG once per physical row even when the descriptor lists three uses."""
+    count, rate = SERIAL_BOARDS[device]
+    info = DEVICE_CATALOG[device]
+    descr = BoardShim.get_board_descr(info.board_id, 0)
+    rows = tuple(range(1, count + 1))
+    for key in ("eeg_channels", "ecg_channels", "emg_channels"):
+        assert tuple(descr[key]) == rows
+    assert info.eeg_channels == rows
+    assert info.sample_rate == descr["sampling_rate"] == rate
+    (layout,) = describe_brainflow_presets(info.board_id)
+    assert layout.row_indices == (*rows, count + 2)
+    assert [c.measure_id for c in layout.channels] == ["eeg.potential"] * count + ["event.marker"]
+
+
+@pytest.mark.parametrize("device", SERIAL_BOARDS, ids=lambda d: d.value)
+def test_serial_decoder_reads_signed_samples_and_counter_wrap(device: DeviceType) -> None:
+    """Send generated packets to BrainFlow's serial decoder without attaching a device."""
+    count, _ = SERIAL_BOARDS[device]
+    # BrainFlow 5.24.0 freeeeg/freeeeg.cpp:137-178 discards the first packet for alignment.
+    counts = [-8388608, *range(2, count), 8388607]
+    payload = b"".join(value.to_bytes(3, "big", signed=True) for value in counts)
+    stream = b"".join(
+        bytes([0xA0, counter]) + payload + bytes([0xC0]) for counter in (254, 255, 0, 1)
+    ) + bytes([0xA0])
+    master, slave = os.openpty()
+    try:
+        params = BrainFlowInputParams()
+        params.serial_port = os.ttyname(slave)
+        board = BoardShim(DEVICE_CATALOG[device].board_id, params)
+        board.prepare_session()
+        try:
+            board.start_stream()
+            assert os.write(master, stream) == len(stream)
+            _await_sample(lambda: board.get_board_data_count() >= 3)
+            data = board.get_board_data()
+            assert list(data[0]) == [255, 0, 1]
+            expected = np.array(counts) * (2.5 / 8 * 1e6 / (2**23 - 1))
+            for sample in data[1 : count + 1].T:
+                np.testing.assert_allclose(sample, expected, rtol=1e-6)
+        finally:
+            board.release_session()
+    finally:
+        os.close(slave)
+        os.close(master)

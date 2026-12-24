@@ -335,6 +335,19 @@ _CALLIBRI_SIGNAL = UnitCitation(
 _MARKER = UnitCitation(
     "1", LIBRARY_CODE, f"{_BF}board.cpp:170-178, :201 (the caller's insert_marker value)"
 )
+# All three boards use the same serial decoder. The ExG names alias the same rows.
+_FREEEEG = MappingProxyType(
+    {
+        "eeg_channels": UnitCitation(
+            "uV",
+            LIBRARY_CODE,
+            f"{_BF}board_controller.cpp:164-171, freeeeg/freeeeg.cpp:137,172-177 "
+            "(signed 24-bit counts times 2.5 V / (2^23 - 1) / 8 times 1e6, "
+            "freeeeg/inc/freeeeg.h:39-40)",
+        ),
+        "marker_channel": _MARKER,
+    }
+)
 _OPENBCI_EEG = UnitCitation(
     "uV", LIBRARY_CODE, f"{_BF}openbci/cyton.cpp:95-97 (4.5 V / (2^23 - 1) / gain * 1e6)"
 )
@@ -455,6 +468,9 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
         9: MappingProxyType({"eeg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         10: MappingProxyType({"emg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         11: MappingProxyType({"ecg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
+        17: _FREEEEG,  # FreeEEG32
+        52: _FREEEEG,  # FreeEEG128
+        65: _FREEEEG,  # IronBCI32
         # UNICORN_BOARD: g.tec's library delivers the values and BrainFlow copies them unscaled.
         8: MappingProxyType(
             {
