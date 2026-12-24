@@ -83,7 +83,7 @@ Who it's for
 - **Device and wearable makers** who want a ready adapter layer
   (|metric:device_types| catalogued device types across EEG, HR, fNIRS, and
   metabolic sensors; |metric:device_adapters_unqualified| with an unqualified
-  local adapter and none hardware-qualified yet) feeding a closed-loop engine.
+  adapter and none hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation, or biofeedback
   products on a documented API rather than a black-box audio file.
 

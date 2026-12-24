@@ -1,7 +1,7 @@
 Device Integration
 ==================
 
-``GET /api/v1/devices/catalog`` lists 35 device types. For each it names every
+``GET /api/v1/devices/catalog`` lists the device types. For each it names every
 path by which the device's data could reach FLUCTARA, the status of that path
 and what it still needs. No device is hardware-qualified, and a device that
 cannot be connected is refused with its requirement instead of being replaced
@@ -18,10 +18,13 @@ Device status
      - Devices
      - How
    * - Adapter implemented, unqualified
-     - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown,
-       EmotiBit, Lab Streaming Layer streams
-     - A local installation with the device attached (BrainFlow USB dongle,
-       Bluetooth or LAN; or local-network LSL outlet).
+     - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Muse 2016 (also
+       via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black,
+       BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32,
+       FreeEEG128, IronBCI32, EmotiBit, Shimmer3 GSR+, Lab Streaming Layer
+       streams
+     - A local installation with the device attached (BrainFlow over USB, a
+       serial port, Bluetooth or LAN; or local-network LSL outlet).
    * - Adapter implemented, unqualified
      - Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, generic
        Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion,
@@ -42,6 +45,17 @@ Device status
      - Emotiv EPOC X and Insight
      - Need the Emotiv Cortex app on the user's computer and an Emotiv client
        ID and licence.
+   * - Not integrated
+     - PiEEG
+     - The current BrainFlow driver loses the polarity of the EEG voltages.
+   * - Not integrated
+     - ANT Neuro eego (14 amplifiers)
+     - The driver writes voltage and impedance into the same rows; the two
+       must be told apart first.
+   * - Not integrated
+     - OYMotion gForcePro, gForceDual
+     - The Windows driver supplies raw counts that need a verified calibration
+       to microvolts.
    * - Not integrated
      - HeartMath
      - Its Bluetooth profile has not been verified.

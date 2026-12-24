@@ -1,15 +1,18 @@
 # Device Integration
 
-`GET /api/v1/devices/catalog` lists 35 device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. [Devices & Hardware Integration](../api/devices.md) describes the statuses.
+`GET /api/v1/devices/catalog` lists the device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. [Devices & Hardware Integration](../api/devices.md) describes the statuses.
 
 ## Device status
 
 | Status | Devices | How |
 |--------|---------|-----|
-| Adapter implemented, unqualified | OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit, Lab Streaming Layer streams | A local installation with the device attached (BrainFlow USB dongle, Bluetooth or LAN; or local-network LSL outlet). |
+| Adapter implemented, unqualified | OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Muse 2016 (also via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black, BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32, FreeEEG128, IronBCI32, EmotiBit, Shimmer3 GSR+, Lab Streaming Layer streams | A local installation with the device attached (BrainFlow over USB, a serial port, Bluetooth or LAN; or local-network LSL outlet). |
 | Adapter implemented, unqualified | Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, generic Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion, Muse 2/S | Browser Chromium Web Bluetooth: Polar H10 PMD (`130 Hz` ECG, Pan-Tompkins RR, causal `4 Hz` ECG-derived respiration surrogate per Moody et al. 1985 [not validated against a respiration reference], and `25/50/100/200 Hz` ACC), Polar Verity Sense PMD (`55/135 Hz` 4-channel optical PPG, quality-gated optical PPI with `[250, 2,000] ms` artefact bounds, and `52 Hz` ACC), Movesense open GATT SensorData Protocol (`125–500 Hz` ECG, HR/RR, 9-axis IMU, temperature; Movesense MD medical firmware not integrated), standard Bluetooth SIG `0x180D`/`0x1822`/`0x1809`, WebSerial or WebUSB; Safari, iOS WebKit and Firefox need a local host. |
 | Simulated | Synthetic EEG, Synthetic Heart Rate | Generated in the server for testing; never a physical signal. |
 | Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
+| Not integrated | PiEEG | The current BrainFlow driver loses the polarity of the EEG voltages. |
+| Not integrated | ANT Neuro eego (14 amplifiers) | The driver writes voltage and impedance into the same rows; the two must be told apart first. |
+| Not integrated | OYMotion gForcePro, gForceDual | The Windows driver supplies raw counts that need a verified calibration to microvolts. |
 | Not integrated | HeartMath | Its Bluetooth profile has not been verified. |
 | Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |
 | Adapter implemented, unqualified | Fitbit | Once the operator configures Google Health, import saved readings under Settings → Integrations → Google Health with fresh Google OAuth consent. There is no live device stream. [Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about). |

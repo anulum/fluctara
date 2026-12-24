@@ -388,7 +388,7 @@ def count_pyo3_exports(root: Path) -> tuple[int, int]:
 
 
 def load_device_counts(root: Path = _REPO_ROOT) -> tuple[int, int]:
-    """Count catalogued device types and those with an unqualified local adapter.
+    """Count catalogued device types and those with an unqualified adapter.
 
     Returns
     -------
@@ -437,7 +437,7 @@ def documented_values(
         supplies ``version`` and the combined ``coverage_floor``
         (``[tool.coverage.report] fail_under``).
     devices
-        Catalogued device types and unqualified local adapters; loaded from the
+        Catalogued device types and unqualified adapters; loaded from the
         catalogue when omitted.
 
     Returns

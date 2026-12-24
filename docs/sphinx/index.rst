@@ -43,7 +43,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
        ORM-backed persistent stores
    * - **Devices**
      - |metric:device_types| catalogued device types
-       (|metric:device_adapters_unqualified| with an unqualified local adapter;
+       (|metric:device_adapters_unqualified| with an unqualified adapter;
        none hardware-qualified yet)
    * - **Tests**
      - |metric:total_tests| (|metric:python_tests| Python +

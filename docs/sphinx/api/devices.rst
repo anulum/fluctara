@@ -47,10 +47,15 @@ No device is ``hardware_qualified``; that needs a record in the
 ``brainflow_local`` or ``lsl_local`` adapter that a user-local runtime can open
 with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI
 Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE),
-Muse 2 and Muse S (BrainFlow's native Bluetooth boards), Neurosity Crown (on
-the same network), EmotiBit (local LAN PPG, EDA, skin temperature and 6-axis
-IMU) and local-network Lab Streaming Layer (``lsl_stream``) inlets. Local
-hardware transports are disabled under the hosted production profile
+Muse 2, Muse S and Muse 2016 (BrainFlow's native Bluetooth boards; Muse 2016
+also through a BLED112 dongle), Enophone (paired over Bluetooth first), BrainBit
+and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112
+dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on
+the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first
+paired headset is opened), EmotiBit (local LAN PPG, EDA, skin temperature and
+6-axis IMU), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth
+serial port; EDA only) and local-network Lab Streaming Layer (``lsl_stream``)
+inlets. Local hardware transports are disabled under the hosted production profile
 (``FLUCTARA_PRODUCTION=true`` or ``FLUCTARA_LOCAL_HARDWARE_ENABLED=false``),
 where physical opens fail closed with HTTP 409 or a WebSocket error. Every
 other physical type is refused with 409 and its requirements before any
