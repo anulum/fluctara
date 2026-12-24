@@ -17,18 +17,18 @@ trap 'rm -rf -- "$scratch"' EXIT
 
 cd "$scratch"
 lychee_archive="lychee-x86_64-unknown-linux-gnu.tar.gz"
-vale_archive="vale_3.30.0_Linux_64-bit.tar.gz"
+vale_archive="vale_3.33.1_Linux_64-bit.tar.gz"
 axe_archive="axe-core-4.14.1.tgz"
 curl --fail --silent --show-error --location --retry 3 -O \
     "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/$lychee_archive"
 curl --fail --silent --show-error --location --retry 3 -O \
-    "https://github.com/vale-cli/vale/releases/download/v3.30.0/$vale_archive"
+    "https://github.com/vale-cli/vale/releases/download/v3.33.1/$vale_archive"
 curl --fail --silent --show-error --location --retry 3 -O \
     "https://registry.npmjs.org/axe-core/-/$axe_archive"
 
 sha256sum -c <<CHECKSUMS
 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  $lychee_archive
-7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819  $vale_archive
+72ea3b5b3fd73a06c036e30327feba0d0f90b76bb0921164be389f3feeea6bf1  $vale_archive
 CHECKSUMS
 printf '%s  %s\n' \
     '1477dafa598d8d065f273d6af302aa203c02e83131707b7fa648cd41bd3d6b734f8c22a0dab86ee6a6f64b8afbe804b214d36db85a2826965edfb3a0b9d546b5' \

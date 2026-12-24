@@ -63,7 +63,7 @@ The Python package degrades gracefully without the Rust extension.
 
 ## Dockerfile checks
 
-With Hadolint 2.16.1 on `PATH`, run `bash tools/lint_dockerfiles.sh` from the repository root.
+With Hadolint 2.17.0 on `PATH`, run `bash tools/lint_dockerfiles.sh` from the repository root.
 CI verifies the Linux x86-64 release checksum before running the same check.
 Preflight and CI require both `Dockerfile` and `.devcontainer/Dockerfile` in Git and lint
 tracked `Dockerfile`, `Dockerfile.*` and `*.dockerfile` names at any depth, ignoring case.

@@ -40,7 +40,7 @@
 | Exact versions of the build and analysis tools, among them maturin, mypy, bandit and ruff | `pyproject.toml`, `.pre-commit-config.yaml` |
 | Dependency auditing in CI: `pip-audit`, `cargo audit`, `bandit` medium+ gate | `ci.yml` |
 | Secret scan on every push: gitleaks v8.30.1 (pinned revision, Go checksum database) over the whole history, a planted-secret negative control; staged changes scanned by the tracked pre-commit hook | `ci-security.yml`, `.gitleaks.toml`, `.pre-commit-config.yaml` |
-| Release-pinned linters verified at their published digest: hadolint 2.16.1 (all tracked Dockerfiles, including the development container) and typos 1.53.0 (spelling, with the same release frozen in the pre-commit hook) | `ci-static-analysis.yml`, `.pre-commit-config.yaml`, `.typos.toml` |
+| Release-pinned linters verified at their published digest: hadolint 2.17.0 (all tracked Dockerfiles, including the development container) and typos 1.53.0 (spelling, with the same release frozen in the pre-commit hook) | `ci-static-analysis.yml`, `.pre-commit-config.yaml`, `.typos.toml` |
 | Every digest, advisory and version pin is checked at its source before it lands | commit messages |
 
 ## Policy for published packages
