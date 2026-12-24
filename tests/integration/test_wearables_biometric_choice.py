@@ -20,13 +20,14 @@ import hmac
 import json
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.api.v1.privacy import biometric_choice_given, get_rights_store, reset_rights_store
 from fluctara.devices import wearables_compat
 from fluctara.devices.wearables_compat import (
     WearablesCompatibilityService,
@@ -35,6 +36,7 @@ from fluctara.devices.wearables_compat import (
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.overtaking_support import held_after_check, withdraw_beside
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -193,3 +195,98 @@ def test_forgetting_counts_what_went_and_never_creates_the_service() -> None:
     signature = _terra_signature(payload)
     assert service.terra.process_webhook(payload, signature)["retained"] is False
     assert service.terra._webhooks.get(simulated, []) == []
+
+
+def test_withdrawal_waits_for_an_admitted_terra_delivery() -> None:
+    """A signed delivery admitted before withdrawal must disappear before renewal."""
+    owner = _as("wear-race")
+    sender = _as("wear-provider")
+    _grant("wear-race")
+    user = {"user_id": "terra-race", "provider": "OURA", "reference_id": "wear-race"}
+    assert _webhook(sender, {"type": "auth", "user": user})["retained"] is True
+    assert _retained("terra-race") == 1
+    daily = {"type": "daily", "user": {"user_id": "terra-race"}, "data": [{"steps": 41}]}
+    consent = "/api/v1/privacy/consent"
+    with ThreadPoolExecutor(2) as pool:
+        with held_after_check(biometric_choice_given.__code__) as (checked, resume):
+            delivery = pool.submit(_webhook, sender, daily)
+            assert checked.wait(60)
+            withdrawal = withdraw_beside(
+                pool, lambda: owner.post(f"{consent}/withdraw/PUR-BIOMETRIC")
+            )
+            assert not withdrawal.done()
+            assert _retained("terra-race") == 0
+            resume.set()
+            assert delivery.result(60)["retained"] is True
+        assert withdrawal.result(60).json() == {"withdrawn": True}
+    assert _retained("terra-race") == 0
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    assert owner.post(consent, json=grant).status_code == 200
+    assert _retained("terra-race") == 0
+    assert _webhook(sender, {**daily, "data": [{"steps": 42}]})["retained"] is True
+    assert _retained("terra-race") == 1
+
+
+def test_terra_readings_need_an_established_connection() -> None:
+    """An early daily event must never escape the account's erasure inventory."""
+    client = _as("wear-early")
+    _grant("wear-early")
+    user = {"user_id": "terra-early", "provider": "OURA", "reference_id": "wear-early"}
+    daily = {"type": "daily", "user": user, "data": [{"steps": 71}]}
+    assert _webhook(client, daily)["retained"] is False
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+    assert _retained("terra-early") == 0
+    assert _webhook(client, {"type": "auth", "user": user})["retained"] is False
+    assert _retained("terra-early") == 0
+
+
+def test_terra_reconnection_uses_only_the_incoming_owners_choice() -> None:
+    """A new owner receives neither the old grant nor any of the old events."""
+    sender = _as("wear-sender")
+    _grant("wear-first")
+    first = {"user_id": "terra-switch", "reference_id": "wear-first", "provider": "OURA"}
+    second = {**first, "reference_id": "wear-second"}
+    assert _webhook(sender, {"type": "auth", "user": first})["retained"] is True
+    assert _webhook(sender, {"type": "daily", "user": first, "data": [{"steps": 82}]})["retained"]
+    assert _webhook(sender, {"type": "auth", "user": second})["retained"] is False
+    service = wearables_compat._service
+    assert service is not None
+    old = service.rights_process("access", "wear-first", "old-link")["artifact"]
+    new = service.rights_process("portability", "wear-second", "new-link")["artifact"]
+    assert old["terra_webhooks"] == {}
+    assert new["terra_webhooks"] == {"terra-switch": []}
+    assert new["counts"]["terra_webhook_events"] == 0
+    _grant("wear-second")
+    assert _webhook(sender, {"type": "daily", "user": first})["retained"] is False
+    assert _webhook(sender, {"type": "daily", "user": second})["retained"] is True
+    assert _webhook(sender, {"type": "auth", "user": second, "id": 2})["retained"] is True
+    assert service.rights_process("erasure", "wear-first", "erase-old")["record_count"] == 0
+    assert _retained("terra-switch") == 2
+    erased = service.rights_process("erasure", "wear-second", "erase-new")
+    assert erased["record_count"] == 3
+    assert erased["status"] == "delayed"
+    assert _retained("terra-switch") == 0
+    assert service.rights_process("access", "wear-second", "after")["record_count"] == 0
+
+
+def test_terra_reconnection_overtakes_an_admitted_delivery() -> None:
+    """A delivery checked against the previous connection cannot append after replacement."""
+    sender = _as("wear-agent")
+    _grant("wear-old")
+    _grant("wear-new")
+    user = {"user_id": "terra-changing", "reference_id": "wear-old"}
+    assert _webhook(sender, {"type": "auth", "user": user})["retained"]
+    daily = {"type": "daily", "user": user, "data": [{"steps": 83}]}
+    with (
+        ThreadPoolExecutor(2) as pool,
+        held_after_check(biometric_choice_given.__code__) as (checked, resume),
+    ):
+        delivery = pool.submit(_webhook, sender, daily)
+        assert checked.wait(60)
+        auth = {"type": "auth", "user": {**user, "reference_id": "wear-new"}}
+        assert pool.submit(_webhook, sender, auth).result(60)["retained"]
+        resume.set()
+        assert delivery.result(60)["retained"] is False
+    assert _retained("terra-changing") == 1

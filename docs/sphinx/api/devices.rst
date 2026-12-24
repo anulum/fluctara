@@ -403,12 +403,13 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
    * - ``/api/v2/terra``
      - ``POST /connect/simulated`` creates a simulated Terra user owned by the
        caller; its data routes return generated values marked
-       ``simulated: true``. Signed webhooks are verified; an event is
-       retained only when the owning account (the connection's
-       ``reference_id``) has made the biometric choice, and the answer says
-       so in ``retained``. An ``auth`` event adds or replaces the Terra user,
-       ``deauth`` and ``access_revoked`` remove it together with the events
-       retained for it, and other events only record their time.
+       ``simulated: true``. Each signed ``auth`` event establishes a connection and checks the incoming
+       account's ``PUR-BIOMETRIC`` choice before storing the event.
+       A change of owner removes previous events.
+       Readings require an established connection and the owner's consent.
+       A reading received before linking, with a conflicting account, or during
+       a replacement that invalidates its consent check returns ``retained: false``.
+       Matching ``deauth`` and ``access_revoked`` events remove the connection and its readings.
        ``GET /status`` reports ``simulated_only``.
      - ``POST /connect/widget`` answers 501 and returns no widget URL. Data
        routes for a user added by a real webhook answer 501, because nothing

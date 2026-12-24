@@ -9,7 +9,7 @@
 
 No paid Terra plan or API key is held, so the connection widget and real data retrieval are
 refused with 501. Simulated connections are owned by the account that made them, which is
-their ``reference_id``. Terra's signed webhook is verified against ``TERRA_WEBHOOK_SECRET``.
+their ``reference_id``. We verify Terra's signature with ``FLUCTARA_TERRA_SIGNING_SECRET``.
 Each delivery is processed once across workers through the shared replay store. A delivery
 is retained only when the owning account has made the biometric choice.
 """
@@ -22,19 +22,20 @@ import os
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from hashlib import sha256
 from typing import Any
 
 from fluctara.devices.wearables_compat_bridges.common import (
-    SubjectSummary,
     iso,
     now_utc,
-    rights_value,
     stable_seed,
     unavailable,
+)
+from fluctara.devices.wearables_compat_bridges.terra_connections import TerraConnections
+from fluctara.devices.wearables_compat_bridges.terra_connections import (
+    TerraUserRecord as TerraUserRecord,
 )
 from fluctara.refusals import RequestRefusal
 from fluctara.webhooks.replay_store import (
@@ -160,40 +161,8 @@ class WebhookConfigurationError(RuntimeError):
     """
 
 
-@dataclass
-class TerraUserRecord:
-    """A Terra user owned by one account, simulated or authorised by webhook."""
-
-    user_id: str
-    provider: str
-    reference_id: str | None = None
-    scopes: list[str] = field(default_factory=list)
-    created_at: datetime = field(default_factory=now_utc)
-    last_webhook_update: datetime | None = None
-    simulated: bool = False
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return the record's public fields."""
-        return {
-            "user_id": self.user_id,
-            "provider": self.provider,
-            "reference_id": self.reference_id,
-            "last_webhook_update": iso(self.last_webhook_update)
-            if self.last_webhook_update
-            else None,
-            "scopes": list(self.scopes),
-            "created_at": iso(self.created_at),
-            "simulated": self.simulated,
-        }
-
-
-class TerraBridge:
+class TerraBridge(TerraConnections):
     """The Terra routes' service: each account's Terra connections and retained webhooks."""
-
-    def __init__(self) -> None:
-        """Start with no Terra connection and no retained webhook."""
-        self._users: dict[str, TerraUserRecord] = {}
-        self._webhooks: dict[str, list[dict[str, Any]]] = {}
 
     def status(self) -> dict[str, Any]:
         """Report the Terra bridge, which serves simulated users only."""
@@ -241,7 +210,8 @@ class TerraBridge:
             scopes=["activity", "sleep", "daily", "body", "nutrition"],
             simulated=True,
         )
-        self._users[terra_user.user_id] = terra_user
+        with self._lock:
+            self._users[terra_user.user_id] = terra_user
         return {
             "status": "connected",
             "message": f"Simulated {normalized_provider} user connected",
@@ -250,22 +220,24 @@ class TerraBridge:
 
     def users(self, caller_id: str) -> dict[str, Any]:
         """List the Terra users the caller owns, oldest first."""
-        users = sorted(
-            (item for item in self._users.values() if item.reference_id == caller_id),
-            key=lambda item: item.created_at,
-        )
-        return {"count": len(users), "users": [user.to_dict() for user in users]}
+        with self._lock:
+            users = sorted(
+                (item for item in self._users.values() if item.reference_id == caller_id),
+                key=lambda item: item.created_at,
+            )
+            return {"count": len(users), "users": [user.to_dict() for user in users]}
 
     def disconnect_user(self, caller_id: str, terra_user_id: str) -> dict[str, Any]:
         """Remove one of the caller's Terra users and its retained webhooks."""
-        # Only the caller who owns the Terra connection (its ``reference_id``)
-        # may disconnect it; a foreign or missing id is refused identically.
-        record = self._users.get(terra_user_id)
-        if record is None or record.reference_id != caller_id:
-            raise RequestRefusal(f"Unknown Terra user: {terra_user_id}")
-        self._users.pop(terra_user_id, None)
-        self._webhooks.pop(terra_user_id, None)
-        return {"status": "disconnected", "user_id": terra_user_id}
+        with self._lock:
+            # Only the caller who owns the Terra connection (its ``reference_id``)
+            # may disconnect it; a foreign or missing id is refused identically.
+            record = self._users.get(terra_user_id)
+            if record is None or record.reference_id != caller_id:
+                raise RequestRefusal(f"Unknown Terra user: {terra_user_id}")
+            self._users.pop(terra_user_id, None)
+            self._webhooks.pop(terra_user_id, None)
+            return {"status": "disconnected", "user_id": terra_user_id}
 
     def sleep(
         self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
@@ -351,8 +323,8 @@ class TerraBridge:
         """Verify a Terra webhook's signature, track auth and deauth events, and retain it.
 
         The event is retained only for a connection owned by an account (its ``reference_id``,
-        from the known Terra user or else from the event) for which ``may_retain`` says yes;
-        the route passes the account's biometric choice. The default keeps nothing. A
+        from the new link on ``auth`` or the existing link for readings) with consent.
+        The route passes the account's biometric choice. The default keeps nothing. A
         ``deauth`` or ``access_revoked`` event removes the Terra user together with the events
         retained for it, which no account could reach once the user is gone. A verified
         delivery that was already processed returns ``already processed`` and does not run
@@ -388,39 +360,14 @@ class TerraBridge:
             provider = str(user.get("provider") or "UNKNOWN").upper()
             timestamp = now_utc()
 
-            known = self._users.get(user_id)
-            owner = known.reference_id if known is not None else user.get("reference_id")
-            retained = bool(user_id and isinstance(owner, str) and owner and may_retain(owner))
-            if retained:
-                self._webhooks.setdefault(user_id, []).append(
-                    {
-                        "event_type": event_type,
-                        "timestamp": iso(timestamp),
-                        "data": data,
-                    }
-                )
-
-            if event_type == "auth" and user_id:
-                normalized_provider = (
-                    provider if provider in TERRA_SUPPORTED_PROVIDERS else "GARMIN"
-                )
-                existing = self._users.get(user_id)
-                self._users[user_id] = TerraUserRecord(
-                    user_id=user_id,
-                    provider=normalized_provider,
-                    reference_id=user.get("reference_id"),
-                    scopes=list(
-                        user.get("scopes") or ["activity", "sleep", "daily", "body", "nutrition"]
-                    ),
-                    created_at=existing.created_at if existing else timestamp,
-                    last_webhook_update=timestamp,
-                )
-            elif event_type in {"deauth", "access_revoked"} and user_id:
-                self._users.pop(user_id, None)
-                self._webhooks.pop(user_id, None)
-                retained = False
-            elif user_id and user_id in self._users:
-                self._users[user_id].last_webhook_update = timestamp
+            retained = self._receive(
+                user_id,
+                event_type,
+                data,
+                timestamp,
+                provider if provider in TERRA_SUPPORTED_PROVIDERS else "GARMIN",
+                may_retain,
+            )
 
             result = {
                 "event_type": event_type,
@@ -446,56 +393,6 @@ class TerraBridge:
             now=observed_at,
         )
         return result
-
-    def _ids_of(self, subject_id: str) -> set[str]:
-        """Return the Terra user ids whose connection belongs to the subject."""
-        return {
-            terra_id
-            for terra_id, record in self._users.items()
-            if record.reference_id == subject_id
-        }
-
-    def subject_summary(self, subject_id: str) -> SubjectSummary:
-        """Count the subject's Terra connections and retained webhook events."""
-        terra_ids = self._ids_of(subject_id)
-        return SubjectSummary(
-            providers=frozenset(self._users[terra_id].provider for terra_id in terra_ids),
-            counts={
-                "terra_connections": len(terra_ids),
-                "terra_webhook_events": sum(
-                    len(self._webhooks.get(terra_id, [])) for terra_id in terra_ids
-                ),
-            },
-            reconciliation_required=any(
-                not self._users[terra_id].simulated for terra_id in terra_ids
-            ),
-        )
-
-    def export_subject(self, subject_id: str) -> dict[str, Any]:
-        """Export the subject's Terra connections and retained webhook events."""
-        terra_ids = sorted(self._ids_of(subject_id))
-        return {
-            "terra_users": [
-                rights_value(self._users[terra_id].to_dict()) for terra_id in terra_ids
-            ],
-            "terra_webhooks": rights_value(
-                {terra_id: self._webhooks.get(terra_id, []) for terra_id in terra_ids}
-            ),
-        }
-
-    def purge_subject(self, subject_id: str) -> None:
-        """Drop the subject's Terra connections and their retained webhook events."""
-        for terra_id in self._ids_of(subject_id):
-            self._users.pop(terra_id, None)
-            self._webhooks.pop(terra_id, None)
-
-    def forget_readings(self, user_id: str) -> int:
-        """Drop the retained webhook events of the subject's Terra connections; return how many."""
-        forgotten = 0
-        for terra_id, record in self._users.items():
-            if record.reference_id == user_id:
-                forgotten += len(self._webhooks.pop(terra_id, []))
-        return forgotten
 
     def _validate_provider(self, provider: str) -> str:
         """Normalise a Terra provider name, refusing one Terra does not support."""

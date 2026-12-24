@@ -417,6 +417,9 @@ class TestTerraSignatureVerification:
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", "s3cr3t")
         payload = '{"type":"daily","user":{"user_id":"terra-1","reference_id":"owner-1"}}'
         timestamp = str(int(time.time()))
+        link = payload.replace('"daily"', '"auth"')
+        link_digest = hmac.new(b"s3cr3t", f"{timestamp}.{link}".encode(), sha256).hexdigest()
+        service.terra.process_webhook(link, f"t={timestamp},v1={link_digest}")
         digest = hmac.new(b"s3cr3t", f"{timestamp}.{payload}".encode(), sha256).hexdigest()
         header = f"t={timestamp},v1={digest}"
         calls = {"n": 0}

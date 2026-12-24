@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
+from threading import Event
+from types import CodeType
 from typing import TYPE_CHECKING
 
 from fluctara.api.v1.privacy import get_rights_store
@@ -24,6 +27,41 @@ if TYPE_CHECKING:
     from httpx2 import Response
 
 _WAIT_SECONDS = 60.0
+
+
+@contextmanager
+def held_after_check(check: CodeType) -> Iterator[tuple[Event, Event]]:
+    """Pause the first request returning from a real consent check.
+
+    Parameters
+    ----------
+    check : CodeType
+        Code of the consent check to observe in the request thread.
+
+    Yields
+    ------
+    tuple[Event, Event]
+        The first event signals the return. Set the second to resume the request.
+    """
+    checked, resume = Event(), Event()
+
+    def hold(_code: CodeType, _offset: int, _value: object) -> None:
+        """Observe the real check without replacing it."""
+        if not checked.is_set():
+            checked.set()
+            assert resume.wait(_WAIT_SECONDS)
+
+    monitor = sys.monitoring
+    tool = next(number for number in (3, 4) if monitor.get_tool(number) is None)
+    monitor.use_tool_id(tool, "request held after its check")
+    try:
+        monitor.register_callback(tool, monitor.events.PY_RETURN, hold)
+        monitor.set_local_events(tool, check, monitor.events.PY_RETURN)
+        yield checked, resume
+    finally:
+        resume.set()
+        monitor.clear_tool_id(tool)
+        monitor.free_tool_id(tool)
 
 
 def _erasure_waits() -> bool:

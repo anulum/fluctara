@@ -15,12 +15,8 @@ keeps its readings in memory under a lock, one in memory without a lock, one in 
 from __future__ import annotations
 
 import math
-import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
-from threading import Event
-from types import CodeType
 from typing import Any
 from uuid import uuid4
 
@@ -34,7 +30,7 @@ from fluctara.intelligence.continuous_monitor_compat import get_continuous_monit
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.privacy.admissions import choice_admissions
 from fluctara.voiceai.suite import VoiceAI
-from tests.overtaking_support import withdraw_beside
+from tests.overtaking_support import held_after_check, withdraw_beside
 
 _CONSENT = "/api/v1/privacy/consent"
 _WITHDRAW = f"{_CONSENT}/withdraw/PUR-BIOMETRIC"
@@ -99,30 +95,6 @@ def owner(client: TestClient, grant_biometrics: Callable[[str], None]) -> str:
     return user
 
 
-@contextmanager
-def _held_after_the_check() -> Iterator[tuple[Event, Event]]:
-    """Hold the next request that has passed the check until the second event is set."""
-    checked, resume = Event(), Event()
-
-    def hold(_code: CodeType, _offset: int, _value: object) -> None:
-        """Observe the real check without replacing it."""
-        if not checked.is_set():
-            checked.set()
-            assert resume.wait(_WAIT_SECONDS)
-
-    monitor = sys.monitoring
-    tool = next(number for number in (3, 4) if monitor.get_tool(number) is None)
-    monitor.use_tool_id(tool, "request held after its check")
-    try:
-        monitor.register_callback(tool, monitor.events.PY_RETURN, hold)
-        monitor.set_local_events(tool, require_biometric_choice.__code__, monitor.events.PY_RETURN)
-        yield checked, resume
-    finally:
-        resume.set()
-        monitor.clear_tool_id(tool)
-        monitor.free_tool_id(tool)
-
-
 @pytest.mark.parametrize("prepare", [_gaze, _baseline, _voice])
 def test_reading_of_an_overtaken_request_is_erased(
     client: TestClient, owner: str, prepare: Callable[[TestClient, str], _Reading]
@@ -132,7 +104,7 @@ def test_reading_of_an_overtaken_request_is_erased(
     assert client.post(path, json=body).status_code == 200
     assert stored() == 1
     with ThreadPoolExecutor(2) as pool:
-        with _held_after_the_check() as (checked, resume):
+        with held_after_check(require_biometric_choice.__code__) as (checked, resume):
             request = pool.submit(client.post, path, json=body)
             assert checked.wait(_WAIT_SECONDS)
             withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
@@ -164,7 +136,7 @@ def test_a_new_choice_waits_for_the_erasure(client: TestClient, owner: str) -> N
     path, body, stored = _baseline(client, owner)
     grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
     with ThreadPoolExecutor(3) as pool:
-        with _held_after_the_check() as (checked, resume):
+        with held_after_check(require_biometric_choice.__code__) as (checked, resume):
             request = pool.submit(client.post, path, json=body)
             assert checked.wait(_WAIT_SECONDS)
             withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
