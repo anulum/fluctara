@@ -282,7 +282,15 @@ def test_shared_inputs_do_not_enable_interval_feedback() -> None:
         item = models[model]
         assert set(item["site_ids"]) == {"scalp-eeg", "chest-ecg", "surface-emg"}
         assert {loop["id"] for loop in item["loops"]} == {"sws-plas", "theta-gamma"}
-    for model in ("freeeeg32", "freeeeg128"):
+    for model in (
+        "freeeeg32",
+        "freeeeg128",
+        "callibri_eeg",
+        "callibri_ecg",
+        "callibri_emg",
+        "ironbci_32",
+        "pieeg",
+    ):
         assert models[model]["price_class"] == "unknown"
     assert models["callibri_ecg"]["loops"] == []
     assert models["callibri_emg"]["loops"] == []

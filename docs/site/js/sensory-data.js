@@ -12629,8 +12629,8 @@
         "platforms": [
           "Raspberry Pi (planned)"
         ],
-        "price_class": "mid",
-        "price_label": "€250–€1,500",
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
         "goals": [
           "eeg-research"
         ],
@@ -12933,8 +12933,8 @@
         "platforms": [
           "Local desktop host"
         ],
-        "price_class": "mid",
-        "price_label": "€250–€1,500",
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
         "goals": [
           "eeg-research"
         ],
@@ -12997,8 +12997,8 @@
         "platforms": [
           "Local desktop host"
         ],
-        "price_class": "mid",
-        "price_label": "€250–€1,500",
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
         "goals": [],
         "loops": [],
         "qualification": {
@@ -13044,8 +13044,8 @@
         "platforms": [
           "Local desktop host"
         ],
-        "price_class": "mid",
-        "price_label": "€250–€1,500",
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
         "goals": [],
         "loops": [],
         "qualification": {
@@ -13231,8 +13231,8 @@
         "platforms": [
           "Local desktop host"
         ],
-        "price_class": "mid",
-        "price_label": "€250–€1,500",
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
         "goals": [
           "eeg-research"
         ],
