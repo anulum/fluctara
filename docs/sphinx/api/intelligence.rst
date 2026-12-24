@@ -226,6 +226,12 @@ features and configured provider. Both counts refer to the signed-in account.
 ``users_with_patterns`` is 1 when the account has learned patterns.
 Each field is 0 when its record is absent.
 
+**Coach status.** ``GET /api/v2/coach/status`` reports service capabilities
+and two counts for the signed-in account. ``user_count`` is 1 if the account
+has a coach profile and 0 otherwise. ``session_count`` includes the account's
+retained v2 and v3 sessions, even if it has no profile. Reading status
+does not create a profile.
+
 **Biometric choice.** Both protocol generators require explicit ``PUR-BIOMETRIC``
 consent for a supplied ``current_state`` object, including an empty object. Omit it
 or send ``null`` for a template without state hints. A goal and experience level

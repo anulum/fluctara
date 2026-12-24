@@ -52,12 +52,12 @@ router_v2 = APIRouter(prefix="/api/v2/coach", tags=["coach-v2"])
 
 
 @router_v2.get("/status")
-def coach_v2_status() -> dict[str, Any]:
-    """Report the service capabilities and how many profiles and sessions are held."""
+def coach_v2_status(caller: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report capabilities and the caller's profile and retained v2 and v3 session counts."""
     with _LOCK:
-        user_count = len(_profiles)
-        session_count = sum(len(v) for v in _sessions_by_user.values()) + sum(
-            len(v) for v in _v3_sessions_by_user.values()
+        user_count = int(caller in _profiles)
+        session_count = len(_sessions_by_user.get(caller, ())) + len(
+            _v3_sessions_by_user.get(caller, ())
         )
     return {
         "service": "ai_coach",

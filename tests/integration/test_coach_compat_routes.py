@@ -139,6 +139,32 @@ class TestCoachV2Status:
         client.post("/api/v3/coach/record", json=_v3_session())
         assert client.get("/api/v2/coach/status").json()["session_count"] == 3
 
+    def test_status_isolates_profiles_and_both_session_versions(self, client: TestClient) -> None:
+        """Only the authenticated account contributes to either count."""
+        alice = _bearer("alice")
+
+        def counts(account: str) -> tuple[int, int]:
+            """Read status with the same query string for both token subjects."""
+            response = client.get("/api/v2/coach/status?user_id=alice", headers=_bearer(account))
+            assert response.status_code == 200, response.text
+            body = response.json()
+            profiles, sessions = body["user_count"], body["session_count"]
+            assert type(profiles) is int and type(sessions) is int
+            return profiles, sessions
+
+        assert client.get("/api/v2/coach/preferences/alice", headers=alice).status_code == 200
+        assert (
+            client.post("/api/v3/coach/record", headers=alice, json=_v3_session()).status_code
+            == 200
+        )
+        assert counts(USER) == (0, 0)
+        assert counts("alice") == (1, 1)
+
+        assert client.post("/api/v2/coach/session/record", json=_v2_session()).status_code == 200
+        assert client.post("/api/v3/coach/record", json=_v3_session()).status_code == 200
+        assert counts(USER) == (0, 2)
+        assert counts("alice") == (1, 1)
+
 
 class TestCoachV2Recommend:
     """Ranked recommendations from self-assessment, readings and a requested goal."""
