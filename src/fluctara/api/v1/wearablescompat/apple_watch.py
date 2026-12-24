@@ -156,7 +156,7 @@ def sync_healthkit(
     request: HealthKitSyncRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Report the HealthKit sample counts retained for the caller."""
+    """Count the caller's samples in the returned rolling UTC interval, including both ends."""
     return get_wearables_compat_service().apple_watch.sync_healthkit(user_id, request.days_back)
 
 
@@ -165,7 +165,10 @@ def push_healthkit_data(
     request: PushDataRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Accept HealthKit samples from a companion app; non-numeric values are 400."""
+    """Accept samples from a companion app. Invalid readings or timestamps return 400.
+
+    Heart rate and RR timestamps use ISO 8601. Times without an offset mean UTC.
+    """
     _require_biometric_choice(user_id)
     try:
         return get_wearables_compat_service().apple_watch.push_data(
@@ -186,7 +189,7 @@ def get_daily_summary(
 ) -> dict[str, Any]:
     """Summarise one day of pushed HealthKit samples; without ``date``, the current UTC day.
 
-    A sample that arrives without a timestamp is stamped in UTC.
+    Offsets are converted to UTC before selecting the day. Missing times default to now.
     """
     try:
         parsed = _iso_date(query_date, "date") if query_date else datetime.now(UTC).date()

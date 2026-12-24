@@ -13,7 +13,7 @@ import hmac
 import json
 import time
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -859,7 +859,13 @@ class TestAppleWatchConnectedPaths:
             "/api/v2/apple-watch/healthkit/push",
             json={
                 "data_type": "heart_rate",
-                "samples": [{"heart_rate": 61, "timestamp": "2099-05-05T10:00:00"}],
+                "samples": [
+                    {
+                        "heart_rate": 61,
+                        "timestamp": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+                    },
+                    {"heart_rate": 63},
+                ],
             },
         )
         r = c.post("/api/v2/apple-watch/healthkit/sync", json={"days_back": 7})

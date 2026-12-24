@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -28,6 +28,7 @@ from fluctara.devices.wearables_compat_bridges.common import (
     SubjectSummary,
     iso,
     now_utc,
+    parse_timestamp,
     rights_value,
 )
 from fluctara.refusals import RequestRefusal
@@ -68,6 +69,26 @@ def _numeric_sample_value(value: Any, field: str) -> float:
 
 _HR_FIELDS = ("heart_rate", "hr_bpm", "value")
 _RR_FIELDS = ("hr_rr_ms", "rr_ms", "value")
+
+
+def _sample_time(sample: dict[str, Any]) -> datetime | None:
+    """Read an instant in UTC, skipping undated or malformed legacy samples."""
+    stamp = sample.get("timestamp")
+    if not isinstance(stamp, str):
+        return None
+    try:
+        return parse_timestamp(stamp).astimezone(UTC)
+    except ValueError, OverflowError:
+        return None
+
+
+def _window_count(samples: list[dict[str, Any]], start: datetime, end: datetime) -> int:
+    """Count retained samples in the inclusive interval returned by the sync route."""
+    return sum(
+        1
+        for sample in samples
+        if (stamp := _sample_time(sample)) is not None and start <= stamp <= end
+    )
 
 
 def _reading(
@@ -249,12 +270,12 @@ class AppleWatchBridge:
         return result
 
     def sync_healthkit(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Report retained HealthKit sample counts; no HealthKit request is made."""
+        """Count retained HealthKit samples in the requested rolling UTC window."""
         samples = self._samples.get(user_id, {})
         end_date = now_utc()
         start_date = end_date - timedelta(days=days_back)
-        hrv_count = len(samples.get("hrv", []))
-        hr_count = len(samples.get("heart_rate", []))
+        hrv_count = _window_count(samples.get("hrv", []), start_date, end_date)
+        hr_count = _window_count(samples.get("heart_rate", []), start_date, end_date)
         return {
             "status": "sync_requested",
             "user_id": user_id,
@@ -274,6 +295,10 @@ class AppleWatchBridge:
         metric = "hr_bpm" if bucket_name == "heart_rate" else "hr_rr_ms"
         for sample in samples:
             if bucket_name in {"heart_rate", "hrv"}:
+                if sample.get("timestamp") is not None and _sample_time(sample) is None:
+                    raise RequestRefusal(
+                        "sample timestamp must be an ISO 8601 date or time in UTC range"
+                    )
                 value = _reading(sample, fields, metric)
                 if value is not None:
                     readings.append(value)
@@ -298,13 +323,13 @@ class AppleWatchBridge:
         day_str = day.isoformat()
         hr_values = self._daily_values(
             user_id,
-            day_str,
+            day,
             ("heart_rate", "hr"),
             _HR_FIELDS,
         )
         hrv_values = self._daily_values(
             user_id,
-            day_str,
+            day,
             ("hrv", "rr", "hrv_rr"),
             _RR_FIELDS,
         )
@@ -342,7 +367,7 @@ class AppleWatchBridge:
     def _daily_values(
         self,
         user_id: str,
-        day_str: str,
+        day: date,
         bucket_names: tuple[str, ...],
         value_fields: tuple[str, ...],
     ) -> list[float]:
@@ -351,7 +376,8 @@ class AppleWatchBridge:
         values: list[float] = []
         for bucket_name in bucket_names:
             for item in samples.get(bucket_name, []):
-                if not str(item.get("timestamp", "")).startswith(day_str):
+                stamp = _sample_time(item)
+                if stamp is None or stamp.date() != day:
                     continue
                 value = _reading(item, value_fields)
                 if value is not None:

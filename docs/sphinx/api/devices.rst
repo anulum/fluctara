@@ -394,6 +394,13 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
        for heart rate (``heart_rate``, ``hr_bpm``, ``value``) and RR intervals
        (``hr_rr_ms``, ``rr_ms``, ``value``). Numeric strings are accepted.
        Booleans and empty strings are invalid.
+       ``POST /healthkit/sync`` counts retained samples from the last ``days_back``
+       days (1 to 90, default 7). Both ends of the returned UTC interval count.
+       Heart rate and RR timestamps use ISO 8601. A missing timestamp defaults
+       to receipt time. A timestamp without an offset means UTC.
+       Invalid timestamps reject the batch with 400. Older records with unreadable
+       timestamps are excluded from both counts and daily summaries.
+       The daily summary converts offsets to UTC before selecting a calendar day.
        ``GET /daily-summary`` takes a
        ``date``, by default the current UTC day. ``POST /connect-simulated``
        adds a watch marked ``simulated: true``.

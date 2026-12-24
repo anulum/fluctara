@@ -21,6 +21,7 @@ import json
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -309,8 +310,9 @@ def test_rejected_watch_batch_leaves_no_readings(
     session = client.post(f"{_WATCH}/session/start", json={"device_id": "batch"}).json()
     state = f"{_WATCH}/session/{session['session_id']}/state"
     push = f"{_WATCH}/healthkit/push"
-    valid = {key: 71, "timestamp": "2026-12-24T07:01:00Z"}
-    summary = f"{_WATCH}/daily-summary?date=2026-12-24"
+    instant = datetime.now(UTC) - timedelta(hours=1)
+    valid = {key: 71, "timestamp": instant.isoformat()}
+    summary = f"{_WATCH}/daily-summary?date={instant.date()}"
     assert client.post(push, json={"data_type": kind, "samples": [valid]}).status_code == 200
     before = client.get(summary).json()
     next_sample = {**valid, key: 72}
@@ -349,3 +351,91 @@ def test_watch_alias_priority_matches_daily_summary(
     state = client.get(f"{_WATCH}/session/{session['session_id']}/state").json()
     summary = client.get(f"{_WATCH}/daily-summary?date=2026-12-24").json()
     assert state["metrics"][average] == summary[average] == 0
+
+
+def test_watch_window_counts_only_samples_in_the_returned_range() -> None:
+    """A wider window includes older readings, never future or other accounts' data."""
+    _grant("watch-window")
+    client = _as("watch-window")
+    now = datetime.now(UTC)
+    offsets = (-48, -12, 12)
+    for kind in ("hr", "rr"):
+        samples = [
+            {
+                "timestamp": (now + timedelta(hours=h))
+                .astimezone(timezone(timedelta(hours=14)))
+                .isoformat(),
+                "value": 71,
+            }
+            for h in offsets
+        ]
+        reply = client.post(
+            f"{_WATCH}/healthkit/push", json={"data_type": kind, "samples": samples}
+        )
+        assert reply.json() == {"status": "received", "count": 3}
+    _grant("watch-separate")
+    other = _as("watch-separate")
+    assert (
+        other.post(
+            f"{_WATCH}/healthkit/push", json={"data_type": "hr", "samples": [{"value": 90}]}
+        ).status_code
+        == 200
+    )
+    for days, count in ((1, 1), (3, 2)):
+        synced = client.post(f"{_WATCH}/healthkit/sync", json={"days_back": days}).json()
+        interval = synced["date_range"]
+        assert datetime.fromisoformat(interval["end"]) - datetime.fromisoformat(
+            interval["start"]
+        ) == timedelta(days=days)
+        assert (synced["heart_rate_samples"], synced["hrv_samples"]) == (count, count)
+
+
+def test_watch_utc_day_uses_the_instant_instead_of_the_date_prefix() -> None:
+    """Offset timestamps cross midnight in either direction. Naive timestamps mean UTC."""
+    _grant("watch-midnight")
+    client = _as("watch-midnight")
+    samples = [
+        {"timestamp": "2026-03-01T00:15:00+01:00", "value": 60},
+        {"timestamp": "2026-02-28T23:45:00-01:00", "value": 80},
+        {"timestamp": "2026-03-01T00:00:00", "value": 70},
+        {"timestamp": "2026-03-02T00:00:00Z", "value": 90},
+    ]
+    for kind, average in (("heart_rate", "heart_rate_avg"), ("hrv", "hrv_rr_ms_avg")):
+        assert (
+            client.post(
+                f"{_WATCH}/healthkit/push", json={"data_type": kind, "samples": samples}
+            ).status_code
+            == 200
+        )
+        for day, expected in (("2026-02-28", 60), ("2026-03-01", 75), ("2026-03-02", 90)):
+            assert client.get(f"{_WATCH}/daily-summary?date={day}").json()[average] == expected
+
+
+def test_watch_invalid_timestamp_rejects_the_batch_before_any_write() -> None:
+    """A malformed or unrepresentable timestamp leaves no partial data."""
+    _grant("watch-bad-date")
+    client = _as("watch-bad-date")
+    for timestamp in ("2026-02-30T10:00:00Z", "0001-01-01T00:00:00+01:00", 42):
+        body = {
+            "data_type": "hr",
+            "samples": [{"value": 71}, {"value": 72, "timestamp": timestamp}],
+        }
+        refused = client.post(f"{_WATCH}/healthkit/push", json=body)
+        assert refused.status_code == 400
+        assert client.get(f"{_WATCH}/daily-summary").json()["valid"] is False
+
+
+def test_watch_legacy_bad_dates_do_not_hide_valid_samples() -> None:
+    """A malformed historical timestamp with today's prefix cannot enter either count."""
+    _grant("watch-legacy")
+    client = _as("watch-legacy")
+    instant = datetime.now(UTC) - timedelta(hours=1)
+    body = {"data_type": "hr", "samples": [{"timestamp": instant.isoformat(), "value": 71}]}
+    assert client.post(f"{_WATCH}/healthkit/push", json=body).status_code == 200
+    service = wearables_compat._service
+    assert service is not None
+    historical = service.apple_watch._samples["watch-legacy"]["heart_rate"]
+    historical.extend([{"timestamp": f"{instant.date()}-invalid", "value": 80}, {"value": 92}])
+    summary = client.get(f"{_WATCH}/daily-summary?date={instant.date()}").json()
+    assert (summary["heart_rate_samples"], summary["heart_rate_avg"]) == (1, 71)
+    assert client.post(f"{_WATCH}/healthkit/sync", json={}).json()["heart_rate_samples"] == 1
