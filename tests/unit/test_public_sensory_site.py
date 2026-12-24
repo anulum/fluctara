@@ -31,6 +31,7 @@ from tools.public_sensory_content import (
     MANUFACTURER_LINKS,
     NON_PRODUCT_CATALOG_DEVICES,
     PLAIN_STATUS_LABELS,
+    QUALIFICATION_RECORDS,
     SYNTHETIC_CATALOG_DEVICES,
     MarkerPlacement,
     RuntimeDeviceEntry,
@@ -483,9 +484,25 @@ def test_manufacturer_links_contract_and_refusals() -> None:
         validate_snapshot(bad_counts)
 
     bad_breakdown = _clone_snapshot()
-    bad_breakdown["interfaces"][0]["status_breakdown"] = "✓ Works today"
+    bad_breakdown["interfaces"][0]["status_breakdown"] = "✓ Adapter ready · hardware unverified"
     with pytest.raises(SensorySiteError, match="status_breakdown differs"):
         validate_snapshot(bad_breakdown)
+
+
+def test_available_adapter_never_implies_verified_hardware() -> None:
+    """Filters, aggregate counts and the static directory disclose the hardware limit."""
+    snapshot = _load_snapshot_from_js()
+    html = SENSORY_HTML.read_text(encoding="utf-8")
+    label = "Adapter ready · hardware unverified"
+    assert label in html
+    assert not any(record.qualified for record in QUALIFICATION_RECORDS.values())
+    assert "No physical device has been verified yet." in html
+    assert "Works today" not in html
+    assert "works today" not in str(snapshot).lower()
+    assert '<option value="works_today">' + label + "</option>" in html
+    for name in ("guide", "map", "lab", "ecosystem"):
+        script = SENSORY_HTML.parents[1] / "js" / f"sensory-{name}.js"
+        assert "works today" not in script.read_text(encoding="utf-8").lower()
 
 
 def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_integration() -> None:
@@ -522,7 +539,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
         seen_catalog_devices.add(dt_val)
         expected_tier = project_integration_status(DEVICE_CATALOG[dt].integration)
         expected_chip = {
-            "works_today": ("s-works", "✓ Works today"),
+            "works_today": ("s-works", "✓ Adapter ready · hardware unverified"),
             "simulated": ("s-sim", "◈ Simulated"),
             "planned": ("s-planned", "○ Planned"),
         }[expected_tier]
@@ -547,13 +564,26 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     interfaces = snapshot["interfaces"]
     assert isinstance(interfaces, Sequence)
     by_id = {str(item["id"]): item for item in interfaces if isinstance(item, Mapping)}
-    assert by_id["surface-emg"]["status_breakdown"] == "✓ 4 works today · ○ 2 planned"
     assert (
-        by_id["scalp-eeg"]["status_breakdown"] == "✓ 17 works today · ◈ 1 simulated · ○ 4 planned"
+        by_id["surface-emg"]["status_breakdown"]
+        == "✓ 4 with adapters · hardware unverified · ○ 2 planned"
     )
-    assert by_id["chest-ecg"]["status_breakdown"] == "✓ 7 works today · ◈ 1 simulated · ○ 1 planned"
-    assert by_id["chest-hr"]["status_breakdown"] == "✓ 2 works today · ○ 1 planned"
-    assert by_id["chest-breath"]["status_breakdown"] == "✓ 1 works today · ○ 1 planned"
+    assert (
+        by_id["scalp-eeg"]["status_breakdown"]
+        == "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned"
+    )
+    assert (
+        by_id["chest-ecg"]["status_breakdown"]
+        == "✓ 7 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned"
+    )
+    assert (
+        by_id["chest-hr"]["status_breakdown"]
+        == "✓ 2 with adapters · hardware unverified · ○ 1 planned"
+    )
+    assert (
+        by_id["chest-breath"]["status_breakdown"]
+        == "✓ 1 with adapters · hardware unverified · ○ 1 planned"
+    )
 
     # Device cards use plain customer language while keeping raw enums in technical_detail.
     for item in interfaces:

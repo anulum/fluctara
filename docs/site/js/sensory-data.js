@@ -14,7 +14,7 @@
   "manufacturer_disclaimer": "Manufacturer names and links identify the devices. No affiliation or endorsement is implied.",
   "status_labels": {
     "works_today": {
-      "label": "Works today",
+      "label": "Adapter ready · hardware unverified",
       "glyph": "✓",
       "catalog": "adapter_implemented_unqualified",
       "meaning": "Adapter implemented; hardware not yet qualified."
@@ -1213,7 +1213,7 @@
         "simulated": 1,
         "planned": 4
       },
-      "status_breakdown": "✓ 17 works today · ◈ 1 simulated · ○ 4 planned",
+      "status_breakdown": "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned",
       "callout_status": "✓17 · ◈1 · ○4",
       "has_simulated": true,
       "views": [
@@ -1249,13 +1249,13 @@
           "device_type": "openbci_cyton",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_serial",
             "web_usb"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
           "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
@@ -1270,13 +1270,13 @@
           "device_type": "openbci_cyton_daisy",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_serial",
             "web_usb"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
           "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
@@ -1291,12 +1291,12 @@
           "device_type": "openbci_ganglion",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (adapter implemented · not yet hardware-qualified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (Adapter ready · hardware unverified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
           "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
@@ -1311,12 +1311,12 @@
           "device_type": "muse_2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1331,12 +1331,12 @@
           "device_type": "muse_s",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1352,11 +1352,11 @@
           "device_type": "muse_2016",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
           "technical_detail": "device_type=muse_2016 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1372,11 +1372,11 @@
           "device_type": "muse_2016_bled",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
           "technical_detail": "device_type=muse_2016_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1392,11 +1392,11 @@
           "device_type": "callibri_eeg",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time.",
           "technical_detail": "device_type=callibri_eeg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "BrainBit",
@@ -1412,11 +1412,11 @@
           "device_type": "freeeeg32",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "NeuroIDSS",
@@ -1432,11 +1432,11 @@
           "device_type": "freeeeg128",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "NeuroIDSS",
@@ -1452,11 +1452,11 @@
           "device_type": "ironbci_32",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "PiEEG",
@@ -1492,11 +1492,11 @@
           "device_type": "enophone",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
           "technical_detail": "device_type=enophone · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "ENO",
@@ -1512,11 +1512,11 @@
           "device_type": "brainbit",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values.",
           "technical_detail": "device_type=brainbit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "BrainBit",
@@ -1532,11 +1532,11 @@
           "device_type": "brainbit_bled",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport.",
           "technical_detail": "device_type=brainbit_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "BrainBit",
@@ -1552,12 +1552,12 @@
           "device_type": "neurosity_crown",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "vendor_sdk"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same network as the Crown, which broadcasts its stream. Vendor SDK (planned · not integrated yet): The Neurosity SDK and account sign-in are not integrated.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation on the same network as the Crown, which broadcasts its stream. Vendor SDK (planned · not integrated yet): The Neurosity SDK and account sign-in are not integrated.",
           "technical_detail": "device_type=neurosity_crown · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], vendor_sdk [not_integrated]",
           "manufacturer": {
             "manufacturer": "Neurosity",
@@ -1572,11 +1572,11 @@
           "device_type": "unicorn_hybrid_black",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery.",
           "technical_detail": "device_type=unicorn_hybrid_black · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "g.tec medical engineering",
@@ -1591,11 +1591,11 @@
           "device_type": "lsl_stream",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "lsl_local"
           ],
-          "detail": "Local Lab Streaming Layer (LSL) (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name.",
+          "detail": "Local Lab Streaming Layer (LSL) (Adapter ready · hardware unverified): Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name.",
           "technical_detail": "device_type=lsl_stream · integration=adapter_implemented_unqualified · paths: lsl_local [adapter_implemented_unqualified]"
         },
         {
@@ -1826,8 +1826,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front"
@@ -1853,12 +1853,12 @@
           "device_type": "muse_2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1874,12 +1874,12 @@
           "device_type": "muse_s",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1936,8 +1936,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front",
@@ -1972,12 +1972,12 @@
           "device_type": "muse_2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1993,12 +1993,12 @@
           "device_type": "muse_s",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -2015,11 +2015,11 @@
           "device_type": "muse_2016",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
           "technical_detail": "device_type=muse_2016 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -2036,11 +2036,11 @@
           "device_type": "muse_2016_bled",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
           "technical_detail": "device_type=muse_2016_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -2310,8 +2310,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front"
@@ -2388,8 +2388,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front"
@@ -2414,12 +2414,12 @@
           "device_type": "polar_h10",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
           "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -2435,11 +2435,11 @@
           "device_type": "movesense_hr2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Movesense",
@@ -2455,11 +2455,11 @@
           "device_type": "movesense_flash",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Movesense",
@@ -2512,7 +2512,7 @@
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 7 works today · ◈ 1 simulated · ○ 1 planned",
+      "status_breakdown": "✓ 7 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
       "callout_status": "✓7 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
@@ -2538,12 +2538,12 @@
           "device_type": "polar_h10",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
           "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -2558,11 +2558,11 @@
           "device_type": "movesense_hr2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Movesense",
@@ -2577,11 +2577,11 @@
           "device_type": "movesense_flash",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Movesense",
@@ -2596,11 +2596,11 @@
           "device_type": "callibri_ecg",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time.",
           "technical_detail": "device_type=callibri_ecg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "BrainBit",
@@ -2616,11 +2616,11 @@
           "device_type": "freeeeg32",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "NeuroIDSS",
@@ -2636,11 +2636,11 @@
           "device_type": "freeeeg128",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "NeuroIDSS",
@@ -2656,11 +2656,11 @@
           "device_type": "ironbci_32",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "PiEEG",
@@ -2746,7 +2746,7 @@
         "simulated": 0,
         "planned": 1
       },
-      "status_breakdown": "✓ 2 works today · ○ 1 planned",
+      "status_breakdown": "✓ 2 with adapters · hardware unverified · ○ 1 planned",
       "callout_status": "✓2 · ○1",
       "has_simulated": false,
       "views": [
@@ -2772,11 +2772,11 @@
           "device_type": "generic_ble_hr",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=generic_ble_hr · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         },
         {
@@ -2786,12 +2786,12 @@
           "device_type": "polar_verity",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
           "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -2862,7 +2862,7 @@
         "simulated": 0,
         "planned": 1
       },
-      "status_breakdown": "✓ 1 works today · ○ 1 planned",
+      "status_breakdown": "✓ 1 with adapters · hardware unverified · ○ 1 planned",
       "callout_status": "✓1 · ○1",
       "has_simulated": false,
       "views": [
@@ -2955,8 +2955,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front",
@@ -2989,11 +2989,11 @@
           "device_type": "emotibit",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
           "technical_detail": "device_type=emotibit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "EmotiBit",
@@ -3008,11 +3008,11 @@
           "device_type": "shimmer3_gsr_plus",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R.",
           "technical_detail": "device_type=shimmer3_gsr_plus · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Shimmer",
@@ -3028,11 +3028,11 @@
           "device_type": "generic_ble_plx",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=generic_ble_plx · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         },
         {
@@ -3042,11 +3042,11 @@
           "device_type": "generic_ble_thermometer",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=generic_ble_thermometer · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         }
       ],
@@ -3396,7 +3396,7 @@
         "simulated": 0,
         "planned": 2
       },
-      "status_breakdown": "✓ 4 works today · ○ 2 planned",
+      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 2 planned",
       "callout_status": "✓4 · ○2",
       "has_simulated": false,
       "views": [
@@ -3430,11 +3430,11 @@
           "device_type": "callibri_emg",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time.",
           "technical_detail": "device_type=callibri_emg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "BrainBit",
@@ -3490,11 +3490,11 @@
           "device_type": "freeeeg32",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "NeuroIDSS",
@@ -3510,11 +3510,11 @@
           "device_type": "freeeeg128",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "NeuroIDSS",
@@ -3530,11 +3530,11 @@
           "device_type": "ironbci_32",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
           "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "PiEEG",
@@ -3738,8 +3738,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front",
@@ -3876,8 +3876,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front"
@@ -3965,8 +3965,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front",
@@ -4119,8 +4119,8 @@
         "simulated": 0,
         "planned": 0
       },
-      "status_breakdown": "✓ Works today",
-      "callout_status": "✓ Works today",
+      "status_breakdown": "✓ Adapter ready · hardware unverified",
+      "callout_status": "✓ Adapter ready · hardware unverified",
       "has_simulated": false,
       "views": [
         "front",
@@ -12073,7 +12073,7 @@
         "manufacturer_name": "OpenBCI",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local",
           "web_serial",
@@ -12119,7 +12119,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
         "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
@@ -12143,7 +12143,7 @@
         "manufacturer_name": "OpenBCI",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local",
           "web_serial",
@@ -12189,7 +12189,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
         "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
@@ -12213,7 +12213,7 @@
         "manufacturer_name": "OpenBCI",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local",
           "web_bluetooth"
@@ -12256,7 +12256,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (adapter implemented · not yet hardware-qualified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (Adapter ready · hardware unverified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
         "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
@@ -12284,7 +12284,7 @@
         "manufacturer_name": "Muse (Interaxon)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local",
           "web_bluetooth"
@@ -12327,7 +12327,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Muse (Interaxon)",
@@ -12355,7 +12355,7 @@
         "manufacturer_name": "Muse (Interaxon)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local",
           "web_bluetooth"
@@ -12398,7 +12398,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Muse (Interaxon)",
@@ -12425,7 +12425,7 @@
         "manufacturer_name": "Muse (Interaxon)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12464,7 +12464,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
         "technical_detail": "device_type=muse_2016 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Muse (Interaxon)",
@@ -12491,7 +12491,7 @@
         "manufacturer_name": "Muse (Interaxon)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12530,7 +12530,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
         "technical_detail": "device_type=muse_2016_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Muse (Interaxon)",
@@ -12555,7 +12555,7 @@
         "manufacturer_name": "ENO",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12594,7 +12594,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
         "technical_detail": "device_type=enophone · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "ENO",
@@ -12668,7 +12668,7 @@
         "manufacturer_name": "Neurosity",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local",
           "vendor_sdk"
@@ -12710,7 +12710,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same network as the Crown, which broadcasts its stream. Vendor SDK (planned · not integrated yet): The Neurosity SDK and account sign-in are not integrated.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation on the same network as the Crown, which broadcasts its stream. Vendor SDK (planned · not integrated yet): The Neurosity SDK and account sign-in are not integrated.",
         "technical_detail": "device_type=neurosity_crown · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], vendor_sdk [not_integrated]",
         "manufacturer": {
           "manufacturer": "Neurosity",
@@ -12734,7 +12734,7 @@
         "manufacturer_name": "g.tec medical engineering",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12771,7 +12771,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery.",
         "technical_detail": "device_type=unicorn_hybrid_black · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "g.tec medical engineering",
@@ -12795,7 +12795,7 @@
         "manufacturer_name": "BrainBit",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12834,7 +12834,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows or macOS. Use one discoverable headset. Four EEG channels at 250 Hz. Electrode resistance and battery rows hold the last reported values.",
         "technical_detail": "device_type=brainbit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "BrainBit",
@@ -12859,7 +12859,7 @@
         "manufacturer_name": "BrainBit",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12898,7 +12898,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. Four EEG channels at 250 Hz. The battery row has no verified unit. BrainFlow has deprecated this transport.",
         "technical_detail": "device_type=brainbit_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "BrainBit",
@@ -12923,7 +12923,7 @@
         "manufacturer_name": "BrainBit",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -12962,7 +12962,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time.",
         "technical_detail": "device_type=callibri_eeg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "BrainBit",
@@ -12987,7 +12987,7 @@
         "manufacturer_name": "BrainBit",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -13009,7 +13009,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time.",
         "technical_detail": "device_type=callibri_emg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "BrainBit",
@@ -13034,7 +13034,7 @@
         "manufacturer_name": "BrainBit",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -13056,7 +13056,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time.",
         "technical_detail": "device_type=callibri_ecg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "BrainBit",
@@ -13085,7 +13085,7 @@
         "manufacturer_name": "NeuroIDSS",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -13124,7 +13124,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
         "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "NeuroIDSS",
@@ -13153,7 +13153,7 @@
         "manufacturer_name": "NeuroIDSS",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -13192,7 +13192,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
         "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "NeuroIDSS",
@@ -13221,7 +13221,7 @@
         "manufacturer_name": "PiEEG",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -13260,7 +13260,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
         "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "PiEEG",
@@ -13438,7 +13438,7 @@
         "manufacturer_name": "Open protocol (vendor-neutral)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth"
         ],
@@ -13463,7 +13463,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=generic_ble_hr · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
       },
       {
@@ -13482,7 +13482,7 @@
         "manufacturer_name": "Open protocol (vendor-neutral)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth"
         ],
@@ -13505,7 +13505,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=generic_ble_plx · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
       },
       {
@@ -13524,7 +13524,7 @@
         "manufacturer_name": "Open protocol (vendor-neutral)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth"
         ],
@@ -13547,7 +13547,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=generic_ble_thermometer · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
       },
       {
@@ -13804,7 +13804,7 @@
         "manufacturer_name": "Open protocol (vendor-neutral)",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "lsl_local"
         ],
@@ -13843,7 +13843,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local Lab Streaming Layer (LSL) (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name.",
+        "detail": "Local Lab Streaming Layer (LSL) (Adapter ready · hardware unverified): Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name.",
         "technical_detail": "device_type=lsl_stream · integration=adapter_implemented_unqualified · paths: lsl_local [adapter_implemented_unqualified]"
       },
       {
@@ -13864,7 +13864,7 @@
         "manufacturer_name": "Polar",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth",
           "cloud_oauth"
@@ -13907,7 +13907,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
         "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Polar",
@@ -13931,7 +13931,7 @@
         "manufacturer_name": "Polar",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth",
           "cloud_oauth"
@@ -13959,7 +13959,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
         "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Polar",
@@ -13985,7 +13985,7 @@
         "manufacturer_name": "Movesense",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth"
         ],
@@ -14025,7 +14025,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Movesense",
@@ -14051,7 +14051,7 @@
         "manufacturer_name": "Movesense",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "web_bluetooth"
         ],
@@ -14091,7 +14091,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Movesense",
@@ -14593,7 +14593,7 @@
         "manufacturer_name": "EmotiBit",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -14617,7 +14617,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
         "technical_detail": "device_type=emotibit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "EmotiBit",
@@ -14641,7 +14641,7 @@
         "manufacturer_name": "Shimmer",
         "public_status": "works_today",
         "integration": "adapter_implemented_unqualified",
-        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "brainflow_local"
         ],
@@ -14663,7 +14663,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R.",
         "technical_detail": "device_type=shimmer3_gsr_plus · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Shimmer",
@@ -17436,8 +17436,8 @@
     "access_tiers": [
       {
         "id": "works_today",
-        "label": "Works today (adapter implemented, qualification pending)",
-        "short_label": "Works today",
+        "label": "Software available · hardware unverified",
+        "short_label": "Software ready · hardware unverified",
         "summary": "Native catalogue adapter or shipped browser runtime exists today at Rung 1/4 (physical bench qualification pending)."
       },
       {
@@ -21081,7 +21081,7 @@
         "site_id": "chest-breath",
         "rate_and_unit": "25–100 Hz · phase deg",
         "status": "works_today",
-        "boundary_note": "WebSerial respiration belt works today; dual-band Konno-Mead RIP profiles queued."
+        "boundary_note": "WebSerial belt adapter ready. Hardware unverified. Dual-band Konno-Mead RIP profiles planned."
       },
       {
         "id": "capnography-mod",

@@ -192,7 +192,7 @@ def test_every_interface_marker_opens_exact_detail_across_front_and_back_views(
 
 
 _INVENTORY_CHIPS = {
-    "works_today": ("✓", "Works today"),
+    "works_today": ("✓", "Adapter ready · hardware unverified"),
     "simulated": ("◈", "Simulated"),
     "planned": ("○", "Planned"),
 }
@@ -424,7 +424,7 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
                     assert row.get_attribute("data-status") == tier
                     assert row.locator("b.dc").text_content() == " ".join(_INVENTORY_CHIPS[tier])
                     if tier == "planned":
-                        assert "Works today" not in (row.text_content() or "")
+                        assert "Adapter ready" not in (row.text_content() or "")
                     if dt in NON_PRODUCT_CATALOG_DEVICES:
                         non_products.add(dt)
                         assert row.locator("a").count() == 0

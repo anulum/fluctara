@@ -3,8 +3,8 @@
   "access_tiers": [
     {
       "id": "works_today",
-      "label": "Works today (adapter implemented, qualification pending)",
-      "short_label": "Works today",
+      "label": "Software available · hardware unverified",
+      "short_label": "Software ready · hardware unverified",
       "summary": "Native catalogue adapter or shipped browser runtime exists today at Rung 1/4 (physical bench qualification pending)."
     },
     {
@@ -3648,7 +3648,7 @@
       "site_id": "chest-breath",
       "rate_and_unit": "25–100 Hz · phase deg",
       "status": "works_today",
-      "boundary_note": "WebSerial respiration belt works today; dual-band Konno-Mead RIP profiles queued."
+      "boundary_note": "WebSerial belt adapter ready. Hardware unverified. Dual-band Konno-Mead RIP profiles planned."
     },
     {
       "id": "capnography-mod",

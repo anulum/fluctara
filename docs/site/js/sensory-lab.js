@@ -827,7 +827,8 @@
           platforms.push(pl);
         }
       });
-      var tag = item.public_status === 'planned' ? ' [PLANNED]' : ' [WORKS TODAY]';
+      var status = snapshot.status_labels[item.public_status];
+      var tag = !status || item.public_status === 'planned' ? ' [PLANNED]' : ' [' + status.label + ']';
       bidsLines.push('  - ' + item.bids_file + '  # ' + item.label + tag);
     });
 

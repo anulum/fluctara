@@ -202,7 +202,7 @@ def _format_status_breakdown(counts: Mapping[str, int], *, compact: bool = False
     """Format an honest per-status summary so mixed sites never hide planned devices."""
 
     order: tuple[tuple[PublicStatus, str, str], ...] = (
-        ("works_today", "✓", "works today"),
+        ("works_today", "✓", "with adapters · hardware unverified"),
         ("simulated", "◈", "simulated"),
         ("planned", "○", "planned"),
     )

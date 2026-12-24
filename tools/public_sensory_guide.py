@@ -33,6 +33,7 @@ from tools.public_sensory_content import (
     PLAIN_STATUS_LABELS,
     PRICE_CLASS_LABELS,
     QUALIFICATION_RECORDS,
+    STATUS_LABELS,
     TRANSPORT_LABELS,
     ManufacturerLink,
     PriceClass,
@@ -495,7 +496,7 @@ def build_device_directory(
 def build_goals_payload(
     directory: Sequence[Mapping[str, object]],
 ) -> list[dict[str, object]]:
-    """Build goal-selector recommendations (strictly works-today only) and planned lists."""
+    """Build goal-selector recommendations (implemented adapters only) and planned lists."""
 
     goals_out: list[dict[str, object]] = []
     for goal in GOAL_SPECS:
@@ -657,8 +658,7 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
         f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table></div></section>",
         '<section class="guide-band" id="device-guide" aria-labelledby="goal-heading">'
         '<h2 id="goal-heading">Which device do I need?</h2>'
-        '<p class="guide-lede">Select a goal for works-today devices only (adapter implemented,'
-        " qualification pending); planned devices stay separate.</p>"
+        '<p class="guide-lede">Choose a goal to see available adapters and planned devices.</p>'
         '<div class="goal-tabs" id="goal-tabs" role="group" aria-label="Sensing goal">'
         f"{''.join(goal_btns)}</div>"
         '<div class="goal-results" id="goal-results" aria-live="polite">'
@@ -706,7 +706,8 @@ def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> 
         '<label class="ff"><span>Platform</span><select id="facet-platform">'
         '<option value="all">All</option></select></label>',
         '<label class="ff"><span>Status</span><select id="facet-status">'
-        '<option value="all">All</option><option value="works_today">Works today</option>'
+        '<option value="all">All</option><option value="works_today">'
+        f"{STATUS_LABELS['works_today']['label']}</option>"
         '<option value="simulated">Simulated</option><option value="planned">Planned</option>'
         "</select></label>",
         '<label class="ff"><span>Price</span><select id="facet-price">'

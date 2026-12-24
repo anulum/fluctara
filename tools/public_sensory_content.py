@@ -125,15 +125,15 @@ PAGE_DESCRIPTION = (
     "Anatomical map of Fluctara sensory measurements, outputs, five closed-loop "
     "pathways, and honest device catalogue status."
 )
+HARDWARE_EVIDENCE_NOTICE = (
+    "Hardware qualification requires independent evidence."
+    if any(record.qualified and record.record_url for record in QUALIFICATION_RECORDS.values())
+    else "No physical device has been verified yet."
+)
 BOUNDARY_TEXT = (
-    "Every interface listed here carries its honest implementation status from "
-    "fluctara.devices.catalog and the session runtime. Works today means the software "
-    "adapter exists (adapter_implemented_unqualified); no hardware path is claimed as "
-    "hardware-qualified until an independent qualification record exists. Simulated "
-    "entries are synthetic signals for testing and are never promoted to physical "
-    "works-today hardware. Planned interfaces are shown for architectural transparency "
-    "and are not delivered features. Fluctara is not a medical device and does not "
-    "diagnose, treat, cure, or prevent any condition."
+    f"Adapter ready means the software exists. {HARDWARE_EVIDENCE_NOTICE} "
+    "Simulations use test signals. Planned features are unavailable. "
+    "Fluctara is not a medical device and does not diagnose, treat, cure, or prevent disease."
 )
 MANUFACTURER_DISCLAIMER = (
     "Manufacturer names and links identify the devices. No affiliation or endorsement is implied."
@@ -143,7 +143,7 @@ MANUFACTURER_LINK_HINT = "opens the manufacturer's site"
 #: Plain customer-facing labels for each canonical ``IntegrationStatus`` value.
 PLAIN_STATUS_LABELS: Mapping[str, str] = {
     IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value: (
-        "adapter implemented · not yet hardware-qualified"
+        "Adapter ready · hardware unverified"
     ),
     IntegrationStatus.SIMULATED.value: "simulated · synthetic test signal",
     IntegrationStatus.OPERATOR_ACCESS_REQUIRED.value: "operator access required · not integrated",
@@ -727,7 +727,7 @@ class LoopSpec:
 
 STATUS_LABELS: Mapping[PublicStatus, Mapping[str, str]] = {
     "works_today": {
-        "label": "Works today",
+        "label": PLAIN_STATUS_LABELS[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value],
         "glyph": "✓",
         "catalog": IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
         "meaning": "Adapter implemented; hardware not yet qualified.",

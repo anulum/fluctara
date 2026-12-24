@@ -43,7 +43,7 @@
   });
 
   var statusMeta = {
-    works_today: { cls: 's-works', label: '✓ Works today' },
+    works_today: { cls: 's-works', label: snapshot.status_labels.works_today.glyph + ' ' + snapshot.status_labels.works_today.label },
     simulated: { cls: 's-sim', label: '◈ Simulated' },
     planned: { cls: 's-planned', label: '○ Planned' },
   };
@@ -352,9 +352,9 @@
     var recHeading = el(
       'h3',
       'goal-subhead',
-      'Recommended today (' +
+      'Available adapters (' +
         goal.recommended.length +
-        ' · adapter implemented, qualification pending)'
+        ' · hardware unverified)'
     );
     goalResultsEl.appendChild(recHeading);
 
@@ -363,7 +363,7 @@
         el(
           'p',
           'goal-empty',
-          'No dedicated hardware device works today for this goal. Audio-coupled tactile ' +
+          'No dedicated device adapter is available for this goal. Audio-coupled tactile ' +
             'channels and runtime haptics remain available in the session runtime.'
         )
       );

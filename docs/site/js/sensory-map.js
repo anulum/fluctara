@@ -1494,7 +1494,7 @@
     var devEl = document.getElementById('insp-devices');
     devEl.textContent = '';
     var statusBadgeMap = {
-      works_today: ['s-works', '✓ Works today'],
+      works_today: ['s-works', snapshot.status_labels.works_today.glyph + ' ' + snapshot.status_labels.works_today.label],
       partial: ['s-partial', '◐ Partial'],
       simulated: ['s-sim', '◈ Simulated'],
       planned: ['s-planned', '○ Planned'],
@@ -1519,7 +1519,9 @@
       var st = document.createElement('span');
       var entry = statusBadgeMap[dev.public_status] || ['s-planned', '○ Planned'];
       st.className = 'device-cat-status ' + entry[0];
-      st.textContent = dev.status_plain ? entry[1] + ' · ' + dev.status_plain : entry[1];
+      var meta = snapshot.status_labels[dev.public_status];
+      var extra = dev.status_plain && (!meta || dev.status_plain !== meta.label);
+      st.textContent = extra ? entry[1] + ' · ' + dev.status_plain : entry[1];
 
       var det = document.createElement('span');
       det.className = 'device-detail';

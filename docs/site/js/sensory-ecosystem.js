@@ -97,7 +97,7 @@
 
   function modStatusLabel(status) {
     if (status === 'works_today') {
-      return '✓ Works today';
+      return snapshot.status_labels.works_today.glyph + ' ' + snapshot.status_labels.works_today.label;
     }
     if (status === 'excluded_boundary') {
       return '⊘ Out of scope (boundary)';
