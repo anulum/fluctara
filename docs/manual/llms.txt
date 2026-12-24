@@ -134,7 +134,7 @@
 - [Sleep and dream journal](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/sleep-journal.md): Open Sleep journal from Practice/Discover and sign in.
 - [Progress overview](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/progress.md): Open Progress from the Practice navigation or Discover after signing in.
 - [Evidence findings](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/evidence_findings.md): Open Evidence findings from Create & explore or Discover and sign in.
-- [Device Integration](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/devices.md): GET /api/v1/devices/catalog lists 35 device types.
+- [Device Integration](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/devices.md): GET /api/v1/devices/catalog lists the device types.
 - [Protocol Reference](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/protocols.md): This page provides a practical reference for all entrainment protocols.
 
 ## Operations
