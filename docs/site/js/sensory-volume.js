@@ -1016,6 +1016,7 @@ export function mountVolume(root, select, fallback) {
 		signature = '',
 		motionFrame = null,
 		limited = false,
+		refineAt = 0,
 		settle = 0;
 	function schedule() {
 		if (!disposed && model && (visible || dirty) && !document.hidden && !frameId) {
@@ -1101,6 +1102,12 @@ export function mountVolume(root, select, fallback) {
 		if (!dirty && now - last < 32) {
 			schedule();
 			return;
+		}
+		// A delayed animation frame can arrive after the idle deadline.
+		// Draw the pending pose at motion resolution before allowing refinement.
+		if (visible && refineAt) {
+			settle = setTimeout(refine, Math.max(0, refineAt - performance.now()));
+			refineAt = 0;
 		}
 		const time = model.reduced ? 0 : now / 1000;
 		const [span, centre] = { full: [272, 128], torso: [164, 78], head: [63, 24], chest: [59, 63] }[
@@ -1246,15 +1253,17 @@ export function mountVolume(root, select, fallback) {
 		dirty = false;
 	}
 
+	function refine() {
+		settle = 0;
+		motionFrame = null;
+		limited = false;
+		refresh();
+	}
 	function interact() {
 		atlas?.cancelPick();
 		clearTimeout(settle);
-		settle = setTimeout(() => {
-			settle = 0;
-			motionFrame = null;
-			limited = false;
-			refresh();
-		}, 180);
+		settle = 0;
+		refineAt = performance.now() + 180;
 		refresh();
 	}
 	function rotate(dx, dy) {

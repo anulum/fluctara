@@ -3799,6 +3799,59 @@ def test_volume_primary_drag(public_page: Page, public_site_url: str) -> None:
         page.context.close()
 
 
+def test_delayed_volume_frame(public_page: Page, public_site_url: str) -> None:
+    """An idle deadline cannot skip the first moving frame after layout resumes."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=1360,
+        height=900,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        body, overlay = scene.locator("canvas").all()
+        page.wait_for_function("() => document.querySelector('.volume-scene canvas').height > 400")
+        full = body.evaluate("c => c.height")
+        # Collapse only the drawing surface. The section slider remains live.
+        scene.evaluate("s => s.style.display = 'none'")
+        page.wait_for_function("c => c.width === 0", arg=overlay.element_handle())
+        cut = page.get_by_label("Cut depth from the front")
+        cut.press("ArrowLeft")
+        assert cut.input_value() == "23"
+        sample = """async scene => {
+            const body = scene.querySelector('canvas');
+            const heights = [];
+            const observer = new MutationObserver(() => heights.push(body.height));
+            observer.observe(body, {attributes: true, attributeFilter: ['height']});
+            try {
+                // Cross the 180 ms threshold while the viewer has no drawable frame.
+                await new Promise(resolve => setTimeout(resolve, 240));
+                scene.style.removeProperty('display');
+                scene.scrollIntoView();
+                const gl = body.getContext('webgl2');
+                const end = performance.now() + 5000;
+                while (heights.length < 2 && performance.now() < end) {
+                    await new Promise(requestAnimationFrame);
+                }
+                const program = gl.getParameter(gl.CURRENT_PROGRAM);
+                const location = gl.getUniformLocation(program, 'sectionZ');
+                return [heights, gl.getUniform(program, location)];
+            } finally {
+                observer.disconnect();
+            }
+        }"""
+        heights, section = scene.evaluate(sample)
+        assert section == 23
+        assert len(heights) == 2, heights
+        assert 0 < heights[0] < heights[1] == full
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_volume_motion_keeps_camera_frame(public_page: Page, public_site_url: str) -> None:
     """Spend samples on the moving body while leaving the annotation plane fixed."""
     page, errors, exceptions, external = _open_audited_page(
