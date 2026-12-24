@@ -8,16 +8,27 @@ Fluctara — Human Holonomic Atlas research viewer
 Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein (2026).
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
 (()=>{
-  // A saved copy carries the outlines. The website and the application load them as a file.
-  const own=document.getElementById('wpack');
-  const pack=own?JSON.parse(own.textContent):self.atlasSections||{};
-  // The page of the application saves a copy that carries the outlines.
-  const save=document.querySelector('a[download][href="./body.html"]');
-  if(save&&!own){
-    const block='<script type="application/json" id="wpack">'+JSON.stringify(pack)+'<\/script>';
-    const page=document.documentElement.outerHTML.replace(/<script src="\/[^"]*"><\/script>/,'')
-      .replace(/<script src="\.\/[^"]*"><\/script>/,()=>block);
+  let pack;
+  async function loadSections(){
+    const own=document.getElementById('wpack');
+    pack=own?JSON.parse(own.textContent):self.atlasSections||{};
+    const save=document.querySelector('a[download="body.html"]:not([href])');
+    // Capture only the packed outlines, before unpack adds the decoded coordinates.
+    const source=save?JSON.stringify(pack):null;
+    await Promise.all([unpack(pack.female),unpack(pack.male)]);
+    if(save)offerDownload(save,source);
+  }
+  function offerDownload(save,source){
+    // This file travels alone. Resolve links to the app before the file loses its origin.
+    const copy=document.documentElement.cloneNode(true);
+    copy.querySelector('.atlas-save').remove();
+    for(const link of copy.querySelectorAll('a[href]'))link.setAttribute('href',link.href);
+    copy.querySelector('script[src="/ui-init.js"]').remove();
+    copy.querySelector('script[src="./body-sections.js"]').replaceWith(document.createComment('outlines'));
+    const block='<script type="application/json" id="wpack">'+source.replaceAll('<','\\u003c')+'<\/script>';
+    const page=copy.outerHTML.replace('<!--outlines-->',()=>block);
     save.href=URL.createObjectURL(new Blob(['<!DOCTYPE html>'+page],{type:'text/html'}));
+    save.hidden=false;
   }
   const el=k=>document.getElementById('w'+k);
   const sex=el('s'),organ=el('o'),level=el('l'),rotation=el('r'),zoom=el('fit');
@@ -97,25 +108,17 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       });
     }
   }
-  function runs(alpha,start){
-    const spans=[];
-    for(let j=0;j<840;){
-      if(!alpha[start+j]){j++;continue}
-      const left=j;
-      while(j<840&&alpha[start+j])j++;
-      spans.push([left,j]);
-    }
-    return spans;
-  }
+  // Reuse the largest layer's scratch space. Clear its guard rows as well.
+  let zBuffer=new Float32Array(0),opacity=new Float32Array(0);
   // Only pair runs that overlap in the same order. A split or join keeps its own section.
   function matchRuns(a,b){
     return a.length===b.length&&a.every(([l,r],n)=>
       l<b[n][1]&&r>b[n][0]&&(!n||l>b[n-1][1])&&(n+1===b.length||r<b[n+1][0]));
   }
-  function sampleLayer(pixels,alpha,i,pitch,offset,red,green,blue){
-    const mid=y(i),self=runs(alpha,offset);
+  function sampleLayer(pixels,alpha,spans,i,pitch,offset,red,green,blue){
+    const mid=y(i),self=spans[i];
     for(const sign of [-1,1]){
-      const neighbour=offset+sign*840,other=runs(alpha,neighbour);
+      const neighbour=offset+sign*840,other=spans[i+sign]||[];
       const match=matchRuns(self,other);
       const start=Math.round(mid+(sign<0?-pitch/2:0));
       const end=Math.round(mid+(sign>0?pitch/2:0));
@@ -174,24 +177,39 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     const first=g.sections[0],last=g.sections.at(-1);
     if(first===undefined)return;
     const length=840*(last-first+3);
-    const z=new Float32Array(length).fill(-Infinity),alpha=new Float32Array(length);
+    if(zBuffer.length<length){
+      zBuffer=new Float32Array(length);
+      opacity=new Float32Array(length);
+    }
+    const z=zBuffer.fill(-Infinity,0,length),alpha=opacity,spans=[];
     for(const i of g.sections){
       const offset=(i-first+1)*840;
       for(const line of g.rows[i])projectRow(line,offset,z,dx,dz);
     }
     for(const i of g.sections){
       const offset=(i-first+1)*840;
-      for(let k=offset;k<offset+840;k++){
-        if(!Number.isFinite(z[k]))continue;
+      // Record each visible interval once. Only those pixels are read from alpha.
+      const row=spans[i]=[];
+      let start=-1;
+      for(let j=0;j<840;j++){
+        const k=offset+j;
+        if(!Number.isFinite(z[k])){
+          if(start>=0)row.push([start,j]);
+          start=-1;
+          continue;
+        }
+        if(start<0)start=j;
         const s=tone(z,k,pitch);
         alpha[k]=skin?s*(selected?.54:.4):selected?Math.min(1,.34+.78*s):s*.64;
       }
+      if(start>=0)row.push([start,840]);
     }
-    for(const i of g.sections)sampleLayer(pixels,alpha,i,pitch,(i-first+1)*840,red,green,blue);
+    for(const i of g.sections)sampleLayer(pixels,alpha,spans,i,pitch,(i-first+1)*840,red,green,blue);
   }
+  const pixels=raster.createImageData(840,700);
   function renderContours(a,shaded){
     if(!shaded)return renderFlat(a);
-    const pixels=raster.createImageData(840,700);
+    pixels.data.fill(0);
     const dx=tall*Math.cos(a),dz=-tall*Math.sin(a);
     const order=[...ref.groups].reverse().filter(g=>g!==chosen());
     for(const g of [...order,chosen()])shadeLayer(pixels.data,g,dx,dz,tall*pack.step);
@@ -369,7 +387,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     const rect=body.getBoundingClientRect(),py=(e.clientY-rect.top)*700/rect.height;
     jump(ref.levels.reduce((b,v,i)=>Math.abs(y(i)-py)<Math.abs(y(b)-py)?i:b,0));
   }
-  Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
+  loadSections().then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
     for(const b of views)b.onclick=()=>{rotation.value=b.dataset.yaw;projection()};
     sex.onchange=()=>{const key=organ.value;change();if(organ.value!==key)note(sex.value,key)};

@@ -91,8 +91,8 @@ function solve(A,n){
 // Horn absolute orientation. Jacobi diagonalization selects the largest
 // algebraic eigenvalue of the symmetric quaternion matrix.
 function rigid(ref,target,fit){
- const center=points=>[0,1,2].map(d=>mean(fit.map(i=>points[i][d])));
- const a=center(ref),b=center(target);
+ const centre=points=>[0,1,2].map(d=>mean(fit.map(i=>points[i][d])));
+ const a=centre(ref),b=centre(target);
  const [[xx,xy,xz],[yx,yy,yz],[zx,zy,zz]]=[0,1,2].map(d=>[0,1,2].map(e=>
    fit.reduce((s,i)=>s+(ref[i][d]-a[d])*(target[i][e]-b[e]),0)));
  const m=[
@@ -177,7 +177,7 @@ function draw(){
  const project=([x,y,z])=>[x*Math.cos(angle)-y*Math.sin(angle),-z];
  const points=rows.map(({p,q,predictions})=>[p,q,predictions[model]].map(v=>project(v.map((x,i)=>p[i]+(x-p[i])*(el('Zoom').checked?5:1)))));
  const axes=[0,1].map(d=>points.flat().map(v=>v[d]));
- const center=axes.map(a=>(Math.min(...a)+Math.max(...a))/2);
+ const centre=axes.map(a=>(Math.min(...a)+Math.max(...a))/2);
  const scale=Math.min(...axes.map((a,i)=>(i?340:460)/Math.max(1,Math.max(...a)-Math.min(...a))));
  function svg(tag,attrs={}){
   const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -185,7 +185,7 @@ function draw(){
   return node;
  }
  el('Plot').replaceChildren(...points.map((set,i)=>{
-  const [[x,y],[u,v],[a,b]]=set.map(pair=>pair.map((val,j)=>(val-center[j])*scale+(j?190:250)));
+  const [[x,y],[u,v],[a,b]]=set.map(pair=>pair.map((val,j)=>(val-centre[j])*scale+(j?190:250)));
   const group=svg('g'),title=svg('title');
   title.textContent=`Point ${i+1} · error ${rows[i].errors[model].toFixed(2)} mm`;
   group.append(title,
