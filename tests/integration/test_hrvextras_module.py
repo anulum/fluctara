@@ -17,26 +17,22 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from scipy import stats
 
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 from tests.unit._perf_budget import perf_budget
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.hrvextras.require_biometric_choice", lambda user_id: None)
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
     """Return a client authenticated as ``hrv_extras_test``."""
-    c = TestClient(create_app())
+    c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('hrv_extras_test', _AUTH_SECRET)}"
     return c
 
@@ -56,16 +52,27 @@ def test_scan_requires_three_samples(client: TestClient) -> None:
     assert client.post("/api/v1/hrv/scan", json={"samples": []}).status_code == 422
 
 
-def test_scan_binds_identity_to_the_token(client: TestClient) -> None:
+def test_scan_binds_identity_to_the_token(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """A ``user_id`` in the body does not change whose scan it is."""
-    body = client.post("/api/v1/hrv/scan", json={"user_id": "someone", "samples": _samples()})
+    grant_biometrics("someone")
+    payload = {"user_id": "someone", "samples": _samples()}
+    denied = client.post("/api/v1/hrv/scan", json=payload)
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+    grant_biometrics("hrv_extras_test")
+    body = client.post("/api/v1/hrv/scan", json=payload)
     assert body.status_code == 200
     assert body.json()["user_id"] == "hrv_extras_test"
     assert body.json()["report"]["user_id"] == "hrv_extras_test"
 
 
-def test_scan_reports_r_and_p_for_each_supplied_metric(client: TestClient) -> None:
+def test_scan_reports_r_and_p_for_each_supplied_metric(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Every reading pairs with its own Kp, even with identical timestamps."""
+    grant_biometrics("hrv_extras_test")
     body = client.post("/api/v1/hrv/scan", json={"samples": _samples()}).json()
     report = body["report"]
     assert body["sample_count"] == 4 and report["sample_count"] == 4
@@ -75,18 +82,25 @@ def test_scan_reports_r_and_p_for_each_supplied_metric(client: TestClient) -> No
     expected = stats.pearsonr([s["rmssd_ms"] for s in _samples()], kps)
     assert by_pair["rmssd_vs_kp"]["pearson_r"] == pytest.approx(expected.statistic, abs=1e-4)
     assert by_pair["rmssd_vs_kp"]["p_value"] == pytest.approx(expected.pvalue, abs=1e-6)
+    for metric, field in (("sdnn_vs_kp", "sdnn_ms"), ("lf_hf_vs_kp", "lf_hf_ratio")):
+        expected = stats.pearsonr([s[field] for s in _samples()], kps)
+        assert by_pair[metric]["pearson_r"] == pytest.approx(expected.statistic, abs=1e-4)
+        assert by_pair[metric]["p_value"] == pytest.approx(expected.pvalue, abs=1e-6)
     assert report["mean_kp"] == 2.75
     assert "recommendations" not in report
 
 
-def test_scan_leaves_out_metrics_that_were_not_supplied(client: TestClient) -> None:
+def test_scan_leaves_out_metrics_that_were_not_supplied(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Without SDNN and LF/HF only RMSSD is correlated; nothing is filled in."""
+    grant_biometrics("hrv_extras_test")
     samples = [{"kp_index": s["kp_index"], "rmssd_ms": s["rmssd_ms"]} for s in _samples()]
     report = client.post("/api/v1/hrv/scan", json={"samples": samples}).json()["report"]
     assert [c["metric_pair"] for c in report["correlations"]] == ["rmssd_vs_kp"]
 
 
-def test_adjust_answers_501(client: TestClient) -> None:
+def test_adjust_answers_501(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
     """No protocol adjustment is derived from space weather; non-finite wind speed is 422."""
     for bad_wind in ("NaN", "Infinity"):
         bad = client.post(
@@ -95,21 +109,24 @@ def test_adjust_answers_501(client: TestClient) -> None:
         )
         assert bad.status_code == 422
         assert bad.json()["detail"][0]["type"] == "finite_number"
-    response = client.post(
-        "/api/v1/hrv/adjust", json={"samples": _samples(), "solar_wind_speed": 700.0}
-    )
+    payload = {"samples": _samples(), "solar_wind_speed": 700.0}
+    denied = client.post("/api/v1/hrv/adjust", json=payload)
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+    grant_biometrics("hrv_extras_test")
+    response = client.post("/api/v1/hrv/adjust", json=payload)
     assert response.status_code == 501
     assert "no protocol adjustment" in response.json()["detail"]
 
 
-def test_module_import_defers_spaceweather_stack() -> None:
+def test_module_import_defers_spaceweather_stack(grant_biometrics: Callable[[str], None]) -> None:
     """Importing the route module does not import the correlator until a scan runs."""
+    # The child opens the same isolated rights database in a fresh interpreter.
+    grant_biometrics("u")
     script = (
         "import sys, json; "
         "import fluctara.api.v1.hrvextras as mod; "
         "before = 'fluctara.spaceweather.hrv_correlation' in sys.modules; "
-        # The biometric choice has its own tests; this one is about deferred imports.
-        "mod.require_biometric_choice = lambda user_id: None; "
         "mod.scan_hrv(mod.HRVScanRequest(samples=["
         "{'kp_index': 1.0, 'rmssd_ms': 42.0},"
         "{'kp_index': 2.0, 'rmssd_ms': 36.0},"
@@ -128,8 +145,11 @@ def test_module_import_defers_spaceweather_stack() -> None:
     assert result.stdout.strip().splitlines()[-1] == '{"before": false, "after": true}'
 
 
-def test_scan_performance_budget(client: TestClient) -> None:
+def test_scan_performance_budget(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """A warm scan answers within the per-request budget."""
+    grant_biometrics("hrv_extras_test")
     budget_s = perf_budget(0.5)
     payload = {"samples": _samples()}
     client.post("/api/v1/hrv/scan", json=payload)
