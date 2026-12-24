@@ -19,6 +19,8 @@ or session id is indistinguishable from a missing one (404, no oracle).
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -29,23 +31,19 @@ from fluctara.server import _AUTH_SECRET, create_app
 _E = "/api/v5/ai-content"
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.aicontentcompat.require_biometric_choice", lambda user_id: None
-    )
-
-
 @pytest.fixture(scope="module")
 def app_client() -> TestClient:
     return TestClient(create_app())
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    ai_module._content_store.clear()
-    ai_module._active_sessions.clear()
+def reset_state() -> Iterator[None]:
+    """Only clear scripts and sessions owned by the two test accounts."""
+    for owner in ("alice", "bob"):
+        ai_module.erase_user_data(owner)
+    yield
+    for owner in ("alice", "bob"):
+        ai_module.erase_user_data(owner)
 
 
 def _auth(uid: str) -> dict[str, str]:
@@ -98,39 +96,71 @@ class TestSessionStartConfinement:
 
 
 class TestAdaptConfinement:
-    def test_foreign_cannot_adapt_another_users_session(self, app_client: TestClient) -> None:
+    def test_foreign_cannot_adapt_another_users_session(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         sid = _alice_session(app_client, _alice_content(app_client))
-        r = app_client.post(
-            f"{_E}/adapt",
-            json={
-                "session_id": sid,
-                "biometric_context": {"stress_index": 85.0},
-                "current_segment": 0,
-            },
-            headers=_auth("bob"),
-        )
-        assert r.status_code == 404
+        grant_biometrics("alice")
+        payload = {
+            "session_id": sid,
+            "biometric_context": {"stress_index": 85.0},
+            "current_segment": 0,
+        }
+        path = f"{_E}/adapt"
+        denied = app_client.post(path, json=payload, headers=_auth("bob"))
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
 
-    def test_owner_can_adapt_own_session(self, app_client: TestClient) -> None:
+        grant_biometrics("bob")
+        r = app_client.post(path, json=payload, headers=_auth("bob"))
+        assert r.status_code == 404
+        missing = app_client.post(
+            path, json={**payload, "session_id": "absent"}, headers=_auth("bob")
+        )
+        assert missing.status_code == 404
+        assert r.content == missing.content
+
+        owner = app_client.post(path, json=payload, headers=_auth("alice"))
+        assert owner.status_code == 200
+        assert owner.json()["audio_adjustment"]["action"] == "deepen_relaxation"
+        assert owner.json()["applied"] is False
+
+    def test_owner_can_adapt_own_session(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         sid = _alice_session(app_client, _alice_content(app_client))
+        grant_biometrics("alice")
         r = app_client.post(
             f"{_E}/adapt",
             json={"session_id": sid, "biometric_context": {}, "current_segment": 0},
             headers=_auth("alice"),
         )
         assert r.status_code == 200
+        assert r.json()["session_id"] == sid
+        assert r.json()["audio_adjustment"] is None
 
 
 class TestCompleteConfinement:
     def test_foreign_complete_does_not_destroy_another_users_session(
-        self, app_client: TestClient
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        grant_biometrics("bob")
         sid = _alice_session(app_client, _alice_content(app_client))
         # Bob's complete must not delete alice's session.
         assert (
             app_client.post(f"{_E}/session/{sid}/complete", headers=_auth("bob")).status_code == 404
         )
-        # Alice's session survived — she can still complete it herself.
+        feedback = {"feedback": {"rating": 5}}
+        foreign = app_client.post(
+            f"{_E}/session/{sid}/complete", json=feedback, headers=_auth("bob")
+        )
+        assert foreign.status_code == 404
+        denied = app_client.post(
+            f"{_E}/session/{sid}/complete", json=feedback, headers=_auth("alice")
+        )
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        # The owner can still complete the session without submitting feedback.
         assert (
             app_client.post(f"{_E}/session/{sid}/complete", headers=_auth("alice")).status_code
             == 200
