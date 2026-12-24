@@ -28,7 +28,7 @@ import wave
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 import pytest
@@ -53,6 +53,9 @@ from fluctara.billing.resource_workers import resource_worker_guard
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.server import create_app
+
+if TYPE_CHECKING:
+    from httpx2 import Response as Answer
 
 KEY = "synthetic-render-queue-key"
 SECRET = "synthetic-render-queue-auth-secret-with-enough-entropy"
@@ -91,6 +94,16 @@ def _until(predicate: Callable[[], bool], timeout: float = 30.0) -> None:
     while not predicate():
         assert time.monotonic() < deadline, "state was not reached in time"
         time.sleep(0.05)
+
+
+def _finished(client: TestClient, key: str) -> Answer:
+    """Send the request and, as a client does, repeat it with its key while the server says 202."""
+    deadline = time.monotonic() + 30.0
+    while True:
+        answer = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": key})
+        if answer.status_code != 202:
+            return answer
+        assert time.monotonic() < deadline, answer.text
 
 
 def _status(path: Path, operation_id: str) -> str:
@@ -212,7 +225,7 @@ def test_saturated_worker_queues_new_work_while_other_routes_stay_responsive(
 ) -> None:
     """A held render queues later work; results, usage, listening and replay still answer."""
     gate = NoiseGate(monkeypatch)
-    done = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "done"})
+    done = _finished(client, "done")
     assert done.status_code == 200, done.text
     gate.open.clear()
     gate.entered.clear()
@@ -458,7 +471,7 @@ def test_published_unsettled_replay_is_delivered_without_requeue(
     """A crash after publication before settlement is settled by replay, never re-rendered."""
     gate = NoiseGate(monkeypatch)
     headers = {"Idempotency-Key": "unsettled"}
-    rendered = client.post("/api/v1/audio/noise", json=BODY, headers=headers)
+    rendered = _finished(client, "unsettled")
     assert rendered.status_code == 200, rendered.text
     operation_id = rendered.headers["x-fluctara-operation-id"]
     with closing(sqlite3.connect(env)) as db, db:
@@ -510,9 +523,7 @@ def test_reservation_without_stored_request_waits_until_replay_or_recovery(
     for row in legacy:
         status = client.get(f"/api/v1/audio/operations/{row.operation_id}").json()
         assert status["state"] == "waiting" and status["queued_ahead"] is None
-    replayed = client.post(
-        "/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "legacy-replayed"}
-    )
+    replayed = _finished(client, "legacy-replayed")
     assert replayed.status_code == 200 and replayed.content.startswith(b"RIFF")
     assert replayed.headers["x-fluctara-operation-id"] == legacy[0].operation_id
     released = client.post(f"/api/v1/audio/operations/{legacy[1].operation_id}/reconcile")
@@ -716,7 +727,7 @@ def test_result_removed_between_receipt_check_and_verification_keeps_work_runnin
     """
     gate = NoiseGate(monkeypatch)
     headers = {"Idempotency-Key": "removed-during-read"}
-    rendered = client.post("/api/v1/audio/noise", json=BODY, headers=headers)
+    rendered = _finished(client, "removed-during-read")
     assert rendered.status_code == 200, rendered.text
     operation_id = rendered.headers["x-fluctara-operation-id"]
     with closing(sqlite3.connect(env)) as db, db:
@@ -840,7 +851,7 @@ def test_admission_without_encryption_and_unreadable_receipt_are_unavailable(
     """No request is queued without the key; a damaged receipt on running work is never guessed."""
     from fluctara.db.field_seal import seal
 
-    rendered = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "kept"})
+    rendered = _finished(client, "kept")
     assert rendered.status_code == 200
     with closing(sqlite3.connect(env)) as db, db:
         db.execute("UPDATE resource_operations SET status='started'")
