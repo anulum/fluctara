@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -181,6 +182,15 @@ def render_inventory(
         assert isinstance(item, Mapping)
         groups.setdefault(_family(item), []).append(item)
 
+    # Count across all families so the root index and destination agree.
+    names = Counter(str(item["site"]) for item in interfaces)
+
+    def site_label(item: Mapping[str, object]) -> str:
+        name = str(item["site"])
+        if names[name] > 1:
+            name = f"{name} · {item['short_label']}"
+        return escape(name)
+
     pages: dict[str, str] = {}
     sites: dict[str, str] = {}
     anchors: dict[str, str] = {}
@@ -196,7 +206,7 @@ def render_inventory(
         links: list[str] = []
         for item in items:
             key = str(item["id"])
-            site = escape(str(item["site"]))
+            site = site_label(item)
             fragment = "site-" + key
             sites[key] = route + "#" + fragment
             devices = item["devices"]
@@ -232,7 +242,7 @@ def render_inventory(
             links.append(f'<h2><a href="{route}">{name}</a></h2>')
             for item in items:
                 url = sites[str(item["id"])]
-                links.append(f'<a href="{url}">{escape(str(item["site"]))}</a>')
+                links.append(f'<a href="{url}">{site_label(item)}</a>')
         index = _document(
             ROOT, title, '<nav id="sites" aria-label="Device families">' + "".join(links) + "</nav>"
         )

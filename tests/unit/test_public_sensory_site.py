@@ -968,6 +968,20 @@ def test_directory_links_survive_family_split_and_page_limits() -> None:
     split = render_inventory(snapshot, limit)
     assert len(split.pages) == 4
     for directory in (full, split):
+        for site_id, label in (
+            ("forehead-fnirs", "Forehead · fNIRS"),
+            ("forehead-ppg", "Forehead · PPG (Headband)"),
+            ("scalp-eeg", "Scalp"),
+        ):
+            url = directory.site_urls[site_id]
+            route, fragment = url.split("#")
+            page = directory.pages[route.lstrip("/") + "index.html"]
+            assert f'<a href="#{fragment}">{label} (' in page
+            assert f'<section id="{fragment}"><h2>{label}</h2>' in page
+            if len(directory.pages) > 1:
+                assert (
+                    f'<a href="{url}">{label}</a>' in directory.pages["sensory/devices/index.html"]
+                )
         targets = re.findall(r'<a id="([^"]+)" href="([^"]+)">', directory.legacy_links)
         assert {device for device, _ in targets} == {dt.value for dt in DEVICE_CATALOG}
         assert len(targets) == len(DEVICE_CATALOG)
