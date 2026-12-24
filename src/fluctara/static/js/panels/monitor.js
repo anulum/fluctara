@@ -8,21 +8,40 @@
 window.monitorPanel = {
     _sessionId: null,
     _interval: null,
+    _statusRevision: 0,
 
     async activate() {
         await this._loadStatus();
     },
 
     deactivate() {
+        this._clearStatus();
         if (this._interval) { clearInterval(this._interval); this._interval = null; }
     },
 
+    _clearStatus() {
+        this._statusRevision++;
+        document.getElementById('mon-status').textContent = '--';
+        document.getElementById('mon-active').textContent = '--';
+    },
+
     async _loadStatus() {
+        this._clearStatus();
+        const revision = this._statusRevision;
         try {
             const d = await api.get('/api/v2/monitor/status');
-            document.getElementById('mon-status').textContent = d.available ? 'Available' : 'Unavailable';
-            document.getElementById('mon-active').textContent = d.active_sessions || 0;
-        } catch { document.getElementById('mon-status').textContent = '--'; }
+            if (revision !== this._statusRevision) return;
+            if (d.service !== 'continuous_monitor' ||
+                !Number.isSafeInteger(d.active_sessions) || d.active_sessions < 0) {
+                throw new Error('Invalid monitor status');
+            }
+            document.getElementById('mon-status').textContent = 'Available';
+            document.getElementById('mon-active').textContent = String(d.active_sessions);
+        } catch {
+            if (revision === this._statusRevision) {
+                document.getElementById('mon-status').textContent = 'Unavailable';
+            }
+        }
     },
 
     async startMonitor() {
@@ -118,3 +137,7 @@ window.monitorPanel = {
         document.getElementById('mon-live').innerHTML = '<p class="text-muted">No active session</p>';
     }
 };
+
+window.addEventListener('storage', event => {
+    if (event.key === 'fluctara_token' || event.key === null) window.monitorPanel._clearStatus();
+});

@@ -8,6 +8,7 @@ const panels = {
     scpn: window.scpnPanel,
     ssgf: window.ssgfPanel,
     biometrics: window.biometricsPanel,
+    monitor: window.monitorPanel,
     devices: window.devicesPanel,
     closedloop: window.closedloopPanel,
     sessions: window.sessionsPanel,

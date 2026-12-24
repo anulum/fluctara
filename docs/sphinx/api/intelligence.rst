@@ -782,6 +782,12 @@ sessions until they are removed. ``baselines_stored`` is 1 if the account has
 a baseline and 0 otherwise. Withdrawing biometric consent clears all three
 counts for that account.
 
+Opening Bio Monitor fetches the active session count. An available service
+can report zero. The panel clears the previous count while loading, on
+leaving the panel and when another tab changes the sign-in token.
+If the request fails, the panel shows Unavailable and leaves the count
+unknown. Reopen Bio Monitor to retry.
+
 Validation (422 before the service): ``sources`` lists one to five of
 ``apple_watch``, ``garmin``, ``whoop``, ``eeg`` and ``manual``; values are
 finite, with heart rate 20–300 bpm, SDNN, RMSSD and their baseline deviations

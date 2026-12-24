@@ -412,3 +412,54 @@ def test_therapy_panel_respects_choice_across_tabs(
     page.locator('button[data-panel="therapy"]').click()
     expect(summary).to_have_text("No entries this week.")
     assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+
+
+def test_monitor_status_recovers_after_network_loss(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """A failed refresh must clear the last account count, including after navigation."""
+    page = loaded_page
+    nav = page.locator('button[data-panel="monitor"]')
+    status = page.locator("#mon-status")
+    active = page.locator("#mon-active")
+    consent = server_url + "/api/v1/privacy/consent"
+    sessions = server_url + "/api/v2/monitor/session"
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    assert page.request.post(consent, headers=headers, data=grant).ok
+    try:
+        start = page.request.post(
+            sessions + "/start", headers=headers, data={"sources": ["manual"]}
+        )
+        assert start.ok
+        nav.click()
+        expect(status).to_have_text("Available")
+        expect(active).to_have_text("1")
+        page.context.set_offline(True)
+        try:
+            nav.click()
+            expect(status).to_have_text("Unavailable")
+            expect(active).to_have_text("--")
+        finally:
+            page.context.set_offline(False)
+        stop = f"{sessions}/{start.json()['session_id']}/stop"
+        assert page.request.post(stop, headers=headers).ok
+        nav.click()
+        expect(status).to_have_text("Available")
+        expect(active).to_have_text("0")
+        other = page.context.new_page()
+        try:
+            other.goto(server_url + "/health")
+            other.evaluate("localStorage.setItem('fluctara_token', 'changed')")
+            expect(status).to_have_text("--")
+            expect(active).to_have_text("--")
+        finally:
+            other.evaluate("localStorage.removeItem('fluctara_token')")
+            other.close()
+        nav.click()
+        expect(status).to_have_text("Available")
+        page.locator('button[data-panel="dashboard"]').click()
+        expect(status).to_have_text("--")
+        expect(active).to_have_text("--")
+    finally:
+        assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
