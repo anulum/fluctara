@@ -655,7 +655,13 @@
         if (structure && structure.signal.aborted) return;
         volume = module.mountVolume(bodySvg.parentNode, function (id) {
           selectSite(id, false);
-        }, function () { close(true); });
+        }, function () {
+          // The focused canvas or dialog control disappears with the viewer.
+          var panel = bodySvg.parentNode.querySelector('.sensory-volume');
+          var restore = panel && panel.contains(document.activeElement);
+          close(true);
+          if (restore) button.focus();
+        });
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
         syncTrace();

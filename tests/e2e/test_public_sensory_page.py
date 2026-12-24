@@ -1927,6 +1927,18 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         assert page.locator('.site-marker[data-site-id="chest-ecg"]').first.evaluate(
             "e => e.classList.contains('is-selected')"
         )
+        retry = page.locator(".volume-toggle")
+        assert retry.evaluate("button => document.activeElement === button")
+        page.keyboard.press("Enter")
+        scene.wait_for()
+        assert sites.input_value() == "chest-ecg"
+        selector = page.locator("#atlas-pathway")
+        selector.focus()
+        scene.locator("canvas").first.evaluate(
+            "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
+        )
+        page.locator(".volume-error").wait_for()
+        assert selector.evaluate("field => document.activeElement === field")
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:
         page.context.close()
@@ -3129,6 +3141,7 @@ def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> No
         page.locator(".volume-error").wait_for()
         assert page.locator("#body-svg").is_visible()
         assert not page.locator("dialog[open]").count()
+        assert page.locator(".volume-toggle").evaluate("b => document.activeElement === b")
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:
         page.context.close()
