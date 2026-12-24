@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean
+from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -34,6 +35,12 @@ _HAS_RUST = _rust_mean is not None
 
 class AdaptiveSessionRefusal(ValueError):
     """A deliberate adaptive-session refusal safe for an HTTP caller."""
+
+
+class AdaptiveSessionStopped(AdaptiveSessionRefusal):
+    """A stopped session can be read or replaced, but no longer changed."""
+
+    detail = "This adaptive session has stopped. Create a new session to continue."
 
 
 class AdaptiveSessionNotFoundError(KeyError):
@@ -229,7 +236,7 @@ class AdaptationDecision:
         return {
             "timestamp": self.timestamp.isoformat(),
             "adjustment_type": self.adjustment_type.value,
-            "parameters": self.parameters,
+            "parameters": self.parameters.copy(),
             "confidence": round(self.confidence, 3),
             "reasoning": self.reasoning,
             "applied": self.applied,
@@ -261,6 +268,12 @@ class AdaptiveSessionState:
     eeg_history: list[EEGSnapshot] = field(default_factory=list)
     responses: list[EntrainmentResponse] = field(default_factory=list)
     decisions: list[AdaptationDecision] = field(default_factory=list)
+    stopped_at: datetime | None = None
+
+    def duration_seconds(self) -> float:
+        """Return elapsed time from creation, frozen at the first stop."""
+        end = self.stopped_at or datetime.now(UTC)
+        return round((end - self.start_time).total_seconds(), 3)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the session in its wire shape (never the owner or the raw histories)."""
@@ -280,10 +293,7 @@ class AdaptiveSessionState:
             "baseline_samples": self.baseline_samples,
             "samples_processed": len(self.responses),
             "responsiveness": round(self.responsiveness, 3),
-            "duration_seconds": round(
-                (datetime.now(UTC) - self.start_time).total_seconds(),
-                3,
-            ),
+            "duration_seconds": self.duration_seconds(),
         }
 
 
@@ -367,6 +377,11 @@ class AdaptiveSessionCompatibilityService:
         self.sessions: dict[str, AdaptiveSessionState] = {}
         self.eeg_sources: dict[str, SimulatedEEGSource] = {}
         self.initialized = True
+        self._locks = tuple(RLock() for _ in range(64))
+
+    def _owner_lock(self, owner: str | None) -> RLock:
+        """Serialise writes and snapshots with owner-wide withdrawal using bounded locks."""
+        return self._locks[hash(owner) % len(self._locks)]
 
     def status_payload(self, *, owner: str | None = None) -> dict[str, Any]:
         """Count unfinished sessions for one owner alongside the service features.
@@ -375,11 +390,13 @@ class AdaptiveSessionCompatibilityService:
         Take a snapshot before filtering so a concurrent create or withdrawal
         cannot resize the dictionary during iteration.
         """
-        active_sessions = sum(
-            1
-            for session in tuple(self.sessions.values())
-            if session.owner == owner and session.current_state is not EntrainmentState.COMPLETED
-        )
+        with self._owner_lock(owner):
+            active_sessions = sum(
+                1
+                for session in tuple(self.sessions.values())
+                if session.owner == owner
+                and session.current_state is not EntrainmentState.COMPLETED
+            )
         return {
             "service": "adaptive_entrainment",
             "status": "operational",
@@ -433,10 +450,11 @@ class AdaptiveSessionCompatibilityService:
             intensity=_clamp(initial_intensity, 0.1, 1.0),
             owner=owner,
         )
-        key = self._scoped(session_id, owner)
-        self.sessions[key] = session
-        self.eeg_sources[key] = SimulatedEEGSource(session_id)
-        return session
+        with self._owner_lock(owner):
+            key = self._scoped(session_id, owner)
+            self.sessions[key] = session
+            self.eeg_sources[key] = SimulatedEEGSource(session_id)
+            return session
 
     def forget_owner(self, owner: str) -> int:
         """Drop every session of ``owner`` with its EEG history, baseline and responses.
@@ -444,28 +462,30 @@ class AdaptiveSessionCompatibilityService:
         A session can mix generated and supplied EEG snapshots, so the whole session goes.
         Returns how many sessions were dropped.
         """
-        keys = [key for key, session in self.sessions.items() if session.owner == owner]
-        for key in keys:
-            del self.sessions[key]
-            self.eeg_sources.pop(key, None)
-        return len(keys)
+        with self._owner_lock(owner):
+            keys = [key for key, session in tuple(self.sessions.items()) if session.owner == owner]
+            for key in keys:
+                del self.sessions[key]
+                self.eeg_sources.pop(key, None)
+            return len(keys)
 
     def start_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
         """Begin ramping up at the current frequency.
 
         Raises ``AdaptiveSessionNotFoundError`` for an unknown or foreign id.
         """
-        session = self._require_session(session_id, owner)
-        source = self._require_source(session_id, owner)
-        session.current_state = EntrainmentState.RAMPING_UP
-        source.set_entrainment(session.current_frequency)
-        source.set_responsiveness(session.responsiveness)
-        return {
-            "session_id": session_id,
-            "state": session.current_state.value,
-            "current_frequency": round(session.current_frequency, 3),
-            "intensity": round(session.intensity, 3),
-        }
+        with self._owner_lock(owner):
+            session = self._open_session(session_id, owner)
+            source = self._require_source(session_id, owner)
+            session.current_state = EntrainmentState.RAMPING_UP
+            source.set_entrainment(session.current_frequency)
+            source.set_responsiveness(session.responsiveness)
+            return {
+                "session_id": session_id,
+                "state": session.current_state.value,
+                "current_frequency": round(session.current_frequency, 3),
+                "intensity": round(session.intensity, 3),
+            }
 
     def collect_baseline(
         self,
@@ -475,27 +495,30 @@ class AdaptiveSessionCompatibilityService:
         owner: str | None = None,
     ) -> dict[str, Any]:
         """Record a baseline from given readings, else from ``4 × duration_seconds`` simulated."""
-        session = self._require_session(session_id, owner)
-        samples_per_second = 4
-        sample_count = max(1, duration_seconds * samples_per_second)
-        if eeg_samples:
-            baseline_samples = [self._snapshot_from_payload(payload) for payload in eeg_samples]
-        else:
-            source = self._require_source(session_id, owner)
-            baseline_samples = [source.generate_snapshot() for _ in range(sample_count)]
+        with self._owner_lock(owner):
+            session = self._open_session(session_id, owner)
+            samples_per_second = 4
+            sample_count = max(1, duration_seconds * samples_per_second)
+            if eeg_samples:
+                baseline_samples = [self._snapshot_from_payload(payload) for payload in eeg_samples]
+            else:
+                source = self._require_source(session_id, owner)
+                baseline_samples = [source.generate_snapshot() for _ in range(sample_count)]
 
-        session.baseline_samples = len(baseline_samples)
-        session.baseline_powers = {
-            band: _mean([snapshot.band_powers.get(band, 0.0) for snapshot in baseline_samples])
-            for band in FREQUENCY_BANDS
-        }
-        average_powers = {band: round(power, 2) for band, power in session.baseline_powers.items()}
-        return {
-            "session_id": session_id,
-            "baseline_samples": session.baseline_samples,
-            "average_powers": average_powers,
-            "baseline_set": True,
-        }
+            session.baseline_samples = len(baseline_samples)
+            session.baseline_powers = {
+                band: _mean([snapshot.band_powers.get(band, 0.0) for snapshot in baseline_samples])
+                for band in FREQUENCY_BANDS
+            }
+            average_powers = {
+                band: round(power, 2) for band, power in session.baseline_powers.items()
+            }
+            return {
+                "session_id": session_id,
+                "baseline_samples": session.baseline_samples,
+                "average_powers": average_powers,
+                "baseline_set": True,
+            }
 
     def process_eeg_sample(
         self,
@@ -504,99 +527,104 @@ class AdaptiveSessionCompatibilityService:
         owner: str | None = None,
     ) -> dict[str, Any]:
         """Analyse one reading (given or simulated) and adapt the session to the response."""
-        session = self._require_session(session_id, owner)
-        snapshot = (
-            self._snapshot_from_payload(eeg_data)
-            if eeg_data
-            else self._require_source(session_id, owner).generate_snapshot()
-        )
-        session.eeg_history.append(snapshot)
-        if len(session.eeg_history) > 1000:
-            session.eeg_history = session.eeg_history[-1000:]
+        with self._owner_lock(owner):
+            session = self._open_session(session_id, owner)
+            snapshot = (
+                self._snapshot_from_payload(eeg_data)
+                if eeg_data
+                else self._require_source(session_id, owner).generate_snapshot()
+            )
+            session.eeg_history.append(snapshot)
+            if len(session.eeg_history) > 1000:
+                session.eeg_history = session.eeg_history[-1000:]
 
-        if snapshot.artifacts_detected:
+            if snapshot.artifacts_detected:
+                return {
+                    "session_id": session_id,
+                    "status": "artifact_detected",
+                    "adaptation": None,
+                }
+
+            response = self._analyze_response(session, snapshot)
+            session.responses.append(response)
+            session.avg_response_level = _mean(
+                [_RESPONSE_SCORES[item.response_level] for item in session.responses]
+            )
+            if (
+                _RESPONSE_SCORES[response.response_level]
+                > _RESPONSE_SCORES[session.peak_response_level]
+            ):
+                session.peak_response_level = response.response_level
+
+            trend = self._response_trend(session.responses)
+            decision = self._decide_adaptation(session, response, trend, snapshot)
+            adaptation_payload = None
+            if decision is not None:
+                adaptation_payload = self._apply_adaptation(session, decision)
+
+            if session.current_state is EntrainmentState.RAMPING_UP and len(session.responses) >= 1:
+                session.current_state = EntrainmentState.ACTIVE
+            elif decision is None and response.response_level in {
+                ResponseLevel.STRONG,
+                ResponseLevel.OPTIMAL,
+            }:
+                session.current_state = EntrainmentState.HOLDING
+
             return {
                 "session_id": session_id,
-                "status": "artifact_detected",
-                "adaptation": None,
+                "response": response.to_dict(),
+                "avg_response": round(session.avg_response_level, 3),
+                "response_trend": trend,
+                "adaptation": adaptation_payload,
+                "current_frequency": round(session.current_frequency, 3),
+                "current_intensity": round(session.intensity, 3),
             }
-
-        response = self._analyze_response(session, snapshot)
-        session.responses.append(response)
-        session.avg_response_level = _mean(
-            [_RESPONSE_SCORES[item.response_level] for item in session.responses]
-        )
-        if (
-            _RESPONSE_SCORES[response.response_level]
-            > _RESPONSE_SCORES[session.peak_response_level]
-        ):
-            session.peak_response_level = response.response_level
-
-        trend = self._response_trend(session.responses)
-        decision = self._decide_adaptation(session, response, trend, snapshot)
-        adaptation_payload = None
-        if decision is not None:
-            adaptation_payload = self._apply_adaptation(session, decision)
-
-        if session.current_state is EntrainmentState.RAMPING_UP and len(session.responses) >= 1:
-            session.current_state = EntrainmentState.ACTIVE
-        elif decision is None and response.response_level in {
-            ResponseLevel.STRONG,
-            ResponseLevel.OPTIMAL,
-        }:
-            session.current_state = EntrainmentState.HOLDING
-
-        return {
-            "session_id": session_id,
-            "response": response.to_dict(),
-            "avg_response": round(session.avg_response_level, 3),
-            "response_trend": trend,
-            "adaptation": adaptation_payload,
-            "current_frequency": round(session.current_frequency, 3),
-            "current_intensity": round(session.intensity, 3),
-        }
 
     def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
         """Complete the session and return its summary.
 
         Raises ``AdaptiveSessionNotFoundError`` for an unknown or foreign id.
         """
-        session = self._require_session(session_id, owner)
-        session.current_state = EntrainmentState.COMPLETED
-        duration = (datetime.now(UTC) - session.start_time).total_seconds()
-        return {
-            "session_id": session_id,
-            "duration_seconds": round(duration, 3),
-            "total_adaptations": session.total_adaptations,
-            "avg_response_level": round(session.avg_response_level, 3),
-            "peak_response_level": session.peak_response_level.value,
-            "final_frequency": round(session.current_frequency, 3),
-            "final_intensity": round(session.intensity, 3),
-            "frequency_drift": round(session.current_frequency - session.target_frequency, 3),
-            "baseline_ready": bool(session.baseline_powers),
-            "baseline_samples": session.baseline_samples,
-            "samples_processed": len(session.responses),
-            "adaptation_history": [decision.to_dict() for decision in session.decisions[-10:]],
-        }
+        with self._owner_lock(owner):
+            session = self._require_session(session_id, owner)
+            if session.stopped_at is None:
+                session.stopped_at = datetime.now(UTC)
+                session.current_state = EntrainmentState.COMPLETED
+            return {
+                "session_id": session_id,
+                "duration_seconds": session.duration_seconds(),
+                "total_adaptations": session.total_adaptations,
+                "avg_response_level": round(session.avg_response_level, 3),
+                "peak_response_level": session.peak_response_level.value,
+                "final_frequency": round(session.current_frequency, 3),
+                "final_intensity": round(session.intensity, 3),
+                "frequency_drift": round(session.current_frequency - session.target_frequency, 3),
+                "baseline_ready": bool(session.baseline_powers),
+                "baseline_samples": session.baseline_samples,
+                "samples_processed": len(session.responses),
+                "adaptation_history": [decision.to_dict() for decision in session.decisions[-10:]],
+            }
 
     def get_session_state(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
         """Return the session in its wire shape.
 
         Raises ``AdaptiveSessionNotFoundError`` for an unknown or foreign id.
         """
-        return self._require_session(session_id, owner).to_dict()
+        with self._owner_lock(owner):
+            return self._require_session(session_id, owner).to_dict()
 
     def set_responsiveness(
         self, session_id: str, level: float, owner: str | None = None
     ) -> dict[str, Any]:
         """Set the session's simulated responsiveness, clamped to 0–1."""
-        session = self._require_session(session_id, owner)
-        session.responsiveness = _clamp(level, 0.0, 1.0)
-        self._require_source(session_id, owner).set_responsiveness(session.responsiveness)
-        return {
-            "session_id": session_id,
-            "responsiveness": round(session.responsiveness, 3),
-        }
+        with self._owner_lock(owner):
+            session = self._open_session(session_id, owner)
+            session.responsiveness = _clamp(level, 0.0, 1.0)
+            self._require_source(session_id, owner).set_responsiveness(session.responsiveness)
+            return {
+                "session_id": session_id,
+                "responsiveness": round(session.responsiveness, 3),
+            }
 
     def frequency_bands_payload(self) -> dict[str, Any]:
         """Return each EEG band's range and centre in Hz, and the bands a session may target."""
@@ -617,6 +645,13 @@ class AdaptiveSessionCompatibilityService:
             return self.sessions[self._scoped(session_id, owner)]
         except KeyError as exc:
             raise AdaptiveSessionNotFoundError(f"Session {session_id} not found") from exc
+
+    def _open_session(self, session_id: str, owner: str | None) -> AdaptiveSessionState:
+        """Check ownership before state, while holding the same lock as the write."""
+        session = self._require_session(session_id, owner)
+        if session.stopped_at is not None:
+            raise AdaptiveSessionStopped(AdaptiveSessionStopped.detail)
+        return session
 
     def _require_source(self, session_id: str, owner: str | None = None) -> SimulatedEEGSource:
         return self.eeg_sources[self._scoped(session_id, owner)]
@@ -833,14 +868,16 @@ class AdaptiveSessionCompatibilityService:
 
 
 _service: AdaptiveSessionCompatibilityService | None = None
+_service_lock = RLock()
 
 
 def get_adaptive_session_service() -> AdaptiveSessionCompatibilityService:
     """Return the process-wide adaptive session service, created on first use."""
     global _service
-    if _service is None:
-        _service = AdaptiveSessionCompatibilityService()
-    return _service
+    with _service_lock:
+        if _service is None:
+            _service = AdaptiveSessionCompatibilityService()
+        return _service
 
 
 def forget_adaptive_sessions(user_id: str, db: Session) -> int:

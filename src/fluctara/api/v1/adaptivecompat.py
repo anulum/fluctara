@@ -28,6 +28,7 @@ from fluctara.intelligence.adaptive_session_compat import (
     AdaptiveSessionCompatibilityService,
     AdaptiveSessionNotFoundError,
     AdaptiveSessionRefusal,
+    AdaptiveSessionStopped,
     get_adaptive_session_service,
 )
 
@@ -81,7 +82,7 @@ def _service() -> AdaptiveSessionCompatibilityService:
 
 
 def _as_http_error(exc: AdaptiveSessionNotFoundError | AdaptiveSessionRefusal) -> HTTPException:
-    """Map a missing session to 404 and an authored refusal to 400.
+    """Map session and input refusals to their HTTP responses.
 
     Parameters
     ----------
@@ -92,10 +93,12 @@ def _as_http_error(exc: AdaptiveSessionNotFoundError | AdaptiveSessionRefusal) -
     -------
     HTTPException
         404 with a fixed sentence for a missing session (the same for a foreign one),
-        otherwise 400 with the authored refusal text.
+        409 for a stopped session or 400 for invalid input.
     """
     if isinstance(exc, AdaptiveSessionNotFoundError):
         return HTTPException(status_code=404, detail="Adaptive session not found.")
+    if isinstance(exc, AdaptiveSessionStopped):
+        return HTTPException(status_code=409, detail=AdaptiveSessionStopped.detail)
     return HTTPException(status_code=400, detail=str(exc))
 
 

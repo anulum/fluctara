@@ -855,6 +855,13 @@ The path selects the session even when a request body includes an id.
 - ``POST /session/{session_id}/stop`` marks the session complete and returns
   a summary with up to ten recent adaptation decisions.
 
+The first stop fixes the duration in both the summary and the session state.
+Repeating ``/stop`` returns the same summary. A reading already being recorded
+finishes before the stop. Later requests to start, set responsiveness, record
+a baseline or submit a sample return HTTP 409 after the usual consent and
+ownership checks. To start again, use ``POST /session/create``. Reusing the
+identifier replaces the stopped session with a fresh one.
+
 The default source is deterministic simulated EEG. External samples do
 not establish clinical efficacy or authorise a physical output.
 

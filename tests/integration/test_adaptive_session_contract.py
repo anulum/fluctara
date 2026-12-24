@@ -10,17 +10,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptiveSessionCompatibilityService,
     get_adaptive_session_service,
 )
 from fluctara.platform.auth import create_token, get_auth_secret
+from tests.overtaking_support import held_after_check
 
 BASE = "/api/v2/adaptive"
 SESSIONS = f"{BASE}/session"
@@ -151,3 +154,88 @@ def test_direct_status_keeps_unowned_sessions_separate() -> None:
     service.stop_session("shared")
     assert service.status_payload()["active_sessions"] == 0
     assert service.status_payload(owner="a")["active_sessions"] == 1
+
+
+def test_adaptive_stop_keeps_the_first_duration_and_summary(client: TestClient, owner: str) -> None:
+    """State and repeated stops agree, even after the caller reads the catalogue."""
+    payload = {"session_id": owner, "target_frequency": 10, "target_band": "alpha"}
+    path = f"{SESSIONS}/{owner}"
+    assert client.post(f"{SESSIONS}/create", json=payload).is_success
+    assert client.post(f"{path}/start").is_success
+    assert client.post(f"{path}/sample", json={}).is_success
+    first = client.post(f"{path}/stop").json()
+    assert first["samples_processed"] == 1
+    assert client.get(f"{BASE}/status").json()["active_sessions"] == 0
+    state = client.get(f"{path}/state").json()
+    assert state["current_state"] == "completed"
+    assert state["duration_seconds"] == first["duration_seconds"]
+    assert client.post(f"{path}/stop").json() == first
+
+
+def test_adaptive_stop_closes_writes_until_explicit_recreation(
+    client: TestClient, owner: str, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Stop before start, verify access checks and reopen only by creating a fresh record."""
+    payload = {"session_id": owner, "target_frequency": 10, "target_band": "alpha"}
+    path = f"{SESSIONS}/{owner}"
+    assert client.post(f"{SESSIONS}/create", json=payload).is_success
+    stopped = client.post(f"{path}/stop").json()
+    eeg = {"eeg_data": {"alpha_power": 8.0}}
+    assert client.post(f"{path}/sample", json=eeg).status_code == 403
+    peer = {"Authorization": f"Bearer {create_token(str(uuid4()), get_auth_secret())}"}
+    assert client.post(f"{path}/start", headers=peer).status_code == 404
+    grant_biometrics(owner)
+    replies = [
+        client.post(f"{path}/start"),
+        client.put(f"{path}/responsiveness", json={"level": 0.7}),
+        client.post(f"{path}/baseline", json={"duration_seconds": 1}),
+        client.post(f"{path}/baseline", json={"eeg_samples": [eeg["eeg_data"]]}),
+        client.post(f"{path}/sample", json={}),
+        client.post(f"{path}/sample", json=eeg),
+    ]
+    assert [r.status_code for r in replies] == [409] * len(replies)
+    assert all(
+        r.json()
+        == {"detail": "This adaptive session has stopped. Create a new session to continue."}
+        for r in replies
+    )
+    assert client.post(f"{path}/stop").json() == stopped
+    assert client.post(f"{SESSIONS}/create", json=payload).is_success
+    assert client.post(f"{path}/start").is_success
+    assert client.post(f"{path}/sample", json=eeg).is_success
+    assert client.post(f"{path}/stop").json()["samples_processed"] == 1
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").is_success
+    assert client.get(f"{path}/state").status_code == 404
+
+
+@pytest.mark.parametrize("sample_first", [True, False])
+def test_adaptive_stop_orders_in_flight_eeg(
+    client: TestClient, owner: str, grant_biometrics: Callable[[str], None], sample_first: bool
+) -> None:
+    """Stop includes a sample inside the write lock and refuses one still outside it."""
+    grant_biometrics(owner)
+    payload = {"session_id": owner, "target_frequency": 10, "target_band": "alpha"}
+    path = f"{SESSIONS}/{owner}"
+    assert client.post(f"{SESSIONS}/create", json=payload).is_success
+    assert client.post(f"{path}/start").is_success
+    check = (
+        AdaptiveSessionCompatibilityService._open_session.__code__
+        if sample_first
+        else require_biometric_choice.__code__
+    )
+    with ThreadPoolExecutor(2) as pool, held_after_check(check) as (checked, resume):
+        sample = pool.submit(client.post, f"{path}/sample", json={"eeg_data": {"alpha_power": 8.0}})
+        assert checked.wait(60)
+        stop = pool.submit(client.post, f"{path}/stop")
+        try:
+            if sample_first:
+                with pytest.raises(TimeoutError):
+                    stop.result(0.5)
+            else:
+                assert stop.result(60).is_success
+        finally:
+            resume.set()
+        assert sample.result(60).status_code == (200 if sample_first else 409)
+        summary = stop.result(60).json()
+    assert summary["samples_processed"] == int(sample_first)
+    assert client.post(f"{path}/stop").json() == summary
