@@ -42,13 +42,10 @@ from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._perf_budget import perf_budget
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr(
-        "fluctara.api.v1.spaceweatheralerts.require_biometric_choice", lambda user_id: None
-    )
+@pytest.fixture
+def reading_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Grant the caller's choice before data requests and outside timed probes."""
+    grant_biometrics("test")
 
 
 _test_engine = create_engine(
@@ -113,6 +110,7 @@ def test_sw_evaluate_zero_kp_quiet_state() -> None:
     assert isinstance(r.json(), list)
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_sw_hrv_correlation_empty_readings_returns_error() -> None:
     """No HRV readings answer an error."""
     r = _client().post("/api/v1/spaceweather/alerts/hrv-correlation", json={"readings": []})
@@ -126,11 +124,11 @@ def test_sw_hrv_correlation_malformed_rows_filtered() -> None:
         "/api/v1/spaceweather/alerts/hrv-correlation",
         json={"readings": [[40.0], [50.0, 3.0, 999.0], "trash"]},
     )
-    # Malformed rows are filtered in-place; single-column row remains
-    # insufficient, triple-column row is truncated to (hrv, kp).
-    assert r.status_code in (200, 422)
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"][:2] == ["body", "readings"]
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_sw_hrv_correlation_roundtrip_with_valid_rows() -> None:
     """Valid HRV and Kp rows give a correlation."""
     r = _client().post(
@@ -146,9 +144,10 @@ def test_sw_hrv_correlation_roundtrip_with_valid_rows() -> None:
         },
     )
     assert r.status_code == 200
-    # On success, either a correlation payload or a graceful error
     payload = r.json()
-    assert "error" in payload or isinstance(payload, dict)
+    assert payload["sample_count"] == 5
+    assert payload["correlation_coefficient"] == pytest.approx(-1.0)
+    assert payload["p_value"] == pytest.approx(0.0)
 
 
 # --- Group Sessions -------------------------------------------------------
@@ -410,6 +409,7 @@ def test_coach_roundtrip_start_message_debrief(grant_biometrics: Callable[[str],
 # --- CGM Reports ---------------------------------------------------------
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_cgm_adaptation_shape_is_complete() -> None:
     """A supplied reading gets every adaptation field."""
     r = _client().post("/api/v1/cgm/adaptation", json={"glucose_mg_dl": 95, "trend": "falling"})
@@ -435,6 +435,7 @@ def test_cgm_demo_readings_has_96_quarters() -> None:
     assert len(payload["readings"]) == 96
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_cgm_summary_empty_returns_error() -> None:
     """A CGM summary without readings answers an error."""
     r = _client().post("/api/v1/cgm/summary", json={"readings": []})
@@ -442,6 +443,7 @@ def test_cgm_summary_empty_returns_error() -> None:
     assert "error" in r.json()
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_cgm_hourly_accepts_readings() -> None:
     """The hourly profile accepts the demonstration day."""
     demo = _client().post("/api/v1/cgm/demo-readings").json()["readings"]
@@ -449,6 +451,7 @@ def test_cgm_hourly_accepts_readings() -> None:
     assert r.status_code == 200
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_cgm_csv_export_roundtrip() -> None:
     """The CSV export returns every demonstration reading."""
     demo = _client().post("/api/v1/cgm/demo-readings").json()["readings"]
@@ -462,6 +465,7 @@ def test_cgm_csv_export_roundtrip() -> None:
 # --- Performance budget (Dimension 6) ------------------------------------
 
 
+@pytest.mark.usefixtures("reading_consent")
 def test_split_endpoints_respect_wall_clock_budget() -> None:
     """Every split endpoint must respond in < 500 ms on warm cache.
 

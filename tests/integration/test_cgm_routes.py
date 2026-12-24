@@ -18,26 +18,22 @@ without readings, and malformed readings), the hourly profile, and the CSV expor
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the reports; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
-
+from fluctara.server import _AUTH_SECRET
 
 _BASE = "/api/v1/cgm"
 
 
-@pytest.fixture(scope="module")
-def client() -> TestClient:
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
     """Return a client authenticated as ``cgm-user``."""
-    c = TestClient(create_app())
+    c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('cgm-user', _AUTH_SECRET)}"
     return c
 
@@ -98,6 +94,7 @@ class TestAdaptation:
     def test_rule_applies_to_the_supplied_reading(
         self,
         client: TestClient,
+        grant_biometrics: Callable[[str], None],
         glucose: float,
         trend: str | None,
         glucose_range: str,
@@ -108,6 +105,7 @@ class TestAdaptation:
         params: dict[str, object] = {"glucose_mg_dl": glucose}
         if trend is not None:
             params["trend"] = trend
+        grant_biometrics("cgm-user")
         body = client.post(f"{_BASE}/adaptation", json=params).json()
         assert body["current_glucose_mg_dl"] == glucose
         assert body["trend"] == trend
@@ -142,20 +140,33 @@ class TestDemoReadings:
         assert client.post(f"{_BASE}/demo-readings").json() == body
 
 
+@pytest.fixture
+def reading_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Record the choice for the account submitting glucose values."""
+    grant_biometrics("cgm-user")
+
+
 class TestSummary:
     """Summaries of supplied readings."""
 
-    def test_summary_with_readings(self, client: TestClient) -> None:
+    def test_summary_with_readings(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Two readings are summarised."""
-        r = client.post(
-            f"{_BASE}/summary",
-            json={"readings": [{"value_mg_dl": 100}, {"value_mg_dl": 110}]},
-        )
+        data = {"readings": [{"value_mg_dl": 100}, {"value_mg_dl": 110}]}
+        grant_biometrics("different-account")
+        for route in ("summary", "hourly", "export/csv"):
+            denied = client.post(f"{_BASE}/{route}", json=data)
+            assert denied.status_code == 403
+            assert denied.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("cgm-user")
+        r = client.post(f"{_BASE}/summary", json=data)
         assert r.status_code == 200
         body = r.json()
         assert body["readings_count"] == 2
         assert body["mean_mg_dl"] == 105.0
 
+    @pytest.mark.usefixtures("reading_consent")
     def test_summary_without_readings_is_an_error(self, client: TestClient) -> None:
         """No readings answers the no-readings error."""
         r = client.post(f"{_BASE}/summary", json={"readings": []})
@@ -175,6 +186,7 @@ class TestSummary:
             assert r.status_code == 422, path
 
 
+@pytest.mark.usefixtures("reading_consent")
 class TestHourlyAndExport:
     """Hourly profile and CSV export of supplied readings."""
 

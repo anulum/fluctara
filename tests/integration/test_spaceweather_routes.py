@@ -15,7 +15,7 @@ answer 501.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 
 import pytest
@@ -31,15 +31,6 @@ from fluctara.spaceweather.provider import (
     SpaceWeatherProvider,
     install_shared_provider,
 )
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.spaceweatheralerts.require_biometric_choice", lambda user_id: None
-    )
-
 
 _OBSERVED = 1_789_000_000.0
 
@@ -225,13 +216,18 @@ def test_supplied_values_are_evaluated_and_bounded(app: FastAPI) -> None:
     assert client.get("/api/v1/spaceweather/alerts/evaluate?solar_wind=-1").status_code == 422
 
 
-def test_supplied_readings_are_correlated_with_a_p_value(app: FastAPI) -> None:
+def test_supplied_readings_are_correlated_with_a_p_value(
+    app: FastAPI, grant_biometrics: Callable[[str], None]
+) -> None:
     """Pairs are correlated; malformed pairs and too few readings are refused."""
     client = _client(app)
-    body = client.post(
-        "/api/v1/spaceweather/alerts/hrv-correlation",
-        json={"readings": [[1, 50], [2, 44], [3, 47], [5, 35]]},
-    ).json()
+    path = "/api/v1/spaceweather/alerts/hrv-correlation"
+    payload = {"readings": [[1, 50], [2, 44], [3, 47], [5, 35]]}
+    denied = client.post(path, json=payload)
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["reason"] == "missing_grant"
+    grant_biometrics("sw-user")
+    body = client.post(path, json=payload).json()
     assert body["sample_count"] == 4
     assert -1.0 < body["correlation_coefficient"] < 0.0
     assert 0.0 < body["p_value"] < 1.0

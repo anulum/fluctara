@@ -9,29 +9,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the report itself; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.cgmreportcompat.require_biometric_choice", lambda user_id: None
-    )
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    """Return a client authenticated as ``test_user``."""
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
+@pytest.fixture
+def report_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Let supplied readings reach the report parser for the authenticated caller."""
+    grant_biometrics("test_user")
 
 
 def _readings(count: int = 10, start_glucose: float = 120.0) -> list[dict[str, object]]:
@@ -58,11 +50,11 @@ class TestStatus:
         assert "html" in body["supported_formats"]
         assert "json" in body["supported_formats"]
 
-    def test_status_requires_identity(self) -> None:
+    def test_status_requires_identity(self, app: FastAPI) -> None:
         """Status refuses an anonymous caller."""
         # The status route was reachable without a token while the sibling
         # generate routes gated; a token-less client is now refused with 401.
-        anon = TestClient(create_app())
+        anon = TestClient(app)
         assert anon.get("/api/v2/cgm-report/status").status_code == 401
 
 
@@ -94,6 +86,7 @@ class TestGenerateForAccount:
 class TestGenerateFromData:
     """Reports built from caller-supplied readings."""
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_html(self, client: TestClient) -> None:
         """The HTML report names the token's account, not a query user."""
         r = client.post(
@@ -105,18 +98,23 @@ class TestGenerateFromData:
         assert "text/html" in r.headers["content-type"]
         assert "test_user" in r.text
 
-    def test_generate_from_data_json(self, client: TestClient) -> None:
+    def test_generate_from_data_json(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The JSON report counts the supplied readings."""
-        r = client.post(
-            "/api/v2/cgm-report/generate-from-data",
-            json=_readings(),
-            params={"format": "json"},
-        )
+        path = "/api/v2/cgm-report/generate-from-data"
+        rows = _readings()
+        refused = client.post(path, json=rows, params={"format": "json"})
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("test_user")
+        r = client.post(path, json=rows, params={"format": "json"})
         assert r.status_code == 200
         body = r.json()
         assert body["statistics"]["count"] == 10
         assert body["statistics"]["mean_mg_dl"] > 0
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_mixed_naive_and_aware_timestamps(self, client: TestClient) -> None:
         """Naive and aware timestamps can be mixed."""
         # A mix of offset-naive and offset-aware ISO timestamps must not raise a
@@ -135,6 +133,7 @@ class TestGenerateFromData:
         assert r.status_code == 200
         assert r.json()["statistics"]["count"] == 3
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_recommendations(self, client: TestClient) -> None:
         """An elevated mean produces the elevated-glucose note."""
         # Provide elevated glucose readings → expect "elevated" rec
@@ -145,6 +144,7 @@ class TestGenerateFromData:
         ).json()
         assert any("elevated" in r.lower() or "above" in r.lower() for r in body["recommendations"])
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_hyperglycaemia(self, client: TestClient) -> None:
         """Readings above 250 mg/dL produce the hyperglycaemia note."""
         # Provide readings >250 → expect "Hyperglycaemia events detected"
@@ -155,6 +155,7 @@ class TestGenerateFromData:
         ).json()
         assert any("hyperglycaemia" in r.lower() for r in body["recommendations"])
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_hypoglycaemia(self, client: TestClient) -> None:
         """Readings below 70 mg/dL produce the hypoglycaemia note."""
         body = client.post(
@@ -164,6 +165,7 @@ class TestGenerateFromData:
         ).json()
         assert any("hypoglycaemia" in r.lower() for r in body["recommendations"])
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_in_range(self, client: TestClient) -> None:
         """Readings in range produce the in-range note."""
         # 100-119 mg/dL — well within range, no flags
@@ -175,6 +177,7 @@ class TestGenerateFromData:
         assert body["statistics"]["time_in_range_percent"] == 100.0
         assert any("target ranges" in r.lower() for r in body["recommendations"])
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_pdf_fallback(self, client: TestClient) -> None:
         """A PDF request returns HTML with the unavailable notice."""
         r = client.post(
@@ -185,6 +188,7 @@ class TestGenerateFromData:
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
 
+    @pytest.mark.usefixtures("report_consent")
     def test_generate_from_data_unknown_format(self, client: TestClient) -> None:
         """An unknown format returns HTML."""
         r = client.post(
@@ -203,9 +207,12 @@ class TestGenerateFromData:
         )
         assert r.status_code == 400
 
-    def test_html_escapes_the_account_name(self) -> None:
+    def test_html_escapes_the_account_name(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """An account name with markup is escaped in the HTML report."""
-        c = TestClient(create_app())
+        grant_biometrics("<b>x</b>")
+        c = TestClient(app)
         c.headers["Authorization"] = f"Bearer {create_token('<b>x</b>', _AUTH_SECRET)}"
         r = c.post(
             "/api/v2/cgm-report/generate-from-data", json=_readings(), params={"format": "pdf"}
@@ -216,6 +223,7 @@ class TestGenerateFromData:
         assert "data-pdf-unavailable='true'" in r.text
 
 
+@pytest.mark.usefixtures("report_consent")
 class TestGenerateFromDataBadValues:
     """`generate-from-data` accepts a free-form client `list[dict[str, Any]]`;
     Pydantic does not coerce the dict values, so a caller can omit or malform
