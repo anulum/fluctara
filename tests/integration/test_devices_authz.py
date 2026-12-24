@@ -226,6 +226,38 @@ class TestNativeRestAuthz:
         assert refused.status_code == 409
         assert path["requirement"] in refused.json()["detail"]
 
+    def test_emotibit_refusal_matches_catalogue_on_rest_and_websocket(
+        self, app_client: TestClient
+    ) -> None:
+        """The hold applies even when a user accepts unqualified hardware."""
+        headers = _auth(app_client, _ALICE)
+        response = app_client.get("/api/v1/devices/catalog", headers=headers)
+        assert response.status_code == 200
+        (entry,) = [d for d in response.json()["devices"] if d["device_type"] == "emotibit"]
+        assert entry["integration"] == "not_integrated"
+        assert entry["server_connectable"] is False
+        (path,) = entry["paths"]
+        assert path["transport"] == "brainflow_local"
+        assert path["status"] == "not_integrated"
+        assert "does not limit the size of an EmotiBit packet" in path["requirement"]
+        expected = (
+            "EmotiBit cannot be connected by this server (not_integrated). " + path["requirement"]
+        )
+        request = {
+            "device_type": "emotibit",
+            "discovery_device_id": "device_alpha",
+            "allow_unqualified_device": True,
+        }
+        refusal = app_client.post("/api/v1/devices/connect", headers=headers, json=request)
+        assert refusal.status_code == 409
+        assert refusal.json()["detail"] == expected
+        with app_client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
+            ws.send_json({"action": "connect", **request})
+            assert ws.receive_json() == {"type": "error", "msg": expected}
+            ws.send_json({"action": "status"})
+            assert ws.receive_json()["connections"] == {}
+        assert app_client.get("/api/v1/devices/status", headers=headers).json()["connections"] == {}
+
     def test_catalog_projects_integration_truth(self, app_client: TestClient) -> None:
         """The catalogue reports each device's integration and server connectability."""
         client = app_client

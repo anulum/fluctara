@@ -777,7 +777,7 @@ _UNAVAILABLE_BRAINFLOW_BOARDS = frozenset(
     info.board_id
     for info in DEVICE_CATALOG.values()
     if info.board_id >= 0
-    and not info.brainflow_connectable
+    and not info.brainflow_replayable
     and any(path.transport is DeviceTransport.BRAINFLOW_LOCAL for path in info.paths)
 )
 
@@ -1209,7 +1209,14 @@ class BrainFlowAdapter:
         RuntimeError
             If the BrainFlow SDK is absent or unusable in this environment.
         """
-        if not self._info.brainflow_connectable:
+        # A recording opens only PLAYBACK_FILE_BOARD. Never use that permission
+        # for the original transport, even when its channel units remain audited.
+        allowed = (
+            self._info.brainflow_connectable
+            if self._playback is None
+            else self._info.brainflow_replayable
+        )
+        if not allowed:
             raise DeviceNotIntegratedError(self._info)
         if not local_hardware_transports_enabled():
             raise LocalHardwareRuntimeRequiredError()

@@ -52,16 +52,21 @@ also through a BLED112 dongle), Enophone (paired over Bluetooth first), BrainBit
 and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112
 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on
 the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first
-paired headset is opened), EmotiBit (local LAN PPG, EDA, skin temperature and
-6-axis IMU), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth
-serial port; EDA only) and local-network Lab Streaming Layer (``lsl_stream``)
-inlets. Local hardware transports are disabled under the hosted production profile
+paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3;
+its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer
+(``lsl_stream``) inlets. Local hardware transports are disabled under the
+hosted production profile
 (``FLUCTARA_PRODUCTION=true`` or ``FLUCTARA_LOCAL_HARDWARE_ENABLED=false``),
 where physical opens fail closed with HTTP 409 or a WebSocket error. Every
 other physical type is refused with 409 and its requirements before any
 descriptor or consent check, and no physical type ever falls back to
 BrainFlow's synthetic board. A successful physical connection reports
 ``qualification: adapter_implemented_unqualified``.
+
+EmotiBit connections are disabled. The BrainFlow 5.24.0 driver does not
+limit the size of an EmotiBit packet. REST returns HTTP 409 and WebSocket
+returns an error before opening the device. File playback remains available
+for recorded signals and never opens the EmotiBit network transport.
 
 Replay, BrainFlow, LSL, and Chromium browser ``web_bluetooth`` / ``web_serial`` /
 ``web_usb`` adapters (including OpenBCI Cyton/Daisy 33-byte ADS1299 binary,

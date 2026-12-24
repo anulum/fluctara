@@ -195,6 +195,13 @@ class DeviceInfo:
         )
 
     @property
+    def brainflow_replayable(self) -> bool:
+        """Allow audited file playback independently of the EmotiBit network hold."""
+        return self.brainflow_connectable or (
+            self.device_type is DeviceType.EMOTIBIT and self.board_id == 47
+        )
+
+    @property
     def lsl_connectable(self) -> bool:
         """Report whether a local LSL inlet adapter can open this device."""
         return any(
@@ -1073,9 +1080,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
-                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
-                "Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin "
-                "temperature and 6-axis IMU via BrainFlow.",
+                IntegrationStatus.NOT_INTEGRATED,
+                "The BrainFlow 5.24.0 driver does not limit the size of an EmotiBit packet. "
+                "Connections are disabled until a fixed release is available and pinned.",
             ),
         ),
     ),

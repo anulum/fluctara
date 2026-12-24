@@ -21,7 +21,7 @@ Device status
      - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Muse 2016 (also
        via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black,
        BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32,
-       FreeEEG128, IronBCI32, EmotiBit, Shimmer3 GSR+, Lab Streaming Layer
+       FreeEEG128, IronBCI32, Shimmer3 GSR+, Lab Streaming Layer
        streams
      - A local installation with the device attached (BrainFlow over USB, a
        serial port, Bluetooth or LAN; or local-network LSL outlet).
@@ -41,6 +41,11 @@ Device status
    * - Simulated
      - Synthetic EEG, Synthetic Heart Rate
      - Generated in the server for testing; never a physical signal.
+   * - Not integrated
+     - EmotiBit
+     - Local connections are disabled because the BrainFlow 5.24.0 driver
+       does not limit the size of an EmotiBit packet. They require a fixed
+       BrainFlow release.
    * - Not integrated
      - Emotiv EPOC X and Insight
      - Need the Emotiv Cortex app on the user's computer and an Emotiv client

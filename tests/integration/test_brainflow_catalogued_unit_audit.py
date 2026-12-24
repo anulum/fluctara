@@ -30,7 +30,7 @@ from brainflow.data_filter import DataFilter
 
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.errors import BrainFlowVersionUnauditedError
+from fluctara.devices.errors import BrainFlowVersionUnauditedError, DeviceNotIntegratedError
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import brainflow_adapter
 from fluctara.devices.neuro.brainflow_adapter import (
@@ -173,7 +173,7 @@ EXPECTED_REFUSED: Mapping[DeviceType, frozenset[tuple[int, str, str]]] = {
 }
 
 CATALOGUED = sorted(
-    (info for info in DEVICE_CATALOG.values() if info.brainflow_connectable),
+    (info for info in DEVICE_CATALOG.values() if info.brainflow_replayable),
     key=lambda info: info.board_id,
 )
 
@@ -377,7 +377,7 @@ def test_the_installed_version_is_read_from_the_distribution(
 
 
 @pytest.mark.parametrize("info", CATALOGUED, ids=lambda info: info.device_type.value)
-def test_an_unaudited_brainflow_refuses_every_catalogued_board(info: Any) -> None:
+def test_an_unaudited_brainflow_refuses_every_catalogued_board(info: Any, tmp_path: Path) -> None:
     """Under another BrainFlow release no audited row streams, and the board is never opened."""
     descr = BoardShim.get_board_descr(info.board_id, 0)
 
@@ -387,6 +387,20 @@ def test_an_unaudited_brainflow_refuses_every_catalogued_board(info: Any) -> Non
         is None
     )
     adapter = BrainFlowAdapter(info, installed_version="5.23.0")
+    if info.device_type is DeviceType.EMOTIBIT:
+        assert not info.brainflow_connectable
+        with pytest.raises(DeviceNotIntegratedError, match="EmotiBit packet"):
+            BrainFlowAdapter(info).connect()
+        # The catalogue hold takes priority even when the runtime is unaudited.
+        with pytest.raises(DeviceNotIntegratedError, match="EmotiBit packet"):
+            adapter.connect()
+        assert not adapter.is_connected
+        # Playback remains subject to the same unit version check as every other board.
+        adapter = BrainFlowAdapter(
+            info,
+            playback=BrainFlowPlayback({0: tmp_path / "recording.csv"}),
+            installed_version="5.23.0",
+        )
     with pytest.raises(BrainFlowVersionUnauditedError) as refused:
         adapter.connect()
     assert refused.value.reason == BRAINFLOW_VERSION_UNAUDITED == "brainflow_version_unaudited"
@@ -397,6 +411,15 @@ def test_an_unaudited_brainflow_refuses_every_catalogued_board(info: Any) -> Non
     assert not adapter.is_connected
     # The same boards stream under the default, the installed (audited) release.
     assert describe_brainflow_presets(info.board_id)
+
+
+def test_an_uncited_board_cannot_replay_a_file(tmp_path: Path) -> None:
+    """A transport hold with audited units does not make unaudited boards replayable."""
+    info = DEVICE_CATALOG[DeviceType.PIEEG]
+    adapter = BrainFlowAdapter(info, playback=BrainFlowPlayback({0: tmp_path / "board.csv"}))
+    with pytest.raises(DeviceNotIntegratedError, match="PiEEG"):
+        adapter.connect()
+    assert not adapter.is_connected
 
 
 def test_a_missing_brainflow_is_named_in_the_refusal() -> None:

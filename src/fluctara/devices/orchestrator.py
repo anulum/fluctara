@@ -168,7 +168,7 @@ class DeviceOrchestrator:
         brainflow_exg_montage: BrainFlowExgMontage | None,
     ) -> None:
         """Reject unsupported recordings and require biometric consent before opening ExG."""
-        if brainflow_playback is not None and not info.brainflow_connectable:
+        if brainflow_playback is not None and not info.brainflow_replayable:
             raise ValueError(f"{info.display_name} has no BrainFlow path to replay a recording")
 
         if brainflow_exg_montage is not None:
@@ -256,7 +256,7 @@ class DeviceOrchestrator:
             # Only an implemented local BrainFlow or LSL path may open a transport; a
             # physical type never falls back to BrainFlow's synthetic board (board id -1),
             # and local hardware transports are refused on the hosted production service.
-            if not info.server_connectable:
+            if brainflow_playback is None and not info.server_connectable:
                 raise DeviceNotIntegratedError(info)
             if not local_hardware_transports_enabled():
                 raise LocalHardwareRuntimeRequiredError()
