@@ -790,6 +790,7 @@ class AcousticDoseTracker:
 
 
 def _dict_to_dose_observation(payload: dict[str, Any]) -> AcousticDoseObservation:
+    """Convert the dose payload into a typed observation with a normalised status."""
     raw_status = str(payload["status"])
     status: DoseStatusName = (
         "exceeded"
@@ -815,6 +816,7 @@ def _dict_to_dose_observation(payload: dict[str, Any]) -> AcousticDoseObservatio
 
 
 def _mulberry32_next(state: int) -> tuple[int, int]:
+    """Advance the 32-bit Mulberry32 state and return it with the generated word."""
     state = (state + 0x6D2B_79F5) & 0xFFFF_FFFF
     z = state
     z = ((z ^ (z >> 15)) * (z | 1)) & 0xFFFF_FFFF
@@ -824,6 +826,7 @@ def _mulberry32_next(state: int) -> tuple[int, int]:
 
 
 def _kasdin_ar_coeffs(alpha: float) -> list[float]:
+    """Compute Kasdin autoregressive coefficients with pole-radius damping."""
     coeffs: list[float] = []
     prev = 1.0
     radius_pow = 1.0
@@ -836,6 +839,7 @@ def _kasdin_ar_coeffs(alpha: float) -> list[float]:
 
 
 def _edge_envelope_array(num_samples: int, sample_rate_hz: int) -> npt.NDArray[np.float64]:
+    """Build symmetric cosine ramps of up to 20 ms and at most a quarter of the signal."""
     fade = min(int(round(0.02 * sample_rate_hz)), num_samples // 4)
     env = np.ones(num_samples, dtype=np.float64)
     if fade <= 0:
@@ -861,6 +865,7 @@ def _render_velvet_channel(
     amplitude: float,
     seed: int,
 ) -> npt.NDArray[np.float32]:
+    """Render a seeded velvet noise channel with edge fades and bounded float32 samples."""
     white_rng = (seed ^ 0xA5A5_5A5A) & 0xFFFF_FFFF
     velvet_rng = (seed ^ 0x3C6E_F35F) & 0xFFFF_FFFF
     ar = _kasdin_ar_coeffs(alpha)
@@ -929,6 +934,7 @@ def _validate_velvet_params(
     amplitude: float,
     seed: int,
 ) -> None:
+    """Check velvet noise render parameters and the unsigned 64-bit seed range."""
     if not 8_000 <= sample_rate_hz <= 192_000:
         raise ValueError("sample_rate_hz must lie in 8000..=192000")
     if not 1 <= num_samples <= MAX_FUNCTIONAL_SAMPLES:
@@ -971,6 +977,7 @@ def _validate_triad_params(
     envelope_depth: float,
     amplitude: float,
 ) -> None:
+    """Validate the triad settings and reject voice frequencies too close to Nyquist."""
     if not 8_000 <= sample_rate_hz <= 192_000:
         raise ValueError("sample_rate_hz must lie in 8000..=192000")
     if not 1 <= num_samples <= MAX_FUNCTIONAL_SAMPLES:
@@ -995,6 +1002,7 @@ def _bs1770_filter_channel(
     samples: npt.NDArray[np.float32],
     sample_rate_hz: int,
 ) -> npt.NDArray[np.float64]:
+    """Apply the two BS.1770 K-weighting stages to one channel."""
     f0 = 1_681.974_450_955_533
     gain_db = 3.999_843_853_973_347
     q0 = 0.707_175_236_955_419_6
@@ -1038,6 +1046,7 @@ def _bs1770_loudness(
     right: npt.NDArray[np.float32],
     sample_rate_hz: int,
 ) -> tuple[float | None, bool]:
+    """Return stereo loudness and whether the block gates supplied the result."""
     wl = _bs1770_filter_channel(left, sample_rate_hz)
     wr = _bs1770_filter_channel(right, sample_rate_hz)
     power = wl * wl + wr * wr
@@ -1081,6 +1090,7 @@ _TRUE_PEAK_FIR_2X = np.array(
 
 
 def _true_peak_linear(samples: npt.NDArray[np.float32]) -> float:
+    """Measure the largest absolute amplitude across samples and interpolated phases."""
     x = samples.astype(np.float64)
     peak = float(np.max(np.abs(x))) if x.size > 0 else 0.0
     for phase in _TRUE_PEAK_FIR:
@@ -1090,6 +1100,7 @@ def _true_peak_linear(samples: npt.NDArray[np.float32]) -> float:
 
 
 def _true_peak_linear_at_rate(samples: npt.NDArray[np.float32], sample_rate_hz: int) -> float:
+    """Select true-peak interpolation by rate and retain the original sample peak."""
     if sample_rate_hz in (44_100, 48_000):
         return _true_peak_linear(samples)
     x = samples.astype(np.float64)
@@ -1101,6 +1112,7 @@ def _true_peak_linear_at_rate(samples: npt.NDArray[np.float32], sample_rate_hz: 
 
 
 def _biquad_mag(section: tuple[float, float, float, float, float], omega: float) -> float:
+    """Compute the magnitude response of a biquad at the supplied angular frequency."""
     b0, b1, b2, a1, a2 = section
     c1, s1 = math.cos(omega), math.sin(-omega)
     c2, s2 = math.cos(2.0 * omega), math.sin(-2.0 * omega)
@@ -1112,6 +1124,7 @@ def _biquad_mag(section: tuple[float, float, float, float, float], omega: float)
 
 
 def _fir_2x_rms_gain_at_1khz(base_rate_hz: int) -> float:
+    """Measure the RMS gain of the two interpolation phases at 1 kHz."""
     omega = 2.0 * math.pi * 1_000.0 / float(base_rate_hz)
     power_sum = 0.0
     for phase in (_TRUE_PEAK_FIR[0], _TRUE_PEAK_FIR[2]):
@@ -1125,6 +1138,7 @@ def _design_a_weighting_sections(
     filter_rate_hz: int,
     oversampled_2x: bool,
 ) -> list[tuple[float, float, float, float, float]]:
+    """Design three A-weighting sections and normalise their combined response."""
     tau = 2.0 * math.pi
     w1 = tau * 20.598_997
     w2 = tau * 107.652_65
@@ -1170,6 +1184,7 @@ def _step_cascade(
     states: list[list[float]],
     sample: float,
 ) -> float:
+    """Filter one sample through the biquad cascade and advance each section’s state."""
     x = sample
     for (b0, b1, b2, a1, a2), st in zip(sections, states, strict=True):
         out = b0 * x + st[0]

@@ -60,21 +60,25 @@ class AudioReleaseViolation(ValueError):
 
 
 def _canonical(value: object) -> bytes:
+    """Encode release data as sorted compact JSON and reject non-finite numbers."""
     return json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
     ).encode()
 
 
 def _digest(value: object) -> str:
+    """Hash the canonical release representation with SHA-256."""
     return hashlib.sha256(_canonical(value)).hexdigest()
 
 
 def _require_identifier(value: str, field: str) -> None:
+    """Require a bounded identifier matching the release naming rules."""
     if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
         raise AudioReleaseViolation(f"{field} must be a bounded identifier")
 
 
 def _require_digest(value: str, field: str) -> None:
+    """Require a lowercase hexadecimal SHA-256 digest for the named field."""
     if not isinstance(value, str) or not _DIGEST.fullmatch(value):
         raise AudioReleaseViolation(f"{field} must be a lowercase SHA-256 digest")
 
@@ -203,6 +207,7 @@ class AudioReleaseRequest:
 
 
 def _file_sha256(path: Path) -> str:
+    """Compute a file’s SHA-256 digest incrementally from binary blocks."""
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):

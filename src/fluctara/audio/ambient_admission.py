@@ -43,6 +43,7 @@ class AmbientAdmission:
         self._observations: Counter[str] = Counter()
 
     def _reserve(self, principal: str) -> None:
+        """Check rate and concurrency limits before reserving a render slot."""
         with self._lock:
             now = self._clock()
             while self._hits and self._hits[0][0] <= now - 60:
@@ -61,6 +62,7 @@ class AmbientAdmission:
             self._active[principal] += 1
 
     def _completed(self, task: Future[bytes], principal: str, started: float) -> None:
+        """Release the render slot and record elapsed time, failures and source refusals."""
         with self._lock:
             self._tasks.discard(task)
             self._active[principal] -= 1

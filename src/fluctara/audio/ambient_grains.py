@@ -335,6 +335,7 @@ class GrainLibrary:
         measured_crest = peak / measured_rms if measured_rms > 0.0 else 0.0
 
         def _to_db(value: float) -> float:
+            """Convert a positive amplitude to decibels and return negative infinity otherwise."""
             return 20.0 * math.log10(value) if value > 0.0 else float("-inf")
 
         return GrainLibraryCrest(

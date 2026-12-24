@@ -132,6 +132,7 @@ jobs:
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/ops
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws
+          interrogate --config pyproject.toml --fail-under 100 src/fluctara/audio
           python tools/check_docstrings.py
           python -m pytest -q tools/qualification/test_check_docstrings.py
 

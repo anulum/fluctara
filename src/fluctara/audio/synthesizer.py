@@ -254,6 +254,7 @@ class ProceduralSoundscapeAssetParams:
 
 
 def _require_rust() -> None:
+    """Require the compiled audio engine for operations that depend on Rust."""
     if not _HAS_RUST:
         raise RuntimeError(
             "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"
@@ -263,6 +264,7 @@ def _require_rust() -> None:
 def _normalize_to_amplitude(
     samples: npt.NDArray[np.floating[Any]], amplitude: float
 ) -> npt.NDArray[np.float32]:
+    """Scale the peak to the requested amplitude clamped to the unit interval."""
     amp = float(np.clip(amplitude, 0.0, 1.0))
     peak = float(np.max(np.abs(samples))) if samples.size else 0.0
     if peak <= 0.0:
@@ -281,6 +283,7 @@ def engine_class(name: str) -> Any | None:
 def _python_isochronic(
     params: IsochronicParams, n_samples: int, sample_rate: int
 ) -> npt.NDArray[np.float32]:
+    """Render the full Python isochronic signal starting at sample zero."""
     return python_isochronic_range(params, 0, n_samples, sample_rate)
 
 
@@ -357,6 +360,7 @@ class _PythonNoiseGenerator:
     """Stateful NumPy floor matching the Rust generator's stream lifetime."""
 
     def __init__(self, seed: int, sample_rate: int = DEFAULT_SAMPLE_RATE):
+        """Validate the sample rate and initialise the noise generator’s filters and state."""
         if sample_rate <= 0:
             raise ValueError(f"sample_rate must be positive, got {sample_rate}")
         self._seed = seed if seed != 0 else 0xDEADBEEFCAFEBABE
@@ -378,6 +382,7 @@ class _PythonNoiseGenerator:
     def generate(
         self, color: NoiseColorName, amplitude: float, n_samples: int
     ) -> npt.NDArray[np.float32]:
+        """Produce the requested number of shaped noise samples at the bounded amplitude."""
         if n_samples < 0:
             raise ValueError("n_samples must be non-negative")
         amp = float(np.clip(amplitude, 0.0, 1.0))
@@ -500,6 +505,7 @@ class _PythonSpatialProcessor:
     """Stateful NumPy mirror of ``SpatialProcessor`` with Woodworth fractional-delay ring."""
 
     def __init__(self, sample_rate: int = DEFAULT_SAMPLE_RATE):
+        """Validate the spatial sample rate and allocate history for the maximum ear delay."""
         if sample_rate <= 0 or sample_rate > _MAX_SPATIAL_SAMPLE_RATE_HZ:
             raise ValueError(
                 f"sample_rate must lie in 1..={_MAX_SPATIAL_SAMPLE_RATE_HZ}, got {sample_rate}"
@@ -632,6 +638,7 @@ class AudioSynthesizer:
         self._spatial = RustSpatialProcessor(sample_rate) if _HAS_RUST else None
 
     def _num_samples(self, duration_s: float) -> int:
+        """Convert a finite positive duration to a whole sample count at the current rate."""
         if not np.isfinite(duration_s) or duration_s <= 0.0:
             raise ValueError(f"duration_s must be a positive finite value, got {duration_s}")
         return int(duration_s * self.sample_rate)

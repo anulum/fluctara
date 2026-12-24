@@ -313,6 +313,7 @@ def array_sha256(samples: FloatArray) -> str:
 
 
 def _probe_waveform(frames: int, sample_rate: int, ordinal: int, peak: float) -> FloatArray:
+    """Generate a windowed frequency sweep for one probe channel at the requested peak."""
     time_s = np.arange(frames, dtype=np.float64) / sample_rate
     duration_s = frames / sample_rate
     start_hz = 240.0 + 137.0 * ordinal
@@ -331,6 +332,7 @@ def _validate_arrays(
     capture: FloatArray,
     launch_offset_frames: int,
 ) -> None:
+    """Check playback and capture array dimensions and the launch offset against the plan."""
     if probe.samples.ndim != 2 or probe.samples.shape[1] != plan.playback_channels:
         raise AudioRoutingMeasurementError("probe channel count does not match its plan")
     if len(probe.slots) != len(plan.routes):
@@ -344,6 +346,7 @@ def _validate_arrays(
 
 
 def _best_aligned_gain(segment: FloatArray, reference: FloatArray) -> tuple[int, float]:
+    """Find the strongest absolute cross-correlation and return its lag and signed gain."""
     valid = segment.size - reference.size + 1
     convolution_size = segment.size + reference.size - 1
     fft_size = 1 << (convolution_size - 1).bit_length()
@@ -364,6 +367,7 @@ def _aligned_segment(
     frames: int,
     channel: int | None,
 ) -> FloatArray:
+    """Extract a capture window or return silence for an absent channel or invalid span."""
     if channel is None or start < 0 or start + frames > capture.shape[0]:
         return np.zeros(frames, dtype=np.float64)
     return capture[start : start + frames, channel]
@@ -375,6 +379,7 @@ def _routing_checks(
     routes: tuple[RouteObservation, ...],
     disconnected: bool,
 ) -> tuple[RoutingCheck, ...]:
+    """Compare measured routes and connection continuity with the routing plan’s limits."""
     thresholds = plan.thresholds
     latencies = [route.round_trip_latency_ms for route in routes]
     gains = [route.gain_db for route in routes]
@@ -454,6 +459,7 @@ def _routing_checks(
 
 
 def _check(name: str, passed: bool, observed: float, limit: float, unit: str) -> RoutingCheck:
+    """Record the outcome of a routing check with the observed value, limit and unit."""
     return RoutingCheck(
         name=name,
         state=CheckState.PASSED if passed else CheckState.FAILED,
@@ -464,6 +470,7 @@ def _check(name: str, passed: bool, observed: float, limit: float, unit: str) ->
 
 
 def _same_device(first: AudioRoutingInventory, second: AudioRoutingInventory) -> bool:
+    """Compare playback and capture node names and object serials across inventories."""
     return (
         first.playback.node_name == second.playback.node_name
         and first.playback.object_serial == second.playback.object_serial
@@ -473,16 +480,19 @@ def _same_device(first: AudioRoutingInventory, second: AudioRoutingInventory) ->
 
 
 def _rms(values: FloatArray) -> float:
+    """Return the root mean square amplitude or zero for an empty capture window."""
     return float(np.sqrt(np.mean(np.square(values)))) if values.size else 0.0
 
 
 def _amplitude_db(value: float) -> float:
+    """Convert linear amplitude to decibels within the measurement bounds."""
     if value <= 0.0:
         return _MINIMUM_DB
     return max(_MINIMUM_DB, min(_MAXIMUM_DB, 20.0 * float(np.log10(value))))
 
 
 def _ratio_db(numerator: float, denominator: float) -> float:
+    """Convert an amplitude ratio to bounded decibels and handle nonpositive inputs."""
     if numerator <= 0.0:
         return _MINIMUM_DB
     if denominator <= 0.0:

@@ -63,6 +63,7 @@ class SeamObservation:
 
 
 def _rms(values: FloatArray) -> float:
+    """Compute root mean square amplitude, returning zero for an empty array."""
     return float(np.sqrt(np.mean(np.square(values)))) if values.size else 0.0
 
 
@@ -153,6 +154,7 @@ def cycle_alignment_error(frequencies_hz: Sequence[float], frames: int, sample_r
 
 
 def _riff_payload(wav_bytes: bytes) -> tuple[int, int, int, int, bytes]:
+    """Parse a RIFF WAVE buffer into its encoding, channels, sample rate, depth and data."""
     if len(wav_bytes) < 44 or wav_bytes[:4] != b"RIFF" or wav_bytes[8:12] != b"WAVE":
         raise ValueError("not a RIFF/WAVE file")
     offset = 12
@@ -350,6 +352,7 @@ def _signal_spectral(signal: FloatArray, config: QualityConfig) -> tuple[float, 
 
 
 def _spectral_observation(samples: FloatArray, config: QualityConfig) -> dict[str, Any]:
+    """Summarise spectral energy for the mono mix and individual channels of multichannel audio."""
     window_frames = config.spectral_window_frames
     mono = np.mean(samples, axis=1)
     centroid_hz, high_band_fraction, windows = _signal_spectral(mono, config)
@@ -395,6 +398,7 @@ def _channel_pair(
     left_index: int = 0,
     right_index: int = 1,
 ) -> dict[str, Any]:
+    """Measure correlation after removing the channel means and flag polarity concerns."""
     left_centred = left - np.mean(left)
     right_centred = right - np.mean(right)
     denominator = float(np.sqrt(np.sum(left_centred**2) * np.sum(right_centred**2)))
@@ -423,6 +427,7 @@ def _digest_json(value: Any) -> str:
 
 
 def _configuration_digest(config: QualityConfig) -> str:
+    """Hash the quality algorithm, measurement settings and expected inputs in a fixed order."""
     hasher = hashlib.sha256()
     hasher.update(QUALITY_ALGORITHM.encode())
     hasher.update(struct.pack("<I", config.sample_rate_hz))
@@ -508,6 +513,7 @@ def analyze_pcm(
     violations: list[dict[str, str]] = []
 
     def fail(metric: str, observed: object, limit: object) -> None:
+        """Append the observed metric and its limit to the list of quality violations."""
         violations.append({"metric": metric, "observed": str(observed), "limit": str(limit)})
 
     if sample_peak > config.max_sample_peak_linear:

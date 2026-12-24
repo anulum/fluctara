@@ -92,6 +92,7 @@ class TrackAnalysisLimits:
 
 
 def _canonical_bytes(value: Mapping[str, Any]) -> bytes:
+    """Encode sorted track metadata as compact UTF-8 JSON and reject non-finite numbers."""
     return json.dumps(
         value,
         sort_keys=True,
@@ -102,12 +103,14 @@ def _canonical_bytes(value: Mapping[str, Any]) -> bytes:
 
 
 def _seal(value: dict[str, Any]) -> dict[str, Any]:
+    """Copy the track report and attach a digest of its canonical representation."""
     sealed = cast(dict[str, Any], json.loads(_canonical_bytes(value)))
     sealed["report_sha256"] = hashlib.sha256(_canonical_bytes(sealed)).hexdigest()
     return sealed
 
 
 def _read_regular_file(path: Path, maximum_bytes: int) -> bytes:
+    """Read a nonempty regular file within the byte limit and close its descriptor on exit."""
     descriptor = -1
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -130,6 +133,7 @@ def _read_regular_file(path: Path, maximum_bytes: int) -> bytes:
 
 
 def _validated_seams(values: Sequence[int], limit: int) -> tuple[int, ...]:
+    """Require a bounded sequence of unique seam positions in increasing order."""
     seams = tuple(values)
     if len(seams) > limit:
         raise TrackAnalysisViolation("seam frame count exceeds max_seam_frames")
@@ -141,6 +145,7 @@ def _validated_seams(values: Sequence[int], limit: int) -> tuple[int, ...]:
 
 
 def _encoding(audio_format: int, bit_depth: int) -> str:
+    """Map the WAVE format code and bit depth to the corresponding sample encoding."""
     encodings = {(1, 16): "pcm_s16le", (1, 24): "pcm_s24le", (3, 32): "ieee_float32le"}
     return encodings[(audio_format, bit_depth)]
 

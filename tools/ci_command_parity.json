@@ -29,6 +29,7 @@
     "interrogate --config pyproject.toml --fail-under 100 src/fluctara/ops": "Uses the separately locked Interrogate tool for full docstring coverage of the operations package.",
     "interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy": "Uses the separately locked Interrogate tool for full docstring coverage of the privacy package.",
     "interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws": "Uses the separately locked Interrogate tool for full docstring coverage of the WebSocket package.",
+    "interrogate --config pyproject.toml --fail-under 100 src/fluctara/audio": "Uses the separately locked Interrogate tool for full docstring coverage of the audio package.",
     "interrogate -v --config pyproject.toml src/fluctara": "Uses the separately locked Interrogate tool to enforce the measured package docstring floor.",
     "src: lint-imports ../pyproject.toml --no-cache": "Uses the separately locked Import Linter graph builder against the source package rather than the checkout import shim.",
     "fluctara-rs: cargo mutants --in-place --cargo-arg=--locked --package fluctara-types --file crates/fluctara-types/src/config.rs --timeout 40": "Repeatedly builds and tests the scoped Rust configuration mutants in the disposable qualification checkout.",

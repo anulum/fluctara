@@ -634,6 +634,7 @@ def encode_mono_wav(
 
 
 def _find_record(source_id: str, version: str) -> CatalogueRecord:
+    """Validate the source identifier and find the requested soundscape version."""
     if (
         not source_id
         or len(source_id) > 128
@@ -659,6 +660,7 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
 
 
 def _validate_request(request: SoundscapePackageRequest, source: CatalogueRecord) -> None:
+    """Require an active source and enforce its approved use window for the render."""
     if source.lifecycle != "active":
         raise RequestRefusal(f"soundscape source version is {source.lifecycle}")
     if not 8_000 <= request.sample_rate_hz <= 192_000:
@@ -678,6 +680,7 @@ def _verify_rust_build(
     pcm: npt.NDArray[np.float32],
     manifest: dict[str, Any],
 ) -> None:
+    """Check the native build manifest against the authoritative soundscape evidence."""
     rust_source = manifest.get("source")
     provenance = rust_source.get("provenance") if isinstance(rust_source, dict) else None
     safety = rust_source.get("safety") if isinstance(rust_source, dict) else None
@@ -719,6 +722,7 @@ def _carrier_integrity(
     rust_manifest: dict[str, Any],
     receipt: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    """Require a mix receipt for programme use and reject one for a standalone asset."""
     if request.purpose == "standalone_asset":
         if receipt is not None:
             raise RequestRefusal("standalone_asset requests must not attach a carrier receipt")
@@ -757,6 +761,7 @@ def _carrier_integrity(
 
 
 def _rust_pcm_sha256(samples: npt.NDArray[np.float32]) -> str:
+    """Hash the sample count followed by the PCM bytes in the Rust renderer’s format."""
     hasher = hashlib.sha256()
     hasher.update(struct.pack("<Q", int(samples.size)))
     hasher.update(np.asarray(samples, dtype="<f4", order="C").tobytes(order="C"))
@@ -764,6 +769,7 @@ def _rust_pcm_sha256(samples: npt.NDArray[np.float32]) -> str:
 
 
 def _plain_pcm_sha256(samples: npt.NDArray[np.float32]) -> str:
+    """Hash the contiguous little-endian float32 samples without a length prefix."""
     return hashlib.sha256(
         np.asarray(samples, dtype="<f4", order="C").tobytes(order="C")
     ).hexdigest()
@@ -793,6 +799,7 @@ def _canonical_json(value: Any) -> bytes:
 
 
 def _deterministic_zip(files: dict[str, bytes]) -> bytes:
+    """Pack sorted files into an uncompressed ZIP archive with fixed entry timestamps."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, payload in sorted(files.items()):

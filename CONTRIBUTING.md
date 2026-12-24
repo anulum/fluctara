@@ -444,6 +444,7 @@ interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/ops
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/privacy
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws
+interrogate --config pyproject.toml --fail-under 100 src/fluctara/audio
 ```
 
 CI pins Cargo SemVer Checks to 0.52.0. Its `--workspace` option skips every
@@ -460,6 +461,9 @@ of the service entry points and persistence. The complexity audit reports new
 functions above ten or existing functions above their recorded scores. Use
 `python tools/check_complexity.py --measure` to review a fresh measurement and
 lower recorded limits as functions improve.
+
+The audio package requires 100% docstring coverage, including the signal
+analysis and rendering helpers.
 
 Interrogate counts private and public definitions across the production
 Python package. The package floor (89.983672%) rises after verified main runs.

@@ -93,6 +93,7 @@ def default_channel_roles(channel_count: int) -> tuple[ChannelRole, ...]:
 
 
 def _k_weighting_sos(sample_rate_hz: int) -> FloatArray:
+    """Build the two K-weighting filter sections for sample rates of at least 8 kHz."""
     if sample_rate_hz < 8_000:
         raise ValueError("sample rate must be positive and at least 8000 Hz")
     frequency_hz = 1_681.974_450_955_533
@@ -137,6 +138,7 @@ def _weighted_power(
     sample_rate_hz: int,
     channel_roles: Sequence[ChannelRole],
 ) -> FloatArray:
+    """Sum the weighted squared amplitudes of K-filtered channels for each frame."""
     from scipy.signal import sosfilt
 
     sos = _k_weighting_sos(sample_rate_hz)
@@ -151,10 +153,12 @@ def _weighted_power(
 
 
 def _loudness(energy: float) -> float | None:
+    """Convert positive mean energy to loudness and return no value for silence."""
     return -0.691 + 10.0 * math.log10(energy) if energy > 0.0 else None
 
 
 def _window_energies(power: FloatArray, frames: int, hop: int) -> FloatArray:
+    """Average power over complete windows at the specified hop interval."""
     if frames <= 0 or hop <= 0 or power.size < frames:
         return np.empty(0, dtype=np.float64)
     starts = np.arange(0, power.size - frames + 1, hop)
@@ -190,6 +194,7 @@ def _window_energies(power: FloatArray, frames: int, hop: int) -> FloatArray:
 
 
 def _maximum_window_loudness(power: FloatArray, frames: int) -> float | None:
+    """Find the loudness of the highest-energy complete window of the requested length."""
     if frames <= 0 or power.size < frames:
         return None
     inv_frames = 1.0 / float(frames)
@@ -217,6 +222,7 @@ def _maximum_window_loudness(power: FloatArray, frames: int) -> float | None:
 
 
 def _integrated_loudness_from_power(power: FloatArray, sample_rate_hz: int) -> float | None:
+    """Gate overlapping 400 ms blocks to calculate integrated loudness."""
     block = max(1, round(0.4 * sample_rate_hz))
     hop = max(1, round(0.1 * sample_rate_hz))
     energies = _window_energies(power, block, hop)
@@ -233,6 +239,7 @@ def _integrated_loudness_from_power(power: FloatArray, sample_rate_hz: int) -> f
 
 
 def _loudness_range_from_power(power: FloatArray, sample_rate_hz: int) -> float | None:
+    """Measure the spread between the 10th and 95th percentiles of gated short-term loudness."""
     energies = _window_energies(power, round(3.0 * sample_rate_hz), round(0.1 * sample_rate_hz))
     levels = np.array(
         [level for energy in energies if (level := _loudness(float(energy))) is not None]
@@ -244,6 +251,7 @@ def _loudness_range_from_power(power: FloatArray, sample_rate_hz: int) -> float 
     gated = np.sort(absolute[absolute >= integrated - 20.0])
 
     def percentile_index(percent: int) -> int:
+        """Round the requested percentile to the nearest index in the sorted gated values."""
         return math.floor((gated.size - 1) * percent / 100.0 + 0.5)
 
     return float(gated[percentile_index(95)] - gated[percentile_index(10)])
@@ -421,6 +429,7 @@ def _validated_samples(
     samples: FloatArray,
     channel_roles: Sequence[ChannelRole] | None,
 ) -> tuple[FloatArray, tuple[ChannelRole, ...]]:
+    """Check the sample matrix and channel roles and return samples at double precision."""
     samples = np.asarray(samples, dtype=np.float64)
     if samples.ndim != 2 or not samples.shape[0] or not samples.shape[1]:
         raise ValueError("samples must be a non-empty frame-by-channel array")

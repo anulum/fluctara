@@ -129,30 +129,36 @@ _Deriv = Callable[[float, float, float], tuple[float, float, float]]
 
 
 def _lorenz(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Evaluate the Lorenz derivatives with sigma 10, rho 28 and beta 8/3."""
     return 10.0 * (y - x), x * (28.0 - z) - y, x * y - (8.0 / 3.0) * z
 
 
 def _rossler(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Compute the Rössler flow with a and b set to 0.2 and c set to 5.7."""
     return -y - z, x + 0.2 * y, 0.2 + z * (x - 5.7)
 
 
 def _chen(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Evaluate the Chen system using parameters 35, 3 and 28."""
     a, b, c = 35.0, 3.0, 28.0
     return a * (y - x), (c - a) * x - x * z + c * y, x * y - b * z
 
 
 def _sprott(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Return the Sprott derivatives with quadratic coupling and parameters 2.07 and 1.79."""
     a, b = 2.07, 1.79
     return y + a * x * y + x * z, 1.0 - b * x * x + y * z, x - x * x - y * y
 
 
 def _chua(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Compute the Chua circuit derivatives using the piecewise linear diode response."""
     alpha, beta, m0, m1 = 15.6, 28.0, -1.143, -0.714
     h = m1 * x + 0.5 * (m0 - m1) * (abs(x + 1.0) - abs(x - 1.0))
     return alpha * (y - x - h), x - y + z, -beta * y
 
 
 def _halvorsen(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Evaluate the cyclic Halvorsen flow with damping coefficient 1.89."""
     a = 1.89
     return (
         -a * x - 4.0 * y - 4.0 * z - y * y,
@@ -162,11 +168,13 @@ def _halvorsen(x: float, y: float, z: float) -> tuple[float, float, float]:
 
 
 def _thomas(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Compute the Thomas derivatives with cyclic sine coupling and linear damping."""
     b = 0.208186
     return math.sin(y) - b * x, math.sin(z) - b * y, math.sin(x) - b * z
 
 
 def _aizawa(x: float, y: float, z: float) -> tuple[float, float, float]:
+    """Return the Aizawa flow derivatives including the cubic terms in x and z."""
     a, b, c, d, e, f = 0.95, 0.7, 0.6, 3.5, 0.25, 0.1
     return (
         (z - b) * x - d * y,
