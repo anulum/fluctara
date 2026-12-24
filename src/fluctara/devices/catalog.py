@@ -33,6 +33,7 @@ class DeviceType(Enum):
     MUSE_S = "muse_s"
     MUSE_2016 = "muse_2016"
     MUSE_2016_BLED = "muse_2016_bled"
+    ENOPHONE = "enophone"
     NEUROSITY_CROWN = "neurosity_crown"
     UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
     BRAINBIT = "brainbit"
@@ -376,6 +377,23 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Supply the dongle serial port for the deprecated BLED112 driver. "
                 "Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+            ),
+        ),
+    ),
+    DeviceType.ENOPHONE: DeviceInfo(
+        device_type=DeviceType.ENOPHONE,
+        category=DeviceCategory.EEG,
+        board_id=37,
+        eeg_channels=(1, 2, 3, 4),
+        channel_map=("A2", "A1", "C4", "C3"),
+        sample_rate=250,
+        display_name="Enophone",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Pair the headphones over Bluetooth first. Supply the Bluetooth address on "
+                "Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
             ),
         ),
     ),
