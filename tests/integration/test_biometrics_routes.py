@@ -10,13 +10,15 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from importlib.util import find_spec
 from typing import Any, cast
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 import fluctara.api.v1.biometrics as biometrics_module
 from fluctara.platform.account_state import AccountState
@@ -238,14 +240,25 @@ def test_all_routes_503_without_rust(client: TestClient, monkeypatch: pytest.Mon
         assert resp.json()["detail"] == "Rust engine not available"
 
 
+@pytest.fixture
+def hrv_owners(grant_biometrics: Callable[[str], None]) -> Iterator[tuple[str, str]]:
+    """Isolate the process-wide buffers even when consent stores reuse sequence numbers."""
+    owners = (str(uuid4()), str(uuid4()))
+    for owner in owners:
+        grant_biometrics(owner)
+    yield owners
+    with Session() as db:
+        for owner in owners:
+            biometrics_module.forget_biometric_buffers(owner, db)
+
+
 def test_accounts_do_not_share_hrv_buffer_or_loop(
-    client: TestClient, grant_biometrics: Callable[[str], None]
+    client: TestClient, hrv_owners: tuple[str, str]
 ) -> None:
     """One account's R-R intervals and loop start leave another account's state untouched."""
-    grant_biometrics("alice")
-    grant_biometrics("bob")
-    alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
-    bob = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
+    alice_id, bob_id = hrv_owners
+    alice = {"Authorization": f"Bearer {create_token(alice_id, _AUTH_SECRET)}"}
+    bob = {"Authorization": f"Bearer {create_token(bob_id, _AUTH_SECRET)}"}
     if find_spec("fluctara_engine") is None:
         for account in (alice, bob):
             for reply in (
