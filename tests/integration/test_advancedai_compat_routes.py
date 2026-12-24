@@ -14,13 +14,14 @@ refused with 403 (see ``TestAccountBinding``).
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 import fluctara.api.v1.advancedaicompat as adv_module
-from fluctara.api.v1.advancedaicompat import state as adv_state
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
 
@@ -504,68 +505,47 @@ class TestRealTimeAdjust:
 
 
 class TestScheduleBiorhythmBranches:
-    """Force each schedule branch by crafting biorhythm outputs via fake birth."""
+    """Check the goal chosen from the activities for the scheduled day."""
 
-    def test_schedule_focus_branch(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Patch _optimal_activities to return focus_work
-        """Focus activities schedule focus."""
-
-        def fake_activities(cycles: dict[str, float]) -> list[str]:
-            """Return fixed activities."""
-            return ["focus_work", "learning"]
-
-        monkeypatch.setattr(adv_state, "_optimal_activities", fake_activities)
-        client.post(
+    @staticmethod
+    def _schedule(client: TestClient, age_days: int, activities: list[str]) -> Response:
+        # Each age keeps the same activities the following day if UTC midnight intervenes.
+        birth = datetime.now(UTC).date() - timedelta(days=age_days)
+        saved = client.post(
             "/api/v3/advanced-ai/biorhythm/set-birthdate",
-            json={"user_id": USER, "birth_date": "1990-01-01"},
+            json={"user_id": USER, "birth_date": birth.isoformat()},
         )
-        r = client.post(
+        assert saved.status_code == 200
+        response = client.post(
             "/api/v3/advanced-ai/recommend/schedule",
             json={"user_id": USER, "days_ahead": 1},
         )
+        assert response.status_code == 200
+        [day] = response.json()["schedule"]
+        rhythm = client.get(
+            f"/api/v3/advanced-ai/biorhythm/{USER}", params={"target_date": day["date"]}
+        )
+        assert rhythm.status_code == 200
+        assert rhythm.json()["optimal_activities"] == activities
+        return response
+
+    def test_schedule_focus_branch(self, client: TestClient) -> None:
+        """A high intellectual cycle schedules focus."""
+        r = self._schedule(client, 10_071, ["focus_work", "learning"])
         assert r.json()["schedule"][0]["recommended_goal"] == "focus"
+        assert r.json()["schedule"][0]["optimal_hour"] == 10
 
-    def test_schedule_relaxation_branch(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Calm activities schedule relaxation."""
-
-        def fake_activities(cycles: dict[str, float]) -> list[str]:
-            """Return fixed activities."""
-            return ["calm_activities"]
-
-        monkeypatch.setattr(adv_state, "_optimal_activities", fake_activities)
-        client.post(
-            "/api/v3/advanced-ai/biorhythm/set-birthdate",
-            json={"user_id": USER, "birth_date": "1990-01-01"},
-        )
-        r = client.post(
-            "/api/v3/advanced-ai/recommend/schedule",
-            json={"user_id": USER, "days_ahead": 1},
-        )
+    def test_schedule_relaxation_branch(self, client: TestClient) -> None:
+        """A high emotional cycle schedules relaxation."""
+        r = self._schedule(client, 10_087, ["calm_activities"])
         assert r.json()["schedule"][0]["recommended_goal"] == "relaxation"
+        assert r.json()["schedule"][0]["optimal_hour"] == 20
 
-    def test_schedule_meditation_branch(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Spiritual practice schedules meditation."""
-
-        def fake_activities(cycles: dict[str, float]) -> list[str]:
-            """Return fixed activities."""
-            return ["spiritual_practice"]
-
-        monkeypatch.setattr(adv_state, "_optimal_activities", fake_activities)
-        client.post(
-            "/api/v3/advanced-ai/biorhythm/set-birthdate",
-            json={"user_id": USER, "birth_date": "1990-01-01"},
-        )
-        r = client.post(
-            "/api/v3/advanced-ai/recommend/schedule",
-            json={"user_id": USER, "days_ahead": 1},
-        )
+    def test_schedule_meditation_branch(self, client: TestClient) -> None:
+        """A high intuitive cycle schedules meditation."""
+        r = self._schedule(client, 10_156, ["meditation", "spiritual_practice"])
         assert r.json()["schedule"][0]["recommended_goal"] == "meditation"
+        assert r.json()["schedule"][0]["optimal_hour"] == 6
 
 
 class TestLearning:
