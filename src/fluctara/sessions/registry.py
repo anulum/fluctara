@@ -175,7 +175,7 @@ def _build(account_id: str) -> SessionOrchestrator:
 
 def _end_dropped_session(orchestrator: SessionOrchestrator) -> None:
     """Stop the device and engines of an orchestrator the registry no longer holds."""
-    orchestrator.end_without_record()
+    orchestrator.retire()
 
 
 _orchestrators: AccountState[SessionOrchestrator] = AccountState(
@@ -208,7 +208,7 @@ def forget_orchestrator(user_id: str, db: Session) -> int:
     orchestrator = _orchestrators.pop(user_id)
     if orchestrator is None:
         return 0
-    orchestrator.end_without_record()
+    orchestrator.retire()
     return 1
 
 

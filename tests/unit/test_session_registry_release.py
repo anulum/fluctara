@@ -23,7 +23,7 @@ import pytest
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.sessions import registry
 from fluctara.sessions.models import SessionState, StartSessionRequest
-from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.sessions.orchestrator import SessionOrchestrator, SessionStateConflict
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -64,6 +64,8 @@ def _assert_stopped(
     assert not thread.is_alive()
     assert orchestrator.state == SessionState.IDLE
     assert orchestrator.session_id is None
+    with pytest.raises(SessionStateConflict, match="Session no longer available"):
+        orchestrator.start(StartSessionRequest(device_type="synthetic_eeg"))
     assert devices.status() == {"connections": {}}
 
 

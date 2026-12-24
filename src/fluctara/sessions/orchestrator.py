@@ -104,7 +104,7 @@ def refuse_unusable_cgm_readings(device_data: dict[str, Any]) -> None:
 
 
 class SessionStateConflict(RuntimeError):
-    """A session cannot start because the orchestrator is not idle; the text is caller-safe."""
+    """A busy or retired orchestrator refused a start. The message is safe for callers."""
 
 
 class SessionSafetyUnavailable(RuntimeError):
@@ -152,6 +152,8 @@ class SessionOrchestrator:
         self._evs_stream: tuple[str, str] | None = None
         self._evs_stream_mismatch = 0
         self._lock = threading.Lock()
+        self._activation_lock = threading.Lock()
+        self._retired = False
 
         self._evs = None
         self._bio = None
@@ -242,7 +244,7 @@ class SessionOrchestrator:
             If EVS, biometrics, or the closed-loop coordinator failed to initialise.
             The orchestrator stays idle.
         SessionStateConflict
-            The current session state does not allow a start.
+            The session is already running or the registry has retired this instance.
 
         Notes
         -----
@@ -255,6 +257,7 @@ class SessionOrchestrator:
                 raise SessionSafetyUnavailable(self._safety_unavailable)
         device_integration = self._device_integration_for(config.device_type)
         with self._lock:
+            self._require_current()
             if self._state != SessionState.IDLE:
                 raise SessionStateConflict(f"Cannot start from state {self._state.value}")
             self._session_id = uuid.uuid4().hex[:16]
@@ -274,27 +277,45 @@ class SessionOrchestrator:
 
         # Read once here: a live feed may fetch over the network, which must not stall ticks.
         conditions = self._spaceweather_conditions()
-        with self._lock:
-            self._spaceweather_at_start = conditions
-
-        try:
-            self._connect_device(config.device_type)
-        except Exception:
+        # A withdrawal can complete during the network read. Only device activation
+        # and retirement need to wait for each other.
+        with self._activation_lock:
             with self._lock:
-                self._session_id = None
-                self._config = None
-                self._start_time = None
-                self._signal_source = None
-                self._device_integration = None
-            raise
-        self._begin_baseline()
+                self._require_current()
+                self._spaceweather_at_start = conditions
 
-        return {
-            "session_id": self._session_id,
-            "state": self._state.value,
-            "signal_source": self._signal_source,
-            "device_integration": self._device_integration,
-        }
+            try:
+                self._connect_device(config.device_type)
+            except Exception:
+                with self._lock:
+                    self._session_id = None
+                    self._config = None
+                    self._start_time = None
+                    self._signal_source = None
+                    self._device_integration = None
+                raise
+            self._begin_baseline()
+
+            with self._lock:
+                self._require_current()
+                return {
+                    "session_id": self._session_id,
+                    "state": self._state.value,
+                    "signal_source": self._signal_source,
+                    "device_integration": self._device_integration,
+                }
+
+    def _require_current(self) -> None:
+        """Reject a stale reference while the caller holds the state lock."""
+        if self._retired:
+            raise SessionStateConflict("Session no longer available")
+
+    def retire(self) -> None:
+        """Prevent further starts and release devices even if a connection is in flight."""
+        with self._lock:
+            self._retired = True
+        with self._activation_lock:
+            self.end_without_record()
 
     def abort(self) -> dict[str, Any]:
         """Stop the active session and return its summary, or report idle."""

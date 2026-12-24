@@ -98,6 +98,66 @@ def test_withdrawal_ends_an_orchestrated_session_and_its_telemetry() -> None:
     assert alice.get("/api/v1/orchestrator/telemetry").json() == {"events": []}
 
 
+def test_withdrawal_during_socket_start_retires_the_old_orchestrator() -> None:
+    """Withdraw while start reads the environment, before the synthetic device connects."""
+    import socket
+    from threading import Event
+
+    from httpx import HTTPTransport
+
+    from fluctara.devices import DeviceOrchestrator
+    from fluctara.sessions.models import StartSessionRequest
+    from fluctara.sessions.orchestrator import SessionStateConflict
+    from fluctara.sessions.registry import discard, orchestrator_for
+    from fluctara.spaceweather.noaa_feed import NoaaSwpcFeed
+    from fluctara.spaceweather.observation import SpaceWeatherObservation
+    from fluctara.spaceweather.provider import SpaceWeatherProvider
+
+    reading, resume = Event(), Event()
+
+    class PausedObservation(SpaceWeatherProvider):
+        """Hold the real observation until the withdrawal endpoint has returned."""
+
+        def get_observation(self) -> SpaceWeatherObservation:
+            """Signal that the socket has acquired its orchestrator."""
+            observation = super().get_observation()
+            reading.set()
+            assert resume.wait(20)
+            return observation
+
+    owner = "withdraw-during-start"
+    client = _granted(owner)
+    old = orchestrator_for(owner)
+    devices = DeviceOrchestrator()
+    try:
+        with (
+            socket.socket() as offline,
+            client.websocket_connect(_socket_url("/ws/orchestrator", owner)) as ws,
+        ):
+            # A bound, non-listening proxy keeps even an enabled weather feed local.
+            offline.bind(("127.0.0.1", 0))
+            proxy = f"http://127.0.0.1:{offline.getsockname()[1]}"
+            feed = NoaaSwpcFeed(transport=HTTPTransport(proxy=proxy))
+            old.configure(spaceweather=PausedObservation(feed), device_manager=devices)
+            try:
+                ws.send_json({"action": "start", "goal": "relax"})
+                assert reading.wait(10)
+                _withdraw(client)
+            finally:
+                resume.set()
+            assert ws.receive_json() == {"type": "error", "msg": "Session no longer available"}
+            assert devices.status()["connections"] == {}
+            assert old.session_id is None
+            with pytest.raises(SessionStateConflict, match="Session no longer available"):
+                old.start(StartSessionRequest())
+            ws.send_json({"action": "status"})
+            assert ws.receive_json()["state"] == "idle"
+            assert orchestrator_for(owner) is not old
+    finally:
+        old.end_without_record()
+        discard(owner)
+
+
 def test_an_open_orchestrator_socket_follows_the_withdrawal() -> None:
     """A socket opened before the withdrawal sees the idle orchestrator afterwards."""
     alice = _granted("stream-orchestrator-socket")
