@@ -126,6 +126,32 @@ def test_a_viewer_keeps_space_around_its_text(
     assert min(gaps) >= 8
 
 
+def test_open_section_outlines(public_page: Page, public_site_url: str) -> None:
+    """An open lung contour has a stroke but must not acquire a closing chord and fill."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#structure/female/lungs")
+    page.locator("#wname").filter(has_text="Lungs").wait_for()
+    # The first two samples lie well inside the open and closed paths respectively.
+    for model, index, samples in (
+        ("female", 40, [[321, 236], [343, 182], [383, 225]]),
+        ("male", 36, [[339, 214], [419, 232], [376, 192]]),
+    ):
+        page.locator("#ws").select_option(model)
+        page.locator("#wl").fill(str(index))
+        empty, filled, edge = page.locator("#wx").evaluate(
+            """(canvas, points) => points.map(([x, y]) =>
+                canvas.getContext('2d').getImageData(x, y, 1, 1).data[3])""",
+            samples,
+        )
+        assert empty == 0
+        assert 0 < filled < edge
+        assert edge >= 200
+        count = "1 open contour" if model == "female" else "3 open contours"
+        assert page.locator("#wopen").inner_text().strip() == f"Lungs · {count} shown without fill."
+    page.locator("#wl").fill("0")
+    assert page.locator("#wopen").inner_text() == ""
+
+
 def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     """Exercise the shipped section viewer with both source geometries and narrow reflow."""
     page = public_page

@@ -337,16 +337,24 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     }
     transform=([u,v])=>[400+(u-cx)*scale,195+(v-cy)*scale];
     slice.clearRect(0,0,800,390);
+    // The decoder repeats the first point by reference only for closed outlines.
+    const closed=focus.rows[i].filter(line=>line.at(-1)===line[0]);
+    const open=focus.rows[i].length-closed.length;
+    el('open').textContent=open?' '+focus.title+' · '+open+' open contour'+(open===1?'':'s')+' shown without fill.':'';
     slice.lineJoin=slice.lineCap='round';
     const order=present.filter(g=>g!==focus).reverse();
     if(active)order.push(focus);
+    const trace=line=>line.forEach((p,n)=>n?slice.lineTo(...transform(p)):slice.moveTo(...transform(p)));
     for(const g of order){
       slice.beginPath();
-      for(const line of g.rows[i])line.forEach((p,n)=>n?slice.lineTo(...transform(p)):slice.moveTo(...transform(p)));
+      for(const line of g.rows[i])trace(line);
       slice.strokeStyle=slice.fillStyle=g.colour;
       slice.lineWidth=g===focus?3:1.5;
       slice.stroke();
-      if(g===focus&&g.key!=='skin'){
+      if(g===focus&&g.key!=='skin'&&closed.length){
+        // Canvas would implicitly close every open path in a fill.
+        slice.beginPath();
+        for(const line of closed)trace(line);
         slice.globalAlpha=.16;
         slice.fill('evenodd');
         slice.globalAlpha=1;
