@@ -24,13 +24,6 @@ from starlette.websockets import WebSocketDisconnect
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
-
-
 try:
     import_module("fluctara_engine")
 
@@ -394,18 +387,20 @@ class TestEntrainment:
         assert 7.0 <= iaf <= 13.0  # physiological range
 
     def test_ans_catalogue_and_classify(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
         """Five ANS protocols are listed and a state can be classified."""
-        # Classifying needs the biometric choice; its refusal has its own tests.
-        monkeypatch.setattr("fluctara.api.v1.ans._require_biometric_choice", lambda user_id: None)
         r = client.get("/api/v1/ans/protocols")
         assert r.status_code == 200
         assert len(r.json()["protocols"]) == 5
 
-        c = client.post(
-            "/api/v1/ans/classify", json={"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
-        )
+        reading = {"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
+        denied = client.post("/api/v1/ans/classify", json=reading)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+
+        grant_biometrics("e2e_user")
+        c = client.post("/api/v1/ans/classify", json=reading)
         assert c.status_code == 200
         assert c.json()["ans_state"] in {
             "balanced",
@@ -842,9 +837,17 @@ class TestSpaceWeather:
 class TestCGM:
     """CGM adaptation, demonstration day, summary, profile and export."""
 
-    def test_adaptation_endpoint(self, client: TestClient) -> None:
+    def test_adaptation_endpoint(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A supplied reading gets the adaptation rule's answer."""
-        r = client.post("/api/v1/cgm/adaptation", json={"glucose_mg_dl": 140, "trend": "rising"})
+        reading = {"glucose_mg_dl": 140, "trend": "rising"}
+        denied = client.post("/api/v1/cgm/adaptation", json=reading)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+
+        grant_biometrics("e2e_user")
+        r = client.post("/api/v1/cgm/adaptation", json=reading)
         assert r.status_code == 200
         d = r.json()
         assert "current_glucose_mg_dl" in d
@@ -859,28 +862,35 @@ class TestCGM:
         assert d["count"] == 96
         assert len(d["readings"]) == 96
 
-    def test_summary_with_readings(self, client: TestClient) -> None:
+    def test_summary_with_readings(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The demonstration day can be summarised."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
+        grant_biometrics("e2e_user")
         s = client.post("/api/v1/cgm/summary", json={"readings": readings})
         assert s.status_code == 200
         d = s.json()
         assert d["readings_count"] == 96
         assert 0.0 <= d["time_in_range_pct"] <= 100.0
 
-    def test_hourly_profile(self, client: TestClient) -> None:
+    def test_hourly_profile(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The demonstration day has a 24-hour profile."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
+        grant_biometrics("e2e_user")
         h = client.post("/api/v1/cgm/hourly", json={"readings": readings})
         assert h.status_code == 200
         assert len(h.json()) == 24
 
-    def test_export_csv(self, client: TestClient) -> None:
+    def test_export_csv(self, client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
         """The demonstration day exports a header and 96 rows."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
+        grant_biometrics("e2e_user")
         c = client.post("/api/v1/cgm/export/csv", json={"readings": readings})
         assert c.status_code == 200
         lines = c.text.strip().split("\n")
@@ -1299,12 +1309,10 @@ class TestLazarus:
         assert "stress_reduction" in targets
         assert len(targets) >= 5
 
-    def test_session_lifecycle(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_session_lifecycle(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A session can be started and followed through its lifecycle."""
-        # A sent coherence reading needs the biometric choice; its refusal has its own tests.
-        monkeypatch.setattr(
-            "fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None
-        )
         # Start
         r = client.post("/api/v1/lazarus/sessions/start", json={"target": "stress_reduction"})
         assert r.status_code == 200
@@ -1313,10 +1321,14 @@ class TestLazarus:
         assert data["target"] == "stress_reduction"
 
         # Update (evolve phases)
-        r = client.post(
-            "/api/v1/lazarus/sessions/update",
-            json={"dt": 0.1, "biometric_coherence": 0.5},
-        )
+        reading = {"dt": 0.1, "biometric_coherence": 0.5}
+        denied = client.post("/api/v1/lazarus/sessions/update", json=reading)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+
+        grant_biometrics("e2e_user")
+        # Update (evolve phases)
+        r = client.post("/api/v1/lazarus/sessions/update", json=reading)
         _assert_json_dict(r, required_keys=("phi", "alpha_heal", "theurgic_mode"))
         phi = r.json()["phi"]
         assert 0.0 <= phi <= 1.0
