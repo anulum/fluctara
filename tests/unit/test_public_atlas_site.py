@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from scripts.build_sensory_atlas import PACK, PAGES, SECTIONS, SITE, sections_script, whole_body
-from tools.public_atlas_site import ROUTE, render
+from tools.public_atlas_site import ROUTE, render, standalone_download
 
 PUBLIC = Path(__file__).resolve().parents[2] / "docs/site"
 
@@ -46,7 +46,27 @@ def test_public_edition(name: str) -> None:
             assert assets[Path("js/atlas-body-sections.js")] == sections_script(pack)
             order = re.findall(r'<script src="\.\./js/(atlas-[\w-]+)\.js" defer>', html)
             assert order == ["atlas-body-sections", "atlas-body"]
-        assert assets[Path(ROUTE) / "offline" / f"{name}.txt"] == source
+        saved = assets[Path(ROUTE) / "offline" / f"{name}.txt"]
+        markup, code = saved.split("<script", 1)
+        original, original_code = source.split("<script", 1)
+        assert code == original_code
+        assert " download=" not in markup
+        assert "This viewer works offline" in markup
+        expected = re.sub(r'<p class="atlas-save">.*?</p>', "", original)
+        restored = markup.replace('href="https://fluctara.com/human-holonomic-atlas/', 'href="./')
+        assert re.sub(r'<p class="atlas-save">.*?</p>', "", restored) == expected
+        links = re.findall(r'href="([^"]+)"', markup)
+        assert all(link.startswith("https://") for link in links)
+        assert {f"https://fluctara.com/human-holonomic-atlas/{page}" for page in PAGES} <= set(
+            links
+        )
+
+
+def test_overview_has_no_download() -> None:
+    """The web overview depends on separate assets and cannot be offered as one file."""
+    overview = (SITE / "index.html").read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="one atlas download link"):
+        standalone_download(overview)
 
 
 def test_public_build_and_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

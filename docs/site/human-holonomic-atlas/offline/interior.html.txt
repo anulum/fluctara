@@ -131,8 +131,8 @@ body :is(#wb,#wx,#muscleMap) {
 }
 </style></head>
 <body>
-<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><span>Research tools</span><a href="./interior.html" aria-current="page">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
-<p class="atlas-save"><a href="./interior.html" download="interior.html">Save viewer offline</a></p>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="https://fluctara.com/human-holonomic-atlas/index.html">Overview</a><a href="https://fluctara.com/human-holonomic-atlas/body.html">Whole-body sections</a><a href="https://fluctara.com/human-holonomic-atlas/conditions.html">Hydration and temperature</a><a href="https://fluctara.com/human-holonomic-atlas/motion.html">Motion across phases</a><span>Research tools</span><a href="https://fluctara.com/human-holonomic-atlas/interior.html" aria-current="page">Organ motion by slice</a><a href="https://fluctara.com/human-holonomic-atlas/validation.html">Motion against phase masks</a><a href="https://fluctara.com/human-holonomic-atlas/cohort.html">Landmark error by scan pair</a><a href="https://fluctara.com/human-holonomic-atlas/review.html">CT surface review</a></nav>
+<p class="atlas-save">This viewer works offline. Other pages need a connection.</p>
 <h1>Organ motion by slice</h1>
 <p>Explore predicted motion inside a segmented volume. Compare how far each layer moves and how much of it lies beyond the landmarks used to fit the model.</p>
 <div class="tools"><button id="load">Open motion report</button><input hidden type="file" id="file" aria-label="Motion report JSON" accept=".json"><button hidden id="clear">Clear and restore example</button><span>Local JSON · up to 24 MiB</span></div>

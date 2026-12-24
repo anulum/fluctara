@@ -204,8 +204,8 @@ body :is(#wb,#wx,#muscleMap) {
 }
 </style></head>
 <body>
-<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><span>Research tools</span><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html" aria-current="page">Landmark error by scan pair</a><a href="./review.html">CT surface review</a></nav>
-<p class="atlas-save"><a href="./cohort.html" download="cohort.html">Save viewer offline</a></p>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="https://fluctara.com/human-holonomic-atlas/index.html">Overview</a><a href="https://fluctara.com/human-holonomic-atlas/body.html">Whole-body sections</a><a href="https://fluctara.com/human-holonomic-atlas/conditions.html">Hydration and temperature</a><a href="https://fluctara.com/human-holonomic-atlas/motion.html">Motion across phases</a><span>Research tools</span><a href="https://fluctara.com/human-holonomic-atlas/interior.html">Organ motion by slice</a><a href="https://fluctara.com/human-holonomic-atlas/validation.html">Motion against phase masks</a><a href="https://fluctara.com/human-holonomic-atlas/cohort.html" aria-current="page">Landmark error by scan pair</a><a href="https://fluctara.com/human-holonomic-atlas/review.html">CT surface review</a></nav>
+<p class="atlas-save">This viewer works offline. Other pages need a connection.</p>
 <h1>Landmark error by scan pair</h1>
 <p>How closely do predictions match the observed surface or internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
 <div class="tools cohort-tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button hidden id="clear">Clear and restore example</button><span>Local JSON · up to 256 KiB</span></div>

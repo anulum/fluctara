@@ -141,8 +141,8 @@ body :is(#wb,#wx,#muscleMap) {
 }
 </style>
 <body>
-<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="./index.html">Overview</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html">Motion across phases</a><span>Research tools</span><a href="./interior.html">Organ motion by slice</a><a href="./validation.html">Motion against phase masks</a><a href="./cohort.html">Landmark error by scan pair</a><a href="./review.html" aria-current="page">CT surface review</a></nav>
-<p class="atlas-save"><a href="./review.html" download="review.html">Save viewer offline</a></p>
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="https://fluctara.com/human-holonomic-atlas/index.html">Overview</a><a href="https://fluctara.com/human-holonomic-atlas/body.html">Whole-body sections</a><a href="https://fluctara.com/human-holonomic-atlas/conditions.html">Hydration and temperature</a><a href="https://fluctara.com/human-holonomic-atlas/motion.html">Motion across phases</a><span>Research tools</span><a href="https://fluctara.com/human-holonomic-atlas/interior.html">Organ motion by slice</a><a href="https://fluctara.com/human-holonomic-atlas/validation.html">Motion against phase masks</a><a href="https://fluctara.com/human-holonomic-atlas/cohort.html">Landmark error by scan pair</a><a href="https://fluctara.com/human-holonomic-atlas/review.html" aria-current="page">CT surface review</a></nav>
+<p class="atlas-save">This viewer works offline. Other pages need a connection.</p>
 <h1>CT surface review</h1>
 <section id="intro">
 <h2>Compare a proposed organ mask with its reference</h2>
