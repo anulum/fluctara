@@ -36,5 +36,5 @@ create_python_environment() {
   run_as_app env UV_PYTHON_INSTALL_DIR="${python_dir}" "${uv_env}/bin/uv" python install "${PRODUCTION_PYTHON}"
   run_as_app env UV_PYTHON_INSTALL_DIR="${python_dir}" "${uv_env}/bin/uv" venv --seed --clear \
     --managed-python --python "${PRODUCTION_PYTHON}" "$1"
-  run_as_app "$1/bin/pip" install --quiet maturin==1.16.0
+  run_as_app "$1/bin/pip" install --quiet maturin==1.17.0
 }

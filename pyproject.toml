@@ -138,7 +138,7 @@ postgres = [
     "psycopg[binary]>=3.3.4",
 ]
 rust = [
-    "maturin==1.16.0", # keep the Rust FFI builder in lockstep with the CI Python locks
+    "maturin==1.17.0", # keep the Rust FFI builder in lockstep with the CI Python locks
 ]
 hdf5 = [
     "h5py>=3.16.0",
