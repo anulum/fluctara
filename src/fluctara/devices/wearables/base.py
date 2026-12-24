@@ -83,6 +83,17 @@ class WearableAdapter:
         field follows it (bit 3, skipped: it is not a beat interval) and whether R-R intervals
         in 1/1024 s close the packet (bit 4); the intervals are returned in milliseconds.
 
+        Parameters
+        ----------
+        data : bytes
+            The raw characteristic value.
+
+        Returns
+        -------
+        dict[str, Any]
+            ``hr_bpm``, the heart rate in beats per minute, and ``rr_intervals_ms``, the R-R
+            intervals in milliseconds, empty when the packet carries none.
+
         Raises
         ------
         ValueError
