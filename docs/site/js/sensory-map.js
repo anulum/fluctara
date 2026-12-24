@@ -322,7 +322,12 @@
       } else if (liveState === 'simulated') {
         stText.textContent = '◈ SIMULATED';
       } else {
-        stText.textContent = item.callout_status || statusInfo.glyph + ' ' + statusInfo.label;
+        // Keep the complete qualification in the marker description and inspector.
+        var caption = item.callout_status || statusInfo.glyph + ' ' + statusInfo.label;
+        var adapter = snapshot.status_labels.works_today;
+        stText.textContent = caption === adapter.glyph + ' ' + adapter.label
+          ? adapter.glyph + ' Adapter · unverified'
+          : caption;
       }
       g.appendChild(stText);
 
@@ -1521,7 +1526,11 @@
       st.className = 'device-cat-status ' + entry[0];
       var meta = snapshot.status_labels[dev.public_status];
       var extra = dev.status_plain && (!meta || dev.status_plain !== meta.label);
-      st.textContent = extra ? entry[1] + ' · ' + dev.status_plain : entry[1];
+      var repeatsLabel = extra && meta &&
+        dev.status_plain.toLowerCase().indexOf(meta.label.toLowerCase() + ' · ') === 0;
+      st.textContent = repeatsLabel
+        ? meta.glyph + ' ' + dev.status_plain
+        : extra ? entry[1] + ' · ' + dev.status_plain : entry[1];
 
       var det = document.createElement('span');
       det.className = 'device-detail';

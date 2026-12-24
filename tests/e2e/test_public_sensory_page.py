@@ -365,6 +365,10 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
             is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
         )
 
+        imu = page.locator('#markers-layer .site-marker[data-site-id="head-imu"]')
+        assert imu.locator(".callout-status").text_content() == "✓ Adapter · unverified"
+        assert "hardware unverified" in (imu.locator("title").text_content() or "")
+
         # Scalp EEG inspector shows plain customer copy and expandable technical identifiers.
         page.locator('#markers-layer .site-marker[data-site-id="scalp-eeg"]').dispatch_event(
             "click"
@@ -386,7 +390,8 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         assert "BrainFlow 5.24.0 loses EEG polarity" in detail
         emotiv_card = page.locator('#insp-devices li[data-device-type="emotiv_epoc_x"]')
         assert emotiv_card.get_attribute("data-public-status") == "planned"
-        assert "planned · not integrated yet" in (emotiv_card.text_content() or "")
+        badge = emotiv_card.locator(".device-cat-status")
+        assert badge.text_content() == "○ planned · not integrated yet"
         tech_summary = emotiv_card.locator("details.device-tech summary")
         tech_summary.click()
         assert emotiv_card.locator("details.device-tech").get_attribute("open") is not None
