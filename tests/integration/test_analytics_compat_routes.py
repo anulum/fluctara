@@ -13,7 +13,8 @@ refused with 403 (see ``TestAccountBinding``).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -23,6 +24,7 @@ import fluctara.api.v1.analyticscompat as analytics_module
 from fluctara.api.v1.analyticscompat.models import RecordSessionRequest
 from fluctara.api.v1.analyticscompat.routes import MAX_ITEMS_PER_ACCOUNT, record_session
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 USER = "test_user"
@@ -77,16 +79,79 @@ def _session_payload(
     }
 
 
-class TestAnalyticsStatus:
-    """Service status counts."""
+def _create_goal(client: TestClient, user: str = USER) -> str:
+    """Create a weekly session goal over HTTP and return its server-assigned ID."""
+    future = (datetime.now(UTC) + timedelta(days=30)).isoformat()
+    r = client.post(
+        "/api/v3/analytics/goals",
+        json={
+            "user_id": user,
+            "goal_type": "sessions_per_week",
+            "target_value": 5.0,
+            "unit": "sessions",
+            "target_date": future,
+        },
+    )
+    goal_id: str = r.json()["goal"]["goal_id"]
+    return goal_id
 
-    def test_status_empty(self, client: TestClient) -> None:
-        """An empty service reports its name."""
-        r = client.get("/api/v3/analytics/status")
+
+@pytest.fixture
+def operator(app_client: TestClient) -> Iterator[TestClient]:
+    """Use the real operator allowlist and restore it after the request."""
+    before = os.environ.get(OPERATOR_ENV)
+    os.environ[OPERATOR_ENV] = "analytics-operator"
+    try:
+        account = TestClient(app_client.app)
+        account.headers["Authorization"] = (
+            f"Bearer {create_token('analytics-operator', _AUTH_SECRET)}"
+        )
+        yield account
+    finally:
+        if before is None:
+            os.environ.pop(OPERATOR_ENV, None)
+        else:
+            os.environ[OPERATOR_ENV] = before
+
+
+class TestAnalyticsStatus:
+    """Only operators can read analytics totals for the whole process."""
+
+    def test_status_empty(self, client: TestClient, operator: TestClient) -> None:
+        """The access rule also applies before any account records a session."""
+        path = "/api/v3/analytics/status"
+        assert TestClient(client.app).get(path).status_code == 401
+        assert client.get(path).status_code == 403
+        r = operator.get(path)
         assert r.status_code == 200
         body = r.json()
         assert body["service"] == "analytics-insights"
         assert body["total_sessions"] == 0
+        assert body["users_with_sessions"] == body["total_goals"] == 0
+
+    def test_status_totals_are_operator_only(
+        self, client: TestClient, operator: TestClient
+    ) -> None:
+        """Two accounts retain their own histories while only the operator sees totals."""
+        base = "/api/v3/analytics"
+        other = TestClient(client.app)
+        other.headers["Authorization"] = f"Bearer {create_token('other', _AUTH_SECRET)}"
+        for account, user in ((client, USER), (other, "other"), (client, USER)):
+            assert account.post(f"{base}/sessions/record", json=_session_payload(user)).is_success
+        _create_goal(other, "other")
+        for account, user, count in ((client, USER, 2), (other, "other", 1)):
+            assert account.get(f"{base}/sessions/history/{user}").json()["count"] == count
+            refused = account.get(f"{base}/status")
+            assert refused.status_code == 403
+            assert refused.json() == {"detail": "Operator role required"}
+        assert operator.get(f"{base}/status").json() == {
+            "service": "analytics-insights",
+            "phase": 46,
+            "available": True,
+            "users_with_sessions": 2,
+            "total_sessions": 3,
+            "total_goals": 1,
+        }
 
 
 class TestSessionRecording:
@@ -291,25 +356,9 @@ class TestInsights:
 class TestGoals:
     """Goal creation, listing and progress."""
 
-    def _create_goal(self, client: TestClient, user: str = USER) -> str:
-        """Create a weekly session goal over HTTP and return its server-assigned ID."""
-        future = (datetime.now(UTC) + timedelta(days=30)).isoformat()
-        r = client.post(
-            "/api/v3/analytics/goals",
-            json={
-                "user_id": user,
-                "goal_type": "sessions_per_week",
-                "target_value": 5.0,
-                "unit": "sessions",
-                "target_date": future,
-            },
-        )
-        goal_id: str = r.json()["goal"]["goal_id"]
-        return goal_id
-
     def test_create_goal(self, client: TestClient) -> None:
         """A goal is created with an id."""
-        gid = self._create_goal(client)
+        gid = _create_goal(client)
         assert gid.startswith("goal_")
 
     def test_create_invalid_goal_type(self, client: TestClient) -> None:
@@ -334,7 +383,7 @@ class TestGoals:
 
     def test_get_goals_active_only(self, client: TestClient) -> None:
         """A goal past its target is inactive and hidden by default."""
-        gid = self._create_goal(client)
+        gid = _create_goal(client)
         # Make it inactive by exceeding target
         client.patch(
             f"/api/v3/analytics/goals/{USER}/{gid}",
@@ -347,7 +396,7 @@ class TestGoals:
 
     def test_update_goal_progress(self, client: TestClient) -> None:
         """Progress is stored on the goal."""
-        gid = self._create_goal(client)
+        gid = _create_goal(client)
         r = client.patch(
             f"/api/v3/analytics/goals/{USER}/{gid}",
             json={"current_value": 2.5},

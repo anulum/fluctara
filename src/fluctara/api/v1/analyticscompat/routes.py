@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from fluctara.api.v1.deps import get_current_user_id, require_same_account
+from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
 from fluctara.api.v1.privacy import require_biometric_choice
 
 from .models import (
@@ -75,8 +75,8 @@ def _safe_chart(value: str) -> ChartType:
 
 
 @router.get("/status")
-def analytics_status() -> dict[str, Any]:
-    """Return how many accounts, sessions and goals the service holds."""
+def analytics_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Show operators the number of accounts with sessions, sessions and goals in this process."""
     with _LOCK:
         user_count = len(_sessions)
         total_sessions = sum(len(v) for v in _sessions.values())

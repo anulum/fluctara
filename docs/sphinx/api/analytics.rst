@@ -118,6 +118,12 @@ process memory. Restarting the process clears them. The ``all_time`` window
 covers every retained session. Other windows cover the last 1, 7, 30, 90
 or 365 days.
 
+Only operators can read ``GET /api/v3/analytics/status``. It reports the number
+of accounts with sessions, retained sessions and goals across all accounts
+in the serving process. The route returns HTTP 401 without authentication
+and HTTP 403 for other signed-in accounts. Each account can still read its
+own history at ``GET /api/v3/analytics/sessions/history/{user_id}``.
+
 Send ``started_at`` and ``ended_at`` to ``POST /api/v3/analytics/sessions/record``.
 The service treats timestamps without offsets as UTC and converts explicit
 offsets to UTC. An end before the start returns 422. Active duration is a
