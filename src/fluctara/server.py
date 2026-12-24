@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from importlib import import_module
 from pathlib import Path
@@ -174,6 +174,24 @@ def _load_numerical_kernels() -> None:
         import_module(module)
 
 
+def _numerical_warm_up() -> Callable[[], Awaitable[None]]:
+    """Return the warm-up that a successful readiness probe starts once per application."""
+    started = False
+
+    async def warm_after_ready() -> None:
+        """Claim the first successful probe on this loop before yielding."""
+        nonlocal started
+        if started:
+            return
+        started = True
+        try:
+            await anyio.to_thread.run_sync(_load_numerical_kernels)
+        except ImportError:
+            _log.exception("Numerical kernel warm-up failed after readiness")
+
+    return warm_after_ready
+
+
 def _compose_lifespan(redis_url: str | None) -> Any:
     """Build the app lifespan: route warm-up always, backplane when configured.
 
@@ -233,19 +251,6 @@ def _compose_lifespan(redis_url: str | None) -> Any:
                 await asyncio.sleep(drain_interval)
                 await _drain_passkey_recovery()
 
-        warmup_started = False
-
-        async def warm_after_ready() -> None:
-            """Claim the first successful probe on this loop before yielding."""
-            nonlocal warmup_started
-            if warmup_started:
-                return
-            warmup_started = True
-            try:
-                await anyio.to_thread.run_sync(_load_numerical_kernels)
-            except ImportError:
-                _log.exception("Numerical kernel warm-up failed after readiness")
-
         recovery_drain_task = asyncio.create_task(_passkey_recovery_drain_loop())
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
         try:
@@ -253,7 +258,7 @@ def _compose_lifespan(redis_url: str | None) -> Any:
                 # ASGI copies lifespan state into the requests it serves.
                 state: dict[str, object] = {
                     "security_notice_ready": worker_ready,
-                    "warm_after_ready": warm_after_ready,
+                    "warm_after_ready": _numerical_warm_up(),
                 }
                 if redis_url:
                     from fluctara.ws.backplane import make_lifespan
