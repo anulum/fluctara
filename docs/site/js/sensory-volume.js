@@ -248,6 +248,15 @@ function project(point, camera, frame, width, height) {
 	];
 }
 
+const lungDepth = -1;
+const nerveStart = -7;
+
+function animatedSection(layer, cut) {
+	// The nerve signal starts at zero opacity. The lungs glow even at rest.
+	if (layer === 'skin') return false;
+	return layer === 'circulation' ? cut >= lungDepth : cut > nerveStart;
+}
+
 // Reuse the volume between camera changes. Project the moving sources against the
 // same camera and section plane without marching another ray for every pulse.
 function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, pulse) {
@@ -270,7 +279,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	if (density !== 'neural') {
 		glow([6, 64, 7], 9 + 4 * beat, '#ff344d', 0.35 + 0.55 * beat);
 		for (const side of [-1, 1]) {
-			glow([side * 12, 65 + breath * 3, -1], 12 + 4 * breath, '#2bdee6', 0.09 + 0.33 * breath);
+			glow([side * 12, 65 + breath * 3, lungDepth], 12 + 4 * breath, '#2bdee6', 0.09 + 0.33 * breath);
 			const f = pulse % 1;
 			const y = 70 + f * 170;
 			const x = Math.min(15, Math.max(0, y - 103) * 0.57);
@@ -283,7 +292,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 			glow([5 * side, 13, 2], 9, '#9774ff', 0.28 + 0.17 * Math.sin(phase));
 			const f = (time * 0.6) % 1;
 			glow(
-				[side * (2 + 5 * f), 21 + f * 48, -7 + 12 * f],
+				[side * (2 + 5 * f), 21 + f * 48, nerveStart + 12 * f],
 				2.8,
 				'#ffcf67',
 				0.9 * Math.sin(f * Math.PI),
@@ -1097,7 +1106,7 @@ export function mountVolume(root, select, fallback) {
 		if (
 			!model.reduced &&
 			(pulseVisible ||
-				(!atlas && layer.value !== 'skin') ||
+				(!atlas && animatedSection(layer.value, cut)) ||
 				(showSites && model.playing && !model.blocked && model.controller))
 		)
 			schedule();

@@ -3514,6 +3514,57 @@ def test_cut_feedback_input_keeps_left_port(public_page: Page, public_site_url: 
         page.context.close()
 
 
+def test_volume_cut_animation(public_page: Page, public_site_url: str) -> None:
+    """A settled cut can hide every moving source without stopping future input."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        canvas = page.locator(".volume-scene canvas").last
+        canvas.scroll_into_view_if_needed()
+        page.get_by_text("Illustrative pulse", exact=False).first.wait_for()
+        counts = canvas.evaluate(
+            """async canvas => {
+                const ctx = canvas.getContext('2d');
+                const clear = ctx.clearRect;
+                const cut = document.querySelector('[aria-label="Cut depth from the front"]');
+                const layer = document.querySelector('[aria-label="Volume layers"]');
+                let paints = 0;
+                ctx.clearRect = function (...args) {
+                    paints++;
+                    return clear.apply(this, args);
+                };
+                async function sample(mode, depth) {
+                    layer.value = mode;
+                    layer.dispatchEvent(new Event('change'));
+                    cut.value = depth;
+                    cut.dispatchEvent(new Event('input'));
+                    // Drain the refinement timer and its paint before counting.
+                    const frame = () => new Promise(requestAnimationFrame);
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                    await frame();
+                    await frame();
+                    paints = 0;
+                    const measuring = performance.now();
+                    do { await frame(); } while (performance.now() - measuring < 180);
+                    return paints;
+                }
+                try {
+                    return [await sample('combined', -18), await sample('neural', -7),
+                        await sample('neural', -6), await sample('circulation', -2),
+                        await sample('circulation', -1), await sample('combined', 24)];
+                } finally {
+                    delete ctx.clearRect;
+                }
+            }"""
+        )
+        assert [bool(n) for n in counts] == [False, False, True, False, True, True], counts
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_volume_cut_sensor_captions(public_page: Page, public_site_url: str) -> None:
     """A long endpoint name wraps on mobile and returns to one line on resize."""
     page, errors, exceptions, external = _open_audited_page(
