@@ -33,6 +33,9 @@ class DeviceType(Enum):
     UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
     BRAINBIT = "brainbit"
     BRAINBIT_BLED = "brainbit_bled"
+    CALLIBRI_EEG = "callibri_eeg"
+    CALLIBRI_EMG = "callibri_emg"
+    CALLIBRI_ECG = "callibri_ecg"
     EMOTIV_EPOC_X = "emotiv_epoc_x"
     EMOTIV_INSIGHT = "emotiv_insight"
     FOCUSCALM = "focuscalm"
@@ -405,6 +408,54 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 "Legacy BrainFlow driver. Supply the serial port of the BLED112 dongle. "
                 "Four EEG channels at 250 Hz. The battery row has no verified unit. "
                 "BrainFlow has deprecated this transport.",
+            ),
+        ),
+    ),
+    DeviceType.CALLIBRI_EEG: DeviceInfo(
+        device_type=DeviceType.CALLIBRI_EEG,
+        category=DeviceCategory.EEG,
+        board_id=9,
+        eeg_channels=(1,),
+        sample_rate=250,
+        display_name="Callibri Yellow (EEG)",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz "
+                "using the standard electrodes. Select one Callibri mode at a time.",
+            ),
+        ),
+    ),
+    DeviceType.CALLIBRI_EMG: DeviceInfo(
+        device_type=DeviceType.CALLIBRI_EMG,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=10,
+        eeg_channels=(),
+        sample_rate=1000,
+        display_name="Callibri Yellow (EMG)",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz "
+                "using the standard electrodes. Select one Callibri mode at a time.",
+            ),
+        ),
+    ),
+    DeviceType.CALLIBRI_ECG: DeviceInfo(
+        device_type=DeviceType.CALLIBRI_ECG,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=11,
+        eeg_channels=(),
+        sample_rate=125,
+        display_name="Callibri Yellow (ECG)",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz "
+                "using the standard electrodes. Select one Callibri mode at a time.",
             ),
         ),
     ),
