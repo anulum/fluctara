@@ -71,8 +71,8 @@ class PushDataRequest(BaseModel):
 
 @apple_watch_router.get("/status")
 def get_apple_watch_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return the Apple Watch bridge's registered-device and session counts."""
-    return get_wearables_compat_service().apple_watch.status()
+    """Count only the caller's registered watches and streaming sessions."""
+    return get_wearables_compat_service().apple_watch.status(user_id)
 
 
 @apple_watch_router.post("/register")

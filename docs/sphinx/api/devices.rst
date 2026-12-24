@@ -378,6 +378,13 @@ and the signed ``POST /api/v2/terra/webhook``. No vendor account is reached
 from them: the server holds no provider OAuth client, token exchange or
 partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
 
+Status counts belong to the signed-in account.
+``GET /api/v2/apple-watch/status`` counts its registered devices and running sessions.
+``GET /api/v2/wearables/status`` counts its connected Garmin and WHOOP providers.
+On ``GET /api/v2/terra/status``, ``connected_users`` counts the Terra connections
+listed for that account by ``GET /api/v2/terra/users``.
+A query parameter cannot select another account.
+
 .. list-table::
    :header-rows: 1
 

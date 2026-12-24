@@ -59,14 +59,13 @@ class GarminWhoopBridge:
         """Start with no Garmin or WHOOP connection."""
         self._records: dict[str, dict[str, WearableConnectionRecord]] = {}
 
-    def status(self) -> dict[str, Any]:
-        """Count simulated Garmin and WHOOP connections."""
-        connected = [
-            record
-            for provider_records in self._records.values()
-            for record in provider_records.values()
-            if record.connected
-        ]
+    def status(self, user_id: str | None = None) -> dict[str, Any]:
+        """Count the caller's simulated Garmin and WHOOP connections.
+
+        Calls without an account retain the response shape with zero counts.
+        """
+        records = self._records.get(user_id, {}) if user_id is not None else {}
+        connected = [record for record in records.values() if record.connected]
         return {
             "service": "garmin_whoop",
             "version": "1.0.0",

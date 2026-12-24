@@ -198,3 +198,23 @@ def test_pre_split_module_names_are_the_bridge_objects() -> None:
     assert routes.register_device is apple_routes.register_device
     assert routes.handle_terra_webhook is terra_routes.handle_terra_webhook
     assert routes.TerraWebhookRequest is terra_routes.TerraWebhookRequest
+
+
+def test_status_aliases_keep_counts_private_without_a_subject() -> None:
+    """Legacy calls without an owner return zero counts even with active connections."""
+    service = WearablesCompatibilityService()
+    user = "device-owner"
+    service.apple_register_device(user, {"device_id": "aw1"})
+    service.apple_start_session(user, "aw1", "meditation")
+    service.wearable_connect_simulated(user, "garmin")
+    service.wearable_connect_simulated(user, "whoop")
+    service.terra_connect_simulated(user, "OURA")
+    for status, fields in (
+        (service.apple_status, ("registered_devices", "active_sessions")),
+        (service.wearable_status, ("garmin_connections", "whoop_connections")),
+        (service.terra_status, ("connected_users",)),
+    ):
+        for field in fields:
+            assert status(user)[field] == 1
+            assert status("separate")[field] == 0
+            assert status()[field] == 0

@@ -171,9 +171,9 @@ class WearablesCompatibilityService:
     # Pre-split method names. Each delegates to its provider bridge unchanged, so code
     # written against the single service keeps working; new code calls the bridge.
 
-    def apple_status(self) -> dict[str, Any]:
+    def apple_status(self, user_id: str | None = None) -> dict[str, Any]:
         """Pre-split alias of :meth:`AppleWatchBridge.status`."""
-        return self.apple_watch.status()
+        return self.apple_watch.status(user_id)
 
     def apple_register_device(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Pre-split alias of :meth:`AppleWatchBridge.register_device`."""
@@ -215,9 +215,9 @@ class WearablesCompatibilityService:
         """Pre-split alias of :meth:`AppleWatchBridge.daily_summary`."""
         return self.apple_watch.daily_summary(user_id, day)
 
-    def wearable_status(self) -> dict[str, Any]:
+    def wearable_status(self, user_id: str | None = None) -> dict[str, Any]:
         """Pre-split alias of :meth:`GarminWhoopBridge.status`."""
-        return self.garmin_whoop.status()
+        return self.garmin_whoop.status(user_id)
 
     def wearable_connect_simulated(self, user_id: str, provider: str) -> dict[str, Any]:
         """Pre-split alias of :meth:`GarminWhoopBridge.connect_simulated`."""
@@ -395,9 +395,9 @@ class WearablesCompatibilityService:
         """Pre-split alias of :meth:`DexcomBridge.stop_polling`."""
         return self.dexcom.stop_polling(user_id)
 
-    def terra_status(self) -> dict[str, Any]:
+    def terra_status(self, user_id: str | None = None) -> dict[str, Any]:
         """Pre-split alias of :meth:`TerraBridge.status`."""
-        return self.terra.status()
+        return self.terra.status(user_id)
 
     def terra_providers(self) -> dict[str, Any]:
         """Pre-split alias of :meth:`TerraBridge.providers`."""

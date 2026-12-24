@@ -60,8 +60,8 @@ class TerraWebhookRequest(BaseModel):
 
 @terra_router.get("/status")
 def get_terra_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return the Terra bridge status, which offers simulated users only."""
-    return get_wearables_compat_service().terra.status()
+    """Report the bridge and the number of Terra connections owned by the caller."""
+    return get_wearables_compat_service().terra.status(user_id)
 
 
 @terra_router.get("/providers")

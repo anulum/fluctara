@@ -177,14 +177,22 @@ class AppleWatchBridge:
         self._sessions: dict[str, AppleWatchSessionRecord] = {}
         self._samples: dict[str, dict[str, list[dict[str, Any]]]] = {}
 
-    def status(self) -> dict[str, Any]:
-        """Return registered-device and active-session counts."""
-        active = [item for item in self._sessions.values() if item.state == "streaming"]
+    def status(self, user_id: str | None = None) -> dict[str, Any]:
+        """Count only the caller's registered watches and streaming sessions.
+
+        Calls without an account retain the response shape with zero counts.
+        """
+        devices = self._devices.get(user_id, []) if user_id is not None else []
+        active = sum(
+            1
+            for session in self._sessions.copy().values()
+            if session.user_id == user_id and session.state == "streaming"
+        )
         return {
             "service": "apple_watch_hrv",
             "version": "1.0.0",
-            "registered_devices": sum(len(items) for items in self._devices.values()),
-            "active_sessions": len(active),
+            "registered_devices": len(devices),
+            "active_sessions": active,
             "features": [
                 "real_time_hrv",
                 "heart_rate_monitoring",

@@ -43,8 +43,8 @@ class OAuthCallbackRequest(BaseModel):
 
 @wearable_router.get("/status")
 def get_wearable_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return Garmin and WHOOP simulated connection counts."""
-    return get_wearables_compat_service().garmin_whoop.status()
+    """Count the caller's simulated Garmin and WHOOP connections."""
+    return get_wearables_compat_service().garmin_whoop.status(user_id)
 
 
 @wearable_router.post("/connect-simulated")

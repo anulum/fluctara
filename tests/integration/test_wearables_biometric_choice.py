@@ -487,3 +487,53 @@ def test_watch_simulation_cannot_be_replaced_by_companion_registration() -> None
     assert updated["name"] == "Updated"
     assert owner.get(f"{_WATCH}/devices").json() == [first, updated]
     assert owner.post(connect).json() == first
+
+
+def test_watch_status_counts_only_the_callers_devices_and_running_sessions() -> None:
+    """A registration or live session must never change another account's status."""
+    _grant("watch-active")
+    owner = _as("watch-active")
+    other = _as("watch-silent")
+    path = f"{_WATCH}/status"
+    before = other.get(path).json()
+    assert owner.post(f"{_WATCH}/register", json={"device_id": "watch1"}).status_code == 200
+    assert owner.post(f"{_WATCH}/connect-simulated").status_code == 200
+    session = owner.post(f"{_WATCH}/session/start", json={"device_id": "watch1"}).json()
+    active = owner.get(path).json()
+    assert (active["registered_devices"], active["active_sessions"]) == (2, 1)
+    assert other.get(path, params={"user_id": "watch-active"}).json() == before
+    assert other.post(f"{_WATCH}/register", json={"device_id": "watch1"}).status_code == 200
+    assert owner.get(path).json() == active
+    assert owner.post(f"{_WATCH}/session/{session['session_id']}/stop").status_code == 200
+    assert owner.get(path).json()["active_sessions"] == 0
+    assert other.get(path).json()["registered_devices"] == 1
+
+
+def test_wearable_status_counts_only_the_callers_connected_providers() -> None:
+    """Each account sees its own Garmin and WHOOP counts as integers."""
+    alice, bob = _as("status-alice"), _as("status-bob")
+    path = "/api/v2/wearables"
+    for client, provider in ((alice, "garmin"), (bob, "whoop")):
+        reply = client.post(f"{path}/connect-simulated", json={"provider": provider})
+        assert reply.json()["status"] == "connected"
+    for client, expected in ((alice, (1, 0)), (bob, (0, 1))):
+        status = client.get(f"{path}/status").json()
+        counts = status["garmin_connections"], status["whoop_connections"]
+        assert counts == expected
+        assert all(type(value) is int for value in counts)
+
+
+def test_terra_status_counts_only_connections_listed_for_the_caller() -> None:
+    """The count follows the account's own list through connection and removal."""
+    alice, bob = _as("terra-active"), _as("terra-silent")
+    path = "/api/v2/terra"
+    for client in (alice, bob, alice):
+        assert (
+            client.post(f"{path}/connect/simulated", json={"provider": "OURA"}).status_code == 200
+        )
+    assert alice.get(f"{path}/status").json()["connected_users"] == 2
+    assert bob.get(f"{path}/status").json()["connected_users"] == 1
+    user = alice.get(f"{path}/users").json()["users"][0]
+    assert alice.delete(f"{path}/users/{user['user_id']}").status_code == 200
+    assert alice.get(f"{path}/status").json()["connected_users"] == 1
+    assert bob.get(f"{path}/status").json()["connected_users"] == 1

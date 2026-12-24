@@ -164,14 +164,19 @@ class WebhookConfigurationError(RuntimeError):
 class TerraBridge(TerraConnections):
     """The Terra routes' service: each account's Terra connections and retained webhooks."""
 
-    def status(self) -> dict[str, Any]:
-        """Report the Terra bridge, which serves simulated users only."""
+    def status(self, user_id: str | None = None) -> dict[str, Any]:
+        """Report the bridge and the number of Terra connections owned by the caller.
+
+        Calls without an account retain the response shape with zero counts.
+        """
+        with self._lock:
+            count = len(self._ids_of(user_id)) if user_id is not None else 0
         return {
             "service": "TerraUnifiedAPI",
             "version": "1.0.0",
             "status": "simulated_only",
             "simulated_mode": True,
-            "connected_users": len(self._users),
+            "connected_users": count,
             "supported_providers": list(TERRA_SUPPORTED_PROVIDERS),
             "data_types": list(TERRA_DATA_TYPES),
             "api_configured": bool(
