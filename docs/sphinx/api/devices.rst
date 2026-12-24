@@ -386,7 +386,15 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
      - What is refused
    * - ``/api/v2/apple-watch``
      - Watches and HealthKit samples reported by a companion app; sessions and
-       summaries computed from those samples. ``GET /daily-summary`` takes a
+       summaries computed from those samples.
+       ``POST /healthkit/push`` validates heart rate and RR samples before storing
+       or streaming any part of a batch. A non-numeric or non-finite reading
+       returns 400 and leaves the batch unapplied. Both live sessions and daily
+       summaries use the first non-null value, including zero, in this order
+       for heart rate (``heart_rate``, ``hr_bpm``, ``value``) and RR intervals
+       (``hr_rr_ms``, ``rr_ms``, ``value``). Numeric strings are accepted.
+       Booleans and empty strings are invalid.
+       ``GET /daily-summary`` takes a
        ``date``, by default the current UTC day. ``POST /connect-simulated``
        adds a watch marked ``simulated: true``.
      - ---

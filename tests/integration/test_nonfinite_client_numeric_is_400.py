@@ -315,9 +315,12 @@ class TestWearablesNonFinite:
             },
         )
         _assert_400(resp, "must be finite")
-        summary = client.get(self.SUMMARY)
+        summary = client.get(self.SUMMARY, params={"date": "2026-07-17"})
         assert summary.status_code == 200
-        assert summary.json()["heart_rate_samples"] == 0
+        assert summary.json() == {"valid": False, "message": "No data available"}
+        sync = client.post("/api/v2/apple-watch/healthkit/sync", json={})
+        assert sync.status_code == 200
+        assert sync.json()["heart_rate_samples"] == 0
 
 
 # ---------------------------------------------------------------------------

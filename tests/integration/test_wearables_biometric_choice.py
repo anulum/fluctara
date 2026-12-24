@@ -290,3 +290,62 @@ def test_terra_reconnection_overtakes_an_admitted_delivery() -> None:
         resume.set()
         assert delivery.result(60)["retained"] is False
     assert _retained("terra-changing") == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "key", "count", "metric"),
+    [
+        ("hr", "hr_bpm", "heart_rate_samples", "heart_rate_current"),
+        ("rr", "rr_ms", "hrv_samples", "hrv_rr_ms_current"),
+    ],
+)
+def test_rejected_watch_batch_leaves_no_readings(
+    kind: str, key: str, count: str, metric: str
+) -> None:
+    """A rejected batch changes neither stored samples nor live sessions, even on retry."""
+    _grant("watch-batch")
+    client = _as("watch-batch")
+    client.post(f"{_WATCH}/register", json={"device_id": "batch"})
+    session = client.post(f"{_WATCH}/session/start", json={"device_id": "batch"}).json()
+    state = f"{_WATCH}/session/{session['session_id']}/state"
+    push = f"{_WATCH}/healthkit/push"
+    valid = {key: 71, "timestamp": "2026-12-24T07:01:00Z"}
+    summary = f"{_WATCH}/daily-summary?date=2026-12-24"
+    assert client.post(push, json={"data_type": kind, "samples": [valid]}).status_code == 200
+    before = client.get(summary).json()
+    next_sample = {**valid, key: 72}
+    invalid: tuple[object, ...] = ("invalid", "", "nan", "inf", [], False, 10**400)
+    for bad in invalid:
+        batch = {"data_type": kind, "samples": [next_sample, {key: bad}]}
+        assert client.post(push, json=batch).status_code == 400
+        live = client.get(state).json()["realtime_metrics"]
+        assert (live["sample_count"], live[metric]) == (1, 71)
+        assert client.post(f"{_WATCH}/healthkit/sync", json={}).json()[count] == 1
+        assert client.get(summary).json() == before
+
+    retry = {"data_type": kind, "samples": [next_sample, {**valid, key: 73}]}
+    assert client.post(push, json=retry).json() == {"status": "received", "count": 2}
+    assert client.get(state).json()["sample_count"] == 3
+    assert client.get(summary).json()[count] == 3
+
+
+@pytest.mark.parametrize(
+    ("kind", "sample", "average"),
+    [
+        ("heart_rate", {"heart_rate": 0, "hr_bpm": 72}, "heart_rate_avg"),
+        ("hrv_rr", {"hr_rr_ms": 0, "rr_ms": 801}, "hrv_rr_ms_avg"),
+    ],
+)
+def test_watch_alias_priority_matches_daily_summary(
+    kind: str, sample: dict[str, int], average: str
+) -> None:
+    """A zero in the first field must take precedence in both views."""
+    _grant("watch-alias")
+    client = _as("watch-alias")
+    client.post(f"{_WATCH}/register", json={"device_id": "alias"})
+    session = client.post(f"{_WATCH}/session/start", json={"device_id": "alias"}).json()
+    body = {"data_type": kind, "samples": [{**sample, "timestamp": "2026-12-24T01:00:00Z"}]}
+    assert client.post(f"{_WATCH}/healthkit/push", json=body).status_code == 200
+    state = client.get(f"{_WATCH}/session/{session['session_id']}/state").json()
+    summary = client.get(f"{_WATCH}/daily-summary?date=2026-12-24").json()
+    assert state["metrics"][average] == summary[average] == 0

@@ -54,26 +54,31 @@ def _mean(values: list[float]) -> float:
 
 
 def _numeric_sample_value(value: Any, field: str) -> float:
-    """Coerce one pushed HealthKit sample value to float.
-
-    ``push_data`` accepts a free-form client ``list[dict[str, Any]]``
-    (Pydantic does not coerce the dict values), so a caller can send a
-    non-numeric heart-rate / HRV reading — at the push write site, or a value
-    that the write site skips as falsy (``""``) but the daily-summary read then
-    floats. Raising ``ValueError`` here lets the route answer 400 instead of
-    letting ``float()`` surface a 500. ``float()`` accepts JSON
-    ``NaN``/``Infinity`` without raising, so the except guard alone fails open —
-    a single stored NaN sample used to turn the whole day's ``heart_rate_avg``
-    into NaN. The routes' own valid samples always carry a finite numeric
-    value, so those paths are unchanged.
-    """
+    """Accept finite numbers and numeric strings on both ingestion and legacy reads."""
+    if isinstance(value, bool):
+        raise RequestRefusal(f"sample field '{field}' must be numeric")
     try:
         result = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise RequestRefusal(f"sample field '{field}' must be numeric") from exc
     if not math.isfinite(result):
         raise RequestRefusal(f"sample field '{field}' must be finite")
     return result
+
+
+_HR_FIELDS = ("heart_rate", "hr_bpm", "value")
+_RR_FIELDS = ("hr_rr_ms", "rr_ms", "value")
+
+
+def _reading(
+    sample: dict[str, Any], fields: tuple[str, ...], error_field: str | None = None
+) -> float | None:
+    """Use the first non-null field, keeping zero and rejecting malformed readings."""
+    for name in fields:
+        value = sample.get(name)
+        if value is not None:
+            return _numeric_sample_value(value, error_field or name)
+    return None
 
 
 @dataclass
@@ -261,29 +266,26 @@ class AppleWatchBridge:
     def push_data(
         self, user_id: str, data_type: str, samples: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        """Store pushed HealthKit samples and feed them to active sessions."""
-        adapter = self._ensure_adapter(user_id)
-        user_store = self._samples.setdefault(user_id, {})
+        """Validate the entire batch before storing samples or feeding a session."""
         bucket_name = self._canonical_data_type(data_type)
-        bucket = user_store.setdefault(bucket_name, [])
-
+        records: list[dict[str, Any]] = []
+        readings: list[float] = []
+        fields = _HR_FIELDS if bucket_name == "heart_rate" else _RR_FIELDS
+        metric = "hr_bpm" if bucket_name == "heart_rate" else "hr_rr_ms"
         for sample in samples:
+            if bucket_name in {"heart_rate", "hrv"}:
+                value = _reading(sample, fields, metric)
+                if value is not None:
+                    readings.append(value)
             record = dict(sample)
-            timestamp = sample.get("timestamp")
-            if timestamp is None:
+            if record.get("timestamp") is None:
                 record["timestamp"] = iso(now_utc())
-            payload: dict[str, Any] = {}
-            if data_type in {"heart_rate", "hr"}:
-                value = sample.get("heart_rate") or sample.get("hr_bpm") or sample.get("value")
-                if value is not None:
-                    payload["hr_bpm"] = _numeric_sample_value(value, "hr_bpm")
-            elif data_type in {"hrv", "rr", "hrv_rr"}:
-                value = sample.get("hr_rr_ms") or sample.get("rr_ms") or sample.get("value")
-                if value is not None:
-                    payload["hr_rr_ms"] = _numeric_sample_value(value, "hr_rr_ms")
-            bucket.append(record)
-            if payload:
-                adapter.ingest(payload)
+            records.append(record)
+
+        adapter = self._ensure_adapter(user_id)
+        self._samples.setdefault(user_id, {}).setdefault(bucket_name, []).extend(records)
+        for reading in readings:
+            adapter.ingest({metric: reading})
 
         return {"status": "received", "count": len(samples)}
 
@@ -298,13 +300,13 @@ class AppleWatchBridge:
             user_id,
             day_str,
             ("heart_rate", "hr"),
-            ("heart_rate", "hr_bpm", "value"),
+            _HR_FIELDS,
         )
         hrv_values = self._daily_values(
             user_id,
             day_str,
             ("hrv", "rr", "hrv_rr"),
-            ("hr_rr_ms", "rr_ms", "value"),
+            _RR_FIELDS,
         )
         return {
             "valid": bool(hr_values or hrv_values),
@@ -351,11 +353,9 @@ class AppleWatchBridge:
             for item in samples.get(bucket_name, []):
                 if not str(item.get("timestamp", "")).startswith(day_str):
                     continue
-                for field_name in value_fields:
-                    value = item.get(field_name)
-                    if value is not None:
-                        values.append(_numeric_sample_value(value, field_name))
-                        break
+                value = _reading(item, value_fields)
+                if value is not None:
+                    values.append(value)
         return values
 
     def _apply_payload(self, user_id: str, payload: dict[str, Any]) -> None:

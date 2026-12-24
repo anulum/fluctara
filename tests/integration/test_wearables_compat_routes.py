@@ -575,19 +575,22 @@ class TestHealthKitPushBadValues:
         assert summary.json()["heart_rate_avg"] == 72.0
 
     def test_falsy_empty_string_surfaces_on_read_as_400(self, healthkit_client: TestClient) -> None:
-        """An empty-string sample is stored and rejected when the summary reads it."""
-        # An empty string is falsy, so the write path's ``or``-chain skips it and
-        # the push succeeds; the daily-summary read then floats "" — must 400,
-        # proving the read site is hardened independently of the write site.
+        """Reject empty values on push and still guard a legacy stored sample on read."""
+        from fluctara.devices.wearables_compat import get_wearables_compat_service
+
+        sample = {"heart_rate": "", "timestamp": "2099-03-03T10:00:00"}
         push = healthkit_client.post(
-            self.PUSH,
-            json={
-                "data_type": "heart_rate",
-                "samples": [{"heart_rate": "", "timestamp": "2099-03-03T10:00:00"}],
-            },
+            self.PUSH, json={"data_type": "heart_rate", "samples": [sample]}
         )
-        assert push.status_code == 200
-        summary = healthkit_client.get(self.SUMMARY, params={"date": "2099-03-03"})
+        assert push.status_code == 400
+        watch = get_wearables_compat_service().apple_watch
+        bucket = watch._samples.setdefault("r92_healthkit_user", {}).setdefault("heart_rate", [])
+        assert sample not in bucket
+        bucket.append(sample)
+        try:
+            summary = healthkit_client.get(self.SUMMARY, params={"date": "2099-03-03"})
+        finally:
+            bucket.remove(sample)
         assert (summary.status_code, summary.json()) == (
             400,
             {"detail": "sample field 'heart_rate' must be numeric"},
