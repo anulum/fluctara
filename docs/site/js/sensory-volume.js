@@ -307,7 +307,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 const stripLabels = new WeakMap();
 function stripLines(ctx, site, width) {
 	const saved = stripLabels.get(site);
-	if (saved?.width === width && saved.label === site.label) return saved.lines;
+	if (saved?.width === width && saved.label === site.label) return saved;
 	let lines = [site.label];
 	let widest = ctx.measureText(site.label).width;
 	if (widest > width) {
@@ -321,8 +321,9 @@ function stripLines(ctx, site, width) {
 			}
 		}
 	}
-	stripLabels.set(site, { label: site.label, width, lines });
-	return lines;
+	const layout = { label: site.label, width, lines, widest };
+	stripLabels.set(site, layout);
+	return layout;
 }
 
 function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) {
@@ -359,7 +360,7 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 		const caption = { left: x - cell / 2 + 2, top: 4, width: cell - 4, height: 27 };
 		ctx.fillRect(caption.left, caption.top, caption.width, caption.height);
 		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
-		const lines = stripLines(ctx, site, cell - 10);
+		const { lines } = stripLines(ctx, site, cell - 10);
 		if (lines.length === 1) ctx.fillText(lines[0], x, 18, cell - 10);
 		else {
 			ctx.fillText(lines[0], x, 11, cell - 10);
@@ -440,12 +441,66 @@ function selectedLabel(ctx, points, id, width, height) {
 	ctx.restore();
 }
 
+// Keep names clear of sensor hit targets and of the depth-cut strip.
+// Moving a row below a nearby marker keeps a stationary caption legible.
+function compactRoutes(ctx, visible, points, width, height, top, blocked) {
+	const span = Math.min(146, Math.floor(width * 0.26));
+	const ordered = points.filter(p => p.x >= width - span - 23).sort(routeOrder);
+	const bottom = height - 6;
+	let next = top;
+	ctx.save();
+	ctx.textAlign = 'left';
+	for (const [index, { site, x, y, covered }] of visible.entries()) {
+		ctx.font = '600 12px system-ui';
+		const { lines, widest } = stripLines(ctx, site, span);
+		const role = site.output ? (blocked ? 'OUTPUT BLOCKED' : 'OUTPUT') : 'INPUT';
+		const headings = covered ? [role, 'BEHIND SKIN'] : [role];
+		const headingWidth = Math.max(...headings.map(text => text.length * 7));
+		const left = width - Math.min(span, Math.max(headingWidth, Math.ceil(widest))) - 7;
+		if (left - x < 18) continue;
+		const size = (headings.length + lines.length) * 14;
+		const limit = bottom - size - (visible.length - index - 1) * 54;
+		let row = Math.min(limit, Math.max(next, y - size / 2));
+		for (const p of ordered) {
+			if (p.x < left - 16 || p.y < row - 12) continue;
+			if (p.y > row + size + 12) break;
+			row = p.y + 13;
+		}
+		if (row < next || row > limit) continue;
+		next = row + size + 12;
+		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
+		ctx.strokeStyle = colour;
+		ctx.globalAlpha = 0.7;
+		ctx.lineWidth = 1;
+		ctx.beginPath();
+		ctx.moveTo(x + 10, y);
+		ctx.lineTo(left - 6, row + size / 2);
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		ctx.strokeStyle = '#05121eee';
+		ctx.lineWidth = 3;
+		for (const [i, text] of [...headings, ...lines].entries()) {
+			const heading = i < headings.length;
+			ctx.font = heading ? 'bold 11px monospace' : '600 12px system-ui';
+			ctx.fillStyle = heading ? colour : '#e4f3fa';
+			const baseline = row + 7 + i * 14;
+			ctx.strokeText(text, left, baseline, span);
+			ctx.fillText(text, left, baseline, span);
+		}
+	}
+	ctx.restore();
+}
+
 // Label only on-screen landmarks with room for a separate annotation column.
 // Keep the height order of the sensors and reserve space for the off-screen strip.
 function routeLabels(ctx, route, points, width, height, blocked) {
-	if (width < 640) return;
 	const visible = route.filter(p => !p.outside);
-	const top = visible.length === route.length ? 30 : 78;
+	const clipped = visible.length !== route.length;
+	if (width < 640) {
+		compactRoutes(ctx, visible, points, width, height, clipped ? 56 : 8, blocked);
+		return;
+	}
+	const top = clipped ? 78 : 30;
 	const gap = 50;
 	if (!visible.length || height < top + gap * (visible.length - 1) + 26) return;
 	ctx.save();

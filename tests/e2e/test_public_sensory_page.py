@@ -3810,6 +3810,52 @@ def test_volume_motion_keeps_camera_frame(public_page: Page, public_site_url: st
         page.context.close()
 
 
+def test_mobile_route_names(public_page: Page, public_site_url: str) -> None:
+    """Three full names remain on the right while rotating the narrow 3D map."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=900,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        scene = page.locator(".volume-scene")
+        scene.scroll_into_view_if_needed()
+        for view in ("Left", "Back", "Right", "Front"):
+            page.get_by_role("button", name=f"{view} camera view").click()
+            scene.scroll_into_view_if_needed()
+            count = scene.locator("canvas[tabindex]").evaluate(
+                """async c => {
+                    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                    // Group pale label pixels across wrapped lines, excluding coloured roles.
+                    const scale = c.width / c.clientWidth;
+                    const x = Math.floor(c.width * .74);
+                    const w = c.width - x;
+                    const pixels = c.getContext('2d').getImageData(x, 0, w, c.height).data;
+                    let last = -100, groups = 0;
+                    for (let y = 0; y < c.height; y++) {
+                        let ink = 0;
+                        for (let col = 0; col < w; col++) {
+                            const i = 4 * (y * w + col);
+                            if (pixels[i] > 215 && pixels[i+1] > 230 &&
+                                pixels[i+2] > 235 && pixels[i+3] > 150) ink++;
+                        }
+                        if (ink < 4) continue;
+                        if (y - last > 18 * scale) groups++;
+                        last = y;
+                    }
+                    return groups;
+                }"""
+            )
+            assert count == 3, (view, count)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: str) -> None:
     """Check the actual controller and endpoint text bands on the canvas."""
     page, errors, exceptions, external = _open_audited_page(
