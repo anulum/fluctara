@@ -16,7 +16,8 @@ rewrites the checkout prefix to ``path+file://fluctara-rs`` and drops the
 timestamp and serial number. ``check`` refuses a committed SBOM that holds an
 absolute path, a timestamp or a serial number, was made by another generator
 version, names a crate version that ``Cargo.lock`` does not hold, or is missing
-for a workspace member.
+for a workspace member. It also compares the dependencies that an SBOM lists for
+each workspace crate with those in the crate's manifest.
 """
 
 from __future__ import annotations
@@ -152,6 +153,52 @@ def _locked_versions(workspace: Path) -> set[tuple[str, str]]:
     return {(package["name"], package["version"]) for package in lock["package"]}
 
 
+def _declared_dependencies(
+    directory: Path, shared: dict[str, Any]
+) -> tuple[frozenset[str], frozenset[str]]:
+    """Return the packages a crate always needs and all that it may need.
+
+    Optional and platform dependencies belong only to the second set. Development
+    dependencies belong to neither, because the generator leaves them out.
+    """
+    manifest = tomllib.loads((directory / "Cargo.toml").read_text(encoding="utf-8"))
+    always: set[str] = set()
+    possible: set[str] = set()
+    for table in (manifest, *manifest.get("target", {}).values()):
+        for section in ("dependencies", "build-dependencies"):
+            for key, entry in table.get(section, {}).items():
+                options = entry if isinstance(entry, dict) else {}
+                source = shared.get(key) if options.get("workspace") else options
+                package = source.get("package", key) if isinstance(source, dict) else key
+                possible.add(package)
+                if table is manifest and not options.get("optional"):
+                    always.add(package)
+    return frozenset(always), frozenset(possible)
+
+
+def _graph_errors(
+    name: str, document: dict[str, Any], declared: dict[str, tuple[frozenset[str], frozenset[str]]]
+) -> Iterator[str]:
+    root = document.get("metadata", {}).get("component", {})
+    names = {
+        component.get("bom-ref"): str(component.get("name"))
+        for component in (root, *_components(document.get("components", [])))
+    }
+    listed = {
+        entry.get("ref"): {names.get(ref, ref) for ref in entry.get("dependsOn", [])}
+        for entry in document.get("dependencies", [])
+    }
+    for reference, crate in names.items():
+        if crate not in declared:
+            continue
+        always, possible = declared[crate]
+        found = listed.get(reference, set())
+        for package in sorted(always - found):
+            yield f"{name}: {crate} needs {package}, which the SBOM does not list for it"
+        for package in sorted(found - possible):
+            yield f"{name}: {crate} does not declare {package}, which the SBOM lists for it"
+
+
 def _check_document(
     name: str, document: Any, locked: set[tuple[str, str]], errors: list[str]
 ) -> int:
@@ -196,6 +243,9 @@ def check_rust_sboms(repository_root: Path = REPOSITORY_ROOT) -> RustSbomReport:
     output = repository_root / OUTPUT_RELATIVE_PATH
     members = workspace_members(workspace)
     locked = _locked_versions(workspace)
+    manifest = tomllib.loads((workspace / "Cargo.toml").read_text(encoding="utf-8"))
+    shared = manifest["workspace"].get("dependencies", {})
+    declared = {name: _declared_dependencies(path, shared) for name, path in members.items()}
     errors: list[str] = []
     committed = {path.name.removesuffix(".cdx.json") for path in output.glob("*.cdx.json")}
     for extra in sorted(committed - members.keys()):
@@ -212,6 +262,8 @@ def check_rust_sboms(repository_root: Path = REPOSITORY_ROOT) -> RustSbomReport:
             errors.append(f"{name}: invalid JSON ({exc.msg})")
             continue
         components += _check_document(name, document, locked, errors)
+        if isinstance(document, dict):
+            errors.extend(_graph_errors(name, document, declared))
     return RustSbomReport(tuple(errors), len(members), components)
 
 

@@ -54,7 +54,8 @@ number, and moves each SBOM here, so two runs on any checkout give the same
 bytes and no internal path is published. `check`, and the drift gate
 `tests/unit/test_rust_sbom.py`, refuse an SBOM with an absolute path or run
 identity, another generator version, a crate version absent from
-`fluctara-rs/Cargo.lock`, or a missing workspace member.
+`fluctara-rs/Cargo.lock`, a missing workspace member, or a workspace crate whose
+listed dependencies differ from its `Cargo.toml`.
 
 The Python generator pins its own tool versions, resolves for CPython 3.14,
 hash-pins every distribution, and requests reproducible CycloneDX 1.6 output.

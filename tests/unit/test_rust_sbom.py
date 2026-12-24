@@ -41,7 +41,9 @@ def _workspace(root: Path, crates: tuple[str, ...] = ("alpha", "beta")) -> Path:
     for name in crates:
         directory = workspace / "crates" / name
         directory.mkdir(parents=True)
-        (directory / "Cargo.toml").write_text(f'[package]\nname = "{name}"\nversion = "0.1.0"\n')
+        (directory / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\n\n[dependencies]\nserde = "1"\n'
+        )
         lock.append(f'[[package]]\nname = "{name}"\nversion = "0.1.0"')
     lock.append('[[package]]\nname = "serde"\nversion = "1.0.0"')
     (workspace / "Cargo.lock").write_text("\n\n".join(lock) + "\n")
@@ -121,6 +123,90 @@ def test_check_reports_every_violation(tmp_path: Path, capsys: pytest.CaptureFix
     assert main(["--root", str(tmp_path), "check"]) == 1
     printed = capsys.readouterr().out.splitlines()
     assert printed == [f"Rust SBOM error: {error}" for error in report.errors]
+
+
+_DECLARED = """
+[package]
+name = "alpha"
+version = "0.1.0"
+
+[dependencies]
+serde = "1"
+beta = { workspace = true }
+plain = { workspace = true }
+short = { package = "long-name", version = "1" }
+extra = { version = "1", optional = true }
+
+[build-dependencies]
+builder = "1"
+
+[dev-dependencies]
+checker = "1"
+
+[target.'cfg(windows)'.dependencies]
+platform = "1"
+"""
+
+
+@pytest.mark.parametrize(
+    ("listed", "errors"),
+    [
+        pytest.param(["beta-package", "plain", "long-name", "builder"], (), id="always-needed"),
+        pytest.param(
+            ["beta-package", "plain", "long-name", "builder", "extra", "platform"],
+            (),
+            id="optional-and-platform",
+        ),
+        pytest.param(
+            ["plain", "long-name"],
+            (
+                "alpha: alpha needs beta-package, which the SBOM does not list for it",
+                "alpha: alpha needs builder, which the SBOM does not list for it",
+            ),
+            id="missing",
+        ),
+        pytest.param(
+            ["beta-package", "plain", "long-name", "builder", "checker"],
+            ("alpha: alpha does not declare checker, which the SBOM lists for it",),
+            id="not-declared",
+        ),
+    ],
+)
+def test_check_compares_the_listed_dependencies_with_the_manifest(
+    tmp_path: Path, listed: list[str], errors: tuple[str, ...]
+) -> None:
+    """A list that a changed manifest left behind is refused by crate and package."""
+    workspace = _workspace(tmp_path, ("alpha",))
+    (workspace / "crates/alpha/Cargo.toml").write_text(_DECLARED)
+    with (workspace / "Cargo.toml").open("a") as manifest:
+        manifest.write(
+            '\n[workspace.dependencies]\nplain = "1"\n'
+            'beta = { package = "beta-package", version = "1" }\n'
+        )
+    document = _sbom("alpha")
+    with (workspace / "Cargo.lock").open("a") as lock:
+        for name in listed:
+            lock.write(f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\n')
+            document["components"].append({"name": name, "version": "1.0.0", "bom-ref": name})
+            document["dependencies"][0]["dependsOn"].append(name)
+    _commit(tmp_path, "alpha", document)
+    assert check_rust_sboms(tmp_path).errors == errors
+
+
+def test_check_refuses_a_workspace_crate_without_its_dependencies(tmp_path: Path) -> None:
+    """A workspace crate that another crate uses is compared with its own manifest too."""
+    workspace = _workspace(tmp_path)
+    with (workspace / "crates/alpha/Cargo.toml").open("a") as manifest:
+        manifest.write('beta = { path = "../beta" }\n')
+    document = _sbom("alpha")
+    beta = f"{NEUTRAL_WORKSPACE_URI}/crates/beta#0.1.0"
+    document["components"].append({"name": "beta", "version": "0.1.0", "bom-ref": beta})
+    document["dependencies"][0]["dependsOn"].append(beta)
+    _commit(tmp_path, "alpha", document)
+    _commit(tmp_path, "beta", _sbom("beta"))
+    assert check_rust_sboms(tmp_path).errors == (
+        "alpha: beta needs serde, which the SBOM does not list for it",
+    )
 
 
 def test_normalise_neutralises_the_checkout_and_drops_run_identity(tmp_path: Path) -> None:
