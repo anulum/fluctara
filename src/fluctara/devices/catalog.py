@@ -70,6 +70,8 @@ class DeviceType(Enum):
     EIGHTSLEEP = "eightsleep"
     TERRA_UNIFIED = "terra_unified"
     # Biofeedback
+    GFORCE_PRO = "gforce_pro"
+    GFORCE_DUAL = "gforce_dual"
     EMOTIBIT = "emotibit"
     SHIMMER3_GSR_PLUS = "shimmer3_gsr_plus"
     HEARTMATH = "heartmath"
@@ -963,6 +965,40 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.CLOUD_OAUTH,
                 IntegrationStatus.NOT_INTEGRATED,
                 "Needs a paid Terra plan and API key held by the operator.",
+            ),
+        ),
+    ),
+    # 2026-12-24: both Windows drivers return ADC counts instead of microvolts.
+    # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/docs/SupportedBoards.rst#L644-L691
+    DeviceType.GFORCE_PRO: DeviceInfo(
+        device_type=DeviceType.GFORCE_PRO,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=16,
+        eeg_channels=(),
+        sample_rate=500,
+        display_name="OYMotion gForcePro",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "The Windows driver supplies raw EMG counts. Recording and playback "
+                "require verified channel mapping and calibration to microvolts.",
+            ),
+        ),
+    ),
+    DeviceType.GFORCE_DUAL: DeviceInfo(
+        device_type=DeviceType.GFORCE_DUAL,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=19,
+        eeg_channels=(),
+        sample_rate=500,
+        display_name="OYMotion gForceDual",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "The Windows driver supplies raw EMG counts. Recording and playback "
+                "require verified channel mapping and calibration to microvolts.",
             ),
         ),
     ),
