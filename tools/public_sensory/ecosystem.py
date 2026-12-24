@@ -49,7 +49,7 @@ from tools.public_sensory_content import (
 
 
 def _all_mapped_site_ids() -> frozenset[str]:
-    """Return the exact union of all 32 mapped whole-body and regional/ambient site IDs."""
+    """Return the exact union of all mapped whole-body and regional/ambient site IDs."""
 
     return frozenset(spec.id for spec in INTERFACE_SPECS) | frozenset(
         spec.id for spec in REGIONAL_SITE_SPECS
@@ -182,6 +182,8 @@ def _validate_manufacturer_record(
         dt = DeviceType(str(raw_dt))
         if dt not in catalog:
             raise ValueError(f"manufacturer {mid!r} references unknown DeviceType {raw_dt!r}")
+        if dt.value in linked_dts:
+            raise ValueError(f"manufacturer {mid!r} repeats DeviceType {raw_dt!r}")
         linked_dts.add(dt.value)
         if catalog[dt].integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
             has_implemented_adapter = True

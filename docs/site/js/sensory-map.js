@@ -27,6 +27,10 @@
   var stepperGateEl = document.getElementById('stepper-gate');
   var loopPlayBtn = document.getElementById('loop-play-btn');
   var tbodyEl = document.getElementById('inventory-tbody');
+  var inventoryPaths = Object.create(null);
+  document.querySelectorAll('#inventory-tbody a[data-inventory-site]').forEach(function (link) {
+    inventoryPaths[link.getAttribute('data-inventory-site')] = link.getAttribute('href');
+  });
   var visibleCountEl = document.getElementById('visible-count');
   var waveCanvas = document.getElementById('wave-canvas');
   var motionBtn = document.getElementById('motion-toggle');
@@ -1725,7 +1729,6 @@
     }
     tbodyEl.textContent = '';
     var shown = 0;
-    var seenIds = Object.create(null);
     snapshot.interfaces.forEach(function (item) {
       var visible = matchesFilters(item);
       if (visible) {
@@ -1751,57 +1754,16 @@
       c3.textContent = item.modality;
 
       var c4 = document.createElement('td');
-      var devList = document.createElement('div');
-      devList.className = 'tbl-dev-list';
-      var chipClassMap = {
-        works_today: 's-works',
-        simulated: 's-sim',
-        planned: 's-planned',
-      };
       var rowDevices = devicesForActiveFilter(item);
-      rowDevices.forEach(function (d) {
-        var row = document.createElement('span');
-        row.className = 'tbl-dev';
-        if (d.device_type) {
-          row.setAttribute('data-device-type', d.device_type);
-          if (!seenIds[d.device_type]) {
-            seenIds[d.device_type] = true;
-            row.id = d.device_type;
-          }
-        }
-        row.setAttribute('data-public-status', d.public_status);
-        row.setAttribute('data-integration', d.integration);
-
-        var nameSpan = document.createElement('span');
-        nameSpan.className = 'tbl-dev-name';
-        nameSpan.textContent = d.name;
-        row.appendChild(nameSpan);
-
-        var dStatusInfo = snapshot.status_labels[d.public_status] || snapshot.status_labels.planned;
-        var chip = document.createElement('span');
-        chip.className = 'device-cat-status ' + (chipClassMap[d.public_status] || 's-planned');
-        chip.textContent = dStatusInfo.glyph + ' ' + dStatusInfo.label;
-        row.appendChild(document.createTextNode(' '));
-        row.appendChild(chip);
-
-        if (d.manufacturer && d.manufacturer.url) {
-          row.appendChild(document.createTextNode(' '));
-          var link = createManufacturerLink(d);
-          link.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-          });
-          row.appendChild(link);
-          if (d.manufacturer.model_note) {
-            row.appendChild(document.createTextNode(' '));
-            var tNote = document.createElement('span');
-            tNote.className = 'mn';
-            tNote.textContent = d.manufacturer.model_note;
-            row.appendChild(tNote);
-          }
-        }
-        devList.appendChild(row);
+      var link = document.createElement('a');
+      link.setAttribute('data-inventory-site', item.id);
+      link.href = inventoryPaths[item.id] || '/sensory/devices/#site-' + item.id;
+      var total = item.devices.length;
+      link.textContent = 'View all ' + total + (total === 1 ? ' route' : ' routes');
+      link.addEventListener('click', function (event) {
+        event.stopPropagation();
       });
-      c4.appendChild(devList);
+      c4.appendChild(link);
 
       var c5 = document.createElement('td');
       c5.className = 'td-mono';
@@ -1822,7 +1784,7 @@
         selectSite(item.id);
       });
       tr.addEventListener('keydown', function (event) {
-        // A manufacturer link owns its own keyboard activation.
+        // The directory link owns its own keyboard activation.
         if (event.target !== tr) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

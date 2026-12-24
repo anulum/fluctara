@@ -478,7 +478,7 @@
       "name": "BrainBit LLC",
       "region": "USA",
       "segment": "research-eeg",
-      "models": "BrainBit Headband, BrainBit Flex, Callibri",
+      "models": "BrainBit Headband, Callibri Yellow, BrainBit Flex (planned)",
       "modalities": [
         "EEG",
         "sEMG",
@@ -486,45 +486,55 @@
       ],
       "site_ids": [
         "scalp-eeg",
-        "jaw-semg",
+        "surface-emg",
         "chest-ecg"
       ],
       "access_tier": "works_today",
       "transports": [
         "BrainFlow"
       ],
-      "qualification_note": "Only the four-channel BrainBit Headband has local BrainFlow adapters (native and legacy BLED112). Hardware qualification is pending. Flex and Callibri are separate models.",
+      "qualification_note": "The four-channel headband uses native Bluetooth or the legacy BLED112 dongle. Callibri Yellow records one channel in one mode at a time with standard electrodes. Choose EEG, EMG or ECG. Both use local BrainFlow and await hardware verification. Flex remains planned.",
       "catalog_device_types": [
         "brainbit",
-        "brainbit_bled"
+        "brainbit_bled",
+        "callibri_eeg",
+        "callibri_emg",
+        "callibri_ecg"
       ]
     },
     {
       "id": "freeeeg32-neuroidss",
-      "name": "FreeEEG32 / Neuroidss",
+      "name": "FreeEEG32 / NeuroIDSS",
       "region": "Open-Hardware",
       "segment": "research-eeg",
       "models": "FreeEEG32, FreeEEG128",
       "modalities": [
-        "32/128-ch Open EEG"
+        "32/128-ch Open EEG",
+        "sEMG",
+        "ECG"
       ],
       "site_ids": [
-        "scalp-eeg"
+        "scalp-eeg",
+        "surface-emg",
+        "chest-ecg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
-        "BrainFlow",
-        "Web Serial"
+        "BrainFlow (local serial)",
+        "Web Serial (planned)"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "FreeEEG32 and FreeEEG128 use a local serial port. Each shared input defaults to EEG. Assigning EMG or ECG replaces EEG on that input for the current connection. Hardware verification is pending. The browser bridge remains planned.",
+      "catalog_device_types": [
+        "freeeeg32",
+        "freeeeg128"
+      ]
     },
     {
       "id": "pieeg",
       "name": "PiEEG",
       "region": "Open-Hardware",
       "segment": "research-eeg",
-      "models": "PiEEG 8 ch, PiEEG 16 ch",
+      "models": "IronBCI32, PiEEG-8 (planned), PiEEG 16 ch (planned)",
       "modalities": [
         "EEG",
         "sEMG",
@@ -532,14 +542,18 @@
       ],
       "site_ids": [
         "scalp-eeg",
-        "jaw-semg"
+        "surface-emg",
+        "chest-ecg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
-        "BrainFlow"
+        "BrainFlow (local serial)"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Only IronBCI32 has a local serial adapter. Its 32 inputs default to EEG. Each input can carry EMG or ECG instead for that connection. Hardware verification is pending. PiEEG-8 recording and playback remain blocked because BrainFlow 5.24.0 loses EEG polarity. The 16-channel board remains planned.",
+      "catalog_device_types": [
+        "ironbci_32",
+        "pieeg"
+      ]
     },
     {
       "id": "backyard-brains",
@@ -647,11 +661,11 @@
       "name": "Interaxon (Muse)",
       "region": "Canada",
       "segment": "consumer-sleep-eeg",
-      "models": "Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
+      "models": "Muse 2016, Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
       "modalities": [
         "Scalp EEG",
-        "Frontal PPG",
-        "Prefrontal fNIRS",
+        "Frontal PPG (Muse 2 and Muse S Gen 2)",
+        "Prefrontal fNIRS (planned)",
         "Head IMU"
       ],
       "site_ids": [
@@ -666,10 +680,12 @@
         "BrainFlow",
         "LSL"
       ],
-      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "qualification_note": "Muse 2016 uses local BrainFlow via native Bluetooth or a legacy BLED112 dongle. It provides only four scalp EEG channels and head motion. The Muse 2 and Muse S Gen 2 adapters are separate. Hardware verification is pending. Athena remains untested.",
       "catalog_device_types": [
         "muse_2",
-        "muse_s"
+        "muse_s",
+        "muse_2016",
+        "muse_2016_bled"
       ]
     },
     {
@@ -881,12 +897,14 @@
         "scalp-eeg",
         "ears-audio"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
         "BrainFlow"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Only the original Enophone EEG input has a local adapter. Pair the headphones first. Audio control is outside this adapter. Hardware verification is pending.",
+      "catalog_device_types": [
+        "enophone"
+      ]
     },
     {
       "id": "philips-kokoon",
@@ -1612,21 +1630,22 @@
       "name": "OYMotion",
       "region": "China",
       "segment": "myography-biomechanics",
-      "models": "gForcePro, gForceDual",
+      "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels)",
       "modalities": [
-        "8-ch Forearm sEMG",
-        "IMU"
+        "Surface EMG"
       ],
       "site_ids": [
-        "jaw-semg",
-        "hands-haptics"
+        "surface-emg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "planned_sdk_oauth",
       "transports": [
-        "BrainFlow"
+        "BrainFlow (Windows, planned)"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "The Windows drivers supply raw EMG counts. Recording and playback remain disabled until channel mapping and conversion to microvolts have been verified.",
+      "catalog_device_types": [
+        "gforce_pro",
+        "gforce_dual"
+      ]
     },
     {
       "id": "advancer-myoware",
@@ -3456,10 +3475,10 @@
       "kind": "sensing",
       "biophysical_class": "Biopotential",
       "name": "Surface EMG (Facial, Jaw, Trapezius & Limb)",
-      "site_id": "jaw-semg",
-      "rate_and_unit": "500–2000 Hz · µV",
-      "status": "planned",
-      "boundary_note": "Planned RMS/MNF envelope and masseter/temporalis EEG artefact veto."
+      "site_id": "surface-emg",
+      "rate_and_unit": "256–1000 Hz · µV",
+      "status": "works_today",
+      "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
     },
     {
       "id": "ecg-mod",
@@ -3467,9 +3486,9 @@
       "biophysical_class": "Biopotential",
       "name": "Single- & Multi-Lead ECG",
       "site_id": "chest-ecg",
-      "rate_and_unit": "130–1000 Hz · mV / ms RR",
+      "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
       "status": "works_today",
-      "boundary_note": "Polar H10 PMD and Movesense HR2/Flash GSP ECG implemented (bench qualification pending); LSL queued."
+      "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
     },
     {
       "id": "egg-mod",

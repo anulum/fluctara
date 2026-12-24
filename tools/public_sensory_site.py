@@ -51,6 +51,7 @@ from tools.public_sensory import (
     validate_lab_payload,
     validate_layers_payload,
 )
+from tools.public_sensory.inventory import Inventory, render_inventory
 from tools.public_sensory_anatomy import (
     FIGURE_VARIANTS,
     MARKER_OVERRIDES_BY_FIGURE,
@@ -382,6 +383,11 @@ def _validate_manufacturer_url(device_label: str, link: ManufacturerLink) -> Non
             f"{device_label}: host {parsed.hostname!r} does not match "
             f"allowed_host {link.allowed_host!r}"
         )
+    if parsed.hostname == "github.com" and link.url not in {
+        "https://github.com/neuroidss/FreeEEG32-beta",
+        "https://github.com/neuroidss/FreeEEG128-alpha",
+    }:
+        raise SensorySiteError(f"{device_label}: unapproved hardware project URL")
     if parsed.username or parsed.password:
         raise SensorySiteError(f"{device_label}: manufacturer link must not carry credentials")
     if parsed.query or parsed.fragment:
@@ -647,94 +653,34 @@ def _snapshot_script(encoded: str, year: int) -> str:
     )
 
 
-_CHIP_CLASS: Mapping[str, str] = {
-    "works_today": "s-works",
-    "simulated": "s-sim",
-    "planned": "s-planned",
-}
-
-
 def _esc_attr(value: str) -> str:
     """Escape a double-quoted HTML attribute value without inflating apostrophes."""
 
     return escape(value, quote=True).replace("&#x27;", "'")
 
 
-def _render_device_cell(
-    devices: Sequence[object],
-    status_labels: Mapping[str, object],
-    seen_anchor_ids: set[str],
-) -> str:
-    """Render static HTML devices with per-device status chips, anchors, and vendor links."""
-
-    parts: list[str] = []
-    for dev in devices:
-        assert isinstance(dev, Mapping)
-        display_name = str(dev.get("display_name") or dev["name"])
-        short_name = display_name.split(" (")[0] if dev.get("source") != "catalog" else display_name
-        name_html = escape(short_name, quote=False)
-        tier = str(dev["public_status"])
-        status_meta = status_labels[tier]
-        assert isinstance(status_meta, Mapping)
-        chip_cls = _CHIP_CLASS[tier]
-        chip_text = (
-            f"{escape(str(status_meta['glyph']), quote=False)} "
-            f"{escape(str(status_meta['label']), quote=False)}"
-        )
-        chip_html = f'<b class="dc {chip_cls}">{chip_text}</b>'
-        dt_val = dev.get("device_type")
-        is_primary = False
-        id_attr = ""
-        if dt_val:
-            dt_str = str(dt_val)
-            if dt_str not in seen_anchor_ids:
-                seen_anchor_ids.add(dt_str)
-                is_primary = True
-                id_attr = f' id="{_esc_attr(dt_str)}"'
-        mfr = dev.get("manufacturer")
-        if isinstance(mfr, Mapping) and is_primary:
-            mfr_name = str(mfr["manufacturer"])
-            url = str(mfr["url"])
-            note = mfr.get("model_note")
-            note_html = f' <i class="mn">{escape(str(note), quote=False)}</i>' if note else ""
-            link_html = (
-                f' <a href="{_esc_attr(url)}" rel="noopener" target="_blank">'
-                f"{escape(mfr_name, quote=False)}</a>{note_html}"
-            )
-        elif isinstance(mfr, Mapping) and dt_val:
-            link_html = f' <a href="#{_esc_attr(str(dt_val))}">↑</a>'
-        else:
-            link_html = ""
-        # Styled as `.dl > :where(span)`; the class would cost 16 bytes on each of ~50 devices.
-        parts.append(f"<span{id_attr}>{name_html} {chip_html}{link_html}</span>")
-    return f'<div class="dl">{"".join(parts)}</div>'
-
-
-def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
-    """Render static fallback HTML rows so crawlers and no-JS readers see the full table."""
-
+def _render_static_table_rows(snapshot: Mapping[str, object], inventory: Inventory) -> str:
+    """Link each site to its full directory even with scripts disabled."""
     interfaces = snapshot["interfaces"]
-    status_labels = snapshot["status_labels"]
     assert isinstance(interfaces, Sequence)
-    assert isinstance(status_labels, Mapping)
-
-    seen_anchor_ids: set[str] = set()
     rows: list[str] = []
     for item in interfaces:
         assert isinstance(item, Mapping)
-        direction_label = "● Measures" if item["direction"] == "measures" else "◆ Acts"
+        direction = "● Measures" if item["direction"] == "measures" else "◆ Acts"
+        key = str(item["id"])
         devices = item["devices"]
         assert isinstance(devices, Sequence)
-        devices_html = _render_device_cell(devices, status_labels, seen_anchor_ids)
-        status_cell = escape(str(item["status_breakdown"]), quote=False)
-        # HTML closes each td at the next cell or row end. Keep every static cell.
+        count = len(devices)
+        noun = "route" if count == 1 else "routes"
         rows.append(
             "<tr>"
             f'<th scope="row">{escape(str(item["site"]), quote=False)}</th>'
-            f'<td class="tm">{escape(direction_label, quote=False)}'
-            f"<td>{escape(str(item['modality']), quote=False)}"
-            f"<td>{devices_html}"
-            f'<td class="tm">{status_cell}'
+            f'<td class="tm">{direction}</td>'
+            f"<td>{escape(str(item['modality']), quote=False)}</td>"
+            f'<td><a data-inventory-site="{_esc_attr(key)}" '
+            f'href="{_esc_attr(inventory.site_urls[key])}">'
+            f"View all {count} {noun}</a></td>"
+            f'<td class="tm">{escape(str(item["status_breakdown"]), quote=False)}</td>'
             "</tr>"
         )
     return "".join(rows)
@@ -751,13 +697,13 @@ def _render_header_and_controls(crumbs: str) -> str:
         "Sensory body map</h1>"
         "<p>Where Fluctara senses the body, acts on it, and closes a loop.</p></div>",
         '<p class="sensory-lede">'
-        "Choose a clinical figure, inspect 19 anatomical sites, explore EEG 10–20 montages, "
+        "Choose a clinical figure, inspect 20 anatomical sites, explore EEG 10–20 montages, "
         "and trace all five closed-loop pathways. "
         '<a href="/human-holonomic-atlas/">Human Holonomic Atlas</a></p>',
         '<div class="honesty-strip">'
         "<span><b>Status:</b></span>"
         '<span><i class="glyph glyph-measure" aria-hidden="true">✓</i> '
-        "<b>Works today</b> = adapter implemented, qualification pending</span>"
+        f"<b>{STATUS_LABELS['works_today']['label']}</b></span>"
         '<span><i class="glyph glyph-sim" aria-hidden="true">◈</i> '
         "<b>Simulated</b> = test signal</span>"
         '<span><i class="glyph" aria-hidden="true">○</i> <b>Planned</b> = not built yet</span>'
@@ -790,7 +736,8 @@ def _render_header_and_controls(crumbs: str) -> str:
         '<span class="tool-label">Status</span>'
         '<button type="button" class="seg-btn" data-status="all" aria-pressed="true">All</button>'
         '<button type="button" class="seg-btn" data-status="works_today" aria-pressed="false">'
-        '<span class="glyph" aria-hidden="true">✓</span> Works today</button>'
+        '<span class="glyph" aria-hidden="true">✓</span> '
+        f"{STATUS_LABELS['works_today']['label']}</button>"
         '<button type="button" class="seg-btn" data-status="simulated" aria-pressed="false">'
         '<span class="glyph glyph-sim" aria-hidden="true">◈</span> Simulated</button>'
         '<button type="button" class="seg-btn" data-status="planned" aria-pressed="false">'
@@ -892,7 +839,8 @@ def _render_anatomical_svg() -> str:
         '<span class="li"><i class="lg lg-l" aria-hidden="true">⟶</i> Loop</span>'
         "</div></div>"
         '<div class="legend-col"><h2>Status</h2><div class="legend-items">'
-        '<span class="li"><i class="lg lg-w" aria-hidden="true">✓</i> Works today</span>'
+        '<span class="li"><i class="lg lg-w" aria-hidden="true">✓</i> '
+        f"{STATUS_LABELS['works_today']['label']}</span>"
         '<span class="li"><i class="lg lg-s" aria-hidden="true">◈</i> Simulated</span>'
         '<span class="li"><i class="lg lg-p" aria-hidden="true">○</i> Planned</span>'
         '<span class="li"><i class="lg lg-r" aria-hidden="true">✕</i> Refused</span>'
@@ -955,10 +903,11 @@ def _render_right_rail_and_footer_sections(
         directory_and_research_html,
         '<section class="table-section" aria-labelledby="table-heading">',
         '<div class="table-section-head">',
-        '<h2 id="table-heading">Complete Sensory Interface Inventory</h2>',
+        '<h2 id="table-heading">Sensory interfaces by body site</h2>',
         '<span class="count-status" id="visible-count" aria-live="polite">'
         f"Showing {total_interfaces} of {total_interfaces} interfaces</span>",
         "</div>",
+        '<p><a href="/sensory/devices/">Browse the complete device inventory</a></p>',
         '<p class="catalogue-source">Generated from <code>fluctara.devices.catalog</code>.</p>',
         f'<p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER, quote=False)} '
         f"External link ({escape(MANUFACTURER_LINK_HINT, quote=False)}).</p>",
@@ -980,6 +929,7 @@ def render_html(
     snapshot: Mapping[str, object],
     *,
     boundary_text: str = BOUNDARY_TEXT,
+    inventory: Inventory | None = None,
 ) -> str:
     """Render ``docs/site/sensory/index.html`` through the shared public site shell."""
 
@@ -999,7 +949,8 @@ def render_html(
     anatomy_ref_html = render_anatomy_reference_html(anatomy)
     compat_and_goals = render_compatibility_and_goals_html(guide)
     static_loops = render_static_loop_buttons(loops)
-    table_rows = _render_static_table_rows(snapshot)
+    inventory = inventory or render_inventory(snapshot, HTML_BYTE_BUDGET)
+    table_rows = _render_static_table_rows(snapshot, inventory)
     dir_and_research = render_catalogue_controls_and_research_html(guide)
 
     body = "\n".join(
@@ -1008,6 +959,7 @@ def render_html(
             '<main id="main-content" class="sensory-main">',
             '<div class="container sensory-wide">',
             _render_header_and_controls(crumbs),
+            inventory.legacy_links,
             '<section class="sensory-workspace" id="body-atlas" '
             'aria-label="Interactive anatomical sensory map">',
             _render_anatomical_svg(),
@@ -1100,38 +1052,42 @@ def validate_rendered_html(html: str) -> None:
             raise SensorySiteError(f"forbidden public copy detected in rendered HTML: {phrase!r}")
 
 
-def build(site_root: Path, *, today: date | None = None) -> list[Path]:
-    """Write ``docs/site/sensory/index.html`` and ``docs/site/js/sensory-data.js``."""
-
+def _generated_files(site_root: Path, today: date | None) -> dict[str, str]:
     snapshot = build_snapshot()
-    html = render_html(snapshot)
+    inventory = render_inventory(snapshot, HTML_BYTE_BUDGET, site_root=site_root, today=today)
+    script = "js/sensory-data.js"
+    return {
+        "sensory/index.html": render_html(snapshot, inventory=inventory),
+        script: render_data_js(snapshot, target=site_root / script, today=today),
+        **inventory.pages,
+    }
 
-    html_path = site_root / "sensory" / "index.html"
-    js_path = site_root / "js" / "sensory-data.js"
-    data_js = render_data_js(snapshot, target=js_path, today=today)
-    html_path.parent.mkdir(parents=True, exist_ok=True)
-    js_path.parent.mkdir(parents=True, exist_ok=True)
-    html_path.write_text(html, encoding="utf-8")
-    js_path.write_text(data_js, encoding="utf-8")
-    return [html_path, js_path]
+
+def build(site_root: Path, *, today: date | None = None) -> list[Path]:
+    """Write the body map, inventory and shared catalogue snapshot."""
+    written = []
+    for relative, content in _generated_files(site_root, today).items():
+        path = site_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode("utf-8"))
+        written.append(path)
+    return written
 
 
 def check(site_root: Path, *, today: date | None = None) -> list[str]:
-    """Report drift if committed HTML or JS files differ from the current catalogue render."""
-
-    snapshot = build_snapshot()
-    js_path = site_root / "js" / "sensory-data.js"
-    expected = {
-        site_root / "sensory" / "index.html": render_html(snapshot),
-        js_path: render_data_js(snapshot, target=js_path, today=today),
-    }
+    """Report missing, altered and obsolete inventory pages."""
+    expected = _generated_files(site_root, today)
     drift: list[str] = []
-    for path, content in expected.items():
-        rel = path.relative_to(site_root).as_posix()
+    for rel, content in expected.items():
+        path = site_root / rel
         if not path.is_file():
             drift.append(f"{rel}: generated file is missing")
-        elif path.read_text(encoding="utf-8") != content:
+        elif path.read_bytes() != content.encode("utf-8"):
             drift.append(f"{rel}: committed file differs from current catalogue render")
+    for page in sorted((site_root / "sensory/devices").rglob("*.html")):
+        rel = page.relative_to(site_root).as_posix()
+        if rel not in expected:
+            drift.append(f"{rel}: obsolete inventory page")
     return drift
 
 

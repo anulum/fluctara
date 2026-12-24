@@ -28,7 +28,7 @@ from tools.public_sensory.ecosystem_dataset import (
     MIN_MANUFACTURER_COUNT,
     load_ecosystem_dataset,
 )
-from tools.public_sensory_content import MANUFACTURER_LINKS
+from tools.public_sensory_content import INTERFACE_SPECS, MANUFACTURER_LINKS
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceType, IntegrationStatus
 
@@ -77,6 +77,57 @@ def test_ecosystem_dataset_and_payload_validate_against_draft_2020_12_schema() -
                 "webhid_runtime",
                 "webaudio_runtime",
             }
+
+
+def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None:
+    """Check individual board modes independently of the manufacturer's broader product line."""
+    payload = build_ecosystem_payload()
+    rows = cast(list[dict[str, Any]], payload["manufacturers"])
+    shared_inputs = {"scalp-eeg", "surface-emg", "chest-ecg"}
+    muse_sites = {"scalp-eeg", "head-imu"}
+    expected = {
+        DeviceType.ENOPHONE: ("enophone-mindset", {"scalp-eeg"}),
+        DeviceType.CALLIBRI_EEG: ("brainbit", {"scalp-eeg"}),
+        DeviceType.CALLIBRI_EMG: ("brainbit", {"surface-emg"}),
+        DeviceType.CALLIBRI_ECG: ("brainbit", {"chest-ecg"}),
+        DeviceType.FREEEEG32: ("freeeeg32-neuroidss", shared_inputs),
+        DeviceType.FREEEEG128: ("freeeeg32-neuroidss", shared_inputs),
+        DeviceType.IRONBCI_32: ("pieeg", shared_inputs),
+        DeviceType.MUSE_2016: ("interaxon-muse", muse_sites),
+        DeviceType.MUSE_2016_BLED: ("interaxon-muse", muse_sites),
+    }
+    for device, (vendor, sites) in expected.items():
+        matches = [row for row in rows if device.value in row["catalog_device_types"]]
+        assert [row["id"] for row in matches] == [vendor]
+        assert matches[0]["access_tier"] == "works_today"
+        info = DEVICE_CATALOG[device]
+        assert info.brainflow_connectable
+        assert info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        assert {site.id for site in INTERFACE_SPECS if device in site.catalog_devices} == sites
+        assert sites <= set(matches[0]["site_ids"])
+
+    # IronBCI32 accounts for the vendor's adapter. PiEEG-8 is still blocked.
+    vendors = [row for row in rows if "pieeg" in row["catalog_device_types"]]
+    assert [row["id"] for row in vendors] == ["pieeg"]
+    assert "loses EEG polarity" in vendors[0]["qualification_note"]
+    assert not DEVICE_CATALOG[DeviceType.PIEEG].server_connectable
+    sites = [s.id for s in INTERFACE_SPECS if DeviceType.PIEEG in s.catalog_devices]
+    assert sites == ["scalp-eeg"]
+
+    vendor = next(row for row in rows if row["id"] == "oymotion")
+    assert vendor["access_tier"] == "planned_sdk_oauth"
+    assert vendor["site_ids"] == ["surface-emg"]
+    assert vendor["modalities"] == ["Surface EMG"]
+    assert set(vendor["catalog_device_types"]) == {"gforce_pro", "gforce_dual"}
+    for model in (DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL):
+        assert not DEVICE_CATALOG[model].server_connectable
+        sites = [s.id for s in INTERFACE_SPECS if model in s.catalog_devices]
+        assert sites == ["surface-emg"]
+
+    modalities = cast(list[dict[str, Any]], payload["sensing_modalities"])
+    semg = next(mod for mod in modalities if mod["id"] == "semg-mod")
+    assert semg["site_id"] == "surface-emg"
+    assert semg["status"] == "works_today"
 
 
 def test_loader_and_validator_reject_malformed_json_seat_ids_and_structure_drift(
@@ -256,6 +307,13 @@ def test_validate_ecosystem_enforces_manufacturer_truthfulness_and_exclusion_bou
     bad_dts = _mutate_first(lambda mfrs, idx: mfrs[idx].__setitem__("catalog_device_types", "bad"))
     with pytest.raises(ValueError, match="catalog_device_types must be a sequence"):
         validate_ecosystem_payload(bad_dts)
+
+    repeated = _mutate_first(
+        lambda mfrs, idx: mfrs[idx]["catalog_device_types"].append("callibri_eeg"),
+        target_id="brainbit",
+    )
+    with pytest.raises(ValueError, match="repeats DeviceType"):
+        validate_ecosystem_payload(repeated)
 
     trimmed_catalog: dict[DeviceType, DeviceInfo] = {
         k: v for k, v in DEVICE_CATALOG.items() if k is not DeviceType.OPENBCI_CYTON

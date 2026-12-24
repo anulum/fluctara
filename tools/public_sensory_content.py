@@ -25,7 +25,7 @@ from fluctara.visualization.vocabulary import FIGURE_NAMES
 PublicStatus = Literal["works_today", "simulated", "planned"]
 Direction = Literal["measures", "acts"]
 BodyView = Literal["front", "back"]
-PriceClass = Literal["low", "mid", "lab", "software"]
+PriceClass = Literal["low", "mid", "lab", "software", "unknown"]
 
 #: Plain labels for hardware price tiers (EU retail baseline, checked 2026-12-03).
 PRICE_CLASS_LABELS: Mapping[PriceClass, str] = {
@@ -33,6 +33,7 @@ PRICE_CLASS_LABELS: Mapping[PriceClass, str] = {
     "mid": "€250–€1,500",
     "lab": "Over €1,500 / institutional",
     "software": "Software / open protocol",
+    "unknown": "Price unavailable",
 }
 
 
@@ -71,6 +72,16 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.OPENBCI_GANGLION: "mid",
     DeviceType.MUSE_2: "mid",
     DeviceType.MUSE_S: "mid",
+    DeviceType.MUSE_2016: "unknown",
+    DeviceType.MUSE_2016_BLED: "unknown",
+    DeviceType.CALLIBRI_EEG: "mid",
+    DeviceType.CALLIBRI_EMG: "mid",
+    DeviceType.CALLIBRI_ECG: "mid",
+    DeviceType.FREEEEG32: "unknown",
+    DeviceType.FREEEEG128: "unknown",
+    DeviceType.IRONBCI_32: "mid",
+    DeviceType.PIEEG: "mid",
+    DeviceType.ENOPHONE: "unknown",
     DeviceType.BRAINBIT: "mid",
     DeviceType.BRAINBIT_BLED: "mid",
     DeviceType.NEUROSITY_CROWN: "mid",
@@ -93,6 +104,8 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.WITHINGS: "mid",
     DeviceType.EIGHTSLEEP: "lab",
     DeviceType.TERRA_UNIFIED: "software",
+    DeviceType.GFORCE_PRO: "unknown",
+    DeviceType.GFORCE_DUAL: "unknown",
     DeviceType.EMOTIBIT: "mid",
     # Shimmer3 GSR+ (hardware version 3): EUR 514 on Shimmer's own product page as archived on
     # 2023-12-27 (web.archive.org/web/20231227031019/https://shimmersensing.com/product/
@@ -179,7 +192,7 @@ class ManufacturerLink:
     url: str
     allowed_host: str
     checked_date: str
-    page_kind: Literal["product", "home"] = "product"
+    page_kind: Literal["product", "home", "project"] = "product"
     model_note: str = ""
 
     def to_dict(self) -> dict[str, str]:
@@ -235,6 +248,104 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         checked_date="2026-12-03",
         page_kind="product",
         model_note="Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara.",
+    ),
+    DeviceType.MUSE_2016: ManufacturerLink(
+        manufacturer="Muse (Interaxon)",
+        url="https://choosemuse.com/",
+        allowed_host="choosemuse.com",
+        checked_date="2026-12-24",
+        page_kind="home",
+        model_note=("Legacy Muse 2016. Local Bluetooth Low Energy. EEG and motion only."),
+    ),
+    DeviceType.MUSE_2016_BLED: ManufacturerLink(
+        manufacturer="Muse (Interaxon)",
+        url="https://choosemuse.com/",
+        allowed_host="choosemuse.com",
+        checked_date="2026-12-24",
+        page_kind="home",
+        model_note=(
+            "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+        ),
+    ),
+    DeviceType.CALLIBRI_EEG: ManufacturerLink(
+        manufacturer="BrainBit",
+        url="https://brainbit.com/hardware-solutions/callibri-sensors/",
+        allowed_host="brainbit.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "Callibri Yellow in EEG mode. Select one mode at a time. The link covers "
+            "the Callibri family."
+        ),
+    ),
+    DeviceType.CALLIBRI_EMG: ManufacturerLink(
+        manufacturer="BrainBit",
+        url="https://brainbit.com/hardware-solutions/callibri-sensors/",
+        allowed_host="brainbit.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "Callibri Yellow in EMG mode. Select one mode at a time. The link covers "
+            "the Callibri family."
+        ),
+    ),
+    DeviceType.CALLIBRI_ECG: ManufacturerLink(
+        manufacturer="BrainBit",
+        url="https://brainbit.com/hardware-solutions/callibri-sensors/",
+        allowed_host="brainbit.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "Callibri Yellow in ECG mode. Select one mode at a time. The link covers "
+            "the Callibri family."
+        ),
+    ),
+    DeviceType.FREEEEG32: ManufacturerLink(
+        manufacturer="NeuroIDSS",
+        url="https://github.com/neuroidss/FreeEEG32-beta",
+        allowed_host="github.com",
+        checked_date="2026-12-24",
+        page_kind="project",
+        model_note=(
+            "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+        ),
+    ),
+    DeviceType.FREEEEG128: ManufacturerLink(
+        manufacturer="NeuroIDSS",
+        url="https://github.com/neuroidss/FreeEEG128-alpha",
+        allowed_host="github.com",
+        checked_date="2026-12-24",
+        page_kind="project",
+        model_note=(
+            "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+        ),
+    ),
+    DeviceType.IRONBCI_32: ManufacturerLink(
+        manufacturer="PiEEG",
+        url="https://www.pieeg.com/store/ironbci-32",
+        allowed_host="www.pieeg.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=("IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."),
+    ),
+    DeviceType.PIEEG: ManufacturerLink(
+        manufacturer="PiEEG",
+        url="https://www.pieeg.com/store/pieeg",
+        allowed_host="www.pieeg.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. "
+            "Recording and playback are unavailable."
+        ),
+    ),
+    DeviceType.ENOPHONE: ManufacturerLink(
+        manufacturer="ENO",
+        url="https://www.eno.fm/",
+        allowed_host="www.eno.fm",
+        checked_date="2026-12-24",
+        page_kind="home",
+        model_note="Original Enophone. Pair via Bluetooth before connecting to local BrainFlow.",
     ),
     DeviceType.BRAINBIT: ManufacturerLink(
         manufacturer="BrainBit",
@@ -393,6 +504,28 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         allowed_host="tryterra.co",
         checked_date="2026-12-03",
         page_kind="home",
+    ),
+    DeviceType.GFORCE_PRO: ManufacturerLink(
+        manufacturer="OYMotion",
+        url="https://developer.oymotion.com/gForcePro/gForcePro/",
+        allowed_host="developer.oymotion.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "Armband with 8 surface EMG channels. Windows drivers return raw counts. "
+            "Recording and playback are unavailable."
+        ),
+    ),
+    DeviceType.GFORCE_DUAL: ManufacturerLink(
+        manufacturer="OYMotion",
+        url="https://www.oymotion.com/en/product51/171",
+        allowed_host="www.oymotion.com",
+        checked_date="2026-12-24",
+        page_kind="product",
+        model_note=(
+            "Wristband with 2 surface EMG channels. Windows drivers return raw counts. "
+            "Recording and playback are unavailable."
+        ),
     ),
     DeviceType.EMOTIBIT: ManufacturerLink(
         manufacturer="EmotiBit",
@@ -615,7 +748,7 @@ STATUS_LABELS: Mapping[PublicStatus, Mapping[str, str]] = {
 
 
 INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
-    # ── MEASUREMENTS (14) ──
+    # ── MEASUREMENTS (15) ──
     InterfaceSpec(
         id="scalp-eeg",
         site="Scalp",
@@ -640,6 +773,14 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.OPENBCI_GANGLION,
             DeviceType.MUSE_2,
             DeviceType.MUSE_S,
+            DeviceType.MUSE_2016,
+            DeviceType.MUSE_2016_BLED,
+            DeviceType.CALLIBRI_EEG,
+            DeviceType.FREEEEG32,
+            DeviceType.FREEEEG128,
+            DeviceType.IRONBCI_32,
+            DeviceType.PIEEG,
+            DeviceType.ENOPHONE,
             DeviceType.BRAINBIT,
             DeviceType.BRAINBIT_BLED,
             DeviceType.NEUROSITY_CROWN,
@@ -700,8 +841,13 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         views=("front", "back"),
         front=MarkerPlacement(x=269, y=86, lx=428, ly=144, align="start"),
         back=MarkerPlacement(x=269, y=86, lx=428, ly=116, align="start"),
-        catalog_devices=(DeviceType.MUSE_2, DeviceType.MUSE_S),
-        catalog_modality_filter="52 Hz inertial motion stream over Web Bluetooth 0xFE8D.",
+        catalog_devices=(
+            DeviceType.MUSE_2,
+            DeviceType.MUSE_S,
+            DeviceType.MUSE_2016,
+            DeviceType.MUSE_2016_BLED,
+        ),
+        catalog_modality_filter="Head motion at 52 Hz. Muse 2016 uses local BrainFlow only.",
     ),
     InterfaceSpec(
         id="eyes-gaze",
@@ -825,7 +971,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "Movesense GATT SensorData Protocol driving 0.1 Hz RSA baroreflex and Server Macro."
         ),
         note=(
-            "Live capture uses direct local BLE; Polar AccessLink OAuth and Movesense MD "
+            "Callibri ECG and serial boards provide voltage, not derived beat intervals. "
+            "Select ECG rows for FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD "
             "medical firmware are not integrated."
         ),
         views=("front",),
@@ -834,6 +981,10 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.POLAR_H10,
             DeviceType.MOVESENSE_HR2,
             DeviceType.MOVESENSE_FLASH,
+            DeviceType.CALLIBRI_ECG,
+            DeviceType.FREEEEG32,
+            DeviceType.FREEEEG128,
+            DeviceType.IRONBCI_32,
             DeviceType.SYNTHETIC_HR,
             DeviceType.LIEF,
         ),
@@ -943,6 +1094,35 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.WITHINGS,
             DeviceType.EIGHTSLEEP,
             DeviceType.TERRA_UNIFIED,
+        ),
+    ),
+    InterfaceSpec(
+        id="surface-emg",
+        site="Muscle surface (placement varies)",
+        modality="Surface electromyography (sEMG)",
+        direction="measures",
+        short_label="Surface EMG",
+        wave_kind="semg",
+        summary=(
+            "Surface electrodes record electrical activity from the muscle being observed. "
+            "The upper arm is an example. Placement depends on the muscle and recording setup."
+        ),
+        note=(
+            "Callibri EMG has a dedicated profile. FreeEEG32, FreeEEG128 and IronBCI32 "
+            "require an explicit EMG channel assignment. An EEG connection alone does not "
+            "confirm a muscle signal. The gForcePro armband and gForceDual wristband are "
+            "planned. Their Windows drivers supply raw counts without verified calibration."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=124, y=278, lx=32, ly=319, align="end"),
+        back=MarkerPlacement(x=124, y=278, lx=32, ly=286, align="end"),
+        catalog_devices=(
+            DeviceType.CALLIBRI_EMG,
+            DeviceType.GFORCE_PRO,
+            DeviceType.GFORCE_DUAL,
+            DeviceType.FREEEEG32,
+            DeviceType.FREEEEG128,
+            DeviceType.IRONBCI_32,
         ),
     ),
     InterfaceSpec(

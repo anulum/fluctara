@@ -269,8 +269,8 @@ def test_deterministic_body_figure_generator_and_layout_solver() -> None:
         ry += dy
     assert reconstructed == expected_abs
     assert neutral.spine_back and neutral.internal_front and neutral.internal_back
-    assert len(neutral.placements["front"]) == 19
-    assert len(neutral.placements["back"]) == 10
+    assert len(neutral.placements["front"]) == 20
+    assert len(neutral.placements["back"]) == 11
 
     for sid in HEAD_SITE_IDS:
         assert MARKER_OVERRIDES_BY_FIGURE[sid]["neutral"]["front"].scale == HEAD_MARKER_SCALE

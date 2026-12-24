@@ -33,7 +33,7 @@ from tools.public_sensory_content import (
     TRANSPORT_LABELS,
     QualificationRecord,
 )
-from tools.public_sensory_guide import TRANSPORT_PLATFORMS, resolve_qualification
+from tools.public_sensory_guide import device_platforms, loop_source_sites, resolve_qualification
 
 
 def is_safe_record_url(url: str) -> bool:
@@ -157,6 +157,10 @@ def build_rig_builder_payload(
     for dt in RIG_CATALOG_DEVICES:
         info = catalog[dt]
         pairs = sites_by_device.get(dt.value, [])
+        sites = [site for site, _ in pairs]
+        enabled = loop_source_sites(dt, sites)
+        if dt in {DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
+            pairs = [pair for pair in pairs if pair[0] in enabled]
         pub_status = (
             "works_today"
             if info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
@@ -168,13 +172,13 @@ def build_rig_builder_payload(
                 for path in info.paths
             )
         )
-        plats = list(
-            dict.fromkeys(
-                plat
-                for path in info.paths
-                for plat in TRANSPORT_PLATFORMS.get(path.transport.value, ())
-            )
-        )
+        plats = device_platforms(info)
+        if dt in {DeviceType.CALLIBRI_EMG, DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
+            bids_file = "sub-01_ses-01_task-fluctara_recording-emg_physio.tsv.gz"
+        elif dt is DeviceType.CALLIBRI_ECG:
+            bids_file = "sub-01_ses-01_task-fluctara_recording-ecg_physio.tsv.gz"
+        else:
+            bids_file = bids_file_for_category(info.category)
         items.append(
             {
                 "id": dt.value,
@@ -186,7 +190,8 @@ def build_rig_builder_payload(
                 "public_status": pub_status,
                 "transports": t_labels,
                 "platforms": plats,
-                "bids_file": bids_file_for_category(info.category),
+                "loop_site_ids": enabled,
+                "bids_file": bids_file,
                 "a2dp_wireless": False,
             }
         )

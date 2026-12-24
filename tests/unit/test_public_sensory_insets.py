@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Unit tests for regional anatomical zoom plates and 32-site expansion
-"""Verify 100% branch coverage, 32-site honesty, non-overlapping zoom pins, and strict CSP."""
+# Fluctara — Unit tests for regional anatomical zoom plates and 33-site expansion
+"""Verify 100% branch coverage, 33-site honesty, non-overlapping zoom pins, and strict CSP."""
 
 from __future__ import annotations
 
@@ -34,23 +34,23 @@ def _clone_insets() -> dict[str, Any]:
     return copy.deepcopy(build_insets_payload())
 
 
-def test_insets_payload_covers_all_32_sites_honestly_and_obeys_strict_csp() -> None:
-    """All 19 whole-body + 13 regional/ambient = 32 sites are covered with honest planned status."""
+def test_insets_payload_covers_all_33_sites_honestly_and_obeys_strict_csp() -> None:
+    """All 20 whole-body + 13 regional/ambient = 33 sites are covered with honest planned status."""
 
     payload = build_insets_payload()
     validate_insets_payload(payload)
 
     assert payload["schema"] == INSETS_SCHEMA_VERSION
-    assert len(INTERFACE_SPECS) == WHOLE_BODY_SITE_COUNT == 19
+    assert len(INTERFACE_SPECS) == WHOLE_BODY_SITE_COUNT == 20
     assert len(REGIONAL_SITE_SPECS) == REGIONAL_SITE_COUNT == 13
-    assert TOTAL_MAPPED_SITE_COUNT == 32
+    assert TOTAL_MAPPED_SITE_COUNT == 33
     assert tuple(plate.id for plate in INSET_PLATES) == PLATE_ORDER
 
     counts = payload["counts"]
     assert isinstance(counts, Mapping)
-    assert counts["whole_body"] == 19
+    assert counts["whole_body"] == 20
     assert counts["regional_and_ambient"] == 13
-    assert counts["total_mapped"] == 32
+    assert counts["total_mapped"] == 33
     assert counts["plates"] == 3
 
     plates = payload["plates"]
@@ -59,7 +59,7 @@ def test_insets_payload_covers_all_32_sites_honestly_and_obeys_strict_csp() -> N
     assert pin_counts == {
         "cranial-auricular": 14,
         "thorax-epigastrium": 8,
-        "distal-ambient": 10,
+        "distal-ambient": 11,
     }
 
     regional = payload["regional_sites"]

@@ -60,6 +60,22 @@ def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> 
     assert isinstance(synth, Mapping) and synth["bench_state"] == "synthetic_reference"
     planned = dossiers[DeviceType.MENDI_FNIRS.value]
     assert isinstance(planned, Mapping) and planned["bench_state"] == "adapter_not_built"
+    assert dossiers["pieeg"]["bench_state"] == "adapter_not_built"
+    rig = default_lab["rig_builder"]
+    assert isinstance(rig, Mapping)
+    pieeg = next(item for item in rig["items"] if item["id"] == "pieeg")
+    assert pieeg["public_status"] == "planned"
+    assert pieeg["platforms"] == ["Raspberry Pi (planned)"]
+    assert pieeg["site_ids"] == ["scalp-eeg"]
+    assert pieeg["loop_site_ids"] == []
+    for model in ("gforce_pro", "gforce_dual"):
+        assert dossiers[model]["bench_state"] == "adapter_not_built"
+        item = next(row for row in rig["items"] if row["id"] == model)
+        assert item["public_status"] == "planned"
+        assert item["platforms"] == ["Windows (planned)"]
+        assert item["site_ids"] == ["surface-emg"]
+        assert item["loop_site_ids"] == []
+        assert "recording-emg" in item["bids_file"]
 
     records = {
         DeviceType.POLAR_H10: QualificationRecord(
@@ -128,7 +144,9 @@ def test_rig_builder_handles_malformed_interface_rows_and_all_categories() -> No
     assert "eda-ppg" in str(by_id["emotibit"]["bids_file"])
     assert "events.tsv" in str(by_id["apollo_neuro"]["bids_file"])
     assert "context_physio" in str(by_id["oura_ring"]["bids_file"])
-    assert len(INTERFACE_SPECS) == 19
+    assert "recording-emg" in by_id["callibri_emg"]["bids_file"]
+    assert "recording-ecg" in by_id["callibri_ecg"]["bids_file"]
+    assert len(INTERFACE_SPECS) == 20
     assert DeviceCategory.EEG.value == "eeg"
 
 

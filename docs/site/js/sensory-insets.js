@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Regional anatomical zoom plates & 32-site explorer (strict CSP, zero inline style)
+// Fluctara — Regional anatomical zoom plates & 33-site explorer (strict CSP, zero inline style)
 (function () {
   'use strict';
 
@@ -359,7 +359,7 @@
     var bar = el('div', 'regional-zoom-bar');
     bar.id = 'regional-zoom-bar';
 
-    var counts = insets.counts || { whole_body: 19, regional_and_ambient: 13, total_mapped: 32 };
+    var counts = insets.counts || { whole_body: 20, regional_and_ambient: 13, total_mapped: 33 };
     var label = el(
       'span',
       'tool-label',

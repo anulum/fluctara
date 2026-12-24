@@ -190,6 +190,9 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         explicit_devices=(
             DeviceType.MUSE_2,
             DeviceType.MUSE_S,
+            DeviceType.MUSE_2016,
+            DeviceType.MUSE_2016_BLED,
+            DeviceType.ENOPHONE,
             DeviceType.BRAINBIT,
             DeviceType.BRAINBIT_BLED,
             DeviceType.NEUROSITY_CROWN,
@@ -207,6 +210,11 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         ),
         categories=(),
         explicit_devices=(
+            DeviceType.CALLIBRI_EEG,
+            DeviceType.FREEEEG32,
+            DeviceType.FREEEEG128,
+            DeviceType.IRONBCI_32,
+            DeviceType.PIEEG,
             DeviceType.OPENBCI_CYTON,
             DeviceType.OPENBCI_CYTON_DAISY,
             DeviceType.LSL_STREAM,
@@ -336,6 +344,35 @@ def build_compatibility_rows(
     return rows
 
 
+def device_platforms(info: DeviceInfo) -> list[str]:
+    """Use the board's actual host when the transport label is too broad."""
+    if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
+        return ["Windows (planned)"]
+    if info.device_type is DeviceType.PIEEG:
+        return ["Raspberry Pi (planned)"]
+    return list(
+        dict.fromkeys(
+            platform
+            for path in info.paths
+            for platform in TRANSPORT_PLATFORMS[path.transport.value]
+        )
+    )
+
+
+def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
+    """Keep raw voltage and optional assignments out of interval-driven loops."""
+    if dt in {DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
+        return [site for site in sites if site == "scalp-eeg"]
+    if dt in {
+        DeviceType.CALLIBRI_ECG,
+        DeviceType.PIEEG,
+        DeviceType.GFORCE_PRO,
+        DeviceType.GFORCE_DUAL,
+    }:
+        return []
+    return list(sites)
+
+
 def _device_loops(
     site_ids: Sequence[str],
     loops: Sequence[Mapping[str, object]],
@@ -411,11 +448,7 @@ def build_device_directory(
         detail, tech_detail, pub_status = detail_by_device[dt_val]
         transports = [path.transport.value for path in info.paths]
         transport_labels = [TRANSPORT_LABELS[t] for t in transports]
-        platforms: list[str] = []
-        for t in transports:
-            for plat in TRANSPORT_PLATFORMS[t]:
-                if plat not in platforms:
-                    platforms.append(plat)
+        platforms = device_platforms(info)
         link = links.get(dt)
         if link is not None:
             mfr_name = link.manufacturer
@@ -429,7 +462,12 @@ def build_device_directory(
             "anchor_id": dt_val,
             "display_name": info.display_name,
             "category": info.category.value,
-            "modality_label": CATEGORY_LABELS[info.category.value],
+            "modality_label": {
+                DeviceType.CALLIBRI_EMG: "Surface EMG",
+                DeviceType.GFORCE_PRO: "Surface EMG",
+                DeviceType.GFORCE_DUAL: "Surface EMG",
+                DeviceType.CALLIBRI_ECG: "ECG voltage",
+            }.get(dt, CATEGORY_LABELS[info.category.value]),
             "site_ids": site_ids,
             "body_sites": site_names,
             "primary_site_id": site_ids[0] if site_ids else "",
@@ -443,7 +481,7 @@ def build_device_directory(
             "price_class": price_class,
             "price_label": PRICE_CLASS_LABELS[price_class],
             "goals": _goal_ids_for_device(info),
-            "loops": _device_loops(site_ids, loops),
+            "loops": _device_loops(loop_source_sites(dt, site_ids), loops),
             "qualification": resolve_qualification(info, records),
             "detail": detail,
             "technical_detail": tech_detail,
@@ -625,7 +663,7 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
         f"{''.join(goal_btns)}</div>"
         '<div class="goal-results" id="goal-results" aria-live="polite">'
         '<p class="dir-empty">Enable JavaScript for interactive goal filters, or inspect '
-        '<a href="#table-heading">the complete inventory below</a>.</p></div></section>',
+        '<a href="/sensory/devices/">the complete inventory</a>.</p></div></section>',
     )
     return "\n".join(lines)
 

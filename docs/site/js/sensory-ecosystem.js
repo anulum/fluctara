@@ -420,9 +420,16 @@
           actions.appendChild(locBtn);
 
           if (Array.isArray(item.catalog_device_types) && item.catalog_device_types.length) {
-            var anchor = el('a', 'eco-cat-link', 'View in catalogue ↓');
-            anchor.href = '#' + item.catalog_device_types[0];
-            actions.appendChild(anchor);
+            item.catalog_device_types.forEach(function (key) {
+              var model = snapshot.catalog_devices[key];
+              var label = model.display_name;
+              if (model.public_status === 'planned') {
+                label += ' · ' + snapshot.status_labels.planned.label;
+              }
+              var anchor = el('a', 'eco-cat-link', label + ' ↓');
+              anchor.href = '#' + key;
+              actions.appendChild(anchor);
+            });
           }
           card.appendChild(actions);
           cardsEl.appendChild(card);

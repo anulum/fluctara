@@ -236,12 +236,12 @@ INSET_PLATES: Final[tuple[InsetPlateSpec, ...]] = (
     ),
     InsetPlateSpec(
         id="distal-ambient",
-        title="Plate III · Palmar Hand, Wrist, Plantar Foot & Contactless Room (10 Sites)",
-        short_title="Hand, Foot & Room (10)",
+        title="Plate III · Arm, Hand, Foot & Contactless Room (11 Sites)",
+        short_title="Limbs & Room (11)",
         orientation="Palmar / Plantar Extremities + Bedside Contactless Envelope",
         summary=(
-            "Three-zone distal and ambient plate resolving palmar eccrine EDA, digital "
-            "SpO2/haptics, volar wrist Peltier thermal and optical wearables, plantar "
+            "Limb and room sensors include surface EMG (placement varies), upper-arm CGM, "
+            "palmar EDA, digital SpO2 and haptics, wrist thermal and optical wearables, plantar "
             "baropodometry CoP sway, under-mattress BCG, 60 GHz radar, and room actuation."
         ),
         citation=(
@@ -291,11 +291,12 @@ INSET_PLATES: Final[tuple[InsetPlateSpec, ...]] = (
             InsetPinSpec("wrist-emotibit", "Temp / EDA / PPG", 186, 136, 128, 156, "end", False),
             InsetPinSpec("wrist-thermal", "Peltier Thermal", 189, 155, 128, 212, "end", True),
             InsetPinSpec("feet-baropodometry", "Plantar CoP", 192, 242, 128, 268, "end", True),
-            # Right column (5 pins, 56 px spacing: 44..268)
+            # Right column (6 pins, minimum 28 px spacing: 44..268)
             InsetPinSpec(
                 "room-ambient-actuation", "Light & Olfactory", 277, 62, 332, 44, "start", True
             ),
             InsetPinSpec("arm-glucose", "Upper-Arm CGM", 260, 114, 332, 100, "start", False),
+            InsetPinSpec("surface-emg", "Surface EMG", 202, 118, 332, 128, "start", False),
             InsetPinSpec("wrist-wearables", "Wearables OAuth", 206, 136, 332, 156, "start", False),
             InsetPinSpec("wrist-apollo", "Apollo Vibro", 206, 162, 332, 212, "start", False),
             InsetPinSpec(

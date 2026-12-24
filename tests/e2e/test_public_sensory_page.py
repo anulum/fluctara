@@ -191,6 +191,48 @@ def test_every_interface_marker_opens_exact_detail_across_front_and_back_views(
         page.context.close()
 
 
+_INVENTORY_CHIPS = {
+    "works_today": ("✓", "Works today"),
+    "simulated": ("◈", "Simulated"),
+    "planned": ("○", "Planned"),
+}
+
+
+def _catalogue_tier(device: DeviceType) -> str:
+    integration = DEVICE_CATALOG[device].integration
+    if integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
+        return "works_today"
+    if integration is IntegrationStatus.SIMULATED:
+        return "simulated"
+    return "planned"
+
+
+def _inventory_links(page: Page, tier: str | None = None) -> dict[str, str]:
+    """Check the filtered summary independently of the unfiltered directory totals."""
+    rows = page.locator("#inventory-tbody tr:not([hidden])").evaluate_all(
+        """rows => rows.map(row => {
+            const a = row.cells[3].querySelector('a[data-inventory-site]');
+            return [a.dataset.inventorySite, a.getAttribute('href'), a.textContent,
+                    row.cells[4].textContent];
+        })"""
+    )
+    links = {}
+    for site, href, text, status in rows:
+        spec = next(item for item in INTERFACE_SPECS if item.id == site)
+        tiers = [_catalogue_tier(device) for device in spec.catalog_devices]
+        tiers.extend(entry.public_status for entry in spec.runtime_devices)
+        total = len(tiers)
+        assert text == f"View all {total} {'route' if total == 1 else 'routes'}"
+        assert re.fullmatch(r"/sensory/devices/(?:[a-z0-9-]+/)?#site-" + re.escape(site), href)
+        assert site not in links
+        links[site] = href
+        if tier:
+            glyph, label = _INVENTORY_CHIPS[tier]
+            assert tiers.count(tier) > 0
+            assert status == f"{glyph} {tiers.count(tier)} {label.lower()}", site
+    return links
+
+
 def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
     public_page: Page, public_site_url: str
 ) -> None:
@@ -242,15 +284,11 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         page.locator('[data-status="simulated"]').click()
         assert _visible_marker_ids() == {"scalp-eeg", "chest-ecg"}
         assert _visible_row_count() == 2
-        sim_statuses = set(
-            page.locator("#inventory-tbody tr:not([hidden]) .tbl-dev").evaluate_all(
-                "els => els.map(e => e.getAttribute('data-public-status'))"
-            )
-        )
-        assert sim_statuses == {"simulated"}
+        assert set(_inventory_links(page, "simulated")) == {"scalp-eeg", "chest-ecg"}
 
         page.locator('[data-status="planned"]').click()
         expected_planned = {
+            "surface-emg",
             "scalp-eeg",
             "forehead-fnirs",
             "eyes-gaze",
@@ -264,12 +302,16 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         }
         assert _visible_marker_ids() == expected_planned
         assert _visible_row_count() == len(expected_planned)
-        planned_statuses = set(
-            page.locator("#inventory-tbody tr:not([hidden]) .tbl-dev").evaluate_all(
-                "els => els.map(e => e.getAttribute('data-public-status'))"
-            )
-        )
-        assert planned_statuses == {"planned"}
+        assert set(_inventory_links(page, "planned")) == expected_planned
+        marker = page.locator('#markers-layer .site-marker[data-site-id="surface-emg"]')
+        marker.dispatch_event("click")
+        devices = page.locator("#insp-devices li")
+        assert devices.evaluate_all("els => els.map(el => el.dataset.deviceType)") == [
+            "gforce_pro",
+            "gforce_dual",
+        ]
+        for text in devices.all_text_contents():
+            assert "raw EMG counts" in text and "Recording and playback are unavailable" in text
 
         page.locator('[data-status="works_today"]').click()
         pure_planned = {
@@ -283,12 +325,7 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         expected_works = {s.id for s in INTERFACE_SPECS} - pure_planned
         assert _visible_marker_ids() == expected_works
         assert _visible_row_count() == len(expected_works)
-        works_statuses = set(
-            page.locator("#inventory-tbody tr:not([hidden]) .tbl-dev").evaluate_all(
-                "els => els.map(e => e.getAttribute('data-public-status'))"
-            )
-        )
-        assert works_statuses == {"works_today"}
+        assert set(_inventory_links(page, "works_today")) == expected_works
 
         page.locator('[data-status="all"]').click()
         assert len(_visible_marker_ids()) == len(INTERFACE_SPECS)
@@ -310,25 +347,7 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         assert MANUFACTURER_DISCLAIMER in (page.locator("#inspector").text_content() or "")
         assert MANUFACTURER_DISCLAIMER in (page.locator(".table-section").text_content() or "")
 
-        # Every real-product device has an accessible manufacturer link in the rendered page.
-        for dt, mfr in MANUFACTURER_LINKS.items():
-            display_name = DEVICE_CATALOG[dt].display_name
-            expected_name = f"{display_name} — {mfr.manufacturer} ({MANUFACTURER_LINK_HINT})"
-            links = page.get_by_role("link", name=expected_name, exact=True)
-            assert links.count() >= 1, expected_name
-            first_link = links.first
-            assert first_link.get_attribute("href") == mfr.url
-            assert first_link.get_attribute("rel") == "noopener"
-            assert first_link.get_attribute("target") == "_blank"
-            assert MANUFACTURER_LINK_HINT in (first_link.text_content() or "")
-
-        # Synthetic and protocol-only devices carry zero manufacturer links.
-        for dt in NON_PRODUCT_CATALOG_DEVICES:
-            dev_rows = page.locator(f'#inventory-tbody .tbl-dev[data-device-type="{dt.value}"]')
-            assert dev_rows.count() >= 1, dt.value
-            assert dev_rows.locator("a").count() == 0, dt.value
-
-        # Mixed-site not_integrated devices never appear under Works today.
+        # Mixed-site not_integrated devices never claim an available adapter.
         mixed_planned = (
             DeviceType.EMOTIV_EPOC_X,
             DeviceType.EMOTIV_INSIGHT,
@@ -339,21 +358,12 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         )
         for dt in mixed_planned:
             assert DEVICE_CATALOG[dt].integration is IntegrationStatus.NOT_INTEGRATED
-            row = page.locator(f'#inventory-tbody .tbl-dev[data-device-type="{dt.value}"]').first
-            assert row.get_attribute("data-public-status") == "planned"
-            assert row.get_attribute("data-integration") == "not_integrated"
-            assert "○ Planned" in (row.text_content() or "")
-            assert "Works today" not in (row.text_content() or "")
 
         # Polar Verity Sense carries the optical PMD adapter (implemented, unqualified) without ECG.
         assert (
             DEVICE_CATALOG[DeviceType.POLAR_VERITY].integration
             is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
         )
-        verity_row = page.locator(
-            '#inventory-tbody .tbl-dev[data-device-type="polar_verity"]'
-        ).first
-        assert verity_row.get_attribute("data-integration") == "adapter_implemented_unqualified"
 
         # Scalp EEG inspector shows plain customer copy and expandable technical identifiers.
         page.locator('#markers-layer .site-marker[data-site-id="scalp-eeg"]').dispatch_event(
@@ -369,7 +379,11 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         assert marker_button.and_(scalp_marker).count() == 1
         description_id = scalp_marker.get_attribute("aria-describedby")
         assert description_id
-        assert "3 planned" in (page.locator(f"#{description_id}").text_content() or "")
+        assert "4 planned" in (page.locator(f"#{description_id}").text_content() or "")
+        pieeg = page.locator('#insp-devices li[data-device-type="pieeg"]')
+        assert pieeg.get_attribute("data-public-status") == "planned"
+        detail = pieeg.locator(".device-detail").inner_text()
+        assert "BrainFlow 5.24.0 loses EEG polarity" in detail
         emotiv_card = page.locator('#insp-devices li[data-device-type="emotiv_epoc_x"]')
         assert emotiv_card.get_attribute("data-public-status") == "planned"
         assert "planned · not integrated yet" in (emotiv_card.text_content() or "")
@@ -380,12 +394,71 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
             emotiv_card.locator("details.device-tech code").text_content() or ""
         )
 
-        # Muse S (Gen 2) carries the explicit untested Muse S Athena note in inspector and table.
+        # The inspector and directory must both retain the explicit Muse S Athena caveat.
         muse_s_note = "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
         muse_s_card = page.locator('#insp-devices li[data-device-type="muse_s"]')
         assert muse_s_note in (muse_s_card.text_content() or "")
-        muse_s_row = page.locator('#inventory-tbody .tbl-dev[data-device-type="muse_s"]').first
-        assert muse_s_note in (muse_s_row.text_content() or "")
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+        links = _inventory_links(page)
+        assert set(links) == {spec.id for spec in INTERFACE_SPECS}
+        products: set[DeviceType] = set()
+        non_products: set[DeviceType] = set()
+        for route in sorted({href.split("#")[0] for href in links.values()}):
+            response = page.goto(public_site_url + route)
+            assert response is not None and response.status == 200
+            assert MANUFACTURER_DISCLAIMER in page.locator("main").inner_text()
+            for spec in INTERFACE_SPECS:
+                if links[spec.id].split("#")[0] != route:
+                    continue
+                section = page.locator(f"section#site-{spec.id}")
+                assert section.locator("h2").inner_text() == spec.site
+                rows = section.locator(".dl > span")
+                assert rows.count() == len(spec.catalog_devices) + len(spec.runtime_devices)
+                for dt in spec.catalog_devices:
+                    row = section.locator(f'.dl > span[data-dt="{dt.value}"]')
+                    assert row.count() == 1
+                    integration = DEVICE_CATALOG[dt].integration.value
+                    assert row.get_attribute("data-integration") == integration
+                    tier = _catalogue_tier(dt)
+                    assert row.get_attribute("data-status") == tier
+                    assert row.locator("b.dc").text_content() == " ".join(_INVENTORY_CHIPS[tier])
+                    if tier == "planned":
+                        assert "Works today" not in (row.text_content() or "")
+                    if dt in NON_PRODUCT_CATALOG_DEVICES:
+                        non_products.add(dt)
+                        assert row.locator("a").count() == 0
+                        continue
+                    if not row.get_attribute("id"):
+                        assert row.locator("a").get_attribute("href") == f"#{dt.value}"
+                        assert page.locator(f".dl > span#{dt.value}").count() == 1
+                        continue
+                    assert row.get_attribute("id") == dt.value
+                    mfr = MANUFACTURER_LINKS[dt]
+                    name = DEVICE_CATALOG[dt].display_name
+                    label = f"{name} — {mfr.manufacturer} ({MANUFACTURER_LINK_HINT})"
+                    link = row.get_by_role("link", name=label, exact=True)
+                    assert link.get_attribute("href") == mfr.url
+                    assert link.get_attribute("rel") == "noopener"
+                    assert link.get_attribute("target") == "_blank"
+                    assert MANUFACTURER_LINK_HINT in link.inner_text()
+                    if mfr.model_note:
+                        assert mfr.model_note in row.inner_text()
+                    if dt is DeviceType.MUSE_S:
+                        assert muse_s_note in row.inner_text()
+                    products.add(dt)
+                runtime = section.locator(".dl > span:not([data-dt])")
+                assert runtime.count() == len(spec.runtime_devices)
+                for idx, entry in enumerate(spec.runtime_devices):
+                    row = runtime.nth(idx)
+                    assert row.get_attribute("data-status") == entry.public_status
+                    assert row.get_attribute("data-integration") == entry.integration
+                    assert row.locator("b.dc").text_content() == " ".join(
+                        _INVENTORY_CHIPS[entry.public_status]
+                    )
+            _assert_clean_audit(page, console_errors, page_errors, off_origin)
+        assert products == set(MANUFACTURER_LINKS)
+        assert non_products == NON_PRODUCT_CATALOG_DEVICES
 
         # Primary navigation and landing section both route cleanly to /sensory/.
         page.goto(public_site_url + "/", wait_until="networkidle")
@@ -544,6 +617,15 @@ def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
         assert nojs_page.locator("#polar_h10").count() == 1
         assert nojs_page.locator("#loop-sws-plas").count() == 1
         assert nojs_page.evaluate("document.documentElement.scrollWidth") <= 390
+        nojs_page.goto(public_site_url + "/sensory/#polar_h10")
+        target = nojs_page.locator(".device-targets > a#polar_h10:target")
+        assert target.is_visible()
+        href = target.get_attribute("href")
+        assert href and href.startswith("/sensory/devices/") and href.endswith("#polar_h10")
+        target.press("Enter")
+        nojs_page.wait_for_url(public_site_url + href)
+        assert nojs_page.locator('.dl > span[data-dt="polar_h10"]:target').is_visible()
+        assert nojs_page.evaluate("document.documentElement.scrollWidth") <= 390
     finally:
         nojs_ctx.close()
 
@@ -584,13 +666,39 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         # 3. Search, 7 facets, qualification ladder, Device -> Loop, and pagination work.
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG)
+        assert page.locator("#device-cards .dev-card").count() == 48
+        page.locator("#dir-more-btn").click()
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 53
+        assert page.locator("#dir-more-btn").is_hidden()
+        pieeg = page.locator('#device-cards .dev-card[data-device-type="pieeg"]')
+        assert pieeg.get_attribute("data-public-status") == "planned"
+        assert pieeg.locator(".loop-chip").count() == 0
+        assert "Recording and playback are unavailable" in pieeg.locator(".mn").inner_text()
         polar_card = page.locator('#device-cards .dev-card[data-device-type="polar_h10"]')
         assert "1/4 · Adapter implemented" in (polar_card.text_content() or "")
         assert "0.1 Hz RSA" in (polar_card.text_content() or "")
 
+        page.locator("#facet-modality").select_option(label="Surface EMG")
+        cards = page.locator("#device-cards .dev-card")
+        assert set(cards.evaluate_all("els => els.map(el => el.dataset.deviceType)")) == {
+            "callibri_emg",
+            "gforce_pro",
+            "gforce_dual",
+        }
+        page.locator("#facet-status").select_option("planned")
+        page.locator("#facet-platform").select_option(label="Windows (planned)")
+        page.locator("#facet-manufacturer").select_option("OYMotion")
+        assert cards.count() == 2
+        assert cards.locator(".loop-chip").count() == 0
+        assert all("raw EMG counts" in text for text in cards.all_text_contents())
         page.locator("#facet-status").select_option("works_today")
-        assert page.locator("#device-cards .dev-card").count() == 17
+        assert cards.count() == 0
+        page.locator("#facet-reset").click()
+
+        page.locator("#facet-status").select_option("works_today")
+        assert page.locator("#device-cards .dev-card").count() == 24
+        page.locator("#dir-more-btn").click()
+        assert page.locator("#device-cards .dev-card").count() == 28
         page.locator("#facet-manufacturer").select_option("OpenBCI")
         assert page.locator("#device-cards .dev-card").count() == 3
         page.locator("#guide-search").fill("cyton")
@@ -906,7 +1014,7 @@ def test_body_figure_v2_geometry_and_table_semantics_across_all_18_states(
             page.locator(f'.fig-btn[data-figure="{fig_id}"]').click()
             for prop_id, scale_x in (("standard", 1.0), ("compact", 0.92), ("broad", 1.08)):
                 page.locator(f'.prop-btn[data-proportion="{prop_id}"]').click()
-                for view_id, expected_count in (("front", 19), ("back", 10)):
+                for view_id, expected_count in (("front", 20), ("back", 11)):
                     page.locator(f"#view-{view_id}-btn").click()
                     report = page.evaluate(_GEOMETRY_AUDIT_JS, scale_x)
                     ctx = f"{fig_id}/{prop_id}/{view_id}"
@@ -1154,6 +1262,29 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
         assert "Goldsack" in dossier_text
         assert page.locator("#device-cards details.qual-dossier").count() >= 1
 
+        page.locator("#rig-clear-btn").click()
+        for model in ("gforce_pro", "gforce_dual"):
+            item = page.locator(f'[data-rig-item="{model}"]')
+            assert item.get_attribute("data-rig-status") == "planned"
+            item.click()
+        assert "recording-emg" in page.locator("#rig-bids-manifest").inner_text()
+        assert page.locator(".rig-loop-row.is-unlocked").count() == 0
+        page.locator("#rig-clear-btn").click()
+        pieeg = page.locator('[data-rig-item="pieeg"]')
+        assert pieeg.get_attribute("data-rig-status") == "planned"
+        pieeg.click()
+        page.locator('[data-rig-item="ears_wired_dac"]').click()
+        assert "PiEEG is Planned" in page.locator("#rig-warnings").inner_text()
+        assert page.locator(".rig-loop-row.is-unlocked").count() == 0
+        page.locator("#rig-clear-btn").click()
+        for mode in ("eeg", "emg", "ecg"):
+            page.locator(f'[data-rig-item="callibri_{mode}"]').click()
+            selected = page.locator('[data-rig-item^="callibri_"][aria-pressed="true"]')
+            assert selected.count() == 1
+            assert selected.get_attribute("data-rig-item") == f"callibri_{mode}"
+        assert "recording-ecg" in page.locator("#rig-bids-manifest").inner_text()
+        assert page.locator(".rig-loop-row.is-unlocked").count() == 0
+
         # 4. Interactive Multi-Sensor Rig Builder + simultaneous body-map highlight + BIDS manifest.
         page.locator('[data-rig-preset="multimodal_bids"]').click()
         page.locator("#rig-highlight-btn").click()
@@ -1341,7 +1472,7 @@ def test_atlas_motion_follows_the_os_preference_without_the_sensory_map(
 
 
 def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url: str) -> None:
-    """Verify all 3 regional zoom plates, 0 label overlaps, 32 sites, Esc focus & deep links."""
+    """Verify all 3 regional zoom plates, 0 label overlaps, 33 sites, Esc focus & deep links."""
 
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
@@ -1356,7 +1487,7 @@ def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url:
         expected_plates = (
             ("cranial-auricular", 14, "ear-eeg", "In-Ear & Circum-Auricular EEG", "Looney"),
             ("thorax-epigastrium", 8, "epigastrium-egg", "Electrogastrography", "Wolpert"),
-            ("distal-ambient", 10, "room-sleep-field", "BCG & 60 GHz Radar", "Pino"),
+            ("distal-ambient", 11, "room-sleep-field", "BCG & 60 GHz Radar", "Pino"),
         )
         total_pins = 0
         for plate_id, expected_count, sample_site, expected_title, expected_cite in expected_plates:
@@ -1410,7 +1541,7 @@ def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url:
             )
             assert statuses == {"planned"}, f"{sample_site} must stay planned, got {statuses}"
 
-        assert total_pins == 32
+        assert total_pins == 33
 
         # Pressing Escape closes the zoom drawer and restores focus to the trigger button.
         page.keyboard.press("Escape")
@@ -1480,6 +1611,17 @@ def _verify_universal_ecosystem_descriptive_explorer(
         assert page.locator("#eco-more-btn").is_visible()
 
         # Search excluded neuromodulation vendor and verify honest out-of-scope boundary badge.
+        page.locator("#eco-search").fill("OYMotion")
+        oy = page.locator('#eco-cards [data-eco-mfr="oymotion"]')
+        assert oy.get_attribute("data-eco-tier") == "planned_sdk_oauth"
+        assert oy.locator("[data-eco-locate]").get_attribute("data-eco-locate") == "surface-emg"
+        assert oy.locator("a.eco-cat-link").count() == 2
+        assert all("Planned" in label for label in oy.locator("a.eco-cat-link").all_text_contents())
+        page.locator("#eco-search").fill("PiEEG")
+        vendor = page.locator('#eco-cards [data-eco-mfr="pieeg"]')
+        assert "PiEEG · Planned" in (vendor.locator('a[href="#pieeg"]').text_content() or "")
+        iron = vendor.locator('a[href="#ironbci_32"]')
+        assert "Planned" not in (iron.text_content() or "")
         page.locator("#eco-search").fill("MagVenture")
         assert page.locator("#eco-cards .eco-card").count() == 1
         mag_card = page.locator('#eco-cards .eco-card[data-eco-mfr="magventure"]')
@@ -1919,7 +2061,7 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         page.locator(".volume-toggle").click()
         scene.wait_for()
         sites = page.get_by_label("Inspect sensory site")
-        assert sites.locator("option").count() == 19
+        assert sites.locator("option").count() == 20
         sites.select_option("chest-ecg")
         page.get_by_label("Volume layers").select_option("neural")
         page.get_by_label("Volume framing").select_option("torso")
@@ -2090,7 +2232,7 @@ def test_whole_body_landmarks_and_gates(public_page: Page, public_site_url: str)
         assert cut.input_value() == "24"
         sites = page.get_by_label("Inspect sensory site")
         ids = sites.locator("option").evaluate_all("opts=>opts.map(o=>o.value)")
-        assert len(ids) == 19
+        assert len(ids) == 20
         scene = page.locator(".volume-scene")
         scene.scroll_into_view_if_needed()
         assert scene.evaluate("e=>e.getBoundingClientRect().right<=innerWidth")
@@ -2289,7 +2431,7 @@ def test_reference_anatomy_and_depth(public_page: Page, public_site_url: str) ->
                 assert not any("sensory-male-data" in url for url in urls)
             assert not any("sensory-thorax-data" in url for url in urls)
             ids = sites.locator("option").evaluate_all("opts=>opts.map(o=>o.value)")
-            assert len(ids) == 19
+            assert len(ids) == 20
             scene.scroll_into_view_if_needed()
             for site in ids:
                 sites.select_option(site)
@@ -2990,7 +3132,7 @@ def test_device_pair_across_filters(public_page: Page, public_site_url: str, wid
 
 
 def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url: str) -> None:
-    """Keep all five fields on screen and distinguish linked products from row activation."""
+    """Keep all five fields on screen and distinguish directory links from row activation."""
     page, errors, exceptions, external = _open_audited_page(
         _browser_from_page(public_page),
         public_site_url,
@@ -3015,16 +3157,51 @@ def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url
         name = target.locator("th").inner_text()
         target.press("Enter")
         assert page.locator("#inventory-tbody tr.is-selected:focus th").inner_text() == name
-        link = rows.first.locator("a").first
-        # Inspect the untrusted key's default action without navigating to a vendor.
+        link = rows.first.locator("a[data-inventory-site]")
+        # The row handler must leave Enter on a nested link alone.
         assert link.evaluate(
             """link => link.dispatchEvent(new KeyboardEvent('keydown',
                 {key:'Enter', bubbles:true, cancelable:true}))"""
         )
         assert page.locator("#inventory-tbody tr.is-selected th").inner_text() == name
+        href = link.get_attribute("href")
+        assert href
+        _assert_clean_audit(page, errors, exceptions, external)
+        link.press("Enter")
+        page.wait_for_url(public_site_url + href)
+        assert page.locator("section:target").get_attribute("id") == href.split("#")[1]
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_sensory_inventory_reflow_without_scripts(public_page: Page, public_site_url: str) -> None:
+    """Follow static inventory links to every directory page on narrow and wide screens."""
+    context = _browser_from_page(public_page).new_context(java_script_enabled=False)
+    try:
+        page = context.new_page()
+        page.goto(public_site_url + "/sensory/")
+        links = _inventory_links(page)
+        assert set(links) == {spec.id for spec in INTERFACE_SPECS}
+        routes = {"/sensory/devices/"} | {href.split("#")[0] for href in links.values()}
+        for route in sorted(routes):
+            response = page.goto(public_site_url + route)
+            assert response is not None and response.status == 200
+            for site, href in links.items():
+                if href.split("#")[0] == route:
+                    assert page.locator(f"section#site-{site} .dl > span").first.is_visible()
+            for width in (320, 390, 768, 1360):
+                page.set_viewport_size({"width": width, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth") <= width, route
+                assert page.locator("main .dl > span, main .dl a, #sites a").evaluate_all(
+                    """els => els.length > 0 && els.every(el => {
+                        const box = el.getBoundingClientRect();
+                        return box.width > 0 && box.left >= -1 && box.right <= innerWidth + 1 &&
+                            el.scrollWidth <= el.clientWidth + 1;
+                    })"""
+                ), (route, width)
+    finally:
+        context.close()
 
 
 def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) -> None:
@@ -3125,7 +3302,7 @@ def test_calibration_interoperability(public_page: Page, public_site_url: str) -
                     "buffer": json.dumps(data).encode(),
                 }
             )
-            info.get_by_text("Restored sites · 19").wait_for()
+            info.get_by_text("Restored sites · 20").wait_for()
             for site in data["sites"]:
                 sites.select_option(site)
                 label = sites.locator("option:checked").inner_text()
@@ -4153,7 +4330,7 @@ def test_sensory_callouts_fit_at_workspace_breakpoints(
     page.goto(public_site_url + "/sensory/")
     for width in (641, 980, 981, 1024, 1280):
         page.set_viewport_size({"width": width, "height": 900})
-        for view, count in (("front", 19), ("back", 10)):
+        for view, count in (("front", 20), ("back", 11)):
             page.locator(f"#view-{view}-btn").click()
             captions = page.locator("#markers-layer .callout-label, #markers-layer .callout-status")
             rows = captions.evaluate_all(

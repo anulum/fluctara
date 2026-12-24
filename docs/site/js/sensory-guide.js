@@ -438,7 +438,7 @@
     var plats = [];
     var prices = [];
     directory.forEach(function (dev) {
-      mods.push([dev.category, dev.modality_label]);
+      mods.push([dev.modality_label, dev.modality_label]);
       dev.body_sites.forEach(function (s, idx) {
         sites.push([dev.site_ids[idx], s]);
       });
@@ -463,7 +463,7 @@
   }
 
   function matchesDevice(dev) {
-    if (state.modality !== 'all' && dev.category !== state.modality) {
+    if (state.modality !== 'all' && dev.modality_label !== state.modality) {
       return false;
     }
     if (state.site !== 'all' && dev.site_ids.indexOf(state.site) === -1) {
@@ -661,7 +661,7 @@
       wrapFold(
         document.querySelector('.table-section'),
         1,
-        'Show complete ' + snapshot.interfaces.length + '-site sensory interface inventory table'
+        'Show ' + snapshot.interfaces.length + '-site sensory summary and device links'
       ),
     ].filter(Boolean);
 

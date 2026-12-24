@@ -26,6 +26,7 @@ const landmarks = {
 	'chest-hr': [-9, 72, 15],
 	'chest-breath': [0, 88, 13],
 	'body-tactile': [0, 106, 14],
+	'surface-emg': [-37, 76, 3],
 	'arm-glucose': [37, 76, 3],
 	'wrist-emotibit': [-46, 122, 4],
 	'wrist-wearables': [46, 122, 4],

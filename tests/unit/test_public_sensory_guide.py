@@ -129,6 +129,25 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
         for dt_val in planned:
             assert by_dt[str(dt_val)]["public_status"] == "planned"
 
+    for model, channels, placement in (("gforce_pro", 8, "Arm"), ("gforce_dual", 2, "Wrist")):
+        item = by_dt[model]
+        assert item["modality_label"] == "Surface EMG"
+        assert item["site_ids"] == ["surface-emg"]
+        assert item["platforms"] == ["Windows (planned)"]
+        assert item["loops"] == []
+        assert item["qualification"]["stage_id"] == "not_integrated"
+        note = item["manufacturer"]["model_note"]
+        assert placement in note and f"{channels} surface EMG channels" in note
+        assert "Recording and playback are unavailable" in note
+    pieeg = by_dt["pieeg"]
+    assert pieeg["site_ids"] == ["scalp-eeg"]
+    assert pieeg["platforms"] == ["Raspberry Pi (planned)"]
+    assert pieeg["loops"] == []
+    assert pieeg["qualification"]["stage_id"] == "not_integrated"
+    research = next(g for g in goals if g["id"] == "eeg-research")
+    assert "pieeg" in research["planned"]
+    assert "pieeg" not in research["recommended"]
+
     # Device -> loop linkage includes SWS PLAS for EEG and 0.1 Hz RSA for Polar H10.
     polar_loops = [str(lp["id"]) for lp in by_dt["polar_h10"]["loops"]]
     assert "rsa-01hz" in polar_loops and "server-macro" in polar_loops
@@ -249,3 +268,24 @@ def test_guide_validation_and_static_anchors_refuse_every_violation() -> None:
     # Empty interfaces skip branch when catalogue entries are omitted.
     partial_guide = build_guide_payload(DEVICE_CATALOG, [], [lp.to_dict() for lp in LOOP_SPECS])
     assert partial_guide["device_directory"] == []
+
+
+def test_shared_inputs_do_not_enable_interval_feedback() -> None:
+    """An optional ECG voltage assignment supplies no beat interval evidence."""
+    from tools.public_sensory_site import build_snapshot
+
+    snapshot = build_snapshot()
+    guide = snapshot["guide"]
+    assert isinstance(guide, dict)
+    models = {entry["device_type"]: entry for entry in guide["device_directory"]}
+    for model in ("freeeeg32", "freeeeg128", "ironbci_32"):
+        item = models[model]
+        assert set(item["site_ids"]) == {"scalp-eeg", "chest-ecg", "surface-emg"}
+        assert {loop["id"] for loop in item["loops"]} == {"sws-plas", "theta-gamma"}
+    for model in ("freeeeg32", "freeeeg128"):
+        assert models[model]["price_class"] == "unknown"
+    assert models["callibri_ecg"]["loops"] == []
+    assert models["callibri_emg"]["loops"] == []
+    for model in ("muse_2016", "muse_2016_bled"):
+        assert set(models[model]["site_ids"]) == {"scalp-eeg", "head-imu"}
+        assert models[model]["transports"] == ["brainflow_local"]

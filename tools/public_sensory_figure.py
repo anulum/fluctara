@@ -638,6 +638,7 @@ def _build_anchors(
         "wrist-emotibit": (ax - wrist[0], wrist[1]),
         "wrist-apollo": (ax - forearm[0], forearm[1]),
         "wrist-wearables": (ax + wrist[0], wrist[1]),
+        "surface-emg": (ax - mid_upper[0], mid_upper[1] - 6),
         "arm-glucose": (ax + mid_upper[0], mid_upper[1] - 6),
         "hands-haptics": (ax - palm[0], palm[1], ax + palm[0], palm[1]),
     }
@@ -650,6 +651,7 @@ def _build_anchors(
         "wrist-emotibit": (ax - wrist[0], wrist[1]),
         "wrist-apollo": (ax - forearm[0], forearm[1]),
         "wrist-wearables": (ax + wrist[0], wrist[1]),
+        "surface-emg": (ax - mid_upper[0], mid_upper[1] - 6),
         "arm-glucose": (ax + mid_upper[0], mid_upper[1] - 6),
         "hands-haptics": (ax - palm[0], palm[1], ax + palm[0], palm[1]),
     }
@@ -859,7 +861,7 @@ def generate_figure(
     variant_id: FigureVariantId,
     site_views: Mapping[str, tuple[BodyView, ...]],
 ) -> GeneratedFigure:
-    """Deterministically generate one clinical figure variant and its 29 placements."""
+    """Deterministically generate one clinical figure variant and its 31 placements."""
 
     params = FIGURE_WIDTH_PARAMS[variant_id]
     half, arm = _right_half(params)

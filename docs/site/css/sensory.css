@@ -4455,3 +4455,87 @@ html[data-theme="light"] .sensory-volume .volume-stage {
 .volume-stage .volume-flow button:disabled { cursor: default; opacity: 1; }
 .volume-stage .volume-flow button:last-child:disabled { color: #ffaaaa; border-style: dashed; }
 .volume-stage .volume-flow button:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+
+/* Device fragments on the map must survive filtering and work without scripts. */
+.device-targets a:not(:target) {
+  display: none;
+}
+
+.device-targets a:target,
+.inventory :target {
+  scroll-margin-top: 7rem;
+  outline: 2px solid var(--dir-measure);
+  outline-offset: 4px;
+}
+
+.device-targets a:target,
+.inventory #sites a {
+  display: block;
+  padding: 12px 14px;
+  border-radius: var(--r-ctl);
+  background: var(--dir-measure-soft);
+  overflow-wrap: anywhere;
+}
+
+.inventory a,
+.device-targets a,
+.sensory-table a[data-inventory-site] {
+  color: var(--dir-measure);
+  text-underline-offset: 0.2em;
+}
+
+.inventory #sites,
+.inventory .dl {
+  display: grid;
+  gap: 12px;
+  margin-block: 20px;
+}
+
+.inventory #sites {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  font-size: var(--fs-sm);
+}
+
+.inventory #sites h2 {
+  grid-column: 1 / -1;
+}
+
+.inventory section {
+  padding-block: 24px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.inventory section > p {
+  color: var(--sensory-muted);
+  font: 500 var(--fs-xs)/1.6 var(--sensory-mono);
+  margin-top: 6px;
+}
+
+.inventory .dl {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+}
+
+.inventory .dl > span {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--bg-card);
+  padding: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-card);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.inventory .dl > span:target {
+  background: var(--dir-measure-soft);
+}
+
+.inventory .dl > span > * {
+  max-width: 100%;
+  white-space: normal;
+}

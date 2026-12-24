@@ -34,7 +34,7 @@
       "description": "Adjusted sites only. Each [x, y, z] position is in centimetres in the viewer frame, positive left, inferior and anterior.",
       "type": "object",
       "minProperties": 1,
-      "maxProperties": 19,
+      "maxProperties": 20,
       "propertyNames": {
         "enum": [
           "arm-glucose",
@@ -53,6 +53,7 @@
           "head-imu",
           "mouth-breath",
           "scalp-eeg",
+          "surface-emg",
           "wrist-apollo",
           "wrist-emotibit",
           "wrist-wearables"

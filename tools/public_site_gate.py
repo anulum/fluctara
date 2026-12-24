@@ -167,7 +167,16 @@ ATLAS_REFERENCES = frozenset(
     }
 )
 
-#: Manufacturer product-page hosts permitted solely on ``sensory/index.html``.
+SENSORY_INVENTORY_PAGES = frozenset(
+    {
+        "sensory/devices/index.html",
+        "sensory/devices/eeg/index.html",
+        "sensory/devices/sensors/index.html",
+        "sensory/devices/outputs/index.html",
+    }
+)
+
+#: Manufacturer product-page hosts permitted solely in the Sensory directory.
 #: Stated independently of ``tools/public_sensory_content.py`` so the gate does
 #: not merely agree with the generator.
 SENSORY_MANUFACTURER_HOSTS = frozenset(
@@ -177,6 +186,11 @@ SENSORY_MANUFACTURER_HOSTS = frozenset(
         "choosemuse.com",
         "consumer.huawei.com",
         "focuscalm.com",
+        "github.com",
+        "developer.oymotion.com",
+        "www.oymotion.com",
+        "www.pieeg.com",
+        "www.eno.fm",
         "lief.ai",
         "neurosity.co",
         "ouraring.com",
@@ -1176,6 +1190,7 @@ def validate(site_root: Path) -> list[str]:
         site_root / "evidence/index.html",
         site_root / "reliability/index.html",
         site_root / "sensory/index.html",
+        site_root / "sensory/devices/index.html",
         *(site_root / slug / "index.html" for slug in sorted(TOPIC_SLUGS)),
     )
     for path in (
@@ -1213,6 +1228,22 @@ def validate(site_root: Path) -> list[str]:
             errors.extend(validate_landing(parser, html, css, landing_css, boot_js, js))
         elif relative == "accessibility.html":
             errors.extend(validate_accessibility_statement(parser, html))
+        elif relative.startswith("sensory/devices/"):
+            if relative not in SENSORY_INVENTORY_PAGES:
+                errors.append(f"{relative}: unexpected inventory page")
+            errors.extend(
+                validate_strict_page(
+                    relative,
+                    parser,
+                    html,
+                    f"https://fluctara.com{public_path(site_root, path)}",
+                    generated_marker="generated-by: fluctara-sensory-devices-v1",
+                )
+            )
+            if len(html.encode("utf-8")) > 45_000:
+                errors.append(f"{relative}: exceeds inventory HTML byte budget")
+            if Counter(parser.itemtypes)["https://schema.org/BreadcrumbList"] != 1:
+                errors.append(f"{relative}: expected one BreadcrumbList")
         elif relative == "explore/index.html":
             errors.extend(validate_explore_page(site_root, path, parser, html))
         elif relative.startswith(("programmes/", "collections/")):
@@ -1238,7 +1269,7 @@ def validate(site_root: Path) -> list[str]:
             if parsed.scheme in {"http", "https"}:
                 allowed_hosts = (
                     ALLOWED_EXTERNAL_HOSTS | SENSORY_MANUFACTURER_HOSTS
-                    if relative == "sensory/index.html"
+                    if relative in SENSORY_INVENTORY_PAGES
                     else ALLOWED_EXTERNAL_HOSTS
                 )
                 atlas_reference = (
@@ -1247,9 +1278,14 @@ def validate(site_root: Path) -> list[str]:
                 if parsed.hostname not in allowed_hosts and not atlas_reference:
                     errors.append(f"{relative}: unapproved external link host: {parsed.hostname}")
                 elif (
-                    relative == "sensory/index.html"
+                    relative in SENSORY_INVENTORY_PAGES
                     and parsed.hostname in SENSORY_MANUFACTURER_HOSTS
                 ):
+                    if parsed.hostname == "github.com" and href not in {
+                        "https://github.com/neuroidss/FreeEEG32-beta",
+                        "https://github.com/neuroidss/FreeEEG128-alpha",
+                    }:
+                        errors.append(f"{relative}: unapproved hardware project URL: {href}")
                     if parsed.scheme != "https":
                         errors.append(f"{relative}: manufacturer link must use https: {href}")
                     if parsed.query:

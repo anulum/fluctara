@@ -23,6 +23,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import pytest
+from tools.public_sensory.inventory import render_inventory
 from tools.public_sensory_content import (
     INTERFACE_SPECS,
     MANUFACTURER_DISCLAIMER,
@@ -68,9 +69,14 @@ from fluctara.visualization.vocabulary import FIGURE_NAMES
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "docs" / "site"
 SENSORY_HTML = SITE / "sensory" / "index.html"
+DIRECTORY = SITE / "sensory" / "devices"
 SENSORY_CSS = SITE / "css" / "sensory.css"
 SENSORY_DATA_JS = SITE / "js" / "sensory-data.js"
 SENSORY_MAP_JS = SITE / "js" / "sensory-map.js"
+
+
+def _published_inventory() -> str:
+    return "\n".join(path.read_text(encoding="utf-8") for path in sorted(DIRECTORY.rglob("*.html")))
 
 
 def _load_snapshot_from_js() -> dict[str, object]:
@@ -108,6 +114,20 @@ def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -
     catalog_devices = snapshot["catalog_devices"]
     assert isinstance(catalog_devices, Mapping)
     assert set(catalog_devices.keys()) == {dt.value for dt in DEVICE_CATALOG}
+    assert len(catalog_devices) == 53
+    for model in ("gforce_pro", "gforce_dual"):
+        device = catalog_devices[model]
+        assert device["public_status"] == "planned"
+        assert device["integration"] == "not_integrated"
+        assert device["eeg_channel_count"] == 0
+        assert device["sample_rate"] == 500
+        assert "raw EMG counts" in device["paths"][0]["requirement"]
+    pieeg = catalog_devices["pieeg"]
+    assert pieeg["eeg_channel_count"] == 8
+    assert pieeg["sample_rate"] == 250
+    assert pieeg["integration"] == "not_integrated"
+    assert pieeg["public_status"] == "planned"
+    assert "loses EEG polarity" in pieeg["paths"][0]["requirement"]
 
     for dt, info in DEVICE_CATALOG.items():
         record = catalog_devices[dt.value]
@@ -357,7 +377,14 @@ def test_manufacturer_links_contract_and_refusals() -> None:
 
     expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
     assert set(MANUFACTURER_LINKS) == expected_real
-    assert len(expected_real) == 35
+    assert len(expected_real) == 47
+    assert MANUFACTURER_LINKS[DeviceType.GFORCE_PRO].url == (
+        "https://developer.oymotion.com/gForcePro/gForcePro/"
+    )
+    assert MANUFACTURER_LINKS[DeviceType.GFORCE_DUAL].url == (
+        "https://www.oymotion.com/en/product51/171"
+    )
+    assert MANUFACTURER_LINKS[DeviceType.PIEEG].url == "https://www.pieeg.com/store/pieeg"
     assert SYNTHETIC_CATALOG_DEVICES <= NON_PRODUCT_CATALOG_DEVICES
     assert set(link.allowed_host for link in MANUFACTURER_LINKS.values()) == (
         SENSORY_MANUFACTURER_HOSTS
@@ -389,16 +416,23 @@ def test_manufacturer_links_contract_and_refusals() -> None:
     for dt in expected_real:
         assert cat_devices[dt.value]["manufacturer"] == MANUFACTURER_LINKS[dt].to_dict()
     assert cat_devices[DeviceType.MUSE_S.value]["manufacturer"]["model_note"] == muse_s_note
-    assert muse_s_note in SENSORY_HTML.read_text(encoding="utf-8")
+    assert muse_s_note in _published_inventory()
     daisy_url = "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel"
     assert cat_devices[DeviceType.OPENBCI_CYTON_DAISY.value]["manufacturer"]["url"] == daisy_url
-    assert f'href="{daisy_url}"' in SENSORY_HTML.read_text(encoding="utf-8")
+    assert f'href="{daisy_url}"' in _published_inventory()
 
     # Refusal checks for every manufacturer validation branch.
     bad_disc = _clone_snapshot()
     bad_disc["manufacturer_disclaimer"] = "Partnered with everyone."
     with pytest.raises(SensorySiteError, match="manufacturer_disclaimer"):
         validate_snapshot(bad_disc)
+
+    bad_project = dict(MANUFACTURER_LINKS)
+    bad_project[DeviceType.FREEEEG32] = replace(
+        bad_project[DeviceType.FREEEEG32], url="https://github.com/another/project"
+    )
+    with pytest.raises(SensorySiteError, match="unapproved hardware project"):
+        validate_snapshot(_clone_snapshot(), links=bad_project)
 
     missing_real = dict(MANUFACTURER_LINKS)
     missing_real.pop(DeviceType.POLAR_H10)
@@ -460,23 +494,21 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 19
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 28
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 20
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 23
 
-    html = SENSORY_HTML.read_text(encoding="utf-8")
+    html = _published_inventory()
     assert MANUFACTURER_DISCLAIMER in html
     assert MANUFACTURER_LINK_HINT in html
 
-    # Parse every static table device span and assert its status chip matches DEVICE_CATALOG.
-    dev_spans = [
-        span
-        for device_list in re.findall(r'<div class="dl">(.*?)</div>', html, flags=re.DOTALL)
-        for span in re.findall(
-            r"<span((?: id=\"[^\"]*\")?>.*?)</span>", device_list, flags=re.DOTALL
-        )
-    ]
-    assert len(dev_spans) >= len(DEVICE_CATALOG)
+    # Check every occurrence, including a device listed on multiple body sites.
+    dev_spans = re.findall(r'<span( [^>]*data-dt="[^"]+"[^>]*>.*?)</span>', html, re.DOTALL)
+    assert len(dev_spans) == sum(
+        bool(device.get("device_type"))
+        for item in _load_snapshot_from_js()["interfaces"]
+        for device in item["devices"]
+    )
 
     seen_catalog_devices: set[str] = set()
     primary_devices_with_links: set[str] = set()
@@ -510,15 +542,16 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
         dt.value for dt in DEVICE_CATALOG if dt not in NON_PRODUCT_CATALOG_DEVICES
     }
 
-    # Mixed sites must expose explicit breakdowns, never a bare "Works today" label.
+    # Mixed sites must expose explicit breakdowns, never a single status.
     snapshot = _load_snapshot_from_js()
     interfaces = snapshot["interfaces"]
     assert isinstance(interfaces, Sequence)
     by_id = {str(item["id"]): item for item in interfaces if isinstance(item, Mapping)}
+    assert by_id["surface-emg"]["status_breakdown"] == "✓ 4 works today · ○ 2 planned"
     assert (
-        by_id["scalp-eeg"]["status_breakdown"] == "✓ 10 works today · ◈ 1 simulated · ○ 3 planned"
+        by_id["scalp-eeg"]["status_breakdown"] == "✓ 17 works today · ◈ 1 simulated · ○ 4 planned"
     )
-    assert by_id["chest-ecg"]["status_breakdown"] == "✓ 3 works today · ◈ 1 simulated · ○ 1 planned"
+    assert by_id["chest-ecg"]["status_breakdown"] == "✓ 7 works today · ◈ 1 simulated · ○ 1 planned"
     assert by_id["chest-hr"]["status_breakdown"] == "✓ 2 works today · ○ 1 planned"
     assert by_id["chest-breath"]["status_breakdown"] == "✓ 1 works today · ○ 1 planned"
 
@@ -547,11 +580,17 @@ def test_cli_build_check_drift_self_test_and_module_entrypoint(
     """CLI builds deterministically, detects missing/drifted files, and runs via ``__main__``."""
 
     assert main(["--site", str(tmp_path)]) == 0
-    assert "wrote 2 files" in capsys.readouterr().out
+    assert f"wrote {2 + len(list(DIRECTORY.rglob('*.html')))} files" in capsys.readouterr().out
 
     assert main(["--site", str(tmp_path), "--check"]) == 0
     assert "PASS" in capsys.readouterr().out
 
+    stale = tmp_path / "sensory/devices/stale.html"
+    stale.write_text("old directory", encoding="utf-8")
+    assert "sensory/devices/stale.html: obsolete inventory page" in check(tmp_path)
+    stale.unlink()
+    (tmp_path / "sensory/devices/index.html").unlink()
+    assert "sensory/devices/index.html: generated file is missing" in check(tmp_path)
     (tmp_path / "sensory" / "index.html").unlink()
     assert main(["--site", str(tmp_path), "--check"]) == 1
     assert "generated file is missing" in capsys.readouterr().err
@@ -811,10 +850,10 @@ console.log(JSON.stringify({
     summary = json.loads(result.stdout.strip())
     assert summary == {
         "schema": "fluctara.body-map.v1",
-        "interfaceCount": 19,
+        "interfaceCount": 20,
         "loopCount": 5,
-        "tableRowCount": 19,
-        "frontMarkerCount": 19,
+        "tableRowCount": 20,
+        "frontMarkerCount": 20,
         "motionAttr": "reduced",
         "intervalCallsUnderReducedMotion": 0,
     }, summary
@@ -875,3 +914,39 @@ def test_generated_device_rows_carry_no_class_and_no_indentation() -> None:
     html = SENSORY_HTML.read_text(encoding="utf-8")
     assert 'class="tbl-dev"' not in html
     assert not [line for line in html.split("\n") if line.startswith(" ")]
+
+
+def test_directory_links_survive_family_split_and_page_limits() -> None:
+    """Exercise real catalogue links on both sides of the directory size limit."""
+    snapshot = _load_snapshot_from_js()
+    full = render_inventory(snapshot, HTML_BYTE_BUDGET)
+    main = SENSORY_HTML.read_text(encoding="utf-8")
+    assert main.count('data-inventory-site="') == len(INTERFACE_SPECS)
+    assert full.legacy_links in main
+    for site, url in full.site_urls.items():
+        assert f'data-inventory-site="{site}" href="{url}"' in main
+    for relative, content in full.pages.items():
+        assert (SITE / relative).read_text(encoding="utf-8") == content
+        assert f"<loc>https://fluctara.com/{relative.removesuffix('index.html')}</loc>" in (
+            SITE / "sitemap.xml"
+        ).read_text(encoding="utf-8")
+    limit = (
+        len(full.pages["sensory/devices/index.html"].encode()) - 1
+        if len(full.pages) == 1
+        else HTML_BYTE_BUDGET
+    )
+    split = render_inventory(snapshot, limit)
+    assert len(split.pages) == 4
+    for directory in (full, split):
+        targets = re.findall(r'<a id="([^"]+)" href="([^"]+)">', directory.legacy_links)
+        assert {device for device, _ in targets} == {dt.value for dt in DEVICE_CATALOG}
+        assert len(targets) == len(DEVICE_CATALOG)
+        assert set(directory.site_urls) == {spec.id for spec in INTERFACE_SPECS}
+        for key, url in [*targets, *directory.site_urls.items()]:
+            route, fragment = url.split("#")
+            assert fragment == (f"site-{key}" if key in directory.site_urls else key)
+            page = directory.pages[route.lstrip("/") + "index.html"]
+            assert page.count(f' id="{fragment}"') == 1
+            assert len(page.encode()) <= (limit if directory is split else HTML_BYTE_BUDGET)
+    with pytest.raises(ValueError, match="exceeds HTML byte budget"):
+        render_inventory(snapshot, 1)

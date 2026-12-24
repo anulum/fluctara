@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Regional and contactless ambient anatomical site specifications
-"""Define the 13 regional and ambient sensing/actuation sites expanding the 32-site atlas."""
+"""Define the 13 regional and ambient sensing/actuation sites expanding the 33-site atlas."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from tools.public_sensory_content import Direction, RuntimeDeviceEntry
 
 InsetPlateId = Literal["cranial-auricular", "thorax-epigastrium", "distal-ambient"]
 
-WHOLE_BODY_SITE_COUNT: Final[int] = 19
+WHOLE_BODY_SITE_COUNT: Final[int] = 20
 REGIONAL_SITE_COUNT: Final[int] = 13
 TOTAL_MAPPED_SITE_COUNT: Final[int] = WHOLE_BODY_SITE_COUNT + REGIONAL_SITE_COUNT
 

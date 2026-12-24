@@ -207,6 +207,94 @@
         "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
       }
     },
+    "muse_2016": {
+      "device_type": "muse_2016",
+      "display_name": "Muse 2016",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://choosemuse.com/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Legacy Muse 2016. Local Bluetooth Low Energy. EEG and motion only."
+      }
+    },
+    "muse_2016_bled": {
+      "device_type": "muse_2016_bled",
+      "display_name": "Muse 2016 via BLED112",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://choosemuse.com/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+      }
+    },
+    "enophone": {
+      "device_type": "enophone",
+      "display_name": "Enophone",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "ENO",
+        "url": "https://www.eno.fm/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Original Enophone. Pair via Bluetooth before connecting to local BrainFlow."
+      }
+    },
+    "pieeg": {
+      "device_type": "pieeg",
+      "display_name": "PiEEG",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "BrainFlow 5.24.0 loses EEG polarity. Recording and playback require a verified driver that preserves signed voltages on Raspberry Pi."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "PiEEG",
+        "url": "https://www.pieeg.com/store/pieeg",
+        "hint": "opens the manufacturer's site",
+        "model_note": "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. Recording and playback are unavailable."
+      }
+    },
     "neurosity_crown": {
       "device_type": "neurosity_crown",
       "display_name": "Neurosity Crown",
@@ -296,6 +384,138 @@
         "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
         "hint": "opens the manufacturer's site",
         "model_note": "Same headband with a BLED112 dongle. This legacy driver requires a serial port."
+      }
+    },
+    "callibri_eeg": {
+      "device_type": "callibri_eeg",
+      "display_name": "Callibri Yellow (EEG)",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 1,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "BrainBit",
+        "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Callibri Yellow in EEG mode. Select one mode at a time. The link covers the Callibri family."
+      }
+    },
+    "callibri_emg": {
+      "device_type": "callibri_emg",
+      "display_name": "Callibri Yellow (EMG)",
+      "category": "biofeedback",
+      "sample_rate": 1000,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "BrainBit",
+        "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Callibri Yellow in EMG mode. Select one mode at a time. The link covers the Callibri family."
+      }
+    },
+    "callibri_ecg": {
+      "device_type": "callibri_ecg",
+      "display_name": "Callibri Yellow (ECG)",
+      "category": "biofeedback",
+      "sample_rate": 125,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "BrainBit",
+        "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Callibri Yellow in ECG mode. Select one mode at a time. The link covers the Callibri family."
+      }
+    },
+    "freeeeg32": {
+      "device_type": "freeeeg32",
+      "display_name": "FreeEEG32",
+      "category": "eeg",
+      "sample_rate": 512,
+      "eeg_channel_count": 32,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "NeuroIDSS",
+        "url": "https://github.com/neuroidss/FreeEEG32-beta",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+      }
+    },
+    "freeeeg128": {
+      "device_type": "freeeeg128",
+      "display_name": "FreeEEG128",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 128,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "NeuroIDSS",
+        "url": "https://github.com/neuroidss/FreeEEG128-alpha",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+      }
+    },
+    "ironbci_32": {
+      "device_type": "ironbci_32",
+      "display_name": "IronBCI32",
+      "category": "eeg",
+      "sample_rate": 512,
+      "eeg_channel_count": 32,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "PiEEG",
+        "url": "https://www.pieeg.com/store/ironbci-32",
+        "hint": "opens the manufacturer's site",
+        "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
       }
     },
     "synthetic_hr": {
@@ -766,6 +986,50 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "gforce_pro": {
+      "device_type": "gforce_pro",
+      "display_name": "OYMotion gForcePro",
+      "category": "biofeedback",
+      "sample_rate": 500,
+      "eeg_channel_count": 0,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://developer.oymotion.com/gForcePro/gForcePro/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Armband with 8 surface EMG channels. Windows drivers return raw counts. Recording and playback are unavailable."
+      }
+    },
+    "gforce_dual": {
+      "device_type": "gforce_dual",
+      "display_name": "OYMotion gForceDual",
+      "category": "biofeedback",
+      "sample_rate": 500,
+      "eeg_channel_count": 0,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://www.oymotion.com/en/product51/171",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Wristband with 2 surface EMG channels. Windows drivers return raw counts. Recording and playback are unavailable."
+      }
+    },
     "emotibit": {
       "device_type": "emotibit",
       "display_name": "EmotiBit",
@@ -945,12 +1209,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 10,
+        "works_today": 17,
         "simulated": 1,
-        "planned": 3
+        "planned": 4
       },
-      "status_breakdown": "✓ 10 works today · ◈ 1 simulated · ○ 3 planned",
-      "callout_status": "✓10 · ◈1 · ○3",
+      "status_breakdown": "✓ 17 works today · ◈ 1 simulated · ○ 4 planned",
+      "callout_status": "✓17 · ◈1 · ○4",
       "has_simulated": true,
       "views": [
         "front",
@@ -1079,6 +1343,166 @@
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          }
+        },
+        {
+          "name": "Muse 2016 (4 ch · 256 Hz)",
+          "display_name": "Muse 2016",
+          "source": "catalog",
+          "device_type": "muse_2016",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "technical_detail": "device_type=muse_2016 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Legacy Muse 2016. Local Bluetooth Low Energy. EEG and motion only."
+          }
+        },
+        {
+          "name": "Muse 2016 via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse 2016 via BLED112",
+          "source": "catalog",
+          "device_type": "muse_2016_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "technical_detail": "device_type=muse_2016_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+          }
+        },
+        {
+          "name": "Callibri Yellow (EEG) (1 ch · 250 Hz)",
+          "display_name": "Callibri Yellow (EEG)",
+          "source": "catalog",
+          "device_type": "callibri_eeg",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time.",
+          "technical_detail": "device_type=callibri_eeg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "BrainBit",
+            "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Callibri Yellow in EEG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "FreeEEG32 (32 ch · 512 Hz)",
+          "display_name": "FreeEEG32",
+          "source": "catalog",
+          "device_type": "freeeeg32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroIDSS",
+            "url": "https://github.com/neuroidss/FreeEEG32-beta",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "FreeEEG128 (128 ch · 256 Hz)",
+          "display_name": "FreeEEG128",
+          "source": "catalog",
+          "device_type": "freeeeg128",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroIDSS",
+            "url": "https://github.com/neuroidss/FreeEEG128-alpha",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "IronBCI32 (32 ch · 512 Hz)",
+          "display_name": "IronBCI32",
+          "source": "catalog",
+          "device_type": "ironbci_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "PiEEG",
+            "url": "https://www.pieeg.com/store/ironbci-32",
+            "hint": "opens the manufacturer's site",
+            "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "PiEEG (8 ch · 250 Hz)",
+          "display_name": "PiEEG",
+          "source": "catalog",
+          "device_type": "pieeg",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): BrainFlow 5.24.0 loses EEG polarity. Recording and playback require a verified driver that preserves signed voltages on Raspberry Pi.",
+          "technical_detail": "device_type=pieeg · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "PiEEG",
+            "url": "https://www.pieeg.com/store/pieeg",
+            "hint": "opens the manufacturer's site",
+            "model_note": "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. Recording and playback are unavailable."
+          }
+        },
+        {
+          "name": "Enophone (4 ch · 250 Hz)",
+          "display_name": "Enophone",
+          "source": "catalog",
+          "device_type": "enophone",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
+          "technical_detail": "device_type=enophone · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "ENO",
+            "url": "https://www.eno.fm/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Original Enophone. Pair via Bluetooth before connecting to local BrainFlow."
           }
         },
         {
@@ -1508,7 +1932,7 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 2,
+        "works_today": 4,
         "simulated": 0,
         "planned": 0
       },
@@ -1553,7 +1977,7 @@
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "52 Hz inertial motion stream over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
@@ -1574,13 +1998,55 @@
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "52 Hz inertial motion stream over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Muse 2016 (4 ch · 256 Hz)",
+          "display_name": "Muse 2016",
+          "source": "catalog",
+          "device_type": "muse_2016",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "technical_detail": "device_type=muse_2016 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Legacy Muse 2016. Local Bluetooth Low Energy. EEG and motion only."
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Muse 2016 via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse 2016 via BLED112",
+          "source": "catalog",
+          "device_type": "muse_2016_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (adapter implemented · not yet hardware-qualified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+          "technical_detail": "device_type=muse_2016_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
           },
           "secondary_modality": true
         }
@@ -2042,12 +2508,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 3,
+        "works_today": 7,
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 3 works today · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓3 · ◈1 · ○1",
+      "status_breakdown": "✓ 7 works today · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓7 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -2124,6 +2590,86 @@
           }
         },
         {
+          "name": "Callibri Yellow (ECG) (125 Hz)",
+          "display_name": "Callibri Yellow (ECG)",
+          "source": "catalog",
+          "device_type": "callibri_ecg",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time.",
+          "technical_detail": "device_type=callibri_ecg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "BrainBit",
+            "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Callibri Yellow in ECG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "FreeEEG32 (32 ch · 512 Hz)",
+          "display_name": "FreeEEG32",
+          "source": "catalog",
+          "device_type": "freeeeg32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroIDSS",
+            "url": "https://github.com/neuroidss/FreeEEG32-beta",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "FreeEEG128 (128 ch · 256 Hz)",
+          "display_name": "FreeEEG128",
+          "source": "catalog",
+          "device_type": "freeeeg128",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroIDSS",
+            "url": "https://github.com/neuroidss/FreeEEG128-alpha",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "IronBCI32 (32 ch · 512 Hz)",
+          "display_name": "IronBCI32",
+          "source": "catalog",
+          "device_type": "ironbci_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "PiEEG",
+            "url": "https://www.pieeg.com/store/ironbci-32",
+            "hint": "opens the manufacturer's site",
+            "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
           "name": "Synthetic Heart Rate",
           "display_name": "Synthetic Heart Rate",
           "source": "catalog",
@@ -2157,7 +2703,7 @@
           }
         }
       ],
-      "note": "Live capture uses direct local BLE; Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
+      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Select ECG rows for FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -2211,7 +2757,7 @@
           "x": 213.0,
           "y": 261.1,
           "lx": 32,
-          "ly": 298.0,
+          "ly": 344.0,
           "align": "end"
         }
       },
@@ -2280,7 +2826,7 @@
             "x": 213.0,
             "y": 261.1,
             "lx": 32,
-            "ly": 298.0,
+            "ly": 344.0,
             "align": "end"
           }
         },
@@ -2289,7 +2835,7 @@
             "x": 213.0,
             "y": 268.1,
             "lx": 32,
-            "ly": 298.0,
+            "ly": 344.0,
             "align": "end"
           }
         },
@@ -2298,7 +2844,7 @@
             "x": 213.0,
             "y": 256.1,
             "lx": 32,
-            "ly": 298.0,
+            "ly": 344.0,
             "align": "end"
           }
         }
@@ -2327,7 +2873,7 @@
           "x": 230.0,
           "y": 299.9,
           "lx": 32,
-          "ly": 344.0,
+          "ly": 390.0,
           "align": "end"
         }
       },
@@ -2373,7 +2919,7 @@
             "x": 230.0,
             "y": 299.9,
             "lx": 32,
-            "ly": 344.0,
+            "ly": 390.0,
             "align": "end"
           }
         },
@@ -2382,7 +2928,7 @@
             "x": 230.0,
             "y": 299.9,
             "lx": 32,
-            "ly": 344.0,
+            "ly": 390.0,
             "align": "end"
           }
         },
@@ -2391,7 +2937,7 @@
             "x": 230.0,
             "y": 299.9,
             "lx": 32,
-            "ly": 344.0,
+            "ly": 528.0,
             "align": "end"
           }
         }
@@ -2421,7 +2967,7 @@
           "x": 106.0,
           "y": 392.2,
           "lx": 32,
-          "ly": 436.0,
+          "ly": 482.0,
           "align": "end"
         },
         "back": {
@@ -2511,7 +3057,7 @@
             "x": 106.0,
             "y": 392.2,
             "lx": 32,
-            "ly": 436.0,
+            "ly": 482.0,
             "align": "end"
           },
           "back": {
@@ -2527,7 +3073,7 @@
             "x": 113.0,
             "y": 392.2,
             "lx": 32,
-            "ly": 436.0,
+            "ly": 482.0,
             "align": "end"
           },
           "back": {
@@ -2834,6 +3380,218 @@
             "lx": 428,
             "ly": 386.2,
             "align": "start"
+          }
+        }
+      }
+    },
+    {
+      "id": "surface-emg",
+      "site": "Muscle surface (placement varies)",
+      "modality": "Surface electromyography (sEMG)",
+      "direction": "measures",
+      "status": "works_today",
+      "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 4,
+        "simulated": 0,
+        "planned": 2
+      },
+      "status_breakdown": "✓ 4 works today · ○ 2 planned",
+      "callout_status": "✓4 · ○2",
+      "has_simulated": false,
+      "views": [
+        "front",
+        "back"
+      ],
+      "pos": {
+        "front": {
+          "x": 142.0,
+          "y": 234.2,
+          "lx": 32,
+          "ly": 298.0,
+          "align": "end"
+        },
+        "back": {
+          "x": 142.0,
+          "y": 234.2,
+          "lx": 32,
+          "ly": 228.2,
+          "align": "end"
+        }
+      },
+      "short_label": "Surface EMG",
+      "wave_kind": "semg",
+      "summary": "Surface electrodes record electrical activity from the muscle being observed. The upper arm is an example. Placement depends on the muscle and recording setup.",
+      "devices": [
+        {
+          "name": "Callibri Yellow (EMG) (1000 Hz)",
+          "display_name": "Callibri Yellow (EMG)",
+          "source": "catalog",
+          "device_type": "callibri_emg",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time.",
+          "technical_detail": "device_type=callibri_emg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "BrainBit",
+            "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Callibri Yellow in EMG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "OYMotion gForcePro (500 Hz)",
+          "display_name": "OYMotion gForcePro",
+          "source": "catalog",
+          "device_type": "gforce_pro",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+          "technical_detail": "device_type=gforce_pro · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://developer.oymotion.com/gForcePro/gForcePro/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Armband with 8 surface EMG channels. Windows drivers return raw counts. Recording and playback are unavailable."
+          }
+        },
+        {
+          "name": "OYMotion gForceDual (500 Hz)",
+          "display_name": "OYMotion gForceDual",
+          "source": "catalog",
+          "device_type": "gforce_dual",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+          "technical_detail": "device_type=gforce_dual · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://www.oymotion.com/en/product51/171",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Wristband with 2 surface EMG channels. Windows drivers return raw counts. Recording and playback are unavailable."
+          }
+        },
+        {
+          "name": "FreeEEG32 (32 ch · 512 Hz)",
+          "display_name": "FreeEEG32",
+          "source": "catalog",
+          "device_type": "freeeeg32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroIDSS",
+            "url": "https://github.com/neuroidss/FreeEEG32-beta",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "FreeEEG128 (128 ch · 256 Hz)",
+          "display_name": "FreeEEG128",
+          "source": "catalog",
+          "device_type": "freeeeg128",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroIDSS",
+            "url": "https://github.com/neuroidss/FreeEEG128-alpha",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        },
+        {
+          "name": "IronBCI32 (32 ch · 512 Hz)",
+          "display_name": "IronBCI32",
+          "source": "catalog",
+          "device_type": "ironbci_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+          "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "PiEEG",
+            "url": "https://www.pieeg.com/store/ironbci-32",
+            "hint": "opens the manufacturer's site",
+            "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
+          }
+        }
+      ],
+      "note": "Callibri EMG has a dedicated profile. FreeEEG32, FreeEEG128 and IronBCI32 require an explicit EMG channel assignment. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 142.0,
+            "y": 234.2,
+            "lx": 32,
+            "ly": 298.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 142.0,
+            "y": 234.2,
+            "lx": 32,
+            "ly": 228.2,
+            "align": "end"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 149.0,
+            "y": 234.2,
+            "lx": 32,
+            "ly": 298.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 149.0,
+            "y": 234.2,
+            "lx": 32,
+            "ly": 228.2,
+            "align": "end"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 135.0,
+            "y": 234.2,
+            "lx": 32,
+            "ly": 298.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 135.0,
+            "y": 234.2,
+            "lx": 32,
+            "ly": 228.2,
+            "align": "end"
           }
         }
       }
@@ -3373,7 +4131,7 @@
           "x": 98.0,
           "y": 436.2,
           "lx": 32,
-          "ly": 482.0,
+          "ly": 528.0,
           "align": "end",
           "x2": 362.0,
           "y2": 436.2
@@ -3411,7 +4169,7 @@
             "x": 98.0,
             "y": 436.2,
             "lx": 32,
-            "ly": 482.0,
+            "ly": 528.0,
             "align": "end",
             "x2": 362.0,
             "y2": 436.2
@@ -3431,7 +4189,7 @@
             "x": 105.0,
             "y": 436.2,
             "lx": 32,
-            "ly": 482.0,
+            "ly": 528.0,
             "align": "end",
             "x2": 355.0,
             "y2": 436.2
@@ -3492,7 +4250,7 @@
           "x": 112.0,
           "y": 364.2,
           "lx": 32,
-          "ly": 390.0,
+          "ly": 436.0,
           "align": "end"
         },
         "back": {
@@ -3534,7 +4292,7 @@
             "x": 112.0,
             "y": 364.2,
             "lx": 32,
-            "ly": 390.0,
+            "ly": 436.0,
             "align": "end"
           },
           "back": {
@@ -3550,7 +4308,7 @@
             "x": 119.0,
             "y": 364.2,
             "lx": 32,
-            "ly": 390.0,
+            "ly": 436.0,
             "align": "end"
           },
           "back": {
@@ -9715,12 +10473,12 @@
                         336.0
                       ],
                       [
-                        140.0,
-                        248.0
+                        136.0,
+                        244.0
                       ],
                       [
-                        140.0,
-                        172.0
+                        136.0,
+                        176.0
                       ],
                       [
                         200.0,
@@ -11116,8 +11874,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 11,
-        "implemented_devices": 11,
+        "catalog_devices": 23,
+        "implemented_devices": 20,
         "note": "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)"
       },
       {
@@ -11168,6 +11926,9 @@
           "openbci_ganglion",
           "muse_2",
           "muse_s",
+          "muse_2016",
+          "muse_2016_bled",
+          "enophone",
           "neurosity_crown",
           "brainbit",
           "brainbit_bled"
@@ -11185,9 +11946,14 @@
         "recommended": [
           "openbci_cyton",
           "openbci_cyton_daisy",
+          "callibri_eeg",
+          "freeeeg32",
+          "freeeeg128",
+          "ironbci_32",
           "lsl_stream"
         ],
         "planned": [
+          "pieeg",
           "emotiv_epoc_x"
         ]
       },
@@ -11642,6 +12408,251 @@
         }
       },
       {
+        "device_type": "muse_2016",
+        "anchor_id": "muse_2016",
+        "display_name": "Muse 2016",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use local BrainFlow with Bluetooth Low Energy. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+        "technical_detail": "device_type=muse_2016 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://choosemuse.com/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Legacy Muse 2016. Local Bluetooth Low Energy. EEG and motion only."
+        }
+      },
+      {
+        "device_type": "muse_2016_bled",
+        "anchor_id": "muse_2016_bled",
+        "display_name": "Muse 2016 via BLED112",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Supply the dongle serial port for the deprecated BLED112 driver. Four EEG channels at 256 Hz and motion at 52 Hz. No optical pulse channel.",
+        "technical_detail": "device_type=muse_2016_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://choosemuse.com/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+        }
+      },
+      {
+        "device_type": "enophone",
+        "anchor_id": "enophone",
+        "display_name": "Enophone",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "ENO",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Pair the headphones over Bluetooth first. Supply the Bluetooth address on Linux. Windows and macOS can discover it. Four EEG channels at 250 Hz.",
+        "technical_detail": "device_type=enophone · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "ENO",
+          "url": "https://www.eno.fm/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Original Enophone. Pair via Bluetooth before connecting to local BrainFlow."
+        }
+      },
+      {
+        "device_type": "pieeg",
+        "anchor_id": "pieeg",
+        "display_name": "PiEEG",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "PiEEG",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Raspberry Pi (planned)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): BrainFlow 5.24.0 loses EEG polarity. Recording and playback require a verified driver that preserves signed voltages on Raspberry Pi.",
+        "technical_detail": "device_type=pieeg · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "PiEEG",
+          "url": "https://www.pieeg.com/store/pieeg",
+          "hint": "opens the manufacturer's site",
+          "model_note": "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. Recording and playback are unavailable."
+        }
+      },
+      {
         "device_type": "neurosity_crown",
         "anchor_id": "neurosity_crown",
         "display_name": "Neurosity Crown",
@@ -11894,6 +12905,368 @@
           "url": "https://brainbit.com/hardware-solutions/brainbit-headband/",
           "hint": "opens the manufacturer's site",
           "model_note": "Same headband with a BLED112 dongle. This legacy driver requires a serial port."
+        }
+      },
+      {
+        "device_type": "callibri_eeg",
+        "anchor_id": "callibri_eeg",
+        "display_name": "Callibri Yellow (EEG)",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "BrainBit",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EEG channel at 250 Hz using the standard electrodes. Select one Callibri mode at a time.",
+        "technical_detail": "device_type=callibri_eeg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "BrainBit",
+          "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Callibri Yellow in EEG mode. Select one mode at a time. The link covers the Callibri family."
+        }
+      },
+      {
+        "device_type": "callibri_emg",
+        "anchor_id": "callibri_emg",
+        "display_name": "Callibri Yellow (EMG)",
+        "category": "biofeedback",
+        "modality_label": "Surface EMG",
+        "site_ids": [
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "surface-emg",
+        "manufacturer_name": "BrainBit",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One EMG channel at 1000 Hz using the standard electrodes. Select one Callibri mode at a time.",
+        "technical_detail": "device_type=callibri_emg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "BrainBit",
+          "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Callibri Yellow in EMG mode. Select one mode at a time. The link covers the Callibri family."
+        }
+      },
+      {
+        "device_type": "callibri_ecg",
+        "anchor_id": "callibri_ecg",
+        "display_name": "Callibri Yellow (ECG)",
+        "category": "biofeedback",
+        "modality_label": "ECG voltage",
+        "site_ids": [
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "chest-ecg",
+        "manufacturer_name": "BrainBit",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local BrainFlow on Windows 10 or later or macOS. One ECG channel at 125 Hz using the standard electrodes. Select one Callibri mode at a time.",
+        "technical_detail": "device_type=callibri_ecg · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "BrainBit",
+          "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Callibri Yellow in ECG mode. Select one mode at a time. The link covers the Callibri family."
+        }
+      },
+      {
+        "device_type": "freeeeg32",
+        "anchor_id": "freeeeg32",
+        "display_name": "FreeEEG32",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "surface-emg",
+          "chest-ecg",
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Muscle surface (placement varies)",
+          "Chest (Precordium)",
+          "Scalp"
+        ],
+        "primary_site_id": "surface-emg",
+        "manufacturer_name": "NeuroIDSS",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+        "technical_detail": "device_type=freeeeg32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "NeuroIDSS",
+          "url": "https://github.com/neuroidss/FreeEEG32-beta",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+        }
+      },
+      {
+        "device_type": "freeeeg128",
+        "anchor_id": "freeeeg128",
+        "display_name": "FreeEEG128",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "surface-emg",
+          "chest-ecg",
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Muscle surface (placement varies)",
+          "Chest (Precordium)",
+          "Scalp"
+        ],
+        "primary_site_id": "surface-emg",
+        "manufacturer_name": "NeuroIDSS",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 128 shared inputs at 256 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+        "technical_detail": "device_type=freeeeg128 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "NeuroIDSS",
+          "url": "https://github.com/neuroidss/FreeEEG128-alpha",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Open hardware project. Serial input. Assign each shared row to EEG, EMG or ECG."
+        }
+      },
+      {
+        "device_type": "ironbci_32",
+        "anchor_id": "ironbci_32",
+        "display_name": "IronBCI32",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "surface-emg",
+          "chest-ecg",
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Muscle surface (placement varies)",
+          "Chest (Precordium)",
+          "Scalp"
+        ],
+        "primary_site_id": "surface-emg",
+        "manufacturer_name": "PiEEG",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Use the local serial port. 32 shared inputs at 512 Hz. Each input defaults to EEG and may be assigned to EMG or ECG for this connection.",
+        "technical_detail": "device_type=ironbci_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "PiEEG",
+          "url": "https://www.pieeg.com/store/ironbci-32",
+          "hint": "opens the manufacturer's site",
+          "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
         }
       },
       {
@@ -13108,6 +14481,100 @@
           "manufacturer": "Terra",
           "url": "https://tryterra.co/",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "gforce_pro",
+        "anchor_id": "gforce_pro",
+        "display_name": "OYMotion gForcePro",
+        "category": "biofeedback",
+        "modality_label": "Surface EMG",
+        "site_ids": [
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "surface-emg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+        "technical_detail": "device_type=gforce_pro · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://developer.oymotion.com/gForcePro/gForcePro/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Armband with 8 surface EMG channels. Windows drivers return raw counts. Recording and playback are unavailable."
+        }
+      },
+      {
+        "device_type": "gforce_dual",
+        "anchor_id": "gforce_dual",
+        "display_name": "OYMotion gForceDual",
+        "category": "biofeedback",
+        "modality_label": "Surface EMG",
+        "site_ids": [
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "surface-emg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Windows (planned)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+        "technical_detail": "device_type=gforce_dual · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://www.oymotion.com/en/product51/171",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Wristband with 2 surface EMG channels. Windows drivers return raw counts. Recording and playback are unavailable."
         }
       },
       {
@@ -14933,9 +16400,9 @@
     "schema": "fluctara.sensory-insets.v1",
     "disclaimer": "Regional zoom plates and extended anatomical or room modalities are shown for sensor-placement orientation and architectural transparency. Planned modalities are not integrated yet; Fluctara is not a medical device.",
     "counts": {
-      "whole_body": 19,
+      "whole_body": 20,
       "regional_and_ambient": 13,
-      "total_mapped": 32,
+      "total_mapped": 33,
       "plates": 3
     },
     "reticles_front": [
@@ -15214,10 +16681,10 @@
       },
       {
         "id": "distal-ambient",
-        "title": "Plate III · Palmar Hand, Wrist, Plantar Foot & Contactless Room (10 Sites)",
-        "short_title": "Hand, Foot & Room (10)",
+        "title": "Plate III · Arm, Hand, Foot & Contactless Room (11 Sites)",
+        "short_title": "Limbs & Room (11)",
         "orientation": "Palmar / Plantar Extremities + Bedside Contactless Envelope",
-        "summary": "Three-zone distal and ambient plate resolving palmar eccrine EDA, digital SpO2/haptics, volar wrist Peltier thermal and optical wearables, plantar baropodometry CoP sway, under-mattress BCG, 60 GHz radar, and room actuation.",
+        "summary": "Limb and room sensors include surface EMG (placement varies), upper-arm CGM, palmar EDA, digital SpO2 and haptics, wrist thermal and optical wearables, plantar baropodometry CoP sway, under-mattress BCG, 60 GHz radar, and room actuation.",
         "citation": "Boucsein et al. (2012); Choi et al. (2020); Winter (1995); Pino et al. (2017); Rasch et al. (2007).",
         "viewBox": "0 0 460 320",
         "outline_path": "M172 170L172 132Q156 120 156 96L158 76Q162 68 166 76L168 92L170 46Q174 36 178 46L180 80L184 36Q188 26 192 36L194 78L198 42Q202 32 206 42L206 82L212 58Q216 50 220 58L216 102Q218 122 206 132L206 170ZM188 192C206 192 218 208 216 228C214 246 206 258 206 274C206 288 198 294 188 294C176 294 170 286 172 272C174 256 164 240 166 220C168 202 176 192 188 192ZM244 34h66v256h-66z",
@@ -15292,6 +16759,16 @@
             "y": 114,
             "lx": 332,
             "ly": 100,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "surface-emg",
+            "label": "Surface EMG",
+            "x": 202,
+            "y": 118,
+            "lx": 332,
+            "ly": 128,
             "align": "start",
             "is_regional": false
           },
@@ -15950,9 +17427,9 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 13,
-        "open_bridge": 65,
-        "planned_sdk_oauth": 41,
+        "works_today": 16,
+        "open_bridge": 61,
+        "planned_sdk_oauth": 42,
         "excluded_boundary": 35
       }
     },
@@ -16434,7 +17911,7 @@
         "name": "BrainBit LLC",
         "region": "USA",
         "segment": "research-eeg",
-        "models": "BrainBit Headband, BrainBit Flex, Callibri",
+        "models": "BrainBit Headband, Callibri Yellow, BrainBit Flex (planned)",
         "modalities": [
           "EEG",
           "sEMG",
@@ -16442,45 +17919,55 @@
         ],
         "site_ids": [
           "scalp-eeg",
-          "jaw-semg",
+          "surface-emg",
           "chest-ecg"
         ],
         "access_tier": "works_today",
         "transports": [
           "BrainFlow"
         ],
-        "qualification_note": "Only the four-channel BrainBit Headband has local BrainFlow adapters (native and legacy BLED112). Hardware qualification is pending. Flex and Callibri are separate models.",
+        "qualification_note": "The four-channel headband uses native Bluetooth or the legacy BLED112 dongle. Callibri Yellow records one channel in one mode at a time with standard electrodes. Choose EEG, EMG or ECG. Both use local BrainFlow and await hardware verification. Flex remains planned.",
         "catalog_device_types": [
           "brainbit",
-          "brainbit_bled"
+          "brainbit_bled",
+          "callibri_eeg",
+          "callibri_emg",
+          "callibri_ecg"
         ]
       },
       {
         "id": "freeeeg32-neuroidss",
-        "name": "FreeEEG32 / Neuroidss",
+        "name": "FreeEEG32 / NeuroIDSS",
         "region": "Open-Hardware",
         "segment": "research-eeg",
         "models": "FreeEEG32, FreeEEG128",
         "modalities": [
-          "32/128-ch Open EEG"
+          "32/128-ch Open EEG",
+          "sEMG",
+          "ECG"
         ],
         "site_ids": [
-          "scalp-eeg"
+          "scalp-eeg",
+          "surface-emg",
+          "chest-ecg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
-          "BrainFlow",
-          "Web Serial"
+          "BrainFlow (local serial)",
+          "Web Serial (planned)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "FreeEEG32 and FreeEEG128 use a local serial port. Each shared input defaults to EEG. Assigning EMG or ECG replaces EEG on that input for the current connection. Hardware verification is pending. The browser bridge remains planned.",
+        "catalog_device_types": [
+          "freeeeg32",
+          "freeeeg128"
+        ]
       },
       {
         "id": "pieeg",
         "name": "PiEEG",
         "region": "Open-Hardware",
         "segment": "research-eeg",
-        "models": "PiEEG 8 ch, PiEEG 16 ch",
+        "models": "IronBCI32, PiEEG-8 (planned), PiEEG 16 ch (planned)",
         "modalities": [
           "EEG",
           "sEMG",
@@ -16488,14 +17975,18 @@
         ],
         "site_ids": [
           "scalp-eeg",
-          "jaw-semg"
+          "surface-emg",
+          "chest-ecg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
-          "BrainFlow"
+          "BrainFlow (local serial)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Only IronBCI32 has a local serial adapter. Its 32 inputs default to EEG. Each input can carry EMG or ECG instead for that connection. Hardware verification is pending. PiEEG-8 recording and playback remain blocked because BrainFlow 5.24.0 loses EEG polarity. The 16-channel board remains planned.",
+        "catalog_device_types": [
+          "ironbci_32",
+          "pieeg"
+        ]
       },
       {
         "id": "backyard-brains",
@@ -16603,11 +18094,11 @@
         "name": "Interaxon (Muse)",
         "region": "Canada",
         "segment": "consumer-sleep-eeg",
-        "models": "Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
+        "models": "Muse 2016, Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
         "modalities": [
           "Scalp EEG",
-          "Frontal PPG",
-          "Prefrontal fNIRS",
+          "Frontal PPG (Muse 2 and Muse S Gen 2)",
+          "Prefrontal fNIRS (planned)",
           "Head IMU"
         ],
         "site_ids": [
@@ -16622,10 +18113,12 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+        "qualification_note": "Muse 2016 uses local BrainFlow via native Bluetooth or a legacy BLED112 dongle. It provides only four scalp EEG channels and head motion. The Muse 2 and Muse S Gen 2 adapters are separate. Hardware verification is pending. Athena remains untested.",
         "catalog_device_types": [
           "muse_2",
-          "muse_s"
+          "muse_s",
+          "muse_2016",
+          "muse_2016_bled"
         ]
       },
       {
@@ -16837,12 +18330,14 @@
           "scalp-eeg",
           "ears-audio"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
           "BrainFlow"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Only the original Enophone EEG input has a local adapter. Pair the headphones first. Audio control is outside this adapter. Hardware verification is pending.",
+        "catalog_device_types": [
+          "enophone"
+        ]
       },
       {
         "id": "philips-kokoon",
@@ -17568,21 +19063,22 @@
         "name": "OYMotion",
         "region": "China",
         "segment": "myography-biomechanics",
-        "models": "gForcePro, gForceDual",
+        "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels)",
         "modalities": [
-          "8-ch Forearm sEMG",
-          "IMU"
+          "Surface EMG"
         ],
         "site_ids": [
-          "jaw-semg",
-          "hands-haptics"
+          "surface-emg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "planned_sdk_oauth",
         "transports": [
-          "BrainFlow"
+          "BrainFlow (Windows, planned)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "The Windows drivers supply raw EMG counts. Recording and playback remain disabled until channel mapping and conversion to microvolts have been verified.",
+        "catalog_device_types": [
+          "gforce_pro",
+          "gforce_dual"
+        ]
       },
       {
         "id": "advancer-myoware",
@@ -19412,10 +20908,10 @@
         "kind": "sensing",
         "biophysical_class": "Biopotential",
         "name": "Surface EMG (Facial, Jaw, Trapezius & Limb)",
-        "site_id": "jaw-semg",
-        "rate_and_unit": "500–2000 Hz · µV",
-        "status": "planned",
-        "boundary_note": "Planned RMS/MNF envelope and masseter/temporalis EEG artefact veto."
+        "site_id": "surface-emg",
+        "rate_and_unit": "256–1000 Hz · µV",
+        "status": "works_today",
+        "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
       },
       {
         "id": "ecg-mod",
@@ -19423,9 +20919,9 @@
         "biophysical_class": "Biopotential",
         "name": "Single- & Multi-Lead ECG",
         "site_id": "chest-ecg",
-        "rate_and_unit": "130–1000 Hz · mV / ms RR",
+        "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
         "status": "works_today",
-        "boundary_note": "Polar H10 PMD and Movesense HR2/Flash GSP ECG implemented (bench qualification pending); LSL queued."
+        "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
       },
       {
         "id": "egg-mod",
@@ -20200,6 +21696,86 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "muse_2016": {
+        "device_type": "muse_2016",
+        "display_name": "Muse 2016",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "muse_2016_bled": {
+        "device_type": "muse_2016_bled",
+        "display_name": "Muse 2016 via BLED112",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "enophone": {
+        "device_type": "enophone",
+        "display_name": "Enophone",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "pieeg": {
+        "device_type": "pieeg",
+        "display_name": "PiEEG",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "neurosity_crown": {
         "device_type": "neurosity_crown",
         "display_name": "Neurosity Crown",
@@ -20263,6 +21839,126 @@
       "brainbit_bled": {
         "device_type": "brainbit_bled",
         "display_name": "BrainBit via BLED112",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "callibri_eeg": {
+        "device_type": "callibri_eeg",
+        "display_name": "Callibri Yellow (EEG)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "callibri_emg": {
+        "device_type": "callibri_emg",
+        "display_name": "Callibri Yellow (EMG)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "callibri_ecg": {
+        "device_type": "callibri_ecg",
+        "display_name": "Callibri Yellow (ECG)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "freeeeg32": {
+        "device_type": "freeeeg32",
+        "display_name": "FreeEEG32",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "freeeeg128": {
+        "device_type": "freeeeg128",
+        "display_name": "FreeEEG128",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ironbci_32": {
+        "device_type": "ironbci_32",
+        "display_name": "IronBCI32",
         "schema": "fluctara.measure-qualification.v1",
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",
@@ -20740,6 +22436,46 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "gforce_pro": {
+        "device_type": "gforce_pro",
+        "display_name": "OYMotion gForcePro",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "gforce_dual": {
+        "device_type": "gforce_dual",
+        "display_name": "OYMotion gForceDual",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "emotibit": {
         "device_type": "emotibit",
         "display_name": "EmotiBit",
@@ -20927,6 +22663,10 @@
             "Chrome Android",
             "Planned (cloud OAuth)"
           ],
+          "loop_site_ids": [
+            "chest-motion",
+            "chest-ecg"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-cardiac_physio.tsv.gz",
           "a2dp_wireless": false
         },
@@ -20951,6 +22691,9 @@
             "Chrome Android",
             "Planned (cloud OAuth)"
           ],
+          "loop_site_ids": [
+            "chest-hr"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-cardiac_physio.tsv.gz",
           "a2dp_wireless": false
         },
@@ -20972,6 +22715,9 @@
           "platforms": [
             "Chromium desktop",
             "Chrome Android"
+          ],
+          "loop_site_ids": [
+            "chest-hr"
           ],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz",
           "a2dp_wireless": false
@@ -21001,6 +22747,11 @@
             "Chromium desktop",
             "Chrome Android"
           ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "forehead-ppg",
+            "head-imu"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
@@ -21029,6 +22780,297 @@
             "Chromium desktop",
             "Chrome Android"
           ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "forehead-ppg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_2016",
+          "label": "Muse 2016",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_2016_bled",
+          "label": "Muse 2016 via BLED112",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "callibri_eeg",
+          "label": "Callibri Yellow (EEG)",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "callibri_emg",
+          "label": "Callibri Yellow (EMG)",
+          "source": "catalog",
+          "role": "biofeedback",
+          "site_ids": [
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "surface-emg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-emg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "gforce_pro",
+          "label": "OYMotion gForcePro",
+          "source": "catalog",
+          "role": "biofeedback",
+          "site_ids": [
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-emg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "gforce_dual",
+          "label": "OYMotion gForceDual",
+          "source": "catalog",
+          "role": "biofeedback",
+          "site_ids": [
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Windows (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-emg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "callibri_ecg",
+          "label": "Callibri Yellow (ECG)",
+          "source": "catalog",
+          "role": "biofeedback",
+          "site_ids": [
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Chest (Precordium)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-ecg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "freeeeg32",
+          "label": "FreeEEG32",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "freeeeg128",
+          "label": "FreeEEG128",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ironbci_32",
+          "label": "IronBCI32",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "pieeg",
+          "label": "PiEEG",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Raspberry Pi (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "enophone",
+          "label": "Enophone",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
@@ -21050,6 +23092,9 @@
           "platforms": [
             "Local desktop host"
           ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
@@ -21070,6 +23115,9 @@
           ],
           "platforms": [
             "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
           ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
@@ -21094,6 +23142,9 @@
             "Local desktop host",
             "Planned (vendor SDK)"
           ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
@@ -21117,6 +23168,9 @@
             "Local desktop host",
             "Chromium desktop",
             "Chrome Android"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
           ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
@@ -21144,6 +23198,9 @@
             "Firefox desktop (151+)",
             "Chrome Android"
           ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
@@ -21170,6 +23227,9 @@
             "Firefox desktop (151+)",
             "Chrome Android"
           ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
@@ -21191,6 +23251,9 @@
           "platforms": [
             "Local desktop host"
           ],
+          "loop_site_ids": [
+            "wrist-emotibit"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-eda-ppg_physio.tsv.gz",
           "a2dp_wireless": false
         },
@@ -21211,6 +23274,9 @@
           ],
           "platforms": [
             "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
           ],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
@@ -21234,6 +23300,9 @@
             "Chromium desktop",
             "Chrome Android"
           ],
+          "loop_site_ids": [
+            "forehead-fnirs"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_nirs.snirf",
           "a2dp_wireless": false
         },
@@ -21255,6 +23324,9 @@
           "platforms": [
             "Planned (cloud OAuth)"
           ],
+          "loop_site_ids": [
+            "wrist-wearables"
+          ],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz",
           "a2dp_wireless": false
         },
@@ -21275,6 +23347,9 @@
           ],
           "platforms": [
             "No published protocol"
+          ],
+          "loop_site_ids": [
+            "wrist-apollo"
           ],
           "bids_file": "sub-01_ses-01_task-fluctara_events.tsv",
           "a2dp_wireless": false
