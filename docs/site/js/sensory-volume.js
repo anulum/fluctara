@@ -1511,10 +1511,11 @@ export function mountVolume(root, select, fallback) {
 			: null;
 		drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, probe };
 	};
-	overlay.onpointermove = (e) => {
+	function advanceDrag(e) {
 		if (!drag || drag.id !== e.pointerId) return;
 		const dx = e.clientX - drag.x,
 			dy = e.clientY - drag.y;
+		if (dx === 0 && dy === 0) return;
 		if (!drag.moved && Math.hypot(dx, dy) < 4) return;
 		drag.moved = true;
 		if (drag.probe) {
@@ -1523,27 +1524,16 @@ export function mountVolume(root, select, fallback) {
 		} else rotate(dx * 0.012, dy * 0.009);
 		drag.x = e.clientX;
 		drag.y = e.clientY;
-	};
+	}
+	overlay.onpointermove = advanceDrag;
 	// A secondary touch can lose implicit capture while the first still rotates.
 	overlay.onpointercancel = overlay.onlostpointercapture = (e) => {
 		if (drag?.id === e.pointerId) drag = null;
 	};
-	function finishProbeDrag(e) {
-		if (
-			drag.moved &&
-			drag.probe &&
-			drag.probe === atlas &&
-			atlas.probing() &&
-			width &&
-			height
-		) {
-			atlas.step((e.clientX - drag.x) / width, (e.clientY - drag.y) / height);
-		}
-	}
-
 	overlay.onpointerup = (e) => {
 		if (!drag || drag.id !== e.pointerId) return;
-		finishProbeDrag(e);
+		// Release can carry the last displacement, even without a preceding move.
+		advanceDrag(e);
 		if (!drag.moved) {
 			const rect = overlay.getBoundingClientRect();
 			if (atlas?.probing()) {

@@ -2456,11 +2456,14 @@ def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> No
         canvas.scroll_into_view_if_needed()
         box = canvas.bounding_box()
         assert box
+        pose = page.locator(".camera-angles").inner_text()
+        assert "Yaw" in pose
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         page.mouse.down()
         page.mouse.move(box["x"] + 2, box["y"] + 2, steps=6)
         page.mouse.up()
         report.get_by_text("No enabled structure", exact=False).wait_for()
+        assert page.locator(".camera-angles").inner_text() == pose
         assert isolate.input_value() == ""
         assert page.get_by_role("button", name="Place on skin").is_disabled()
         assert sites.input_value() == before
@@ -3758,6 +3761,39 @@ def test_volume_cut_endpoint_selection(public_page: Page, public_site_url: str) 
                 }""",
                 arg=column,
             )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_volume_release_coordinates(public_page: Page, public_site_url: str) -> None:
+    """Apply the distance reported only at release, once per captured rotation."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        overlay = page.locator(".volume-scene canvas[tabindex]")
+        overlay.scroll_into_view_if_needed()
+        page.get_by_text("Yaw 0° · Tilt 0°", exact=True).wait_for()
+        box = overlay.bounding_box()
+        assert box
+        x, y = round(box["x"] + box["width"] / 2), round(box["y"] + box["height"] / 2)
+        session = page.context.new_cdp_session(page)
+        for move, pose in [(False, "Yaw 21° · Tilt 10°"), (True, "Yaw 41° · Tilt 21°")]:
+            page.mouse.move(x, y)
+            page.mouse.down()
+            if move:
+                page.mouse.move(x + 20, y + 10)
+            session.send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseReleased", "button": "left", "x": x + 30, "y": y + 20},
+            )
+            page.get_by_text(pose, exact=True).wait_for(timeout=5000)
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
