@@ -610,7 +610,7 @@ def test_a_venv_on_another_python_refuses_before_anything_changes(tmp_path: Path
     assert result.returncode != 0
     assert "requires Python 3.14, but" in result.stderr
     assert "runs Python 3.12." in result.stderr
-    assert "FLUCTARA_MOVE_PYTHON=1 moves the host to Python 3.14.10" in result.stderr
+    assert "FLUCTARA_MOVE_PYTHON=1 moves the host to Python 3.14.11" in result.stderr
     assert harness.calls == ""
     assert (harness.app_dir / "README.md").read_text() == "base\n"
     assert harness.deployed_sha() == OLD_SHA

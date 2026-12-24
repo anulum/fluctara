@@ -17,7 +17,7 @@ Thank you for your interest in Fluctara.
 Open the repository with **Dev Containers: Reopen in Container** in VS Code,
 or run `devcontainer up --workspace-folder .` with a Docker Engine and the
 [Development Containers CLI](https://github.com/devcontainers/cli). The container
-uses the Python 3.14.10 and Rust 1.100.1 versions used in CI. It installs the
+uses the Python 3.14.11 and Rust 1.100.1 versions used in CI. It installs the
 hash-locked Python development packages and exposes the editable backend in
 `.venv-devcontainer`. The workspace belongs to the non-root development user.
 
@@ -249,7 +249,7 @@ The stable, free-threaded and ARM64 lanes also require Rust 1.100.1.
 ```bash
 mkdir -p .tmp
 bash tools/run_python_compatibility.sh lowest "$(command -v python)" .tmp/python-compatibility-lowest
-bash tools/run_python_compatibility.sh stable "$(uv python find 3.15.2)" .tmp/python-compatibility-315
+bash tools/run_python_compatibility.sh stable "$(uv python find 3.15.3)" .tmp/python-compatibility-315
 ```
 
 Use a fresh output directory for each run. Compatibility jobs retain the
@@ -299,7 +299,7 @@ glibc 2.38. Ubuntu 24.04 provides the glibc 2.39 build and verification
 environment. Each matrix job retains the distributions, checksums and
 installation results as workflow artefacts.
 
-Replay the source job with CPython 3.14.10, Rust 1.100.1 and uv 0.13.15 on
+Replay the source job with CPython 3.14.11, Rust 1.100.1 and uv 0.13.15 on
 Linux x86-64. The source job builds from the Git index. Stage the changes
 you intend to package and check them with `git diff --cached`. The build
 refuses unstaged changes to tracked files. Untracked and ignored files,
@@ -312,7 +312,7 @@ the final archive and checks the extension dependency tree with
 
 ```bash
 mkdir -p .tmp
-uv venv --python 3.14.10 .tmp/release-tools
+uv venv --python 3.14.11 .tmp/release-tools
 uv pip install --python .tmp/release-tools/bin/python --require-hashes \
   -r requirements/ci/requirements-ci-release-packaging-py3.14.txt -r requirements/ci/requirements-ci-python-matrix-builder.txt
 PATH="$PWD/.tmp/release-tools/bin:$PATH" \
@@ -332,7 +332,7 @@ CycloneDX inventory before auditwheel repairs the platform tag.
 Download the six build artefacts for the same commit into `inputs/`, keeping
 each artefact's name as its directory and its `checks/` and `dist/` children
 intact. Run `bash tools/compare_release_builds.sh inputs release` from that
-checkout with Python 3.14.10. The comparison checks both inventories and
+checkout with Python 3.14.11. The comparison checks both inventories and
 their digests before copying the source job outputs and every native wheel
 to a new `release/` directory. Retain all of these files and their
 `SHA256SUMS` together.
@@ -470,7 +470,7 @@ production package and a Cargo Machete report for the Rust workspace.
 Findings are review inputs. A failed scanner remains visible in its workflow
 and diagnostic logs.
 
-Set `REVIEW_DIR` to a writable directory for the reports. Use CPython 3.14.10
+Set `REVIEW_DIR` to a writable directory for the reports. Use CPython 3.14.11
 and Cargo Machete 0.10.1 for the same tool versions as CI.
 
 ```bash

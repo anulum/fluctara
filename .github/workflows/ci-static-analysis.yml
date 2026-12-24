@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
       - name: Audit distributed workflow ownership
         run: python tools/audit_ci_workflow_modularity.py
@@ -89,7 +89,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       - run: >-
           pip install --require-hashes
           -r requirements/ci/requirements-ci-py3.14.txt
@@ -142,7 +142,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-typing-py3.14.txt
       - run: pip install -e . --no-deps
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-licence-py3.14.txt
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually
@@ -308,7 +308,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-lint-py3.14.txt
       - name: Install taplo 0.10.0 at its pinned checksum
         # The release publishes no digest; the SHA-256 is the one recorded at first download for the

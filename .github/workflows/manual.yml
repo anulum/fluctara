@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       - name: Require the version that the tag names
         run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml
       - name: Install the documentation tools and the formula renderer

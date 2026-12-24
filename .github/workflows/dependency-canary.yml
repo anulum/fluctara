@@ -25,9 +25,9 @@ jobs:
       matrix:
         include:
           - lane: latest
-            python-version: "3.14.10"
+            python-version: "3.14.11"
           - lane: prerelease
-            python-version: "3.16.0-alpha.2"
+            python-version: "3.16.0-alpha.3"
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'

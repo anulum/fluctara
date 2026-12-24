@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
       # Only `coverage` (from the lockfile) is needed to combine + report; the
       # package itself is not imported. The source tree from the checkout backs
       # the report (relative_files maps the shard data onto src/fluctara here).

@@ -100,7 +100,7 @@ def test_the_new_environment_is_built_beside_the_running_service(tmp_path: Path)
     stop = harness.calls.splitlines().index("systemctl stop fluctara")
     target = harness.app_dir / "fluctara-rs" / "target"
     before = [
-        harness.position("uv python install 3.14.10"),
+        harness.position("uv python install 3.14.11"),
         harness.position("uv venv"),
         harness.position("new pip download"),
         harness.position("new pip install --require-hashes"),

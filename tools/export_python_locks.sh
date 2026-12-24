@@ -36,8 +36,8 @@ while read -r patch destination; do
     status=1
   fi
 done <<'PROFILES'
-3.14.10 pylock.toml
-3.15.2 pylock.ci-py315.toml
+3.14.11 pylock.toml
+3.15.3 pylock.ci-py315.toml
 PROFILES
 
 exit "$status"

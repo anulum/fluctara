@@ -13,7 +13,7 @@
 # The production interpreter: the floor in pyproject.toml, at the patch level CI runs.
 # uv installs it from the hash-locked deploy/requirements-uv.txt; Ubuntu 24.04 ships no
 # python3.14, and uv checks every interpreter download against its published digest.
-PRODUCTION_PYTHON="3.14.10"
+PRODUCTION_PYTHON="3.14.11"
 
 # Create an empty Python environment with pip and the pinned extension builder. An environment
 # that an interrupted attempt left at the same place is replaced.

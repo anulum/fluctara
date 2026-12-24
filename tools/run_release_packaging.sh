@@ -162,7 +162,7 @@ case "$mode" in
       exit 1
     fi
     export UV_PYTHON_INSTALL_DIR="$output/pythons"
-    versions=(3.14.10 3.14.10t 3.15.2)
+    versions=(3.14.11 3.14.11t 3.15.3)
     uv python install --no-bin "${versions[@]}"
     # The commit clock fixes ZIP timestamps and the generated CycloneDX identity.
     SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)

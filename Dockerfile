@@ -4,7 +4,7 @@
 FROM rust:1.100.1-slim@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS rust-toolchain
 
 # Stage 2: build the native engine wheel for CPython 3.14 from the locked crate graph.
-FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS wheel-builder
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS wheel-builder
 
 # The C and C++ toolchain (ONNX Runtime links the C++ standard library) and the
 # OpenSSL headers for the crates that link it. Debian 13 (trixie) versions are pinned,
@@ -37,7 +37,7 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-builder.txt
 
 # Stage 3: the runtime. Install the application in editable mode with the
 # dependencies pinned and hash-checked by the lock the runtime SBOM describes.
-FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # FFmpeg encodes Studio audio and video exports. Pinned like the builder's packages.
 # The base image lags Debian's security archive: the C library, OpenSSL, Zstandard and

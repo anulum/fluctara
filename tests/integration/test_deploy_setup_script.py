@@ -207,7 +207,7 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     assert f"--require-hashes -r {harness.app_dir}/deploy/requirements-uv.txt" in calls
     # The units hide /home from the service, so its interpreter lies beside the application.
     assert f"uv-env UV_PYTHON_INSTALL_DIR={harness.app_dir.parent}/python" in calls
-    assert f"--managed-python --python 3.14.10 {harness.app_dir}/.venv\n" in calls
+    assert f"--managed-python --python 3.14.11 {harness.app_dir}/.venv\n" in calls
     assert (uv_env / "bin" / "uv").exists()
     lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt"
     installs = [
@@ -222,8 +222,8 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
         calls.index("apt-get install"),
         calls.index("useradd"),
         calls.index("python3 -m venv"),
-        calls.index("uv python install 3.14.10"),
-        calls.index("uv venv --seed --clear --managed-python --python 3.14.10"),
+        calls.index("uv python install 3.14.11"),
+        calls.index("uv venv --seed --clear --managed-python --python 3.14.11"),
         calls.index("maturin develop"),
         calls.index("alembic upgrade head"),
         calls.index("systemctl enable --now fluctara.service"),
