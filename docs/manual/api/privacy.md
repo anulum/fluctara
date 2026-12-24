@@ -39,23 +39,32 @@ The privacy API is owner-scoped by the authenticated user. A versioned registry 
 
 Each purpose in `/registry` carries its own `notice_version`. A decision is current only under the version of its purpose: when the notice of one purpose is revised, decisions for the other purposes stay in force and only that purpose must be decided again. A request that names an earlier version is refused with `409`; a request that omits `notice_version` is recorded under the purpose's current version. `GET /consent` lists each decision with the `notice_version` it was recorded under and the purpose's `current_notice_version`; a decision taken under an earlier notice has the state `missing`. A `403` refusal with the code `privacy_choice_required` names the purpose's `notice_version` beside the `registry_version`.
 
-When a refusal or withdrawal returns `503` with the message
-`Consent cleanup is incomplete. Please retry the request.`, the decision
-has already been recorded if a grant was active. Retry
-`POST /consent/withdraw/{purpose}` to repeat the cleanup. The response
-`withdrawn` says whether an active grant changed on this request.
-A successful retry can return `false` after clearing the remaining data.
+A refusal or withdrawal of `PUR-BIOMETRIC`, `PUR-COGNITIVE` or `PUR-DEVICE`
+records the decision and any outstanding removal together in `rights.db`.
+The pending entry holds the account, purpose and request time. It is internal
+to recovery, is excluded from exports and leaves with account erasure.
 Biometric stores are tried independently. Cognitive results are deleted
 under their own purpose. Device withdrawal attempts both HTTP and WebSocket
 disconnections.
 
-A withdrawal erases at once. It then waits for the requests and socket
-messages that the choice had already admitted, and erases what they have
-stored meanwhile. No new reading is admitted until then: a request in that
-moment is answered with `403` and the reason `choice_changed`, even when the
-choice was given again. The wait ends after ten seconds. If an admitted
-request is still running then, the answer is `503`, and the retry clears
-what it has stored. This order holds within one server process.
+While removal is pending, affected reads and exports return `503` with
+`detail.code` set to `consent_cleanup_pending` and `Retry-After: 15`.
+The same protection applies if the journal cannot be read. Affected socket
+connections are refused. Other accounts and unrelated controls remain available.
+The server retries on startup and every 15 seconds. A new grant first retries
+the removal. If the retry fails, the decision stays denied and the grant
+request returns `503`. No separate acknowledgement is required.
+`POST /consent/withdraw/{purpose}` also retries removal. Its `withdrawn` field
+reports whether an active grant changed in that request. A successful retry
+can therefore return `false`.
+
+A withdrawal erases at once. It then waits for requests and socket messages
+that the choice had already admitted and erases what they have stored meanwhile.
+The wait ends after ten seconds. If an admitted request is still running, the
+server returns `503` and retains the pending entry. The admission register
+covers one server process. Servers sharing the same local journal and lock
+directory serialise retries with grants, but that does not coordinate in-flight
+readings across processes. Keep a single application worker.
 
 A reading that is already on its way when the choice changes is checked
 again just before it is stored. If the choice was withdrawn in between,

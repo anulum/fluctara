@@ -25,6 +25,7 @@ from fluctara.db.deps import Session, get_db
 from fluctara.db.models import Profile
 from fluctara.privacy.adapters import build_default_adapters
 from fluctara.privacy.admissions import choice_admissions
+from fluctara.privacy.cleanup_recovery import ERASED_PURPOSES, CleanupUnavailable, consent_change
 from fluctara.privacy.consent_cleanup import CleanupFailed, run_cleanup
 from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.registry import (
@@ -290,8 +291,14 @@ def run_owned_job(
     coordinator: RightsCoordinator,
 ) -> Any:
     """Execute or replay an authenticated rights job with stable HTTP errors."""
-    if coordinator.store.get_job(user_id, job_id) is None:
+    job = coordinator.store.get_job(user_id, job_id)
+    if job is None:
         raise HTTPException(404, "Rights job not found")
+    if job["operation"] in {RightsOperation.ACCESS, RightsOperation.PORTABILITY}:
+        from fluctara.privacy.cleanup_reads import unavailable
+
+        if unavailable(user_id, ERASED_PURPOSES):
+            raise CleanupUnavailable()
     try:
         outcome = coordinator.run_job(user_id, job_id)
     except ArtifactRehydrationError as exc:
@@ -313,17 +320,13 @@ async def privacy_copy() -> Any:
     return generate_privacy_copy()
 
 
-_ERASED_PURPOSES = frozenset({"PUR-BIOMETRIC", "PUR-COGNITIVE", "PUR-DEVICE"})
-"""Purposes whose withdrawal erases data or ends a connection."""
-
-
-def _cleanup_choice(purpose: str, user_id: str, db: Session) -> None:
+def _cleanup_choice(purpose: str, user_id: str, db: Session, store: RightsJobStore) -> None:
     """Retry the applicable cleanup even when an earlier request recorded the denial.
 
     Requests that the choice had already admitted are waited for, and what they have stored
     meanwhile is erased as well.
     """
-    if purpose not in _ERASED_PURPOSES:
+    if purpose not in ERASED_PURPOSES:
         return
 
     def cognitive() -> int:
@@ -356,10 +359,9 @@ def _cleanup_choice(purpose: str, user_id: str, db: Session) -> None:
 
     try:
         choice_admissions.erase(user_id, purpose, clean)
+        store.finish_cleanup(user_id, purpose)
     except CleanupFailed:
-        raise HTTPException(
-            503, "Consent cleanup is incomplete. Please retry the request."
-        ) from None
+        raise CleanupUnavailable() from None
 
 
 @router.post("/consent")
@@ -388,21 +390,29 @@ def record_consent(
     retention = RETENTION_PROFILES[definition.retention_profile]
     if req.granted and not retention.approved:
         raise HTTPException(409, "Purpose is unavailable until its retention profile is approved")
-    store.record_grant(
-        user_id,
-        purpose,
-        notice_version,
-        granted=req.granted,
-        decision_code=("deny.gpc" if req.source == "browser.gpc" else "user.choice"),
-        policy_region=req.policy_region,
-        decision_source=req.source,
-        expires_at=_consent_expiry(req.duration_days),
-    )
-    if not req.granted:
-        _cleanup_choice(purpose, user_id, db)
-    return next(
-        choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
-    )
+    with consent_change(store, user_id, purpose):
+        if (
+            req.granted
+            and purpose in ERASED_PURPOSES
+            and purpose in store.pending_purposes(user_id)
+        ):
+            _cleanup_choice(purpose, user_id, db, store)
+        store.record_grant(
+            user_id,
+            purpose,
+            notice_version,
+            granted=req.granted,
+            erase_on_denial=purpose in ERASED_PURPOSES,
+            decision_code=("deny.gpc" if req.source == "browser.gpc" else "user.choice"),
+            policy_region=req.policy_region,
+            decision_source=req.source,
+            expires_at=_consent_expiry(req.duration_days),
+        )
+        if not req.granted:
+            _cleanup_choice(purpose, user_id, db, store)
+        return next(
+            choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
+        )
 
 
 @router.get("/consent")
@@ -432,22 +442,26 @@ def withdraw_consent(
     cognitive assessment results (``RET-COGNITIVE``).
     """
     purpose = _require_purpose(purpose)
-    current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
-    withdrawn = bool(current.get(purpose, {}).get("granted"))
-    if withdrawn:
-        current_choice = current[purpose]
-        store.record_grant(
-            user_id,
-            purpose,
-            notice_version_for(purpose),
-            granted=False,
-            decision_code="user.withdrawal",
-            policy_region=str(current_choice["policy_region"]),
-            decision_source="user.withdrawal",
-            expires_at=_consent_expiry(365),
-        )
-    _cleanup_choice(purpose, user_id, db)
-    return {"withdrawn": withdrawn}
+    with consent_change(store, user_id, purpose):
+        current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
+        withdrawn = bool(current.get(purpose, {}).get("granted"))
+        if withdrawn:
+            current_choice = current[purpose]
+            store.record_grant(
+                user_id,
+                purpose,
+                notice_version_for(purpose),
+                granted=False,
+                erase_on_denial=purpose in ERASED_PURPOSES,
+                decision_code="user.withdrawal",
+                policy_region=str(current_choice["policy_region"]),
+                decision_source="user.withdrawal",
+                expires_at=_consent_expiry(365),
+            )
+        elif purpose in ERASED_PURPOSES:
+            store.repeat_cleanup(user_id, purpose)
+        _cleanup_choice(purpose, user_id, db, store)
+        return {"withdrawn": withdrawn}
 
 
 @router.post("/restrictions")

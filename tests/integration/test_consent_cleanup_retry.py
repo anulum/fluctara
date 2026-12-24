@@ -18,10 +18,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import sessions
-from fluctara.api.v1.privacy import device_choice_given
+from fluctara.api.v1.privacy import device_choice_given, get_rights_store
 from fluctara.db.sessions import SessionStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.biometric_retention import BIOMETRIC_FORGETTERS, forget_biometric_data
+from fluctara.privacy.cleanup_recovery import retry_pending_cleanup
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.recording_store_support import recording_files
 
@@ -61,13 +62,30 @@ def test_repeat_withdrawal_after_delete_failure(
         )
         failed = client.post(withdraw)
         assert failed.status_code == 503
-        assert "retry" in failed.json()["detail"].lower()
+        assert "retry" in failed.json()["detail"]["message"].lower()
         assert "private failure details" not in failed.text + caplog.text
         assert any(
             "forget_session_recordings (IntegrityError)" in r.message and _OWNER not in r.message
             for r in caplog.records
         )
         assert sessions.get_store().recording_sample_count(sid) == 1
+        grant = {"purpose": purpose, "granted": True}
+        for reply in (
+            client.get(url),
+            client.get(url + "/summary"),
+            client.get("/api/v1/privacy/export"),
+            client.post(_CHOICE, json=grant),
+        ):
+            assert reply.status_code == 503
+            assert reply.headers["Retry-After"] == "15"
+            assert reply.json()["detail"]["code"] == "consent_cleanup_pending"
+        assert client.get("/api/v1/health-data/types").is_success
+        assert client.get("/api/v1/genus/results").is_success
+        assert client.get(
+            "/api/v1/sessions",
+            headers={"Authorization": f"Bearer {create_token('other-account', _AUTH_SECRET)}"},
+        ).is_success
+        assert client.get(_CHOICE).json()[0]["granted"] is False
         blocker.execute("DROP TRIGGER stop_erase")
     assert client.post(url, json=sample).status_code == 403
     assert client.post(withdraw).json() == {"withdrawn": False}
@@ -194,6 +212,8 @@ def test_retry_cognitive_cleanup(client: TestClient, explicit_denial: bool) -> N
         )
         assert failed.status_code == 503
         assert "private cognitive error" not in failed.text
+        assert client.get("/api/v1/genus/results").status_code == 503
+        assert client.get("/api/v1/sessions").is_success
         assert client.post(score, json=payload).status_code == 403
         with get_session() as db:
             assert (
@@ -210,3 +230,39 @@ def test_retry_cognitive_cleanup(client: TestClient, explicit_denial: bool) -> N
             db.query(GenericStore).filter_by(engine="cognitive_results", user_id=_OWNER).count()
             == 0
         )
+
+
+def test_new_grant_finishes_earlier_deletion_before_admission(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """A new grant never revives old samples or requires another acknowledgement."""
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    assert client.post(_CHOICE, json=grant).is_success
+    sid = client.post("/api/v1/sessions", json={}).json()["id"]
+    url = f"/api/v1/sessions/{sid}/recording"
+    assert client.post(url, json={"samples": [{"t_s": 1, "heart_rate": 73}]}).is_success
+    with closing(sqlite3.connect(tmp_path / "sessions.db")) as db:
+        db.execute(
+            "CREATE TRIGGER fail_delete BEFORE DELETE ON session_recordings "
+            "BEGIN SELECT RAISE(ABORT,'failed'); END"
+        )
+        assert client.post(_CHOICE, json={**grant, "granted": False}).status_code == 503
+        assert client.post(_CHOICE, json=grant).status_code == 503
+        [earlier_request] = get_rights_store().pending_cleanups()
+        assert earlier_request == (_OWNER, "PUR-BIOMETRIC")
+        db.execute("DROP TRIGGER fail_delete")
+    assert client.post(_CHOICE, json=grant).is_success
+    assert client.get(url).json()["samples"] == []
+    assert client.post(url, json={"samples": [{"t_s": 2, "heart_rate": 61}]}).is_success
+    retry_pending_cleanup(*earlier_request)
+    assert client.get(url).json()["sample_count"] == 1
+
+
+def test_repeat_personalisation_withdrawal_has_no_erasure_job(client: TestClient) -> None:
+    """A choice without an erasure policy never enters the recovery queue."""
+    purpose = "PUR-PERSONALISE"
+    assert client.post(_CHOICE, json={"purpose": purpose, "granted": True}).is_success
+    url = f"{_CHOICE}/withdraw/{purpose}"
+    assert client.post(url).json() == {"withdrawn": True}
+    assert client.post(url).json() == {"withdrawn": False}
+    assert get_rights_store().pending_cleanups() == []

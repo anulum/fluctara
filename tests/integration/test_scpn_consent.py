@@ -23,7 +23,7 @@ from fluctara.api.v1.scpn import clear_scpn_bridges
 from fluctara.platform.auth import create_token
 from fluctara.scpn.kuramoto_compiler import register_calibration_passport_loader
 from fluctara.server import _AUTH_SECRET, create_app
-from tests.overtaking_support import withdraw_beside
+from tests.overtaking_support import renew_elsewhere, withdraw_beside
 
 _COMPILE = "/api/v1/scpn/compile"
 _CONSENT = "/api/v1/privacy/consent"
@@ -143,7 +143,7 @@ def test_negative_choice_also_forgets_the_program(client: TestClient) -> None:
 
 
 def test_withdrawal_during_compile_cancels_pending_installations(client: TestClient) -> None:
-    """Hold passport lookup until a real withdrawal has erased and a re-grant is recorded."""
+    """Hold passport lookup until a withdrawal has erased and another server has the new grant."""
     assert client.post(_CONSENT, json=_GRANT).status_code == 200
     assert (
         client.post(_CONSENT, json={"purpose": "PUR-PERSONALISE", "granted": True}).status_code
@@ -165,7 +165,7 @@ def test_withdrawal_during_compile_cancels_pending_installations(client: TestCli
             try:
                 assert started.wait(timeout=25)
                 withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
-                assert client.post(_CONSENT, json=_GRANT).status_code == 200
+                renew_elsewhere("solver", "PUR-BIOMETRIC")
             finally:
                 resume.set()
             assert pending.result(timeout=25).status_code == 409

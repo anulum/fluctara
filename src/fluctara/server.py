@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import anyio
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
@@ -180,9 +180,14 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     async def _lifespan(app_: FastAPI) -> AsyncIterator[dict[str, object]]:
         """Keep shared stores until every server and its owned threads have stopped."""
         from fluctara.platform.service_storage import drain_worker, service_storage
+        from fluctara.privacy.cleanup_recovery import cleanup_worker
 
         with service_storage():
-            async with drain_worker("recovery") as submit, _running(app_, submit) as state:
+            async with (
+                drain_worker("recovery") as submit,
+                _running(app_, submit) as state,
+                cleanup_worker(),
+            ):
                 yield state
 
     @asynccontextmanager
@@ -329,7 +334,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # no longer publishes it either), so production mounts no /openapi.json,
     # /docs, or /redoc at all. Development and tests keep them.
     expose_schema = not is_production()
+    from fluctara.privacy.cleanup_reads import protect_pending_reads
+
     app = _UnitAnnotatedAPI(
+        dependencies=[Depends(protect_pending_reads)],
         title="Fluctara",
         version=__version__,
         description=_API_DESCRIPTION,

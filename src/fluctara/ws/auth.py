@@ -129,6 +129,13 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
 
+    from fluctara.privacy.cleanup_reads import unavailable
+
+    purposes: frozenset[str] = getattr(ws.state, "cleanup_purposes", frozenset())
+    if bool(purposes) and await anyio.to_thread.run_sync(unavailable, result["user_id"], purposes):
+        await ws.close(code=status.WS_1013_TRY_AGAIN_LATER, reason="consent_cleanup_pending")
+        return None
+
     ws.state.user_id = result["user_id"]
     ws.state.security_epoch = result["epoch"]
     ws.state.token_exp = float(result["exp"])

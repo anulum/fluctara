@@ -15,7 +15,10 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
+from fluctara.api.v1.privacy import get_rights_store
 from fluctara.privacy.admissions import ChoiceAdmissions
+from fluctara.privacy.registry import notice_version_for
+from fluctara.privacy.rights import RightsJobStore
 
 if TYPE_CHECKING:
     from httpx2 import Response
@@ -60,3 +63,30 @@ def withdraw_beside(pool: ThreadPoolExecutor, withdraw: Callable[[], Response]) 
         assert time.monotonic() < deadline, "the withdrawal neither waited nor ended"
         time.sleep(0.002)
     return withdrawal
+
+
+def renew_elsewhere(subject: str, purpose: str) -> None:
+    """Withdraw and renew a choice as another server does, over its own journal connection.
+
+    The server that holds an admitted request makes a new grant wait for it, so only a second
+    server can renew the choice meanwhile.
+
+    Parameters
+    ----------
+    subject : str
+        Account whose choice changes.
+    purpose : str
+        Purpose that is withdrawn and granted again.
+    """
+    writer = RightsJobStore(get_rights_store().path)
+    try:
+        for granted in (False, True):
+            writer.record_grant(
+                subject,
+                purpose,
+                notice_version_for(purpose),
+                granted=granted,
+                decision_code="test.remote",
+            )
+    finally:
+        writer.close()

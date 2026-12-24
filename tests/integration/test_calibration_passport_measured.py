@@ -29,7 +29,7 @@ from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.server import _AUTH_SECRET, create_app
-from tests.overtaking_support import withdraw_beside
+from tests.overtaking_support import renew_elsewhere, withdraw_beside
 from tests.unit._rr_series import rhythm
 
 PASSPORT = "/api/v1/calibration/passport"
@@ -264,9 +264,10 @@ def test_decision_during_eeg_detection_prevents_a_late_anchor(
         profile = detect(*args, **kwargs)
         assert profile.source == "eeg_measured"
         path = f"/api/v1/privacy/consent/withdraw/{purpose}"
-        withdrawals.append(withdraw_beside(pool, lambda: other.post(path)))
         if renew:
-            _as(user, purpose)
+            renew_elsewhere(user, purpose)
+        else:
+            withdrawals.append(withdraw_beside(pool, lambda: other.post(path)))
         return profile
 
     monkeypatch.setattr(iaf, "detect_iaf_from_eeg", interleave)
@@ -274,7 +275,8 @@ def test_decision_during_eeg_detection_prevents_a_late_anchor(
         response = client.post(
             f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
         )
-    assert [reply.result().json() for reply in withdrawals] == [{"withdrawn": True}]
+    answers = [reply.result().json() for reply in withdrawals]
+    assert answers == ([] if renew else [{"withdrawn": True}])
     assert response.status_code == 403
     detail = response.json()["detail"]
     assert detail["code"] == "privacy_choice_required"

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 import fluctara.db.engine as db_engine
 from fluctara.platform.auth import create_token, get_auth_secret
-from tests.overtaking_support import withdraw_beside
+from tests.overtaking_support import renew_elsewhere, withdraw_beside
 
 
 @pytest.fixture
@@ -61,11 +61,12 @@ def test_withdrawal_overtakes_admitted_action(
     # Real requests cannot schedule a withdrawal precisely between admission
     # and mutation. Delay only the call and run the actual store method once.
     def after_withdrawal(*args: Any, **kwargs: Any) -> Any:
-        """Commit a real withdrawal before resuming the admitted call."""
+        """Commit a real withdrawal, or another server's renewal, before the admitted call."""
         path = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
-        withdrawals.append(withdraw_beside(pool, lambda: client.post(path)))
         if renew:
-            grant_biometrics(subject)
+            renew_elsewhere(subject, "PUR-BIOMETRIC")
+        else:
+            withdrawals.append(withdraw_beside(pool, lambda: client.post(path)))
         return original(*args, **kwargs)
 
     with (
@@ -83,7 +84,8 @@ def test_withdrawal_overtakes_admitted_action(
             else:
                 ws.send_json({"action": action, "share": "room", "evs_score": 82})
                 result = ws.receive_json()
-        assert [reply.result().json() for reply in withdrawals] == [{"withdrawn": True}]
+        answers = [reply.result().json() for reply in withdrawals]
+        assert answers == ([] if renew else [{"withdrawn": True}])
         seat = client.get(path).json()["participants"][0]
         assert (seat["share"], seat["evs_score"]) == ("none", None)
         with Session(room_engine) as reader:

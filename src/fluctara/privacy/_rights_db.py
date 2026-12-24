@@ -125,6 +125,12 @@ class RightsDatabase:
                     PRIMARY KEY(job_id, component_id),
                     FOREIGN KEY(job_id) REFERENCES rights_jobs(job_id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS rights_pending_cleanup (
+                    subject_id TEXT NOT NULL,
+                    purpose_id TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    PRIMARY KEY(subject_id, purpose_id)
+                );
                 CREATE TABLE IF NOT EXISTS rights_grants (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     subject_id TEXT NOT NULL,

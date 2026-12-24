@@ -28,11 +28,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason, require_biometric_choice
+from fluctara.api.v1.xrcompat import forget_eye_tracking
+from fluctara.db.engine import get_session
+from fluctara.intelligence.continuous_monitor_compat import get_continuous_monitor_compat_service
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.privacy.admissions import choice_admissions
+from fluctara.voiceai.suite import VoiceAI
 from tests.overtaking_support import withdraw_beside
 
-_WITHDRAW = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
+_CONSENT = "/api/v1/privacy/consent"
+_WITHDRAW = f"{_CONSENT}/withdraw/PUR-BIOMETRIC"
 _BASELINE = "/api/v2/monitor/baseline"
 _OUTCOMES = "/api/v1/data/outcomes"
 _VOICE = "/api/v1/voiceai/voice"
@@ -132,13 +137,48 @@ def test_reading_of_an_overtaken_request_is_erased(
             assert checked.wait(_WAIT_SECONDS)
             withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
             assert not withdrawal.done(), "the withdrawal left an admitted request behind"
-            assert stored() == 0, "the first pass erases at once"
+            # HTTP reads are now unavailable until the second pass. Verify the
+            # first pass independently against the live stores while the writer waits.
+            with get_session() as db:
+                if path.startswith(_XR):
+                    assert forget_eye_tracking(owner, db) == 0
+                    read = f"{_XR}/eye-tracking/{body['session_id']}/analysis"
+                elif path.startswith(_VOICE):
+                    assert VoiceAI(db=db).get_biomarker_history(owner, 1) == []
+                    read = f"{_VOICE}/history"
+                else:
+                    service = get_continuous_monitor_compat_service()
+                    assert service.get_baseline(owner).get("avg_heart_rate") != 61.0
+                    read = f"{_BASELINE}/{owner}"
+            assert client.get(read).status_code == 503
             assert biometric_choice_refusal_reason(owner) == "withdrawn"
             resume.set()
             assert request.result(_WAIT_SECONDS).status_code == 200
         reply = withdrawal.result(_WAIT_SECONDS)
     assert (reply.status_code, reply.json()) == (200, {"withdrawn": True})
     assert stored() == 0
+
+
+def test_a_new_choice_waits_for_the_erasure(client: TestClient, owner: str) -> None:
+    """The grant is stored after the overtaken reading is erased, and later readings stay."""
+    path, body, stored = _baseline(client, owner)
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    with ThreadPoolExecutor(3) as pool:
+        with _held_after_the_check() as (checked, resume):
+            request = pool.submit(client.post, path, json=body)
+            assert checked.wait(_WAIT_SECONDS)
+            withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
+            renewal = pool.submit(client.post, _CONSENT, json=grant)
+            with pytest.raises(TimeoutError):
+                renewal.result(0.5)
+            assert biometric_choice_refusal_reason(owner) == "withdrawn"
+            resume.set()
+            assert request.result(_WAIT_SECONDS).status_code == 200
+        assert withdrawal.result(_WAIT_SECONDS).status_code == 200
+        assert renewal.result(_WAIT_SECONDS).status_code == 200
+    assert stored() == 0
+    assert client.post(path, json=body).status_code == 200
+    assert stored() == 1
 
 
 @pytest.mark.parametrize("prepare", [_baseline, _outcome])

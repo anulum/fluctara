@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 
-from fluctara.privacy._rights_db import RightsDatabase
+from fluctara.privacy._pending_cleanup import CleanupJournal
 from fluctara.privacy._rights_types import (
     GrantStatus,
     _safe_code,
@@ -28,7 +28,7 @@ from fluctara.privacy.registry import (
 )
 
 
-class SubjectChoices(RightsDatabase):
+class SubjectChoices(CleanupJournal):
     """Record grants and restrictions and purge both atomically."""
 
     def record_grant(
@@ -42,6 +42,7 @@ class SubjectChoices(RightsDatabase):
         policy_region: str = "unknown",
         decision_source: str = "legacy.unspecified",
         expires_at: str | None = None,
+        erase_on_denial: bool = False,
     ) -> None:
         """Persist a purpose-specific processing grant."""
         if purpose_id not in PURPOSES:
@@ -53,7 +54,7 @@ class SubjectChoices(RightsDatabase):
             expiry = datetime.fromisoformat(expires_at)
             if expiry.tzinfo is None:
                 raise ValueError("expires_at must include a timezone")
-        with self._lock:
+        with self._lock, self._conn:
             self._conn.execute(
                 """
                 INSERT INTO rights_grants(
@@ -73,7 +74,8 @@ class SubjectChoices(RightsDatabase):
                     self._timestamp(),
                 ),
             )
-            self._conn.commit()
+            if erase_on_denial and not granted:
+                self._enqueue_cleanup(subject_id, purpose_id)
 
     def active_grant(self, subject_id: str, purpose_id: str, notice_version: str) -> bool:
         """Return the active processing grant for a purpose, if any."""
@@ -372,6 +374,9 @@ class SubjectChoices(RightsDatabase):
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
+                self._conn.execute(
+                    "DELETE FROM rights_pending_cleanup WHERE subject_id=?", (subject_id,)
+                )
                 grants = self._conn.execute(
                     "DELETE FROM rights_grants WHERE subject_id=?", (subject_id,)
                 ).rowcount
