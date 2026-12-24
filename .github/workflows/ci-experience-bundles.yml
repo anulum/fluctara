@@ -35,11 +35,7 @@ jobs:
           toolchain: 1.100.1
       - name: Install the original native runtime and media tools
         run: |
-          # The runner's Microsoft package source is unused here and has refused requests
-          # (HTTP 403), failing the update; drop it first.
-          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -delete
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo bash tools/install_ubuntu_packages.sh ffmpeg e2fsprogs
           python -m venv .venv
           . .venv/bin/activate
           pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt

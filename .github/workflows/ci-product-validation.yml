@@ -46,11 +46,7 @@ jobs:
           PY
       - name: Provision explicit disposable export volume and codecs
         run: |
-          # The runner's Microsoft package source is unused here and has refused requests
-          # (HTTP 403), failing the update; drop it first.
-          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -delete
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo bash tools/install_ubuntu_packages.sh ffmpeg e2fsprogs
           umask 077
           image="$RUNNER_TEMP/fluctara-studio-exports.ext4"
           truncate -s 3072M "$image"
@@ -111,12 +107,7 @@ jobs:
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-browser-py3.14.txt
       - run: pip install -e . --no-deps
       - name: Install the actual offer-preview encoder
-        run: |
-          # The runner's Microsoft package source is unused here and has refused requests
-          # (HTTP 403), failing the update; drop it first.
-          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -delete
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
+        run: sudo bash tools/install_ubuntu_packages.sh ffmpeg
       - run: python -m playwright install --with-deps chromium
       - name: Panel smoke (no silent skips)
         run: |
