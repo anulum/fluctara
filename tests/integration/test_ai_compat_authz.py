@@ -20,32 +20,28 @@ only ever sees their own profile.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.aicompat as ai_module
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 _E = "/api/v3/ai"
 _BIO = {"focus_score": 60.0, "eeg_beta": 30.0, "eeg_gamma": 10.0}
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None)
-
-
-@pytest.fixture(scope="module")
-def app_client() -> TestClient:
-    return TestClient(create_app())
-
-
-@pytest.fixture(autouse=True)
-def reset_state() -> None:
-    ai_module._sessions.clear()
-    ai_module._profiles.clear()
+@pytest.fixture
+def app_client(app: FastAPI) -> Iterator[TestClient]:
+    """Leave the client anonymous unless a request supplies its own bearer token."""
+    try:
+        yield TestClient(app)
+    finally:
+        for user in ("alice", "bob"):
+            ai_module.erase_user_data(user)
 
 
 def _auth(uid: str) -> dict[str, str]:
@@ -85,8 +81,11 @@ class TestStatusConfinement:
 
 
 class TestUpdateConfinement:
-    def test_foreign_cannot_update_another_users_session(self, app_client: TestClient) -> None:
+    def test_foreign_cannot_update_another_users_session(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         sid = _alice_session(app_client)
+        grant_biometrics("bob")
         r = app_client.post(
             f"{_E}/session/update",
             json={"session_id": sid, "current_biometrics": _BIO},
@@ -94,8 +93,19 @@ class TestUpdateConfinement:
         )
         assert r.status_code == 404
 
-    def test_owner_can_update_own_session(self, app_client: TestClient) -> None:
+    def test_owner_can_update_own_session(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         sid = _alice_session(app_client)
+        grant_biometrics("bob")
+        denied = app_client.post(
+            f"{_E}/session/update",
+            json={"session_id": sid, "current_biometrics": _BIO},
+            headers=_auth("alice"),
+        )
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("alice")
         r = app_client.post(
             f"{_E}/session/update",
             json={"session_id": sid, "current_biometrics": _BIO},
@@ -104,13 +114,18 @@ class TestUpdateConfinement:
         assert r.status_code == 200
         assert r.json()["adjustments"] == 1
 
-    def test_foreign_update_does_not_mutate(self, app_client: TestClient) -> None:
+    def test_foreign_update_does_not_mutate(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         sid = _alice_session(app_client)
-        app_client.post(
+        grant_biometrics("bob")
+        grant_biometrics("alice")
+        foreign = app_client.post(
             f"{_E}/session/update",
             json={"session_id": sid, "current_biometrics": _BIO},
             headers=_auth("bob"),
         )
+        assert foreign.status_code == 404
         # Alice's session is untouched — her first update is still adjustment #1.
         owner = app_client.post(
             f"{_E}/session/update",
@@ -121,9 +136,13 @@ class TestUpdateConfinement:
 
 
 class TestEndConfinement:
-    def test_foreign_cannot_end_another_users_session(self, app_client: TestClient) -> None:
+    def test_foreign_cannot_end_another_users_session(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         sid = _alice_session(app_client)
-        # Bob's end must not delete alice's session.
+        grant_biometrics("bob")
+        grant_biometrics("alice")
+        # Bob's own grant cannot authorise ending Alice's session.
         assert (
             app_client.post(
                 f"{_E}/session/end",

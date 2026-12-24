@@ -9,32 +9,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.xrcompat import erase_user_data
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the XR routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.xrcompat.require_biometric_choice", lambda user_id: None)
+def _cleanup_xr() -> Iterator[None]:
+    """Release the sessions and rooms hosted by this suite's authenticated caller."""
+    yield
+    erase_user_data("test_user")
 
 
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
-
-
-def _as(user_id: str) -> TestClient:
-    # A second authenticated caller; XR room state is module-global.
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
-    return c
+def _headers(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_token(user_id, _AUTH_SECRET)}"}
 
 
 class TestXRCompat:
@@ -44,7 +38,7 @@ class TestXRCompat:
         """Session and room counts span the platform, so only an operator reads them."""
         assert client.get("/api/v3/xr/status").status_code == 403
         monkeypatch.setenv(OPERATOR_ENV, "xr-operator")
-        r = _as("xr-operator").get("/api/v3/xr/status")
+        r = client.get("/api/v3/xr/status", headers=_headers("xr-operator"))
         assert r.status_code == 200
         body = r.json()
         assert body["available"] is True
@@ -65,7 +59,9 @@ class TestXRCompat:
         r = client.get("/api/v3/xr/environments/BOGUS")
         assert r.status_code == 404
 
-    def test_session_lifecycle(self, client: TestClient) -> None:
+    def test_session_lifecycle(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         r = client.post(
             "/api/v3/xr/session/start",
             json={"user_id": "u1", "environment": "ocean_horizon", "duration_minutes": 15},
@@ -89,23 +85,35 @@ class TestXRCompat:
         assert r3.status_code == 200
         assert "source_id" in r3.json()
 
-        # eye tracking
-        r4 = client.post(
-            "/api/v3/xr/eye-tracking/record",
-            json={
-                "session_id": sid,
-                "fixations": [
-                    {"x": 0.5, "y": 0.5, "duration_ms": 250},
-                    {"x": 0.6, "y": 0.4, "duration_ms": 180},
-                ],
-            },
-        )
+        # The body at startup named u1, but only the token owner controls the session.
+        assert r.json()["user_id"] == "test_user"
+        path = "/api/v3/xr/eye-tracking/record"
+        analysis = f"/api/v3/xr/eye-tracking/{sid}/analysis"
+        payload = {
+            "session_id": sid,
+            "fixations": [
+                {"x": 0.5, "y": 0.5, "duration_ms": 250},
+                {"x": 0.6, "y": 0.4, "duration_ms": 180},
+            ],
+        }
+        grant_biometrics("u1")
+        foreign = client.post(path, json=payload, headers=_headers("u1"))
+        assert foreign.status_code == 404
+        denied = client.post(path, json=payload)
+        assert denied.status_code == 403
+        assert denied.json()["detail"]["reason"] == "missing_grant"
+        assert client.get(analysis).json()["fixation_count"] == 0
+        grant_biometrics("test_user")
+        r4 = client.post(path, json=payload)
         assert r4.status_code == 200
         assert r4.json()["recorded"] == 2
 
         r5 = client.get(f"/api/v3/xr/eye-tracking/{sid}/analysis")
         assert r5.status_code == 200
         assert r5.json()["fixation_count"] == 2
+
+        assert r5.json()["average_duration_ms"] == 215.0
+        assert client.get(analysis, headers=_headers("u1")).status_code == 404
 
         # end
         r6 = client.post(f"/api/v3/xr/session/{sid}/end")
@@ -133,7 +141,7 @@ class TestXRCompat:
         assert r.json()["host_user_id"] == "test_user"
         room_id = r.json()["room_id"]
         # join as a distinct authenticated caller
-        r2 = _as("guest1").post(f"/api/v3/xr/social/room/{room_id}/join")
+        r2 = client.post(f"/api/v3/xr/social/room/{room_id}/join", headers=_headers("guest1"))
         assert r2.status_code == 200
         assert "guest1" in r2.json()["participants"]
 
@@ -157,7 +165,10 @@ class TestXRSessionErrorPaths:
         )
         assert r.status_code == 404
 
-    def test_eye_tracking_record_unknown_session(self, client: TestClient) -> None:
+    def test_eye_tracking_record_unknown_session(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("test_user")
         r = client.post(
             "/api/v3/xr/eye-tracking/record",
             json={"session_id": "nonexistent", "fixations": []},
@@ -187,7 +198,7 @@ class TestXRSocialRoomEdgeCases:
             json={"name": "Tiny", "max_participants": 1},
         )
         room_id = r.json()["room_id"]
-        r2 = _as("guest").post(f"/api/v3/xr/social/room/{room_id}/join")
+        r2 = client.post(f"/api/v3/xr/social/room/{room_id}/join", headers=_headers("guest"))
         assert r2.status_code == 409
 
     def test_room_join_idempotent(self, client: TestClient) -> None:
