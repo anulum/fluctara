@@ -243,7 +243,7 @@ compatible wheel. The public Dependency Canary runs Tuesdays at 05:37 UTC
 and supports manual dispatch. It resolves the latest compatible dependencies
 and reports the separate CPython 3.16 alpha results.
 
-Replay a lane with uv 0.13.15 and the Python interpreter listed in the workflow.
+Replay a lane with uv 0.14.0 and the Python interpreter listed in the workflow.
 The stable, free-threaded and ARM64 lanes also require Rust 1.100.1.
 
 ```bash
@@ -262,7 +262,7 @@ interpreter details and the locks used for the run.
 continue to work. The CI text locks pin the development, full runtime and Rust
 builder dependencies with distribution hashes. Generate a text lock for the
 target Python version, then export its Linux x86-64 PEP 751 profile with uv
-0.13.15 and Taplo 0.10.0. The 3.15 profile reuses the 3.14 package pins
+0.14.0 and Taplo 0.10.0. The 3.15 profile reuses the 3.14 package pins
 where applicable.
 The default `pylock.toml` targets the production CPython 3.14.
 
@@ -299,7 +299,7 @@ glibc 2.38. Ubuntu 24.04 provides the glibc 2.39 build and verification
 environment. Each matrix job retains the distributions, checksums and
 installation results as workflow artefacts.
 
-Replay the source job with CPython 3.14.11, Rust 1.100.1 and uv 0.13.15 on
+Replay the source job with CPython 3.14.11, Rust 1.100.1 and uv 0.14.0 on
 Linux x86-64. The source job builds from the Git index. Stage the changes
 you intend to package and check them with `git diff --cached`. The build
 refuses unstaged changes to tracked files. Untracked and ignored files,

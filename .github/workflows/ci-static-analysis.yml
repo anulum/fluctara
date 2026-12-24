@@ -322,7 +322,7 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/taplo"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.15"
+          version: "0.14.0"
           enable-cache: false
       - name: Check the Python CI lock exports
         env:
