@@ -12,8 +12,6 @@ operations keep the ordinary consent refusal. Account controls and unrelated dat
 available when a storage failure persists.
 """
 
-from __future__ import annotations
-
 import sqlite3
 
 import anyio

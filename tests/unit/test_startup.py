@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import os
 import subprocess
@@ -343,6 +344,27 @@ def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> No
         if policy.path_prefix == ("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews")
     )
     assert vote_limiter.requests_per_window == 1000
+
+
+def test_shared_route_dependencies_expose_resolved_types() -> None:
+    """FastAPI can inspect shared dependencies without evaluating annotation strings."""
+    from collections.abc import Generator
+
+    from fastapi import Request
+    from starlette.requests import HTTPConnection
+
+    from fluctara.api.v1.deps import get_current_user_id, require_operator
+    from fluctara.db.deps import Session, get_db
+    from fluctara.privacy.cleanup_reads import protect_pending_reads
+
+    for dependency in (get_current_user_id, require_operator):
+        signature = inspect.signature(dependency)
+        assert signature.parameters["request"].annotation is Request
+        assert signature.return_annotation is str
+    protection = inspect.signature(protect_pending_reads)
+    assert protection.parameters["request"].annotation is HTTPConnection
+    assert protection.return_annotation is None
+    assert inspect.signature(get_db).return_annotation == Generator[Session]
 
 
 @pytest.mark.timeout(perf_budget(90.0))
