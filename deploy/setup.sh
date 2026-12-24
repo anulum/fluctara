@@ -216,6 +216,9 @@ ENVEOF
 #   $4  data directory
 #   $5  log directory
 #   $6  backup directory
+#
+# The proxy keeps an idle connection for 2 minutes and cannot repeat a POST that meets a closing
+# one, so the API keeps idle connections longer (--timeout-keep-alive).
 write_units() {
   cat > "$1/fluctara.service" <<SVCEOF
 [Unit]
@@ -229,7 +232,7 @@ User=${APP_USER}
 Group=${APP_USER}
 WorkingDirectory=$2
 EnvironmentFile=$3
-ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130
 Restart=always
 RestartSec=5
 NoNewPrivileges=true

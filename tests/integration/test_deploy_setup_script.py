@@ -362,7 +362,7 @@ def test_api_unit_carries_proxy_headers_isolation_and_limits(tmp_path: Path) -> 
 
     assert result.returncode == 0, result.stderr
     unit = (harness.systemd_dir / "fluctara.service").read_text()
-    assert "--proxy-headers --forwarded-allow-ips=127.0.0.1" in unit
+    assert "--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130\n" in unit
     assert f"ReadOnlyPaths={harness.app_dir}" in unit
     assert f"ReadWritePaths={harness.data_dir} " in unit
     for limit in (

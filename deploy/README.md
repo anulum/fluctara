@@ -19,7 +19,7 @@ user, application tree, data, environment file and systemd units.
 
 | Concern | On the host |
 | --- | --- |
-| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1` |
+| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130` |
 | Resource limits | `MemoryHigh=2600M`, `MemoryMax=3G`, `CPUQuota=300%`, `CPUWeight=80`, `IOWeight=60` |
 | Mail drain | `fluctara-mail-deliver.timer` (every minute) |
 | User statistics | `fluctara-user-statistics.timer` (daily, 00:15 UTC) |
@@ -216,6 +216,10 @@ log and configuration directories, the environment file (if absent), the databas
 schema, and the two systemd units with the limits above. It does not touch the TLS
 proxy, the firewall or DNS: the host operator installs the FLUCTARA Caddy site and
 points `app.fluctara.com` and `api.fluctara.com` at the host.
+
+A release leaves the two units as they are. When `write_units` in `deploy/setup.sh`
+has changed, edit the unit on the host and run `systemctl daemon-reload` before the
+release restarts the service.
 
 The generated environment file (`root:fluctara`, mode 600) holds separate
 32-byte auth, privacy-HMAC and PHI encryption keys, the eight database paths, the

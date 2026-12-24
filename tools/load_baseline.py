@@ -381,6 +381,8 @@ class ServerProcess:
             str(self.port),
             "--log-level",
             "warning",
+            "--timeout-keep-alive",
+            "130",
         ]
         return (["taskset", "-c", self._cpus] if self._cpus else []) + cmd
 
