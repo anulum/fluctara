@@ -33,7 +33,7 @@ main() {
     return 1
   fi
   environment="$(cat "${PREVIOUS_TREE}/.environment")"
-  if [[ ! "${environment}" =~ ^\.venv(-[0-9]+\.[0-9]+)?$ || ! -x "${APP_DIR}/${environment}/bin/python" ]]; then
+  if [[ ! "${environment}" =~ ^\.venv(-[0-9]+(\.[0-9]+){1,2})?$ || ! -x "${APP_DIR}/${environment}/bin/python" ]]; then
     echo "ABORT: ${APP_DIR}/${environment}, the environment of release ${previous_sha:0:7}, does not exist." >&2
     return 1
   fi

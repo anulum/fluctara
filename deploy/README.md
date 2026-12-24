@@ -175,7 +175,12 @@ The production interpreter is the floor in `pyproject.toml` (`requires-python`),
 at the patch level CI runs; `deploy/python_environment.sh` names it as
 `PRODUCTION_PYTHON`. `deploy/update.sh` compares the staged release's floor with the
 interpreter of `/opt/fluctara/app/.venv` before anything else and refuses a mismatch,
-so a release that raises the floor stops untouched until you ask for the move:
+so a release that raises the floor stops untouched until you ask for the move.
+
+A release that names only a newer patch release, for example 3.14.11 on a host with
+3.14.10, installs on the present interpreter and says so in its last line. Patch
+releases close vulnerabilities, so ask for the move with that release or run the same
+release again with it:
 
 ```bash
 systemctl start anulum-backup-dump.service           # on the host: its snapshot first
@@ -189,14 +194,15 @@ The release then differs from an ordinary one in these points:
   published digest. Ubuntu 24.04 ships no CPython 3.14. The interpreter must not lie
   under `/home`: the units set `ProtectHome=true`, so the service could not open it.
 - Dependencies, native extension, migration rehearsal and dry import run in a new
-  environment `/opt/fluctara/app/.venv-<version>` against the staged tree. The
+  environment `/opt/fluctara/app/.venv-<new version>` against the staged tree. The
   service keeps running on its old source and its old interpreter meanwhile.
-- While the service is stopped, the old environment is renamed to
-  `.venv-<old version>`, the new tree is synced and `.venv` becomes a link to the
-  new environment. This needs no network and no build.
+- While the service is stopped, the new tree is synced and `.venv` becomes a link to
+  the new environment. This needs no network and no build. If `.venv` was a directory,
+  it is renamed to `.venv-<old version>` first; if it was a link, the environment it
+  named keeps its name.
 
-`deploy/rollback.sh` points the link back to the old environment. Delete
-`.venv-<old version>` after the next successful release.
+`deploy/rollback.sh` points the link back to the old environment. Delete the old
+environment after the next successful release.
 
 ## First provisioning
 

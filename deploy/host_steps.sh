@@ -156,12 +156,12 @@ sync_tree() {
   run_as_app rsync -a --checksum --delete "${RUNTIME_EXCLUDES[@]}" "$1/" "$2/"
 }
 
-# Print the "major.minor" version of an environment's interpreter; fails when it does not run.
+# Print the full version of an environment's interpreter; fails when it does not run.
 #
 # Arguments:
 #   $1  Python environment
 python_version() {
-  run_as_app "$1/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null
+  run_as_app "$1/bin/python" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null
 }
 
 # Install a release tree into an environment: the hash-pinned runtime dependency set that the
@@ -173,6 +173,7 @@ python_version() {
 install_release() {
   local python
   python="$(python_version "$2")"
+  python="${python%.*}"
   run_as_app env --chdir="$1" "$2/bin/pip" install --require-hashes \
     -r "docs/trust/sbom/requirements-runtime-py${python}.txt" --quiet
   run_as_app env --chdir="$1" "$2/bin/pip" install --no-deps -e . --quiet

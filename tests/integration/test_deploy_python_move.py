@@ -8,12 +8,14 @@
 """Tests for a release that moves the host to a newer Python (``deploy/update.sh``).
 
 They run the real script on the disposable host of ``test_deploy_update_script``. The
-running environment answers as Python 3.12; stand-ins for ``python3 -m venv`` and ``uv``
-create the new one, whose programs log their calls with the prefix ``new``.
+running environment answers as Python 3.12, or as an earlier patch release of the version
+the release names; stand-ins for ``python3 -m venv`` and ``uv`` create the new one, whose
+programs log their calls with the prefix ``new``.
 """
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,13 +25,19 @@ from tests.integration.test_deploy_update_script import (
     MIGRATION,
     NEW_SHA,
     OLD_SHA,
+    PRODUCTION_PYTHON,
     UpdateHarness,
     _write_stub,
 )
 
 FLOOR = BASE_TREE["pyproject.toml"]
 BUILD_SYSTEM = '[build-system]\nrequires = ["hatchling>=1.27"]\n'
-MOVE = {"FLUCTARA_MOVE_PYTHON": "1", "FLUCTARA_TEST_VENV_PYTHON": "3.12"}
+OLD_PYTHON = "3.12.13"
+MOVE = {"FLUCTARA_MOVE_PYTHON": "1", "FLUCTARA_TEST_VENV_PYTHON": OLD_PYTHON}
+NEW_ENVIRONMENT = Path(f".venv-{PRODUCTION_PYTHON}")
+#: A host on the first patch release of the series that the release names.
+EARLIER_PATCH = {"FLUCTARA_TEST_VENV_PYTHON": "3.14.0"}
+NOTICE = f"This release names Python {PRODUCTION_PYTHON}: FLUCTARA_MOVE_PYTHON=1 moves the host"
 
 
 class MoveHarness(UpdateHarness):
@@ -42,8 +50,8 @@ class MoveHarness(UpdateHarness):
             {"pyproject.toml": BUILD_SYSTEM + FLOOR, "README.md": "release\n", **(release or {})},
         )
         self.link = self.app_dir / ".venv"
-        self.old_environment = self.app_dir / ".venv-3.12"
-        self.new_environment = self.app_dir / ".venv-3.14"
+        self.old_environment = self.app_dir / f".venv-{OLD_PYTHON}"
+        self.new_environment = self.app_dir / NEW_ENVIRONMENT
         self.previous = tmp_path / "opt" / "app-previous"
         self._seed_new_environment()
 
@@ -60,7 +68,7 @@ class MoveHarness(UpdateHarness):
             _write_stub(programs / name, body)
         _write_stub(
             programs / "python",
-            '[[ "$*" == *version_info* ]] && { echo 3.14; exit 0; }\n' + body,
+            f'[[ "$*" == *version_info* ]] && {{ echo {PRODUCTION_PYTHON}; exit 0; }}\n' + body,
         )
         uv = self.tmp / "uv-program"
         _write_stub(
@@ -82,6 +90,13 @@ class MoveHarness(UpdateHarness):
         """Release with the request to move the host."""
         return self.run({**MOVE, **(extra_env or {})})
 
+    def name_environment(self, name: str) -> Path:
+        """Keep the running environment under a name of its own, with ``.venv`` as the link."""
+        environment = self.app_dir / name
+        self.link.rename(environment)
+        self.link.symlink_to(name)
+        return environment
+
     def position(self, text: str) -> int:
         """Line number of the first call that contains the text."""
         return next(i for i, line in enumerate(self.calls.splitlines()) if text in line)
@@ -100,7 +115,7 @@ def test_the_new_environment_is_built_beside_the_running_service(tmp_path: Path)
     stop = harness.calls.splitlines().index("systemctl stop fluctara")
     target = harness.app_dir / "fluctara-rs" / "target"
     before = [
-        harness.position("uv python install 3.14.11"),
+        harness.position(f"uv python install {PRODUCTION_PYTHON}"),
         harness.position("uv venv"),
         harness.position("new pip download"),
         harness.position("new pip install --require-hashes"),
@@ -139,14 +154,14 @@ def test_a_move_keeps_what_the_way_back_needs(tmp_path: Path) -> None:
     result = harness.move()
 
     assert result.returncode == 0, result.stderr
-    assert harness.link.readlink() == Path(".venv-3.14")
+    assert harness.link.readlink() == NEW_ENVIRONMENT
     assert (harness.old_environment / "bin" / "maturin").exists()
     assert not (harness.new_environment / "build-tools").exists()
     assert harness.deployed_sha() == NEW_SHA
     assert (harness.app_dir / "README.md").read_text() == "release\n"
     assert (harness.previous / "README.md").read_text() == "base\n"
     assert (harness.previous / "DEPLOYED_SHA").read_text() == OLD_SHA + "\n"
-    assert (harness.previous / ".environment").read_text() == ".venv-3.12\n"
+    assert (harness.previous / ".environment").read_text() == f".venv-{OLD_PYTHON}\n"
     assert not (harness.previous / ".venv").exists()
     assert not (harness.previous / "fluctara-rs" / "target").exists()
 
@@ -167,20 +182,19 @@ def test_a_failed_build_can_be_repeated(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert harness.calls.count("uv venv --seed --clear") == 2
-    assert harness.link.readlink() == Path(".venv-3.14")
+    assert harness.link.readlink() == NEW_ENVIRONMENT
 
 
 def test_a_host_that_came_back_moves_again(tmp_path: Path) -> None:
     """After a rollback the link names the kept environment, which the next move leaves alone."""
     harness = MoveHarness(tmp_path)
-    harness.link.rename(harness.old_environment)
-    harness.link.symlink_to(".venv-3.12")
+    harness.name_environment(harness.old_environment.name)
     harness.new_environment.mkdir()
 
     result = harness.move()
 
     assert result.returncode == 0, result.stderr
-    assert harness.link.readlink() == Path(".venv-3.14")
+    assert harness.link.readlink() == NEW_ENVIRONMENT
     assert (harness.old_environment / "bin" / "pip").exists()
 
 
@@ -195,7 +209,68 @@ def test_the_way_back_survives_a_failed_release_before_the_move(tmp_path: Path) 
 
     assert result.returncode == 0, result.stderr
     assert (harness.previous / "DEPLOYED_SHA").read_text() == "c" * 40 + "\n"
-    assert (harness.previous / ".environment").read_text() == ".venv-3.12\n"
+    assert (harness.previous / ".environment").read_text() == f".venv-{OLD_PYTHON}\n"
+
+
+def test_a_newer_patch_release_waits_for_the_request(tmp_path: Path) -> None:
+    """The release installs on the present interpreter and says that a newer one is named."""
+    harness = MoveHarness(tmp_path)
+
+    result = harness.run(EARLIER_PATCH)
+
+    assert result.returncode == 0, result.stderr
+    assert harness.deployed_sha() == NEW_SHA
+    assert not harness.link.is_symlink()
+    assert "uv " not in harness.calls
+    assert "Python: 3.14.0\n" in result.stdout
+    assert NOTICE in result.stdout.splitlines()[-1]
+
+
+def test_a_linked_environment_moves_to_a_newer_patch_release(tmp_path: Path) -> None:
+    """The link names the new environment; the one it named before keeps its name."""
+    harness = MoveHarness(tmp_path)
+    before = harness.name_environment(".venv-3.14")
+
+    result = harness.move(EARLIER_PATCH)
+
+    assert result.returncode == 0, result.stderr
+    assert harness.link.readlink() == NEW_ENVIRONMENT
+    assert (before / "bin" / "maturin").exists()
+    assert (harness.previous / ".environment").read_text() == ".venv-3.14\n"
+    assert not (harness.app_dir / ".venv-3.14.0").exists()
+    assert result.stdout.splitlines()[-1] == f"Python: {PRODUCTION_PYTHON}"
+
+
+def test_the_same_release_can_be_run_again_with_the_move(tmp_path: Path) -> None:
+    """After a release on the old interpreter the move needs no other commit."""
+    harness = MoveHarness(tmp_path)
+    kept = tmp_path / "staged-again"
+    shutil.copytree(harness.staged, kept)
+    manifest = harness.manifest.read_text()
+    first = harness.run(EARLIER_PATCH)
+    assert first.returncode == 0, first.stderr
+    kept.rename(harness.staged)
+    harness.manifest.write_text(manifest)
+
+    result = harness.move(EARLIER_PATCH)
+
+    assert result.returncode == 0, result.stderr
+    assert harness.deployed_sha() == NEW_SHA
+    assert harness.link.readlink() == NEW_ENVIRONMENT
+    assert (harness.previous / "DEPLOYED_SHA").read_text() == NEW_SHA + "\n"
+    assert (harness.previous / ".environment").read_text() == ".venv-3.14.0\n"
+
+
+def test_a_request_on_the_named_version_moves_nothing(tmp_path: Path) -> None:
+    """A host that runs the named interpreter already takes the release in place."""
+    harness = MoveHarness(tmp_path)
+
+    result = harness.run({"FLUCTARA_MOVE_PYTHON": "1"})
+
+    assert result.returncode == 0, result.stderr
+    assert not harness.link.is_symlink()
+    assert "uv " not in harness.calls
+    assert result.stdout.splitlines()[-1] == f"Python: {PRODUCTION_PYTHON}"
 
 
 def test_a_kept_environment_is_not_overwritten(tmp_path: Path) -> None:

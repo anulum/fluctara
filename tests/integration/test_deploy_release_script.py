@@ -30,6 +30,7 @@ DEPLOY_FILES = (
     "update.sh",
     "env_file.sh",
     "host_steps.sh",
+    "python_environment.sh",
     "user_statistics_units.sh",
     "consent_proof_units.sh",
 )
@@ -120,7 +121,7 @@ class ReleaseHarness:
         # The updater's interpreter probe answers with the project's Python floor, unlogged.
         _write_stub(
             venv_bin / "python",
-            '[[ "$*" == *version_info* ]] && { echo 3.14; exit 0; }\n'
+            '[[ "$*" == *version_info* ]] && { echo 3.14.0; exit 0; }\n'
             f'echo "$(basename "$0") $*" >> "{self.call_log}"\n',
         )
 

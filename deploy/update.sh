@@ -14,8 +14,8 @@
 # The host keeps no Git checkout: APP_DIR holds the exact committed tree plus the runtime-only paths
 # listed in RUNTIME_EXCLUDES (deploy/host_steps.sh), which the sync never touches.
 #
-# FLUCTARA_MOVE_PYTHON=1 lets a release that needs a newer interpreter build its environment
-# beside the running one and switch to it while the service is stopped.
+# FLUCTARA_MOVE_PYTHON=1 lets a release that names a newer interpreter, a patch release included,
+# build its environment beside the running one and switch to it while the service is stopped.
 set -euo pipefail
 
 main() {
@@ -51,33 +51,38 @@ main() {
   PREVIOUS_TREE="${APP_DIR}-previous"
   local staging_base="${FLUCTARA_STAGING_BASE:-/var/backups/fluctara/staging}"
 
-  # The release is built in place when it runs on the interpreter of the live environment. One
-  # that needs another is built from the staged tree in an environment of its own, because the
-  # running service could not load the new source; that move has to be asked for.
+  # The release is built in place when the live environment satisfies its Python floor. A move to
+  # the interpreter it names has to be asked for: that builds the staged tree in an environment of
+  # its own, because neither source nor interpreter may change under the running service.
   local required running
+  # shellcheck source=deploy/python_environment.sh
+  source "${STAGED_TREE}/deploy/python_environment.sh"
   TREE="${APP_DIR}"
   ENVIRONMENT="${VENV}"
   MOVING=0
   required="$(sed -n 's/^requires-python = ">=\([0-9][0-9]*\.[0-9][0-9]*\)\(\.[0-9]*\)*"$/\1/p' \
     "${STAGED_TREE}/pyproject.toml")"
   running="$(python_version "${VENV}" || true)"
-  if [[ -z "${required}" || "${running}" != "${required}" ]]; then
-    # shellcheck source=deploy/python_environment.sh
-    source "${STAGED_TREE}/deploy/python_environment.sh"
-    KEPT_ENVIRONMENT="${APP_DIR}/.venv-${running}"
-    if [[ "${FLUCTARA_MOVE_PYTHON:-0}" != 1 || -z "${running}" || "${PRODUCTION_PYTHON%.*}" != "${required}" ]]; then
-      echo "ABORT: release ${release_sha:0:7} requires Python ${required:-(undeclared)}," \
-        "but ${VENV} runs Python ${running:-(unavailable)}." >&2
-      echo "FLUCTARA_MOVE_PYTHON=1 moves the host to Python ${PRODUCTION_PYTHON} (deploy/README.md)." >&2
-      return 1
-    fi
-    if [[ ! -L "${VENV}" && -e "${KEPT_ENVIRONMENT}" ]]; then
-      echo "ABORT: ${KEPT_ENVIRONMENT} exists already; the running environment would be kept there." >&2
-      return 1
+  if [[ "${FLUCTARA_MOVE_PYTHON:-0}" == 1 && -n "${running}" && "${running}" != "${PRODUCTION_PYTHON}" \
+      && "${PRODUCTION_PYTHON%.*}" == "${required}" ]]; then
+    # A link already names the environment that stays; a directory gets the name of its version.
+    if [[ -L "${VENV}" ]]; then
+      KEPT_ENVIRONMENT="${APP_DIR}/$(readlink -- "${VENV}")"
+    else
+      KEPT_ENVIRONMENT="${APP_DIR}/.venv-${running}"
+      if [[ -e "${KEPT_ENVIRONMENT}" ]]; then
+        echo "ABORT: ${KEPT_ENVIRONMENT} exists already; the running environment would be kept there." >&2
+        return 1
+      fi
     fi
     TREE="${STAGED_TREE}"
-    ENVIRONMENT="${APP_DIR}/.venv-${required}"
+    ENVIRONMENT="${APP_DIR}/.venv-${PRODUCTION_PYTHON}"
     MOVING=1
+  elif [[ -z "${required}" || "${running%.*}" != "${required}" ]]; then
+    echo "ABORT: release ${release_sha:0:7} requires Python ${required:-(undeclared)}," \
+      "but ${VENV} runs Python ${running:-(unavailable)}." >&2
+    echo "FLUCTARA_MOVE_PYTHON=1 moves the host to Python ${PRODUCTION_PYTHON} (deploy/README.md)." >&2
+    return 1
   fi
   OLD_SHA="$(cat "${APP_DIR}/DEPLOYED_SHA" 2>/dev/null || echo unknown)"
 
@@ -182,6 +187,11 @@ main() {
   echo "=== Update Complete ==="
   echo "Deployed: ${release_sha}"
   echo "Status: $(systemctl is-active "${SERVICE}")"
+  running="$(python_version "${VENV}")"
+  echo "Python: ${running}"
+  if [[ "${running}" != "${PRODUCTION_PYTHON}" ]]; then
+    echo "This release names Python ${PRODUCTION_PYTHON}: FLUCTARA_MOVE_PYTHON=1 moves the host (deploy/README.md)."
+  fi
 }
 
 # Keep the tree of the running release beside the application, for deploy/rollback.sh. A copy

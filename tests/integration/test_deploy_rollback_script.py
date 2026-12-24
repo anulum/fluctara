@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.test_deploy_python_move import MoveHarness
+from tests.integration.test_deploy_python_move import EARLIER_PATCH, MoveHarness
 from tests.integration.test_deploy_update_script import (
     NEW_SHA,
     OLD_SHA,
@@ -93,7 +93,7 @@ def test_a_moved_host_returns_to_its_old_environment(tmp_path: Path) -> None:
     result = _roll_back(harness)
 
     assert result.returncode == 0, result.stderr
-    assert harness.link.readlink() == Path(".venv-3.12")
+    assert harness.link.readlink() == Path(harness.old_environment.name)
     assert (harness.app_dir / "README.md").read_text() == "base\n"
     assert harness.deployed_sha() == OLD_SHA
     assert harness.new_environment.is_dir()
@@ -111,6 +111,20 @@ def test_a_moved_host_returns_to_its_old_environment(tmp_path: Path) -> None:
     assert "Service was stopped for" in result.stdout
     assert "Timer still stopped: fluctara-user-statistics.timer" in result.stdout
     assert "Timer still stopped: fluctara-mail-deliver.timer" not in result.stdout
+
+
+def test_a_linked_environment_becomes_the_way_back(tmp_path: Path) -> None:
+    """An environment named after its series, as earlier moves wrote it, is found again."""
+    harness = MoveHarness(tmp_path)
+    harness.name_environment(".venv-3.14")
+    moved = harness.move(EARLIER_PATCH)
+    assert moved.returncode == 0, moved.stderr
+
+    result = _roll_back(harness)
+
+    assert result.returncode == 0, result.stderr
+    assert harness.link.readlink() == Path(".venv-3.14")
+    assert harness.deployed_sha() == OLD_SHA
 
 
 @pytest.mark.parametrize("rust_changed", [False, True])
@@ -259,7 +273,7 @@ def test_without_a_complete_previous_release_nothing_happens(tmp_path: Path) -> 
     assert harness.calls == ""
 
 
-@pytest.mark.parametrize("name", [".venv-3.11", "../elsewhere"])
+@pytest.mark.parametrize("name", [".venv-3.11", ".venv-3.14.0", "../elsewhere"])
 def test_a_missing_environment_refuses(tmp_path: Path, name: str) -> None:
     """The old release cannot run without its environment, which must lie in the application."""
     harness = _released(UpdateHarness(tmp_path, {"README.md": "release\n"}))

@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -40,6 +41,15 @@ DEPLOY_FILES = (
     "rollback.sh",
     "user_statistics_units.sh",
 )
+
+_VERSION = re.search(
+    r'^PRODUCTION_PYTHON="(.+)"$',
+    (REPO_ROOT / "deploy" / "python_environment.sh").read_text(),
+    re.MULTILINE,
+)
+assert _VERSION is not None
+#: The interpreter that a release names.
+PRODUCTION_PYTHON = _VERSION[1]
 
 OLD_SHA = "a" * 40
 NEW_SHA = "b" * 40
@@ -160,8 +170,8 @@ class UpdateHarness:
         # The interpreter probe answers with FLUCTARA_TEST_VENV_PYTHON and is not logged.
         probe = (
             '[[ "$*" == *version_info* ]] && '
-            '{ [[ -n "${FLUCTARA_TEST_VENV_PYTHON-3.14}" ]] || exit 1; '
-            'echo "${FLUCTARA_TEST_VENV_PYTHON-3.14}"; exit 0; }\n'
+            f'{{ version="${{FLUCTARA_TEST_VENV_PYTHON-{PRODUCTION_PYTHON}}}"; '
+            '[[ -n "$version" ]] || exit 1; echo "$version"; exit 0; }\n'
         )
         _write_stub(
             self.venv_bin / "python",
@@ -605,12 +615,12 @@ def test_a_venv_on_another_python_refuses_before_anything_changes(tmp_path: Path
     """A release for another interpreter stops before backup, sync or install."""
     harness = UpdateHarness(tmp_path, {"README.md": "reviewed\n"})
 
-    result = harness.run({"FLUCTARA_TEST_VENV_PYTHON": "3.12"})
+    result = harness.run({"FLUCTARA_TEST_VENV_PYTHON": "3.12.13"})
 
     assert result.returncode != 0
     assert "requires Python 3.14, but" in result.stderr
-    assert "runs Python 3.12." in result.stderr
-    assert "FLUCTARA_MOVE_PYTHON=1 moves the host to Python 3.14.11" in result.stderr
+    assert "runs Python 3.12.13." in result.stderr
+    assert f"FLUCTARA_MOVE_PYTHON=1 moves the host to Python {PRODUCTION_PYTHON}" in result.stderr
     assert harness.calls == ""
     assert (harness.app_dir / "README.md").read_text() == "base\n"
     assert harness.deployed_sha() == OLD_SHA
