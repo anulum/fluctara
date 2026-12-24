@@ -360,6 +360,10 @@ stored readings without checking the choice and kept them after a withdrawal.
 supplied intensities and keep nothing, but the intensities are brain readings
 too, so they need the same choice (since 2026-11-21); their ``GET`` forms
 analyse a fixed example and stay open.
+``POST /api/v1/fnirs/analyze/activation`` compares baseline and current readings.
+``POST /api/v1/fnirs/analyze/laterality`` compares left and right readings.
+Both require ``PUR-BIOMETRIC`` even though they store no readings.
+Their ``GET`` examples use fixed values and remain available without a grant.
 ``POST /mapping/activation`` and ``POST /mapping/heatmap`` map supplied values
 that may be brain readings and keep nothing, so they need the same choice too
 (owner decision 2026-12-16); their ``GET`` forms map a fixed example and stay

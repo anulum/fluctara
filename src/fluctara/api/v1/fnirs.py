@@ -412,28 +412,40 @@ def analyze_signal_quality_for_frontend() -> Any:
     return _signal_quality(SignalQualityRequest(raw_data=[1.0] * 100, sampling_rate=10.0))
 
 
-@router.post("/analyze/activation")
-def analyze_activation(req: ActivationRequest) -> Any:
+def _activation(req: ActivationRequest) -> dict[str, Any]:
     """Evaluate cortical activation or deactivation relative to baseline."""
     return _STATELESS.analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
+
+
+@router.post("/analyze/activation")
+def analyze_activation(req: ActivationRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Compare the caller's cortical readings after checking biometric consent."""
+    _require_biometric_choice(user_id)
+    return _activation(req)
 
 
 @router.get("/analyze/activation")
 def analyze_activation_for_frontend() -> Any:
     """Return reference cortical activation output for the frontend demo fixture."""
-    return analyze_activation(ActivationRequest(baseline=1.0, current=1.5, threshold_sd=2.0))
+    return _activation(ActivationRequest(baseline=1.0, current=1.5, threshold_sd=2.0))
+
+
+def _laterality(req: LateralityRequest) -> dict[str, Any]:
+    """Compute hemispheric laterality index and dominance label."""
+    return _STATELESS.analyzer.calculate_laterality_index(req.left, req.right)
 
 
 @router.post("/analyze/laterality")
-def analyze_laterality(req: LateralityRequest) -> Any:
-    """Compute hemispheric laterality index and dominance label."""
-    return _STATELESS.analyzer.calculate_laterality_index(req.left, req.right)
+def analyze_laterality(req: LateralityRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Compare the caller's hemispheric readings after checking biometric consent."""
+    _require_biometric_choice(user_id)
+    return _laterality(req)
 
 
 @router.get("/analyze/laterality")
 def analyze_laterality_for_frontend() -> Any:
     """Return reference hemispheric laterality output for the frontend demo fixture."""
-    return analyze_laterality(LateralityRequest(left=0.6, right=0.4))
+    return _laterality(LateralityRequest(left=0.6, right=0.4))
 
 
 # --- Training ---

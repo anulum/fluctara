@@ -130,3 +130,33 @@ def test_forget_biometric_counts_only_the_owners_records() -> None:
         assert suite.forget_biometric("fn-mine") == 2
         assert suite.forget_biometric("fn-mine") == 0
         assert len(suite.list_sessions(user_id="fn-other")) == 1
+
+
+@pytest.mark.parametrize(
+    ("route", "readings", "field", "expected", "example"),
+    [
+        ("activation", {"baseline": 2.0, "current": 1.0}, "delta", -1.0, 0.5),
+        ("laterality", {"left": 1.0, "right": 3.0}, "laterality_index", -0.5, 0.2),
+    ],
+)
+def test_cortical_comparison_choice(
+    route: str, readings: dict[str, float], field: str, expected: float, example: float
+) -> None:
+    """Only the consenting account may submit readings. Fixed examples stay available."""
+    path = f"/api/v1/fnirs/analyze/{route}"
+    alice = _as("fn-compare")
+    refused = alice.post(path, json=readings)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["reason"] == "missing_grant"
+    assert refused.json()["detail"]["purpose"] == "PUR-BIOMETRIC"
+    assert alice.get(path).json()[field] == example
+
+    _grant_biometric("fn-compare")
+    assert alice.post(path, json=readings).json()[field] == expected
+    assert _as("fn-other").post(path, json=readings).status_code == 403
+
+    assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+    assert alice.post(path, json=readings).status_code == 403
+    assert alice.get(path).json()[field] == example

@@ -199,6 +199,8 @@ Existing saved plans keep their original durations.
 
 **Biometric choice.** `/session/start`, `/training/start` and `/training/{id}/feedback` record brain readings, so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`). Withdrawing `PUR-BIOMETRIC` deletes the account's recording sessions and neurofeedback trainings (`RET-BIOMETRIC`); connected-device records are equipment and stay. Until 2026-11-19 these routes stored readings without checking the choice and kept them after a withdrawal. `POST /analyze/hemodynamics` and `POST /analyze/signal-quality` analyse supplied intensities and keep nothing, but the intensities are brain readings too, so they need the same choice (since 2026-11-21); their `GET` forms analyse a fixed example and stay open. `POST /mapping/activation` and `POST /mapping/heatmap` map supplied values that may be brain readings and keep nothing, so they need the same choice too (owner decision 2026-12-16); their `GET` forms map a fixed example and stay open.
 
+`POST /api/v1/fnirs/analyze/activation` compares baseline and current readings. `POST /api/v1/fnirs/analyze/laterality` compares left and right readings. Both require `PUR-BIOMETRIC` even though they store no readings. Their `GET` examples use fixed values and remain available without a grant.
+
 ## Wellness Values
 
 **Module:** `src/fluctara/api/v1/wellnessai.py` **Prefix:** `/api/v1/wellnessai` — 22 endpoints
