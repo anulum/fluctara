@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable
+from importlib.util import find_spec
 from typing import Any, cast
 
 import pytest
@@ -237,64 +238,52 @@ def test_all_routes_503_without_rust(client: TestClient, monkeypatch: pytest.Mon
         assert resp.json()["detail"] == "Rust engine not available"
 
 
-class _RecordingAnalyzer:
-    """Stand-in analyzer that keeps its own R-R buffer."""
-
-    def __init__(self) -> None:
-        """Start with an empty buffer."""
-        self.intervals: list[float] = []
-
-    def add_rr_interval(self, rr_ms: float) -> None:
-        """Buffer one interval."""
-        self.intervals.append(rr_ms)
-
-    def hrv_buffer_len(self) -> int:
-        """Return the number of buffered intervals."""
-        return len(self.intervals)
-
-    def analyze_hrv(self) -> dict[str, float] | None:
-        """Return the mean interval once three are buffered."""
-        if len(self.intervals) < 3:
-            return None
-        return {"mean_rr_ms": sum(self.intervals) / len(self.intervals)}
-
-
-class _RecordingLoop:
-    """Stand-in closed-loop controller with a started flag."""
-
-    def __init__(self) -> None:
-        """Start idle."""
-        self.session_state = "idle"
-
-    def start(self) -> None:
-        """Mark the loop running."""
-        self.session_state = "running"
-
-
 def test_accounts_do_not_share_hrv_buffer_or_loop(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, grant_biometrics: Callable[[str], None]
+    client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
     """One account's R-R intervals and loop start leave another account's state untouched."""
     grant_biometrics("alice")
     grant_biometrics("bob")
-    monkeypatch.setattr(biometrics_module, "_windows", AccountState(biometrics_module._Window))
-    monkeypatch.setattr(biometrics_module, "BiometricsAnalyzer", _RecordingAnalyzer)
-    monkeypatch.setattr(biometrics_module, "ClosedLoopController", _RecordingLoop)
     alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
     bob = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
-    for rr in (800.0, 820.0, 840.0):
-        client.post("/api/v1/biometrics/hrv/add", headers=alice, json={"rr_ms": rr})
-    client.post("/api/v1/biometrics/loop/start", headers=alice)
+    if find_spec("fluctara_engine") is None:
+        for account in (alice, bob):
+            for reply in (
+                client.post("/api/v1/biometrics/hrv/add", headers=account, json={"rr_ms": 800.0}),
+                client.post("/api/v1/biometrics/loop/start", headers=account),
+                client.get("/api/v1/biometrics/hrv/analyze", headers=account),
+                client.get("/api/v1/biometrics/loop/state", headers=account),
+            ):
+                assert reply.status_code == 503
+                assert reply.json()["detail"] == "Rust engine not available"
+        return
+
+    intervals = (800.0, 820.0, 840.0) * 3 + (820.0,)
+    for count, rr in enumerate(intervals, 1):
+        added = client.post("/api/v1/biometrics/hrv/add", headers=alice, json={"rr_ms": rr})
+        assert added.status_code == 200
+        assert added.json() == {"buffer_len": count}
+        if count in (3, 9):
+            assert client.get("/api/v1/biometrics/hrv/analyze", headers=alice).json() == {
+                "status": "insufficient_data",
+                "buffer_len": count,
+            }
+    started = client.post("/api/v1/biometrics/loop/start", headers=alice)
+    assert started.status_code == 200
+    assert started.json() == {"state": "calibrating"}
 
     assert client.get("/api/v1/biometrics/hrv/analyze", headers=bob).json() == {
         "status": "insufficient_data",
         "buffer_len": 0,
     }
     assert client.get("/api/v1/biometrics/loop/state", headers=bob).json() == {"state": "idle"}
-    assert client.get("/api/v1/biometrics/hrv/analyze", headers=alice).json() == {
-        "mean_rr_ms": 820.0
+    analysis = client.get("/api/v1/biometrics/hrv/analyze", headers=alice)
+    assert analysis.status_code == 200
+    assert analysis.json()["mean_rr_ms"] == 820.0
+    assert analysis.json()["mean_hr_bpm"] == pytest.approx(60_000 / 820)
+    assert client.get("/api/v1/biometrics/loop/state", headers=alice).json() == {
+        "state": "calibrating"
     }
-    assert client.get("/api/v1/biometrics/loop/state", headers=alice).json() == {"state": "running"}
 
 
 @pytest.mark.parametrize(
