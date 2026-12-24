@@ -533,7 +533,41 @@ function feedbackLayout(route, wide, width) {
 	};
 }
 
-function drawPaths(ctx, points, state, seconds, width, height, probing) {
+// The cubic parameter is not proportional to screen distance. Keep one
+// cumulative length table per active lane and reuse it until the curve moves.
+function laneTravel() {
+	const steps = 48;
+	const lengths = new Float64Array(steps + 1);
+	let fromX, fromY, control, toX, toY;
+	return (position, fraction, x, y, bend, ax, port) => {
+		if (x !== fromX || y !== fromY || bend !== control || ax !== toX || port !== toY) {
+			fromX = x;
+			fromY = y;
+			control = bend;
+			toX = ax;
+			toY = port;
+			let lastX = x, lastY = y;
+			for (let i = 1; i <= steps; i++) {
+				const [px, py] = position(i / steps);
+				lengths[i] = lengths[i - 1] + Math.hypot(px - lastX, py - lastY);
+				lastX = px;
+				lastY = py;
+			}
+		}
+		const target = fraction * lengths[steps];
+		let low = 0, high = steps;
+		while (high - low > 1) {
+			const mid = (low + high) >> 1;
+			if (lengths[mid] < target) low = mid;
+			else high = mid;
+		}
+		const span = lengths[high] - lengths[low];
+		const part = span ? (target - lengths[low]) / span : 0;
+		return position((low + part) / steps);
+	};
+}
+
+function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 	const gate = state.blocked;
 	const input = '#63ebff',
 		output = '#ffb15d',
@@ -608,7 +642,9 @@ function drawPaths(ctx, points, state, seconds, width, height, probing) {
 			}
 			if (active && state.playing && !state.reduced) {
 				const progress = seconds % 1;
-				const [px, py] = position(measure ? progress : 1 - progress);
+				if (!lanes[index]) lanes[index] = laneTravel();
+				const fraction = measure ? progress : 1 - progress;
+				const [px, py] = lanes[index](position, fraction, x, y, bend, ax, port);
 				ctx.beginPath();
 				ctx.arc(px, py, 4, 0, Math.PI * 2);
 				ctx.fillStyle = '#fff';
@@ -986,6 +1022,7 @@ export function mountVolume(root, select, fallback) {
 		}
 	}
 
+	const lanes = [];
 	function drawSites(locate, anchor, cut, behind, time) {
 		points = projectedSites(
 			ctx,
@@ -998,7 +1035,7 @@ export function mountVolume(root, select, fallback) {
 			behind,
 		);
 		separateMarkers(ctx, points, model.selected, width, height);
-		drawPaths(ctx, points, model, time, width, height, atlas?.probing());
+		drawPaths(ctx, points, model, time, width, height, atlas?.probing(), lanes);
 		if (!model.controller && !atlas?.probing())
 			selectedLabel(ctx, points, model.selected, width, height);
 	}

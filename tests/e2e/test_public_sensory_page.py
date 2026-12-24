@@ -3514,6 +3514,67 @@ def test_cut_feedback_input_keeps_left_port(public_page: Page, public_site_url: 
         page.context.close()
 
 
+def test_feedback_travel_distance(public_page: Page, public_site_url: str) -> None:
+    """Compare both signal directions to SVG arc length through a change of view."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, width=390, height=900
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        canvas = page.locator(".volume-scene canvas").last
+        for width, key in ((390, "Home"), (1360, "End")):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.get_by_label("Cut depth from the front").press(key)
+            if width == 1360:
+                canvas.press("Shift+ArrowRight")
+            canvas.scroll_into_view_if_needed()
+            samples = canvas.evaluate(
+                """async canvas => {
+                    const ctx = canvas.getContext("2d");
+                    const {moveTo, bezierCurveTo, arc} = ctx;
+                    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    const errors = {input: [], output: []};
+                    let start, curve;
+                    ctx.moveTo = function (...p) {
+                        start = p;
+                        return moveTo.apply(this, p);
+                    };
+                    ctx.bezierCurveTo = function (...p) {
+                        curve = "M" + start.join(" ") + " C" + p.join(" ");
+                        return bezierCurveTo.apply(this, p);
+                    };
+                    ctx.arc = function (...args) {
+                        const [x, y, radius] = args;
+                        if (radius === 4 && curve) {
+                            path.setAttribute("d", curve);
+                            const t = document.timeline.currentTime % 1000 / 1000;
+                            const input = this.strokeStyle === "#63ebff";
+                            const point = path.getPointAtLength(path.getTotalLength() *
+                                (input ? t : 1 - t));
+                            const offset = Math.hypot(x - point.x, y - point.y);
+                            errors[input ? "input" : "output"].push(offset);
+                        }
+                        return arc.apply(this, args);
+                    };
+                    try {
+                        const until = performance.now() + 15000;
+                        while ((errors.input.length < 4 || errors.output.length < 4) &&
+                                performance.now() < until) await new Promise(requestAnimationFrame);
+                        return errors;
+                    } finally {
+                        Object.assign(ctx, {moveTo, bezierCurveTo, arc});
+                    }
+                }"""
+            )
+            for direction, offsets in samples.items():
+                assert len(offsets) >= 4, (width, direction, samples)
+                assert max(offsets) < 0.5, (width, direction, max(offsets))
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_volume_cut_animation(public_page: Page, public_site_url: str) -> None:
     """A settled cut can hide every moving source without stopping future input."""
     page, errors, exceptions, external = _open_audited_page(
