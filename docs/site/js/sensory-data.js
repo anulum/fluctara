@@ -610,7 +610,7 @@
         {
           "transport": "cloud_oauth",
           "status": "not_integrated",
-          "requirement": "Needs a Fitbit developer application registered by the operator."
+          "requirement": "Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. The Google Health API requires a new sign-in with Google OAuth. FLUCTARA does not yet offer this connection."
         }
       ],
       "manufacturer": {
@@ -2644,7 +2644,7 @@
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs a Fitbit developer application registered by the operator.",
+          "detail": "Cloud OAuth (planned · not integrated yet): Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. The Google Health API requires a new sign-in with Google OAuth. FLUCTARA does not yet offer this connection.",
           "technical_detail": "device_type=fitbit · integration=not_integrated · paths: cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Google Fitbit",
@@ -12766,7 +12766,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs a Fitbit developer application registered by the operator.",
+        "detail": "Cloud OAuth (planned · not integrated yet): Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. The Google Health API requires a new sign-in with Google OAuth. FLUCTARA does not yet offer this connection.",
         "technical_detail": "device_type=fitbit · integration=not_integrated · paths: cloud_oauth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Google Fitbit",

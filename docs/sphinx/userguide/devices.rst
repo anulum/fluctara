@@ -49,7 +49,12 @@ Device status
      - Mendi
      - The vendor's Bluetooth protocol is not published.
    * - Not integrated
-     - Oura, WHOOP, Fitbit, Garmin, Huawei Health, Withings, Polar
+     - Fitbit
+     - `Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02
+       <https://developers.google.com/health/about>`__. Google Health API
+       access requires new Google OAuth consent.
+   * - Not integrated
+     - Oura, WHOOP, Garmin, Huawei Health, Withings, Polar
        (AccessLink), Dexcom, Terra
      - Vendor cloud access needs a developer application, partner approval or
        plan held by the operator.
@@ -59,6 +64,11 @@ Device status
    * - Not integrated
      - FocusCalm, Eight Sleep, Spire, Lief, Apollo Neuro, FreeStyle Libre
      - No published device protocol or public data API was found.
+
+The Python ``FitbitClient`` keeps its ``OAuthClient`` base and credential container
+for compatibility. Its address and scope strings are empty. Even a saved
+token cannot enable requests. Sign-in, refresh and reads raise
+``ProviderIntegrationUnavailable`` locally.
 
 The catalogue response is the authority: its ``paths`` carry the exact
 requirement for every device.
@@ -219,7 +229,7 @@ Dependencies
 - **Bleak** (``pip install bleak``) — required for BLE transport
   (Polar, Apollo Neuro)
 - **httpx** (``pip install httpx``) — required for cloud API
-  integrations (Oura, WHOOP, Fitbit, etc.)
+  integrations (Oura and WHOOP)
 
 Install all device dependencies:
 

@@ -74,7 +74,7 @@ It does not mean that the current repository has exercised that path.
      - Unavailable
      - Conditional
      - Unavailable
-   * - Fitbit
+   * - Fitbit (July 2026)
      - Unavailable
      - Unavailable
      - Conditional
@@ -114,9 +114,10 @@ Official Constraints
   real-time access is a separate Health SDK path:
   `Health API <https://developer.garmin.com/gc-developer-program/enterprise/health-api/>`__
   and `developer programme <https://developer.garmin.com/gc-developer-program/overview/>`__.
-* Fitbit intraday cloud endpoints require OAuth and may require approval:
-  `heart-rate intraday <https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/>`__
-  and `authorisation <https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/>`__.
+* The Fitbit row is historical. `Google closed the Fitbit Web API and
+  Fitbit OAuth on 2026-11-02 <https://developers.google.com/health/about>`__.
+  The legacy client refuses all requests locally. Google Health API access
+  requires fresh Google OAuth consent and is not integrated.
 * Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync:
   `V2 API <https://cloud.ouraring.com/v2/docs>`__ and
   `authentication <https://cloud.ouraring.com/docs/authentication>`__.

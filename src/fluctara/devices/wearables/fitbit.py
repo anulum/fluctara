@@ -5,46 +5,81 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Fitbit
-"""Fitbit Web API adapter — activity, sleep, HR, HRV, SpO2."""
+"""Compatibility entry points for the Fitbit Web API closed on 2026-11-02.
+
+See https://developers.google.com/health/about. The replacement requires
+fresh Google OAuth consent. No Fitbit credential is read or forwarded.
+"""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Never
 
-from fluctara.devices.oauth import OAuthClient
-from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
+from fluctara.devices.oauth import OAuthClient, OAuthCredentials
+from fluctara.devices.provider_endpoints import requirement
+from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
-SCOPES = "activity heartrate sleep profile weight oxygen_saturation respiratory_rate temperature"
+#: Fitbit no longer offers scopes for new or existing grants.
+SCOPES = ""
+
+
+def _refuse(operation: str) -> Never:
+    raise ProviderIntegrationUnavailable("fitbit", operation, requirement("fitbit"))
 
 
 class FitbitClient(OAuthClient):
-    """Fitbit Web API client for the signed-in user (``-``); credentials from ``FITBIT_*``."""
+    """Explain the shutdown to callers of the former Fitbit cloud client."""
 
-    AUTH_URL = PROVIDER_ENDPOINTS["fitbit"].authorize_url
-    TOKEN_URL = PROVIDER_ENDPOINTS["fitbit"].token_url
-    API_BASE = PROVIDER_ENDPOINTS["fitbit"].api_base
+    AUTH_URL = ""
+    TOKEN_URL = ""
+    API_BASE = ""
     ENV_PREFIX = "FITBIT"
 
-    def auth_url(self, redirect_uri: str, state: str = "") -> str:
-        """Return the Fitbit authorization URL with this client's scopes."""
-        return self.get_auth_url(redirect_uri, SCOPES, state)
+    def __init__(self) -> None:
+        """Keep the legacy credential container without reading environment secrets."""
+        self.credentials = OAuthCredentials()
 
-    async def get_activity(self, date_str: str) -> dict[str, Any]:
-        """Read the activity summary of the date ``date_str``."""
-        return await self.api_get(f"/1/user/-/activities/date/{date_str}.json")
+    async def _refresh(self) -> Never:
+        """Reject a legacy refresh token even when a caller supplied one."""
+        _refuse("Token refresh")
 
-    async def get_sleep(self, start: str, end: str) -> dict[str, Any]:
-        """Read the sleep logs from ``start`` to ``end``."""
-        return await self.api_get(f"/1.2/user/-/sleep/date/{start}/{end}.json")
+    @property
+    def is_authenticated(self) -> bool:
+        """Report that Fitbit OAuth grants can no longer authenticate."""
+        return False
 
-    async def get_heart_rate(self, date_str: str) -> dict[str, Any]:
-        """Read the day's heart rate at one-minute resolution."""
-        return await self.api_get(f"/1/user/-/activities/heart/date/{date_str}/1d/1min.json")
+    def auth_url(self, redirect_uri: str, state: str = "") -> Never:
+        """Refuse the old sign-in flow before constructing a redirect."""
+        _refuse("Authorisation")
 
-    async def get_hrv(self, date_str: str) -> dict[str, Any]:
-        """Read the day's HRV summary."""
-        return await self.api_get(f"/1/user/-/hrv/date/{date_str}.json")
+    def get_auth_url(self, redirect_uri: str, scopes: str, state: str = "") -> Never:
+        """Refuse the former generic authorisation helper."""
+        _refuse("Authorisation")
 
-    async def get_spo2(self, date_str: str) -> dict[str, Any]:
-        """Read the day's SpO2 summary."""
-        return await self.api_get(f"/1/user/-/spo2/date/{date_str}.json")
+    async def exchange_code(self, code: str, redirect_uri: str) -> Never:
+        """Reject a legacy callback without transmitting its code."""
+        _refuse("Code exchange")
+
+    async def api_get(self, endpoint: str) -> Never:
+        """Reject any path on the retired service before resolving a host."""
+        _refuse("Data access")
+
+    async def get_activity(self, date_str: str) -> Never:
+        """Refuse the retired activity summary request."""
+        _refuse("Activity import")
+
+    async def get_sleep(self, start: str, end: str) -> Never:
+        """Refuse the retired sleep log request."""
+        _refuse("Sleep import")
+
+    async def get_heart_rate(self, date_str: str) -> Never:
+        """Refuse the retired intraday heart rate request."""
+        _refuse("Heart rate import")
+
+    async def get_hrv(self, date_str: str) -> Never:
+        """Refuse the retired heart rate variability request."""
+        _refuse("Heart rate variability import")
+
+    async def get_spo2(self, date_str: str) -> Never:
+        """Refuse the retired oxygen saturation request."""
+        _refuse("Oxygen saturation import")

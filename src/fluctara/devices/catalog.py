@@ -18,6 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from fluctara.devices.provider_endpoints import requirement as provider_requirement
+
 
 class DeviceType(Enum):
     """Catalogue identifier of a device type."""
@@ -781,7 +783,7 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
                 IntegrationStatus.NOT_INTEGRATED,
-                "Needs a Fitbit developer application registered by the operator.",
+                provider_requirement("fitbit"),
             ),
         ),
     ),

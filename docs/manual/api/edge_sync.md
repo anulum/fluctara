@@ -34,7 +34,7 @@ The shared fixture records this conservative official-source matrix as of 2026-0
 | Wear OS          | Conditional | Conditional    | Unavailable  | Unavailable |
 | Samsung Health   | Conditional | Conditional    | Unavailable  | Unavailable |
 | Garmin           | Conditional | Unavailable    | Conditional  | Unavailable |
-| Fitbit           | Unavailable | Unavailable    | Conditional  | Unavailable |
+| Fitbit (July 2026) | Unavailable | Unavailable    | Conditional  | Unavailable |
 | Oura             | Unavailable | Unavailable    | Conditional  | Unavailable |
 | Polar AccessLink | Unavailable | Unavailable    | Documented   | Unavailable |
 
@@ -44,7 +44,7 @@ The shared fixture records this conservative official-source matrix as of 2026-0
 - Wear OS Health Services separates passive, measure and exercise clients. Health Connect incremental sync uses change tokens that can expire: [Health Services](https://developer.android.com/health-and-fitness/health-services), [permissions](https://developer.android.com/health-and-fitness/health-services/permissions), and [Health Connect sync](https://developer.android.com/health-and-fitness/health-connect/sync-data).
 - Samsung separates its watch Sensor SDK from Samsung Health Data SDK access; both have exact runtime/device constraints and do not support emulator qualification: [Sensor SDK introduction](https://developer.samsung.com/health/sensor/guide/introduction.html), [Data SDK overview](https://developer.samsung.com/health/data/overview.html), and [data access](https://developer.samsung.com/health/data/guide/features/data-access.html).
 - Garmin Connect data arrives after a user syncs to Garmin Connect; direct real-time access is a separate Health SDK path: [Health API](https://developer.garmin.com/gc-developer-program/enterprise/health-api/) and [developer programme](https://developer.garmin.com/gc-developer-program/overview/).
-- Fitbit intraday cloud endpoints require OAuth and may require approval: [heart-rate intraday](https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/) and [authorisation](https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/).
+- The Fitbit row is historical. [Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about). The legacy client refuses all requests locally. Google Health API access requires fresh Google OAuth consent and is not integrated.
 - Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync: [V2 API](https://cloud.ouraring.com/v2/docs) and [authentication](https://cloud.ouraring.com/docs/authentication).
 - Polar AccessLink requires OAuth, user registration, consent and resilient webhook handling: [AccessLink API](https://www.polar.com/accesslink-api/).
 

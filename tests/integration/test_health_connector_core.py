@@ -400,3 +400,18 @@ def test_advance_guards_expired_sync_cursor_bound_and_missing_resume_cursor(db: 
             expected_binding="any-binding",
             cursor="cursor-1",
         )
+
+
+def test_retired_fitbit_refuses_binding_and_sync(db: Session) -> None:
+    """Even valid local consent cannot authorise the retired provider."""
+    observations = HealthDataStore(db)
+    grant = observations.grant_consent("owner", source="fitbit", scope=["hrv_rmssd"])
+    connections = ConnectorAccountStore(db)
+    with pytest.raises(ConnectorRefused, match="2026-11-02"):
+        connections.bind("owner", "fitbit", consent_id=grant["id"], access_token="obsolete")
+    assert connections.status("owner", "fitbit") is None
+    provider = FakeProvider({})
+    provider.provider = "fitbit"
+    with pytest.raises(ConnectorRefused, match="2026-11-02"):
+        sync_incremental("owner", provider, connections=connections, observations=observations)
+    assert provider.calls == []

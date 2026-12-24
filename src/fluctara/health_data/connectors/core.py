@@ -80,6 +80,17 @@ class SyncReceipt:
     has_more: bool
 
 
+def _require_provider(provider: str) -> None:
+    """Reject inaccessible endpoints before accepting or reading any credential."""
+    entry = endpoints(provider)
+    if entry is None or entry.access is ProviderAccess.NO_PUBLIC_API:
+        raise ConnectorRefused("provider has no published connector access")
+    if entry.access is ProviderAccess.RETIRED:
+        raise ConnectorRefused(entry.requirement)
+    if entry.access is ProviderAccess.PARTNER_APPROVAL:
+        raise ConnectorRefused("provider partnership is required")
+
+
 class ConnectorAccountStore(PersistentEngineMixin):
     """Owner-scoped credentials and cursor, AES-GCM sealed with the existing PHI key."""
 
@@ -126,11 +137,7 @@ class ConnectorAccountStore(PersistentEngineMixin):
         accepting a caller-supplied bearer token as evidence of provider access.
         """
         provider = normalise_source(provider)
-        entry = endpoints(provider)
-        if entry is None or entry.access is ProviderAccess.NO_PUBLIC_API:
-            raise ConnectorRefused("provider has no published connector access")
-        if entry.access is ProviderAccess.PARTNER_APPROVAL:
-            raise ConnectorRefused("provider partnership is required")
+        _require_provider(provider)
         if not access_token or len(access_token) > 8192 or len(refresh_token) > 8192:
             raise ConnectorRefused("provider credentials are missing or oversized")
         if expires_at is not None:
@@ -212,6 +219,7 @@ def sync_incremental(
     committed, but re-fetching them is safe via the tracker's source-record de-duplication.
     """
     provider = normalise_source(adapter.provider)
+    _require_provider(provider)
     state = connections._credentials(user_id, provider)
     if state is None:
         raise ConnectorRefused("no local connection for this account and provider")

@@ -488,92 +488,72 @@ class TestGarminClient:
 
 
 class TestFitbitClient:
-    """OAuth REST client tests for FitbitClient."""
+    """Retired Fitbit operations fail locally and never echo request values."""
 
+    @pytest.mark.parametrize(
+        ("method", "args"),
+        [
+            ("get_activity", ("2026-12-01",)),
+            ("get_sleep", ("2026-12-01", "2026-12-02")),
+            ("get_heart_rate", ("2026-12-01",)),
+            ("get_hrv", ("2026-12-01",)),
+            ("get_spo2", ("2026-12-01",)),
+            ("exchange_code", ("obsolete-code", "https://example.org/callback")),
+            ("api_get", ("/legacy/path",)),
+        ],
+    )
     @pytest.mark.asyncio
-    async def test_get_activity(self) -> None:
-        """Fetching Fitbit activity delegates to the OAuth GET helper."""
+    async def test_refuses_legacy_request(self, method: str, args: tuple[str, ...]) -> None:
+        """Data reads and callbacks fail with a public migration reason."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.fitbit import FitbitClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"activities": []})
-
-        c = FitbitClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_activity("2024-01-15")
-        assert result == {"activities": []}
-
-    @pytest.mark.asyncio
-    async def test_get_sleep(self) -> None:
-        """Fetching Fitbit sleep returns the decoded JSON payload."""
-        from fluctara.devices.wearables.fitbit import FitbitClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": []})
-
-        c = FitbitClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep("2024-01-01", "2024-01-15")
-        assert result == {"sleep": []}
+        client = FitbitClient()
+        client.credentials.access_token = "unused-access"
+        client.credentials.refresh_token = "unused-refresh"
+        client.credentials.expires_at = time.time() + 3600
+        assert not client.is_authenticated
+        with pytest.raises(ProviderIntegrationUnavailable, match="2026-11-02") as exc:
+            await getattr(client, method)(*args)
+        payload = exc.value.payload()
+        assert payload["provider"] == "fitbit"
+        assert payload["integration"] == "not_integrated"
+        assert "Google Health API" in payload["requirement"]
+        assert all(
+            argument not in str(payload) for argument in (*args, "unused-access", "unused-refresh")
+        )
+        assert not client.is_authenticated
 
     @pytest.mark.asyncio
-    async def test_get_heart_rate(self) -> None:
-        """Fetching Fitbit heart rate returns the decoded JSON payload."""
+    async def test_expired_grant_refuses_refresh_through_oauth(self) -> None:
+        """The public OAuth read path must stop before renewing an expired grant."""
+        from fluctara.devices.oauth import OAuthClient
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.fitbit import FitbitClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr_zones": []})
-
-        c = FitbitClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_heart_rate("2024-01-15")
-        assert result == {"hr_zones": []}
-
-    @pytest.mark.asyncio
-    async def test_get_hrv(self) -> None:
-        """Fetching Fitbit HRV returns the decoded JSON payload."""
-        from fluctara.devices.wearables.fitbit import FitbitClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hrv": 45})
-
-        c = FitbitClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_hrv("2024-01-15")
-        assert result == {"hrv": 45}
-
-    @pytest.mark.asyncio
-    async def test_get_spo2(self) -> None:
-        """Fetching Fitbit SpO2 returns the decoded JSON payload."""
-        from fluctara.devices.wearables.fitbit import FitbitClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"spo2": 98})
-
-        c = FitbitClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_spo2("2024-01-15")
-        assert result == {"spo2": 98}
+        client = FitbitClient()
+        client.credentials.access_token = "expired-access"
+        client.credentials.refresh_token = "unused-refresh"
+        client.credentials.expires_at = time.time() - 60
+        with pytest.raises(ProviderIntegrationUnavailable, match="Token refresh") as exc:
+            await OAuthClient.api_get(client, "/legacy/path")
+        payload = exc.value.payload()
+        assert payload["provider"] == "fitbit"
+        assert payload["integration"] == "not_integrated"
+        assert "2026-11-02" in payload["requirement"]
+        assert "Google Health API" in payload["requirement"]
+        assert "expired-access" not in str(payload)
+        assert "unused-refresh" not in str(payload)
+        assert not client.is_authenticated
 
     def test_auth_url_method(self) -> None:
-        """Building a Fitbit authorisation URL includes code, scope, and state parameters."""
+        """No callback or state is sent to the closed authorisation endpoint."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.fitbit import FitbitClient
 
-        c = FitbitClient()
-        url = c.auth_url("http://localhost/cb", state="st1")
-        assert "response_type=code" in url
-        assert "scope=" in url
-        assert "state=st1" in url
+        with pytest.raises(ProviderIntegrationUnavailable, match="2026-11-02") as exc:
+            FitbitClient().auth_url("https://example.org/callback", state="private-state")
+        assert "private-state" not in str(exc.value)
 
 
 # ===================================================================

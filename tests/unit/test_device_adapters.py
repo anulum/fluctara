@@ -604,14 +604,21 @@ class TestOAuthClients:
         assert client.is_authenticated is False
 
     def test_fitbit_attrs_and_auth_url(self) -> None:
-        from fluctara.devices.wearables.fitbit import FitbitClient
+        """The retired client cannot construct a redirect or use a saved grant."""
+        from fluctara.devices.oauth import OAuthClient
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+        from fluctara.devices.wearables.fitbit import SCOPES, FitbitClient
 
-        c = FitbitClient()
-        assert c.ENV_PREFIX == "FITBIT"
-        url = c.auth_url("http://localhost/cb", state="xyz")
-        assert "response_type=code" in url
-        assert "scope=" in url
-        assert "state=xyz" in url
+        client = FitbitClient()
+        assert isinstance(client, OAuthClient)
+        assert client.ENV_PREFIX == "FITBIT"
+        assert client.AUTH_URL == client.TOKEN_URL == client.API_BASE == SCOPES == ""
+        assert "_client_id" not in vars(client)
+        assert "_client_secret" not in vars(client)
+        assert client.credentials.access_token == client.credentials.refresh_token == ""
+        assert client.credentials is not FitbitClient().credentials
+        with pytest.raises(ProviderIntegrationUnavailable, match="Google Health API"):
+            client.get_auth_url("https://example.org/callback", "heartrate", "xyz")
 
     def test_garmin_attrs(self) -> None:
         from fluctara.devices.wearables.garmin import GarminClient

@@ -12,9 +12,15 @@
 | Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
 | Not integrated | HeartMath | Its Bluetooth profile has not been verified. |
 | Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |
-| Not integrated | Oura, WHOOP, Fitbit, Garmin, Huawei Health, Withings, Polar (AccessLink), Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
+| Not integrated | Fitbit | [Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about). Google Health API access requires new Google OAuth consent. |
+| Not integrated | Oura, WHOOP, Garmin, Huawei Health, Withings, Polar (AccessLink), Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
 | Not integrated | Apple Watch, Samsung Health | Need an iOS or approved Android companion app; none exists. |
 | Not integrated | FocusCalm, Eight Sleep, Spire, Lief, Apollo Neuro, FreeStyle Libre | No published device protocol or public data API was found. |
+
+The Python `FitbitClient` keeps its `OAuthClient` base and credential container
+for compatibility. Its address and scope strings are empty. Even a saved
+token cannot enable requests. Sign-in, refresh and reads raise
+`ProviderIntegrationUnavailable` locally.
 
 The catalogue response is the authority: its `paths` carry the exact requirement for every device.
 
@@ -137,7 +143,7 @@ Only the OpenBCI Cyton and Cyton+Daisy test-signal procedures can pass today; ev
 
 - **BrainFlow** (`pip install brainflow`) — required for EEG devices (Muse, OpenBCI, Neurosity, Emotiv, FocusCalm)
 - **Bleak** (`pip install bleak`) — required for BLE transport (Polar, Apollo Neuro)
-- **httpx** (`pip install httpx`) — required for cloud API integrations (Oura, WHOOP, Fitbit, etc.)
+- **httpx** (`pip install httpx`) — required for cloud API integrations (Oura and WHOOP)
 
 Install all device dependencies:
 

@@ -327,10 +327,10 @@ Devices & Hardware
      - Description
    * - ``devices``
      - Device adapters, canonical frame construction, deterministic replay
-       conformance, device manager and discovery. Supports:
+       conformance, device manager and discovery. Catalogue entries include:
        Muse 2/S, OpenBCI Cyton, Neurosity Crown, Emotiv EPOC X/Insight,
        FocusCalm (EEG); Polar H10/Verity, Oura Ring, WHOOP, Apple Watch,
-       Fitbit, Garmin, Samsung, Huawei, Withings, Eight Sleep (HR/HRV);
+       Fitbit (legacy API retired), Garmin, Samsung, Huawei, Withings, Eight Sleep (HR/HRV);
        EmotiBit, HeartMath, Lief, Spire, Apollo Neuro (biofeedback);
        Dexcom, FreeStyle Libre (CGM).
    * - ``hardwarev2``

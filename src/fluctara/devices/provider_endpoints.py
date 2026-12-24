@@ -18,7 +18,7 @@ what the provider requires before an application may use them, and where that wa
 the reference the connector work builds on, and the reason a client refuses rather than
 guessing.
 
-Checked 2026-09-16 at the sources named in each entry.
+Checked 2026-09-16 at the sources named in each entry. Fitbit updated 2026-12-24.
 """
 
 from __future__ import annotations
@@ -35,6 +35,9 @@ class ProviderAccess(StrEnum):
 
     PARTNER_APPROVAL = "partner_approval"
     """A reviewed partnership, granted to an organisation rather than a person."""
+
+    RETIRED = "retired"
+    """The provider has shut down this interface, including previously granted access."""
 
     NO_PUBLIC_API = "no_public_api"
     """The provider publishes no API; only its own applications reach the data."""
@@ -105,13 +108,17 @@ _ENTRIES: tuple[ProviderEndpoints, ...] = (
     ),
     ProviderEndpoints(
         provider="fitbit",
-        display_name="Fitbit",
-        access=ProviderAccess.DEVELOPER_CREDENTIALS,
-        authorize_url="https://www.fitbit.com/oauth2/authorize",
-        token_url="https://api.fitbit.com/oauth2/token",
-        api_base="https://api.fitbit.com",
-        requirement="Register an application at dev.fitbit.com for a client id and secret.",
-        source="dev.fitbit.com — Fitbit Web API authorization",
+        display_name="Fitbit Web API",
+        access=ProviderAccess.RETIRED,
+        authorize_url="",
+        token_url="",
+        api_base="",
+        requirement=(
+            "Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02. "
+            "The Google Health API requires a new sign-in with Google OAuth. "
+            "FLUCTARA does not yet offer this connection."
+        ),
+        source="https://developers.google.com/health/about",
     ),
     ProviderEndpoints(
         provider="polar",
