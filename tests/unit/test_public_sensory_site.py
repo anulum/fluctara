@@ -115,7 +115,15 @@ def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -
     catalog_devices = snapshot["catalog_devices"]
     assert isinstance(catalog_devices, Mapping)
     assert set(catalog_devices.keys()) == {dt.value for dt in DEVICE_CATALOG}
-    assert len(catalog_devices) == 67
+    assert len(catalog_devices) == 69
+    for model in ("muse_s_bled", "muse_2_bled"):
+        device = catalog_devices[model]
+        assert device["integration"] == "adapter_implemented_unqualified"
+        assert device["sample_rate"] == 256
+        assert device["eeg_channel_count"] == 4
+        (path,) = device["paths"]
+        assert path["transport"] == "brainflow_local"
+        assert "serial port" in path["requirement"]
     for model in ("gforce_pro", "gforce_dual"):
         device = catalog_devices[model]
         assert device["public_status"] == "planned"
@@ -378,7 +386,7 @@ def test_manufacturer_links_contract_and_refusals() -> None:
 
     expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
     assert set(MANUFACTURER_LINKS) == expected_real
-    assert len(expected_real) == 61
+    assert len(expected_real) == 63
     assert MANUFACTURER_LINKS[DeviceType.GFORCE_PRO].url == (
         "https://developer.oymotion.com/gForcePro/gForcePro/"
     )
@@ -511,7 +519,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 28
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 30
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
     assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 37
 
@@ -575,7 +583,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     )
     assert (
         by_id["scalp-eeg"]["status_breakdown"]
-        == "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned"
+        == "✓ 19 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned"
     )
     assert (
         by_id["chest-ecg"]["status_breakdown"]

@@ -31,6 +31,8 @@ class DeviceType(Enum):
     OPENBCI_GANGLION = "openbci_ganglion"
     MUSE_2 = "muse_2"
     MUSE_S = "muse_s"
+    MUSE_S_BLED = "muse_s_bled"
+    MUSE_2_BLED = "muse_2_bled"
     MUSE_2016 = "muse_2016"
     MUSE_2016_BLED = "muse_2016_bled"
     ENOPHONE = "enophone"
@@ -393,6 +395,42 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, "
                 "and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+            ),
+        ),
+    ),
+    DeviceType.MUSE_S_BLED: DeviceInfo(
+        device_type=DeviceType.MUSE_S_BLED,
+        category=DeviceCategory.EEG,
+        board_id=21,
+        eeg_channels=(1, 2, 3, 4),
+        channel_map=("TP9", "AF7", "AF8", "TP10"),
+        sample_rate=256,
+        display_name="Muse S via BLED112",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Supply the serial port of the deprecated BLED112 dongle. Keep only the "
+                "intended headset discoverable. One Muse BLED connection per process. "
+                "Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+            ),
+        ),
+    ),
+    DeviceType.MUSE_2_BLED: DeviceInfo(
+        device_type=DeviceType.MUSE_2_BLED,
+        category=DeviceCategory.EEG,
+        board_id=22,
+        eeg_channels=(1, 2, 3, 4),
+        channel_map=("TP9", "AF7", "AF8", "TP10"),
+        sample_rate=256,
+        display_name="Muse 2 via BLED112",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Supply the serial port of the deprecated BLED112 dongle. Keep only the "
+                "intended headset discoverable. One Muse BLED connection per process. "
+                "Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
             ),
         ),
     ),

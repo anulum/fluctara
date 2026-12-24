@@ -207,6 +207,50 @@
         "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
       }
     },
+    "muse_s_bled": {
+      "device_type": "muse_s_bled",
+      "display_name": "Muse S via BLED112",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+      }
+    },
+    "muse_2_bled": {
+      "device_type": "muse_2_bled",
+      "display_name": "Muse 2 via BLED112",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://choosemuse.com/products/muse-2",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Muse 2 with a separate BLED112 dongle."
+      }
+    },
     "muse_2016": {
       "device_type": "muse_2016",
       "display_name": "Muse 2016",
@@ -1519,12 +1563,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 17,
+        "works_today": 19,
         "simulated": 1,
         "planned": 18
       },
-      "status_breakdown": "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓17 · ◈1 · ○18",
+      "status_breakdown": "✓ 19 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
+      "callout_status": "✓19 · ◈1 · ○18",
       "has_simulated": true,
       "views": [
         "front",
@@ -1693,6 +1737,46 @@
             "url": "https://choosemuse.com/",
             "hint": "opens the manufacturer's site",
             "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+          }
+        },
+        {
+          "name": "Muse S via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse S via BLED112",
+          "source": "catalog",
+          "device_type": "muse_s_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_s_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+          }
+        },
+        {
+          "name": "Muse 2 via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse 2 via BLED112",
+          "source": "catalog",
+          "device_type": "muse_2_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_2_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse 2 with a separate BLED112 dongle."
           }
         },
         {
@@ -2522,7 +2606,7 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 4,
+        "works_today": 6,
         "simulated": 0,
         "planned": 0
       },
@@ -2637,6 +2721,48 @@
             "url": "https://choosemuse.com/",
             "hint": "opens the manufacturer's site",
             "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Muse S via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse S via BLED112",
+          "source": "catalog",
+          "device_type": "muse_s_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_s_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Muse 2 via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse 2 via BLED112",
+          "source": "catalog",
+          "device_type": "muse_2_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_2_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse 2 with a separate BLED112 dongle."
           },
           "secondary_modality": true
         }
@@ -12466,8 +12592,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 37,
-        "implemented_devices": 19,
+        "catalog_devices": 39,
+        "implemented_devices": 21,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
@@ -12517,6 +12643,8 @@
           "openbci_ganglion",
           "muse_2",
           "muse_s",
+          "muse_s_bled",
+          "muse_2_bled",
           "muse_2016",
           "muse_2016_bled",
           "enophone",
@@ -13011,6 +13139,138 @@
           "url": "https://choosemuse.com/products/muse-s-athena",
           "hint": "opens the manufacturer's site",
           "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        }
+      },
+      {
+        "device_type": "muse_s_bled",
+        "anchor_id": "muse_s_bled",
+        "display_name": "Muse S via BLED112",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+        "technical_detail": "device_type=muse_s_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+        }
+      },
+      {
+        "device_type": "muse_2_bled",
+        "anchor_id": "muse_2_bled",
+        "display_name": "Muse 2 via BLED112",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+        "technical_detail": "device_type=muse_2_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://choosemuse.com/products/muse-2",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Muse 2 with a separate BLED112 dongle."
         }
       },
       {
@@ -16723,6 +16983,26 @@
         "note": ""
       },
       {
+        "device_type": "muse_2_bled",
+        "label": "Muse 2 via BLED112 (4 ch)",
+        "display_name": "Muse 2 via BLED112",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Ref: Fpz (forehead centre)",
+        "configurable": false,
+        "citation": "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
+        "note": ""
+      },
+      {
         "device_type": "muse_2016",
         "label": "Muse 2016 (4 ch)",
         "display_name": "Muse 2016",
@@ -16780,6 +17060,26 @@
         "device_type": "muse_s",
         "label": "Muse S Gen 2 (4 ch)",
         "display_name": "Muse S",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Ref: Fpz (forehead centre)",
+        "configurable": false,
+        "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
+        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+      },
+      {
+        "device_type": "muse_s_bled",
+        "label": "Muse S Gen 2 via BLED112 (4 ch)",
+        "display_name": "Muse S via BLED112",
         "sample_rate": 256,
         "channel_count": 4,
         "electrodes": [
@@ -19497,12 +19797,14 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Muse 2016 uses local BrainFlow via native Bluetooth or a legacy BLED112 dongle. It provides only four scalp EEG channels and head motion. The Muse 2 and Muse S Gen 2 adapters are separate. Hardware verification is pending. Athena remains untested.",
+        "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Athena remains untested.",
         "catalog_device_types": [
           "muse_2",
           "muse_s",
           "muse_2016",
-          "muse_2016_bled"
+          "muse_2016_bled",
+          "muse_s_bled",
+          "muse_2_bled"
         ]
       },
       {
@@ -23079,6 +23381,46 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "muse_s_bled": {
+        "device_type": "muse_s_bled",
+        "display_name": "Muse S via BLED112",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "muse_2_bled": {
+        "device_type": "muse_2_bled",
+        "display_name": "Muse 2 via BLED112",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "muse_2016": {
         "device_type": "muse_2016",
         "display_name": "Muse 2016",
@@ -24481,6 +24823,60 @@
         {
           "id": "muse_2016_bled",
           "label": "Muse 2016 via BLED112",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_s_bled",
+          "label": "Muse S via BLED112",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_2_bled",
+          "label": "Muse 2 via BLED112",
           "source": "catalog",
           "role": "eeg",
           "site_ids": [

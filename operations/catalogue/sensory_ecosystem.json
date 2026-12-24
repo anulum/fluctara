@@ -694,12 +694,14 @@
         "BrainFlow",
         "LSL"
       ],
-      "qualification_note": "Muse 2016 uses local BrainFlow via native Bluetooth or a legacy BLED112 dongle. It provides only four scalp EEG channels and head motion. The Muse 2 and Muse S Gen 2 adapters are separate. Hardware verification is pending. Athena remains untested.",
+      "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Athena remains untested.",
       "catalog_device_types": [
         "muse_2",
         "muse_s",
         "muse_2016",
-        "muse_2016_bled"
+        "muse_2016_bled",
+        "muse_s_bled",
+        "muse_2_bled"
       ]
     },
     {

@@ -408,6 +408,51 @@ def _freeeeg_procedure(device: DeviceType) -> BenchProcedure:
     )
 
 
+def _muse_checks(family: str) -> tuple[CheckSpec, ...]:
+    """Check separate EEG and motion rates against the model's board definitions."""
+    return (
+        *(
+            CheckSpec(
+                check_id=f"{preset}_rate_hz",
+                required=True,
+                unit_ucum="Hz",
+                scale_exponent=0,
+                description=f"Declared rate of the {preset} stream.",
+                comparator=Comparator.EQ,
+                limit=rate,
+                source_id=f"{family}.{preset}.sample_rate",
+            )
+            for preset, rate in (("default", 256), ("auxiliary", 52))
+        ),
+        *_WITHOUT_REFERENCE,
+    )
+
+
+_MUSE_BLED = BenchProcedure(
+    procedure_id="bench.eeg.muse_bled.signal_path",
+    version=1,
+    title="Muse S and Muse 2 EEG and motion via BLED112",
+    device_types=frozenset({DeviceType.MUSE_S_BLED, DeviceType.MUSE_2_BLED}),
+    transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Keep the headset off the body. Record its unit digest, model and firmware. "
+        "Use one BLED112 dongle and one discoverable headset. Specify the serial port.",
+        "Use the default p21 command for ten minutes. Check EEG channel order TP9, AF7, "
+        "AF8, TP10 at 256 Hz and verify that the optical stream is absent.",
+        "Rotate each axis and inspect the separate 52 Hz acceleration and rotation "
+        "channels. Check markers on both streams.",
+        "Reconnect, capture another minute, seal both sessions and compare each stream "
+        "against its replay.",
+    ),
+    rationale=(
+        "The packet number repeats across samples. It is not a per-sample loss counter. "
+        "Arrival jitter uses EEG. No amplitude or timing tolerance has been established.",
+    ),
+    checks=_muse_checks("muse_bled"),
+)
+
+
 _MUSE_2016 = BenchProcedure(
     procedure_id="bench.eeg.muse_2016.signal_path",
     version=1,
@@ -430,22 +475,7 @@ _MUSE_2016 = BenchProcedure(
         "its own rate. Arrival jitter uses EEG only. No amplitude or timing tolerance "
         "has been established.",
     ),
-    checks=(
-        *(
-            CheckSpec(
-                check_id=f"{preset}_rate_hz",
-                required=True,
-                unit_ucum="Hz",
-                scale_exponent=0,
-                description=f"Declared rate of the {preset} stream.",
-                comparator=Comparator.EQ,
-                limit=rate,
-                source_id=f"muse_2016.{preset}.sample_rate",
-            )
-            for preset, rate in (("default", 256), ("auxiliary", 52))
-        ),
-        *_WITHOUT_REFERENCE,
-    ),
+    checks=_muse_checks("muse_2016"),
 )
 
 
@@ -480,6 +510,7 @@ _SPECIFIC = (
     _CYTON_DAISY,
     _BRAINBIT,
     _ENOPHONE,
+    _MUSE_BLED,
     _MUSE_2016,
     _freeeeg_procedure(DeviceType.FREEEEG32),
     _freeeeg_procedure(DeviceType.FREEEEG128),

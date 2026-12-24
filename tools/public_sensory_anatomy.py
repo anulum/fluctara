@@ -472,17 +472,23 @@ class EegMontageSpec:
 
 
 _FIXED_EEG_MONTAGES: Final[tuple[EegMontageSpec, ...]] = (
-    EegMontageSpec(
-        device_type=DeviceType.MUSE_2,
-        label="Muse 2 (4 ch)",
-        electrodes=("TP9", "AF7", "AF8", "TP10"),
-        reference=("Fpz",),
-        reference_label="Ref: Fpz (forehead centre)",
-        configurable=False,
-        citation=(
-            "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband "
-            "(TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com)."
-        ),
+    *(
+        EegMontageSpec(
+            device_type=device,
+            label=label,
+            electrodes=("TP9", "AF7", "AF8", "TP10"),
+            reference=("Fpz",),
+            reference_label="Ref: Fpz (forehead centre)",
+            configurable=False,
+            citation=(
+                "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband "
+                "(TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com)."
+            ),
+        )
+        for device, label in (
+            (DeviceType.MUSE_2, "Muse 2 (4 ch)"),
+            (DeviceType.MUSE_2_BLED, "Muse 2 via BLED112 (4 ch)"),
+        )
     ),
     *(
         EegMontageSpec(
@@ -510,18 +516,27 @@ _FIXED_EEG_MONTAGES: Final[tuple[EegMontageSpec, ...]] = (
         citation="BrainFlow 5.24.0, brainflow_boards.cpp:645–655 (915009af).",
         note="Original Enophone. Paired Bluetooth, 250 Hz. Ear positions are illustrative.",
     ),
-    EegMontageSpec(
-        device_type=DeviceType.MUSE_S,
-        label="Muse S Gen 2 (4 ch)",
-        electrodes=("TP9", "AF7", "AF8", "TP10"),
-        reference=("Fpz",),
-        reference_label="Ref: Fpz (forehead centre)",
-        configurable=False,
-        citation=(
-            "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband "
-            "(TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com)."
-        ),
-        note="Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara.",
+    *(
+        EegMontageSpec(
+            device_type=device,
+            label=label,
+            electrodes=("TP9", "AF7", "AF8", "TP10"),
+            reference=("Fpz",),
+            reference_label="Ref: Fpz (forehead centre)",
+            configurable=False,
+            citation=(
+                "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband "
+                "(TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com)."
+            ),
+            note=(
+                "Muse S (Gen 2) montage. The current Muse S Athena has not been tested "
+                "with Fluctara."
+            ),
+        )
+        for device, label in (
+            (DeviceType.MUSE_S, "Muse S Gen 2 (4 ch)"),
+            (DeviceType.MUSE_S_BLED, "Muse S Gen 2 via BLED112 (4 ch)"),
+        )
     ),
     *(
         EegMontageSpec(

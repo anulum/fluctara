@@ -29,7 +29,7 @@ adjusts the session while it runs.
 > **Active development.** The Rust audio engine (<!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->210+<!-- /metric --> routers, <!-- metric:ws_endpoints -->24<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.4.2<br>
-**Status:** <!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,300+<!-- /metric --> Python modules across <!-- metric:python_packages -->120+<!-- /metric --> packages | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->67<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->28<!-- /metric --> with an unqualified adapter)
+**Status:** <!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,300+<!-- /metric --> Python modules across <!-- metric:python_packages -->120+<!-- /metric --> packages | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->69<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->30<!-- /metric --> with an unqualified adapter)
 
 _Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._
 
@@ -63,7 +63,7 @@ bindings for desktop and mobile hosts).
 
 - **Neurotech and digital-health product teams** who need a physics-grounded entrainment backend instead of building oscillator maths, DSP and device plumbing from scratch.
 - **Researchers** in sleep, attention, HRV and autonomic regulation, and consciousness science who want reproducible, parameterised protocols with per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7, ISI).
-- **Device and wearable makers** who want a ready adapter layer (a catalogue of <!-- metric:device_types -->67<!-- /metric --> device types across EEG, heart-rate, fNIRS and metabolic sensors, each connection path with its status; <!-- metric:device_adapters_unqualified -->28<!-- /metric --> have implemented adapters and none is hardware-qualified yet) feeding a closed-loop engine.
+- **Device and wearable makers** who want a ready adapter layer (a catalogue of <!-- metric:device_types -->69<!-- /metric --> device types across EEG, heart-rate, fNIRS and metabolic sensors, each connection path with its status; <!-- metric:device_adapters_unqualified -->30<!-- /metric --> have implemented adapters and none is hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation or biofeedback products on a documented API rather than a black-box audio file.
 - **Partners and investors** who want to see what runs today, what is measured, and what is still open — see [For partners and investors](#for-partners-and-investors).
 
@@ -110,7 +110,7 @@ flowchart LR
 | **Closed-Loop Control** | Real-time PID feedback from EEG and heart-rate signals to entrainment parameters, under a comfort and signal supervisor with a 60-second flight recorder |
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Entrainment Verification Score — a 0–100 composite of the spectral power at and around the target frequency against a resting baseline |
-| **Devices** | Catalogue of <!-- metric:device_types -->67<!-- /metric --> device types with the status and requirement of every connection path; <!-- metric:device_adapters_unqualified -->28<!-- /metric --> have implemented adapters (BrainFlow, Web Bluetooth, WebSerial/WebUSB, LSL or the Google Health import), none hardware-qualified yet; the rest are not integrated |
+| **Devices** | Catalogue of <!-- metric:device_types -->69<!-- /metric --> device types with the status and requirement of every connection path; <!-- metric:device_adapters_unqualified -->30<!-- /metric --> have implemented adapters (BrainFlow, Web Bluetooth, WebSerial/WebUSB, LSL or the Google Health import), none hardware-qualified yet; the rest are not integrated |
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, DSP kernels, SCPN physics, signal processing, closed loop, EVS, SSGF, consciousness metrics, stochastic computing, WebAssembly, native host core, local ONNX inference |
 | **API Surface** | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->68<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
@@ -130,7 +130,7 @@ Fluctara publishes what it measures and says what it has not shown.
 ### What has not been shown
 
 - **No clinical validation.** No study has shown that a Fluctara session has a clinical or physiological effect. The clinical instruments (PHQ-9, GAD-7, ISI) collect research data only.
-- **No hardware qualification.** <!-- metric:device_adapters_unqualified -->28<!-- /metric --> device types have implemented adapters; none is hardware-qualified yet.
+- **No hardware qualification.** <!-- metric:device_adapters_unqualified -->30<!-- /metric --> device types have implemented adapters; none is hardware-qualified yet.
 - **Scores are measurements, not outcomes.** EVS describes the recorded spectrum against a baseline; a high score or a verified flag is not evidence that entrainment occurred.
 - **Models are models.** SCPN is a phenomenological model, not a validated physiological one. SSGF outputs are simulation observables and audio intent without a biological-effect qualification. The Cosmic Geometry Protocol is speculative: its score and protocol mapping are carried over from a predecessor design and are not evidence of any effect.
 - **Not a medical device.** Fluctara is not FDA-cleared or CE-marked and is not intended to diagnose, treat or prevent any condition.
@@ -349,11 +349,11 @@ a clean checkout before a release.
 
 ## Devices
 
-`GET /api/v1/devices/catalog` lists <!-- metric:device_types -->67<!-- /metric --> device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
+`GET /api/v1/devices/catalog` lists <!-- metric:device_types -->69<!-- /metric --> device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
 
 | Status | Devices |
 |--------|---------|
-| **Adapter implemented, unqualified** (<!-- metric:device_adapters_unqualified -->28<!-- /metric -->) | OpenBCI Cyton, OpenBCI Cyton+Daisy, OpenBCI Ganglion, Muse 2, Muse S, Muse 2016, Muse 2016 via BLED112, Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black, BrainBit, BrainBit via BLED112, Callibri Yellow (EEG), Callibri Yellow (EMG), Callibri Yellow (ECG), FreeEEG32, FreeEEG128, IronBCI32, Generic BLE Heart Rate, Generic BLE Pulse Oximeter (0x1822), Generic BLE Health Thermometer (0x1809), Lab Streaming Layer (LSL) Stream, Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, Fitbit, Shimmer3 GSR+ |
+| **Adapter implemented, unqualified** (<!-- metric:device_adapters_unqualified -->30<!-- /metric -->) | OpenBCI Cyton, OpenBCI Cyton+Daisy, OpenBCI Ganglion, Muse 2, Muse S, Muse S via BLED112, Muse 2 via BLED112, Muse 2016, Muse 2016 via BLED112, Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black, BrainBit, BrainBit via BLED112, Callibri Yellow (EEG), Callibri Yellow (EMG), Callibri Yellow (ECG), FreeEEG32, FreeEEG128, IronBCI32, Generic BLE Heart Rate, Generic BLE Pulse Oximeter (0x1822), Generic BLE Health Thermometer (0x1809), Lab Streaming Layer (LSL) Stream, Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, Fitbit, Shimmer3 GSR+ |
 | **Simulated** (generated in the server for testing) | Synthetic EEG, Synthetic Heart Rate |
 | **Not integrated** | PiEEG, ANT Neuro eego EE-410, EE-411, EE-430, EE-211, EE-212, EE-213, EE-214, EE-215, EE-221, EE-222, EE-223, EE-224, EE-225, EE-511, Oura Ring, WHOOP Band, Emotiv EPOC X, Emotiv Insight, FocusCalm, Mendi fNIRS, Garmin, Samsung Health, Huawei Health, Apple Watch, Withings, Eight Sleep, Terra (Unified API), OYMotion gForcePro, OYMotion gForceDual, HeartMath, Spire, Lief, Apollo Neuro, Dexcom CGM, FreeStyle Libre, EmotiBit |
 

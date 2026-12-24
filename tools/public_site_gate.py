@@ -183,6 +183,7 @@ SENSORY_MANUFACTURER_HOSTS = frozenset(
     {
         "apolloneuro.com",
         "brainbit.com",
+        "ca.choosemuse.com",
         "choosemuse.com",
         "consumer.huawei.com",
         "focuscalm.com",

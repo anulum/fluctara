@@ -110,6 +110,8 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.OPENBCI_CYTON: "CYTON_BOARD",
         DeviceType.OPENBCI_CYTON_DAISY: "CYTON_DAISY_BOARD",
         DeviceType.OPENBCI_GANGLION: "GANGLION_BOARD",
+        DeviceType.MUSE_S_BLED: "MUSE_S_BLED_BOARD",
+        DeviceType.MUSE_2_BLED: "MUSE_2_BLED_BOARD",
         DeviceType.MUSE_2016: "MUSE_2016_BOARD",
         DeviceType.MUSE_2016_BLED: "MUSE_2016_BLED_BOARD",
         DeviceType.GFORCE_PRO: "GFORCE_PRO_BOARD",

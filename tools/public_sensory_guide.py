@@ -194,6 +194,8 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
             DeviceType.MUSE_S,
             DeviceType.MUSE_2016,
             DeviceType.MUSE_2016_BLED,
+            DeviceType.MUSE_S_BLED,
+            DeviceType.MUSE_2_BLED,
             DeviceType.ENOPHONE,
             DeviceType.BRAINBIT,
             DeviceType.BRAINBIT_BLED,

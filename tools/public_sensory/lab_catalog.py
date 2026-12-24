@@ -92,6 +92,8 @@ RIG_CATALOG_DEVICES: Final[tuple[DeviceType, ...]] = (
     DeviceType.MUSE_S,
     DeviceType.MUSE_2016,
     DeviceType.MUSE_2016_BLED,
+    DeviceType.MUSE_S_BLED,
+    DeviceType.MUSE_2_BLED,
     DeviceType.CALLIBRI_EEG,
     DeviceType.CALLIBRI_EMG,
     DeviceType.GFORCE_PRO,

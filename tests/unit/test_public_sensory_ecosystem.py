@@ -130,6 +130,8 @@ def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None
         DeviceType.IRONBCI_32: ("pieeg", shared_inputs),
         DeviceType.MUSE_2016: ("interaxon-muse", muse_sites),
         DeviceType.MUSE_2016_BLED: ("interaxon-muse", muse_sites),
+        DeviceType.MUSE_S_BLED: ("interaxon-muse", muse_sites),
+        DeviceType.MUSE_2_BLED: ("interaxon-muse", muse_sites),
     }
     for device, (vendor_id, site_ids) in expected.items():
         matches = [row for row in rows if device.value in row["catalog_device_types"]]

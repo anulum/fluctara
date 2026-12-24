@@ -18,8 +18,8 @@ Device status
      - Devices
      - How
    * - Adapter implemented, unqualified
-     - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Muse 2016 (also
-       via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black,
+     - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S and Muse 2016
+       (each also via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black,
        BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32,
        FreeEEG128, IronBCI32, Shimmer3 GSR+, Lab Streaming Layer
        streams
@@ -123,8 +123,16 @@ consent to device processing.
        "allow_unqualified_device": true
      }'
 
-``serial_port`` (Cyton) and ``mac_address`` are optional adapter settings. A
-device type without a local adapter answers 409 with its requirement.
+For a Muse 2 or Muse S with a BLED112 dongle, choose ``muse_2_bled`` or
+``muse_s_bled`` and supply the dongle's ``serial_port``, for example ``COM7``
+or ``/dev/ttyACM0``. Keep only the intended headset discoverable. The
+dongle driver cannot select by ``mac_address``. Use one Muse dongle connection
+per process. The default stream carries EEG and motion. Optical data is
+available when replaying recordings that include it.
+
+Other adapters may accept ``serial_port`` or ``mac_address``, depending on
+the transport. A device type without a local adapter answers 409 with its
+requirement.
 
 Use ``true`` only when you intend to allow an unqualified device. Omit the flag or
 send ``false`` otherwise. Quoted values such as ``"false"`` are rejected by both

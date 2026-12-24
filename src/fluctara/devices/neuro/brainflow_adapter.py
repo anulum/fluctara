@@ -71,6 +71,7 @@ from fluctara.devices.exg_montage import (
     apply_brainflow_exg_montage,
 )
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
     import brainflow.board_shim as board_shim
@@ -351,6 +352,39 @@ _FREEEEG = MappingProxyType(
 _OPENBCI_EEG = UnitCitation(
     "uV", LIBRARY_CODE, f"{_BF}openbci/cyton.cpp:95-97 (4.5 V / (2^23 - 1) / gain * 1e6)"
 )
+_MUSE_BLED = MappingProxyType(
+    {
+        "eeg_channels": UnitCitation(
+            "uV",
+            LIBRARY_CODE,
+            f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:621-622 ((v - 0x800) * 125 / 256)",
+        ),
+        "accel_channels": UnitCitation(
+            "g",
+            LIBRARY_CODE,
+            f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:481-489 (raw / 16384)",
+        ),
+        "gyro_channels": UnitCitation(
+            "deg/s",
+            LIBRARY_CODE,
+            f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:497-508, "
+            "muse/inc/muse_constants.h:33 (0.007476)",
+        ),
+        "marker_channel": _MARKER,
+    }
+)
+_MUSE_BLED_OPTICAL = MappingProxyType(
+    {
+        **_MUSE_BLED,
+        # Only for recorded ancillary rows. The driver can emit after two of
+        # three notifications, so this is not proof of three active sensors.
+        "ppg_channels": UnitCitation(
+            "1",
+            LIBRARY_CODE,
+            f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:545-578 (signed 24-bit counts)",
+        ),
+    }
+)
 _MUSE = {
     "eeg_channels": UnitCitation(
         "uV", LIBRARY_CODE, f"{_BF}muse/muse.cpp:670-671 ((v - 0x800) * 125 / 256)"
@@ -533,27 +567,9 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                 for key in ("eeg_channels", "accel_channels", "gyro_channels", "marker_channel")
             }
         ),
-        42: MappingProxyType(
-            {
-                "eeg_channels": UnitCitation(
-                    "uV",
-                    LIBRARY_CODE,
-                    f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:621-622 ((v - 0x800) * 125 / 256)",
-                ),
-                "accel_channels": UnitCitation(
-                    "g",
-                    LIBRARY_CODE,
-                    f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:481-489 (raw / 16384)",
-                ),
-                "gyro_channels": UnitCitation(
-                    "deg/s",
-                    LIBRARY_CODE,
-                    f"{_BF}muse/muse_bglib/muse_bglib_helper.cpp:497-508, "
-                    "muse/inc/muse_constants.h:33 (0.007476)",
-                ),
-                "marker_channel": _MARKER,
-            }
-        ),
+        42: _MUSE_BLED,
+        21: _MUSE_BLED_OPTICAL,
+        22: _MUSE_BLED_OPTICAL,
         # MUSE_2_BOARD, MUSE_S_BOARD
         38: MappingProxyType(_MUSE),
         39: MappingProxyType(_MUSE),
@@ -1179,11 +1195,54 @@ class BrainFlowAdapter:
         mods = {m for state in self._preset_streams for m in state.layout.modalities}
         return tuple(sorted(mods))
 
+    def connection_layouts(
+        self, serial_port: str | None = None, mac_address: str | None = None
+    ) -> list[BrainFlowPresetLayout]:
+        """Resolve the streams a connection will open without starting hardware.
+
+        Layout resolution raises ``BrainFlowVersionUnauditedError`` if the installed
+        BrainFlow version differs from the audited release.
+
+        Parameters
+        ----------
+        serial_port : str | None
+            Serial port of a local dongle or board.
+        mac_address : str | None
+            Bluetooth selector where supported by the driver.
+
+        Returns
+        -------
+        list[BrainFlowPresetLayout]
+            Enabled streams for the default startup command or the supplied playback files.
+
+        Raises
+        ------
+        RequestRefusal
+            A Muse BLED connection lacks a dongle port or requests unsupported MAC selection.
+        """
+        board = self._info.board_id
+        if self._playback is None and board in (21, 22, 38, 39):
+            # BrainFlow 5.24.0 docs/SupportedBoards.rst:797-818,963-980.
+            # Both transports start with p21. Preset 2 is optical and needs
+            # another command, even though the descriptor always lists it.
+            layouts = self._resolve_layouts((0, 1))
+            if board in (21, 22):
+                # muse/muse_bled.cpp:98-119 and muse_bglib_helper.cpp:689-708
+                if not serial_port or not serial_port.strip():
+                    raise RequestRefusal("Muse BLED112 requires the dongle serial port")
+                if mac_address:
+                    raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
+            return layouts
+        return self._resolve_layouts()
+
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
         """Open the catalogued BrainFlow board for this device on a user-local runtime.
 
         A replay (``playback``) opens BrainFlow's playback board with this board as its
         ``master_board`` instead, under the same guards.
+
+        For live Muse S and Muse 2 BLED connections, ``connection_layouts`` raises
+        ``RequestRefusal`` for a missing dongle port or unsupported MAC selection.
 
         Parameters
         ----------
@@ -1224,7 +1283,7 @@ class BrainFlowAdapter:
             raise RuntimeError(
                 "brainflow not installed. Install with: pip install 'fluctara[devices]'"
             )
-        layouts = self._resolve_layouts()
+        layouts = self.connection_layouts(serial_port, mac_address)
         if not layouts:
             raise DeviceHasNoStreamError(self._info)
         self._params = BrainFlowInputParams()
@@ -1538,10 +1597,17 @@ class BrainFlowAdapter:
             timestamp_channel=None,
         )
 
-    def _resolve_layouts(self) -> list[BrainFlowPresetLayout]:
+    def _resolve_layouts(
+        self, presets: Collection[int] | None = None
+    ) -> list[BrainFlowPresetLayout]:
         """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows.
 
         A replay keeps only the presets it has recordings for.
+
+        Parameters
+        ----------
+        presets : Collection[int] | None
+            Restrict live connections to presets enabled at startup.
 
         Returns
         -------
@@ -1563,7 +1629,7 @@ class BrainFlowAdapter:
         layouts = describe_brainflow_presets(
             self._info.board_id,
             fallback_rate_hz=float(self._info.sample_rate),
-            presets=None if self._playback is None else set(self._playback.files),
+            presets=presets if self._playback is None else set(self._playback.files),
             installed_version=self._installed_version,
             exg_montage=self._exg_montage,
         )

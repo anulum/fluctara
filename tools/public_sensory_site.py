@@ -672,16 +672,17 @@ def _render_static_table_rows(snapshot: Mapping[str, object], inventory: Invento
         assert isinstance(devices, Sequence)
         count = len(devices)
         noun = "route" if count == 1 else "routes"
+        # HTML closes each cell at the next cell or row boundary, and the
+        # last row at </tbody>. Keep the offline table compact as the catalogue grows.
         rows.append(
             "<tr>"
             f'<th scope="row">{escape(str(item["site"]), quote=False)}</th>'
-            f'<td class="tm">{direction}</td>'
-            f"<td>{escape(str(item['modality']), quote=False)}</td>"
+            f'<td class="tm">{direction}'
+            f"<td>{escape(str(item['modality']), quote=False)}"
             f'<td><a data-inventory-site="{_esc_attr(key)}" '
             f'href="{_esc_attr(inventory.site_urls[key])}">'
-            f"View all {count} {noun}</a></td>"
-            f'<td class="tm">{escape(str(item["status_breakdown"]), quote=False)}</td>'
-            "</tr>"
+            f"View all {count} {noun}</a>"
+            f'<td class="tm">{escape(str(item["status_breakdown"]), quote=False)}'
         )
     return "".join(rows)
 

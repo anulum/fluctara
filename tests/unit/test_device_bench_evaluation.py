@@ -423,7 +423,10 @@ def _muse_capture(
     recorder.add_lifecycle(
         LifecycleKind.DISCONNECTED, arrival_ns=(len(labels) + 1) * NOMINAL_BLOCK_NS
     )
-    procedure = "bench.eeg.muse_2016.signal_path"
+    family = (
+        "muse_bled" if device in (DeviceType.MUSE_S_BLED, DeviceType.MUSE_2_BLED) else "muse_2016"
+    )
+    procedure = f"bench.eeg.{family}.signal_path"
     target = _target(device.value).model_copy(update={"runtime_version": version("brainflow")})
     draft = _seal(recorder, procedure, target)
     for frame in replay_brainflow_capture(draft, info).frames:
@@ -432,7 +435,15 @@ def _muse_capture(
     return capture, replay_brainflow_capture(capture, info)
 
 
-@pytest.mark.parametrize("device", [DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED])
+@pytest.mark.parametrize(
+    "device",
+    [
+        DeviceType.MUSE_2016,
+        DeviceType.MUSE_2016_BLED,
+        DeviceType.MUSE_S_BLED,
+        DeviceType.MUSE_2_BLED,
+    ],
+)
 @pytest.mark.parametrize("first", ["auxiliary", "default"])
 def test_muse_bench_checks_both_rates_in_either_order(device: DeviceType, first: str) -> None:
     """The first packet can be motion. Neither preset supplies the other's rate."""

@@ -698,7 +698,12 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#dir-more-btn").click()
         assert page.locator("#device-cards .dev-card").count() == 48
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 67
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 69
+        for model in ("muse_s_bled", "muse_2_bled"):
+            dongle = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
+            assert dongle.get_attribute("data-public-status") == "works_today"
+            assert "BLED112" in dongle.inner_text()
+            assert "1/4 · Adapter implemented" in dongle.inner_text()
         assert page.locator("#dir-more-btn").is_hidden()
         eego = page.locator('#device-cards .dev-card[data-device-type^="ant_neuro_ee_"]')
         assert eego.count() == 14
@@ -734,7 +739,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 28
+        assert page.locator("#device-cards .dev-card").count() == 30
         assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
         fitbit = page.locator('#device-cards .dev-card[data-device-type="fitbit"]')
         assert "Google Health (cloud import)" in fitbit.inner_text()

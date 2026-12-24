@@ -47,8 +47,8 @@ No device is ``hardware_qualified``; that needs a record in the
 ``brainflow_local`` or ``lsl_local`` adapter that a user-local runtime can open
 with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI
 Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE),
-Muse 2, Muse S and Muse 2016 (BrainFlow's native Bluetooth boards; Muse 2016
-also through a BLED112 dongle), Enophone (paired over Bluetooth first), BrainBit
+Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle),
+Enophone (paired over Bluetooth first), BrainBit
 and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112
 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on
 the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first
@@ -62,6 +62,14 @@ other physical type is refused with 409 and its requirements before any
 descriptor or consent check, and no physical type ever falls back to
 BrainFlow's synthetic board. A successful physical connection reports
 ``qualification: adapter_implemented_unqualified``.
+
+The local BrainFlow routes ``muse_s_bled`` and ``muse_2_bled`` require a
+nonblank ``serial_port`` for the BLED112 dongle. They reject a supplied
+``mac_address`` because the driver cannot use it to select a headset.
+For Muse S and Muse 2, the default ``p21`` command on either local transport
+enables four EEG channels at 256 Hz and motion at 52 Hz. A recording
+with an ancillary file also replays the three 64 Hz optical rows as signed
+counts. This does not establish that every sensor was active during capture.
 
 EmotiBit connections are disabled. The BrainFlow 5.24.0 driver does not
 limit the size of an EmotiBit packet. REST returns HTTP 409 and WebSocket

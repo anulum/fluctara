@@ -67,6 +67,11 @@ def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
     assert by_dt["enophone"]["electrodes"] == ["A2", "A1", "C4", "C3"]
     assert by_dt["enophone"]["sample_rate"] == 250
     assert by_dt["enophone"]["reference"] == []
+    for native in ("muse_s", "muse_2"):
+        dongle = by_dt[native + "_bled"]
+        assert "BLED112" in str(dongle["label"])
+        for field in ("electrodes", "reference", "sample_rate", "citation"):
+            assert dongle[field] == by_dt[native][field]
     for model in ("muse_2016", "muse_2016_bled"):
         assert by_dt[model]["electrodes"] == ["TP9", "AF7", "AF8", "TP10"]
         assert by_dt[model]["reference"] == []
