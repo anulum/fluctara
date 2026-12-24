@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. doi:10.3390/s19071707. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5MmB5+0MW9PBThpl/RRT6j6Mf81TVM6+BeHPzRaUhZU='; style-src 'sha256-Suwb2Hm1gUT9Pr4Xg9D22hi2m+YC3/Wp2zFurG+yEJc='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FWCxppdT4x7vR5ZJ25YdRaLxTp5eUbXA4Ote+Bip6e0='; style-src 'sha256-Suwb2Hm1gUT9Pr4Xg9D22hi2m+YC3/Wp2zFurG+yEJc='; form-action 'none'; base-uri 'none'">
 <title>Hydration and temperature — Human Holonomic Atlas</title><style>#conditions{color:#edf6f8;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #conditions [hidden]{display:none!important}
 #conditions h2{font-size:clamp(27px,4vw,43px);font-weight:500;margin:10px 0;line-height:1.2}
@@ -294,7 +294,7 @@ body :is(#wb,#wx,#muscleMap) {
  $('resetStudy').onclick=defaults;
  // The structure cards of the body page link one sample each.
  function follow(){
-  const tissue={'#muscle':'Muscle','#blood':'Blood'}[location.hash];
+  const tissue={'#muscle':'Muscle','#blood':'Blood','#liver':'Liver','#fat':'Fat'}[location.hash];
   if(location.hash==='#pig-skin'){$('specimenKind').selectedIndex=1;prep();panel(0)}
   if(tissue){$('medium').value=tissue;panel(1)}
  }

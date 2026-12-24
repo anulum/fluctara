@@ -114,7 +114,7 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
  $('resetStudy').onclick=defaults;
  // The structure cards of the body page link one sample each.
  function follow(){
-  const tissue={'#muscle':'Muscle','#blood':'Blood'}[location.hash];
+  const tissue={'#muscle':'Muscle','#blood':'Blood','#liver':'Liver','#fat':'Fat'}[location.hash];
   if(location.hash==='#pig-skin'){$('specimenKind').selectedIndex=1;prep();panel(0)}
   if(tissue){$('medium').value=tissue;panel(1)}
  }
