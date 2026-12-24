@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,9 +26,9 @@ _app = None
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the scorer routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.evs.require_biometric_choice", lambda user_id: None)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Record the scorer account's choice through the authenticated consent route."""
+    grant_biometrics("test")
 
 
 def _fresh_client() -> TestClient:
@@ -126,3 +127,17 @@ def test_reset() -> None:
     r = client.post("/api/v1/evs/reset")
     assert r.status_code == 200
     assert r.json()["status"] == "reset"
+
+
+def test_sample_refuses_a_different_account_without_consent() -> None:
+    """The scorer account's grant cannot authorise another account's readings."""
+    client = _fresh_client()
+    token = create_token("evs-other", _AUTH_SECRET)
+    response = client.post(
+        "/api/v1/evs/sample",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"voltage": 1.0},
+    )
+    assert response.status_code == 403
+    detail = response.json()["detail"]
+    assert (detail["purpose"], detail["reason"]) == ("PUR-BIOMETRIC", "missing_grant")

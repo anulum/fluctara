@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from importlib.util import find_spec
 
 import pytest
@@ -22,9 +22,9 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the session and the scorer; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.ws.evs.biometric_choice_refusal_reason", lambda user_id: None)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Record the scorer account's choice through the authenticated consent route."""
+    grant_biometrics("evs-runtime-user")
 
 
 pytestmark = pytest.mark.skipif(
@@ -230,3 +230,17 @@ def test_evs_websocket_rejects_an_unknown_action(client: TestClient) -> None:
         response = ws.receive_json()
 
     assert response == {"type": "error", "msg": "unknown action: unsupported"}
+
+
+def test_evs_websocket_refuses_another_accounts_samples(client: TestClient) -> None:
+    """Even a configured scorer needs its own account's biometric grant."""
+    token = create_token("evs-other", _AUTH_SECRET)
+    with client.websocket_connect(f"/ws/evs?token={token}") as ws:
+        assert _configure(ws)["type"] == "configured"
+        ws.send_json({"action": "samples", "voltages": [1.0]})
+        assert ws.receive_json() == {
+            "type": "error",
+            "code": "privacy_choice_required",
+            "purpose": "PUR-BIOMETRIC",
+            "reason": "missing_grant",
+        }
