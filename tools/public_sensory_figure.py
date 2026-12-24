@@ -83,6 +83,10 @@ HEAD_SITE_IDS: Final[frozenset[str]] = frozenset(
 _DEFAULT_SIDE_HINTS: Final[Mapping[str, Literal["left", "right"]]] = {
     "ears-audio": "left",
     "hands-haptics": "left",
+    # The left column also names the arm EMG site. One more label there would push its leaders
+    # across the wrist markers.
+    "chest-breath": "right",
+    "body-tactile": "right",
 }
 
 
@@ -899,7 +903,7 @@ def generate_figure(
             x2 = coords[2] if len(coords) == 4 else None
             y2 = coords[3] if len(coords) == 4 else None
             waypoints: tuple[tuple[float, float], ...] = (
-                ((374.0, 372.0), (float(RIGHT_LABEL_X - LEADER_ELBOW), ly))
+                ((366.0, ly - 8.0), (float(RIGHT_LABEL_X - LEADER_ELBOW), ly))
                 if view_key == "front" and sid == "body-tactile"
                 else ()
             )
