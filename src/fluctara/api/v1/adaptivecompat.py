@@ -100,9 +100,9 @@ def _as_http_error(exc: AdaptiveSessionNotFoundError | AdaptiveSessionRefusal) -
 
 
 @router.get("/status")
-def get_status() -> dict[str, Any]:
-    """List supported modes and features and count unfinished sessions in this process."""
-    return _service().status_payload()
+def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List modes and features and count only the caller's unfinished sessions."""
+    return _service().status_payload(owner=user_id)
 
 
 @router.post("/session/create")

@@ -368,12 +368,17 @@ class AdaptiveSessionCompatibilityService:
         self.eeg_sources: dict[str, SimulatedEEGSource] = {}
         self.initialized = True
 
-    def status_payload(self) -> dict[str, Any]:
-        """Describe the service: features and the number of sessions not completed."""
+    def status_payload(self, *, owner: str | None = None) -> dict[str, Any]:
+        """Count unfinished sessions for one owner alongside the service features.
+
+        Direct callers without an owner see only sessions created without one.
+        Take a snapshot before filtering so a concurrent create or withdrawal
+        cannot resize the dictionary during iteration.
+        """
         active_sessions = sum(
             1
-            for session in self.sessions.values()
-            if session.current_state is not EntrainmentState.COMPLETED
+            for session in tuple(self.sessions.values())
+            if session.owner == owner and session.current_state is not EntrainmentState.COMPLETED
         )
         return {
             "service": "adaptive_entrainment",

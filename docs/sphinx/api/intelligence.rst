@@ -832,7 +832,9 @@ both routes took the readings without checking the choice.
 -----------------------------------------------------
 
 Sessions belong to the signed-in account and live in the serving process.
-``GET /status`` counts unfinished sessions across the process.
+``GET /status`` reports only the signed-in account's unfinished sessions
+in ``active_sessions``. A session counts from creation until it is stopped
+or removed. Replacing a session with the same identifier still counts once.
 ``GET /frequency-bands`` lists the available bands and targets.
 
 ``POST /session/create`` starts a new record for the caller or replaces
