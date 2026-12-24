@@ -17,7 +17,7 @@ as an unhandled 500.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -46,15 +46,6 @@ def _client(subject: str) -> TestClient:
     c = TestClient(_application())
     c.headers["Authorization"] = f"Bearer {create_token(subject, _AUTH_SECRET)}"
     return c
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    for module in ("advancedai", "advancedaicompat.routes"):
-        monkeypatch.setattr(
-            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
-        )
 
 
 class TestBiorhythmRoutes:
@@ -126,15 +117,20 @@ class TestRecommendRoute:
         assert r.status_code == 200
         assert "recommended_goal" in r.json()
 
-    def test_recommend_with_numeric_hrv(self) -> None:
-        r = _client("adv_rec_num").post(
-            "/api/v1/advancedai/recommend",
-            json={"biometrics": {"hrv": 20}, "goals": ["relaxation", "focus"]},
-        )
+    def test_recommend_with_numeric_hrv(self, grant_biometrics: Callable[[str], None]) -> None:
+        caller = _client("adv_rec_num")
+        path = "/api/v1/advancedai/recommend"
+        payload = {"biometrics": {"hrv": 20}, "goals": ["relaxation", "focus"]}
+        refused = caller.post(path, json=payload)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("adv_rec_num")
+        r = caller.post(path, json=payload)
         assert r.status_code == 200
         assert "current biometrics" in r.json()["personalization_factors"]
 
-    def test_recommend_numeric_string_hrv_ok(self) -> None:
+    def test_recommend_numeric_string_hrv_ok(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("adv_rec_str")
         r = _client("adv_rec_str").post(
             "/api/v1/advancedai/recommend",
             json={"biometrics": {"hrv": "20"}, "goals": ["relaxation"]},
@@ -142,7 +138,10 @@ class TestRecommendRoute:
         assert r.status_code == 200
 
     @pytest.mark.parametrize("bad", ["abc", None, [1, 2], {"x": 1}])
-    def test_recommend_non_numeric_hrv_is_400(self, bad: object) -> None:
+    def test_recommend_non_numeric_hrv_is_400(
+        self, bad: object, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("adv_rec_bad")
         r = _client("adv_rec_bad").post(
             "/api/v1/advancedai/recommend",
             json={"biometrics": {"hrv": bad}},
@@ -160,11 +159,17 @@ class TestProtocolGenerateRoute:
         assert r.status_code == 200
         assert r.json()["session_duration"] >= 1
 
-    def test_generate_numeric_string_state_ok(self) -> None:
-        r = _client("adv_gen_str").post(
-            "/api/v1/advancedai/protocol/generate",
-            json={"goal": "focus", "current_state": {"stress_level": "9", "fatigue_level": "8"}},
-        )
+    def test_generate_numeric_string_state_ok(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        caller = _client("adv_gen_str")
+        path = "/api/v1/advancedai/protocol/generate"
+        payload = {"goal": "focus", "current_state": {"stress_level": "9", "fatigue_level": "8"}}
+        refused = caller.post(path, json=payload)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics("adv_gen_str")
+        r = caller.post(path, json=payload)
         assert r.status_code == 200
         assert any("high-stress" in a for a in r.json()["adaptations"])
 
@@ -177,7 +182,10 @@ class TestProtocolGenerateRoute:
             ("fatigue_level", "tired"),
         ],
     )
-    def test_generate_non_numeric_state_is_400(self, field: str, bad: object) -> None:
+    def test_generate_non_numeric_state_is_400(
+        self, field: str, bad: object, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("adv_gen_bad")
         r = _client("adv_gen_bad").post(
             "/api/v1/advancedai/protocol/generate",
             json={"goal": "focus", "current_state": {field: bad}},
@@ -248,11 +256,13 @@ class TestLearningAndCoachRoutes:
 
 
 @pytest.fixture
-def numeric_hint_client() -> Iterator[TestClient]:
+def numeric_hint_client(grant_biometrics: Callable[[str], None]) -> Iterator[TestClient]:
     """Use a real isolated token principal while retaining observable server-error bodies."""
+    subject = "hint-" + uuid4().hex
+    grant_biometrics(subject)
     caller = TestClient(
         _application(),
-        headers={"Authorization": f"Bearer {create_token('hint-' + uuid4().hex, _AUTH_SECRET)}"},
+        headers={"Authorization": f"Bearer {create_token(subject, _AUTH_SECRET)}"},
         raise_server_exceptions=False,
     )
     try:

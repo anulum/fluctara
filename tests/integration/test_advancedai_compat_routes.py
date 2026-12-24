@@ -13,37 +13,18 @@ refused with 403 (see ``TestAccountBinding``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.advancedaicompat as adv_module
 from fluctara.api.v1.advancedaicompat import state as adv_state
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 USER = "test_user"
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    for module in ("advancedai", "advancedaicompat.routes"):
-        monkeypatch.setattr(
-            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
-        )
-
-
-@pytest.fixture(scope="module")
-def app_client() -> TestClient:
-    """Return a client for the full application without credentials."""
-    return TestClient(create_app())
-
-
-@pytest.fixture
-def client(app_client: TestClient) -> TestClient:
-    """Return the client signed in as ``USER``."""
-    app_client.headers["Authorization"] = f"Bearer {create_token(USER, _AUTH_SECRET)}"
-    return app_client
 
 
 @pytest.fixture(autouse=True)
@@ -249,19 +230,28 @@ class TestRecommendations:
         assert body["recommendation"]["predicted_effectiveness"] == 75.0
         assert body["recommendation"]["confidence"] is None
 
-    def test_recommend_high_stress(self, client: TestClient) -> None:
+    def test_recommend_high_stress(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """High stress recommends stress relief."""
-        r = client.post(
-            "/api/v3/advanced-ai/recommend",
-            json={
-                "user_id": USER,
-                "current_biometrics": {"stress_index": 80.0},
-            },
-        )
+        path = "/api/v3/advanced-ai/recommend"
+        payload = {
+            "user_id": USER,
+            "current_biometrics": {"stress_index": 80.0},
+        }
+        refused = client.post(path, json=payload)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics(USER)
+        r = client.post(path, json=payload)
+        assert r.status_code == 200
         assert r.json()["recommendation"]["goal"] == "stress_relief"
 
-    def test_recommend_high_focus(self, client: TestClient) -> None:
+    def test_recommend_high_focus(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """High focus with low stress recommends focus."""
+        grant_biometrics(USER)
         r = client.post(
             "/api/v3/advanced-ai/recommend",
             json={
@@ -345,21 +335,30 @@ class TestProtocolGeneration:
         )
         assert r.json()["protocol"]["beat_frequency"] == 10.0
 
-    def test_generate_with_high_stress(self, client: TestClient) -> None:
+    def test_generate_with_high_stress(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """High stress lowers the beat by 2 Hz."""
-        r = client.post(
-            "/api/v3/advanced-ai/protocol/generate",
-            json={
-                "goal": "focus",
-                "current_state": {"stress_index": 90.0, "hrv_rmssd": 50.0},
-            },
-        )
+        path = "/api/v3/advanced-ai/protocol/generate"
+        payload = {
+            "goal": "focus",
+            "current_state": {"stress_index": 90.0, "hrv_rmssd": 50.0},
+        }
+        refused = client.post(path, json=payload)
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["reason"] == "missing_grant"
+        grant_biometrics(USER)
+        r = client.post(path, json=payload)
+        assert r.status_code == 200
         body = r.json()
         assert body["protocol"]["beat_frequency"] == 13.0  # 15 - 2
         assert "Reduced beat frequency for high stress" in body["adaptations"]
 
-    def test_generate_with_low_hrv(self, client: TestClient) -> None:
+    def test_generate_with_low_hrv(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Low HRV notes gentler modulation."""
+        grant_biometrics(USER)
         r = client.post(
             "/api/v3/advanced-ai/protocol/generate",
             json={
@@ -373,6 +372,11 @@ class TestProtocolGeneration:
 
 class TestRealTimeAdjust:
     """Adjustments of a running protocol."""
+
+    @pytest.fixture(autouse=True)
+    def _allow_current_readings(self, grant_biometrics: Callable[[str], None]) -> None:
+        """Every real-time adjustment uses the caller's current readings."""
+        grant_biometrics(USER)
 
     def test_adjust_high_stress(self, client: TestClient) -> None:
         """High stress lowers beat and visual intensity."""
@@ -829,15 +833,17 @@ class TestAccountBinding:
         assert not adv_module._session_outcomes
         assert not adv_module._chat_history
 
-    def test_chat_stays_with_its_account(self, app_client: TestClient) -> None:
+    def test_chat_stays_with_its_account(self, app: FastAPI) -> None:
         """One account's chat is invisible to another account."""
+        app_client = TestClient(app)
         alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
         mallory = {"Authorization": f"Bearer {create_token('mallory', _AUTH_SECRET)}"}
-        app_client.post(
+        posted = app_client.post(
             "/api/v3/advanced-ai/coach/chat",
             headers=alice,
             json={"user_id": "alice", "message": "private"},
         )
+        assert posted.status_code == 200
         assert (
             app_client.get("/api/v3/advanced-ai/coach/history/alice", headers=mallory).status_code
             == 403
