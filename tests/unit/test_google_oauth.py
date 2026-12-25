@@ -82,6 +82,7 @@ def _loopback(body: object, status: int = 200) -> Iterator[tuple[GoogleHealthOAu
 
 
 def test_offline_consent_and_exchange() -> None:
+    """The address asks for offline access; the code is exchanged with its verifier."""
     with _loopback(_GRANT) as (oauth, seen):
         url = urlsplit(oauth.authorization_url(_STATE, _VERIFIER))
         assert (url.scheme, url.netloc, url.path) == (
@@ -125,6 +126,7 @@ def test_offline_consent_and_exchange() -> None:
 
 @pytest.mark.parametrize("rotate", [True, False])
 def test_refresh_rotation(rotate: bool) -> None:
+    """A new refresh token replaces the old one; without one the old one stays."""
     grant = dict(_GRANT)
     if not rotate:
         del grant["refresh_token"]
@@ -147,6 +149,7 @@ def test_refresh_rotation(rotate: bool) -> None:
 
 
 def test_identity_and_revocation() -> None:
+    """Identity uses the bearer header; revocation sends the token in the form."""
     with _loopback({"legacyUserId": "old", "healthUserId": "Health-12"}) as (oauth, seen):
         assert oauth.health_user_id("access") == "Health-12"
         assert seen == [
@@ -161,6 +164,7 @@ def test_identity_and_revocation() -> None:
 
 @pytest.mark.parametrize("status", [0, 307, 400, 500])
 def test_fail_closed_without_credentials_or_redirects(status: int) -> None:
+    """A failure keeps the provider's answer out and follows no redirect."""
     with (
         _loopback(b"provider-private", status) as (oauth, seen),
         pytest.raises(GoogleOAuthError) as error,
@@ -187,6 +191,7 @@ def test_fail_closed_without_credentials_or_redirects(status: int) -> None:
     ],
 )
 def test_invalid_grants(body: object) -> None:
+    """An incomplete or malformed grant is refused."""
     with _loopback(body) as (oauth, _), pytest.raises(GoogleOAuthError):
         oauth.exchange("code", _VERIFIER)
 
@@ -204,11 +209,13 @@ def test_invalid_grants(body: object) -> None:
     ],
 )
 def test_reject_unregistered_callback_shapes(uri: str) -> None:
+    """Only an exact secure callback address is accepted."""
     with httpx.Client() as client, pytest.raises(GoogleOAuthError):
         GoogleHealthOAuth(client, "client", "secret", uri, _SCOPES)
 
 
 def test_validate_before_sending() -> None:
+    """Malformed arguments are refused before a request leaves."""
     with httpx.Client() as client, pytest.raises(GoogleOAuthError):
         GoogleHealthOAuth(client, "client", "secret", _CALLBACK, ())
     with _loopback({"legacyUserId": "legacy"}) as (oauth, seen):

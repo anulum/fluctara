@@ -42,6 +42,7 @@ class Exchange:
 
 @pytest.fixture
 def exchange() -> Iterator[Exchange]:
+    """Serve a sync, its consent and its reading over loopback and record the requests."""
     end = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     receipt: dict[str, object] = {
         "provider": "google_health",

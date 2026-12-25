@@ -70,6 +70,7 @@ class Traffic:
 
 @pytest.fixture
 def db(tmp_path: Path) -> Iterator[Session]:
+    """Give a store in a temporary file with a key of its own and restore the settings."""
     names = ("FLUCTARA_PHI_ENCRYPTION_KEY", "FLUCTARA_GOOGLE_HEALTH_SUBSCRIPTION")
     previous = {name: os.environ.get(name) for name in names}
     engine = create_engine(sqlite_url_for_path(tmp_path / "google.db"))
@@ -89,6 +90,7 @@ def db(tmp_path: Path) -> Iterator[Session]:
 
 @pytest.fixture
 def traffic() -> Traffic:
+    """Give the switches and the record of the loopback provider."""
     return Traffic()
 
 
@@ -230,6 +232,7 @@ def service(db: Session, google_client: httpx.Client) -> GoogleConnection:
 
 @pytest.fixture
 def consent(db: Session) -> str:
+    """Grant the heart rate of the owner, dated back so that complete hours exist."""
     return _historical_grant(db, "heart_rate")
 
 
@@ -267,6 +270,7 @@ def _export(db: Session) -> str:
 def test_bound_pkce_import_and_disconnect(
     db: Session, service: GoogleConnection, traffic: Traffic, consent: str, refresh: bool
 ) -> None:
+    """A bound code brings readings once, and a disconnect drops the access."""
     traffic.lifetime = 45 if refresh else 3600
     store = HealthDataStore(db)
     accounts = ConnectorAccountStore(db)
@@ -345,6 +349,7 @@ def test_bound_pkce_import_and_disconnect(
 def test_failed_exchange_consumes_state(
     service: GoogleConnection, traffic: Traffic, consent: str
 ) -> None:
+    """A state that failed at the provider cannot be used a second time."""
     state = _state(service, consent)
     traffic.token_status = 400
     with pytest.raises(GoogleOAuthError):
@@ -358,6 +363,7 @@ def test_failed_exchange_consumes_state(
 def test_withdrawal_before_callback(
     db: Session, service: GoogleConnection, traffic: Traffic, consent: str
 ) -> None:
+    """Another account, another source or a withdrawn consent cannot connect."""
     with pytest.raises(ConnectorRefused):
         service.begin("other", consent)
     wrong = HealthDataStore(db).grant_consent("owner", source="oura", scope=["heart_rate"])
@@ -374,6 +380,7 @@ def test_withdrawal_before_callback(
 def test_withdrawal_blocks_refresh_and_failed_revocation_still_disconnects(
     db: Session, service: GoogleConnection, traffic: Traffic, consent: str
 ) -> None:
+    """After a withdrawal nothing is asked; local access goes although revocation fails."""
     traffic.lifetime = 45
     service.complete("owner", _state(service, consent), "grant-code")
     assert HealthDataStore(db).withdraw_consent("owner", consent)
@@ -388,6 +395,7 @@ def test_withdrawal_blocks_refresh_and_failed_revocation_still_disconnects(
 
 
 def test_erasure_disables_import(db: Session, service: GoogleConnection, consent: str) -> None:
+    """Erasure removes the readings and access of one owner and leaves the other alone."""
     service.complete("owner", _state(service, consent), "grant-code")
     assert service.sync("owner").processed == 1
     store = HealthDataStore(db)
@@ -401,6 +409,7 @@ def test_erasure_disables_import(db: Session, service: GoogleConnection, consent
 
 
 def test_no_phi_key(service: GoogleConnection, consent: str) -> None:
+    """Without the encryption key no connection starts."""
     del os.environ["FLUCTARA_PHI_ENCRYPTION_KEY"]
     with pytest.raises(ConnectorRefused):
         service.begin("owner", consent)
@@ -409,6 +418,7 @@ def test_no_phi_key(service: GoogleConnection, consent: str) -> None:
 def test_identity_failure_revokes_unbound_grant(
     db: Session, service: GoogleConnection, consent: str, traffic: Traffic
 ) -> None:
+    """A grant without an identity is revoked and never stored."""
     traffic.identity = ""
     with pytest.raises(GoogleOAuthError):
         service.complete("owner", _state(service, consent), "grant-code")
