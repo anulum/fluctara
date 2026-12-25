@@ -105,7 +105,7 @@ limits and the document, section and line each limit cites.
      - OpenBCI Cyton+Daisy over BrainFlow
      - declared rate 125 Hz; the same three limits
    * - ``bench.cloud.import`` v1
-     - Fitbit through Google Health, Oura Ring, WHOOP Band and Withings over cloud OAuth
+     - Fitbit through Google Health, Oura Ring, WHOOP Band, Withings, Polar H10 and Polar Verity Sense over cloud OAuth
      - ``signal_path_reference`` stays unmeasured. Run the
        :doc:`provider replay <wellness-tracker>` listed by
        ``fluctara device-bench procedures --json`` to check the import.
@@ -114,6 +114,11 @@ limits and the document, section and line each limit cites.
      - every other implemented path
      - ``signal_path_reference``, which has no source yet, so these paths stay
        ``incomplete``
+
+Run ``python -m fluctara.devices.bench.polar --replay`` to compare a
+synthetic AccessLink sleep duration with a reference. The wellness tracker
+guide describes the separate owner-authorised comparison. The two Polar
+Web Bluetooth paths retain their own signal checks.
 
 The Cyton procedures switch on the ADS1299 internal test signal. The 2.5 %
 limits are the ADS1299 internal oscillator tolerance over −40 to +85 °C (Texas

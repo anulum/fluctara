@@ -579,7 +579,14 @@ _CLOUD_IMPORT = BenchProcedure(
     version=1,
     title="Saved OAuth records only, no live signal or hardware qualification",
     device_types=frozenset(
-        {DeviceType.FITBIT, DeviceType.OURA_RING, DeviceType.WHOOP_BAND, DeviceType.WITHINGS}
+        {
+            DeviceType.FITBIT,
+            DeviceType.OURA_RING,
+            DeviceType.WHOOP_BAND,
+            DeviceType.WITHINGS,
+            DeviceType.POLAR_H10,
+            DeviceType.POLAR_VERITY,
+        }
     ),
     transports=frozenset({DeviceTransport.CLOUD_OAUTH}),
     tier=EvidenceTier.SIGNAL_PATH,
@@ -588,6 +595,7 @@ _CLOUD_IMPORT = BenchProcedure(
         "Fitbit: python -m fluctara.devices.bench.google_health --replay",
         "Oura Ring: python -m fluctara.devices.bench.oura --replay",
         "WHOOP Band: python -m fluctara.devices.bench.whoop --replay",
+        "Polar AccessLink: python -m fluctara.devices.bench.polar --replay",
         "Withings: python -m fluctara.devices.bench.withings --replay",
         "Check the comparison against the synthetic reference. Do not submit the result "
         "as a device capture or hardware qualification.",

@@ -17,6 +17,10 @@
             source: 'google_health', route: '/google-health', provider: 'Google', name: 'Google Health',
             origin: 'https://accounts.google.com'
         }],
+        ['polar', {
+            source: 'polar', route: '/polar', provider: 'Polar', name: 'Polar',
+            origin: 'https://flow.polar.com', authorizationPath: '/oauth2/authorization'
+        }],
         ['oura', {
             source: 'oura', route: '/oura', provider: 'Oura', name: 'Oura',
             origin: 'https://cloud.ouraring.com'
@@ -128,6 +132,7 @@
             const result = await send(connector + '/authorize', 'POST', {consent_id: grant.id});
             const target = new URL(result.authorization_url);
             if (target.origin !== origin) throw new Error();
+            if (config.authorizationPath && target.pathname !== config.authorizationPath) throw new Error();
             location.assign(target.href);
         });
     };

@@ -35,13 +35,15 @@ if TYPE_CHECKING:
     from fluctara.health_data.connectors.google_records import GoogleHealthAdapter
     from fluctara.health_data.connectors.oura_oauth import OuraOAuth, OuraTokens
     from fluctara.health_data.connectors.oura_records import OuraAdapter
+    from fluctara.health_data.connectors.polar_oauth import PolarTokens
+    from fluctara.health_data.connectors.polar_records import PolarAdapter
     from fluctara.health_data.connectors.whoop_oauth import WhoopOAuth, WhoopTokens
     from fluctara.health_data.connectors.whoop_records import WhoopAdapter
     from fluctara.health_data.connectors.withings_oauth import WithingsOAuth, WithingsTokens
     from fluctara.health_data.connectors.withings_records import WithingsAdapter
 
 
-def _expiry(tokens: GoogleTokens | OuraTokens | WhoopTokens | WithingsTokens) -> str:
+def _expiry(tokens: GoogleTokens | OuraTokens | PolarTokens | WhoopTokens | WithingsTokens) -> str:
     return (datetime.now(UTC) + timedelta(seconds=tokens.expires_in)).isoformat()
 
 
@@ -52,6 +54,7 @@ class BoundConnection(ConnectorAccountStore):
     _label: str
     _pending: str
     _state_bytes = 32
+    _renewable = True
     # Retain the existing reservation across upgrades. All cloud imports
     # share one user quota, so two providers must not index it concurrently.
     _worker = "google_worker"
@@ -111,6 +114,10 @@ class BoundConnection(ConnectorAccountStore):
     ) -> GoogleHealthOAuth | OuraOAuth | WhoopOAuth | WithingsOAuth:
         return self._oauth_type(self._client, *self._config, self._scopes(tuple(grant["scope"])))
 
+    def _authorization_url(self, grant: dict[str, Any], state: str, verifier: str) -> str:
+        """Build the provider consent URL before storing the one-use challenge."""
+        return self._oauth(grant).authorization_url(state, verifier)
+
     def begin(self, user_id: str, consent_id: str) -> str:
         """Replace any unfinished request with a ten-minute account-bound challenge."""
         with self._exclusive(user_id):
@@ -118,7 +125,7 @@ class BoundConnection(ConnectorAccountStore):
                 raise ConnectorRefused(f"disconnect {self._label} first")
             grant = self._grant(user_id, consent_id)
             state, verifier = secrets.token_urlsafe(self._state_bytes), secrets.token_urlsafe(32)
-            url = self._oauth(grant).authorization_url(state, verifier)
+            url = self._authorization_url(grant, state, verifier)
             self._store(
                 self._pending,
                 user_id,
@@ -144,25 +151,31 @@ class BoundConnection(ConnectorAccountStore):
             ):
                 raise ConnectorRefused(f"missing, expired or invalid {self._label} state")
             grant = self._grant(user_id, request["consent_id"])
-            oauth = self._oauth(grant)
-            tokens = oauth.exchange(code, request["verifier_secret"])
-            try:
-                identity = oauth.health_user_id(tokens.access_token)
-                return self._attach(user_id, grant, tokens, identity)
-            except IdentityInUse:
-                # Revoking this grant could also disconnect the existing owner.
-                raise
-            except Exception:
-                if self._revoke is not None:
-                    with suppress(self._oauth_error):
-                        self._revoke(self._client, getattr(tokens, self._revocation_field))
-                raise
+            return self._exchange(user_id, grant, code, request["verifier_secret"])
+
+    def _exchange(
+        self, user_id: str, grant: dict[str, Any], code: str, verifier: str
+    ) -> dict[str, str | bool]:
+        """Resolve the provider identity and discard an unusable grant."""
+        oauth = self._oauth(grant)
+        tokens = oauth.exchange(code, verifier)
+        try:
+            identity = oauth.health_user_id(tokens.access_token)
+            return self._attach(user_id, grant, tokens, identity)
+        except IdentityInUse:
+            # Revoking this grant could also disconnect the existing owner.
+            raise
+        except Exception:
+            if self._revoke is not None:
+                with suppress(self._oauth_error):
+                    self._revoke(self._client, getattr(tokens, self._revocation_field))
+            raise
 
     def _attach(
         self,
         owner: str,
         grant: dict[str, Any],
-        tokens: GoogleTokens | OuraTokens | WhoopTokens | WithingsTokens,
+        tokens: GoogleTokens | OuraTokens | PolarTokens | WhoopTokens | WithingsTokens,
         identity: str,
     ) -> dict[str, str | bool]:
         """Serialise the final consent check and token write with withdrawal."""
@@ -255,7 +268,7 @@ class BoundConnection(ConnectorAccountStore):
 
     def _reader(
         self, scope: tuple[str, ...], start: datetime, identity: str
-    ) -> GoogleHealthAdapter | OuraAdapter | WhoopAdapter | WithingsAdapter:
+    ) -> GoogleHealthAdapter | OuraAdapter | PolarAdapter | WhoopAdapter | WithingsAdapter:
         """Construct the provider reader after validating its binding and grant."""
         return self._adapter(self._client, scope, start, datetime.now(UTC))
 
@@ -264,7 +277,8 @@ class BoundConnection(ConnectorAccountStore):
         with self._exclusive(user_id):
             account = self._account(user_id)
             grant = self._grant(user_id, account["consent_id"])
-            self._renew(user_id, account, grant)
+            if self._renewable:
+                self._renew(user_id, account, grant)
             binding = account["binding_id"]
             start = datetime.fromisoformat(grant["granted_at"])
             adapter = self._reader(tuple(grant["scope"]), start, account["health_user_id"])
@@ -310,7 +324,7 @@ class BoundConnection(ConnectorAccountStore):
         or writing the replacement credentials back to storage.
         """
         expires = account.get("expires_at")
-        if self._revocation_field != "access_token" or not expires:
+        if not self._renewable or self._revocation_field != "access_token" or not expires:
             return account
         if datetime.fromisoformat(expires) > datetime.now(UTC) + timedelta(seconds=60):
             return account

@@ -42,6 +42,12 @@ The entry's ``integration`` is its strongest path status:
 - ``not_integrated`` — nothing can reach the device yet; the requirement says
   what is missing.
 
+Polar H10 and Polar Verity Sense each list two paths. Use ``web_bluetooth``
+for a direct browser stream. The ``cloud_oauth`` path imports saved Polar
+Flow records through AccessLink v3 in Settings → Integrations → Polar.
+Both paths have status ``adapter_implemented_unqualified``. Neither opens
+a live connection on the server.
+
 No device is ``hardware_qualified``; that needs a record in the
 :doc:`qualification` registry. ``server_connectable`` is true only for a
 ``brainflow_local`` or ``lsl_local`` adapter that a user-local runtime can open
@@ -313,7 +319,7 @@ Both surfaces use one store and take the account from the token; a
 
 These hardware routes have no Oura, WHOOP, Garmin, Polar AccessLink or
 HealthKit client, watchOS app or standalone recorder. The wellness tracker
-imports saved records from Oura, WHOOP and Withings separately. Linking a
+imports saved records from Oura, WHOOP, Withings and Polar separately. Linking a
 tracker account does not enable hardware readiness or recovery routes.
 Earlier versions accepted any string as an
 access token, reported the provider as connected, returned readiness and
@@ -426,9 +432,8 @@ also carries ``provider``.
 
 These routes keep the request shapes of the standalone wearable bridge. Every
 route needs an authenticated account except ``GET /api/v2/terra/providers``
-and the signed ``POST /api/v2/terra/webhook``. No vendor account is reached
-from them: the server holds no provider OAuth client, token exchange or
-partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
+and the signed ``POST /api/v2/terra/webhook``. These bridge routes cannot reach a vendor account.
+Tracker imports use separate provider clients.
 
 Status counts belong to the signed-in account.
 ``GET /api/v2/apple-watch/status`` counts its registered devices and running sessions.
@@ -816,4 +821,4 @@ Source Files
 Browser Web Bluetooth Drivers
 -----------------------------
 
-The browser sensor bus provides Chromium desktop/Android Web Bluetooth drivers (``adapter_implemented_unqualified`` in ``DEVICE_CATALOG``) for **Polar H10** (Polar PMD with control-point acknowledgement, 130 Hz signed 24-bit ECG, 25/50/100/200 Hz 3-axis accelerometer including uncompressed and delta-compressed frames, and Pan-Tompkins RR extraction with host-receive timing; hardware timing qualification remains open) and **Muse 2 / Muse S** (``0xFE8D`` ``p21``/``p50`` 256 Hz 12-bit EEG, 64 Hz 24-bit PPG, 52 Hz IMU, packet-loss quality annotations, and signal-derived electrode contact quality). **Polar Verity Sense** lacks ECG and remains ``not_integrated`` for model-specific optical PPG/PPI PMD streaming (standard heart rate pairs via Generic BLE Heart Rate ``0x180D``). Safari, iOS WebKit, and Firefox do not expose Web Bluetooth and require a native host.
+The browser sensor bus provides Chromium desktop/Android Web Bluetooth drivers (``adapter_implemented_unqualified`` in ``DEVICE_CATALOG``) for **Polar H10** (Polar PMD with control-point acknowledgement, 130 Hz signed 24-bit ECG, 25/50/100/200 Hz 3-axis accelerometer including uncompressed and delta-compressed frames, and Pan-Tompkins RR extraction with host-receive timing; hardware timing qualification remains open) and **Muse 2 / Muse S** (``0xFE8D`` ``p21``/``p50`` 256 Hz 12-bit EEG, 64 Hz 24-bit PPG, 52 Hz IMU, packet-loss quality annotations, and signal-derived electrode contact quality). **Polar Verity Sense** supports 55/135 Hz four-channel optical PPG, quality-gated optical PPI and 52 Hz acceleration over Web Bluetooth. It lacks ECG. Safari, iOS WebKit, and Firefox do not expose Web Bluetooth and require a native host.

@@ -62,3 +62,23 @@ def test_cloud_imports_require_provider_setup() -> None:
         assert path.status == IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
         assert requirement(provider) in path.requirement
         assert not device.server_connectable
+
+
+def test_polar_saved_records_are_independent_of_the_live_sensor_path() -> None:
+    """Retain browser measurements while directing cloud imports to Polar Flow."""
+    from fluctara.devices.catalog import (
+        DEVICE_CATALOG,
+        DeviceTransport,
+        DeviceType,
+        IntegrationStatus,
+    )
+
+    for kind in (DeviceType.POLAR_H10, DeviceType.POLAR_VERITY):
+        device = DEVICE_CATALOG[kind]
+        live, saved = device.paths
+        assert live.transport == DeviceTransport.WEB_BLUETOOTH
+        assert saved.transport == DeviceTransport.CLOUD_OAUTH
+        assert saved.status == live.status == IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        assert requirement("polar") in saved.requirement
+        assert "cannot drive live feedback" in saved.requirement
+        assert not device.server_connectable

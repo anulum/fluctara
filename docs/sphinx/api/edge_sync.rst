@@ -123,9 +123,7 @@ Official Constraints
 * For Oura V2, sync the ring with its app first. Then use Settings → Integrations → Oura to import saved readings into the wellness tracker. See
   `V2 API <https://cloud.ouraring.com/v2/docs>`__ and
   `authentication <https://cloud.ouraring.com/docs/authentication>`__.
-* Polar AccessLink requires OAuth, user registration, consent and resilient
-  webhook handling:
-  `AccessLink API <https://www.polar.com/accesslink-api/>`__.
+* For Polar, link the account in Settings → Integrations → Polar before uploading exercises to Flow. The tracker imports selected sleep and exercise records through the `AccessLink API <https://www.polar.com/accesslink-api/>`__ (v3). Direct H10 and Verity Sense streams use separate Web Bluetooth paths.
 
 Edge State and Recovery
 -----------------------

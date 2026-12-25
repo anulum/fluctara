@@ -1226,8 +1226,8 @@
         },
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs a Polar AccessLink client registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback."
         }
       ],
       "manufacturer": {
@@ -1252,8 +1252,8 @@
         },
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs a Polar AccessLink client registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback."
         }
       ],
       "manufacturer": {
@@ -3450,8 +3450,8 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-          "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
+          "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Polar",
             "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
@@ -3574,8 +3574,8 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-          "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
+          "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Polar",
             "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
@@ -3874,7 +3874,7 @@
           }
         }
       ],
-      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
+      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. Movesense MD medical firmware is not integrated. Polar AccessLink imports saved sleep and exercise readings, not live ECG.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -3962,8 +3962,8 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-          "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
+          "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Polar",
             "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
@@ -16456,7 +16456,7 @@
         "platforms": [
           "Chromium desktop",
           "Chrome Android",
-          "Planned (cloud OAuth)"
+          "Polar AccessLink (saved records only)"
         ],
         "price_class": "low",
         "price_label": "Under €250",
@@ -16487,8 +16487,8 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-        "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
+        "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Polar",
           "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
@@ -16523,7 +16523,7 @@
         "platforms": [
           "Chromium desktop",
           "Chrome Android",
-          "Planned (cloud OAuth)"
+          "Polar AccessLink (saved records only)"
         ],
         "price_class": "low",
         "price_label": "Under €250",
@@ -16539,8 +16539,8 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-        "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
+        "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Polar",
           "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
@@ -25786,7 +25786,7 @@
           "platforms": [
             "Chromium desktop",
             "Chrome Android",
-            "Planned (cloud OAuth)"
+            "Polar AccessLink (saved records only)"
           ],
           "loop_site_ids": [
             "chest-motion",
@@ -25814,7 +25814,7 @@
           "platforms": [
             "Chromium desktop",
             "Chrome Android",
-            "Planned (cloud OAuth)"
+            "Polar AccessLink (saved records only)"
           ],
           "loop_site_ids": [
             "chest-hr"

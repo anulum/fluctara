@@ -125,7 +125,14 @@ def test_procedures_list_every_procedure_and_cited_source(
     assert [(p["procedure_id"], p["version"]) for p in listing["procedures"]] == list(PROCEDURES)
     cloud = next(p for p in listing["procedures"] if p["procedure_id"] == "bench.cloud.import")
     assert cloud["transports"] == ["cloud_oauth"]
-    assert cloud["device_types"] == ["fitbit", "oura_ring", "whoop_band", "withings"]
+    assert cloud["device_types"] == [
+        "fitbit",
+        "oura_ring",
+        "polar_h10",
+        "polar_verity",
+        "whoop_band",
+        "withings",
+    ]
     assert "no live signal" in cloud["title"]
     assert "--replay" in " ".join(cloud["steps"])
     (reference,) = cloud["checks"]
@@ -316,7 +323,7 @@ def test_the_committed_evidence_directory_loads(capsys: pytest.CaptureFixture[st
     """The committed evidence directory loads."""
     assert _bench("ladder") == 0
     out = capsys.readouterr().out
-    assert out.count("adapter_implemented") == 46
+    assert out.count("adapter_implemented") == 48
 
 
 def test_failures_are_reported_without_writing_or_overwriting(

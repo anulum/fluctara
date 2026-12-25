@@ -42,6 +42,7 @@ _SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset(
         ("POST", "/api/v1/order-checkout/webhooks/polar"),
         ("GET", "/api/v1/health-data/oura/webhook"),
         ("POST", "/api/v1/health-data/oura/webhook"),
+        ("POST", "/api/v1/health-data/polar/webhook"),
         ("POST", "/api/v1/health-data/whoop/webhook"),
         ("POST", "/api/v1/health-data/withings/webhook"),
         ("HEAD", "/api/v1/health-data/withings/webhook"),

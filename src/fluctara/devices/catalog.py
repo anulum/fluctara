@@ -958,8 +958,11 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Needs a Polar AccessLink client registered by the operator.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Register an application in Polar Flow for AccessLink credentials. "
+                "In the built-in web app, open Settings → Integrations → Polar. "
+                "With consent, import saved exercises and sleep from the Polar Flow account. "
+                "These records cannot drive live feedback.",
             ),
         ),
     ),
@@ -981,8 +984,11 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Needs a Polar AccessLink client registered by the operator.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Register an application in Polar Flow for AccessLink credentials. "
+                "In the built-in web app, open Settings → Integrations → Polar. "
+                "With consent, import saved exercises and sleep from the Polar Flow account. "
+                "These records cannot drive live feedback.",
             ),
         ),
     ),

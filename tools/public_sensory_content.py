@@ -1103,7 +1103,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         note=(
             "Callibri ECG and serial boards provide voltage, not derived beat intervals. "
             "Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. "
-            "Polar AccessLink OAuth and Movesense MD medical firmware are not integrated."
+            "Movesense MD medical firmware is not integrated. Polar AccessLink imports "
+            "saved sleep and exercise readings, not live ECG."
         ),
         views=("front",),
         front=MarkerPlacement(x=252, y=268, lx=428, ly=294, align="start"),

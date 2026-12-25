@@ -166,6 +166,12 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
             assert goal["id"] not in imported["goals"]
             assert kind not in goal["recommended"]
             assert kind not in goal["planned"]
+    for kind in ("polar_h10", "polar_verity"):
+        assert by_dt[kind]["platforms"] == [
+            "Chromium desktop",
+            "Chrome Android",
+            "Polar AccessLink (saved records only)",
+        ]
     assert by_dt["garmin"]["platforms"] == ["Planned (cloud OAuth)"]
     assert by_dt["garmin"]["public_status"] == "planned"
 

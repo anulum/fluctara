@@ -45,6 +45,8 @@ input[type="range"]::-webkit-slider-thumb {
     white-space: nowrap;
 }
 
+.btn[hidden] { display: none; }
+
 .btn-primary { background: var(--accent-blue); color: #fff; }
 .btn-primary:hover { background: #2563eb; }
 .btn-primary:disabled { background: var(--text-muted); cursor: not-allowed; }

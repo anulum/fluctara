@@ -463,3 +463,21 @@ def test_monitor_status_recovers_after_network_loss(
         expect(active).to_have_text("--")
     finally:
         assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+
+
+def test_polar_sync_button_respects_hidden_state(loaded_page: Page, server_url: str) -> None:
+    """The shared button style must not expose sync after permission withdrawal."""
+    page = loaded_page.context.new_page()
+    try:
+        page.goto(server_url + "/static/polar.html")
+        expect(page.locator("main:not([inert])")).to_be_visible()
+        # Isolate the display contract from provider credentials and account state.
+        page.locator("#connected").evaluate("section => section.hidden = false")
+        sync = page.locator("#sync")
+        sync.evaluate("button => button.hidden = false")
+        expect(sync).to_be_visible()
+        sync.evaluate("button => button.hidden = true")
+        expect(sync).to_be_hidden()
+        expect(page.get_by_role("button", name="Disconnect Polar")).to_be_visible()
+    finally:
+        page.close()

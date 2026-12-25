@@ -63,7 +63,7 @@ from fluctara.health_data.observations import (
 MAX_OBSERVATIONS_PER_ACCOUNT = 50_000
 """Most observations one account may hold."""
 
-_CLOUD_SOURCES = frozenset({"google_health", "oura", "whoop", "withings"})
+_CLOUD_SOURCES = frozenset({"google_health", "oura", "polar", "whoop", "withings"})
 _MAX_CLOUD_OBSERVATIONS = 40_000
 MAX_GOOGLE_OBSERVATIONS = _MAX_CLOUD_OBSERVATIONS
 """Shared cloud limit, retaining the original public Google ceiling name."""

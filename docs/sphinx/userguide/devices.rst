@@ -83,9 +83,14 @@ Device status
        Grant OAuth access and choose Sync readings after uploading to the
        vendor. :doc:`Saved readings <../api/wellness-tracker>` cannot drive
        live feedback.
+   * - Adapter implemented, unqualified
+     - Polar H10 and Polar Verity Sense (cloud)
+     - After the operator registers an AccessLink v3 client, use Settings →
+       Integrations → Polar in the built-in web app. Link before uploading
+       exercises to Polar Flow. Sync imports saved sleep and exercise records.
+       Use Web Bluetooth for live signals.
    * - Not integrated
-     - Garmin, Huawei Health, Polar
-       (AccessLink), Dexcom, Terra
+     - Garmin, Huawei Health, Dexcom, Terra
      - Vendor cloud access needs a developer application, partner approval or
        plan held by the operator.
    * - Not integrated
@@ -289,7 +294,7 @@ Dependencies
 - **Bleak** (``pip install bleak``) — required for BLE transport
   (Polar, Apollo Neuro)
 - **httpx** (``pip install httpx``) — required for cloud API
-  integrations (Google Health, Oura, WHOOP and Withings)
+  integrations (Google Health, Oura, WHOOP, Withings and Polar)
 
 Install all device dependencies:
 

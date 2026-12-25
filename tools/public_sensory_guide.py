@@ -371,6 +371,11 @@ def device_platforms(info: DeviceInfo) -> list[str]:
     """Use the device's actual host when the transport label is too broad."""
     if info.device_type is DeviceType.EMOTIBIT:
         return ["Local desktop host (live connection disabled)"]
+    if info.device_type in {DeviceType.POLAR_H10, DeviceType.POLAR_VERITY}:
+        return [
+            *TRANSPORT_PLATFORMS[DeviceTransport.WEB_BLUETOOTH.value],
+            "Polar AccessLink (saved records only)",
+        ]
     if info.device_type in CLOUD_IMPORTS:
         return [f"{CLOUD_IMPORTS[info.device_type]} (cloud import)"]
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:

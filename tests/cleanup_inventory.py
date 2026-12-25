@@ -182,6 +182,9 @@ OTHER_OPERATIONS = {
         "authorize_withings complete_withings sync_withings disconnect_withings withings_status "
         "withings_webhook verify_withings_webhook"
     ),
+    "polar": (
+        "authorize_polar complete_polar sync_polar disconnect_polar polar_status polar_webhook"
+    ),
     "whoop": (
         "authorize_whoop complete_whoop sync_whoop disconnect_whoop whoop_status whoop_webhook"
     ),

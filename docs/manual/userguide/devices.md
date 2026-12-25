@@ -18,7 +18,8 @@
 | Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |
 | Adapter implemented, unqualified | Fitbit | Once the operator configures Google Health, import saved readings under Settings → Integrations → Google Health with fresh Google OAuth consent. There is no live device stream. [Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about). |
 | Adapter implemented, unqualified | Oura Ring, WHOOP Band, Withings | In the built-in web app, open Settings → Integrations and select Oura, WHOOP or Withings. The operator must register each provider. Grant OAuth access and choose Sync readings after uploading to the vendor. [Saved readings](../api/wellness-tracker.md) cannot drive live feedback. |
-| Not integrated | Garmin, Huawei Health, Polar (AccessLink), Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
+| Adapter implemented, unqualified | Polar H10 and Polar Verity Sense (cloud) | After the operator registers an AccessLink v3 client, use Settings → Integrations → Polar in the built-in web app. Link before uploading exercises to Polar Flow. Sync imports saved sleep and exercise records. Use Web Bluetooth for live signals. |
+| Not integrated | Garmin, Huawei Health, Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
 | Not integrated | Apple Watch, Samsung Health | Need an iOS or approved Android companion app; none exists. |
 | Not integrated | FocusCalm, Eight Sleep, Spire, Lief, Apollo Neuro, FreeStyle Libre | No published device protocol or public data API was found. |
 
@@ -178,7 +179,7 @@ Only the OpenBCI Cyton and Cyton+Daisy test-signal procedures can pass today; ev
 
 - **BrainFlow** (`pip install brainflow`) — required for EEG devices (Muse, OpenBCI, Neurosity, Emotiv, FocusCalm)
 - **Bleak** (`pip install bleak`) — required for BLE transport (Polar, Apollo Neuro)
-- **httpx** (`pip install httpx`) — required for cloud API integrations (Google Health, Oura, WHOOP and Withings)
+- **httpx** (`pip install httpx`) — required for cloud API integrations (Google Health, Oura, WHOOP, Withings and Polar)
 
 Install all device dependencies:
 

@@ -18,6 +18,7 @@ DELETE /api/v1/health-data/consents/{consent_id} withdraw_consent_api_v1_health_
 DELETE /api/v1/health-data/google-health/connection disconnect_google_health_api_v1_health_data_google_health_connection_delete 200
 DELETE /api/v1/health-data/observations/{observation_id} delete_observation_api_v1_health_data_observations__observation_id__delete 200
 DELETE /api/v1/health-data/oura/connection disconnect_oura_api_v1_health_data_oura_connection_delete 200
+DELETE /api/v1/health-data/polar/connection disconnect_polar_api_v1_health_data_polar_connection_delete 200
 DELETE /api/v1/health-data/whoop/connection disconnect_whoop_api_v1_health_data_whoop_connection_delete 200
 DELETE /api/v1/health-data/withings/connection disconnect_withings_api_v1_health_data_withings_connection_delete 200
 DELETE /api/v1/hub/partners/{partner_id}/api-key revoke_partner_key_api_v1_hub_partners__partner_id__api_key_delete 200
@@ -419,6 +420,7 @@ GET /api/v1/health-data/observations list_observations_api_v1_health_data_observ
 GET /api/v1/health-data/observations/{observation_id} get_observation_api_v1_health_data_observations__observation_id__get 200
 GET /api/v1/health-data/oura/connection oura_status_api_v1_health_data_oura_connection_get 200
 GET /api/v1/health-data/oura/webhook verify_oura_webhook_api_v1_health_data_oura_webhook_get 200
+GET /api/v1/health-data/polar/connection polar_status_api_v1_health_data_polar_connection_get 200
 GET /api/v1/health-data/today observations_today_api_v1_health_data_today_get 200
 GET /api/v1/health-data/trends/{type_id} observation_trend_api_v1_health_data_trends__type_id__get 200
 GET /api/v1/health-data/types list_types_api_v1_health_data_types_get 200
@@ -1727,6 +1729,10 @@ POST /api/v1/health-data/oura/authorize authorize_oura_api_v1_health_data_oura_a
 POST /api/v1/health-data/oura/callback complete_oura_api_v1_health_data_oura_callback_post 200
 POST /api/v1/health-data/oura/sync sync_oura_api_v1_health_data_oura_sync_post 200
 POST /api/v1/health-data/oura/webhook oura_webhook_api_v1_health_data_oura_webhook_post 200
+POST /api/v1/health-data/polar/authorize authorize_polar_api_v1_health_data_polar_authorize_post 200
+POST /api/v1/health-data/polar/callback complete_polar_api_v1_health_data_polar_callback_post 200
+POST /api/v1/health-data/polar/sync sync_polar_api_v1_health_data_polar_sync_post 200
+POST /api/v1/health-data/polar/webhook polar_webhook_api_v1_health_data_polar_webhook_post 200
 POST /api/v1/health-data/whoop/authorize authorize_whoop_api_v1_health_data_whoop_authorize_post 200
 POST /api/v1/health-data/whoop/callback complete_whoop_api_v1_health_data_whoop_callback_post 200
 POST /api/v1/health-data/whoop/sync sync_whoop_api_v1_health_data_whoop_sync_post 200

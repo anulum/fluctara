@@ -29,6 +29,12 @@ Every catalogue entry lists `paths`: each way its data could reach FLUCTARA (`sy
 - `operator_access_required` — a client exists, but the operator must register an application, account or agreement.
 - `not_integrated` — nothing can reach the device yet; the requirement says what is missing.
 
+Polar H10 and Polar Verity Sense each list two paths. Use `web_bluetooth`
+for a direct browser stream. The `cloud_oauth` path imports saved Polar
+Flow records through AccessLink v3 in Settings → Integrations → Polar.
+Both paths have status `adapter_implemented_unqualified`. Neither opens
+a live connection on the server.
+
 No device is `hardware_qualified`; that needs a record in the [Qualification](qualification.md) registry. `server_connectable` is true only for a `brainflow_local` or `lsl_local` adapter that a user-local runtime can open with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle), NeuroPawn Knight and Knight IMU (USB serial), Mentalab Explore and Explore+ (classic Bluetooth), Enophone (paired over Bluetooth first), BrainBit and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer (`lsl_stream`) inlets. Local hardware transports are disabled under the hosted production profile (`FLUCTARA_PRODUCTION=true` or `FLUCTARA_LOCAL_HARDWARE_ENABLED=false`), where physical opens fail closed with HTTP `409` or a WebSocket error. Every other physical type is refused with 409 and its requirements before any descriptor or consent check, and no physical type ever falls back to BrainFlow's synthetic board. A successful physical connection reports `qualification: adapter_implemented_unqualified`.
 
 Send `neuropawn_knight` or `neuropawn_knight_imu` with the local
@@ -126,7 +132,7 @@ The same routes are served under `/api/v3/hardware-v2` by `src/fluctara/api/v1/h
 
 These hardware routes have no Oura, WHOOP, Garmin, Polar AccessLink or
 HealthKit client, watchOS app or standalone recorder. The wellness tracker
-imports saved records from Oura, WHOOP and Withings separately. Linking a
+imports saved records from Oura, WHOOP, Withings and Polar separately. Linking a
 tracker account does not enable hardware readiness or recovery routes.
 Earlier versions accepted any string as an access token, reported the provider as connected, returned readiness and recovery values derived from a hash of the user id and the date, and listed a fixed `accuracy` for each provider; none of that came from a device.
 
@@ -179,7 +185,7 @@ A 501 body has the form shown in the `/api/v2` section below, with `provider` se
 
 **Module:** `src/fluctara/api/v1/wearablescompat/` **Service:** `src/fluctara/devices/wearables_compat.py`, with one bridge per provider in `src/fluctara/devices/wearables_compat_bridges/`
 
-These routes keep the request shapes of the standalone wearable bridge. Every route needs an authenticated account except `GET /api/v2/terra/providers` and the signed `POST /api/v2/terra/webhook`. No vendor account is reached from them: the server holds no provider OAuth client, token exchange or partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
+These routes keep the request shapes of the standalone wearable bridge. Every route needs an authenticated account except `GET /api/v2/terra/providers` and the signed `POST /api/v2/terra/webhook`. These bridge routes cannot reach a vendor account. Tracker imports use separate provider clients.
 
 Status counts belong to the signed-in account. `GET /api/v2/apple-watch/status` counts its registered devices and running sessions. `GET /api/v2/wearables/status` counts its connected Garmin and WHOOP providers. On `GET /api/v2/terra/status`, `connected_users` counts the Terra connections listed for that account by `GET /api/v2/terra/users`. A query parameter cannot select another account.
 
@@ -436,6 +442,6 @@ The stream is managed by an internal listener queue (capacity 100). Disconnectin
 
 ## Browser Web Bluetooth Drivers (Chromium Desktop & Android)
 
-- **Polar H10 (`web_bluetooth`, `adapter_implemented_unqualified`):** Polar PMD (`FB005C80-02E7-F387-1CAD-8ACD2D8DF0C8`) with control-point acknowledgement (`0xF0` responses), 130 Hz single-lead ECG (signed 24-bit µV), 25/50/100/200 Hz 3-axis accelerometer (uncompressed `0x00`/`0x01`/`0x02` and delta-compressed `0x80`/`0x81`/`0x82` with 16-bit/24-bit reference samples and scale factor), and online Pan-Tompkins RR extraction tagged with host-receive timing (`host_receive`/`host_observed`; hardware timing qualification remains open). Polar Verity Sense does not expose ECG and remains `not_integrated` for optical PPG/PPI PMD streaming (standard heart rate is available via Generic BLE Heart Rate `0x180D`).
+- **Polar H10 (`web_bluetooth`, `adapter_implemented_unqualified`):** Polar PMD (`FB005C80-02E7-F387-1CAD-8ACD2D8DF0C8`) with control-point acknowledgement (`0xF0` responses), 130 Hz single-lead ECG (signed 24-bit µV), 25/50/100/200 Hz 3-axis accelerometer (uncompressed `0x00`/`0x01`/`0x02` and delta-compressed `0x80`/`0x81`/`0x82` with 16-bit/24-bit reference samples and scale factor), and online Pan-Tompkins RR extraction tagged with host-receive timing (`host_receive`/`host_observed`; hardware timing qualification remains open). Polar Verity Sense supports 55/135 Hz four-channel optical PPG, quality-gated optical PPI and 52 Hz acceleration over Web Bluetooth. It lacks ECG.
 - **Muse 2 & Muse S (`web_bluetooth`, `adapter_implemented_unqualified`):** Interaxon GATT (`0xFE8D`, presets `p21`/`p50`) 256 Hz 12-bit packed EEG (µV), 64 Hz 24-bit packed PPG, 52 Hz 6-axis IMU, packet-loss quality annotations, and signal-derived electrode contact quality.
 - **Browser coverage:** Web Bluetooth is supported in Chromium desktop and Android browsers only; Safari, iOS WebKit, and Firefox display an explicit capability notice pointing to the native host.

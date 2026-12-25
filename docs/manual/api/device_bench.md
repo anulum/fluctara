@@ -37,8 +37,13 @@ Records carry acceptance policy `fluctara.bench.acceptance` version 1. `fluctara
 |---|---|---|
 | `bench.eeg.cyton.test_signal` v1 | OpenBCI Cyton over BrainFlow | declared rate 250 Hz; sample-rate error ≤ 2.5 %; test-signal frequency error ≤ 2.5 % against fCLK/2^21; no flat channel |
 | `bench.eeg.cyton_daisy.test_signal` v1 | OpenBCI Cyton+Daisy over BrainFlow | declared rate 125 Hz; the same three limits |
-| `bench.cloud.import` v1 | Fitbit through Google Health, Oura Ring, WHOOP Band and Withings over cloud OAuth | `signal_path_reference` stays unmeasured. Run the [provider replay](wellness-tracker.md) listed by `fluctara device-bench procedures --json` to check the import. Saved records cannot qualify live hardware. |
+| `bench.cloud.import` v1 | Fitbit through Google Health, Oura Ring, WHOOP Band, Withings, Polar H10 and Polar Verity Sense over cloud OAuth | `signal_path_reference` stays unmeasured. Run the [provider replay](wellness-tracker.md) listed by `fluctara device-bench procedures --json` to check the import. Saved records cannot qualify live hardware. |
 | `bench.signal_path.unreferenced` v1 | every other implemented path | `signal_path_reference`, which has no source yet, so these paths stay `incomplete` |
+
+Run `python -m fluctara.devices.bench.polar --replay` to compare a
+synthetic AccessLink sleep duration with a reference. The wellness tracker
+guide describes the separate owner-authorised comparison. The two Polar
+Web Bluetooth paths retain their own signal checks.
 
 The Cyton procedures switch on the ADS1299 internal test signal. The 2.5 % limits are the ADS1299 internal oscillator tolerance over −40 to +85 °C (Texas Instruments SBAS499C, section 7.5); the test-signal frequency is fCLK/2^21 (CONFIG2, table 14); the rates come from the OpenBCI documentation; and BrainFlow's Cyton parsers supply the per-sample package counter that loss is measured from. On a Cyton it wraps every 256 samples. A Cyton+Daisy pairs two packets into each output sample, so its counter advances by two and wraps every 128 samples.
 

@@ -219,7 +219,7 @@ Google sends hourly heart-rate averages through rollUp. Each request
 covers at most 14 days. Only complete UTC hours after permission count.
 The timestamp is the beginning of the hour. A partial first hour is
 excluded and the current hour waits for the next sync after it ends.
-Google Health, Oura, WHOOP and Withings share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
+Google Health, Oura, WHOOP, Withings and Polar share a limit of 40,000 readings per account. The overall limit is 50,000, including manual and other entries.
 
 Disconnecting removes local access first. Google receives the refresh
 token for revocation. Oura, WHOOP and Withings require an access token.
@@ -227,6 +227,8 @@ If it expires within a minute or has expired, the server tries one
 renewal solely to revoke access or cancel callbacks. It stores no new
 credentials. If renewal fails, it tries the old token. Check the provider
 account if remote cleanup fails. Always unlink Withings separately.
+For Polar, Fluctara requests deregistration with the existing token.
+AccessLink v3 offers no renewal.
 At either limit HTTP 409 leaves the page available for retry.
 
 The ``skipped`` count includes measurements outside tracker bounds,
@@ -354,7 +356,7 @@ with source ``oura`` and one or more of ``heart_rate``, ``steps``, ``sleep_sessi
    A completed scan overlaps the last day on the next
    sync to catch late uploads. Duplicate readings count as processed.
    The same source record can revise its value and measurement times under
-   the original permission. Oura, Google Health, WHOOP and Withings share a limit of
+   the original permission. Oura, Google Health, WHOOP, Withings and Polar share a limit of
    40,000 readings within the 50,000 entries per account.
 4. DELETE ``/connection`` to remove local access and request revocation
    at Oura. The implementation uses GET for Oura's documented revocation
@@ -511,3 +513,106 @@ with the exact offset-aware measurement time within the last 48 hours.
 One absolute difference in kilograms cannot establish device accuracy.
 
 See `Withings API <https://developer.withings.com/api-reference/>`__, `notifications <https://developer.withings.com/developer-guide/v3/data-api/notifications/notification-overview/>`__, `unlinking a partner app <https://support.withings.com/hc/en-us/articles/50079004286609-Partner-Apps-Function-Connecting-Your-Accounts>`__.
+
+Polar AccessLink v3
+-------------------
+
+Open **Settings → Integrations → Polar** in the built-in web app.
+Choose the readings to import and sign in to Polar Flow. Return to the same
+browser session. After uploading data to Flow, choose **Sync readings**.
+AccessLink imports saved account records. It cannot drive live feedback or
+identify a particular H10 or Verity Sense as the source.
+
+Polar grants a single broad permission, ``accesslink.read_all``. The provider
+can return other fields in the same response. Fluctara requests the relevant
+collections and imports only the types in the original tracker consent.
+
+- ``sleep_session`` records the full sleep interval in seconds.
+  ``sleep_duration`` records hours asleep after subtracting interruptions.
+  ``sleep_score`` uses Polar's score from 1 to 100. The connector skips
+  duration or score if the corresponding input is missing. Polar lists
+  up to 28 days of sleep. Both timestamps must include UTC offsets.
+- ``activity_session`` records exercise intervals in seconds. Polar lists
+  exercises uploaded to Flow in the past 30 days and only after the
+  client registered the user.
+  The connector skips exercises without ``start_time_utc_offset`` and
+  applies that offset in minutes to the local start. It imports neither
+  steps nor individual heart rate samples.
+
+An interval must start on or after consent and finish before the scan
+begins. Intervals must be positive and at most 24 hours long. Each collection
+must fit within 2 MiB, 500 records and 500 potential readings. A new scan
+reads the available lists again to pick up late uploads and corrections.
+
+Operator setup and account API
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Register a Polar AccessLink v3 client. Set ``FLUCTARA_POLAR_CLIENT_ID``,
+``FLUCTARA_POLAR_CLIENT_SECRET`` and ``FLUCTARA_POLAR_REDIRECT_URI`` on the
+server. Register the exact HTTPS return URL ending in ``/static/polar.html``.
+Set ``FLUCTARA_PHI_ENCRYPTION_KEY`` for encrypted storage. Missing settings
+return HTTP 501. Keep credentials and callback queries out of logs.
+
+1. POST ``/api/v1/health-data/consents`` with ``source`` set to ``polar``
+   and a non-empty ``scope`` array of the tracker types above.
+2. Under ``/api/v1/health-data/polar``, POST ``/authorize`` with ``consent_id``.
+   After the browser returns, POST ``/callback`` with ``code`` and ``state``.
+   State belongs to this account and expires after ten minutes or one use.
+   Fluctara exchanges the code and registers a random member ID with Polar.
+   Both the Polar user ID and the member ID must match. If Polar returns
+   HTTP 409 for an existing registration, Fluctara refuses the link with
+   HTTP 502. It never takes over that registration.
+3. GET ``/connection`` to check the link. Repeat POST ``/sync`` while
+   ``has_more`` is true. AccessLink v3 supplies no refresh token. After
+   the reported expiry, disconnect and link again. Resolve any remaining
+   registration in Polar before retrying.
+4. DELETE ``/connection`` removes local access and pending notices first,
+   then requests deregistration at Polar. If this fails, check access in
+   Polar. DELETE ``/api/v1/health-data/consents/{id}`` stops further imports.
+   Both actions preserve earlier readings. Use DELETE
+   ``/api/v1/health-data/observations/{id}`` to delete one reading. An
+   encrypted source digest prevents its return until account erasure.
+
+Signed Polar notifications
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Polar allows one webhook per client. Expose HTTPS POST at
+``/api/v1/health-data/polar/webhook`` and preserve the request bytes.
+With the client credentials and encrypted storage configured, leave
+``FLUCTARA_POLAR_WEBHOOK_SECRET`` unset only during initial registration.
+Polar sends a ``PING`` before returning the key. This setup probe must
+carry the event and signature headers but cannot queue an import.
+
+Use ``python -m fluctara.health_data.connectors.polar_notifications list``
+to check for an existing registration. For a new one, run
+``python -m fluctara.health_data.connectors.polar_notifications create CALLBACK_URL KEY_FILE``
+with the full HTTPS webhook URL and a new private file outside the repository.
+The command subscribes to ``SLEEP`` and ``EXERCISE`` by default. Polar supplies
+the signing key only once. Immediately load the file contents into
+``FLUCTARA_POLAR_WEBHOOK_SECRET`` on every receiver. Keep this key separate
+from the client secret. The same command accepts ``activate``, ``deactivate``
+and ``delete ID`` to manage the registration.
+
+Forward ``Polar-Webhook-Event`` and ``Polar-Webhook-Signature`` unchanged.
+After setup, the receiver verifies HMAC-SHA256 over the exact body,
+including subsequent probes. It rejects bodies over 16 KiB. A verified notice for a linked
+account and selected collection requests a fresh scan on the next sync.
+The receiver never follows a URL from the notice.
+
+Sleep comparison
+~~~~~~~~~~~~~~~~
+
+Run ``python -m fluctara.devices.bench.polar --replay`` for a synthetic
+comparison. The eight-hour example includes one hour awake, giving
+420 minutes asleep and a five-minute difference from the reference.
+
+For an owner-authorised comparison, grant ``sleep_duration`` before sleep.
+Set ``FLUCTARA_BENCH_ORIGIN`` to the HTTPS origin, ``FLUCTARA_BENCH_SESSION``
+to the account session credential and ``FLUCTARA_BENCH_REFERENCE_MINUTES``
+to independent minutes asleep. Run
+``python -m fluctara.devices.bench.polar --live --owner-authorized --sleep-start TIME``
+with the exact ISO 8601 start and offset within the last 48 hours.
+This syncs the account and compares one matching reading. An absolute
+difference in minutes cannot establish sleep accuracy or qualify hardware.
+
+See `Polar AccessLink API <https://www.polar.com/accesslink-api/>`__.
