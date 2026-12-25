@@ -8,6 +8,7 @@
 """Exercise paired estimates, refusals and malformed input."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Protocol
@@ -510,3 +511,42 @@ def test_reference_plan_interoperability(plan_cli: PlanRunner) -> None:
         "schema": "fluctara.motion.plan-receipt.v1",
         "sha256": "440b01e73fde44ea117546e232e536c79a27d7cd92c6663fd6f67e240f8ceed5",
     }
+
+
+@pytest.mark.parametrize("receipt", [False, True], ids=["pairs", "plan-receipt"])
+@pytest.mark.parametrize("failure", ["missing", "directory", "encoding", "syntax", "root"])
+def test_private_input_errors(
+    tmp_path: Path,
+    declared_batch: Document,
+    receipt: bool,
+    failure: str,
+) -> None:
+    """Neither file names nor parser details may disclose a participant to a log."""
+    private = tmp_path / "participant-private.json"
+    if failure == "directory":
+        private.mkdir()
+    elif failure == "encoding":
+        private.write_bytes(b"\xffprivate")
+    elif failure == "syntax":
+        private.write_bytes(b'{"private":')
+    elif failure == "root":
+        private.write_bytes(b'["private"]')
+
+    script = Path(__file__).resolve().parents[2] / "scripts/validate_sensory_cohort.py"
+    arguments = [sys.executable, "-B", str(script)]
+    if receipt:
+        pairs = tmp_path / "batch.json"
+        pairs.write_text(json.dumps(declared_batch), encoding="utf-8")
+        arguments.extend([str(pairs), "--require-plan"])
+    result = subprocess.run(
+        [*arguments, str(private)], capture_output=True, text=True, timeout=30, check=False
+    )
+    assert result.returncode == 2
+    assert not result.stdout
+    assert "private" not in result.stderr and str(tmp_path) not in result.stderr
+    if failure in ("missing", "directory"):
+        assert "Cannot read" in result.stderr
+    elif failure == "root":
+        assert "Expected a landmark document" in result.stderr
+    else:
+        assert "Invalid landmark data" in result.stderr

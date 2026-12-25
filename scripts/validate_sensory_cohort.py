@@ -49,6 +49,7 @@ import numpy as np
 if not TYPE_CHECKING and not __package__:
     from register_sensory_scan import (
         AmbiguousPoseError,
+        LandmarkInputError,
         MotionBoundError,
         fit_motion_field,
         landmark_document,
@@ -57,6 +58,7 @@ if not TYPE_CHECKING and not __package__:
 else:
     from .register_sensory_scan import (
         AmbiguousPoseError,
+        LandmarkInputError,
         MotionBoundError,
         fit_motion_field,
         landmark_document,
@@ -64,6 +66,8 @@ else:
     )
 
 FIT_COUNT = 32
+# Keep the standalone script valid on Python 3.12 and 3.13.
+_INVALID_DATA = (ValueError, RecursionError, np.linalg.LinAlgError)
 
 
 def points(rows: Any) -> tuple[np.ndarray, bytes]:
@@ -78,11 +82,11 @@ def points(rows: Any) -> tuple[np.ndarray, bytes]:
             for row in rows
         )
     ):
-        raise ValueError("Expected 33–10000 finite points within ±10000 mm")
+        raise LandmarkInputError("Expected 33–10000 finite points within ±10000 mm")
     array = np.asarray(rows, dtype=float)
     ordered = np.unique(array, axis=0)
     if len(ordered) != len(array):
-        raise ValueError("Duplicate landmarks")
+        raise LandmarkInputError("Duplicate landmarks")
     # Keep the original order for matching and tie breaks. Normalise signed zero
     # only in the sorted copy used for in-memory equality checks.
     ordered[ordered == 0] = 0
@@ -119,16 +123,16 @@ def scan_codes(scan: Any, *, measured: bool) -> tuple[int, int]:
     if measured:
         keys.add("points")
     if not isinstance(scan, dict) or set(scan) != keys:
-        raise ValueError(
+        raise LandmarkInputError(
             "Expected subject, acquisition and points"
             if measured
             else "Planned target must contain only subject and acquisition"
         )
     subject, acquisition = scan["subject"], scan["acquisition"]
     if type(subject) is not int or not 1 <= subject <= 100:
-        raise ValueError("Expected a subject code from 1 to 100")
+        raise LandmarkInputError("Expected a subject code from 1 to 100")
     if type(acquisition) is not int or not 1 <= acquisition <= 200:
-        raise ValueError("Expected an acquisition code from 1 to 200")
+        raise LandmarkInputError("Expected an acquisition code from 1 to 200")
     return subject, acquisition
 
 
@@ -139,7 +143,7 @@ def declared_cases(
     digest = hashlib.sha256(b"fluctara.motion.plan.v1\0mm\0")
     for key in ("reference_modality", "target_modality"):
         if document[key] not in ("ct", "mri", "optical"):
-            raise ValueError("Expected ct, mri or optical")
+            raise LandmarkInputError("Expected ct, mri or optical")
         digest.update(document[key].encode("ascii") + b"\0")
     subjects: set[int] = set()
     scans: set[int] = set()
@@ -147,18 +151,18 @@ def declared_cases(
     prepared = []
     for case in document["cases"]:
         if not isinstance(case, dict) or set(case) != {"reference", "target", "fit_indices"}:
-            raise ValueError("Expected reference, target and fit_indices")
+            raise LandmarkInputError("Expected reference, target and fit_indices")
         subject, first = scan_codes(case["reference"], measured=True)
         other, second = scan_codes(case["target"], measured=not planning)
         if subject != other:
-            raise ValueError("Mismatched subjects within a pair")
+            raise LandmarkInputError("Mismatched subjects within a pair")
         if subject in subjects:
-            raise ValueError("Repeated subject across pairs")
+            raise LandmarkInputError("Repeated subject across pairs")
         if first == second or scans.intersection((first, second)):
-            raise ValueError("Repeated acquisition")
+            raise LandmarkInputError("Repeated acquisition")
         x, source = points(case["reference"]["points"])
         if source in clouds:
-            raise ValueError("Repeated landmark cloud")
+            raise LandmarkInputError("Repeated landmark cloud")
         clouds.add(source)
         indices = case["fit_indices"]
         if (
@@ -167,7 +171,7 @@ def declared_cases(
             or any(type(i) is not int or not 0 <= i < len(x) for i in indices)
             or len(set(indices)) != FIT_COUNT
         ):
-            raise ValueError("Expected 32 distinct zero-based fit indices within the pair")
+            raise LandmarkInputError("Expected 32 distinct zero-based fit indices within the pair")
         selected = np.zeros(len(x), dtype=bool)
         selected[indices] = True
         # Fixed-width fields and row count delimit the two variable arrays.
@@ -182,9 +186,9 @@ def declared_cases(
         if not planning:
             y, destination = points(case["target"]["points"])
             if destination in clouds:
-                raise ValueError("Repeated landmark cloud")
+                raise LandmarkInputError("Repeated landmark cloud")
             if len(x) != len(y):
-                raise ValueError("Unequal point counts")
+                raise LandmarkInputError("Unequal point counts")
             clouds.add(destination)
             prepared.append((x, y, selected))
     return prepared, {"schema": "fluctara.motion.plan-receipt.v1", "sha256": digest.hexdigest()}
@@ -196,13 +200,15 @@ def legacy_cases(cases: list[Any]) -> list[tuple[np.ndarray, np.ndarray, np.ndar
     prepared = []
     for case_number, case in enumerate(cases, 1):
         if not isinstance(case, dict) or set(case) != {"reference", "target"}:
-            raise ValueError("Expected reference and target")
+            raise LandmarkInputError("Expected reference and target")
         (x, source), (y, destination) = points(case["reference"]), points(case["target"])
         if len(x) != len(y):
-            raise ValueError("Unequal point counts")
+            raise LandmarkInputError("Unequal point counts")
         key = frozenset((source, destination))
         if key in seen:
-            raise ValueError(f"Repeated landmark clouds in cases {seen[key]} and {case_number}")
+            raise LandmarkInputError(
+                f"Repeated landmark clouds in cases {seen[key]} and {case_number}"
+            )
         seen[key] = case_number
         prepared.append((x, y, reference_selection(x)))
     return prepared
@@ -247,19 +253,19 @@ def main() -> None:
         with args.pairs.open("rb") as src:
             data = src.read((64 << 20) + 1)
         if len(data) > 64 << 20:
-            raise ValueError("Input exceeds 64 MiB")
+            raise LandmarkInputError("Input exceeds 64 MiB")
         document = landmark_document(data)
         if document.get("unit") != "mm" or "cases" not in document:
-            raise ValueError("Expected cohort in mm")
+            raise LandmarkInputError("Expected cohort in mm")
         cases = document["cases"]
         if not isinstance(cases, list) or not 1 <= len(cases) <= 100:
-            raise ValueError("Expected 1–100 pairs")
+            raise LandmarkInputError("Expected 1–100 pairs")
         report: dict[str, Any] = dict(
             schema="fluctara.motion.cohort.v1", unit="mm", fit_count=FIT_COUNT
         )
         if set(document) == {"unit", "cases"}:
             if args.freeze_plan or args.require_plan:
-                raise ValueError("Legacy pairs cannot use a frozen plan")
+                raise LandmarkInputError("Legacy pairs cannot use a frozen plan")
             batch = legacy_cases(cases)
         else:
             expected = "fluctara.motion.plan.v1" if args.freeze_plan else "fluctara.motion.pairs.v2"
@@ -268,7 +274,7 @@ def main() -> None:
                 != {"schema", "unit", "cases", "reference_modality", "target_modality"}
                 or document["schema"] != expected
             ):
-                raise ValueError("Unknown landmark cohort format for the selected mode")
+                raise LandmarkInputError("Unknown landmark cohort format for the selected mode")
             batch, receipt = declared_cases(document, planning=args.freeze_plan)
             if args.freeze_plan:
                 print(json.dumps(receipt))
@@ -277,14 +283,18 @@ def main() -> None:
                 with args.require_plan.open("rb") as frozen:
                     raw = frozen.read(1025)
                 if len(raw) > 1024 or landmark_document(raw) != receipt:
-                    raise ValueError("Cohort does not match the frozen plan")
+                    raise LandmarkInputError("Cohort does not match the frozen plan")
             report["schema"] = "fluctara.motion.cohort.v2"
             report["reference_modality"] = document["reference_modality"]
             report["target_modality"] = document["target_modality"]
         report["cases"] = [evaluate(*pair) for pair in batch]
         print(json.dumps(report, allow_nan=False))
-    except (OSError, ValueError, RecursionError, np.linalg.LinAlgError) as exc:
-        parser.error(str(exc))
+    except LandmarkInputError as exc:
+        parser.error(exc.detail)
+    except OSError:
+        parser.error("Cannot read the cohort input or plan receipt")
+    except _INVALID_DATA:
+        parser.error("Invalid landmark data or plan receipt")
 
 
 if __name__ == "__main__":

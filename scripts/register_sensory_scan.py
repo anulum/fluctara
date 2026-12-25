@@ -105,18 +105,26 @@ ORGANS = (
 )
 
 
+class LandmarkInputError(ValueError):
+    """A validation message written for the operator, without paths or scan values."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
 def landmark_document(data: str | bytes) -> dict[str, Any]:
     """Read local JSON with unique member names, including nested phase keys."""
 
     def distinct(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result = dict(pairs)
         if len(result) != len(pairs):
-            raise ValueError("Duplicate landmark document key")
+            raise LandmarkInputError("Duplicate landmark document key")
         return result
 
     document = json.loads(data, object_pairs_hook=distinct)
     if not isinstance(document, dict):
-        raise ValueError("Expected a landmark document")
+        raise LandmarkInputError("Expected a landmark document")
     return document
 
 
