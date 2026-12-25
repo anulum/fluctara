@@ -233,7 +233,7 @@ rebuild, record it from the repository root, writing the app's copy too:
 
 .. code-block:: bash
 
-   python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.1 --app ../fluctara-app
+   python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.2 --app ../fluctara-app
 
 ``python tools/wasm_provenance.py check`` fails when an artefact differs from its
 record, when ``fluctara_worklet_wasm_bg.wasm`` exceeds its ``120,000``-byte

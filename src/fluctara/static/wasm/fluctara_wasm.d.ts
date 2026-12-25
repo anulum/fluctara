@@ -24,7 +24,7 @@ export class WasmArtifactPipeline {
     /**
      * Calibrate Online ASR from a channel-major flat baseline buffer (`n_channels * n_samples`).
      */
-    calibrate_asr_flat(baseline_flat: Float64Array, n_samples: number): void;
+    calibrate_asr_flat(baseline_flat: Float64Array | number[], n_samples: number): void;
     /**
      * Construct a validated default [`WasmArtifactPipeline`] (`rls` + `auto` 50/60 Hz notch).
      */
@@ -72,7 +72,7 @@ export class WasmArtifactPipeline {
      * `last_block_vetoed() == true` so callers that catch the error never inspect stale data
      * from an earlier clean block.
      */
-    process_block_flat(eeg_flat: Float64Array, n_samples: number, imu_flat?: Float64Array | null): Float64Array;
+    process_block_flat(eeg_flat: Float64Array | number[], n_samples: number, imu_flat?: Float64Array | number[] | null): Float64Array;
     /**
      * Reset notch, IMU adaptive weights, and ASR crossfade state while retaining calibration.
      */
@@ -157,7 +157,7 @@ export class WasmBurgArPredictor {
     /**
      * Push a contiguous batch of causal samples into the sliding ring buffer.
      */
-    push_batch(samples: Float64Array): void;
+    push_batch(samples: Float64Array | number[]): void;
     /**
      * Push one causal sample into the sliding ring buffer.
      */
@@ -184,7 +184,7 @@ export class WasmClosedLoopEngine {
      * `params` holds 6 or 7 `f64` values: `[sample_rate_hz, center_hz, damping_a,
      * process_noise_var, observation_noise_var, initial_cov, adaptive_rms_flag?]`.
      */
-    configure_sspe_slot(slot_idx: number, params: Float64Array): void;
+    configure_sspe_slot(slot_idx: number, params: Float64Array | number[]): void;
     /**
      * Detach any SSPE forecaster attached to `slot_idx`.
      */
@@ -192,7 +192,7 @@ export class WasmClosedLoopEngine {
     /**
      * Ingest contiguous sensor samples into preallocated slot `slot_idx` (`0..8`).
      */
-    ingest_samples(slot_idx: number, samples: Float64Array, sample_rate_hz: number, clock_uncertainty_ns: number, quality_flag_code: number, host_enqueue_ms: number): void;
+    ingest_samples(slot_idx: number, samples: Float64Array | number[], sample_rate_hz: number, clock_uncertainty_ns: number, quality_flag_code: number, host_enqueue_ms: number): void;
     /**
      * Load a validated `CompiledKuramotoProgramV1` JSON string into the internal oscillator twin.
      */
@@ -289,11 +289,11 @@ export class WasmCompiledKuramoto {
     /**
      * Replace all oscillator phases atomically and re-seed the conduction-delay history ring.
      */
-    set_phases(phases: Float64Array): void;
+    set_phases(phases: Float64Array | number[]): void;
     /**
      * Update normalised actuation drive envelopes `u_m` in `[0, 1]`.
      */
-    set_stimulus_drives(drives: Float64Array): void;
+    set_stimulus_drives(drives: Float64Array | number[]): void;
     /**
      * Return the current `CompiledKuramotoSnapshot` object without advancing time.
      */
@@ -378,7 +378,7 @@ export class WasmLookaheadTruePeakLimiter {
     /**
      * Process interleaved stereo (`L, R, …`) samples through the brickwall limiter.
      */
-    process_interleaved(interleaved: Float32Array): Float32Array;
+    process_interleaved(interleaved: Float32Array | number[]): Float32Array;
     /**
      * Reset delay lines, FIR histories, and gain state to unity.
      */
@@ -400,11 +400,11 @@ export class WasmLoopbackQualifier {
      * Correlate a recorded mono `Float32Array` capture and return a JSON bundle containing
      * both `result` and the canonical SHA-256-bound `timing_report` (`fluctara.timing-qualification.v1`).
      */
-    analyze_and_build_bundle_json(recorded: Float32Array, output_device_label: string, observed_at_utc: string, expires_at_utc: string, environment_tag: string): string;
+    analyze_and_build_bundle_json(recorded: Float32Array | number[], output_device_label: string, observed_at_utc: string, expires_at_utc: string, environment_tag: string): string;
     /**
      * Correlate a recorded mono `Float32Array` capture and return the qualification result object.
      */
-    analyze_capture(recorded: Float32Array): any;
+    analyze_capture(recorded: Float32Array | number[]): any;
     /**
      * Return the total guided capture duration in seconds.
      */
@@ -465,7 +465,7 @@ export class WasmPartitionedConvolver {
     /**
      * Construct a partitioned overlap-save convolver from `ir` at `sample_rate_hz`.
      */
-    constructor(ir: Float32Array, sample_rate_hz: number);
+    constructor(ir: Float32Array | number[], sample_rate_hz: number);
     /**
      * Return the number of `128`-sample uniform-equivalent FFT partitions.
      */
@@ -473,7 +473,7 @@ export class WasmPartitionedConvolver {
     /**
      * Convolve an input slice and return the linear convolution as a `Float32Array`.
      */
-    process(input: Float32Array): Float32Array;
+    process(input: Float32Array | number[]): Float32Array;
     /**
      * Reset input overlap memory and frequency-domain delay lines to zero.
      */
@@ -535,7 +535,7 @@ export class WasmShokzBoneConductionRouter {
     /**
      * Route stereo air and stereo bone buffers into 4-channel interleaved `Float32Array` (`[aL, aR, bL, bR, ...]`).
      */
-    process_four_channel_interleaved(air_l: Float32Array, air_r: Float32Array, bone_l: Float32Array, bone_r: Float32Array): Float32Array;
+    process_four_channel_interleaved(air_l: Float32Array | number[], air_r: Float32Array | number[], bone_l: Float32Array | number[], bone_r: Float32Array | number[]): Float32Array;
     /**
      * Reset fractional delay-line histories to zero.
      */
@@ -563,7 +563,7 @@ export class WasmSleepCueGate {
     /**
      * Construct a [`SleepCueGate`] from `1..=9` numeric configuration parameters.
      */
-    constructor(params: Float64Array);
+    constructor(params: Float64Array | number[]);
     /**
      * Observe asynchronous dynamic IMU acceleration (`g`) without stepping EEG filters.
      */
@@ -579,7 +579,7 @@ export class WasmSleepCueGate {
     /**
      * Ingest a contiguous block of EEG samples (`µV`), returning the final 10-element snapshot.
      */
-    update_block(eeg_uv: Float64Array): Float64Array;
+    update_block(eeg_uv: Float64Array | number[]): Float64Array;
     /**
      * Ingest one causal EEG sample (`µV`) and dynamic IMU magnitude (`g`), returning the 10-element snapshot.
      */
@@ -599,7 +599,7 @@ export class WasmSpatialAmProcessor {
     /**
      * Process interleaved stereo (`L, R, …`) samples and return modulated interleaved PCM.
      */
-    process_interleaved(interleaved: Float32Array): Float32Array;
+    process_interleaved(interleaved: Float32Array | number[]): Float32Array;
     /**
      * Reset envelope phase to zero and snap parameter ramps.
      */
@@ -635,7 +635,7 @@ export class WasmSspeForecaster {
     /**
      * Ingest a contiguous slice of causal samples and return the final 13-element forecast vector.
      */
-    update_batch(samples: Float64Array): Float64Array;
+    update_batch(samples: Float64Array | number[]): Float64Array;
     /**
      * Ingest one causal sample and return the 13-element forecast vector as `Float64Array`.
      */
@@ -655,11 +655,11 @@ export class WasmStereoPartitionedConvolver {
     /**
      * Construct a stereo partitioned convolver from `(ir_left, ir_right)` at `sample_rate_hz`.
      */
-    constructor(ir_left: Float32Array, ir_right: Float32Array, sample_rate_hz: number, wet_mix: number);
+    constructor(ir_left: Float32Array | number[], ir_right: Float32Array | number[], sample_rate_hz: number, wet_mix: number);
     /**
      * Process one exact `128`-frame interleaved stereo block (`256` floats) and return output.
      */
-    process_interleaved_128(interleaved: Float32Array): Float32Array;
+    process_interleaved_128(interleaved: Float32Array | number[]): Float32Array;
     /**
      * Reset left and right convolver histories.
      */
@@ -683,7 +683,7 @@ export class WasmSymmetricDcBlocker {
     /**
      * Process interleaved stereo (`L, R, …`) samples symmetrically.
      */
-    process_interleaved(interleaved: Float32Array): Float32Array;
+    process_interleaved(interleaved: Float32Array | number[]): Float32Array;
     /**
      * Reset left and right filter memory symmetrically to zero.
      */
@@ -723,7 +723,7 @@ export class WasmTactileProfileShaper {
     /**
      * Process a mono input block and return the bounded tactile samples as a `Float32Array`.
      */
-    process_block(input: Float32Array): Float32Array;
+    process_block(input: Float32Array | number[]): Float32Array;
     /**
      * Reset crossover filters, resonance notch, and vibration-dose accumulators.
      */
@@ -796,7 +796,7 @@ export class WasmVirtualBassProcessor {
     /**
      * Process interleaved stereo (`L, R, …`) samples and return processed interleaved PCM.
      */
-    process_interleaved(interleaved: Float32Array): Float32Array;
+    process_interleaved(interleaved: Float32Array | number[]): Float32Array;
     /**
      * Reset crossover, harmonic bandpass, and envelope filter states.
      */
@@ -821,7 +821,7 @@ export class WasmVocalToningTracker {
     /**
      * Push a chunk of mono samples; returns `true` when at least one `20 ms` hop updated telemetry.
      */
-    push_samples(samples: Float64Array): boolean;
+    push_samples(samples: Float64Array | number[]): boolean;
     /**
      * Reset ring buffers and exhalation continuity strictly in place.
      */
@@ -1132,7 +1132,7 @@ export function vocal_worklet_telemetry_ptr(handle: number): number;
  * Analyse a complete mono PCM slice as a single vocal toning frame, returning the
  * 12-element scalar telemetry vector matching native Rust and PyO3.
  */
-export function wasm_analyze_vocal_toning_frame(samples: Float64Array, sample_rate_hz: number, target_hz: number, lock_tolerance_cents: number): Float64Array;
+export function wasm_analyze_vocal_toning_frame(samples: Float64Array | number[], sample_rate_hz: number, target_hz: number, lock_tolerance_cents: number): Float64Array;
 
 /**
  * Return the canonical JSON list of all primary-source tactile transducer calibration profiles.
@@ -1234,19 +1234,19 @@ export interface InitOutput {
     readonly wasmartifactpipeline_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmartifactpipeline_process_block_flat: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmartifactpipeline_reset: (a: number) => void;
-    readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
-    readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly wasmaudiosynthesizer_new: (a: number, b: number) => void;
     readonly wasmaudiosynthesizer_reset: (a: number) => void;
     readonly wasmaudiosynthesizer_sample_rate: (a: number) => number;
-    readonly wasmburgarpredictor_coefficients: (a: number) => number;
+    readonly wasmburgarpredictor_coefficients: (a: number) => any;
     readonly wasmburgarpredictor_fit: (a: number, b: number) => void;
     readonly wasmburgarpredictor_forecast: (a: number, b: number, c: number) => void;
     readonly wasmburgarpredictor_forecast_phase_rad: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmburgarpredictor_new: (a: number, b: number, c: number) => void;
     readonly wasmburgarpredictor_push_batch: (a: number, b: number, c: number, d: number) => void;
     readonly wasmburgarpredictor_push_sample: (a: number, b: number, c: number) => void;
-    readonly wasmburgarpredictor_reflection_coefficients: (a: number) => number;
+    readonly wasmburgarpredictor_reflection_coefficients: (a: number) => any;
     readonly wasmburgarpredictor_reset: (a: number) => void;
     readonly wasmclosedloopengine_configure_sspe_slot: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmclosedloopengine_disable_sspe_slot: (a: number, b: number) => void;
@@ -1263,11 +1263,11 @@ export interface InitOutput {
     readonly wasmclosedloopengine_set_mode: (a: number, b: number, c: number) => void;
     readonly wasmclosedloopengine_set_route_profile: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmclosedloopengine_sspe_last_variance_rad2: (a: number, b: number) => number;
-    readonly wasmclosedloopengine_telemetry: (a: number) => number;
+    readonly wasmclosedloopengine_telemetry: (a: number) => any;
     readonly wasmcompiledkuramoto_clear_observations: (a: number) => void;
     readonly wasmcompiledkuramoto_new: (a: number, b: number, c: number) => void;
-    readonly wasmcompiledkuramoto_phase_bits: (a: number) => number;
-    readonly wasmcompiledkuramoto_phases: (a: number) => number;
+    readonly wasmcompiledkuramoto_phase_bits: (a: number) => any;
+    readonly wasmcompiledkuramoto_phases: (a: number) => any;
     readonly wasmcompiledkuramoto_reset: (a: number) => void;
     readonly wasmcompiledkuramoto_set_observation: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmcompiledkuramoto_set_phases: (a: number, b: number, c: number, d: number) => void;
@@ -1292,17 +1292,17 @@ export interface InitOutput {
     readonly wasmloopbackqualifier_analyze_capture: (a: number, b: number, c: number, d: number) => void;
     readonly wasmloopbackqualifier_duration_s: (a: number) => number;
     readonly wasmloopbackqualifier_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
-    readonly wasmloopbackqualifier_probe_samples: (a: number) => number;
+    readonly wasmloopbackqualifier_probe_samples: (a: number) => any;
     readonly wasmloopbackqualifier_sample_rate_hz: (a: number) => number;
     readonly wasmloopbackqualifier_total_capture_samples: (a: number) => number;
-    readonly wasmmonauralbeatgenerator_generate_interleaved: (a: number, b: number) => number;
+    readonly wasmmonauralbeatgenerator_generate_interleaved: (a: number, b: number) => any;
     readonly wasmmonauralbeatgenerator_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmonauralbeatgenerator_reset: (a: number) => void;
     readonly wasmmonauralbeatgenerator_set_params: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpartitionedconvolver_estimated_memory_bytes: (a: number) => number;
     readonly wasmpartitionedconvolver_new: (a: number, b: number, c: number, d: number) => void;
     readonly wasmpartitionedconvolver_num_partitions: (a: number) => number;
-    readonly wasmpartitionedconvolver_process: (a: number, b: number, c: number) => number;
+    readonly wasmpartitionedconvolver_process: (a: number, b: number, c: number) => any;
     readonly wasmpartitionedconvolver_reset: (a: number) => void;
     readonly wasmsensorprojector_active_stream_count: (a: number) => number;
     readonly wasmsensorprojector_configure_channel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
@@ -1317,11 +1317,11 @@ export interface InitOutput {
     readonly wasmshokzboneconductionrouter_set_safety_scale: (a: number, b: number) => void;
     readonly wasmsleepcuegate_cues_admitted: (a: number) => number;
     readonly wasmsleepcuegate_new: (a: number, b: number, c: number) => void;
-    readonly wasmsleepcuegate_observe_imu_motion: (a: number, b: number) => number;
+    readonly wasmsleepcuegate_observe_imu_motion: (a: number, b: number) => any;
     readonly wasmsleepcuegate_reset: (a: number) => void;
-    readonly wasmsleepcuegate_snapshot: (a: number) => number;
+    readonly wasmsleepcuegate_snapshot: (a: number) => any;
     readonly wasmsleepcuegate_update_block: (a: number, b: number, c: number, d: number) => void;
-    readonly wasmsleepcuegate_update_sample: (a: number, b: number, c: number) => number;
+    readonly wasmsleepcuegate_update_sample: (a: number, b: number, c: number) => any;
     readonly wasmspatialamprocessor_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmspatialamprocessor_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmspatialamprocessor_reset: (a: number) => void;
@@ -1343,7 +1343,7 @@ export interface InitOutput {
     readonly wasmtactileprofileshaper_dose_snapshot_json: (a: number, b: number) => void;
     readonly wasmtactileprofileshaper_effective_gain_linear: (a: number) => number;
     readonly wasmtactileprofileshaper_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
-    readonly wasmtactileprofileshaper_process_block: (a: number, b: number, c: number) => number;
+    readonly wasmtactileprofileshaper_process_block: (a: number, b: number, c: number) => any;
     readonly wasmtactileprofileshaper_reset: (a: number) => void;
     readonly wasmtactileprofileshaper_set_safety_scale: (a: number, b: number) => void;
     readonly wasmtactileprofileshaper_set_user_level: (a: number, b: number) => void;
@@ -1366,7 +1366,11 @@ export interface InitOutput {
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_export4: (a: number) => void;
+    readonly __wbindgen_export5: (a: number, b: number) => void;
+    readonly __wbindgen_start: () => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
