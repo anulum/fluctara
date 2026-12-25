@@ -26,10 +26,10 @@ adjusts the session while it runs.
 [Safety](https://fluctara.com/safety/) · [Manual](https://fluctara.com/manual/) · [System map](ECOSYSTEM.md) ·
 [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
-> **Active development.** The Rust audio engine (<!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->210+<!-- /metric --> routers, <!-- metric:ws_endpoints -->24<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
+> **Active development.** The Rust audio engine (<!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_tests -->1,200+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->210+<!-- /metric --> routers, <!-- metric:ws_endpoints -->24<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.4.2<br>
-**Status:** <!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,300+<!-- /metric --> Python modules across <!-- metric:python_packages -->120+<!-- /metric --> packages | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->75<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->39<!-- /metric --> with an unqualified adapter)
+**Status:** <!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,200+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,300+<!-- /metric --> Python modules across <!-- metric:python_packages -->120+<!-- /metric --> packages | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->75<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->39<!-- /metric --> with an unqualified adapter)
 
 _Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._
 
@@ -114,7 +114,7 @@ flowchart LR
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, DSP kernels, SCPN physics, signal processing, closed loop, EVS, SSGF, consciousness metrics, stochastic computing, WebAssembly, native host core, local ONNX inference |
 | **API Surface** | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->68<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
-| **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->100.00 %<!-- /metric --> combined coverage floor in CI |
+| **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,200+<!-- /metric --> Rust), <!-- metric:coverage_floor -->100.00 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artefact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context — see the [feature reference](docs/manual/theory/feature-reference.md) |
 
 ## Evidence and limitations
@@ -377,7 +377,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 
 | Layer | At least | Framework |
 |-------|------:|-----------|
-| Rust (`#[test]` functions) | <!-- metric:rust_tests -->1,100+<!-- /metric --> | `cargo test` |
+| Rust (`#[test]` functions) | <!-- metric:rust_tests -->1,200+<!-- /metric --> | `cargo test` |
 | Python unit tests | <!-- metric:python_tests_unit -->10,000+<!-- /metric --> | pytest |
 | Python integration | <!-- metric:python_tests_integration -->7,900+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->290+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |

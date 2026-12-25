@@ -60,7 +60,7 @@ change with the architecture in the same unit of work (see
 | REST routers / REST operations | <!-- metric:rest_routers -->210+<!-- /metric --> / <!-- metric:rest_operations -->2,300+<!-- /metric --> |
 | WebSocket routers / WebSocket endpoints | <!-- metric:ws_routers -->14<!-- /metric --> / <!-- metric:ws_endpoints -->24<!-- /metric --> |
 | Database models / persistent stores | <!-- metric:db_models -->76<!-- /metric --> / <!-- metric:persistent_stores -->68<!-- /metric --> |
-| Rust crates / Rust modules | <!-- metric:rust_crates -->20<!-- /metric --> / <!-- metric:rust_modules -->230+<!-- /metric --> |
+| Rust crates / Rust modules | <!-- metric:rust_crates -->20<!-- /metric --> / <!-- metric:rust_modules -->240+<!-- /metric --> |
 | Tests (Python + Rust) | <!-- metric:total_tests -->19,000+<!-- /metric --> |
 | Sphinx reference pages | <!-- metric:sphinx_pages -->130+<!-- /metric --> |
 
@@ -636,7 +636,7 @@ which is how the closed loop is tested.
 
 Tests: <!-- metric:python_test_files -->1,500+<!-- /metric --> Python test files with
 <!-- metric:python_tests -->18,000+<!-- /metric --> tests, and
-<!-- metric:rust_tests -->1,100+<!-- /metric --> Rust tests. Unit, integration
+<!-- metric:rust_tests -->1,200+<!-- /metric --> Rust tests. Unit, integration
 (real SQLite and PostgreSQL), end-to-end and cross-runtime parity suites run in
 CI in timed parallel shards.
 
