@@ -197,7 +197,9 @@ def test_publication_schema_requires_direct_delivery_evidence() -> None:
     del publication["programmes"][0]["price"]["downloadable_artifact_sha256s"]
     errors = list(validator.iter_errors(publication))
     assert any(
-        child.validator == "required" and "downloadable_artifact_sha256s" in child.validator_value
+        child.validator == "required"
+        and isinstance(child.validator_value, list)
+        and "downloadable_artifact_sha256s" in child.validator_value
         for error in errors
         for child in error.context
     )
@@ -449,7 +451,7 @@ def test_price_validation_rejects_shape_keys_and_approval_gaps() -> None:
     with pytest.raises(PublicationError, match="reviews"):
         validate_price(unapproved, "price", AT, assets)
 
-    mixed_assets = [None, {"role": "artwork", "artifact_sha256": "0" * 64}, *assets]
+    mixed_assets: list[Any] = [None, {"role": "artwork", "artifact_sha256": "0" * 64}, *assets]
     assert validate_price(copy.deepcopy(baseline), "price", AT, mixed_assets) == baseline
 
 

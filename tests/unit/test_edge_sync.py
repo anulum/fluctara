@@ -34,7 +34,8 @@ def _suite(events: list[dict[str, Any]] | None = None) -> EdgeSyncSuite:
 
 
 def _event(payload: dict[str, Any], index: int) -> dict[str, Any]:
-    return deepcopy(payload["events"][index])
+    event: dict[str, Any] = deepcopy(payload["events"][index])
+    return event
 
 
 def test_shared_fixture_is_deterministic_and_complete() -> None:

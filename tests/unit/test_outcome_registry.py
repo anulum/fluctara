@@ -43,7 +43,8 @@ NOW = datetime(2026, 8, 27, 13, 33, 36, tzinfo=UTC)
 
 def _payload() -> dict[str, Any]:
     examples = json.loads(FIXTURE.read_text())
-    return deepcopy(examples["self_regulation"])
+    payload: dict[str, Any] = deepcopy(examples["self_regulation"])
+    return payload
 
 
 def _create_request(*, registry_id: str | None = "registry.persistence") -> OutcomeRegistryCreate:

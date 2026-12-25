@@ -41,7 +41,8 @@ KEY = b"contract-integrity-key-material-32-bytes"
 
 
 def _payload() -> dict[str, Any]:
-    return deepcopy(json.loads(FIXTURE.read_text())["null_result"])
+    payload: dict[str, Any] = deepcopy(json.loads(FIXTURE.read_text())["null_result"])
+    return payload
 
 
 def test_closed_taxonomy_and_valid_complete_create_contract() -> None:

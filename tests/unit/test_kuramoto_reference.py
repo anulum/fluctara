@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
@@ -119,7 +120,7 @@ def test_reference_solver_cluster_desynchronisation_and_refusal_guards() -> None
     assert after["r_cluster"] < 0.25
     assert after["mean_coupling_k"] < 0.50
 
-    zero_obs = dict(art.payload, observation_channel_count=0, observation_links=[])
+    zero_obs: dict[str, Any] = dict(art.payload, observation_channel_count=0, observation_links=[])
     zero_obs["program_sha256"] = compute_program_sha256(zero_obs)
     ref_no_obs = ReferenceCompiledKuramotoV1(zero_obs)
     with pytest.raises(CompiledKuramotoRefusalError, match="observation_channel_count"):

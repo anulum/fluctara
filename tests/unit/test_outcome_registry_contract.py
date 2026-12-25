@@ -55,7 +55,8 @@ def _examples() -> dict[str, Any]:
 
 
 def _payload() -> dict[str, Any]:
-    return deepcopy(_examples()["self_regulation"])
+    payload: dict[str, Any] = deepcopy(_examples()["self_regulation"])
+    return payload
 
 
 def _content(payload: dict[str, Any] | None = None) -> RegistryContent:

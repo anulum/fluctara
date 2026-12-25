@@ -69,7 +69,8 @@ def _client(app: FastAPI, user_id: str) -> TestClient:
 
 def _payload() -> dict[str, Any]:
     examples = json.loads(FIXTURE.read_text())
-    return deepcopy(examples["self_regulation"])
+    payload: dict[str, Any] = deepcopy(examples["self_regulation"])
+    return payload
 
 
 def _revision_payload(

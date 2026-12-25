@@ -27,7 +27,8 @@ def digitise(values: np.ndarray) -> np.ndarray:
     dmin, dmax = DIG
     gain = (pmax - pmin) / (dmax - dmin)
     digital = np.round((values - pmin) / gain + dmin)
-    return np.clip(digital, dmin, dmax).astype("<i2")
+    samples: np.ndarray = np.clip(digital, dmin, dmax).astype("<i2")
+    return samples
 
 
 def write_edf(
