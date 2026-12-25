@@ -28,6 +28,7 @@ from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR, BiometricChoiceRequiredError
 from fluctara.devices.frames import signal_frame_channels, signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, parse_brainflow_descriptor
+from fluctara.devices.neuro.brainflow_knight import knight_motion_quality
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.refusals import RequestRefusal
 
@@ -142,6 +143,14 @@ def test_knight_missing_inertial_sample_keeps_the_original_block() -> None:
     assert view["accel_channels"] == [[0], [0], [1]]
     assert view["gyro_channels"] == [[0], [180], [0]]
     assert view["magnetometer_channels"] == [[0], [10], [-32.5]]
+
+
+def test_knight_without_motion_sensors_gets_no_motion_note() -> None:
+    """Leave a frame of the EEG board alone, which has none of the nine motion axes."""
+    (state,) = BrainFlowAdapter(DEVICE_CATALOG[DeviceType.NEUROPAWN_KNIGHT]).replay_streams()
+    descriptors = state.layout.channels
+    assert not any(channel.measure_id.startswith("imu.") for channel in descriptors)
+    assert knight_motion_quality(descriptors, [[0.0]] * len(descriptors)) == []
 
 
 def test_knight_withdrawal_cancels_channel_activation() -> None:
