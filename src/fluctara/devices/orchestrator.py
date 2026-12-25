@@ -126,8 +126,9 @@ class DeviceConnection:
 
     def record_samples(self, samples: int, counts: Mapping[str, int], simulated: bool) -> None:
         """Update the sample counters and per-modality display window under the manager lock."""
-        self.samples_received += samples
-        self.last_sample_time = time.time()
+        if samples:
+            self.samples_received += samples
+            self.last_sample_time = time.time()
         expires = time.monotonic_ns() // 1_000_000 + SIGNAL_WINDOW_MS
         # Independent presets can alternate EEG and motion on the same board.
         for kind, count in counts.items():
@@ -645,7 +646,13 @@ class DeviceOrchestrator:
             if conn is None:
                 return
             eeg = projected.get("eeg_channels")
-            n = canonical.sample_count if canonical is not None else (len(eeg[0]) if eeg else 0)
+            # Combined EEG and R–R batches share one time axis. An isolated
+            # interval counts once, while timestamp-only generator ticks count zero.
+            n = (
+                canonical.sample_count
+                if canonical is not None
+                else (len(eeg[0]) if eeg else counts.get("rr", 0))
+            )
             conn.record_samples(n, counts, simulated)
             # Stored under the lock, so a disconnect or a loss that forgets this device's
             # latest sample cannot be followed by this one.

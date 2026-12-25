@@ -24,6 +24,7 @@ from fluctara.devices.catalog import (
 )
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.synthetic import SyntheticHRConfig
 from fluctara.devices.orchestrator import (
     DeviceConnection,
     DeviceOrchestrator,
@@ -695,3 +696,70 @@ def test_connection_signal_counts_are_isolated_and_expire_per_modality() -> None
         manager.disconnect(fast, owner="alice")
         manager.disconnect(other, owner="bob")
     assert manager.status(owner="alice") == {"connections": {}}
+
+
+def test_heart_rate_counts_only_emitted_intervals() -> None:
+    """An empty 100 ms generator tick is not a new R–R measurement."""
+    manager = DeviceOrchestrator()
+    events: Queue[Any] = Queue(maxsize=128)
+    manager.add_listener(events)
+    config = SyntheticHRConfig(bpm=60, rr_variability_ms=0)
+    key = manager.connect(DeviceType.SYNTHETIC_HR, owner="alice", hr_config=config)["device_id"]
+    try:
+        beats = 0
+        previous = None
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            event = events.get(timeout=3)
+            assert event["device_id"] == key
+            if "hr_rr_ms" in event:
+                assert event["hr_rr_ms"] == 1000
+                beats += 1
+            state = manager.status(owner="alice")["connections"][key]
+            if manager.latest_data(owner="alice") != event:
+                continue
+            assert state["samples_received"] == beats
+            if beats == 0:
+                assert state["last_sample_time"] is None
+                assert state["recent_signals"] == {}
+                continue
+            assert state["recent_signals"]["rr"]["simulated"] is True
+            assert state["last_sample_time"] is not None
+            if previous is not None and previous["samples_received"] == beats:
+                assert state["last_sample_time"] == previous["last_sample_time"]
+                if beats >= 2:
+                    break
+            previous = state
+        else:
+            pytest.fail("No idle tick followed the second generated interval")
+    finally:
+        manager.disconnect(key, owner="alice")
+        manager.remove_listener(events)
+
+
+def test_heart_rate_does_not_inflate_combined_eeg_batches() -> None:
+    """The generated R–R interval shares a batch with a full EEG time series."""
+    manager = DeviceOrchestrator()
+    events: Queue[Any] = Queue(maxsize=128)
+    manager.add_listener(events)
+    config = SyntheticHRConfig(bpm=60, rr_variability_ms=0)
+    key = manager.connect(DeviceType.SYNTHETIC_EEG, owner="alice", hr_config=config)["device_id"]
+    try:
+        samples = 0
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            event = events.get(timeout=3)
+            samples += len(event["eeg_channels"][0])
+            if "hr_rr_ms" not in event:
+                continue
+            state = manager.status(owner="alice")["connections"][key]
+            if manager.latest_data(owner="alice") != event:
+                continue
+            assert state["samples_received"] == samples
+            assert set(state["recent_signals"]) == {"eeg", "rr"}
+            break
+        else:
+            pytest.fail("No combined EEG and R–R batch arrived")
+    finally:
+        manager.disconnect(key, owner="alice")
+        manager.remove_listener(events)
