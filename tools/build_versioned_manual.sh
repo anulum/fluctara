@@ -49,7 +49,7 @@ git ls-files --cached --others --exclude-standard -z -- \
     mkdocs.yml mkdocs.versioned.yml docs/manual src/fluctara \
     | tar --null --files-from=- -cf - \
     | tar -xf - -C "$workspace"
-cp -r -- "$renderer" "$workspace/docs/manual/assets/"
+cp -R -- "$renderer" "$workspace/docs/manual/assets/"
 
 (
     cd "$workspace"
