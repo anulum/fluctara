@@ -876,12 +876,32 @@ _UNAVAILABLE_BRAINFLOW_BOARDS = frozenset(
 )
 
 
+# BrainFlow 5.24.0 (915009af), src/board_controller: freeeeg/freeeeg.cpp:47,
+# openbci/openbci_serial_board.cpp:193, shimmer/shimmer3.cpp:417.
+_SERIAL_ONLY = frozenset({0, 2, 17, 52, 65, 68})
+# openbci/ganglion.cpp:139,711-715 and neuromd/brainbit_bled.cpp:81,105-106
+# use the address to select a transmitter through the serial dongle.
+_SERIAL_WITH_MAC = frozenset({1, 18})
+_MUSE_DONGLES = frozenset({21, 22, 42})
+
+
 def _validate_live_selector(board: int, serial_port: str | None, mac_address: str | None) -> None:
     """Validate the recorder selector after resolving the audited live layout."""
     if board in EXPLORE_BOARDS:
         validate_explore_transport(serial_port, mac_address)
     elif board in KNIGHT_BOARDS:
         validate_knight_transport(serial_port, mac_address)
+    elif board in _MUSE_DONGLES:
+        # muse/muse_bled.cpp:98-119 and muse_bglib_helper.cpp:689-708
+        if not serial_port or not serial_port.strip():
+            raise RequestRefusal("Muse BLED112 requires the dongle serial port")
+        if mac_address:
+            raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
+    elif board in _SERIAL_ONLY or board in _SERIAL_WITH_MAC:
+        if not serial_port or not serial_port.strip():
+            raise RequestRefusal("This device requires a serial port")
+        if mac_address and board in _SERIAL_ONLY:
+            raise RequestRefusal("This device uses a serial port and cannot select a MAC address")
 
 
 def _descriptor_rate(
@@ -1333,24 +1353,16 @@ class BrainFlowAdapter:
         Raises
         ------
         RequestRefusal
-            A Muse BLED, Explore or Knight connection has an invalid transport selector.
+            The live transport needs a different port or address selection.
         """
         board = self._info.board_id
-        if self._playback is None and board in (21, 22, 38, 39):
-            # BrainFlow 5.24.0 docs/SupportedBoards.rst:797-818,963-980.
-            # Both transports start with p21. Preset 2 is optical and needs
-            # another command, even though the descriptor always lists it.
-            layouts = self._resolve_layouts((0, 1))
-            if board in (21, 22):
-                # muse/muse_bled.cpp:98-119 and muse_bglib_helper.cpp:689-708
-                if not serial_port or not serial_port.strip():
-                    raise RequestRefusal("Muse BLED112 requires the dongle serial port")
-                if mac_address:
-                    raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
-            return layouts
-        layouts = self._resolve_layouts()
-        if self._playback is None:
-            _validate_live_selector(board, serial_port, mac_address)
+        if self._playback is not None:
+            return self._resolve_layouts()
+        # BrainFlow 5.24.0 docs/SupportedBoards.rst:797-818,963-980.
+        # Muse S and Muse 2 start with p21 on both transports. The optical
+        # preset needs a separate command even when the descriptor lists it.
+        layouts = self._resolve_layouts((0, 1) if board in (21, 22, 38, 39) else None)
+        _validate_live_selector(board, serial_port, mac_address)
         return layouts
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:

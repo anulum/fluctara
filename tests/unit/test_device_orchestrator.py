@@ -606,27 +606,19 @@ class TestDeviceOrchestratorExtended:
         assert did not in mgr.status()["connections"]
 
     def test_connect_real_device_fails_without_hardware(self) -> None:
-        """A physical device without hardware fails to connect."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
+        """Cyton without a port never opens a connection or needs attached hardware."""
+        from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW
+        from fluctara.refusals import RequestRefusal
 
         mgr = DeviceOrchestrator()
-        # If brainflow is installed, connecting without hardware raises BrainFlowError.
-        # If not installed, it raises RuntimeError. Either is expected.
-        try:
-            from brainflow.exit_codes import BrainFlowError
+        if HAS_BRAINFLOW:
+            with pytest.raises(RequestRefusal, match="serial port"):
+                mgr.connect(DeviceType.OPENBCI_CYTON)
+        else:
+            with pytest.raises(RuntimeError, match="brainflow not installed"):
+                mgr.connect(DeviceType.OPENBCI_CYTON)
 
-            exc_types: tuple[type[BaseException], ...] = (RuntimeError, OSError, BrainFlowError)
-        except ImportError:
-            exc_types = (RuntimeError, OSError)
-        with pytest.raises(exc_types):
-            mgr.connect(DeviceType.OPENBCI_CYTON)
-
-        # The synthetic device sends 25-26 samples per batch (256/10)
-        # After ~1.5 seconds, the batches accumulate and eventually one has >= 256
-        # But actually, individual batches are ~25 samples each. The _on_device_data
-        # checks len(ch_data) >= 256 per call. Synthetic sends ~25 per batch.
-        # So this won't hit the >=256 threshold per call.
-        # That's fine — test confirms the path is exercised when possible.
+        assert mgr.status()["connections"] == {}
 
 
 def test_connection_signal_counts_are_isolated_and_expire_per_modality() -> None:

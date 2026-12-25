@@ -151,7 +151,7 @@ def _connect_stub_adapter(
         BrainFlowInputParams=_StubInputParams,
         BoardShim=_board_factory,
     ):
-        adapter.connect()
+        adapter.connect(serial_port="COM7")
     return adapter
 
 
@@ -258,7 +258,7 @@ class TestBrainFlowAdapter:
         ):
             adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
             with pytest.raises(RuntimeError, match="brainflow unusable"):
-                adapter.connect()
+                adapter.connect(serial_port="COM7")
             assert adapter.is_connected is False
             assert adapter._board is None
 
@@ -339,7 +339,9 @@ class TestBrainFlowAdapter:
             BrainFlowInputParams=_params_factory,
             BoardShim=_board_factory,
         ):
-            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
+            adapter = brainflow_adapter.BrainFlowAdapter(
+                _make_info(DeviceType.OPENBCI_GANGLION, board_id=1)
+            )
             adapter.connect(serial_port="/dev/ttyUSB0", mac_address="AA:BB:CC:DD:EE:FF")
 
         assert adapter.is_connected is True

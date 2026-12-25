@@ -68,6 +68,14 @@ SHARED_INPUTS = {**SERIAL_BOARDS, **EXPLORE_MODELS}
 KNIGHTS = (DeviceType.NEUROPAWN_KNIGHT, DeviceType.NEUROPAWN_KNIGHT_IMU)
 MUSE_BLED = (DeviceType.MUSE_S_BLED, DeviceType.MUSE_2_BLED)
 MUSE_HEADSETS = (DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED, *MUSE_BLED)
+MUSE_DONGLES = (*MUSE_BLED, DeviceType.MUSE_2016_BLED)
+PORT_ONLY = (
+    *SERIAL_BOARDS,
+    DeviceType.OPENBCI_CYTON,
+    DeviceType.OPENBCI_CYTON_DAISY,
+    DeviceType.SHIMMER3_GSR_PLUS,
+)
+PORT_AND_OPTIONAL_MAC = (DeviceType.OPENBCI_GANGLION, DeviceType.BRAINBIT_BLED)
 BRAINBIT = (DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED)
 CALLIBRI = {
     DeviceType.CALLIBRI_EEG: ("eeg", 250),
@@ -183,7 +191,24 @@ def test_muse_default_command_limits_live_streams_only(headset: DeviceType) -> N
     assert "ppg" in streams[2].layout.modalities
 
 
-@pytest.mark.parametrize("headset", MUSE_BLED)
+@pytest.mark.parametrize("board", [*PORT_ONLY, *PORT_AND_OPTIONAL_MAC])
+def test_serial_selector_precedes_hardware_access(board: DeviceType) -> None:
+    """Only dongles with address selection may pair a port with a MAC."""
+    adapter = BrainFlowAdapter(DEVICE_CATALOG[board])
+    for port in (None, "", "   "):
+        with pytest.raises(ValueError, match="serial port"):
+            adapter.connection_layouts(serial_port=port)
+    layouts = adapter.connection_layouts(serial_port="COM7")
+    assert layouts
+    address = "02:1B:2C:3D:4E:5F"
+    if board in PORT_AND_OPTIONAL_MAC:
+        assert adapter.connection_layouts(serial_port="COM7", mac_address=address) == layouts
+    else:
+        with pytest.raises(ValueError, match="MAC address"):
+            adapter.connection_layouts(serial_port="COM7", mac_address=address)
+
+
+@pytest.mark.parametrize("headset", MUSE_DONGLES)
 def test_muse_dongle_refuses_missing_port_and_unsupported_address(headset: DeviceType) -> None:
     """A MAC must never be silently ignored when selecting a physical headset."""
     adapter = BrainFlowAdapter(DEVICE_CATALOG[headset])
@@ -207,7 +232,9 @@ def test_explore_connection_requires_a_paired_unit(headset: DeviceType) -> None:
     ]
 
 
-@pytest.mark.parametrize("headset", [*MUSE_BLED, *EXPLORE_MODELS])
+@pytest.mark.parametrize(
+    "headset", [*MUSE_DONGLES, *EXPLORE_MODELS, *PORT_ONLY, *PORT_AND_OPTIONAL_MAC]
+)
 def test_brainflow_connection_reports_selection_errors(
     headset: DeviceType, client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
@@ -229,16 +256,17 @@ def test_brainflow_connection_reports_selection_errors(
         "discovery_device_id": descriptor["descriptor_id"],
         "allow_unqualified_device": True,
     }
-    failures = (
-        (
+    failures: tuple[tuple[dict[str, str], str], ...]
+    if headset in MUSE_DONGLES:
+        failures = (
             ({"serial_port": "  "}, "Muse BLED112 requires the dongle serial port"),
             (
                 {"serial_port": "COM7", "mac_address": "00:00:00:00:00:00"},
                 "Muse BLED112 does not select a headset by MAC address",
             ),
         )
-        if headset in MUSE_BLED
-        else (
+    elif headset in EXPLORE_MODELS:
+        failures = (
             ({}, "Mentalab Explore requires a paired Bluetooth MAC address"),
             (
                 {"mac_address": "02:1B:2C:3D:4E:5G"},
@@ -249,7 +277,8 @@ def test_brainflow_connection_reports_selection_errors(
                 "Mentalab Explore uses classic Bluetooth, not a serial port",
             ),
         )
-    )
+    else:
+        failures = (({"serial_port": "  "}, "This device requires a serial port"),)
     for selectors, detail in failures:
         response = client.post(
             "/api/v1/devices/connect", headers=headers, json={**request, **selectors}
