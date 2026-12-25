@@ -201,3 +201,6 @@ impl WasmCompiledKuramotoV2 {
         self.inner.reset();
     }
 }
+
+#[cfg(test)]
+mod tests;

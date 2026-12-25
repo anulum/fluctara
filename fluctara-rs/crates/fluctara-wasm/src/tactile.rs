@@ -173,3 +173,6 @@ impl WasmShokzBoneConductionRouter {
         self.inner.reset();
     }
 }
+
+#[cfg(test)]
+mod tests;

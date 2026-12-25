@@ -211,3 +211,6 @@ pub fn wasm_tuning_lattice_frequency_hz(
     kind.degree_frequency_hz(anchor_hz, degree)
         .map_err(|e| JsValue::from_str(&e))
 }
+
+#[cfg(test)]
+mod tests;

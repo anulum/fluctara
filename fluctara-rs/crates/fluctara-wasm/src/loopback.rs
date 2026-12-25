@@ -294,4 +294,46 @@ mod tests {
         assert_eq!(loopback_qual_destroy(h), 1);
         assert_eq!(loopback_qual_destroy(h), 0);
     }
+
+    #[test]
+    fn the_qualifier_measures_the_delay_of_a_recorded_probe() {
+        for (kind, name) in [
+            (LoopbackProbeKind::GolayPair2048, "golay_pair_2048"),
+            (LoopbackProbeKind::Mls2047, "mls_2047"),
+        ] {
+            let qualifier = WasmLoopbackQualifier::new(48_000, name, 0.1, 3).expect("valid probe");
+            let plan = build_loopback_probe(LoopbackProbeConfig {
+                probe_kind: kind,
+                sample_rate_hz: 48_000,
+                amplitude: 0.1,
+                repeats: 3,
+            })
+            .expect("valid probe");
+            let total = qualifier.total_capture_samples();
+            assert_eq!(total, plan.total_capture_samples);
+            assert_eq!(qualifier.sample_rate_hz(), 48_000);
+            assert_eq!(qualifier.duration_s(), plan.duration_s);
+
+            // The microphone hears the probe 696 samples (14.5 ms) later and quieter.
+            let mut recorded = vec![0.0_f32; total];
+            for (heard, played) in recorded[696..].iter_mut().zip(&plan.samples) {
+                *heard = 0.8 * played;
+            }
+            let bundle = qualifier
+                .analyze_and_build_bundle_json(
+                    &recorded,
+                    "Wired headphones",
+                    "2026-12-25T08:00:00Z",
+                    "2027-01-25T08:00:00Z",
+                    "browser-audio-loopback",
+                )
+                .expect("a clean capture is analysed");
+            let measured = bundle
+                .split_once(r#""round_trip_latency_ms":"#)
+                .and_then(|(_, rest)| rest.split([',', '}']).next())
+                .and_then(|number| number.parse::<f64>().ok())
+                .expect("the bundle names the latency");
+            assert!((measured - 14.5).abs() < 0.1, "{name}: {measured} ms");
+        }
+    }
 }

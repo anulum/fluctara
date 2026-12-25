@@ -116,3 +116,6 @@ impl WasmStereoPartitionedConvolver {
         Ok(js_sys::Float32Array::from(out.as_slice()))
     }
 }
+
+#[cfg(test)]
+mod tests;

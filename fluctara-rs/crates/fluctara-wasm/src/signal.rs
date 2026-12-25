@@ -302,3 +302,6 @@ impl WasmArtifactPipeline {
         self.inner.reset_runtime();
     }
 }
+
+#[cfg(test)]
+mod tests;
