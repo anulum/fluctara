@@ -23,6 +23,7 @@ hot-unplug path, and the loss is recorded for the owner. Reconnecting is explici
 from __future__ import annotations
 
 import contextlib
+import math
 import threading
 import time
 import uuid
@@ -64,6 +65,49 @@ from fluctara.refusals import RequestRefusal
 MAX_RECORDED_LOSSES = 64
 
 
+#: Three 1.5 s display polls. This window describes receipt, not physiological validity.
+SIGNAL_WINDOW_MS = 4500
+_SIGNAL_KEYS = ("eeg", "ecg", "emg", "eog", "accel", "gyro", "eda")
+
+
+@dataclass(frozen=True, slots=True)
+class _RecentSignal:
+    """A bounded display summary that never retains sample values."""
+
+    channels: int
+    simulated: bool
+    expires_ms: int
+
+
+def _channel_counts(data: Mapping[str, Any]) -> dict[str, int]:
+    """Count populated rows by modality before entering the dispatch lock."""
+    counts = {}
+    for kind in _SIGNAL_KEYS:
+        rows = data.get(kind + "_channels")
+        if rows:
+            counts[kind] = sum(
+                any(math.isfinite(v) and (kind != "eda" or v > 0) for v in row) for row in rows
+            )
+    if (rr := data.get("hr_rr_ms")) is not None:
+        counts["rr"] = int(math.isfinite(rr) and rr > 0)
+    return counts
+
+
+def _signal_status(
+    signals: Mapping[str, _RecentSignal], now_ms: int
+) -> dict[str, dict[str, int | bool]]:
+    """Project unexpired counts with a relative lifetime independent of the client clock."""
+    return {
+        kind: {
+            "channels": reading.channels,
+            "simulated": reading.simulated,
+            "remaining_ms": reading.expires_ms - now_ms,
+        }
+        for kind, reading in signals.items()
+        if reading.expires_ms > now_ms
+    }
+
+
 @dataclass
 class DeviceConnection:
     """One live connection, its adapter or synthetic source, and its owner."""
@@ -78,6 +122,21 @@ class DeviceConnection:
     owner: str | None = None
     capability_device_id: str | None = None
     simulated: bool = False
+    recent_signals: dict[str, _RecentSignal] = field(default_factory=dict, repr=False)
+
+    def record_samples(self, samples: int, counts: Mapping[str, int], simulated: bool) -> None:
+        """Update the sample counters and per-modality display window under the manager lock."""
+        self.samples_received += samples
+        self.last_sample_time = time.time()
+        expires = time.monotonic_ns() // 1_000_000 + SIGNAL_WINDOW_MS
+        # Independent presets can alternate EEG and motion on the same board.
+        for kind, count in counts.items():
+            if count:
+                self.recent_signals[kind] = _RecentSignal(
+                    count, self.simulated or simulated, expires
+                )
+            else:
+                self.recent_signals.pop(kind, None)
 
 
 class DeviceOrchestrator:
@@ -422,6 +481,9 @@ class DeviceOrchestrator:
         stopped = self.disconnect_physical(owner)
         cleared = 0
         with self._lock:
+            for conn in self._connections.values():
+                if conn.owner == owner:
+                    conn.recent_signals.clear()
             if owner in self._owner_latest:
                 self._owner_latest.pop(owner, None)
                 cleared += 1
@@ -434,12 +496,12 @@ class DeviceOrchestrator:
         """Report connections, scoped to ``owner`` when supplied.
 
         ``owner=None`` (trusted in-process) returns every connection; a
-        scoped caller sees only its own. The ``owner`` is never serialised —
-        the per-connection projection is byte-identical to the pre-scoping
-        shape.
+        scoped caller sees only its own. The ``owner`` is never serialised.
+        Recent signal counts expire independently for each device and modality.
         """
         with self._lock:
             connections = {}
+            now_ms = time.monotonic_ns() // 1_000_000
             for did, conn in self._connections.items():
                 if owner is not None and conn.owner != owner:
                     continue
@@ -452,6 +514,7 @@ class DeviceOrchestrator:
                     "connected_at": conn.connected_at,
                     "capability_device_id": conn.capability_device_id,
                     "simulated": conn.simulated,
+                    "recent_signals": _signal_status(conn.recent_signals, now_ms),
                 }
         return {"connections": connections}
 
@@ -575,14 +638,15 @@ class DeviceOrchestrator:
         projected: dict[str, Any],
     ) -> None:
         """Update the connection’s stored data and count listener failures during dispatch."""
+        counts = _channel_counts(projected)
+        simulated = canonical is not None and canonical.source.simulated
         with self._lock:
             conn = self._connections.get(device_id)
             if conn is None:
                 return
             eeg = projected.get("eeg_channels")
             n = canonical.sample_count if canonical is not None else (len(eeg[0]) if eeg else 0)
-            conn.samples_received += n
-            conn.last_sample_time = time.time()
+            conn.record_samples(n, counts, simulated)
             # Stored under the lock, so a disconnect or a loss that forgets this device's
             # latest sample cannot be followed by this one.
             projected["device_id"] = device_id

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.device-signals.v1.schema.json",
+  "title": "Recent signals for one device connection",
+  "description": "Optional recent_signals in each connections entry of GET /api/v1/devices/status. Empty means no recent readings. Durations are remaining display time at the server, not sample timestamps.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "eeg": {
+      "$ref": "#/$defs/reading"
+    },
+    "ecg": {
+      "$ref": "#/$defs/reading"
+    },
+    "emg": {
+      "$ref": "#/$defs/reading"
+    },
+    "eog": {
+      "$ref": "#/$defs/reading"
+    },
+    "accel": {
+      "$ref": "#/$defs/reading"
+    },
+    "gyro": {
+      "$ref": "#/$defs/reading"
+    },
+    "eda": {
+      "$ref": "#/$defs/reading"
+    },
+    "rr": {
+      "$ref": "#/$defs/reading"
+    }
+  },
+  "$defs": {
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channels",
+        "simulated",
+        "remaining_ms"
+      ],
+      "properties": {
+        "channels": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "simulated": {
+          "type": "boolean"
+        },
+        "remaining_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4500
+        }
+      }
+    }
+  }
+}

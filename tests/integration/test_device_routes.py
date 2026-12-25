@@ -110,6 +110,13 @@ def test_connect_synthetic_eeg() -> None:
         assert sample.json()["device_id"] == device_id
         assert sample.json()["timestamp"] >= first["timestamp"]
         assert len(sample.json()["eeg_channels"]) == len(first["eeg_channels"])
+        status = client.get("/api/v1/devices/status")
+        assert status.status_code == 200
+        signals = status.json()["connections"][device_id]["recent_signals"]
+        assert set(signals["eeg"]) == {"channels", "simulated", "remaining_ms"}
+        assert signals["eeg"]["channels"] == len(first["eeg_channels"])
+        assert signals["eeg"]["simulated"] is True
+        assert 0 < signals["eeg"]["remaining_ms"] <= 4500
     finally:
         gone = client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
     assert gone.json() == {"status": "disconnected"}

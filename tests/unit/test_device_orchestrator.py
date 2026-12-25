@@ -29,6 +29,7 @@ from fluctara.devices.orchestrator import (
     DeviceOrchestrator,
 )
 from tests.unit._optional import must
+from tests.unit.sensory_contracts import contract
 
 
 def _insert(mgr: DeviceOrchestrator, device_id: str, owner: str | None) -> None:
@@ -623,3 +624,74 @@ class TestDeviceOrchestratorExtended:
         # checks len(ch_data) >= 256 per call. Synthetic sends ~25 per batch.
         # So this won't hit the >=256 threshold per call.
         # That's fine — test confirms the path is exercised when possible.
+
+
+def test_connection_signal_counts_are_isolated_and_expire_per_modality() -> None:
+    """Interleaved public inputs must not replace a different connection's reading."""
+    manager = DeviceOrchestrator()
+    slow = manager.connect(DeviceType.SYNTHETIC_HR, owner="alice")["device_id"]
+    fast = manager.connect(DeviceType.SYNTHETIC_HR, owner="alice")["device_id"]
+    other = manager.connect(DeviceType.SYNTHETIC_HR, owner="bob")["device_id"]
+    try:
+        factory = SignalFrameFactory(
+            stream_id="slow.eeg",
+            source_id="slow.source",
+            source_kind="replay.fixture",
+            channels=[SignalChannel("eeg", "eeg.potential", "uV")],
+            sample_rate_hz=256,
+            epoch_id="slow-epoch",
+            simulated=True,
+            uncertainty_ns=0,
+        )
+        eeg = factory.build([[0.0, 0.0]], ticks=1, sequence=1)
+        wrist = SignalFrameFactory(
+            stream_id="fast.wrist",
+            source_id="fast.source",
+            source_kind="replay.fixture",
+            channels=[SignalChannel("eda", "eda.conductance", "uS")],
+            sample_rate_hz=128,
+            epoch_id="fast-epoch",
+            simulated=True,
+            uncertainty_ns=0,
+        )
+        reading = wrist.build([[0.0, 2.0]], ticks=1, sequence=1)
+        manager.ingest_frame(slow, eeg, owner="alice")
+        manager.ingest_frame(slow, reading, owner="alice")
+        manager.ingest_frame(fast, reading, owner="alice")
+        manager.ingest_frame(other, eeg, owner="bob")
+        visible = manager.status(owner="alice")["connections"]
+        assert set(visible) == {slow, fast}
+        signals = visible[slow]["recent_signals"]
+        schema = contract("device-signals")
+        schema.validate(signals)
+        schema.validate({})
+        assert not schema.is_valid({"unknown": signals["eeg"]})
+        for invalid in ({"samples": [1]}, {"remaining_ms": 0}, {"channels": 0}):
+            assert not schema.is_valid({"eeg": {**signals["eeg"], **invalid}})
+        assert signals["eda"]["channels"] == 1
+        assert signals["eeg"]["channels"] == 1
+        assert signals["eeg"]["simulated"] is True
+        assert set(signals["eeg"]) == {"channels", "simulated", "remaining_ms"}
+        assert 0 < signals["eeg"]["remaining_ms"] <= 4500
+        assert "eeg" not in visible[fast]["recent_signals"]
+        assert set(manager.status(owner="bob")["connections"]) == {other}
+        signals["eda"]["channels"] = 99
+        assert (
+            manager.status(owner="alice")["connections"][slow]["recent_signals"]["eda"]["channels"]
+            == 1
+        )
+        empty = wrist.build([[0.0, 0.0]], ticks=2, sequence=2)
+        manager.ingest_frame(slow, empty, owner="alice")
+        assert "eda" not in manager.status(owner="alice")["connections"][slow]["recent_signals"]
+        manager.forget_biometrics("bob")
+        assert "eeg" not in manager.status(owner="bob")["connections"][other]["recent_signals"]
+        time.sleep(signals["eeg"]["remaining_ms"] / 1000 + 0.05)
+        manager.ingest_frame(fast, wrist.build([[1.0]], ticks=3, sequence=3), owner="alice")
+        after = manager.status(owner="alice")["connections"]
+        assert "eeg" not in after[slow]["recent_signals"]
+        assert after[fast]["recent_signals"]["eda"]["channels"] == 1
+    finally:
+        manager.disconnect(slow, owner="alice")
+        manager.disconnect(fast, owner="alice")
+        manager.disconnect(other, owner="bob")
+    assert manager.status(owner="alice") == {"connections": {}}
