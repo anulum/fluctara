@@ -455,3 +455,41 @@ def test_arsis_workspace_consumes_the_complete_standalone_contract(surface: _Sur
         ).disposition
         == SurfaceDisposition.FINISH_THEN_PORT
     )
+
+
+def test_sacred_geometry_body_atlas_and_coherence_surfaces_in_app(surface: _Surface) -> None:
+    """Bind Sacred Geometry, Body Atlas, and Coherence Healing surfaces to in_app."""
+    records = _records()
+    for selector in (
+        ("fluctara.api.v1.vibrana", "router"),
+        ("fluctara.ws.vibrana", "router"),
+        ("fluctara.api.v1.atlas", "router"),
+        ("fluctara.api.v1.lazarus", "router"),
+        ("fluctara.ws.lazarus", "router"),
+    ):
+        assert records[selector].disposition == SurfaceDisposition.IN_APP
+    expected_reached = frozenset(
+        (
+            RouteOperation("GET", "/api/v1/vibrana/modes"),
+            RouteOperation("GET", "/api/v1/vibrana/patterns"),
+            RouteOperation("GET", "/api/v1/vibrana/state"),
+            RouteOperation("POST", "/api/v1/vibrana/configure"),
+            RouteOperation("POST", "/api/v1/vibrana/petals/activate"),
+            RouteOperation("POST", "/api/v1/vibrana/sync"),
+            RouteOperation("POST", "/api/v1/vibrana/audio"),
+            RouteOperation("WS", "/ws/vibrana"),
+            RouteOperation("GET", "/api/v1/atlas/chakras"),
+            RouteOperation("GET", "/api/v1/atlas/meridians"),
+            RouteOperation("GET", "/api/v1/vibrana/geometry"),
+            RouteOperation("GET", "/api/v1/vibrana/colors/{mode}"),
+            RouteOperation("POST", "/api/v1/vibrana/session/start"),
+            RouteOperation("POST", "/api/v1/vibrana/session/stop"),
+            RouteOperation("GET", "/api/v1/lazarus/targets"),
+            RouteOperation("GET", "/api/v1/lazarus/session"),
+            RouteOperation("POST", "/api/v1/lazarus/sessions/start"),
+            RouteOperation("POST", "/api/v1/lazarus/sessions/update"),
+            RouteOperation("POST", "/api/v1/lazarus/sessions/stop"),
+            RouteOperation("WS", "/ws/lazarus/{session_id}"),
+        )
+    )
+    assert expected_reached <= surface.app_reached

@@ -80,6 +80,7 @@ class TestLazarusRestOwnership:
         )
         assert r.status_code == 200
         assert "phi" in r.json()
+        assert r.json()["provenance"] == "manual"
         r = client.post("/api/v1/lazarus/sessions/stop", headers=_hdr(_ALICE))
         assert r.json()["session_id"] == sid
 
@@ -157,6 +158,7 @@ class TestLazarusWsOwnership:
             ws.send_json({"action": "update", "dt": 0.01, "biometric_coherence": 0.9})
             state = ws.receive_json()
             assert state["type"] == "state"
+            assert state["provenance"] == "manual"
             assert "phi" in state and "error" not in state
             ws.send_json({"action": "status"})
             status = ws.receive_json()
@@ -201,3 +203,27 @@ class TestLazarusWsOwnership:
         ):
             ws.send_json({"action": "status"})
             ws.receive_json()
+
+
+def test_sensor_free_step_and_untrusted_measurement_labels() -> None:
+    """A caller cannot assert measurement provenance or bypass the choice with zero."""
+    client = TestClient(_APP)
+    root = "/api/v1/lazarus/sessions"
+    headers = _hdr(_ALICE)
+    start = client.post(f"{root}/start", json={"target": "longevity"}, headers=headers)
+    sid = start.json()["session_id"]
+    forged = {"dt": 0.05, "provenance": "measured"}
+    assert (
+        client.post(f"{root}/update", json=forged, headers=headers).json()["provenance"]
+        == "simulated"
+    )
+    zero = {**forged, "biometric_coherence": 0}
+    assert client.post(f"{root}/update", json=zero, headers=headers).status_code == 403
+    with client.websocket_connect(f"/ws/lazarus/{sid}?token={_ALICE}") as ws:
+        ws.send_json({"action": "update", **forged})
+        assert ws.receive_json()["provenance"] == "simulated"
+        ws.send_json({"action": "update", **zero})
+        assert "PUR-BIOMETRIC" in str(ws.receive_json())
+        ws.send_json({"action": "stop"})
+        assert ws.receive_json()["session_id"] == sid
+    assert client.get("/api/v1/lazarus/session", headers=headers).json() == {"active": False}

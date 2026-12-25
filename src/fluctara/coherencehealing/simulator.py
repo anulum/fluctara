@@ -489,6 +489,26 @@ class CoherenceHealingSimulator:
         markers["sirt1_activation"] = min(1.0, markers.get("sirt1_activation", 0) + 0.0005 * phi)
 
 
+def with_provenance(step: dict[str, Any], *, manual: bool) -> dict[str, Any]:
+    """Name where the coherence of an advanced step came from.
+
+    Parameters
+    ----------
+    step : dict[str, Any]
+        Answer of the simulator, which is labelled in place.
+    manual : bool
+        Whether the person supplied the coherence, including zero.
+
+    Returns
+    -------
+    dict[str, Any]
+        The step with ``provenance``; a refused step has no source and stays as it is.
+    """
+    if "error" not in step:
+        step["provenance"] = "manual" if manual else "simulated"
+    return step
+
+
 _shared_engine: CoherenceHealingSimulator | None = None
 _shared_engine_lock = threading.Lock()
 

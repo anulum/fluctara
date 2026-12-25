@@ -39,10 +39,15 @@ from fluctara.sacredgeometry.visualizer import (
     MODE_COLORS,
     MODE_FREQUENCIES,
     PHI,
+    SACRED_GEOMETRY_EVIDENCE_CLASS,
+    SACRED_GEOMETRY_NON_CLINICAL_BOUNDARY,
     THIRTEEN_FOLD_ANGLE,
     GeometryPattern,
     SacredGeometryMode,
+    isoluminant_mode_palette,
+    mode_signal,
 )
+from fluctara.visualization.isoluminant import ISOLUMINANT_TARGET_Y, MAX_SAFE_RED_RATIO
 
 router = APIRouter(prefix="/api/v1/vibrana", tags=["vibrana"])
 
@@ -243,13 +248,23 @@ def vibrana_constants() -> dict[str, float]:
 
 @router.get("/colors/{mode}")
 def vibrana_colors(mode: str) -> dict[str, Any]:
-    """Colour scheme for a specific VIBRANA mode."""
+    """Colour scheme, isoluminant projection, and audible carriers for a VIBRANA mode."""
     try:
         vibrana_mode = SacredGeometryMode(mode)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid mode: {mode}") from exc
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid VIBRANA mode") from None
+    signal = mode_signal(vibrana_mode)
     return {
         "mode": mode,
         "colors": MODE_COLORS[vibrana_mode],
+        "isoluminant_colors": isoluminant_mode_palette(vibrana_mode),
+        "target_luminance_y": ISOLUMINANT_TARGET_Y,
+        "max_safe_red_ratio": MAX_SAFE_RED_RATIO,
         "frequency": MODE_FREQUENCIES[vibrana_mode],
+        "audible_signal": {
+            "carriers_hz": list(signal.carriers_hz),
+            "beat_hz": signal.beat_hz,
+        },
+        "evidence_class": SACRED_GEOMETRY_EVIDENCE_CLASS,
+        "non_clinical_boundary": SACRED_GEOMETRY_NON_CLINICAL_BOUNDARY,
     }

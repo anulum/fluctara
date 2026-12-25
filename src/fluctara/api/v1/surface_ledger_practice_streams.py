@@ -57,25 +57,7 @@ PRACTICE_STREAM_RECORDS: tuple[_R, ...] = (
             "finish app workflow and qualification before retiring routes."
         ),
     ),
-    _R(
-        "fluctara.ws.lazarus",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Experimental LAZARUS protocol tools WebSocket; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
-    _R(
-        "fluctara.ws.vibrana",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "VIBRANA protocol tools WebSocket; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.ws.lazarus", "router", _A.PRACTICE, _D.IN_APP),
+    _R("fluctara.ws.vibrana", "router", _A.PRACTICE, _D.IN_APP),
 )
 """Retained selectors; classification does not authorise route retirement."""

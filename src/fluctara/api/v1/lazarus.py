@@ -27,6 +27,7 @@ from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     UnknownHealingTargetError,
     shared_engine,
+    with_provenance,
 )
 from fluctara.db.deps import Session, get_db
 
@@ -87,7 +88,8 @@ def update_session(
     """
     if "biometric_coherence" in req.model_fields_set:
         require_biometric_choice(user_id)
-    return svc.update(req.dt, req.biometric_coherence, user_id)
+    step = svc.update(req.dt, req.biometric_coherence, user_id)
+    return with_provenance(step, manual="biometric_coherence" in req.model_fields_set)
 
 
 @router.post("/sessions/stop")
@@ -124,4 +126,8 @@ def list_targets() -> Any:
     """List the simulation preset identifiers accepted by the start route."""
     from fluctara.coherencehealing.simulator import HealingTarget
 
-    return {"targets": [t.value for t in HealingTarget]}
+    return {
+        "targets": [t.value for t in HealingTarget],
+        "evidence_class": "esoteric_tradition",
+        "non_clinical_boundary": "Preset names are symbolic. Outputs are simulations.",
+    }

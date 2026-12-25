@@ -108,6 +108,20 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/atlas/chakras",
+      "sources": [
+        "src/lib/body-atlas/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/atlas/meridians",
+      "sources": [
+        "src/lib/body-atlas/client.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/audio/ambient/chunks",
       "sources": [
@@ -1236,6 +1250,41 @@
       "path": "/api/v1/i18n/profiles",
       "sources": [
         "src/lib/api-client/i18n.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lazarus/session",
+      "sources": [
+        "src/lib/coherence/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/lazarus/sessions/start",
+      "sources": [
+        "src/lib/coherence/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/lazarus/sessions/stop",
+      "sources": [
+        "src/lib/coherence/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/lazarus/sessions/update",
+      "sources": [
+        "src/lib/coherence/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lazarus/targets",
+      "sources": [
+        "src/lib/coherence/client.ts"
       ]
     },
     {
@@ -2395,6 +2444,118 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/vibrana/audio",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/colors/cosmic",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/colors/creativity",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/colors/focus",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/colors/healing",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/colors/meditation",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/colors/theurgic",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/vibrana/configure",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/geometry",
+      "sources": [
+        "src/lib/sacred-geometry/frame.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/modes",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/patterns",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/vibrana/petals/activate",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/vibrana/session/start",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/vibrana/session/stop",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vibrana/state",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/vibrana/sync",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/visual/catalogue",
       "sources": [
@@ -2480,9 +2641,23 @@
     },
     {
       "method": "WS",
+      "path": "/ws/lazarus/{}",
+      "sources": [
+        "src/lib/coherence/client.ts"
+      ]
+    },
+    {
+      "method": "WS",
       "path": "/ws/ssgf",
       "sources": [
         "src/lib/ssgf/stream.ts"
+      ]
+    },
+    {
+      "method": "WS",
+      "path": "/ws/vibrana",
+      "sources": [
+        "src/lib/sacred-geometry/client.ts"
       ]
     }
   ]

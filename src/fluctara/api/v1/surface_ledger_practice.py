@@ -153,25 +153,8 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
         ),
     ),
     _R("fluctara.api.v1.presets", "router", _A.PRACTICE, _D.IN_APP),
-    _R(
-        "fluctara.api.v1.lazarus",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Experimental LAZARUS protocol tools; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
-    _R(
-        "fluctara.api.v1.vibrana",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "VIBRANA protocol tools; finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.api.v1.lazarus", "router", _A.PRACTICE, _D.IN_APP),
+    _R("fluctara.api.v1.vibrana", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.genus", "router", _A.PRACTICE, _D.IN_APP),
     *PRACTICE_COMPAT_RECORDS,
     *PRACTICE_STREAM_RECORDS,

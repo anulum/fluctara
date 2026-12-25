@@ -9,6 +9,13 @@ entrainment, closed-loop adaptation, and cooldown.
 Lazarus simulator
 -----------------
 
+The app at ``/coherence`` can advance a simulation by HTTP or over
+``/ws/lazarus/{session_id}``. Both return step ``provenance`` of ``simulated``
+when the scalar is absent and ``manual`` when supplied. Both require
+``PUR-BIOMETRIC`` for a supplied value, including zero. A client label
+cannot establish a measured source. Stop the session to end the stored run.
+Disconnecting the socket alone preserves the run for later use.
+
 Open ``/static/lazarus.html`` while signed in to explore the 16-layer
 simulator. The preset names label model settings. The values describe
 a simulation and cannot predict health outcomes.

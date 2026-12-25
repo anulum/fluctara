@@ -28,6 +28,11 @@ from enum import StrEnum
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
+from fluctara.visualization.isoluminant import (
+    ISOLUMINANT_TARGET_Y,
+    MAX_SAFE_RED_RATIO,
+    project_isoluminant_srgb,
+)
 from fluctara.visualization.photosensitivity import (
     MAXIMUM_GENERAL_FLASH_HZ,
     safe_subharmonic_hz,
@@ -215,6 +220,51 @@ MODE_COLORS: dict[SacredGeometryMode, dict[str, str]] = {
 #: (6 Hz pulse → 3 Hz, 10 Hz sync → 2.5 Hz), like every rate set later.
 _DEFAULT_PULSE_RATE_HZ = safe_subharmonic_hz(6.0, MAX_VISUAL_FREQ)[0]
 _DEFAULT_SYNC_FREQUENCY_HZ = safe_subharmonic_hz(10.0, MAX_VISUAL_FREQ)[0]
+
+
+#: Epistemic class assigned to sacred-geometry patterns and symbolic modes.
+SACRED_GEOMETRY_EVIDENCE_CLASS = "esoteric_tradition"
+
+#: Fixed non-clinical disclosure attached to sacred-geometry colour and mode metadata.
+SACRED_GEOMETRY_NON_CLINICAL_BOUNDARY = (
+    "Symbolic sacred-geometry visual and acoustic presets for contemplative practice only. "
+    "The visual target is Y = 0.18 with red ratio at most 0.72."
+)
+
+
+def _hex_to_u8(colour_hex: str) -> tuple[int, int, int]:
+    """Parse a six-digit ``#RRGGBB`` hex string into an 8-bit sRGB tuple."""
+    stripped = colour_hex.lstrip("#")
+    return (int(stripped[0:2], 16), int(stripped[2:4], 16), int(stripped[4:6], 16))
+
+
+def isoluminant_mode_palette(mode: SacredGeometryMode) -> dict[str, str]:
+    """Project ``MODE_COLORS[mode]`` onto ITU-R BT.1702-3 isoluminant bounds.
+
+    Every channel stop is projected onto Rec.709 relative luminance
+    ``Y == ISOLUMINANT_TARGET_Y`` (``0.18``) with linear red ratio
+    ``R / (R + G + B) <= MAX_SAFE_RED_RATIO`` (``0.72``).
+
+    Parameters
+    ----------
+    mode : SacredGeometryMode
+        Target sacred-geometry mode whose palette is projected.
+
+    Returns
+    -------
+    dict[str, str]
+        Mapping of ``primary``, ``secondary``, and ``accent`` to ``#RRGGBB`` strings.
+    """
+    projected: dict[str, str] = {}
+    for role, raw_hex in MODE_COLORS[mode].items():
+        r, g, b = project_isoluminant_srgb(
+            _hex_to_u8(raw_hex),
+            target_y=ISOLUMINANT_TARGET_Y,
+            # Allow for the last half-channel step when encoding 8-bit sRGB.
+            max_red_ratio=MAX_SAFE_RED_RATIO - 0.005,
+        )
+        projected[role] = f"#{r:02X}{g:02X}{b:02X}"
+    return projected
 
 
 @dataclass

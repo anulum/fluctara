@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from typing_extensions import TypedDict
@@ -28,6 +28,7 @@ class AtlasChakra(TypedDict):
     colour: str
     element: str
     scpn_layers: list[int]
+    evidence_class: Literal["esoteric_tradition"]
 
 
 class AtlasMeridian(TypedDict):
@@ -41,6 +42,7 @@ class AtlasMeridian(TypedDict):
     yin_yang: str
     peak_hour_start: int
     peak_hour_end: int
+    evidence_class: Literal["cultural_tradition"]
 
 
 class AtlasPoint(TypedDict):

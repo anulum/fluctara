@@ -294,20 +294,7 @@ DEVICES_REGISTRATION_RECORDS: tuple[_R, ...] = (
             "descriptor or shared entry is not a cloud transfer."
         ),
     ),
-    _R(
-        "fluctara.api.v1.atlas",
-        "router",
-        _A.DEVICES,
-        _D.FINISH_THEN_PORT,
-        frozenset(),
-        (
-            "Bring the traditional body-reference catalogue into the "
-            "appropriate reference view with explicit traditional/editorial "
-            "basis. This BodyAtlas is distinct from the paused Holonomic Atlas "
-            "prototype; catalogue mappings are not measured anatomy or "
-            "stimulation effects."
-        ),
-    ),
+    _R("fluctara.api.v1.atlas", "router", _A.DEVICES, _D.IN_APP),
     _R(
         "fluctara.api.v1.bodyatlas",
         "router",

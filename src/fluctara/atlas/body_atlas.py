@@ -170,6 +170,7 @@ class BodyAtlas:
                 "colour": info.colour,
                 "element": info.element,
                 "scpn_layers": list(info.scpn_layers),
+                "evidence_class": "esoteric_tradition",
             }
             for c, info in CHAKRA_MAP.items()
         ]
@@ -190,6 +191,7 @@ class BodyAtlas:
             "colour": info.colour,
             "element": info.element,
             "scpn_layers": list(info.scpn_layers),
+            "evidence_class": "esoteric_tradition",
         }
 
     def get_meridians(self) -> list[dict[str, Any]]:
@@ -203,6 +205,7 @@ class BodyAtlas:
                 "element": info.element,
                 "yin_yang": info.yin_yang,
                 "peak_hour_start": info.peak_hour[0],
+                "evidence_class": "cultural_tradition",
                 "peak_hour_end": info.peak_hour[1],
             }
             for m, info in MERIDIAN_MAP.items()
@@ -223,6 +226,7 @@ class BodyAtlas:
             "element": info.element,
             "yin_yang": info.yin_yang,
             "peak_hour_start": info.peak_hour[0],
+            "evidence_class": "cultural_tradition",
             "peak_hour_end": info.peak_hour[1],
         }
 

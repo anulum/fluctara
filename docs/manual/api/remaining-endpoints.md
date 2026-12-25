@@ -6,6 +6,11 @@ The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `
 
 ## Body atlas catalogue
 
+The symbolic reference at `/body-atlas` uses `evidence_class` on each
+chakra (`esoteric_tradition`) and meridian (`cultural_tradition`).
+The app selects the window using the saved time zone or, if absent, the
+browser clock. It sends no body readings and offers no personal advice.
+
 Both `/api/v1/atlas` and `/api/v1/body-atlas` serve the same authenticated
 catalogue. These are traditional reference labels for browsing.
 

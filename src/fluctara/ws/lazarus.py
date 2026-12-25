@@ -25,6 +25,7 @@ from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     UnknownHealingTargetError,
     shared_engine,
+    with_provenance,
 )
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
@@ -127,11 +128,13 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
                             }
                         )
                         continue
-                    refusal = biometric_choice_refusal_reason(user_id)
+                    manual = "biometric_coherence" in msg
+                    refusal = biometric_choice_refusal_reason(user_id) if manual else None
                     if refusal is not None:
                         await ws.send_json(biometric_choice_required_frame(refusal))
                         continue
-                    result = svc.update(float(dt), float(bio), user_id)
+                    step = svc.update(float(dt), float(bio), user_id)
+                    result = with_provenance(step, manual=manual)
                     await ws.send_json({"type": "state", **result})
 
                 elif action == "stop":

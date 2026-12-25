@@ -108,6 +108,12 @@ The compatibility routes `POST /api/v3/clinical-protocols/gamma`, `/vagus`, `/hr
 
 ### VIBRANA session state
 
+The app at `/sacred-geometry` reads `GET /api/v1/vibrana/colors/{mode}`.
+Use `isoluminant_colors` for the projected sRGB palette and `audible_signal`
+for the carrier frequencies and optional beat. The original `colors` are
+reference values. The app combines geometry and selected petals with the
+local field and checks every frame before display.
+
 HTTP and WebSocket updates share the signed-in account's session.
 Each `POST /api/v1/vibrana/session/start` starts a new measurement window.
 `POST /api/v1/vibrana/session/stop` reports the highest coherence received
