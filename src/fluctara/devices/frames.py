@@ -15,7 +15,8 @@ legacy channel-major values and never promotes an unknown source clock.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import math
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import chain
@@ -292,13 +293,18 @@ def _auxiliary_modality_key(measure_id: str) -> str | None:
     return None
 
 
-_MILLI_MOTION_UNITS = {"accel_channels": "m[g]", "gyro_channels": "10*-3.deg/s"}
+_MOTION_CONVERSIONS: dict[tuple[str, str], Callable[[float], float]] = {
+    ("accel_channels", "m[g]"): lambda v: v / 1000,
+    ("gyro_channels", "10*-3.deg/s"): lambda v: v / 1000,
+    ("accel_channels", "m/s2"): lambda v: v / 9.80665,
+    ("gyro_channels", "rad/s"): math.degrees,
+}
 
 
 def _auxiliary_values(key: str, unit: str, values: list[int | float]) -> list[int | float]:
     """Project g and degrees/s for the unitless view without changing native samples."""
-    if _MILLI_MOTION_UNITS.get(key) == unit:
-        return [v / 1000 for v in values]
+    if convert := _MOTION_CONVERSIONS.get((key, unit)):
+        return [convert(v) for v in values]
     return values
 
 
