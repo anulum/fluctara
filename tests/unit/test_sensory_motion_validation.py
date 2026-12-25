@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from itertools import product
 from pathlib import Path
 
@@ -22,10 +23,21 @@ from scripts.validate_sensory_motion import boundary, main
 from tests.unit.sensory_contracts import contract, validate_report
 
 
+def save_mask(path: Path, data: np.ndarray, affine: np.ndarray) -> None:
+    """Write a millimetre mask through NiBabel's unannotated constructor and unit setter."""
+    import nibabel as nib
+
+    create: Callable[[np.ndarray, np.ndarray], nib.Nifti1Image] = nib.Nifti1Image
+    image = create(data, affine)
+    set_units: Callable[[str], None] = image.header.set_xyzt_units
+    set_units("mm")
+    nib.save(image, path)
+
+
 @pytest.fixture
 def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Generate a plane touching the grid on five sides, with a known translation."""
-    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("nibabel")
     ref = list(product([-10, 10], repeat=3)) + [(0, 0, 0), (0, 1, 2)]
     target = [[x + 2, y, z] for x, y, z in ref]
     target[-1][1] += 4
@@ -40,9 +52,7 @@ def series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
         mask[:end] = 2
         affine = np.diag([-2.0, 3.0, 4.0, 1.0])
         affine[:3, 3] = [10, -12, -12]
-        image = nib.Nifti1Image(mask, affine)
-        image.header.set_xyzt_units("mm")
-        nib.save(image, tmp_path / (name + ".nii"))
+        save_mask(tmp_path / (name + ".nii"), mask, affine)
     argv = [
         "validate",
         str(path),
@@ -105,11 +115,7 @@ def test_invalid_comparison(
     elif case == "phase":
         series[series.index("--reference") + 1] = f"40={tmp_path}/ref.nii"
     elif case == "grid":
-        import nibabel as nib
-
-        image = nib.Nifti1Image(np.ones((10, 8, 6), dtype=np.uint8), np.eye(4))
-        image.header.set_xyzt_units("mm")
-        nib.save(image, tmp_path / "target.nii")
+        save_mask(tmp_path / "target.nii", np.ones((10, 8, 6), dtype=np.uint8), np.eye(4))
     elif case == "missing":
         series.extend(["--target", f"60={tmp_path}/stationary.nii"])
     elif case == "margin":
@@ -162,11 +168,10 @@ def test_reencoded_stationary_mask(
     import nibabel as nib
 
     source = nib.load(tmp_path / "ref.nii")
+    assert isinstance(source, nib.Nifti1Image) and source.affine is not None
     data = np.asarray(source.dataobj).astype(np.int16)
     data[data == 0] = 3
-    image = nib.Nifti1Image(data, source.affine)
-    image.header.set_xyzt_units("mm")
-    nib.save(image, tmp_path / "copy.nii.gz")
+    save_mask(tmp_path / "copy.nii.gz", data, source.affine)
     series[series.index("--target") + 1] = f"50={tmp_path}/copy.nii.gz"
     main()
     streams = capsys.readouterr()
@@ -223,3 +228,54 @@ def test_private_motion_errors(
     assert "synthetic-private-marker" not in result.stderr
     assert "Traceback" not in result.stderr
     assert "motion input" in result.stderr
+
+
+def test_one_series_read_for_multiple_phases(series: list[str], tmp_path: Path) -> None:
+    """Observe actual file opens in a child so the audit hook exits with the CLI."""
+    path = Path(series[1])
+    doc = json.loads(path.read_bytes())
+    doc["phases"]["60"] = doc["phases"]["10"]
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    series.extend(["--target", f"60={tmp_path}/stationary.nii"])
+    observe = """
+import sys
+from scripts.validate_sensory_motion import main
+
+reads = []
+def observe(event, args):
+    if event == "open" and args[0] == sys.argv[1]:
+        reads.append(args[1])
+
+sys.addaudithook(observe)
+main()
+print(len(reads), file=sys.stderr)
+"""
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", observe, *series[1:]],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    report = json.loads(result.stdout)
+    validate_report("motion.validation", report)
+    assert report["held_out"] == [9, 10]
+    phases = report["phases"]
+    assert set(phases) == {"50", "60"}
+    assert phases["50"]["models"]["rigid"]["held_out_mean_mm"] == pytest.approx(2)
+    assert phases["60"]["models"]["rigid"]["held_out_mean_mm"] < 1e-10
+    assert result.stderr.splitlines()[-1] == "1"
+
+
+def test_series_byte_limit(series: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """Allow exactly 256 KiB and reject one extra byte even for valid JSON."""
+    path = Path(series[1])
+    payload = path.read_bytes().ljust(256 * 1024, b" ")
+    path.write_bytes(payload)
+    main(series[1:])
+    validate_report("motion.validation", json.loads(capsys.readouterr().out))
+    path.write_bytes(payload + b" ")
+    with pytest.raises(SystemExit, match="2"):
+        main(series[1:])
+    assert not capsys.readouterr().out

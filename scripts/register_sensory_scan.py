@@ -798,9 +798,21 @@ def label_surface(
 
 def motion_landmarks(path: Path, phase: str, held: list[int]) -> tuple[np.ndarray, np.ndarray, str]:
     """Read the atlas series in its original point order and isolate the check set."""
-    if path.stat().st_size > 262144:
+    targets, reference = motion_series_landmarks(path, [phase], held)
+    fit, check = targets[phase]
+    return fit, check, reference
+
+
+def motion_series_landmarks(
+    path: Path, targets: Sequence[str], held: list[int]
+) -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], str]:
+    """Split all requested phases from one bounded read with the same held-out indices."""
+    limit = 256 * 1024
+    with path.open("rb") as stream:
+        payload = stream.read(limit + 1)
+    if len(payload) > limit:
         raise ValueError("Motion series exceeds 256 KiB")
-    data = landmark_document(path.read_text(encoding="utf-8"))
+    data = landmark_document(payload.decode("utf-8"))
     if (
         set(data) != {"unit", "frame", "reference", "phases"}
         or data["unit"] != "mm"
@@ -814,8 +826,9 @@ def motion_landmarks(path: Path, phase: str, held: list[int]) -> tuple[np.ndarra
         or not all(k.isascii() and k.isdecimal() and len(k) == 2 for k in phases)
         or not isinstance(reference, str)
         or reference not in phases
-        or phase not in phases
-        or phase == reference
+        or not targets
+        or len(set(targets)) != len(targets)
+        or any(phase not in phases or phase == reference for phase in targets)
     ):
         raise ValueError("Expected distinct reference and target phases")
     clouds = {}
@@ -848,10 +861,13 @@ def motion_landmarks(path: Path, phase: str, held: list[int]) -> tuple[np.ndarra
         raise ValueError(
             "Reserve distinct one-based check points and leave at least four fit points"
         )
-    pairs = np.stack([clouds[reference], clouds[phase]], axis=1)
     mask = np.zeros(n, dtype=bool)
     mask[np.asarray(held) - 1] = True
-    return pairs[~mask], pairs[mask], reference
+    splits = {}
+    for phase in targets:
+        pairs = np.stack([clouds[reference], clouds[phase]], axis=1)
+        splits[phase] = pairs[~mask], pairs[mask]
+    return splits, reference
 
 
 def triangle_areas(triangles: np.ndarray) -> np.ndarray:

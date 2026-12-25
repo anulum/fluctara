@@ -44,11 +44,16 @@ if TYPE_CHECKING or __package__:
     from scripts.register_sensory_scan import (
         MotionField,
         fit_motion_field,
-        motion_landmarks,
+        motion_series_landmarks,
         nifti_grid,
     )
 else:  # run as a file from scripts/
-    from register_sensory_scan import MotionField, fit_motion_field, motion_landmarks, nifti_grid
+    from register_sensory_scan import (
+        MotionField,
+        fit_motion_field,
+        motion_series_landmarks,
+        nifti_grid,
+    )
 
 
 @dataclass
@@ -242,15 +247,19 @@ def _evaluate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None
             seen[digest] = phase
         return boundary(mask, grid, args.margin_mm)
 
+    splits, reference = motion_series_landmarks(
+        args.series, [phase for phase, _ in args.target], args.hold_out
+    )
+    if key != reference:
+        parser.error("Reference phase differs from the landmark series")
+
     data, affine = nifti_grid(path, assume_mm=False, labels=True)
     shape = data.shape
     ref = observe(key, data == args.label, affine)
     del data
     phases = {}
     for phase, target in args.target:
-        fit, check, reference = motion_landmarks(args.series, phase, args.hold_out)
-        if key != reference:
-            parser.error("Reference phase differs from the landmark series")
+        fit, check = splits[phase]
         # Match the registered OBJ axes used by the motion exporter. External
         # landmarks can sit outside the image, but disjoint frames are invalid.
         for points in (fit[:, 0], fit[:, 1]):
