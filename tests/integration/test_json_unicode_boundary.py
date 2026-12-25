@@ -475,14 +475,23 @@ def test_precedence_auth_401_forged_webhooks_400_and_oversized_413(
 
 
 def _module_raw_body_functions(tree: ast.Module) -> set[str]:
-    """Return function names in ``tree`` that call ``.body()``, ``.stream()`` or ``.form()``."""
+    """Return function names in ``tree`` that call ``.body()``, ``.stream()`` or ``.form()``.
+
+    A stream opened on a parameter annotated ``httpx.Client`` is an outbound request to a
+    provider and reads no request body of ours.
+    """
     direct: set[str] = set()
     call_graph: dict[str, set[str]] = {}
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             callees: set[str] = set()
+            outbound = {
+                f"{arg.arg}.stream"
+                for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
+                if arg.annotation is not None and ast.unparse(arg.annotation) == "httpx.Client"
+            }
             for child in ast.walk(node):
-                if isinstance(child, ast.Call):
+                if isinstance(child, ast.Call) and ast.unparse(child.func) not in outbound:
                     if isinstance(child.func, ast.Attribute) and child.func.attr in {
                         "body",
                         "stream",
