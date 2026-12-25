@@ -83,6 +83,11 @@ class LanguagePublicationTest(unittest.TestCase):
         )
         english = BeautifulSoup((self.out / "index.html").read_text(), "html.parser")
         self.assertIsNotNone(english.select_one('link[href="/css/editions.css"]'))
+        for page in (english, doc):
+            selector = one(page, 'nav[aria-label="Languages"][lang="en"]')
+            notice = one(selector, 'span[translate="no"]').get_text()
+            self.assertIn("the English text takes precedence", notice)
+            self.assertIn("consent forms and contraindications stay in English", notice)
         self.assertIn("https://fluctara.com/de/", (self.out / "sitemap.xml").read_text())
         self.assertTrue((self.out / "assets/cards/de/home.png").is_file())
 

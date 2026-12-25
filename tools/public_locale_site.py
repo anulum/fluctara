@@ -301,6 +301,13 @@ def navigation(doc: BeautifulSoup, route: str, languages: list[str], current: st
         for alternative in head.select("link[hreflang]"):
             alternative.decompose()
     if languages:
+        notice = doc.new_tag("span", attrs={"translate": "no"})
+        notice.string = (
+            "English is the default. If translations differ, the English text takes precedence. "
+            "Safety information, consent forms and contraindications stay in English "
+            "until their translations have been reviewed."
+        )
+        nav.append(notice)
         host = doc.select_one("footer") or doc.body
         if host is not None:
             host.insert(0, nav)
