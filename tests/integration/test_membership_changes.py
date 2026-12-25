@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Tests: a cancelled membership lasts until the paid period ends
-"""A cancelled membership lasts until the paid period ends, a refunded one ends at once.
+# Fluctara — Tests: cancelling, refunding and changing a paid membership
+"""How a paid membership changes: cancelled, refunded, or moved to another plan.
 
 A local HTTP server keeps the state that Polar would keep and refuses a second cancellation
 as Polar does. The routes, the account store and the mail outbox are the real ones.
@@ -31,6 +31,8 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from fluctara.api.v1 import billing
+from fluctara.api.v1.commerce_unavailable import MEMBERSHIP_EXISTS, MEMBERSHIP_UNAVAILABLE
+from fluctara.config import app_base_url
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
@@ -39,6 +41,7 @@ from tests.integration.test_billing_routes import _polar_signed_post
 
 WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"membership-cancellation-secret!!").decode()
 EMAIL = "period-end@test.io"
+PORTAL = "https://polar.sh/fluctara/portal?customer_session_token=polar_cst_1"
 PERIOD_END = (datetime.now(UTC) + timedelta(days=20)).replace(microsecond=0)
 
 
@@ -107,6 +110,20 @@ def member(tmp_path: Path) -> Iterator[Member]:
             else:
                 polar.scheduled = True
                 self._answer(200, polar.subscription())
+
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            polar.changes.append({"path": self.path, **body})
+            if polar.outage:
+                self._answer(500, {"error": "ServerError"})
+            elif self.path == "/v1/checkouts/":
+                price = {"amount": 999, "currency": "chf"}
+                self._answer(201, {"url": "https://polar.sh/checkout/polar_c_1", **price})
+            elif polar.known:
+                self._answer(201, {"customer_portal_url": PORTAL})
+            else:
+                fault = {"loc": ["body", "external_customer_id"], "type": "value_error"}
+                self._answer(422, {"detail": [fault]})
 
         def do_DELETE(self) -> None:
             polar.changes.append({"path": self.path, "ended": True})
@@ -292,3 +309,54 @@ def test_a_refund_that_cannot_be_applied_is_sent_again(member: Member) -> None:
     member.polar.outage = False
     assert _refund(member, message=message).json()["action"] == "refunded_membership_ended"
     assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}
+
+
+def test_a_paying_member_changes_the_plan_at_the_provider(member: Member) -> None:
+    """A second checkout would charge twice, so the member is led to the provider's page."""
+    second = member.client.post("/api/v1/billing/checkout/session", json={"tier": "PRO"})
+    assert second.status_code == 409
+    assert second.json()["detail"] == MEMBERSHIP_EXISTS
+    assert member.polar.changes == [] and member.notices() == []
+
+    page = member.client.post("/api/v1/billing/portal")
+    assert page.json() == {"url": PORTAL}
+    assert page.headers["cache-control"] == "private, no-store"
+    assert member.polar.changes == [
+        {
+            "path": "/v1/customer-sessions/",
+            "external_customer_id": member.user_id,
+            "return_url": f"{app_base_url()}/membership",
+        }
+    ]
+
+
+def test_an_account_without_a_membership_buys_one(member: Member) -> None:
+    """The checkout opens, and there is no plan to change yet."""
+    member.polar.known = False
+    assert member.client.post("/api/v1/billing/portal").status_code == 404
+    opened = member.client.post("/api/v1/billing/checkout/session", json={"tier": "PREMIUM"})
+    session = opened.json()
+    assert session["url"] == "https://polar.sh/checkout/polar_c_1"
+    assert (session["amount_cents"], session["currency"]) == (999, "chf")
+    sent = member.polar.changes[-1]
+    assert (sent["products"], sent["external_customer_id"]) == (["test-premium"], member.user_id)
+    assert sent["metadata"] == {
+        "fluctara_session_id": session["session_id"],
+        "user_id": member.user_id,
+        "tier": "PREMIUM",
+        "interval": "monthly",
+    }
+
+
+def test_an_ended_membership_can_be_bought_again(member: Member) -> None:
+    """The provider still knows the customer but holds no running membership."""
+    member.polar.ended = True
+    opened = member.client.post("/api/v1/billing/checkout/session", json={"tier": "PREMIUM"})
+    assert opened.status_code == 200
+
+
+def test_the_page_of_the_provider_can_be_out_of_reach(member: Member) -> None:
+    """An outage is a 503 without the provider's own words."""
+    member.polar.outage = True
+    page = member.client.post("/api/v1/billing/portal")
+    assert (page.status_code, page.json()["detail"]) == (503, MEMBERSHIP_UNAVAILABLE)

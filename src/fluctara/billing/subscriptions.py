@@ -48,6 +48,7 @@ from fluctara.billing.provider_contracts import (
     BillingInterval,
     BillingProvider,
     BillingProviderError,
+    MembershipExistsError,
     SubscriptionStatus,
 )
 from fluctara.billing.sqlite_store import SQLiteBillingStore
@@ -351,6 +352,8 @@ class SubscriptionBilling:
             Tier or billing interval is not a supported self-service option.
         BillingProviderError
             Live payment configuration is unavailable; production never falls back to demo.
+        MembershipExistsError
+            Polar holds a paid membership of the account; its plan is changed there.
         """
         try:
             parsed = Tier[tier.upper()]
@@ -373,6 +376,8 @@ class SubscriptionBilling:
 
         currency = PRICING_CURRENCY
         if self.provider == "polar":
+            if self._polar().customer_subscription(user_id) is not None:
+                raise MembershipExistsError("The account already has a paid membership")
             quote = self._polar().create_checkout(
                 user_id=user_id,
                 tier=parsed,
@@ -599,6 +604,30 @@ class SubscriptionBilling:
             user_id,
             datetime.now(UTC).isoformat(),
         )
+
+    def membership_portal(self, user_id: str, return_url: str) -> str | None:
+        """Return the address where a member changes the plan of a Polar membership.
+
+        Parameters
+        ----------
+        user_id : str
+            Account that owns the membership.
+        return_url : str
+            Address of the button that leads back to the application.
+
+        Returns
+        -------
+        str | None
+            Address of the member's page at Polar, or None when there is none: another
+            provider is active, or Polar does not know the account.
+
+        Notes
+        -----
+        ``BillingProviderError`` — Polar could not be asked.
+        """
+        if self.provider != "polar":
+            return None
+        return self._polar().customer_portal(user_id, return_url)
 
     def end_refunded_subscription(self, subscription_id: str) -> bool:
         """End a Polar subscription whose running period was refunded in full.

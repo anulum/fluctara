@@ -501,51 +501,6 @@ def test_non_self_service_tiers_do_not_create_checkout(tier: str) -> None:
     assert engine.get_subscription("u1") is None
 
 
-def test_polar_checkout_session_posts_user_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
-    monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
-    monkeypatch.setenv("POLAR_API_BASE", "https://polar.test")
-
-    captured: dict[str, object] = {}
-
-    def fake_post(
-        url: str,
-        *,
-        headers: dict[str, str],
-        json: dict[str, object],
-        timeout: float,
-    ) -> httpx.Response:
-        captured.update({"url": url, "headers": headers, "json": json, "timeout": timeout})
-        return httpx.Response(
-            201,
-            json={"url": "https://buy.polar.sh/session", "amount": 999, "currency": "chf"},
-            request=httpx.Request("POST", url),
-        )
-
-    monkeypatch.setattr(httpx, "post", fake_post)
-    engine = SubscriptionBilling()
-    session = engine.create_checkout_session("user-1", "PREMIUM", "monthly")
-
-    assert engine.provider == "polar"
-    assert session.url == "https://buy.polar.sh/session"
-    assert session.amount_cents == 999
-    assert session.currency == "chf"
-    assert captured["url"] == "https://polar.test/v1/checkouts/"
-    payload = captured["json"]
-    assert isinstance(payload, dict)
-    assert payload["products"] == ["prod_premium_monthly"]
-    assert payload["external_customer_id"] == "user-1"
-    assert payload["success_url"] == (
-        "https://app.fluctara.com/membership?checkout=success&checkout_id={CHECKOUT_ID}"
-    )
-    metadata = payload["metadata"]
-    assert isinstance(metadata, dict)
-    assert metadata["user_id"] == "user-1"
-    assert metadata["tier"] == "PREMIUM"
-    assert metadata["interval"] == "monthly"
-    assert metadata["fluctara_session_id"] == session.session_id
-
-
 def test_polar_customer_state_maps_active_subscription_to_tier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

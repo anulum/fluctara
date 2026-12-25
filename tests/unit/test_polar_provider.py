@@ -362,6 +362,41 @@ class TestPolarCustomerSubscription:
             _provider("http://127.0.0.1:1").customer_subscription("u1")
 
 
+class TestPolarCustomerPortal:
+    def test_the_address_of_the_page_is_returned(self) -> None:
+        with _server(status=201, body=b'{"customer_portal_url":"https://polar.sh/p"}') as (base, _):
+            assert _provider(base).customer_portal("u1", "https://a.test/m") == "https://polar.sh/p"
+
+    def test_an_unknown_customer_has_no_page(self) -> None:
+        body = b'{"detail":[{"loc":["body","external_customer_id"],"msg":"unknown"}]}'
+        with _server(status=422, body=body) as (base, _):
+            assert _provider(base).customer_portal("u1", "https://a.test/m") is None
+
+    @pytest.mark.parametrize(
+        ("status", "body", "match"),
+        [
+            (422, b'{"detail":[{"loc":["body","return_url"]}]}', "could not be opened"),
+            (422, b'{"detail":[]}', "could not be opened"),
+            (422, b"[]", "could not be opened"),
+            (422, b"not json", "could not be opened"),
+            (500, b"boom", "could not be opened"),
+            (201, b"not json", "could not be opened"),
+            (201, b"[]", "no address"),
+            (201, b'{"customer_portal_url":""}', "no address"),
+        ],
+    )
+    def test_every_other_answer_is_a_failure(self, status: int, body: bytes, match: str) -> None:
+        with (
+            _server(status=status, body=body) as (base, _),
+            pytest.raises(BillingProviderError, match=match),
+        ):
+            _provider(base).customer_portal("u1", "https://a.test/m")
+
+    def test_a_transport_failure_refuses(self) -> None:
+        with pytest.raises(BillingProviderError, match="could not be opened"):
+            _provider("http://127.0.0.1:1").customer_portal("u1", "https://a.test/m")
+
+
 class TestPolarScheduleCancellation:
     def test_the_end_of_the_period_is_scheduled(self) -> None:
         with _server(body=b"{}") as (base, seen):

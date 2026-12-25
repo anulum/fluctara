@@ -32,6 +32,14 @@ class BillingProviderError(RuntimeError):
     """
 
 
+class MembershipExistsError(RuntimeError):
+    """Raised when a checkout would open a second membership beside a paid one.
+
+    The plan of a running membership is changed at the provider, which shows the exact
+    amount first. A second checkout would charge for both.
+    """
+
+
 class SubscriptionStatus(StrEnum):
     """Lifecycle state of a subscription as the engine records it."""
 

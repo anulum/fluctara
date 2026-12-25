@@ -92,6 +92,21 @@ def _error_code(response: httpx.Response) -> str:
     return str(body.get("error", "")) if isinstance(body, dict) else ""
 
 
+def _names_unknown_customer(response: httpx.Response) -> bool:
+    """Whether a refused request was refused only for its unknown customer."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    faults = body.get("detail") if isinstance(body, dict) else None
+    if not isinstance(faults, list) or not faults:
+        return False
+    return all(
+        isinstance(fault, dict) and fault.get("loc") == ["body", "external_customer_id"]
+        for fault in faults
+    )
+
+
 class PolarProvider:
     """Talk to Polar and validate everything it returns."""
 
@@ -309,6 +324,49 @@ class PolarProvider:
             "created_at": raw_sub.get("created_at", ""),
             "canceled_at": raw_sub.get("canceled_at"),
         }
+
+    def customer_portal(self, user_id: str, return_url: str) -> str | None:
+        """Open a short session on the customer's own page at Polar.
+
+        There a member changes the plan and reads the exact amount before confirming it.
+
+        Parameters
+        ----------
+        user_id : str
+            Account whose external customer id opens the page.
+        return_url : str
+            Address of the button that leads back to the application.
+
+        Returns
+        -------
+        str | None
+            Address of the page, or None when Polar knows no such customer.
+
+        Raises
+        ------
+        BillingProviderError
+            The call fails or the answer carries no usable address.
+        """
+        try:
+            response = httpx.post(
+                f"{self._api_base}/v1/customer-sessions/",
+                headers=self._headers(),
+                json={"external_customer_id": user_id, "return_url": return_url},
+                timeout=POLAR_TIMEOUT_S,
+            )
+        except httpx.HTTPError as exc:
+            raise BillingProviderError("Polar customer page could not be opened") from exc
+        if response.status_code == 422 and _names_unknown_customer(response):
+            return None
+        try:
+            response.raise_for_status()
+            body = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise BillingProviderError("Polar customer page could not be opened") from exc
+        url = body.get("customer_portal_url") if isinstance(body, dict) else None
+        if not isinstance(url, str) or not url:
+            raise BillingProviderError("Polar customer page has no address")
+        return url
 
     def schedule_cancellation(self, subscription_id: str) -> bool:
         """End one subscription when its paid period ends.

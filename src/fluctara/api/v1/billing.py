@@ -16,12 +16,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.commerce_unavailable import (
     ACTIVATION_BY_PROVIDER,
     CHECKOUT_UNAVAILABLE,
+    MEMBERSHIP_EXISTS,
     MEMBERSHIP_UNAVAILABLE,
     unavailable,
 )
@@ -33,6 +35,7 @@ from fluctara.billing.polar_webhook import (
     PolarWebhookProcessor,
     verify_polar_event,
 )
+from fluctara.billing.provider_contracts import MembershipExistsError
 from fluctara.billing.stripe_lifecycle import stripe_id
 from fluctara.billing.subscriptions import BillingProviderError, Subscription, SubscriptionBilling
 from fluctara.config import app_base_url
@@ -259,6 +262,8 @@ async def create_checkout(
             success_url=req.success_url,
             cancel_url=req.cancel_url,
         )
+    except MembershipExistsError as exc:
+        raise HTTPException(status_code=409, detail=MEMBERSHIP_EXISTS) from exc
     except BillingProviderError as exc:
         raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="membership checkout") from exc
     user = get_user_store().get_user(user_id)
@@ -355,6 +360,26 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
                     subscription=snapshot,
                 )
     return {"ok": ok}
+
+
+@router.post("/portal", summary="Open the member's page at the payment provider")
+async def open_membership_portal(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the address where the caller changes the plan of a paid membership.
+
+    The provider shows the exact amount there before the member confirms the change, and
+    it replaces the present plan. The address opens the account of the caller and lives
+    briefly, so it is requested on every visit and never stored.
+    """
+    engine = _get_engine()
+    try:
+        url = await run_in_threadpool(
+            engine.membership_portal, user_id, f"{app_base_url()}/membership"
+        )
+    except BillingProviderError as exc:
+        raise unavailable(MEMBERSHIP_UNAVAILABLE, exc, surface="membership page") from exc
+    if url is None:
+        raise HTTPException(status_code=404, detail="There is no paid membership to change")
+    return JSONResponse({"url": url}, headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/tier", summary="Get the caller's tier")

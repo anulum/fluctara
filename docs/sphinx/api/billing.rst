@@ -100,6 +100,10 @@ returns to the app's membership screen.
 
 In live mode, ``url`` is the provider checkout URL.
 
+An account that already has a paid Polar membership gets ``409`` instead of a
+second checkout, which would charge for both plans. Its plan is changed through
+``POST /portal``.
+
 Subscriptions
 -------------
 
@@ -129,6 +133,15 @@ Subscriptions
        subscription metadata captured before cancellation. Cancelling again
        changes nothing. A refused provider request returns 503 and changes
        nothing.
+   * - POST
+     - ``/portal``
+     - ---
+     - Return ``{"url": ...}``, the caller's own page at Polar, where a paid
+       membership moves to another plan. Polar shows the exact amount before the
+       change is confirmed, and the new plan replaces the present one. The
+       address lives briefly and is sent with ``Cache-Control: private,
+       no-store``. Returns 404 when Polar is not the active provider or does not
+       know the account, 503 when it cannot be asked.
    * - GET
      - ``/tier``
      - ---

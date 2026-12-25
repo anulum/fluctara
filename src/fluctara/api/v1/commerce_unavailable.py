@@ -37,6 +37,9 @@ CHECKOUT_UNAVAILABLE = "Checkout is temporarily unavailable. Please try again la
 MEMBERSHIP_UNAVAILABLE = "Membership details are temporarily unavailable. Please try again later."
 """Caller text when a membership, its tier or its cancellation cannot be served."""
 
+MEMBERSHIP_EXISTS = "You already have a membership. Change its plan instead of buying another one."
+"""Caller text when a checkout would open a second membership beside a paid one."""
+
 DELIVERY_UNAVAILABLE = "Purchase delivery is temporarily unavailable. Please try again later."
 """Caller text when purchased files or their access cannot be served."""
 

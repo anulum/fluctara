@@ -26,11 +26,17 @@ from fluctara.config import billing_db_path
 from tests.integration.test_checkout_admission import BASE
 from tests.integration.test_checkout_admission import client as client
 
+NO_MEMBERSHIP = b'{"active_subscriptions": []}'
+
 
 @contextmanager
 def _provider(
-    payload: bytes, *, waiting: tuple[Event, Event, Event] | None = None
+    payload: bytes,
+    *,
+    state: bytes | None = None,
+    waiting: tuple[Event, Event, Event] | None = None,
 ) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+    """Answer every request with ``payload``, or a question about the customer with ``state``."""
     requests: list[dict[str, Any]] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -40,9 +46,9 @@ def _provider(
 
         def do_GET(self) -> None:
             requests.append({"path": self.path})
-            self._respond()
+            self._respond(payload if state is None else state)
 
-        def _respond(self) -> None:
+        def _respond(self, answer: bytes = payload) -> None:
             if waiting is not None:
                 entered, release, replied = waiting
                 entered.set()
@@ -50,9 +56,9 @@ def _provider(
                 replied.set()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Content-Length", str(len(answer)))
             self.end_headers()
-            self.wfile.write(payload)
+            self.wfile.write(answer)
 
         def log_message(self, format: str, *args: object) -> None:
             pass
@@ -101,13 +107,12 @@ def _configure(monkeypatch: pytest.MonkeyPatch, base: str) -> None:
 def test_malformed_provider_quote_is_unavailable(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, payload: bytes
 ) -> None:
-    with _provider(payload) as (base, requests):
+    with _provider(payload, state=NO_MEMBERSHIP) as (base, requests):
         _configure(monkeypatch, base)
         response = client.post(BASE + "/checkout/session", json={"tier": "PREMIUM"})
     assert response.status_code == 503
     assert "url" not in response.json()
-    assert len(requests) == 1
-    assert requests[0]["products"] == ["test-premium"]
+    assert [request.get("products") for request in requests] == [None, ["test-premium"]]
     with closing(sqlite3.connect(billing_db_path())) as connection, connection:
         assert connection.execute("SELECT COUNT(*) FROM checkout_sessions").fetchone() == (0,)
         assert connection.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
@@ -118,7 +123,7 @@ def test_explicit_provider_quote_is_preserved_without_activating_membership(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, amount: int, currency: str
 ) -> None:
     payload = {"url": "https://buy.polar.sh/session", "amount": amount, "currency": currency}
-    with _provider(json.dumps(payload).encode()) as (base, requests):
+    with _provider(json.dumps(payload).encode(), state=NO_MEMBERSHIP) as (base, requests):
         _configure(monkeypatch, base)
         response = client.post(BASE + "/checkout/session", json={"tier": "PREMIUM"})
     assert response.status_code == 200
@@ -126,7 +131,7 @@ def test_explicit_provider_quote_is_preserved_without_activating_membership(
     assert checkout["amount_cents"] == amount
     assert checkout["currency"] == currency.lower()
     assert checkout["url"] == payload["url"]
-    assert len(requests) == 1
+    assert len(requests) == 2
     engine = billing._engine
     assert engine is not None
     stored = engine.get_checkout_session(checkout["session_id"])

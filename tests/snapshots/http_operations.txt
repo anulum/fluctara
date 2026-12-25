@@ -1488,6 +1488,7 @@ POST /api/v1/auth/refresh refresh_api_v1_auth_refresh_post 200
 POST /api/v1/auth/register register_api_v1_auth_register_post 201
 POST /api/v1/billing/checkout/complete/{session_id} complete_checkout_api_v1_billing_checkout_complete__session_id__post 200
 POST /api/v1/billing/checkout/session create_checkout_api_v1_billing_checkout_session_post 200
+POST /api/v1/billing/portal open_membership_portal_api_v1_billing_portal_post 200
 POST /api/v1/billing/subscription/cancel cancel_subscription_api_v1_billing_subscription_cancel_post 200
 POST /api/v1/billing/webhook billing_webhook_api_v1_billing_webhook_post 200
 POST /api/v1/biometrics/coherence coherence_index_api_v1_biometrics_coherence_post 200
