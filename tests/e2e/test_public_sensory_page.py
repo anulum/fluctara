@@ -775,7 +775,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 37
+        assert page.locator("#device-cards .dev-card").count() == 39
         assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
         for kind, provider in (
             ("fitbit", "Google Health"),

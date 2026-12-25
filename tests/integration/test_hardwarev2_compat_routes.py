@@ -114,7 +114,7 @@ class TestCatalogue:
         }
         assert all(p["integration"] == "not_integrated" for p in providers)
         for row in providers:
-            if row["provider_id"] in {"oura", "whoop"}:
+            if row["provider_id"] in {"oura", "whoop", "polar"}:
                 assert "separate wellness tracker" in row["requirement"]
                 status = client.get(f"{_BASE}/status/{row['provider_id']}").json()
                 assert status["integration"] == "not_integrated"

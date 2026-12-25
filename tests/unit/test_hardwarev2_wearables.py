@@ -95,7 +95,7 @@ class TestProviderList:
             assert path in DEVICE_CATALOG[provider.device_type].paths
             assert path.transport is provider.transport
             record = provider.to_dict()
-            if provider.provider_id in {"oura", "whoop"}:
+            if provider.provider_id in {"oura", "whoop", "polar"}:
                 assert path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
                 assert record["integration"] == "not_integrated"
                 assert "separate wellness tracker" in record["requirement"]
