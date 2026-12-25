@@ -154,6 +154,94 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "mentalab_explore_4": {
+      "device_type": "mentalab_explore_4",
+      "display_name": "Mentalab Explore 4",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
+    "mentalab_explore_8": {
+      "device_type": "mentalab_explore_8",
+      "display_name": "Mentalab Explore 8",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
+    "mentalab_explore_plus_8": {
+      "device_type": "mentalab_explore_plus_8",
+      "display_name": "Mentalab Explore+ 8",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
+    "mentalab_explore_plus_32": {
+      "device_type": "mentalab_explore_plus_32",
+      "display_name": "Mentalab Explore+ 32",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 32,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
     "muse_2": {
       "device_type": "muse_2",
       "display_name": "Muse 2",
@@ -205,6 +293,50 @@
         "url": "https://choosemuse.com/products/muse-s-athena",
         "hint": "opens the manufacturer's site",
         "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+      }
+    },
+    "muse_s_bled": {
+      "device_type": "muse_s_bled",
+      "display_name": "Muse S via BLED112",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+      }
+    },
+    "muse_2_bled": {
+      "device_type": "muse_2_bled",
+      "display_name": "Muse 2 via BLED112",
+      "category": "eeg",
+      "sample_rate": 256,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://choosemuse.com/products/muse-2",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Muse 2 with a separate BLED112 dongle."
       }
     },
     "muse_2016": {
@@ -848,19 +980,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs an Oura API application registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import saved readings in the built-in web app under Settings → Integrations → Oura with Oura OAuth consent. No live device stream. Operator setup: Register an application in the Oura developer portal for a client id and secret. Personal access tokens were retired in December 2025, so OAuth 2.0 is the only route."
         }
       ],
       "manufacturer": {
         "manufacturer": "Oura",
         "url": "https://ouraring.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "Oura import requires OAuth consent. No live stream."
       }
     },
     "whoop_band": {
@@ -869,19 +1002,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs a WHOOP developer application registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import saved readings in the built-in web app under Settings → Integrations → WHOOP with WHOOP OAuth consent. No live device stream. Operator setup: Register an application in the WHOOP developer portal. Version 1 of the data API is retired and its webhooks removed; version 2 is the documented one."
         }
       ],
       "manufacturer": {
         "manufacturer": "WHOOP",
         "url": "https://www.whoop.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "WHOOP import requires OAuth consent. No live stream."
       }
     },
     "generic_ble_hr": {
@@ -1238,19 +1372,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs a Withings developer application registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import saved readings in the built-in web app under Settings → Integrations → Withings with Withings OAuth consent. No live device stream. Operator setup: Register an application with Withings. Separate OAuth scopes with commas. Send action=requesttoken for both code exchange and refresh."
         }
       ],
       "manufacturer": {
         "manufacturer": "Withings",
         "url": "https://www.withings.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "Withings import requires OAuth consent. No live stream."
       }
     },
     "eightsleep": {
@@ -1519,12 +1654,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 17,
+        "works_today": 23,
         "simulated": 1,
         "planned": 18
       },
-      "status_breakdown": "✓ 17 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓17 · ◈1 · ○18",
+      "status_breakdown": "✓ 23 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
+      "callout_status": "✓23 · ◈1 · ○18",
       "has_simulated": true,
       "views": [
         "front",
@@ -1696,6 +1831,46 @@
           }
         },
         {
+          "name": "Muse S via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse S via BLED112",
+          "source": "catalog",
+          "device_type": "muse_s_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_s_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+          }
+        },
+        {
+          "name": "Muse 2 via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse 2 via BLED112",
+          "source": "catalog",
+          "device_type": "muse_2_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_2_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse 2 with a separate BLED112 dongle."
+          }
+        },
+        {
           "name": "Callibri Yellow (EEG) (1 ch · 250 Hz)",
           "display_name": "Callibri Yellow (EEG)",
           "source": "catalog",
@@ -1713,6 +1888,86 @@
             "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
             "hint": "opens the manufacturer's site",
             "model_note": "Callibri Yellow in EEG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "Mentalab Explore 4 (4 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 4",
+          "source": "catalog",
+          "device_type": "mentalab_explore_4",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 32 (32 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
           }
         },
         {
@@ -2522,7 +2777,7 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 4,
+        "works_today": 6,
         "simulated": 0,
         "planned": 0
       },
@@ -2637,6 +2892,48 @@
             "url": "https://choosemuse.com/",
             "hint": "opens the manufacturer's site",
             "model_note": "Legacy Muse 2016. The BLED112 dongle needs a serial port. EEG and motion only."
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Muse S via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse S via BLED112",
+          "source": "catalog",
+          "device_type": "muse_s_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_s_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Muse 2 via BLED112 (4 ch · 256 Hz)",
+          "display_name": "Muse 2 via BLED112",
+          "source": "catalog",
+          "device_type": "muse_2_bled",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Head motion at 52 Hz. Muse 2016 uses local BrainFlow only. Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+          "technical_detail": "device_type=muse_2_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse 2 with a separate BLED112 dongle."
           },
           "secondary_modality": true
         }
@@ -3098,12 +3395,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 7,
+        "works_today": 11,
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 7 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓7 · ◈1 · ○1",
+      "status_breakdown": "✓ 11 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓11 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -3200,6 +3497,86 @@
           }
         },
         {
+          "name": "Mentalab Explore 4 (4 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 4",
+          "source": "catalog",
+          "device_type": "mentalab_explore_4",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 32 (32 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
           "name": "FreeEEG32 (32 ch · 512 Hz)",
           "display_name": "FreeEEG32",
           "source": "catalog",
@@ -3293,7 +3670,7 @@
           }
         }
       ],
-      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Select ECG rows for FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
+      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG rows on Explore, FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -3701,12 +4078,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 1,
+        "works_today": 4,
         "simulated": 0,
-        "planned": 9
+        "planned": 6
       },
-      "status_breakdown": "✓ 1 with adapters · hardware unverified · ○ 9 planned",
-      "callout_status": "✓1 · ○9",
+      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 6 planned",
+      "callout_status": "✓4 · ○6",
       "has_simulated": false,
       "views": [
         "front",
@@ -3737,18 +4114,19 @@
           "display_name": "Oura Ring",
           "source": "catalog",
           "device_type": "oura_ring",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs an Oura API application registered by the operator.",
-          "technical_detail": "device_type=oura_ring · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Oura with Oura OAuth consent. No live device stream. Operator setup: Register an application in the Oura developer portal for a client id and secret. Personal access tokens were retired in December 2025, so OAuth 2.0 is the only route.",
+          "technical_detail": "device_type=oura_ring · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Oura",
             "url": "https://ouraring.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "Oura import requires OAuth consent. No live stream."
           }
         },
         {
@@ -3756,18 +4134,19 @@
           "display_name": "WHOOP Band",
           "source": "catalog",
           "device_type": "whoop_band",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs a WHOOP developer application registered by the operator.",
-          "technical_detail": "device_type=whoop_band · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → WHOOP with WHOOP OAuth consent. No live device stream. Operator setup: Register an application in the WHOOP developer portal. Version 1 of the data API is retired and its webhooks removed; version 2 is the documented one.",
+          "technical_detail": "device_type=whoop_band · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "WHOOP",
             "url": "https://www.whoop.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "WHOOP import requires OAuth consent. No live stream."
           }
         },
         {
@@ -3871,18 +4250,19 @@
           "display_name": "Withings",
           "source": "catalog",
           "device_type": "withings",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs a Withings developer application registered by the operator.",
-          "technical_detail": "device_type=withings · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Withings with Withings OAuth consent. No live device stream. Operator setup: Register an application with Withings. Separate OAuth scopes with commas. Send action=requesttoken for both code exchange and refresh.",
+          "technical_detail": "device_type=withings · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Withings",
             "url": "https://www.withings.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "Withings import requires OAuth consent. No live stream."
           }
         },
         {
@@ -3924,7 +4304,7 @@
           }
         }
       ],
-      "note": "Import Fitbit records in Settings → Integrations → Google Health. The operator must configure Google OAuth. This import cannot drive live feedback. Other wrist and ring connections listed here are planned.",
+      "note": "In the built-in web app, open Settings → Integrations and choose Google Health (Fitbit), Oura, WHOOP or Withings. Imports require operator setup and your permission. Saved readings cannot drive live feedback.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -3984,12 +4364,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 4,
+        "works_today": 8,
         "simulated": 0,
         "planned": 2
       },
-      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 2 planned",
-      "callout_status": "✓4 · ○2",
+      "status_breakdown": "✓ 8 with adapters · hardware unverified · ○ 2 planned",
+      "callout_status": "✓8 · ○2",
       "has_simulated": false,
       "views": [
         "front",
@@ -4076,6 +4456,86 @@
           }
         },
         {
+          "name": "Mentalab Explore 4 (4 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 4",
+          "source": "catalog",
+          "device_type": "mentalab_explore_4",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 32 (32 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
           "name": "FreeEEG32 (32 ch · 512 Hz)",
           "display_name": "FreeEEG32",
           "source": "catalog",
@@ -4136,7 +4596,7 @@
           }
         }
       ],
-      "note": "Callibri EMG has a dedicated profile. FreeEEG32, FreeEEG128 and IronBCI32 require an explicit EMG channel assignment. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
+      "note": "Callibri EMG has a dedicated profile. Explore, FreeEEG and IronBCI32 require an explicit EMG channel assignment. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -12466,8 +12926,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 37,
-        "implemented_devices": 19,
+        "catalog_devices": 43,
+        "implemented_devices": 25,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
@@ -12496,13 +12956,10 @@
           "movesense_flash"
         ],
         "planned": [
-          "oura_ring",
-          "whoop_band",
           "garmin",
           "samsung_health",
           "huawei_health",
           "apple_watch",
-          "withings",
           "eightsleep",
           "heartmath",
           "spire",
@@ -12517,6 +12974,8 @@
           "openbci_ganglion",
           "muse_2",
           "muse_s",
+          "muse_s_bled",
+          "muse_2_bled",
           "muse_2016",
           "muse_2016_bled",
           "enophone",
@@ -12537,6 +12996,10 @@
         "recommended": [
           "openbci_cyton",
           "openbci_cyton_daisy",
+          "mentalab_explore_4",
+          "mentalab_explore_8",
+          "mentalab_explore_plus_8",
+          "mentalab_explore_plus_32",
           "callibri_eeg",
           "freeeeg32",
           "freeeeg128",
@@ -12570,8 +13033,6 @@
           "shimmer3_gsr_plus"
         ],
         "planned": [
-          "oura_ring",
-          "withings",
           "eightsleep",
           "emotibit",
           "dexcom",
@@ -12871,6 +13332,278 @@
         }
       },
       {
+        "device_type": "mentalab_explore_4",
+        "anchor_id": "mentalab_explore_4",
+        "display_name": "Mentalab Explore 4",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
+        "device_type": "mentalab_explore_8",
+        "anchor_id": "mentalab_explore_8",
+        "display_name": "Mentalab Explore 8",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
+        "device_type": "mentalab_explore_plus_8",
+        "anchor_id": "mentalab_explore_plus_8",
+        "display_name": "Mentalab Explore+ 8",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
+        "device_type": "mentalab_explore_plus_32",
+        "anchor_id": "mentalab_explore_plus_32",
+        "display_name": "Mentalab Explore+ 32",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
         "device_type": "muse_2",
         "anchor_id": "muse_2",
         "display_name": "Muse 2",
@@ -13011,6 +13744,138 @@
           "url": "https://choosemuse.com/products/muse-s-athena",
           "hint": "opens the manufacturer's site",
           "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        }
+      },
+      {
+        "device_type": "muse_s_bled",
+        "anchor_id": "muse_s_bled",
+        "display_name": "Muse S via BLED112",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+        "technical_detail": "device_type=muse_s_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+        }
+      },
+      {
+        "device_type": "muse_2_bled",
+        "anchor_id": "muse_2_bled",
+        "display_name": "Muse 2 via BLED112",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Supply the serial port of the deprecated BLED112 dongle. Keep only the intended headset discoverable. One Muse BLED connection per process. Default p21 provides four EEG channels at 256 Hz and motion at 52 Hz.",
+        "technical_detail": "device_type=muse_2_bled · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://choosemuse.com/products/muse-2",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Muse 2 with a separate BLED112 dongle."
         }
       },
       {
@@ -14645,9 +15510,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "Oura",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -14655,29 +15520,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "Oura (cloud import)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [
-          "hrv-breath",
-          "skin-temp-eda"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs an Oura API application registered by the operator.",
-        "technical_detail": "device_type=oura_ring · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Oura with Oura OAuth consent. No live device stream. Operator setup: Register an application in the Oura developer portal for a client id and secret. Personal access tokens were retired in December 2025, so OAuth 2.0 is the only route.",
+        "technical_detail": "device_type=oura_ring · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Oura",
           "url": "https://ouraring.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "Oura import requires OAuth consent. No live stream."
         }
       },
       {
@@ -14694,9 +15557,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "WHOOP",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -14704,28 +15567,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "WHOOP (cloud import)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [
-          "hrv-breath"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs a WHOOP developer application registered by the operator.",
-        "technical_detail": "device_type=whoop_band · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → WHOOP with WHOOP OAuth consent. No live device stream. Operator setup: Register an application in the WHOOP developer portal. Version 1 of the data API is retired and its webhooks removed; version 2 is the documented one.",
+        "technical_detail": "device_type=whoop_band · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "WHOOP",
           "url": "https://www.whoop.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "WHOOP import requires OAuth consent. No live stream."
         }
       },
       {
@@ -15658,9 +16520,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "Withings",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -15668,29 +16530,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "Withings (cloud import)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [
-          "hrv-breath",
-          "skin-temp-eda"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs a Withings developer application registered by the operator.",
-        "technical_detail": "device_type=withings · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Withings with Withings OAuth consent. No live device stream. Operator setup: Register an application with Withings. Separate OAuth scopes with commas. Send action=requesttoken for both code exchange and refresh.",
+        "technical_detail": "device_type=withings · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Withings",
           "url": "https://www.withings.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "Withings import requires OAuth consent. No live stream."
         }
       },
       {
@@ -16723,6 +17583,26 @@
         "note": ""
       },
       {
+        "device_type": "muse_2_bled",
+        "label": "Muse 2 via BLED112 (4 ch)",
+        "display_name": "Muse 2 via BLED112",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Ref: Fpz (forehead centre)",
+        "configurable": false,
+        "citation": "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
+        "note": ""
+      },
+      {
         "device_type": "muse_2016",
         "label": "Muse 2016 (4 ch)",
         "display_name": "Muse 2016",
@@ -16780,6 +17660,26 @@
         "device_type": "muse_s",
         "label": "Muse S Gen 2 (4 ch)",
         "display_name": "Muse S",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Ref: Fpz (forehead centre)",
+        "configurable": false,
+        "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
+        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+      },
+      {
+        "device_type": "muse_s_bled",
+        "label": "Muse S Gen 2 via BLED112 (4 ch)",
+        "display_name": "Muse S via BLED112",
         "sample_rate": 256,
         "channel_count": 4,
         "electrodes": [
@@ -18797,9 +19697,9 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 16,
-        "open_bridge": 60,
-        "planned_sdk_oauth": 43,
+        "works_today": 20,
+        "open_bridge": 59,
+        "planned_sdk_oauth": 40,
         "excluded_boundary": 35
       }
     },
@@ -18954,7 +19854,7 @@
         "name": "Mentalab",
         "region": "Germany, EU",
         "segment": "research-eeg",
-        "models": "Explore, Explore+, Explore Pro (8/16/32 ch)",
+        "models": "Explore (4, 8), Explore+ (8, 32)",
         "modalities": [
           "Scalp EEG",
           "ECG",
@@ -18964,15 +19864,19 @@
         "site_ids": [
           "scalp-eeg",
           "chest-ecg",
-          "jaw-semg"
+          "surface-emg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
-          "BrainFlow",
-          "LSL"
+          "BrainFlow (local classic Bluetooth)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Pair the legacy recorder and enable every input at 250 Hz. Each electrode defaults to EEG. Assign ECG or EMG per input. Hardware verification is pending. Explore Pro, BLE and USB are excluded.",
+        "catalog_device_types": [
+          "mentalab_explore_4",
+          "mentalab_explore_8",
+          "mentalab_explore_plus_8",
+          "mentalab_explore_plus_32"
+        ]
       },
       {
         "id": "ant-neuro",
@@ -19497,12 +20401,14 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Muse 2016 uses local BrainFlow via native Bluetooth or a legacy BLED112 dongle. It provides only four scalp EEG channels and head motion. The Muse 2 and Muse S Gen 2 adapters are separate. Hardware verification is pending. Athena remains untested.",
+        "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Athena remains untested.",
         "catalog_device_types": [
           "muse_2",
           "muse_s",
           "muse_2016",
-          "muse_2016_bled"
+          "muse_2016_bled",
+          "muse_s_bled",
+          "muse_2_bled"
         ]
       },
       {
@@ -20764,20 +21670,19 @@
         "segment": "cardiorespiratory-wearables",
         "models": "Oura Ring Gen 3, Oura Ring 4",
         "modalities": [
-          "Ring PPG HRV",
-          "Sleep",
-          "Skin Temp",
-          "SpO2"
+          "Heart rate",
+          "Steps",
+          "Sleep duration",
+          "Breathing rate"
         ],
         "site_ids": [
-          "wrist-wearables",
-          "hand-palmar-eda"
+          "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · Oura import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "oura_ring"
         ]
@@ -20854,19 +21759,20 @@
         "segment": "cardiorespiratory-wearables",
         "models": "WHOOP 4.0 / 5.0",
         "modalities": [
-          "Recovery HRV",
-          "Strain",
-          "Sleep",
-          "Skin Temp"
+          "Resting heart rate",
+          "HRV (RMSSD)",
+          "Sleep duration",
+          "Breathing rate",
+          "Workout duration"
         ],
         "site_ids": [
           "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · WHOOP import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "whoop_band"
         ]
@@ -20973,19 +21879,21 @@
         "segment": "cardiorespiratory-wearables",
         "models": "ScanWatch, Sleep Analyzer (BCG), BPM",
         "modalities": [
-          "Hybrid Watch ECG",
-          "Under-Mattress BCG",
-          "Sleep"
+          "Body mass",
+          "Heart rate",
+          "Steps",
+          "Sleep duration",
+          "Sleep score",
+          "Breathing rate"
         ],
         "site_ids": [
-          "wrist-wearables",
-          "room-sleep-field"
+          "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · Withings import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "withings"
         ]
@@ -22294,7 +23202,7 @@
         "site_id": "surface-emg",
         "rate_and_unit": "256–1000 Hz · µV",
         "status": "works_today",
-        "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
+        "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned Explore, FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
       },
       {
         "id": "ecg-mod",
@@ -22304,7 +23212,7 @@
         "site_id": "chest-ecg",
         "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
         "status": "works_today",
-        "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
+        "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
       },
       {
         "id": "egg-mod",
@@ -23039,6 +23947,86 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "mentalab_explore_4": {
+        "device_type": "mentalab_explore_4",
+        "display_name": "Mentalab Explore 4",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_8": {
+        "device_type": "mentalab_explore_8",
+        "display_name": "Mentalab Explore 8",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_plus_8": {
+        "device_type": "mentalab_explore_plus_8",
+        "display_name": "Mentalab Explore+ 8",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_plus_32": {
+        "device_type": "mentalab_explore_plus_32",
+        "display_name": "Mentalab Explore+ 32",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "muse_2": {
         "device_type": "muse_2",
         "display_name": "Muse 2",
@@ -23062,6 +24050,46 @@
       "muse_s": {
         "device_type": "muse_s",
         "display_name": "Muse S",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "muse_s_bled": {
+        "device_type": "muse_s_bled",
+        "display_name": "Muse S via BLED112",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "muse_2_bled": {
+        "device_type": "muse_2_bled",
+        "display_name": "Muse 2 via BLED112",
         "schema": "fluctara.measure-qualification.v1",
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",
@@ -23663,19 +24691,13 @@
         "device_type": "oura_ring",
         "display_name": "Oura Ring",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "Oura saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -23683,19 +24705,13 @@
         "device_type": "whoop_band",
         "display_name": "WHOOP Band",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "WHOOP saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -23946,16 +24962,10 @@
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "awaiting_physical_unit",
-        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
-        "v3_stage": "V3 Verification pending physical hardware replay",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "Google Health saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -24043,19 +25053,13 @@
         "device_type": "withings",
         "display_name": "Withings",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "Withings saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -24506,6 +25510,60 @@
           "a2dp_wireless": false
         },
         {
+          "id": "muse_s_bled",
+          "label": "Muse S via BLED112",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_2_bled",
+          "label": "Muse 2 via BLED112",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg",
+            "head-imu"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
           "id": "callibri_eeg",
           "label": "Callibri Yellow (EEG)",
           "source": "catalog",
@@ -24617,6 +25675,118 @@
           ],
           "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-ecg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_4",
+          "label": "Mentalab Explore 4",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_8",
+          "label": "Mentalab Explore 8",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_plus_8",
+          "label": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_plus_32",
+          "label": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
         {
@@ -25300,16 +26470,14 @@
           "site_labels": [
             "Wrist / Finger"
           ],
-          "public_status": "planned",
+          "public_status": "works_today",
           "transports": [
             "Cloud OAuth"
           ],
           "platforms": [
-            "Planned (cloud OAuth)"
+            "Oura (cloud import)"
           ],
-          "loop_site_ids": [
-            "wrist-wearables"
-          ],
+          "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz",
           "a2dp_wireless": false
         },

@@ -767,6 +767,20 @@ function control(parent, tag, label, options) {
 	return node;
 }
 
+/** Pixels per CSS pixel of a settled frame, or of the atlas while it moves. */
+function frameScale(atlas, moving, branches, area) {
+	if (atlas && moving) return Math.min(devicePixelRatio, Math.sqrt(290000 / area));
+	const density = Math.max(branches ? 2 : 1.25, devicePixelRatio);
+	return Math.min(density, Math.sqrt((atlas ? 980000 : 680000) / area));
+}
+
+/** Bound all yaw angles, including views centred on a displaced landmark. */
+function yawRadius(atlas, bounds) {
+	return atlas
+		? atlas.radius + Math.hypot(bounds[4][0], bounds[4][2])
+		: Math.hypot(62 * bounds[3], 24);
+}
+
 /** Mount a local, demand-driven volume. The host owns selection and admission state. */
 export function mountVolume(root, select, fallback) {
 	const panel = document.createElement('div');
@@ -874,6 +888,9 @@ export function mountVolume(root, select, fallback) {
 		'aria-label',
 		'Rotate anatomy with the arrow keys or drag. Home resets the view.',
 	);
+	// Resize the projection and its CSS box in the same frame, even
+	// under a page-wide reduced-motion transition rule.
+	canvas.style.transitionProperty = 'none';
 	canvas.setAttribute('aria-hidden', 'true');
 	scene.append(canvas, overlay);
 	const tools = document.createElement('div');
@@ -1150,16 +1167,11 @@ export function mountVolume(root, select, fallback) {
 			isolated,
 		].join('/');
 		if (key !== signature) {
-			const branches = nerveView();
 			const area = width * height;
-			const density = Math.max(branches ? 2 : 1.25, devicePixelRatio);
-			const still = Math.min(density, Math.sqrt((atlas ? 980000 : 680000) / area));
-			// The density field spans ±62 in X and ±24 in Z. Its horizontal
-			// projection fits inside this diagonal at every yaw and tilt.
-			const full = Math.max(1, Math.round(width * still));
-			const span = atlas ? 1 : Math.min(1, 2 * Math.hypot(62 * bounds[3], 24) / bounds[0]);
-			// Keep the same composition during motion and refinement. Trim
-			// integer pairs of transparent columns from the settled grid.
+			const grid = frameScale(atlas, settle, nerveView(), area);
+			const full = Math.max(1, Math.round(width * grid));
+			// Keep the full projection and one clear pixel per edge.
+			const span = Math.min(1, 2 * yawRadius(atlas, bounds) / bounds[0]);
 			const trim = Math.max(0, Math.floor(full * (1 - span) / 2) - 1);
 			const fraction = (full - 2 * trim) / full;
 			const transform = trim ? 'scaleX(' + fraction + ')' : '';
@@ -1172,16 +1184,17 @@ export function mountVolume(root, select, fallback) {
 				motionFrame = now;
 			}
 			const gain = limited ? 1 : Math.min(1.35, 1 / Math.sqrt(fraction));
-			const moving = Math.min(devicePixelRatio, gain * Math.sqrt((atlas ? 290000 : 26000) / area));
-			const w = settle ? Math.max(1, Math.round(width * moving * fraction)) : full - 2 * trim;
-			const h = Math.max(1, Math.round(height * (settle ? moving : still)));
+			const moving = settle && !atlas;
+			const scale = moving ? Math.min(devicePixelRatio, gain * Math.sqrt(26000 / area)) : grid;
+			const w = moving ? Math.max(1, Math.round(width * scale * fraction)) : full - 2 * trim;
+			const h = Math.max(1, Math.round(height * scale));
 			if (canvas.width !== w || canvas.height !== h) {
 				canvas.width = w;
 				canvas.height = h;
 			}
 			if (atlas) {
-				if (settle) atlas.draw(camera, bounds, cut);
-				else gpu.mesh.draw(() => atlas.draw(camera, bounds, cut));
+				if (settle) atlas.draw(camera, bounds, cut, trim);
+				else gpu.mesh.draw(() => atlas.draw(camera, bounds, cut, trim));
 			} else {
 				gpu.mesh.release();
 				const frame = settle ? [bounds[0] * fraction, ...bounds.slice(1)] : bounds;

@@ -674,21 +674,25 @@
     }
     addRow('Bench status', d.bench_status_label);
     addRow('V3 stage', d.v3_stage);
-    var g = d.acceptance_gates || {};
-    addRow(
-      'Prespecified gates',
-      'p99 <= ' +
-        g.latency_p99_max_ms +
-        ' ms · jitter <= ' +
-        g.jitter_max_ms +
-        ' ms · loss <= ' +
-        g.packet_loss_max_pct +
-        '% · drift <= ' +
-        g.sample_rate_drift_max_ppm +
-        ' ppm (' +
-        g.target_tier +
-        ')'
-    );
+    if (d.bench_state === 'saved_import') {
+      addRow('Signal timing', 'Not applicable to saved records.');
+    } else {
+      var g = d.acceptance_gates || {};
+      addRow(
+        'Prespecified gates',
+        'p99 <= ' +
+          g.latency_p99_max_ms +
+          ' ms · jitter <= ' +
+          g.jitter_max_ms +
+          ' ms · loss <= ' +
+          g.packet_loss_max_pct +
+          '% · drift <= ' +
+          g.sample_rate_drift_max_ppm +
+          ' ppm (' +
+          g.target_tier +
+          ')'
+      );
+    }
     if (d.verified && d.measured) {
       var m = d.measured;
       addRow(
@@ -708,7 +712,7 @@
         (m.tested_environment || '—') + ' · ' + (m.firmware_version || '—')
       );
       addRow('Evidence SHA-256', m.evidence_sha256 || '—');
-    } else {
+    } else if (d.bench_state !== 'saved_import') {
       addRow('Measured bench', 'Pending physical bench unit (no synthetic bench numbers claimed)');
       addRow('Evidence SHA-256', 'Pending bench replay receipt (' + d.schema + ')');
     }
