@@ -1693,6 +1693,20 @@ def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url:
         mob_page.context.close()
 
 
+def test_notion_search_explains_why_only_crown_has_a_connection(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Both Notion models remain searchable without promising a working adapter."""
+    public_page.goto(public_site_url + "/sensory/")
+    card = public_page.locator('#eco-cards [data-eco-mfr="neurosity"]')
+    for model in ("Notion 1", "Notion 2"):
+        public_page.locator("#eco-search").fill(model)
+        assert card.locator(".eco-models").inner_text() == "Crown"
+        note = card.locator(".eco-qual").inner_text()
+        assert model in note and "cannot reliably select" in note
+        assert card.locator(".eco-cat-link").get_attribute("href") == "#neurosity_crown"
+
+
 def _verify_universal_ecosystem_descriptive_explorer(
     browser: Browser, public_site_url: str
 ) -> None:

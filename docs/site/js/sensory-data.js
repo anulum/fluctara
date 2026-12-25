@@ -20834,7 +20834,7 @@
         "name": "Neurosity",
         "region": "USA",
         "segment": "consumer-sleep-eeg",
-        "models": "Crown, Notion 1/2",
+        "models": "Crown",
         "modalities": [
           "8-ch Scalp EEG"
         ],
@@ -20845,7 +20845,7 @@
         "transports": [
           "BrainFlow"
         ],
-        "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+        "qualification_note": "The Crown adapter awaits hardware testing. Notion 1 and Notion 2 are unavailable because the app cannot reliably select the intended headset on a shared network.",
         "catalog_device_types": [
           "neurosity_crown"
         ]
