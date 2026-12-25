@@ -1,7 +1,7 @@
 # The digests name the exact base images; Dependabot proposes newer ones.
 # Stage 1: the pinned Rust toolchain. The wheel builder below copies it, so the
 # extension compiles against the same CPython as the runtime.
-FROM rust:1.100.1-slim@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS rust-toolchain
+FROM rust:1.100.1-slim@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS rust-toolchain
 
 # Stage 2: build the native engine wheel for CPython 3.14 from the locked crate graph.
 FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS wheel-builder
