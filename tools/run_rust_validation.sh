@@ -118,6 +118,11 @@ PY
     coverage)
         cargo llvm-cov --locked --workspace --lib --tests --branch --json --summary-only \
             --output-path "$output/rust-coverage.json"
+        jq -r --slurpfile floor "$root/tools/rust_coverage_floor.json" '
+            def share: "\(.covered) of \(.count), \(.covered / .count * 1000000 | floor / 10000) %";
+            .data[0].totals as $totals | ("lines", "branches")
+            | "\(.): \($totals[.] | share); floor \($floor[0][.] | share)"
+        ' "$output/rust-coverage.json"
         jq -e --slurpfile floor "$root/tools/rust_coverage_floor.json" '
             def meets($minimum):
                 .count > 0 and $minimum.count > 0
