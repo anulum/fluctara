@@ -1208,8 +1208,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note=(
             "In the built-in web app, open Settings → Integrations and choose Google Health "
-            "(Fitbit), Oura, WHOOP or Withings. Imports require operator setup and your "
-            "permission. Saved readings cannot drive live feedback."
+            "(Fitbit), Oura, WHOOP, Withings or Polar. Imports require operator setup and "
+            "your permission. Saved readings cannot drive live feedback."
         ),
         views=("front", "back"),
         front=MarkerPlacement(x=374, y=430, lx=428, ly=450, align="start"),

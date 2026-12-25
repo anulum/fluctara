@@ -4508,7 +4508,7 @@
           }
         }
       ],
-      "note": "In the built-in web app, open Settings → Integrations and choose Google Health (Fitbit), Oura, WHOOP or Withings. Imports require operator setup and your permission. Saved readings cannot drive live feedback.",
+      "note": "In the built-in web app, open Settings → Integrations and choose Google Health (Fitbit), Oura, WHOOP, Withings or Polar. Imports require operator setup and your permission. Saved readings cannot drive live feedback.",
       "pos_by_figure": {
         "neutral": {
           "front": {

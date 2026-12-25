@@ -357,7 +357,7 @@ a clean checkout before a release.
 | **Simulated** (generated in the server for testing) | Synthetic EEG, Synthetic Heart Rate |
 | **Not integrated** | PiEEG, ANT Neuro eego EE-410, EE-411, EE-430, EE-211, EE-212, EE-213, EE-214, EE-215, EE-221, EE-222, EE-223, EE-224, EE-225, EE-511, Emotiv EPOC X, Emotiv Insight, FocusCalm, Mendi fNIRS, Garmin, Samsung Health, Huawei Health, Apple Watch, Eight Sleep, Terra (Unified API), OYMotion gForcePro, OYMotion gForceDual, HeartMath, Spire, Lief, Apollo Neuro, Dexcom CGM, FreeStyle Libre, EmotiBit |
 
-A device that cannot be connected is refused with its requirement; nothing falls back to generated data. Browser adapters run in Chromium browsers (Web Bluetooth, WebSerial, WebUSB); Safari, iOS and Firefox need a local installation. The [wellness tracker](docs/manual/api/wellness-tracker.md) imports saved readings from Google Health (Fitbit), Oura, WHOOP and Withings. Each import requires operator setup and OAuth consent. None provides a live stream. See [Devices & Hardware Integration](docs/manual/api/devices.md).
+A device that cannot be connected is refused with its requirement; nothing falls back to generated data. Browser adapters run in Chromium browsers (Web Bluetooth, WebSerial, WebUSB); Safari, iOS and Firefox need a local installation. The [wellness tracker](docs/manual/api/wellness-tracker.md) imports saved readings from Google Health (Fitbit), Oura, WHOOP, Withings and Polar. Each import requires operator setup and OAuth consent. None provides a live stream. See [Devices & Hardware Integration](docs/manual/api/devices.md).
 
 ## Key Concepts
 
