@@ -2148,6 +2148,44 @@ def test_uploaded_density_field(public_page: Page, public_site_url: str) -> None
     assert digest == "b92db05f656516cd85dbb106ad49f4b7fe96f18db5d5cfb5499a915f228292ee"
 
 
+def test_skin_alone_is_drawn_more_opaque(public_page: Page, public_site_url: str) -> None:
+    """Draw the skin as a solid body on its own and let the inner layers show through it."""
+    public_page.goto(public_site_url + "/sensory/")
+    public_page.locator(".volume-toggle").click()
+    canvas = public_page.locator(".volume-scene canvas").first
+    canvas.scroll_into_view_if_needed()
+    layer = public_page.get_by_label("Volume layers")
+
+    def thigh(preset: str) -> float:
+        """Return the median opacity across the thighs, away from the lungs and the heart."""
+        opacity = layer.evaluate(
+            """async (select, preset) => {
+                const canvas = document.querySelector('.volume-scene canvas');
+                const gl = canvas.getContext('webgl2');
+                const deadline = performance.now() + 6000;
+                do {
+                    select.value = preset;
+                    select.dispatchEvent(new Event('change', {bubbles: true}));
+                    // The page paints in the next frame; read the same frame after it.
+                    await new Promise(done => requestAnimationFrame(done));
+                    const row = new Uint8Array(canvas.width * 4);
+                    gl.readPixels(0, Math.round(canvas.height * .32), canvas.width, 1,
+                                  gl.RGBA, gl.UNSIGNED_BYTE, row);
+                    const body = [...row].filter((v, i) => i % 4 === 3 && v > 60);
+                    body.sort((a, b) => a - b);
+                    if (body.length > 8) return body[body.length >> 1] / 255;
+                } while (performance.now() < deadline);
+                throw Error('The body was not drawn');
+            }""",
+            preset,
+        )
+        assert isinstance(opacity, float)
+        return opacity
+
+    assert thigh("skin") > 0.75
+    assert thigh("combined") < 0.65
+
+
 def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site_url: str) -> None:
     """Render the volume, rotate projected sites and retain selection after GPU loss."""
     page, console_errors, page_errors, off_origin = _open_audited_page(

@@ -70,10 +70,11 @@ void main() {
       float diffuse = .5 + .5*dot(normal, inverseView(normalize(vec3(-.7,-.6,.5))));
       float fill = max(dot(normal, inverseView(normalize(vec3(.8,.3,.4)))),0.);
       float gloss = pow(max(dot(normal, inverseView(normalize(vec3(-.35,-.28,1.)))),0.),22.);
-      vec3 light = vec3(.025,.075,.115) + vec3(.065,.28,.36)*diffuse*diffuse
-                 + vec3(.05,.09,.14)*fill + vec3(.13,.48,.52)*rim + vec3(.16)*gloss;
+      vec3 light = vec3(.012,.038,.063) + vec3(.085,.265,.31)*diffuse*diffuse
+                 + vec3(.028,.068,.105)*fill + vec3(.16,.56,.57)*rim + vec3(.18)*gloss;
       if (length(g)<.04) light = vec3(.15,.33,.38);
-      sum = vec4(light, .36 + rim*.42);
+      float opacity = mix(.76, .29, max(layers.x,layers.y));
+      sum = vec4(light, mix(opacity, .85, rim));
     }
     float lungs = d.g * layers.x * (.15 + .56*smoothstep(.26,.72,d.g));
     float blood = d.b * layers.x * .52;
