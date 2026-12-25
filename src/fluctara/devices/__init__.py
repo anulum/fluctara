@@ -9,12 +9,6 @@
 
 from typing import TYPE_CHECKING, Any
 
-from fluctara.devices.capability import (
-    CapabilityConflictError,
-    CapabilityDiscoveryService,
-    CapabilityNotFoundError,
-    CapabilityUnavailableError,
-)
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceCategory,
@@ -27,21 +21,33 @@ from fluctara.devices.catalog import (
 from fluctara.devices.errors import DeviceNotIntegratedError
 
 if TYPE_CHECKING:
+    from fluctara.devices.capability import (
+        CapabilityConflictError,
+        CapabilityDiscoveryService,
+        CapabilityNotFoundError,
+        CapabilityUnavailableError,
+    )
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
 
 def __getattr__(name: str) -> Any:
-    """Keep hardware adapters out of catalogue and capability imports."""
-    if name != "DeviceOrchestrator":
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    from fluctara.devices.orchestrator import DeviceOrchestrator
+    """Load SQL-backed discovery and hardware adapters only when requested."""
+    if name == "DeviceOrchestrator":
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-    globals()[name] = DeviceOrchestrator
-    return DeviceOrchestrator
+        value = DeviceOrchestrator
+    elif name in __all__ and name.startswith("Capability"):
+        from fluctara.devices import capability
+
+        value = getattr(capability, name)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
 
 
 def __dir__() -> list[str]:
-    """Include the public orchestrator before its first use."""
+    """Include the public discovery and orchestrator names before first use."""
     return sorted(set(globals()).union(__all__))
 
 

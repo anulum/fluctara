@@ -14,9 +14,33 @@ submodule, so its coverage changed with the order of the tests.
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 import pytest
 
 import fluctara.devices as devices
+
+
+def test_catalogue_import_leaves_discovery_and_database_unloaded() -> None:
+    """Read the cloud catalogue before the runtime installs any database hooks."""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+assert DEVICE_CATALOG[DeviceType.OURA_RING].server_connectable is False
+assert "fluctara.devices.capability" not in sys.modules
+assert "sqlalchemy" not in sys.modules
+from fluctara.devices import CapabilityDiscoveryService
+from fluctara.devices.capability import CapabilityDiscoveryService as service
+assert CapabilityDiscoveryService is service
+""",
+        ],
+        check=True,
+    )
 
 
 def test_devices_package_resolves_every_public_name() -> None:
@@ -27,6 +51,11 @@ def test_devices_package_resolves_every_public_name() -> None:
     for name in devices.__all__:
         assert getattr(devices, name) is not None
     assert devices.DeviceOrchestrator is DeviceOrchestrator
+    from fluctara.devices import capability
+
+    for name in devices.__all__:
+        if name.startswith("Capability"):
+            assert getattr(devices, name) is getattr(capability, name)
 
 
 def test_devices_package_rejects_an_unknown_public_name() -> None:
