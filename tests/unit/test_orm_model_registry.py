@@ -206,7 +206,7 @@ EXPECTED_TABLE_ORDER = (
     "user_statistics_snapshots",
 )
 
-EXPECTED_METADATA_SHA256 = "c5cffc517809d5220f194bd1fbf34ab41f126c1851de7229ecaecb0022d32db5"
+EXPECTED_METADATA_SHA256 = "5aa21865c542b5ce5b9f5e324cfc86f8477c31b1cdaa551ec0a5a7e96c1bb74e"
 
 
 def _default_fingerprint(value: Any) -> str | None:

@@ -55,7 +55,7 @@ from fluctara.contracts.purchase_access import (
     PublicPurchaseCheckout,
     PublicPurchaseCreate,
     PurchaseAccessState,
-    PurchaseAsset,
+    PurchasedFile,
     PurchaseDownloadAuthorization,
     PurchaseRecoveryRequest,
     PurchaseSession,
@@ -815,8 +815,16 @@ def test_authorize_returns_real_private_object_signature(purchase: PurchaseHarne
         _activate(purchase)
         session = purchase.service.exchange(MERCHANT, _mailed_token(purchase))
         authorized = purchase.service.authorize_download(MERCHANT, session.session_token, ASSET_ID)
+        issued = purchase.clock.value
+        purchase.clock.advance(minutes=2)
+        repeated = purchase.service.authorize_download(MERCHANT, session.session_token, ASSET_ID)
     assert authorized.asset.asset_id == ASSET_ID
     assert "X-Amz-Signature=" in authorized.download_url
+    # The object store does not report the transfer: the first address counts, a later one not.
+    assert session.assets[0].first_download_at is None
+    assert repeated.asset.first_download_at == issued
+    stored = purchase.service.session(MERCHANT, session.session_token)
+    assert stored.assets[0].first_download_at == issued
 
 
 def test_authorize_maps_private_delivery_failure_to_service_error(
@@ -941,7 +949,7 @@ def test_purchase_contracts_normalize_email_and_absolute_times() -> None:
 
 
 def test_purchase_session_rejects_duplicate_or_unsorted_asset_identity() -> None:
-    first = PurchaseAsset(
+    first = PurchasedFile(
         asset_id="asset-a",
         artifact_sha256="a" * 64,
         byte_length=1,
@@ -960,6 +968,20 @@ def test_purchase_session_rejects_duplicate_or_unsorted_asset_identity() -> None
         PurchaseSession.model_validate({**common, "assets": (first, first)})
     with pytest.raises(ValueError, match="unique and ascending"):
         PurchaseSession.model_validate({**common, "assets": (second, first)})
+
+
+def test_the_first_download_time_of_a_file_is_absolute() -> None:
+    """A time without an offset is refused, another offset is expressed in UTC."""
+    file = {
+        "asset_id": "asset-a",
+        "artifact_sha256": "a" * 64,
+        "byte_length": 1,
+        "media_type": "audio/flac",
+    }
+    with pytest.raises(ValueError, match="first_download_at must include a UTC offset"):
+        PurchasedFile.model_validate({**file, "first_download_at": "2026-12-25T10:00:00"})
+    shown = PurchasedFile.model_validate({**file, "first_download_at": "2026-12-25T10:00:00+02:00"})
+    assert shown.model_dump(mode="json")["first_download_at"] == "2026-12-25T08:00:00Z"
 
 
 def test_purchase_contract_rejects_surrounding_email_whitespace() -> None:

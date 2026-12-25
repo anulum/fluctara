@@ -49,7 +49,7 @@ from fluctara.contracts.programme_catalogue import ProgrammeAsset
 from fluctara.contracts.purchase_access import (
     PublicPurchaseCreate,
     PurchaseAccessState,
-    PurchaseAsset,
+    PurchasedFile,
     PurchaseDownloadAuthorization,
     PurchaseRecoveryAccepted,
     PurchaseSession,
@@ -470,6 +470,9 @@ class PurchaseAccessService:
                     now=now,
                     access_expires_at=access_ends,
                 )
+                # The object store does not report the transfer, so its address counts as the start.
+                if asset.first_download_at is None:
+                    self._record_first_download(row, asset.asset_id)
                 return PurchaseDownloadAuthorization(
                     asset=asset,
                     download_url=object_authorization.url,
@@ -508,7 +511,7 @@ class PurchaseAccessService:
             )
             if asset is None:
                 raise ProtectedFileNotFound("protected file ticket not found")
-            return self._files.open(ticket, asset, range_header)
+            opened = self._files.open(ticket, asset, range_header)
         except ProtectedFileNotFound as exc:
             raise PurchaseAccessNotFound(str(exc)) from exc
         except ProtectedFileGone as exc:
@@ -517,6 +520,9 @@ class PurchaseAccessService:
             raise PurchaseAccessRangeError(str(exc)) from exc
         except ProtectedFileUnavailable as exc:
             raise PurchaseAccessUnavailable(str(exc)) from exc
+        if asset.first_download_at is None:
+            self._record_first_download(row, asset.asset_id)
+        return opened
 
     def iter_file_bytes(self, item: ProtectedFileSlice) -> Iterator[bytes]:
         """Stream one protected interval without materialising a paid asset."""
@@ -570,7 +576,7 @@ class PurchaseAccessService:
             expires_at=self._utc(cast(datetime, row.session_expires_at)),
         )
 
-    def _assets(self, row: CommercePurchaseAccessRecord) -> tuple[PurchaseAsset, ...]:
+    def _assets(self, row: CommercePurchaseAccessRecord) -> tuple[PurchasedFile, ...]:
         """Check purchased asset identities and digests against the entitled programme version."""
         members = (
             self._db.query(CommercePurchaseAssetRecord)
@@ -606,14 +612,34 @@ class PurchaseAccessService:
         ):
             raise PurchaseAccessUnavailable("purchased asset metadata has drifted")
         return tuple(
-            PurchaseAsset(
+            PurchasedFile(
                 asset_id=asset.asset_id,
                 artifact_sha256=asset.artifact_sha256,
                 byte_length=asset.byte_length,
                 media_type=asset.media_type,
+                first_download_at=(
+                    None
+                    if member.first_download_at is None
+                    else self._utc(member.first_download_at)
+                ),
             )
-            for asset in assets
+            for asset, member in zip(assets, members, strict=True)
         )
+
+    def _record_first_download(self, row: CommercePurchaseAccessRecord, asset_id: str) -> None:
+        """Store when a file first leaves the server; later requests keep that time.
+
+        The refund rules of the terms of sale depend on it, so it is written before the first
+        byte: a file whose record cannot be written is not sent.
+        """
+        now = self._utcnow()
+        self._db.query(CommercePurchaseAssetRecord).filter(
+            CommercePurchaseAssetRecord.merchant_id == row.merchant_id,
+            CommercePurchaseAssetRecord.purchase_id == row.purchase_id,
+            CommercePurchaseAssetRecord.asset_id == asset_id,
+            CommercePurchaseAssetRecord.first_download_at.is_(None),
+        ).update({"first_download_at": now})
+        self._commit("purchase download record conflicts")
 
     def _asset_members(self, merchant_id: str, purchase_id: str) -> tuple[tuple[str, str], ...]:
         """List the purchase’s asset IDs and recorded digests in asset order."""

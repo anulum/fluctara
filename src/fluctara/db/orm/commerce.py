@@ -290,7 +290,10 @@ class CommercePurchaseAccessRecord(Base):
 
 
 class CommercePurchaseAssetRecord(Base):
-    """Immutable asset-set member captured when a guest order is prepared."""
+    """Asset-set member captured when a guest order is prepared.
+
+    Only ``first_download_at`` changes later, once, when the file first leaves the server.
+    """
 
     __tablename__ = "commerce_purchase_assets"
     __table_args__ = (
@@ -309,4 +312,5 @@ class CommercePurchaseAssetRecord(Base):
     purchase_id: Mapped[str] = mapped_column(String(128), nullable=False)
     asset_id: Mapped[str] = mapped_column(String(128), nullable=False)
     asset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    first_download_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

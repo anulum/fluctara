@@ -24,7 +24,7 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessWindowExpired,
 )
 from fluctara.contracts.purchase_access import (
-    PurchaseAsset,
+    PurchasedFile,
     PurchaseDownloadAuthorization,
     PurchaseSession,
 )
@@ -33,7 +33,7 @@ from fluctara.middleware.observability import _safe_path
 NOW = datetime(2026, 9, 4, tzinfo=UTC)
 TOKEN = "a" * 43
 SESSION_TOKEN = "b" * 43
-ASSET = PurchaseAsset(
+ASSET = PurchasedFile(
     asset_id="calm-track_mp3",
     artifact_sha256="c" * 64,
     byte_length=5_242_880,

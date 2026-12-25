@@ -74,7 +74,7 @@ from fluctara.contracts.programme_catalogue import AssetRole, ProgrammeAsset
 from fluctara.contracts.purchase_access import (
     PublicPurchaseCreate,
     PurchaseAccessState,
-    PurchaseAsset,
+    PurchasedFile,
 )
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
@@ -528,11 +528,38 @@ def test_public_purchase_rejects_stale_terms_before_creating_an_order(
     assert routes.db.query(CommerceOrderRecord).count() == 0
 
 
+def test_the_first_download_of_a_file_is_recorded(routes: RouteHarness) -> None:
+    """Neither the opened purchase nor an address nor a refused range counts as a download."""
+    headers = {"X-Fluctara-Purchase-Session": cast(str, _paid_session(routes)["session_token"])}
+
+    def times() -> dict[str, str | None]:
+        """Return the recorded time of each purchased file."""
+        shown = routes.client.get("/api/v1/public-purchases/access", headers=headers).json()
+        return {asset["asset_id"]: asset["first_download_at"] for asset in shown["assets"]}
+
+    untouched = times()
+    assert len(untouched) > 1 and set(untouched.values()) == {None}
+    authorized = routes.client.post(
+        f"/api/v1/public-purchases/access/assets/{ASSET_ID}/download", headers=headers
+    ).json()
+    address = authorized["download_url"].removeprefix("https://api.fluctara.test")
+    refused = routes.client.get(address, headers={"Range": "bytes=99999999-"})
+    assert refused.status_code == 416
+    assert times() == untouched
+
+    assert routes.client.get(address, headers={"Range": "bytes=0-0"}).status_code == 206
+    first = datetime.fromisoformat(cast(str, times()[ASSET_ID]))
+    assert first == NOW
+    assert routes.client.get(address).status_code == 200
+    assert times() == {**untouched, ASSET_ID: times()[ASSET_ID]}
+    assert datetime.fromisoformat(cast(str, times()[ASSET_ID])) == NOW
+
+
 def test_guest_file_ticket_rechecks_every_custody_boundary(routes: RouteHarness) -> None:
     session = _paid_session(routes)
     session_token = cast(str, session["session_token"])
     purchase_id = cast(str, session["purchase_id"])
-    assets = [PurchaseAsset.model_validate(item) for item in cast(list[object], session["assets"])]
+    assets = [PurchasedFile.model_validate(item) for item in cast(list[object], session["assets"])]
     asset = assets[0]
     authorization = routes.access.authorize_download(MERCHANT, session_token, asset.asset_id)
     token = authorization.download_url.rsplit("/", 1)[1]

@@ -15,9 +15,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE
-from fluctara.api.v1.purchase_pages import RECOVERY_PATH
+from fluctara.api.v1.purchase_pages import RECOVERY_PATH, SESSION_COOKIE, VAULT_PATH
 from fluctara.server import create_app
 from tests.integration.test_purchase_access_routes import (
+    NOW,
     RouteHarness,
     _mail_token,
     _paid_session,
@@ -25,6 +26,7 @@ from tests.integration.test_purchase_access_routes import (
 from tests.integration.test_purchase_access_routes import (
     routes as routes,
 )
+from tests.unit.test_purchase_access import ASSET_ID
 
 
 @dataclass
@@ -286,3 +288,27 @@ def test_checkout_dependency_throttle_preserves_retry_without_provider_headers(
     assert "private-provider-data" not in response.text
     assert RECOVERY_PATH in response.text
     assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+def test_the_vault_names_the_first_download_of_each_file(recovery: RecoveryHarness) -> None:
+    """A buyer reads the time on which the refund rules of the terms of sale depend."""
+    token = _paid_session(recovery.purchase)["session_token"]
+    headers = {"Cookie": f"{SESSION_COOKIE}={token}"}
+
+    def shown() -> str:
+        """Return the page that lists the purchased files."""
+        return recovery.client.get(VAULT_PATH, headers=headers).text
+
+    files = shown().count('<div class="asset">')
+    assert files > 1 and shown().count("Not downloaded yet") == files
+
+    started = recovery.client.post(
+        f"{VAULT_PATH}/assets/{ASSET_ID}", headers=headers, follow_redirects=False
+    )
+    address = started.headers["location"].removeprefix("https://api.fluctara.test")
+    assert shown().count("Not downloaded yet") == files
+    assert recovery.client.get(address).status_code == 200
+
+    page = shown()
+    assert page.count("Not downloaded yet") == files - 1
+    assert f"First download {NOW:%Y-%m-%d %H:%M} UTC" in page

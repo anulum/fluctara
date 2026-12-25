@@ -198,9 +198,13 @@ def purchase_vault(
         label = escape(asset.asset_id.replace("_", " ").replace("-", " ").title())
         size = f"{asset.byte_length / (1024 * 1024):.1f} MB"
         asset_id = escape(asset.asset_id, quote=True)
+        first = asset.first_download_at
+        fetched = (
+            "Not downloaded yet" if first is None else f"First download {first:%Y-%m-%d %H:%M} UTC"
+        )
         assets.append(
             f'<div class="asset"><div><strong>{label}</strong><br><small>{size} · '
-            f'{escape(asset.media_type)}</small></div><form method="post" '
+            f'{escape(asset.media_type)}<br>{fetched}</small></div><form method="post" '
             f'action="{VAULT_PATH}/assets/'
             f'{asset_id}"><button type="submit">Download</button></form></div>'
         )

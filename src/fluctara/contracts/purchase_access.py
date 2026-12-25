@@ -125,6 +125,22 @@ class PurchaseAsset(PurchaseModel):
     media_type: str = Field(min_length=3, max_length=128)
 
 
+class PurchasedFile(PurchaseAsset):
+    """A purchased object with the time at which its first download began.
+
+    Portable references carry :class:`PurchaseAsset` alone, so the time never leaves the
+    purchase session.
+    """
+
+    first_download_at: datetime | None = None
+
+    @field_validator("first_download_at")
+    @classmethod
+    def aware_first_download(cls, value: datetime | None) -> datetime | None:
+        """Express the time of the first download in UTC."""
+        return None if value is None else _aware(value, "first_download_at")
+
+
 class PurchaseSession(PurchaseModel):
     """Short-lived passwordless vault session and its immutable purchased set."""
 
@@ -132,13 +148,13 @@ class PurchaseSession(PurchaseModel):
     order_id: Identifier
     programme_id: Identifier
     programme_version: Identifier
-    assets: tuple[PurchaseAsset, ...] = Field(min_length=1, max_length=32)
+    assets: tuple[PurchasedFile, ...] = Field(min_length=1, max_length=32)
     session_token: PurchaseToken
     expires_at: datetime
 
     @field_validator("assets")
     @classmethod
-    def sorted_unique_assets(cls, values: tuple[PurchaseAsset, ...]) -> tuple[PurchaseAsset, ...]:
+    def sorted_unique_assets(cls, values: tuple[PurchasedFile, ...]) -> tuple[PurchasedFile, ...]:
         """Keep the purchased set deterministic and free of duplicate identities."""
         identities = tuple(asset.asset_id for asset in values)
         if identities != tuple(sorted(set(identities))):
@@ -155,7 +171,7 @@ class PurchaseSession(PurchaseModel):
 class PurchaseDownloadAuthorization(PurchaseModel):
     """Short-lived, exact-object authorization returned only inside the vault."""
 
-    asset: PurchaseAsset
+    asset: PurchasedFile
     download_url: str = Field(min_length=1, max_length=4096)
     expires_at: datetime
 

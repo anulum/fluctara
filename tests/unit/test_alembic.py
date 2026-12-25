@@ -846,6 +846,7 @@ def test_blinded_study_columns_are_added_once_and_removed_on_downgrade() -> None
         command.upgrade(cfg, "b7c8d9e0f1a2")
         studies, periods = columns()
         assert "allocation_json" in studies and "playback_json" in periods
+        command.upgrade(cfg, "head")
         command.check(cfg)
         command.downgrade(cfg, "f9a0b1c2d3e4")
         studies, periods = columns()
@@ -858,8 +859,36 @@ def test_blinded_study_columns_are_added_once_and_removed_on_downgrade() -> None
         Base.metadata.create_all(bind=engine)
         engine.dispose()
         command.stamp(cfg, "f9a0b1c2d3e4")
-        command.upgrade(cfg, "b7c8d9e0f1a2")
+        command.upgrade(cfg, "head")
         command.check(cfg)
+
+
+def test_the_first_download_time_is_added_once_and_removed_on_downgrade() -> None:
+    """Revision c8d9e0f1a2b3 adds the column, tolerates it present or absent, and reverses."""
+
+    def columns(db_url: str) -> set[str]:
+        """Return the column names of the purchased files."""
+        engine = create_engine(db_url)
+        names = {c["name"] for c in inspect(engine).get_columns("commerce_purchase_assets")}
+        engine.dispose()
+        return names
+
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-download-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "download.db"))
+        cfg = alembic_config(db_url)
+        command.upgrade(cfg, "b7c8d9e0f1a2")
+        before = columns(db_url)
+        assert "first_download_at" not in before
+        command.upgrade(cfg, "c8d9e0f1a2b3")
+        assert columns(db_url) == before | {"first_download_at"}
+        command.stamp(cfg, "b7c8d9e0f1a2")
+        command.upgrade(cfg, "c8d9e0f1a2b3")
+        assert columns(db_url) == before | {"first_download_at"}
+        command.downgrade(cfg, "b7c8d9e0f1a2")
+        assert columns(db_url) == before
+        command.stamp(cfg, "c8d9e0f1a2b3")
+        command.downgrade(cfg, "b7c8d9e0f1a2")
+        assert columns(db_url) == before
 
 
 def test_a_downgrade_without_the_blinded_study_columns_changes_nothing() -> None:
