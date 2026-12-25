@@ -93,7 +93,7 @@ extras installed in every planned CI test lane, reproduced exactly by:
 ```bash
 scratch="$(mktemp -d)"
 printf 'h5py==3.16.0\n' > "$scratch/hdf5.in"
-printf 'pyarrow==26.0.1\n' > "$scratch/parquet.in"
+printf 'pyarrow==27.0.0\n' > "$scratch/parquet.in"
 for py in 3.14 3.15; do
   .venv/bin/uv pip compile "$scratch/hdf5.in" --no-deps --generate-hashes \
     --python-version "$py" --no-header --no-annotate \

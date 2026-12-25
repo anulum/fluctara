@@ -347,7 +347,7 @@ jobs:
         # ShellCheck from the hash-locked lint set (shellcheck-py), not the runner's older copy;
         # every tracked script is checked with the default rules, as the pre-commit hook does.
         run: |
-          shellcheck --version | grep -qx 'version: 0.11.0'
+          shellcheck --version | grep -qx 'version: 0.12.0'
           git ls-files -z '*.sh' | xargs -0 shellcheck
       - name: Check TOML formatting
         # .taplo.toml sets the style; a file taplo would rewrite fails the check.

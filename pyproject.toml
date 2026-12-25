@@ -99,8 +99,8 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
     "pytest-timeout>=2.3",        # per-test --timeout=30 in CI and tools/preflight.py
-    "ruff>=0.17.7",
-    "mypy==2.4.1",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
+    "ruff>=0.17.8",
+    "mypy==2.5.0",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
     "bandit==1.9.4",              # fleet-standard pin; security static-analysis (P3 baseline)
     "httpx>=0.28.0",
@@ -169,8 +169,8 @@ test = [
     "pyswisseph>=2.10.3",     # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
 quality = [
-    "ruff>=0.17.7",
-    "mypy==2.4.1",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
+    "ruff>=0.17.8",
+    "mypy==2.5.0",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
     "bandit==1.9.4",              # fleet-standard pin; security static-analysis (P3 baseline)
 ]

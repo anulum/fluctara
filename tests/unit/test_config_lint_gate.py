@@ -77,7 +77,7 @@ def test_ci_lints_every_tracked_file_of_each_type() -> None:
 def test_ci_runs_the_locked_shellcheck_release() -> None:
     """The shell lint step refuses to run unless ShellCheck is the locked release.
 
-    shellcheck-py 0.11.0.1 ships ShellCheck 0.11.0; the runner image carries an older copy, so
+    shellcheck-py 0.12.0.1 ships ShellCheck 0.12.0; the runner image carries an older copy, so
     the step checks the version on ``PATH`` before it lints anything.
     """
     job = _WORKFLOW.read_text().split("  config-lint:")[1]

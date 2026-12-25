@@ -4,7 +4,7 @@
       "missing_docs": 0,
       "negative_control": "D103 on an undocumented function and D107 on an undocumented constructor",
       "python_argv": "ruff check --select D1 --statistics src",
-      "ruff": "ruff 0.17.7",
+      "ruff": "ruff 0.17.8",
       "source_tree": "39fe366733d413f4fbe13ad87678dbc33f9a5b63",
       "source_revision": "46f17df0278d4b8b27ea434dcd5a51350233a4bd",
       "source_revision_context": "Parent commit before documentation changes. The src Git tree identifies the measured source."
