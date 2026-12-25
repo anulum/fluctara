@@ -525,7 +525,7 @@ Fluctara — Geometry dashboard
 
 <!-- ═══════════ Bio Monitor (Phase 6) ═══════════ -->
 <section id="panel-monitor" class="panel">
-    <div class="panel-header"><h2>Biometric Monitor</h2><p>Real-time heart rate, HRV, and coherence tracking</p></div>
+    <div class="panel-header"><h2>Biometric Monitor</h2><p>Enter manual readings for your signed-in account. Biometric consent is required.</p></div>
     <div class="card">
         <div class="flex-between" style="margin-bottom:var(--space-md)">
             <div class="flex-row">
@@ -533,32 +533,41 @@ Fluctara — Geometry dashboard
                 <span class="text-sm text-muted">Active: <span class="mono" id="mon-active">--</span></span>
             </div>
         </div>
-        <div class="grid-3" style="margin-bottom:var(--space-md)">
-            <div>
-                <label class="text-sm text-muted">User ID</label>
-                <input id="mon-user" class="input" value="demo_user" style="width:100%">
-            </div>
-            <div style="display:flex;align-items:flex-end;gap:4px">
-                <button id="mon-start-btn" class="btn btn-success" onclick="monitorPanel.startMonitor()">Start</button>
-                <button id="mon-stop-btn" class="btn btn-danger hidden" onclick="monitorPanel.stopMonitor()">Stop</button>
-                <button class="btn btn-sm" onclick="monitorPanel.calculateBaseline()">Baseline</button>
-            </div>
+        <div class="flex-row">
+            <button id="mon-start-btn" class="btn btn-success" type="button">Start</button>
+            <button id="mon-stop-btn" class="btn btn-danger" type="button" hidden>Stop</button>
         </div>
-        <div class="grid-2" style="margin-bottom:var(--space-sm)">
-            <div>
-                <label class="text-sm text-muted">HR (bpm)</label>
-                <input id="mon-hr" class="input" type="number" value="72" style="width:100%">
+        <p id="mon-message" role="status"></p>
+        <form id="mon-sample" hidden>
+            <div class="grid-2" style="margin-bottom:var(--space-sm)">
+                <div>
+                    <label for="mon-hr">Heart rate (bpm)</label>
+                    <input id="mon-hr" class="input" type="number" min="20" max="300" step="any" required>
+                </div>
+                <div>
+                    <label for="mon-hrv">HRV, SDNN (ms)</label>
+                    <input id="mon-hrv" class="input" type="number" min="0" max="1000" step="any" required>
+                </div>
             </div>
-            <div>
-                <label class="text-sm text-muted">HRV (ms)</label>
-                <input id="mon-hrv" class="input" type="number" value="55" style="width:100%">
-            </div>
-        </div>
-        <button class="btn btn-sm btn-primary" onclick="monitorPanel.submitSample()">Submit Sample</button>
+            <button id="mon-submit" class="btn btn-primary" type="submit">Submit sample</button>
+            <button id="mon-calculate" class="btn btn-secondary" type="button" disabled>Save baseline</button>
+            <p class="text-sm">Saving replaces your account baseline using up to 10,000 recent readings
+                submitted here since you opened this panel. Other baseline fields use server defaults.</p>
+        </form>
     </div>
-    <div id="mon-live" style="margin-top:var(--space-md)"><p class="text-muted">No active session</p></div>
-    <div id="mon-baseline" style="margin-top:var(--space-md)"></div>
-    <div class="text-sm text-muted" style="margin-top:var(--space-sm)">Session: <span class="mono" id="mon-session-id">--</span></div>
+    <p id="mon-connection" role="status"></p>
+    <div id="mon-live" hidden>
+        <h3>Current averages</h3>
+        <div class="grid-3">
+            <div class="metric-card">Heart rate (bpm) <strong id="mon-rate">--</strong></div>
+            <div class="metric-card">SDNN (ms) <strong id="mon-sdnn">--</strong></div>
+            <div class="metric-card">Coherence (%) <strong id="mon-coherence">--</strong></div>
+        </div>
+        <p>Samples: <span id="mon-count">--</span></p>
+        <ul id="mon-alerts"></ul>
+    </div>
+    <p id="mon-baseline"></p>
+    <p class="text-sm text-muted">Session: <span class="mono" id="mon-session-id">--</span></p>
 </section>
 
 <!-- ═══════════ Breath Pacer (Phase 6) ═══════════ -->

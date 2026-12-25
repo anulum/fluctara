@@ -788,6 +788,19 @@ leaving the panel and when another tab changes the sign-in token.
 If the request fails, the panel shows Unavailable and leaves the count
 unknown. Reopen Bio Monitor to retry.
 
+Choose Start to open a manual session for the signed-in account. Each
+submission needs a heart rate in bpm and heart rate variability as SDNN
+in milliseconds. The panel reads the server's current averages and recent
+alerts every two seconds. Coherence can be an estimate.
+
+Save baseline replaces the account baseline using the most recent 10,000
+accepted readings at most from this visit. The server uses defaults for
+fields the form does not collect. Leaving the panel clears its readings
+and baseline history from the page. Returning to the panel in the same
+tab resumes the session view. Stop ends the session. If the connection
+fails before confirmation, retry Stop. Repeating it returns the same
+completed session.
+
 Validation (422 before the service): ``sources`` lists one to five of
 ``apple_watch``, ``garmin``, ``whoop``, ``eeg`` and ``manual``; values are
 finite, with heart rate 20–300 bpm, SDNN, RMSSD and their baseline deviations

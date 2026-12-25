@@ -481,3 +481,124 @@ def test_polar_sync_button_respects_hidden_state(loaded_page: Page, server_url: 
         expect(page.get_by_role("button", name="Disconnect Polar")).to_be_visible()
     finally:
         page.close()
+
+
+def test_manual_monitor_readings_baseline_and_retry(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """Exercise the real session API, including consent denial and a lost stop response."""
+    page = loaded_page
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    consent = server_url + "/api/v1/privacy/consent"
+    monitor = server_url + "/api/v2/monitor"
+    nav = page.locator('button[data-panel="monitor"]')
+    start = page.locator("#mon-start-btn")
+    stop = page.locator("#mon-stop-btn")
+    notice = page.locator("#mon-message")
+    save = page.locator("#mon-calculate")
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+    nav.click()
+    start.click()
+    expect(notice).to_contain_text("Biometric consent is required")
+    expect(stop).to_be_hidden()
+    assert page.request.post(consent, headers=headers, data=grant).ok
+    try:
+        start.click()
+        expect(stop).to_be_visible()
+        expect(page.locator("#mon-active")).to_have_text("1")
+        session = monitor + "/session/" + page.locator("#mon-session-id").inner_text()
+        state = page.request.get(session + "/state", headers=headers).json()
+        assert state["session"]["sources"] == ["manual"]
+        assert state["session"]["user_id"] == "test_user"
+        expect(save).to_be_disabled()
+        page.locator("#mon-hr").fill("19")
+        page.locator("#mon-hrv").fill("50")
+        page.locator("#mon-submit").click()
+        assert (
+            page.request.get(session + "/state", headers=headers).json()["session"]["sample_count"]
+            == 0
+        )
+        for index, (rate, sdnn) in enumerate(((70, 50), (76, 40)), 1):
+            page.locator("#mon-hr").fill(str(rate))
+            page.locator("#mon-hrv").fill(str(sdnn))
+            page.locator("#mon-submit").click()
+            expect(page.locator("#mon-count")).to_have_text(str(index))
+            if index == 1:
+                expect(page.locator("#mon-rate")).to_have_text("70")
+                expect(page.locator("#mon-sdnn")).to_have_text("50")
+        save.click()
+        expect(page.locator("#mon-baseline")).to_contain_text("73 bpm, SDNN 45 ms")
+        baseline = page.request.get(monitor + "/baseline/me", headers=headers).json()
+        assert (baseline["avg_hrv_sdnn"], baseline["avg_heart_rate"], baseline["sample_count"]) == (
+            45,
+            73,
+            2,
+        )
+        page.locator('button[data-panel="dashboard"]').click()
+        expect(page.locator("#mon-session-id")).to_have_text("--")
+        expect(page.locator("#mon-sdnn")).to_have_text("--")
+        expect(page.locator("#mon-baseline")).to_be_empty()
+        nav.click()
+        expect(page.locator("#mon-count")).to_have_text("2")
+        expect(save).to_be_disabled()
+        page.context.set_offline(True)
+        try:
+            stop.click()
+            expect(notice).to_contain_text("Stop not confirmed")
+            expect(stop).to_be_enabled()
+        finally:
+            page.context.set_offline(False)
+        stop.click()
+        expect(notice).to_have_text("Monitor stopped.")
+        expect(page.locator("#mon-active")).to_have_text("0")
+        expect(start).to_be_visible()
+        expect(page.locator("#mon-live")).to_be_hidden()
+        done = page.request.get(session + "/state", headers=headers).json()["session"]
+        assert done["state"] == "completed" and done["sample_count"] == 2
+        assert page.request.post(session + "/stop", headers=headers).json() == done
+    finally:
+        assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+
+
+def test_manual_monitor_withdrawal_and_account_change(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """Discard private fields when the server removes a session or this tab changes account."""
+    page = loaded_page
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    consent = server_url + "/api/v1/privacy/consent"
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    nav = page.locator('button[data-panel="monitor"]')
+    start = page.locator("#mon-start-btn")
+    stop = page.locator("#mon-stop-btn")
+    hr = page.locator("#mon-hr")
+    nav.click()
+    try:
+        assert page.request.post(consent, headers=headers, data=grant).ok
+        start.click()
+        hr.fill("78")
+        page.locator("#mon-hrv").fill("42")
+        page.locator("#mon-submit").click()
+        expect(page.locator("#mon-rate")).to_have_text("78")
+        hr.fill("80")
+        assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+        expect(page.locator("#mon-message")).to_have_text(
+            "Session no longer available.", timeout=15000
+        )
+        expect(page.locator("#mon-rate")).to_have_text("--")
+        expect(hr).to_have_value("")
+        expect(stop).to_be_hidden()
+        assert page.request.post(consent, headers=headers, data=grant).ok
+        start.click()
+        expect(stop).to_be_visible()
+        page.locator('button[data-panel="dashboard"]').click()
+        page.evaluate("localStorage.setItem('fluctara_token', 'changed')")
+        nav.click()
+        expect(start).to_be_visible()
+        expect(page.locator("#mon-session-id")).to_have_text("--")
+        expect(stop).to_be_hidden()
+    finally:
+        page.evaluate("localStorage.removeItem('fluctara_token')")
+        assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+        page.locator('button[data-panel="dashboard"]').click()
