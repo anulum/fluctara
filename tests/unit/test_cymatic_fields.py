@@ -391,7 +391,8 @@ VIEWING_GEOMETRIES = {
 }
 
 
-def test_every_delivered_figure_clears_at_every_viewing_distance() -> None:
+@pytest.mark.parametrize("name", DELIVERABLE_SETTINGS)
+def test_every_delivered_figure_clears_at_every_viewing_distance(name: str) -> None:
     """Clearing at one distance is not clearing, and three figures proved it.
 
     Deliverability was declared from a single geometry — a phone at arm's length.
@@ -401,12 +402,10 @@ def test_every_delivered_figure_clears_at_every_viewing_distance() -> None:
     the file, so a figure cleared at one distance has not been cleared.
     """
 
-    for name in DELIVERABLE_SETTINGS:
-        for label, degrees in VIEWING_GEOMETRIES.items():
-            screening = screen_cycle(
-                deliverable_pair(name, resolution=192, aspect=WIDE), degrees_across=degrees
-            )
-            assert screening.passes, f"{name} at {label}: {screening.concerns}"
+    pair = deliverable_pair(name, resolution=192, aspect=WIDE)
+    for label, degrees in VIEWING_GEOMETRIES.items():
+        screening = screen_cycle(pair, degrees_across=degrees)
+        assert screening.passes, f"{name} at {label}: {screening.concerns}"
 
 
 def test_every_gated_figure_actually_fails_something_measurable() -> None:
