@@ -14,16 +14,12 @@ as Polar does. The routes, the account store and the mail outbox are the real on
 from __future__ import annotations
 
 import base64
-import json
 import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from dataclasses import dataclass
 from pathlib import Path
-from threading import Thread
 from uuid import uuid4
 
 import pytest
@@ -38,35 +34,16 @@ from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.integration.test_billing_routes import _polar_signed_post
+from tests.membership_provider import (
+    CHECKOUT,
+    PERIOD_END,
+    PORTAL,
+    PolarState,
+    membership_provider,
+)
 
 WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"membership-cancellation-secret!!").decode()
 EMAIL = "period-end@test.io"
-PORTAL = "https://polar.sh/fluctara/portal?customer_session_token=polar_cst_1"
-PERIOD_END = (datetime.now(UTC) + timedelta(days=20)).replace(microsecond=0)
-
-
-@dataclass
-class PolarState:
-    """What the provider holds: one premium subscription and the requests it received."""
-
-    known: bool = True
-    scheduled: bool = False
-    ended: bool = False
-    outage: bool = False
-    changes: list[dict[str, object]] = field(default_factory=list)
-
-    def subscription(self) -> dict[str, object]:
-        """Return the subscription as the provider shows it."""
-        return {
-            "id": "sub-1",
-            "product_id": "test-premium",
-            "status": "active",
-            "current_period_start": "2026-12-01T00:00:00Z",
-            "current_period_end": PERIOD_END.isoformat(),
-            "cancel_at_period_end": self.scheduled,
-            "canceled_at": "2026-12-20T09:00:00Z" if self.scheduled else None,
-            "ends_at": PERIOD_END.isoformat() if self.scheduled else None,
-        }
 
 
 @dataclass
@@ -93,92 +70,36 @@ class Member:
 def member(tmp_path: Path) -> Iterator[Member]:
     """Serve the provider and the application on files of their own."""
     polar = PolarState()
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            active = polar.known and not polar.ended
-            subscriptions = [polar.subscription()] if active else []
-            self._answer(200, {"id": "customer-1", "active_subscriptions": subscriptions})
-
-        def do_PATCH(self) -> None:
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            polar.changes.append({"path": self.path, **body})
-            if polar.outage:
-                self._answer(500, {"error": "ServerError"})
-            elif polar.scheduled:
-                self._answer(403, {"error": "AlreadyCanceledSubscription"})
-            else:
-                polar.scheduled = True
-                self._answer(200, polar.subscription())
-
-        def do_POST(self) -> None:
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            polar.changes.append({"path": self.path, **body})
-            if polar.outage:
-                self._answer(500, {"error": "ServerError"})
-            elif self.path == "/v1/checkouts/":
-                price = {"amount": 999, "currency": "chf"}
-                self._answer(201, {"url": "https://polar.sh/checkout/polar_c_1", **price})
-            elif polar.known:
-                self._answer(201, {"customer_portal_url": PORTAL})
-            else:
-                fault = {"loc": ["body", "external_customer_id"], "type": "value_error"}
-                self._answer(422, {"detail": [fault]})
-
-        def do_DELETE(self) -> None:
-            polar.changes.append({"path": self.path, "ended": True})
-            if polar.outage:
-                self._answer(500, {"error": "ServerError"})
-            elif polar.ended:
-                self._answer(403, {"error": "AlreadyCanceledSubscription"})
-            else:
-                polar.ended = True
-                self._answer(200, polar.subscription())
-
-        def _answer(self, status: int, body: dict[str, object]) -> None:
-            payload = json.dumps(body).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-
-        def log_message(self, format: str, *args: object) -> None:
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    customers: dict[str, PolarState] = {}
     before = dict(os.environ)
     engine = billing._engine
-    os.environ.update(
-        POLAR_ACCESS_TOKEN="local-provider-test",
-        POLAR_API_BASE=f"http://127.0.0.1:{server.server_port}",
-        POLAR_PRODUCT_PREMIUM_MONTHLY="test-premium",
-        POLAR_WEBHOOK_SECRET=WEBHOOK_SECRET,
-        FLUCTARA_DB_PATH=str(tmp_path / "app.db"),
-        FLUCTARA_AUTH_DB_PATH=str(tmp_path / "auth.db"),
-        FLUCTARA_BILLING_DB_PATH=str(tmp_path / "billing.db"),
-        FLUCTARA_MAIL_DB_PATH=str(tmp_path / "mail.db"),
-        FLUCTARA_MAIL_TRANSPORT="sink",
-    )
-    billing._engine = None
-    reset_user_store()
-    reset_mail_provider(close_store=True)
-    try:
-        user = get_user_store().create_user(EMAIL, "Member", "supersecret1")
-        client = TestClient(create_app(), base_url="https://testserver")
-        client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
-        yield Member(client, user.id, polar, tmp_path / "mail.db")
-    finally:
-        os.environ.clear()
-        os.environ.update(before)
-        billing._engine = engine
+    with membership_provider(customers) as address:
+        os.environ.update(
+            POLAR_ACCESS_TOKEN="local-provider-test",
+            POLAR_API_BASE=address,
+            POLAR_PRODUCT_PREMIUM_MONTHLY="test-premium",
+            POLAR_WEBHOOK_SECRET=WEBHOOK_SECRET,
+            FLUCTARA_DB_PATH=str(tmp_path / "app.db"),
+            FLUCTARA_AUTH_DB_PATH=str(tmp_path / "auth.db"),
+            FLUCTARA_BILLING_DB_PATH=str(tmp_path / "billing.db"),
+            FLUCTARA_MAIL_DB_PATH=str(tmp_path / "mail.db"),
+            FLUCTARA_MAIL_TRANSPORT="sink",
+        )
+        billing._engine = None
         reset_user_store()
         reset_mail_provider(close_store=True)
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+        try:
+            user = get_user_store().create_user(EMAIL, "Member", "supersecret1")
+            customers[user.id] = polar
+            client = TestClient(create_app(), base_url="https://testserver")
+            client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+            yield Member(client, user.id, polar, tmp_path / "mail.db")
+        finally:
+            os.environ.clear()
+            os.environ.update(before)
+            billing._engine = engine
+            reset_user_store()
+            reset_mail_provider(close_store=True)
 
 
 def test_a_cancelled_membership_lasts_until_the_paid_period_ends(member: Member) -> None:
@@ -336,7 +257,7 @@ def test_an_account_without_a_membership_buys_one(member: Member) -> None:
     assert member.client.post("/api/v1/billing/portal").status_code == 404
     opened = member.client.post("/api/v1/billing/checkout/session", json={"tier": "PREMIUM"})
     session = opened.json()
-    assert session["url"] == "https://polar.sh/checkout/polar_c_1"
+    assert session["url"] == CHECKOUT
     assert (session["amount_cents"], session["currency"]) == (999, "chf")
     sent = member.polar.changes[-1]
     assert (sent["products"], sent["external_customer_id"]) == (["test-premium"], member.user_id)

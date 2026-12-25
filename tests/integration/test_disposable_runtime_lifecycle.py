@@ -32,6 +32,7 @@ RUNTIMES = (
     ("serve_lif_runtime.py", "/api/v1/lif/brainwave-entrainment"),
     ("serve_learn_runtime.py", "/api/v1/learn"),
     ("serve_visual_runtime.py", "/api/v1/programmes"),
+    ("serve_membership_runtime.py", "/api/v1/billing/subscription"),
 )
 
 
