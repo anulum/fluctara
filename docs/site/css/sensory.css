@@ -1481,7 +1481,7 @@
 }
 
 .td-mono,
-.tm {
+:where(#inventory-tbody td):is(:nth-child(2), :last-child) {
   font-family: var(--sensory-mono);
   font-size: var(--fs-xs);
   color: var(--text-secondary);

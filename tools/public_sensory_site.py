@@ -677,12 +677,12 @@ def _render_static_table_rows(snapshot: Mapping[str, object], inventory: Invento
         rows.append(
             "<tr>"
             f'<th scope="row">{escape(str(item["site"]), quote=False)}</th>'
-            f'<td class="tm">{direction}'
+            f"<td>{direction}"
             f"<td>{escape(str(item['modality']), quote=False)}"
             f'<td><a data-inventory-site="{_esc_attr(key)}" '
             f'href="{_esc_attr(inventory.site_urls[key])}">'
             f"View all {count} {noun}</a>"
-            f'<td class="tm">{escape(str(item["status_breakdown"]), quote=False)}'
+            f"<td>{escape(str(item['status_breakdown']), quote=False)}"
         )
     return "".join(rows)
 
