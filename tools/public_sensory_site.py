@@ -37,6 +37,7 @@ from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceInfo,
+    DeviceTransport,
     DeviceType,
     IntegrationStatus,
 )
@@ -70,6 +71,7 @@ from tools.public_sensory_content import (
     MANUFACTURER_LINK_HINT,
     MANUFACTURER_LINKS,
     NON_PRODUCT_CATALOG_DEVICES,
+    OPENBCI_MODELS,
     PAGE_DESCRIPTION,
     PAGE_TITLE,
     PLAIN_STATUS_LABELS,
@@ -251,6 +253,15 @@ def _project_interface(
         if device_type not in catalog:
             raise SensorySiteError(f"{spec.id}: unknown DeviceType {device_type!r}")
         info = catalog[device_type]
+        # Only local BrainFlow accepts per-input assignments on these boards.
+        assigned_input = device_type in OPENBCI_MODELS and spec.id in {
+            "eyes-gaze",
+            "chest-ecg",
+            "surface-emg",
+        }
+        if assigned_input:
+            local = tuple(p for p in info.paths if p.transport is DeviceTransport.BRAINFLOW_LOCAL)
+            info = replace(info, paths=local)
         public_status = project_integration_status(info.integration)
         catalog_statuses.append(public_status)
         if info.integration is IntegrationStatus.SIMULATED:
@@ -270,7 +281,7 @@ def _project_interface(
         link = links.get(device_type)
         if link is not None:
             device_payload["manufacturer"] = link.to_dict()
-        if spec.catalog_modality_filter:
+        if assigned_input or spec.catalog_modality_filter:
             device_payload["secondary_modality"] = True
         devices.append(device_payload)
 
@@ -1201,10 +1212,12 @@ def self_test() -> int:
             lambda: build_snapshot(
                 specs=[
                     replace(
-                        INTERFACE_SPECS[0],
-                        catalog_devices=INTERFACE_SPECS[0].catalog_devices[1:],
-                    ),
-                    *INTERFACE_SPECS[1:],
+                        spec,
+                        catalog_devices=tuple(
+                            dt for dt in spec.catalog_devices if dt is not DeviceType.OPENBCI_CYTON
+                        ),
+                    )
+                    for spec in INTERFACE_SPECS
                 ]
             ),
         ),

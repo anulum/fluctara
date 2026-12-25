@@ -320,7 +320,8 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
-                "Local installation with the OpenBCI USB dongle; pass its serial port.",
+                "The OpenBCI USB dongle serial port is required. Each input defaults to EEG. "
+                "Assign EMG, ECG or EOG in its place for this connection.",
             ),
             DevicePath(
                 DeviceTransport.WEB_SERIAL,
@@ -365,7 +366,8 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
-                "Local installation with the OpenBCI USB dongle; pass its serial port.",
+                "The OpenBCI USB dongle serial port is required. Each input defaults to EEG. "
+                "Assign EMG, ECG or EOG in its place for this connection.",
             ),
             DevicePath(
                 DeviceTransport.WEB_SERIAL,
@@ -393,8 +395,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
-                "Local installation with the Ganglion BLE dongle or host BLE; "
-                "pass serial port or MAC.",
+                "The Ganglion BLE dongle serial port is required. The MAC address is optional. "
+                "Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this "
+                "connection.",
             ),
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,

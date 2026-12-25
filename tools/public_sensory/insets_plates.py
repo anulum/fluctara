@@ -166,7 +166,7 @@ INSET_PLATES: Final[tuple[InsetPlateSpec, ...]] = (
             InsetPinSpec("scalp-eeg", "10–20 Scalp EEG", 218, 42, 128, 32, "end", False),
             InsetPinSpec("forehead-fnirs", "Prefrontal fNIRS", 174, 86, 128, 74, "end", False),
             InsetPinSpec("eyes-visual", "Visual Entrain.", 174, 124, 128, 116, "end", False),
-            InsetPinSpec("eyes-gaze", "Eye Gaze", 184, 134, 128, 158, "end", False),
+            InsetPinSpec("eyes-gaze", "Eye EOG", 184, 134, 128, 158, "end", False),
             InsetPinSpec("nose-capnography", "Nasal EtCO2", 162, 168, 128, 200, "end", True),
             InsetPinSpec("mouth-breath", "Acoustic Breath", 170, 198, 128, 242, "end", False),
             InsetPinSpec("face-expression", "Facial Expression", 188, 224, 128, 284, "end", False),

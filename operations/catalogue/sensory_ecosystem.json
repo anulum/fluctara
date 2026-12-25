@@ -98,6 +98,7 @@
       "modalities": [
         "Scalp EEG",
         "sEMG",
+        "EOG",
         "ECG",
         "EDA",
         "PPG",
@@ -105,6 +106,9 @@
       ],
       "site_ids": [
         "scalp-eeg",
+        "eyes-gaze",
+        "chest-ecg",
+        "surface-emg",
         "jaw-semg",
         "hand-palmar-eda"
       ],
@@ -115,7 +119,7 @@
         "BrainFlow",
         "LSL"
       ],
-      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
       "catalog_device_types": [
         "openbci_cyton",
         "openbci_cyton_daisy",
@@ -3488,10 +3492,10 @@
       "kind": "sensing",
       "biophysical_class": "Biopotential",
       "name": "Electrooculography (HEOG / VEOG)",
-      "site_id": "eyes-pupillometry",
-      "rate_and_unit": "125–500 Hz · µV",
-      "status": "planned",
-      "boundary_note": "Planned periocular blink, saccade, and REM artefact/phase channel."
+      "site_id": "eyes-gaze",
+      "rate_and_unit": "125, 200 or 250 Hz · µV",
+      "status": "works_today",
+      "boundary_note": "OpenBCI shared inputs record periocular voltage through local BrainFlow. Hardware qualification is pending. Blink, saccade and REM analysis remain planned."
     },
     {
       "id": "semg-mod",

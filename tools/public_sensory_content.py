@@ -93,6 +93,20 @@ EEGO_MODELS = (
     DeviceType.ANT_NEURO_EE_511,
 )
 
+# These local boards share inputs. Only OpenBCI also supports assignment to EOG.
+OPENBCI_MODELS = (
+    DeviceType.OPENBCI_CYTON,
+    DeviceType.OPENBCI_CYTON_DAISY,
+    DeviceType.OPENBCI_GANGLION,
+)
+SHARED_EEG_MODELS = (
+    *EXPLORE_MODELS,
+    DeviceType.FREEEEG32,
+    DeviceType.FREEEEG128,
+    DeviceType.IRONBCI_32,
+    *OPENBCI_MODELS,
+)
+
 #: Editorial price-class hints for every real-product catalogue device (EU retail
 #: baseline, checked 2026-12-03). Unlisted generic or synthetic devices default
 #: to ``"software"``.
@@ -874,9 +888,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         front=MarkerPlacement(x=230, y=58, lx=428, ly=44, align="start"),
         back=MarkerPlacement(x=230, y=72, lx=428, ly=54, align="start"),
         catalog_devices=(
-            DeviceType.OPENBCI_CYTON,
-            DeviceType.OPENBCI_CYTON_DAISY,
-            DeviceType.OPENBCI_GANGLION,
+            *OPENBCI_MODELS,
             DeviceType.MUSE_2,
             DeviceType.MUSE_S,
             DeviceType.MUSE_2016,
@@ -965,25 +977,30 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
     InterfaceSpec(
         id="eyes-gaze",
         site="Eyes",
-        modality="Gaze & Eye Movement",
+        modality="Electrooculography (EOG) & optical gaze",
         direction="measures",
-        short_label="Eye Gaze",
+        short_label="Eye EOG",
         wave_kind="step",
         summary=(
-            "Planned optical gaze direction, blink rate, and saccade tracking to coordinate "
-            "with on-screen visual stimuli."
+            "Electrooculography records voltage changes associated with eye movement. "
+            "Assign an OpenBCI input to EOG in local BrainFlow for this connection."
         ),
-        note="Not built yet. Visual outputs remain safe and static-capable without gaze input.",
+        note=(
+            "EOG provides raw voltage only. Optical gaze direction, pupil size, blink and "
+            "saccade tracking remain planned. Visual output runs independently."
+        ),
         views=("front",),
         front=MarkerPlacement(x=249, y=105, lx=428, ly=194, align="start"),
+        catalog_devices=OPENBCI_MODELS,
+        catalog_modality_filter="Raw EOG from an assigned input. No gaze or pupil measurements.",
         runtime_devices=(
             RuntimeDeviceEntry(
-                name="Gaze & Eye-Tracking Interface (Owner roadmap)",
+                name="Optical gaze and pupil tracking",
                 public_status="planned",
                 integration=IntegrationStatus.NOT_INTEGRATED.value,
                 detail=(
-                    "Planned: not yet in fluctara.devices.catalog; requires local-only "
-                    "processing without remote upload."
+                    "Planned local processing of eye movements with no remote upload. "
+                    "This optical interface is separate from the electrical EOG recording."
                 ),
             ),
         ),
@@ -1085,8 +1102,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note=(
             "Callibri ECG and serial boards provide voltage, not derived beat intervals. "
-            "Assign ECG rows on Explore, FreeEEG or IronBCI. Polar AccessLink OAuth and "
-            "Movesense MD medical firmware are not integrated."
+            "Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. "
+            "Polar AccessLink OAuth and Movesense MD medical firmware are not integrated."
         ),
         views=("front",),
         front=MarkerPlacement(x=252, y=268, lx=428, ly=294, align="start"),
@@ -1095,10 +1112,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.MOVESENSE_HR2,
             DeviceType.MOVESENSE_FLASH,
             DeviceType.CALLIBRI_ECG,
-            *EXPLORE_MODELS,
-            DeviceType.FREEEEG32,
-            DeviceType.FREEEEG128,
-            DeviceType.IRONBCI_32,
+            *SHARED_EEG_MODELS,
             DeviceType.SYNTHETIC_HR,
             DeviceType.LIEF,
         ),
@@ -1224,8 +1238,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "The upper arm is an example. Placement depends on the muscle and recording setup."
         ),
         note=(
-            "Callibri EMG has a dedicated profile. Explore, FreeEEG and IronBCI32 "
-            "require an explicit EMG channel assignment. An EEG connection alone does not "
+            "Callibri EMG has a dedicated profile. Explore, FreeEEG, IronBCI32 and OpenBCI require "
+            "an EMG input assignment in local BrainFlow. An EEG connection alone does not "
             "confirm a muscle signal. The gForcePro armband and gForceDual wristband are "
             "planned. Their Windows drivers supply raw counts without verified calibration."
         ),
@@ -1236,10 +1250,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.CALLIBRI_EMG,
             DeviceType.GFORCE_PRO,
             DeviceType.GFORCE_DUAL,
-            *EXPLORE_MODELS,
-            DeviceType.FREEEEG32,
-            DeviceType.FREEEEG128,
-            DeviceType.IRONBCI_32,
+            *SHARED_EEG_MODELS,
         ),
     ),
     InterfaceSpec(

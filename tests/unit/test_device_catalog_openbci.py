@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — OpenBCI Browser Transport Catalogue Tests
-"""Verify OpenBCI browser transport catalogue metadata and channel maps."""
+# Fluctara — OpenBCI Transport Catalogue Tests
+"""Verify OpenBCI local and browser transport catalogue metadata and channel maps."""
 
 from __future__ import annotations
 
@@ -16,6 +16,23 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.orchestrator import DeviceOrchestrator
+
+
+def test_openbci_local_dongle_requirements_and_shared_inputs() -> None:
+    """A Ganglion MAC can narrow selection but cannot replace the dongle port."""
+    for model in (
+        DeviceType.OPENBCI_CYTON,
+        DeviceType.OPENBCI_CYTON_DAISY,
+        DeviceType.OPENBCI_GANGLION,
+    ):
+        info = DEVICE_CATALOG[model]
+        (path,) = (p for p in info.paths if p.transport is DeviceTransport.BRAINFLOW_LOCAL)
+        assert path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        assert "dongle serial port is required" in path.requirement
+        optional_mac = "MAC address is optional" in path.requirement
+        assert optional_mac == (model is DeviceType.OPENBCI_GANGLION)
+        assert "defaults to EEG" in path.requirement
+        assert "EMG, ECG or EOG" in path.requirement
 
 
 def test_openbci_cyton_and_daisy_declare_webserial_webusb_and_channel_maps() -> None:

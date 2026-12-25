@@ -30,6 +30,7 @@ from tools.public_sensory.lab_catalog import (
 )
 from tools.public_sensory_content import (
     QUALIFICATION_RECORDS,
+    SHARED_EEG_MODELS,
     TRANSPORT_LABELS,
     QualificationRecord,
 )
@@ -177,7 +178,7 @@ def build_rig_builder_payload(
         pairs = sites_by_device.get(dt.value, [])
         sites = [site for site, _ in pairs]
         enabled = loop_source_sites(dt, sites)
-        if dt in {DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
+        if dt in SHARED_EEG_MODELS:
             pairs = [pair for pair in pairs if pair[0] in enabled]
         pub_status = (
             "works_today"

@@ -36,6 +36,7 @@ from tools.public_sensory_content import (
     PLAIN_STATUS_LABELS,
     PRICE_CLASS_LABELS,
     QUALIFICATION_RECORDS,
+    SHARED_EEG_MODELS,
     STATUS_LABELS,
     TRANSPORT_LABELS,
     ManufacturerLink,
@@ -389,7 +390,7 @@ def device_platforms(info: DeviceInfo) -> list[str]:
 
 def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
     """Exclude cloud imports, raw voltage and optional channels from live loops."""
-    if dt in {*EXPLORE_MODELS, DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
+    if dt in SHARED_EEG_MODELS:
         return [site for site in sites if site == "scalp-eeg"]
     if dt in {
         *EEGO_MODELS,

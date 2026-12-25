@@ -304,6 +304,11 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_planned
         assert _visible_row_count() == len(expected_planned)
         assert set(_inventory_links(page, "planned")) == expected_planned
+        eyes = page.locator('#markers-layer .site-marker[data-site-id="eyes-gaze"]')
+        eyes.dispatch_event("click")
+        optical = page.locator("#insp-devices li")
+        assert optical.count() == 1
+        assert "Optical gaze and pupil tracking" in optical.inner_text()
         arm = page.locator('#markers-layer .site-marker[data-site-id="wrist-emotibit"]')
         arm.dispatch_event("click")
         held = page.locator("#insp-devices li")
@@ -335,7 +340,6 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         page.locator('[data-status="works_today"]').click()
         pure_planned = {
             "forehead-fnirs",
-            "eyes-gaze",
             "face-expression",
             "arm-glucose",
             "wrist-apollo",
@@ -344,6 +348,13 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_works
         assert _visible_row_count() == len(expected_works)
         assert set(_inventory_links(page, "works_today")) == expected_works
+        eyes.dispatch_event("click")
+        assert set(devices.evaluate_all("els => els.map(el => el.dataset.deviceType)")) == {
+            "openbci_cyton",
+            "openbci_cyton_daisy",
+            "openbci_ganglion",
+        }
+        assert all("Raw EOG" in text for text in devices.all_text_contents())
         arm.dispatch_event("click")
         assert page.locator('#insp-devices li[data-device-type="emotibit"]').count() == 0
         assert page.locator('#insp-devices li[data-device-type="shimmer3_gsr_plus"]').count() == 1

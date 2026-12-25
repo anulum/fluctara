@@ -78,7 +78,7 @@
         {
           "transport": "brainflow_local",
           "status": "adapter_implemented_unqualified",
-          "requirement": "Local installation with the OpenBCI USB dongle; pass its serial port."
+          "requirement": "The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection."
         },
         {
           "transport": "web_serial",
@@ -109,7 +109,7 @@
         {
           "transport": "brainflow_local",
           "status": "adapter_implemented_unqualified",
-          "requirement": "Local installation with the OpenBCI USB dongle; pass its serial port."
+          "requirement": "The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection."
         },
         {
           "transport": "web_serial",
@@ -140,7 +140,7 @@
         {
           "transport": "brainflow_local",
           "status": "adapter_implemented_unqualified",
-          "requirement": "Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC."
+          "requirement": "The Ganglion BLE dongle serial port is required. The MAC address is optional. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection."
         },
         {
           "transport": "web_bluetooth",
@@ -1744,7 +1744,7 @@
             "web_serial",
             "web_usb"
           ],
-          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
           "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
@@ -1765,7 +1765,7 @@
             "web_serial",
             "web_usb"
           ],
-          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
           "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
@@ -1785,7 +1785,7 @@
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (Adapter ready · hardware unverified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The Ganglion BLE dongle serial port is required. The MAC address is optional. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection. Web Bluetooth (Adapter ready · hardware unverified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
           "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
@@ -3083,17 +3083,17 @@
     {
       "id": "eyes-gaze",
       "site": "Eyes",
-      "modality": "Gaze & Eye Movement",
+      "modality": "Electrooculography (EOG) & optical gaze",
       "direction": "measures",
-      "status": "planned",
-      "catalog_status": "not_integrated",
+      "status": "works_today",
+      "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 0,
+        "works_today": 3,
         "simulated": 0,
         "planned": 1
       },
-      "status_breakdown": "○ Planned",
-      "callout_status": "○ Planned",
+      "status_breakdown": "✓ 3 with adapters · hardware unverified · ○ 1 planned",
+      "callout_status": "✓3 · ○1",
       "has_simulated": false,
       "views": [
         "front"
@@ -3108,23 +3108,83 @@
           "scale": 0.68
         }
       },
-      "short_label": "Eye Gaze",
+      "short_label": "Eye EOG",
       "wave_kind": "step",
-      "summary": "Planned optical gaze direction, blink rate, and saccade tracking to coordinate with on-screen visual stimuli.",
+      "summary": "Electrooculography records voltage changes associated with eye movement. Assign an OpenBCI input to EOG in local BrainFlow for this connection.",
       "devices": [
         {
-          "name": "Gaze & Eye-Tracking Interface (Owner roadmap)",
-          "display_name": "Gaze & Eye-Tracking Interface (Owner roadmap)",
+          "name": "OpenBCI Cyton (8 ch · 250 Hz)",
+          "display_name": "OpenBCI Cyton",
+          "source": "catalog",
+          "device_type": "openbci_cyton",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Raw EOG from an assigned input. No gaze or pupil measurements. Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Cyton+Daisy (16 ch · 125 Hz)",
+          "display_name": "OpenBCI Cyton+Daisy",
+          "source": "catalog",
+          "device_type": "openbci_cyton_daisy",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Raw EOG from an assigned input. No gaze or pupil measurements. Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion",
+          "source": "catalog",
+          "device_type": "openbci_ganglion",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Raw EOG from an assigned input. No gaze or pupil measurements. Local BrainFlow (Adapter ready · hardware unverified): The Ganglion BLE dongle serial port is required. The MAC address is optional. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Optical gaze and pupil tracking",
+          "display_name": "Optical gaze and pupil tracking",
           "source": "runtime",
           "device_type": null,
           "integration": "not_integrated",
           "public_status": "planned",
           "status_plain": "planned · not integrated yet",
-          "detail": "Planned: not yet in fluctara.devices.catalog; requires local-only processing without remote upload.",
+          "detail": "Planned local processing of eye movements with no remote upload. This optical interface is separate from the electrical EOG recording.",
           "technical_detail": "source=runtime · status=not_integrated"
         }
       ],
-      "note": "Not built yet. Visual outputs remain safe and static-capable without gaze input.",
+      "note": "EOG provides raw voltage only. Optical gaze direction, pupil size, blink and saccade tracking remain planned. Visual output runs independently.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -3479,12 +3539,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 11,
+        "works_today": 14,
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 11 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓11 · ◈1 · ○1",
+      "status_breakdown": "✓ 14 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓14 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -3721,6 +3781,66 @@
           }
         },
         {
+          "name": "OpenBCI Cyton (8 ch · 250 Hz)",
+          "display_name": "OpenBCI Cyton",
+          "source": "catalog",
+          "device_type": "openbci_cyton",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Cyton+Daisy (16 ch · 125 Hz)",
+          "display_name": "OpenBCI Cyton+Daisy",
+          "source": "catalog",
+          "device_type": "openbci_cyton_daisy",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion",
+          "source": "catalog",
+          "device_type": "openbci_ganglion",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The Ganglion BLE dongle serial port is required. The MAC address is optional. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
           "name": "Synthetic Heart Rate",
           "display_name": "Synthetic Heart Rate",
           "source": "catalog",
@@ -3754,7 +3874,7 @@
           }
         }
       ],
-      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG rows on Explore, FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
+      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -4448,12 +4568,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 8,
+        "works_today": 11,
         "simulated": 0,
         "planned": 2
       },
-      "status_breakdown": "✓ 8 with adapters · hardware unverified · ○ 2 planned",
-      "callout_status": "✓8 · ○2",
+      "status_breakdown": "✓ 11 with adapters · hardware unverified · ○ 2 planned",
+      "callout_status": "✓11 · ○2",
       "has_simulated": false,
       "views": [
         "front",
@@ -4678,9 +4798,69 @@
             "hint": "opens the manufacturer's site",
             "model_note": "IronBCI32 only. Serial input. Assign each shared row to EEG, EMG or ECG."
           }
+        },
+        {
+          "name": "OpenBCI Cyton (8 ch · 250 Hz)",
+          "display_name": "OpenBCI Cyton",
+          "source": "catalog",
+          "device_type": "openbci_cyton",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Cyton+Daisy (16 ch · 125 Hz)",
+          "display_name": "OpenBCI Cyton+Daisy",
+          "source": "catalog",
+          "device_type": "openbci_cyton_daisy",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion",
+          "source": "catalog",
+          "device_type": "openbci_ganglion",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): The Ganglion BLE dongle serial port is required. The MAC address is optional. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection.",
+          "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
         }
       ],
-      "note": "Callibri EMG has a dedicated profile. Explore, FreeEEG and IronBCI32 require an explicit EMG channel assignment. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
+      "note": "Callibri EMG has a dedicated profile. Explore, FreeEEG, IronBCI32 and OpenBCI require an EMG input assignment in local BrainFlow. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -13217,10 +13397,16 @@
         "category": "eeg",
         "modality_label": "EEG (brainwaves)",
         "site_ids": [
-          "scalp-eeg"
+          "scalp-eeg",
+          "eyes-gaze",
+          "chest-ecg",
+          "surface-emg"
         ],
         "body_sites": [
-          "Scalp"
+          "Scalp",
+          "Eyes",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
         ],
         "primary_site_id": "scalp-eeg",
         "manufacturer_name": "OpenBCI",
@@ -13272,7 +13458,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
         "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
@@ -13287,10 +13473,16 @@
         "category": "eeg",
         "modality_label": "EEG (brainwaves)",
         "site_ids": [
-          "scalp-eeg"
+          "scalp-eeg",
+          "eyes-gaze",
+          "chest-ecg",
+          "surface-emg"
         ],
         "body_sites": [
-          "Scalp"
+          "Scalp",
+          "Eyes",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
         ],
         "primary_site_id": "scalp-eeg",
         "manufacturer_name": "OpenBCI",
@@ -13342,7 +13534,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): The OpenBCI USB dongle serial port is required. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection. Web Serial (Adapter ready · hardware unverified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (Adapter ready · hardware unverified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
         "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
@@ -13357,10 +13549,16 @@
         "category": "eeg",
         "modality_label": "EEG (brainwaves)",
         "site_ids": [
-          "scalp-eeg"
+          "scalp-eeg",
+          "eyes-gaze",
+          "chest-ecg",
+          "surface-emg"
         ],
         "body_sites": [
-          "Scalp"
+          "Scalp",
+          "Eyes",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
         ],
         "primary_site_id": "scalp-eeg",
         "manufacturer_name": "OpenBCI",
@@ -13409,7 +13607,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (Adapter ready · hardware unverified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): The Ganglion BLE dongle serial port is required. The MAC address is optional. Each input defaults to EEG. Assign EMG, ECG or EOG in its place for this connection. Web Bluetooth (Adapter ready · hardware unverified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
         "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
@@ -18958,7 +19156,7 @@
           },
           {
             "site_id": "eyes-gaze",
-            "label": "Eye Gaze",
+            "label": "Eye EOG",
             "x": 184,
             "y": 134,
             "lx": 128,
@@ -20015,6 +20213,7 @@
         "modalities": [
           "Scalp EEG",
           "sEMG",
+          "EOG",
           "ECG",
           "EDA",
           "PPG",
@@ -20022,6 +20221,9 @@
         ],
         "site_ids": [
           "scalp-eeg",
+          "eyes-gaze",
+          "chest-ecg",
+          "surface-emg",
           "jaw-semg",
           "hand-palmar-eda"
         ],
@@ -20032,7 +20234,7 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
         "catalog_device_types": [
           "openbci_cyton",
           "openbci_cyton_daisy",
@@ -23405,10 +23607,10 @@
         "kind": "sensing",
         "biophysical_class": "Biopotential",
         "name": "Electrooculography (HEOG / VEOG)",
-        "site_id": "eyes-pupillometry",
-        "rate_and_unit": "125–500 Hz · µV",
-        "status": "planned",
-        "boundary_note": "Planned periocular blink, saccade, and REM artefact/phase channel."
+        "site_id": "eyes-gaze",
+        "rate_and_unit": "125, 200 or 250 Hz · µV",
+        "status": "works_today",
+        "boundary_note": "OpenBCI shared inputs record periocular voltage through local BrainFlow. Hardware qualification is pending. Blink, saccade and REM analysis remain planned."
       },
       {
         "id": "semg-mod",
@@ -25939,14 +26141,10 @@
           "source": "catalog",
           "role": "eeg",
           "site_ids": [
-            "scalp-eeg",
-            "chest-ecg",
-            "surface-emg"
+            "scalp-eeg"
           ],
           "site_labels": [
-            "Scalp",
-            "Chest (Precordium)",
-            "Muscle surface (placement varies)"
+            "Scalp"
           ],
           "public_status": "works_today",
           "transports": [
@@ -25967,14 +26165,10 @@
           "source": "catalog",
           "role": "eeg",
           "site_ids": [
-            "scalp-eeg",
-            "chest-ecg",
-            "surface-emg"
+            "scalp-eeg"
           ],
           "site_labels": [
-            "Scalp",
-            "Chest (Precordium)",
-            "Muscle surface (placement varies)"
+            "Scalp"
           ],
           "public_status": "works_today",
           "transports": [
@@ -25995,14 +26189,10 @@
           "source": "catalog",
           "role": "eeg",
           "site_ids": [
-            "scalp-eeg",
-            "chest-ecg",
-            "surface-emg"
+            "scalp-eeg"
           ],
           "site_labels": [
-            "Scalp",
-            "Chest (Precordium)",
-            "Muscle surface (placement varies)"
+            "Scalp"
           ],
           "public_status": "works_today",
           "transports": [
@@ -26023,14 +26213,10 @@
           "source": "catalog",
           "role": "eeg",
           "site_ids": [
-            "scalp-eeg",
-            "chest-ecg",
-            "surface-emg"
+            "scalp-eeg"
           ],
           "site_labels": [
-            "Scalp",
-            "Chest (Precordium)",
-            "Muscle surface (placement varies)"
+            "Scalp"
           ],
           "public_status": "works_today",
           "transports": [

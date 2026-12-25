@@ -464,3 +464,19 @@ def test_validate_ecosystem_enforces_modality_taxonomy_invariants() -> None:
             row["status"] = "planned"
     with pytest.raises(ValueError, match="excluded_boundary"):
         validate_ecosystem_payload(leaked_mod)
+
+
+def test_openbci_electrodes_do_not_imply_optical_eye_tracking() -> None:
+    """Shared electrical inputs provide voltage only."""
+    payload = build_ecosystem_payload()
+    rows = cast(list[dict[str, Any]], payload["manufacturers"])
+    board = next(row for row in rows if row["id"] == "openbci")
+    assert {"eyes-gaze", "surface-emg", "scalp-eeg", "chest-ecg"} <= set(board["site_ids"])
+    assert "EOG" in board["modalities"]
+    modalities = cast(list[dict[str, Any]], payload["sensing_modalities"])
+    by_id = {row["id"]: row for row in modalities}
+    assert (
+        by_id["eog-mod"]["site_id"] == by_id["binocular-eye-tracking-mod"]["site_id"] == "eyes-gaze"
+    )
+    assert by_id["eog-mod"]["status"] == "works_today"
+    assert by_id["binocular-eye-tracking-mod"]["status"] == "planned"

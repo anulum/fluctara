@@ -587,7 +587,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     by_id = {str(item["id"]): item for item in interfaces if isinstance(item, Mapping)}
     assert (
         by_id["surface-emg"]["status_breakdown"]
-        == "✓ 8 with adapters · hardware unverified · ○ 2 planned"
+        == "✓ 11 with adapters · hardware unverified · ○ 2 planned"
     )
     assert (
         by_id["scalp-eeg"]["status_breakdown"]
@@ -595,7 +595,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     )
     assert (
         by_id["chest-ecg"]["status_breakdown"]
-        == "✓ 11 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned"
+        == "✓ 14 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned"
     )
     assert (
         by_id["chest-hr"]["status_breakdown"]
