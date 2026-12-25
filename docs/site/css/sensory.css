@@ -1331,6 +1331,8 @@
   margin-bottom: 14px;
 }
 
+.device-more .device-list { margin-bottom: 0; }
+
 .device-row {
   padding: 9px 11px;
   background: var(--bg-secondary);

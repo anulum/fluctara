@@ -500,6 +500,7 @@
   var narrowStage = window.matchMedia ? window.matchMedia('(max-width: 640px)') : null;
   if (narrowStage && narrowStage.addEventListener) {
     narrowStage.addEventListener('change', renderLoopOverlay);
+    narrowStage.addEventListener('change', renderInspector);
   }
 
   // Dock the controller beside the knee on narrow screens. Only the ports move,
@@ -1441,6 +1442,32 @@
     }
   }
 
+  // A site can list more devices than a phone screen holds. The first ones stay
+  // in view, the others open on request and stay open for that site.
+  var PHONE_DEVICE_ROWS = 5;
+  var openDeviceFold = '';
+
+  function foldDevices(listEl, count, siteId) {
+    var holder = document.createElement('li');
+    holder.className = 'device-more';
+    var fold = document.createElement('details');
+    fold.className = 'mobile-fold';
+    fold.open = openDeviceFold === siteId;
+    fold.addEventListener('toggle', function () {
+      openDeviceFold = fold.open ? siteId : '';
+    });
+    var summary = document.createElement('summary');
+    summary.className = 'mobile-fold-summary';
+    summary.textContent = 'Show ' + count + ' more devices';
+    var rest = document.createElement('ul');
+    rest.className = 'device-list';
+    fold.appendChild(summary);
+    fold.appendChild(rest);
+    holder.appendChild(fold);
+    listEl.appendChild(holder);
+    return rest;
+  }
+
   function renderInspector() {
     var item = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
     if (!item) {
@@ -1508,7 +1535,12 @@
     var visibleDevices = devicesForActiveFilter(item);
     var listToRender = visibleDevices.length > 0 ? visibleDevices : item.devices;
 
-    listToRender.forEach(function (dev) {
+    var folded = narrowStage && narrowStage.matches && listToRender.length > PHONE_DEVICE_ROWS + 1;
+    var rowsEl = devEl;
+    listToRender.forEach(function (dev, index) {
+      if (folded && index === PHONE_DEVICE_ROWS) {
+        rowsEl = foldDevices(devEl, listToRender.length - index, item.id);
+      }
       var li = document.createElement('li');
       li.className = 'device-row';
       if (dev.device_type) {
@@ -1559,7 +1591,7 @@
         tech.appendChild(code);
         li.appendChild(tech);
       }
-      devEl.appendChild(li);
+      rowsEl.appendChild(li);
     });
 
     var noteEl = document.getElementById('insp-note');
@@ -1856,7 +1888,10 @@
     preview.note.textContent = message + ' Catalogue mapping only.' +
       (adjusted ? ' Map filters temporarily widened.' : '');
     document.querySelectorAll('#insp-devices .device-row').forEach(function (row) {
-      row.classList.toggle('is-preview-device', row.dataset.deviceType === preview.device);
+      var shown = row.dataset.deviceType === preview.device;
+      row.classList.toggle('is-preview-device', shown);
+      var fold = shown && row.closest('details.mobile-fold');
+      if (fold) fold.open = true;
     });
   }
 

@@ -2703,6 +2703,50 @@ def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> No
         page.context.close()
 
 
+def test_long_device_lists_fold_on_phones(public_page: Page, public_site_url: str) -> None:
+    """A phone shows the first devices of a site; the others open on request and stay open."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        rows = page.locator("#insp-devices li.device-row")
+        fold = page.locator("#insp-devices details.mobile-fold")
+        total = rows.count()
+        assert total > 6
+
+        def visible() -> int:
+            return sum(row.is_visible() for row in rows.all())
+
+        assert visible() == 5
+        summary = fold.locator("summary.mobile-fold-summary")
+        assert f"Show {total - 5} more devices" in summary.inner_text()
+        box = summary.bounding_box()
+        assert box is not None and box["height"] >= 44
+        summary.press("Enter")
+        assert visible() == total
+
+        # Another site has its own list, and the first one stays open for the reader.
+        page.locator('.site-marker[data-site-id="forehead-ppg"]').dispatch_event("click")
+        assert fold.count() == 0
+        assert visible() == rows.count()
+        page.locator('.site-marker[data-site-id="chest-ecg"]').dispatch_event("click")
+        assert visible() == total
+
+        # A wide window lists every device without a control.
+        summary.press("Enter")
+        assert visible() == 5
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_function("!document.querySelector('#insp-devices details.mobile-fold')")
+        assert visible() == total
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_surface_section_tracks_registered_sites(public_page: Page, public_site_url: str) -> None:
     """Verify the skin intersection, visible hit target and section share model coordinates."""
     page, errors, exceptions, external = _open_audited_page(
@@ -3323,6 +3367,8 @@ def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) 
         assert picker.input_value() == "forehead-ppg"
         preview.locator('[data-preview-site="scalp-eeg"]').click()
         assert picker.input_value() == "scalp-eeg"
+        # The phone folds a long device list; the previewed device opens it.
+        assert page.locator("#insp-devices .is-preview-device").is_visible()
         routes = page.locator("#atlas-pathway")
         assert routes.locator("option", has_text="This site").count() == 2
         assert routes.input_value() == ""
