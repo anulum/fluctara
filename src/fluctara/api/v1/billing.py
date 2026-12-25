@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -329,14 +328,12 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/subscription/cancel", summary="Cancel the subscription")
 async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Cancel the caller's active subscription.
+    """Cancel the caller's active subscription at the end of the paid period.
 
-    Polar revokes the subscription at once, so the notice says paid access has ended and
-    shares its idempotency key with the provider's own cancellation events. A Stripe
-    subscription is scheduled to end at the provider, whose ``customer.subscription.updated``
-    event announces it with the provider's cancellation time, so the route adds no second
-    notice. Demo and legacy rows without a Stripe id keep access until the period end and
-    are announced here.
+    Access lasts until that end. Polar and Stripe schedule it themselves, and their own
+    ``subscription.canceled`` or ``customer.subscription.updated`` event announces it with
+    the provider's cancellation time, so the route adds no second notice. Demo and legacy
+    rows without a Stripe id are announced here.
     """
     engine = _get_engine()
     try:
@@ -348,11 +345,10 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
         user = get_user_store().get_user(user_id)
         snapshot = _subscription_snapshot(existing_subscription)
         if user is not None and snapshot is not None:
-            if engine.provider == "polar":
-                _billing_notification_flow().queue_subscription_ended(
-                    user=user, subscription=snapshot, ended_at=datetime.now(UTC).isoformat()
-                )
-            elif engine.provider != "stripe" or not snapshot.stripe_subscription_id:
+            announced_by_provider = engine.provider == "polar" or (
+                engine.provider == "stripe" and bool(snapshot.stripe_subscription_id)
+            )
+            if not announced_by_provider:
                 _billing_notification_flow().queue_subscription_cancelled(
                     user=user,
                     subscription=snapshot,

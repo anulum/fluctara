@@ -83,6 +83,15 @@ def load_polar_products(
     return products
 
 
+def _error_code(response: httpx.Response) -> str:
+    """Return the name Polar gives a refusal, or an empty string when it names none."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    return str(body.get("error", "")) if isinstance(body, dict) else ""
+
+
 class PolarProvider:
     """Talk to Polar and validate everything it returns."""
 
@@ -176,7 +185,7 @@ class PolarProvider:
             "external_customer_id": user_id,
             "success_url": success_url or DEFAULT_POLAR_SUCCESS_URL,
             "return_url": cancel_url or DEFAULT_POLAR_RETURN_URL,
-            "allow_discount_codes": True,
+            "allow_discount_codes": False,
             "metadata": {
                 "fluctara_session_id": local_session_id,
                 "user_id": user_id,
@@ -300,6 +309,46 @@ class PolarProvider:
             "created_at": raw_sub.get("created_at", ""),
             "canceled_at": raw_sub.get("canceled_at"),
         }
+
+    def schedule_cancellation(self, subscription_id: str) -> bool:
+        """End one subscription when its paid period ends.
+
+        Polar refuses to schedule an end twice. That answer means the wanted state is
+        already there, so it is reported as success; every other refusal is a failure.
+
+        Parameters
+        ----------
+        subscription_id : str
+            Provider subscription identifier.
+
+        Returns
+        -------
+        bool
+            True when the subscription will end with its period, False when it was unknown.
+
+        Raises
+        ------
+        BillingProviderError
+            The call fails or Polar rejects it.
+        """
+        try:
+            response = httpx.patch(
+                f"{self._api_base}/v1/subscriptions/{quote(subscription_id, safe='')}",
+                headers=self._headers(),
+                json={"cancel_at_period_end": True},
+                timeout=POLAR_TIMEOUT_S,
+            )
+        except httpx.HTTPError as exc:
+            raise BillingProviderError("Polar subscription could not be canceled") from exc
+        if response.status_code == 404:
+            return False
+        if response.status_code == 403 and _error_code(response) == "AlreadyCanceledSubscription":
+            return True
+        try:
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise BillingProviderError("Polar subscription could not be canceled") from exc
+        return True
 
     def revoke_subscription(self, subscription_id: str) -> bool:
         """Revoke one subscription at Polar.

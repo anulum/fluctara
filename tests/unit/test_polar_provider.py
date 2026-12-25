@@ -65,6 +65,12 @@ def _server(
             )
             self._respond()
 
+        def do_PATCH(self) -> None:
+            length = int(self.headers["Content-Length"])
+            sent = json.loads(self.rfile.read(length))
+            seen.append({"method": "PATCH", "path": self.path, "body": sent})
+            self._respond()
+
         def do_DELETE(self) -> None:
             seen.append({"method": "DELETE", "path": self.path})
             self._respond()
@@ -161,6 +167,7 @@ class TestPolarCheckout:
             "tier": "PREMIUM",
             "interval": "monthly",
         }
+        assert body["allow_discount_codes"] is False
         assert seen[0]["authorization"] == "Bearer local-token"
 
     def test_empty_redirects_fall_back_to_the_declared_defaults(self) -> None:
@@ -353,6 +360,48 @@ class TestPolarCustomerSubscription:
     def test_a_transport_failure_refuses(self) -> None:
         with pytest.raises(BillingProviderError, match="could not be loaded"):
             _provider("http://127.0.0.1:1").customer_subscription("u1")
+
+
+class TestPolarScheduleCancellation:
+    def test_the_end_of_the_period_is_scheduled(self) -> None:
+        with _server(body=b"{}") as (base, seen):
+            assert _provider(base).schedule_cancellation("sub/1") is True
+        assert seen == [
+            {
+                "method": "PATCH",
+                "path": "/v1/subscriptions/sub%2F1",
+                "body": {"cancel_at_period_end": True},
+            }
+        ]
+
+    def test_an_unknown_subscription_is_not_scheduled(self) -> None:
+        with _server(status=404, body=b"{}") as (base, _):
+            assert _provider(base).schedule_cancellation("sub_missing") is False
+
+    def test_an_end_that_is_already_scheduled_is_success(self) -> None:
+        with _server(status=403, body=b'{"error":"AlreadyCanceledSubscription"}') as (base, _):
+            assert _provider(base).schedule_cancellation("sub_1") is True
+
+    @pytest.mark.parametrize(
+        ("status", "body"),
+        [
+            (403, b'{"error":"InactiveSubscription"}'),
+            (403, b"not json"),
+            (403, b'["AlreadyCanceledSubscription"]'),
+            (409, b'{"error":"AlreadyCanceledSubscription"}'),
+            (500, b"boom"),
+        ],
+    )
+    def test_every_other_refusal_is_a_failure(self, status: int, body: bytes) -> None:
+        with (
+            _server(status=status, body=body) as (base, _),
+            pytest.raises(BillingProviderError, match="could not be canceled"),
+        ):
+            _provider(base).schedule_cancellation("sub_1")
+
+    def test_a_transport_failure_refuses(self) -> None:
+        with pytest.raises(BillingProviderError, match="could not be canceled"):
+            _provider("http://127.0.0.1:1").schedule_cancellation("sub_1")
 
 
 class TestPolarRevokeSubscription:

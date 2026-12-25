@@ -636,54 +636,6 @@ def test_polar_without_paid_subscription_falls_back_to_granted_access(
     assert sub["source"] == "granted_access"
 
 
-def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
-    monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
-    monkeypatch.setenv("POLAR_API_BASE", "https://polar.test")
-
-    def fake_get(
-        url: str,
-        *,
-        headers: dict[str, str],
-        timeout: float,
-    ) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={
-                "id": "cust_1",
-                "active_subscriptions": [
-                    {
-                        "id": "sub_premium",
-                        "product_id": "prod_premium_monthly",
-                        "status": "active",
-                        "current_period_start": "2026-06-01T00:00:00Z",
-                        "current_period_end": "2026-07-01T00:00:00Z",
-                        "created_at": "2026-06-01T00:00:00Z",
-                        "canceled_at": None,
-                    }
-                ],
-            },
-            request=httpx.Request("GET", url),
-        )
-
-    revoked: list[str] = []
-
-    def fake_delete(
-        url: str,
-        *,
-        headers: dict[str, str],
-        timeout: float,
-    ) -> httpx.Response:
-        revoked.append(url)
-        return httpx.Response(200, json={"id": "sub_premium"}, request=httpx.Request("DELETE", url))
-
-    monkeypatch.setattr(httpx, "get", fake_get)
-    monkeypatch.setattr(httpx, "delete", fake_delete)
-
-    assert SubscriptionBilling().cancel_subscription("user-1") is True
-    assert revoked == ["https://polar.test/v1/subscriptions/sub_premium"]
-
-
 # ---------------------------------------------------------------------------
 # New checkouts must not use an unqualified Stripe fallback.
 # ---------------------------------------------------------------------------

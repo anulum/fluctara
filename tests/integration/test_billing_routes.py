@@ -1393,7 +1393,7 @@ def test_complete_already_completed() -> None:
 
 
 class _RevokingPolarBilling:
-    """Polar-mode engine stand-in: revokes at once and records audited webhook events."""
+    """Polar-mode engine stand-in that records audited webhook events."""
 
     provider = "polar"
     polar_webhook_secret = "whsec_" + base64.b64encode(b"fedcba9876543210fedcba9876543210").decode()
@@ -1401,23 +1401,6 @@ class _RevokingPolarBilling:
     def __init__(self) -> None:
         self.audited: list[tuple[str, dict[str, object]]] = []
         self.invalidated: list[str] = []
-
-    def get_subscription(self, user_id: str) -> dict[str, object]:
-        """Return the live provider subscription captured before revocation."""
-        return {
-            "subscription_id": "polar-sub-revoke",
-            "user_id": user_id,
-            "tier": "PREMIUM",
-            "status": "active",
-            "interval": "monthly",
-            "current_period_start": "2026-09-13T00:00:00+00:00",
-            "current_period_end": "2026-10-13T00:00:00+00:00",
-            "created_at": "2026-09-13T00:00:00+00:00",
-        }
-
-    def cancel_subscription(self, _: str) -> bool:
-        """Report that the provider accepted the revocation."""
-        return True
 
     def record_webhook(
         self, event_type: str, data: dict[str, object], result: dict[str, object]
@@ -1430,15 +1413,14 @@ class _RevokingPolarBilling:
         self.invalidated.append(user_id)
 
 
-def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
+def test_polar_events_announce_the_end_of_access_once(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Polar revokes immediately, so the notice must not promise access until the period end.
+    """An ended membership must not be announced with access until the period end.
 
-    Found in the Polar sandbox: the route queued "access remains available until" the
-    period end for an immediate revocation. The customer's cancel and the provider's
-    ``subscription.canceled`` and ``subscription.revoked`` events now yield one ended notice.
+    Polar reports one end with both ``subscription.canceled`` and ``subscription.revoked``;
+    together they yield one notice that paid access has ended.
     """
     _enable_polar_mode(monkeypatch, tmp_path)
     reset_user_store()
@@ -1449,7 +1431,6 @@ def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
     client = TestClient(create_app(), base_url="https://testserver")
     client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
 
-    assert client.post("/api/v1/billing/subscription/cancel").json() == {"ok": True}
     ended = {
         "id": "polar-sub-revoke",
         "status": "canceled",

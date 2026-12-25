@@ -119,18 +119,16 @@ Subscriptions
    * - POST
      - ``/subscription/cancel``
      - ---
-     - Cancel an active subscription. Returns ``{"ok": true}`` on
-       success, ``{"ok": false}`` if no active subscription found. When a
-       stored account row exists, a successful cancellation queues a notice
-       using only bounded subscription metadata captured before cancellation:
-       in Polar mode the subscription is revoked at once, so the notice is
-       ``billing.subscription_ended`` and shares its idempotency key with the
-       provider's own cancellation events; in Stripe mode the route asks Stripe
-       to cancel at the period end, and the provider's
-       ``customer.subscription.updated`` event announces it; demo and legacy rows
-       without a Stripe id keep access until the period end and queue
-       ``billing.subscription_cancelled`` here. A refused Stripe request returns
-       503 and changes nothing.
+     - Cancel an active subscription at the end of the paid period; access
+       lasts until then. Returns ``{"ok": true}`` on success, ``{"ok": false}``
+       if no active subscription found. In Polar and Stripe mode the provider
+       schedules the end, and its ``subscription.canceled`` or
+       ``customer.subscription.updated`` event queues
+       ``billing.subscription_cancelled``. Demo and legacy rows without a Stripe
+       id queue that notice here, for a stored account row and from bounded
+       subscription metadata captured before cancellation. Cancelling again
+       changes nothing. A refused provider request returns 503 and changes
+       nothing.
    * - GET
      - ``/tier``
      - ---

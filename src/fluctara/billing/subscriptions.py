@@ -573,8 +573,9 @@ class SubscriptionBilling:
     def cancel_subscription(self, user_id: str) -> bool:
         """Cancel the account's subscription at the active provider.
 
-        Polar revokes at once. Stripe schedules the end at the period end before the local
-        row is marked, so a refused provider call leaves both unchanged. Demo and
+        Access lasts until the paid period ends, whichever provider holds the subscription.
+        Polar keeps the only record of its subscriptions. Stripe schedules the end before
+        the local row is marked, so a refused provider call leaves both unchanged. Demo and
         rows without a Stripe id are scheduled locally.
         """
         if self.provider == "polar":
@@ -584,9 +585,9 @@ class SubscriptionBilling:
                 self.invalidate_subscription(user_id)
                 return False
             try:
-                return self._polar().revoke_subscription(cast(str, sub["subscription_id"]))
+                return self._polar().schedule_cancellation(cast(str, sub["subscription_id"]))
             finally:
-                # Revoked, refused or unknown: the cached answer is stale either way.
+                # Scheduled, refused or unknown: the cached answer is stale either way.
                 self.invalidate_subscription(user_id)
         latest = self._store.get_latest_subscription_for_user(user_id)
         if latest is None or latest.get("status") != "active":
