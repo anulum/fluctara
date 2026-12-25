@@ -69,7 +69,7 @@ export class WasmArtifactPipeline {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -90,7 +90,7 @@ export class WasmArtifactPipeline {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             return WasmArtifactPipeline.__wrap(r0);
         } finally {
@@ -183,7 +183,7 @@ export class WasmArtifactPipeline {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmArtifactPipelineFinalization.register(this, this.__wbg_ptr, this);
@@ -226,7 +226,7 @@ export class WasmArtifactPipeline {
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
             if (r3) {
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             var v4 = getArrayF64FromWasm0(r0, r1).slice();
             wasm.__wbindgen_export(r0, r1 * 8, 8);
@@ -278,7 +278,7 @@ export class WasmAudioSynthesizer {
      */
     generate_binaural(carrier_hz, beat_hz, amplitude, num_samples) {
         const ret = wasm.wasmaudiosynthesizer_generate_binaural(this.__wbg_ptr, carrier_hz, beat_hz, amplitude, num_samples);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
@@ -295,7 +295,7 @@ export class WasmAudioSynthesizer {
      */
     generate_isochronic(carrier_hz, pulse_hz, amplitude, duty_cycle, num_samples) {
         const ret = wasm.wasmaudiosynthesizer_generate_isochronic(this.__wbg_ptr, carrier_hz, pulse_hz, amplitude, duty_cycle, num_samples);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Construct a synthesizer generating at `sample_rate` hertz.
@@ -316,7 +316,7 @@ export class WasmAudioSynthesizer {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmAudioSynthesizerFinalization.register(this, this.__wbg_ptr, this);
@@ -362,7 +362,7 @@ export class WasmBurgArPredictor {
      */
     coefficients() {
         const ret = wasm.wasmburgarpredictor_coefficients(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Fit Burg AR(p) parameters and return the one-step prediction error variance.
@@ -376,7 +376,7 @@ export class WasmBurgArPredictor {
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
             if (r3) {
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             return r0;
         } finally {
@@ -396,9 +396,9 @@ export class WasmBurgArPredictor {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -418,7 +418,7 @@ export class WasmBurgArPredictor {
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
             if (r3) {
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             return r0;
         } finally {
@@ -438,7 +438,7 @@ export class WasmBurgArPredictor {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmBurgArPredictorFinalization.register(this, this.__wbg_ptr, this);
@@ -460,7 +460,7 @@ export class WasmBurgArPredictor {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -477,7 +477,7 @@ export class WasmBurgArPredictor {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -489,7 +489,7 @@ export class WasmBurgArPredictor {
      */
     reflection_coefficients() {
         const ret = wasm.wasmburgarpredictor_reflection_coefficients(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Reset all buffered history and fitted parameters.
@@ -532,7 +532,7 @@ export class WasmClosedLoopEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -568,7 +568,7 @@ export class WasmClosedLoopEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -587,7 +587,7 @@ export class WasmClosedLoopEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -614,7 +614,7 @@ export class WasmClosedLoopEngine {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmClosedLoopEngineFinalization.register(this, this.__wbg_ptr, this);
@@ -637,9 +637,9 @@ export class WasmClosedLoopEngine {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -685,7 +685,7 @@ export class WasmClosedLoopEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -705,7 +705,7 @@ export class WasmClosedLoopEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -724,7 +724,7 @@ export class WasmClosedLoopEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -746,7 +746,7 @@ export class WasmClosedLoopEngine {
      */
     telemetry() {
         const ret = wasm.wasmclosedloopengine_telemetry(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
 }
 if (Symbol.dispose) WasmClosedLoopEngine.prototype[Symbol.dispose] = WasmClosedLoopEngine.prototype.free;
@@ -790,7 +790,7 @@ export class WasmCompiledKuramoto {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmCompiledKuramotoFinalization.register(this, this.__wbg_ptr, this);
@@ -805,7 +805,7 @@ export class WasmCompiledKuramoto {
      */
     phase_bits() {
         const ret = wasm.wasmcompiledkuramoto_phase_bits(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Return a copy of the current oscillator phases in radians as a `Float64Array`.
@@ -813,7 +813,7 @@ export class WasmCompiledKuramoto {
      */
     phases() {
         const ret = wasm.wasmcompiledkuramoto_phases(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Reset solver state, delay history, metastability ring, and RNG to `t = 0`.
@@ -836,7 +836,7 @@ export class WasmCompiledKuramoto {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -855,7 +855,7 @@ export class WasmCompiledKuramoto {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -874,7 +874,7 @@ export class WasmCompiledKuramoto {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -892,9 +892,9 @@ export class WasmCompiledKuramoto {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -912,9 +912,9 @@ export class WasmCompiledKuramoto {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -965,7 +965,7 @@ export class WasmCompiledKuramotoV2 {
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
             if (r3) {
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             var v4 = getArrayF64FromWasm0(r0, r1).slice();
             wasm.__wbindgen_export(r0, r1 * 8, 8);
@@ -1013,7 +1013,7 @@ export class WasmCompiledKuramotoV2 {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmCompiledKuramotoV2Finalization.register(this, this.__wbg_ptr, this);
@@ -1073,9 +1073,9 @@ export class WasmCompiledKuramotoV2 {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1093,9 +1093,9 @@ export class WasmCompiledKuramotoV2 {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1140,7 +1140,7 @@ export class WasmLookaheadTruePeakLimiter {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmLookaheadTruePeakLimiterFinalization.register(this, this.__wbg_ptr, this);
@@ -1164,9 +1164,9 @@ export class WasmLookaheadTruePeakLimiter {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1243,7 +1243,7 @@ export class WasmLoopbackQualifier {
             var len6 = r1;
             if (r3) {
                 ptr6 = 0; len6 = 0;
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             deferred7_0 = ptr6;
             deferred7_1 = len6;
@@ -1268,9 +1268,9 @@ export class WasmLoopbackQualifier {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1304,7 +1304,7 @@ export class WasmLoopbackQualifier {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmLoopbackQualifierFinalization.register(this, this.__wbg_ptr, this);
@@ -1319,7 +1319,7 @@ export class WasmLoopbackQualifier {
      */
     probe_samples() {
         const ret = wasm.wasmloopbackqualifier_probe_samples(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Return the configured sample rate in hertz.
@@ -1361,7 +1361,7 @@ export class WasmMonauralBeatGenerator {
      */
     generate_interleaved(num_frames) {
         const ret = wasm.wasmmonauralbeatgenerator_generate_interleaved(this.__wbg_ptr, num_frames);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Construct a monaural-beat generator at `sample_rate_hz`.
@@ -1378,7 +1378,7 @@ export class WasmMonauralBeatGenerator {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmMonauralBeatGeneratorFinalization.register(this, this.__wbg_ptr, this);
@@ -1406,7 +1406,7 @@ export class WasmMonauralBeatGenerator {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -1453,7 +1453,7 @@ export class WasmPartitionedConvolver {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmPartitionedConvolverFinalization.register(this, this.__wbg_ptr, this);
@@ -1479,7 +1479,7 @@ export class WasmPartitionedConvolver {
         const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.wasmpartitionedconvolver_process(this.__wbg_ptr, ptr0, len0);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Reset input overlap memory and frequency-domain delay lines to zero.
@@ -1543,7 +1543,7 @@ export class WasmSensorProjector {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -1561,9 +1561,9 @@ export class WasmSensorProjector {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1583,9 +1583,9 @@ export class WasmSensorProjector {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1620,9 +1620,9 @@ export class WasmSensorProjector {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1659,7 +1659,7 @@ export class WasmShokzBoneConductionRouter {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmShokzBoneConductionRouterFinalization.register(this, this.__wbg_ptr, this);
@@ -1701,9 +1701,9 @@ export class WasmShokzBoneConductionRouter {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1764,7 +1764,7 @@ export class WasmSleepCueGate {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmSleepCueGateFinalization.register(this, this.__wbg_ptr, this);
@@ -1780,7 +1780,7 @@ export class WasmSleepCueGate {
      */
     observe_imu_motion(imu_delta_g) {
         const ret = wasm.wasmsleepcuegate_observe_imu_motion(this.__wbg_ptr, imu_delta_g);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Reset all filter state, hysteresis, and arousal cooldown counters.
@@ -1794,7 +1794,7 @@ export class WasmSleepCueGate {
      */
     snapshot() {
         const ret = wasm.wasmsleepcuegate_snapshot(this.__wbg_ptr);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Ingest a contiguous block of EEG samples (`µV`), returning the final 10-element snapshot.
@@ -1811,9 +1811,9 @@ export class WasmSleepCueGate {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1826,7 +1826,7 @@ export class WasmSleepCueGate {
      */
     update_sample(eeg_uv, imu_delta_g) {
         const ret = wasm.wasmsleepcuegate_update_sample(this.__wbg_ptr, eeg_uv, imu_delta_g);
-        return ret;
+        return takeObject(ret);
     }
 }
 if (Symbol.dispose) WasmSleepCueGate.prototype[Symbol.dispose] = WasmSleepCueGate.prototype.free;
@@ -1860,7 +1860,7 @@ export class WasmSpatialAmProcessor {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmSpatialAmProcessorFinalization.register(this, this.__wbg_ptr, this);
@@ -1884,9 +1884,9 @@ export class WasmSpatialAmProcessor {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -1910,7 +1910,7 @@ export class WasmSpatialAmProcessor {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -1955,7 +1955,7 @@ export class WasmSspeForecaster {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmSspeForecasterFinalization.register(this, this.__wbg_ptr, this);
@@ -1977,9 +1977,9 @@ export class WasmSspeForecaster {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -2005,9 +2005,9 @@ export class WasmSspeForecaster {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -2025,9 +2025,9 @@ export class WasmSspeForecaster {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -2085,7 +2085,7 @@ export class WasmStereoPartitionedConvolver {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmStereoPartitionedConvolverFinalization.register(this, this.__wbg_ptr, this);
@@ -2109,9 +2109,9 @@ export class WasmStereoPartitionedConvolver {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -2133,7 +2133,7 @@ export class WasmStereoPartitionedConvolver {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -2169,7 +2169,7 @@ export class WasmSymmetricDcBlocker {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmSymmetricDcBlockerFinalization.register(this, this.__wbg_ptr, this);
@@ -2193,9 +2193,9 @@ export class WasmSymmetricDcBlocker {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -2241,7 +2241,7 @@ export class WasmTactileProfileShaper {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -2265,7 +2265,7 @@ export class WasmTactileProfileShaper {
             var len1 = r1;
             if (r3) {
                 ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             deferred2_0 = ptr1;
             deferred2_1 = len1;
@@ -2310,7 +2310,7 @@ export class WasmTactileProfileShaper {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmTactileProfileShaperFinalization.register(this, this.__wbg_ptr, this);
@@ -2328,7 +2328,7 @@ export class WasmTactileProfileShaper {
         const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.wasmtactileprofileshaper_process_block(this.__wbg_ptr, ptr0, len0);
-        return ret;
+        return takeObject(ret);
     }
     /**
      * Reset crossover filters, resonance notch, and vibration-dose accumulators.
@@ -2384,7 +2384,7 @@ export class WasmTonnetzHarmonyEngine {
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
             if (r3) {
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             var v1 = getArrayF64FromWasm0(r0, r1).slice();
             wasm.__wbindgen_export(r0, r1 * 8, 8);
@@ -2409,7 +2409,7 @@ export class WasmTonnetzHarmonyEngine {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -2437,7 +2437,7 @@ export class WasmTonnetzHarmonyEngine {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmTonnetzHarmonyEngineFinalization.register(this, this.__wbg_ptr, this);
@@ -2460,7 +2460,7 @@ export class WasmTonnetzHarmonyEngine {
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
             if (r3) {
-                throw takeFromExternrefTable0(r2);
+                throw takeObject(r2);
             }
             var v1 = getArrayF32FromWasm0(r0, r1).slice();
             wasm.__wbindgen_export(r0, r1 * 4, 4);
@@ -2543,7 +2543,7 @@ export class WasmVirtualBassProcessor {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmVirtualBassProcessorFinalization.register(this, this.__wbg_ptr, this);
@@ -2567,9 +2567,9 @@ export class WasmVirtualBassProcessor {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
-            return takeFromExternrefTable0(r0);
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -2619,7 +2619,7 @@ export class WasmVocalToningTracker {
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             if (r2) {
-                throw takeFromExternrefTable0(r1);
+                throw takeObject(r1);
             }
             this.__wbg_ptr = r0;
             WasmVocalToningTrackerFinalization.register(this, this.__wbg_ptr, this);
@@ -2656,7 +2656,7 @@ export class WasmVocalToningTracker {
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
-                throw takeFromExternrefTable0(r0);
+                throw takeObject(r0);
             }
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
@@ -3276,7 +3276,7 @@ export function wasm_analyze_vocal_toning_frame(samples, sample_rate_hz, target_
         var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
         var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
         if (r3) {
-            throw takeFromExternrefTable0(r2);
+            throw takeObject(r2);
         }
         var v5 = getArrayF64FromWasm0(r0, r1).slice();
         wasm.__wbindgen_export(r0, r1 * 8, 8);
@@ -3304,7 +3304,7 @@ export function wasm_tactile_profiles_json() {
         var len1 = r1;
         if (r3) {
             ptr1 = 0; len1 = 0;
-            throw takeFromExternrefTable0(r2);
+            throw takeObject(r2);
         }
         deferred2_0 = ptr1;
         deferred2_1 = len1;
@@ -3334,7 +3334,7 @@ export function wasm_tuning_lattice_frequency_hz(lattice, anchor_hz, degree) {
         var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
         var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
         if (r3) {
-            throw takeFromExternrefTable0(r2);
+            throw takeObject(r2);
         }
         return r0;
     } finally {
@@ -3346,7 +3346,7 @@ function __wbg_get_imports() {
         __proto__: null,
         __wbg_Error_562e9416b3d784fb: function(arg0, arg1) {
             const ret = Error(getStringFromWasm0(arg0, arg1));
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg___wbindgen_throw_a69a1cfc42edeaa0: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
@@ -3364,40 +3364,40 @@ function __wbg_get_imports() {
         },
         __wbg_new_6c8302ee24a11b7b: function() {
             const ret = new Object();
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_new_bb74001155cb8ca8: function() {
             const ret = new Error();
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_new_faf1c9a2329cf89c: function() {
             const ret = new Array();
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_new_from_slice_4bd4024164ba6f8a: function(arg0, arg1) {
             const ret = new Float64Array(getArrayF64FromWasm0(arg0, arg1));
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_new_from_slice_583ed92f9846c7db: function(arg0, arg1) {
             const ret = new Float32Array(getArrayF32FromWasm0(arg0, arg1));
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_new_from_slice_8566c91220d7adf7: function(arg0, arg1) {
             const ret = new BigUint64Array(getArrayU64FromWasm0(arg0, arg1));
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_new_with_length_b48048cd23ad86d6: function(arg0) {
             const ret = new Float32Array(arg0 >>> 0);
-            return ret;
+            return addHeapObject(ret);
         },
         __wbg_set_7bc5962bc5c5e39a: function(arg0, arg1, arg2) {
-            arg0[arg1 >>> 0] = arg2;
+            getObject(arg0)[arg1 >>> 0] = takeObject(arg2);
         },
         __wbg_set_e4b9a833d288759a: function(arg0, arg1, arg2) {
-            arg0[arg1] = arg2;
+            getObject(arg0)[takeObject(arg1)] = takeObject(arg2);
         },
         __wbg_stack_575c4e0918581b9c: function(arg0, arg1) {
-            const ret = arg1.stack;
+            const ret = getObject(arg1).stack;
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
             const len1 = WASM_VECTOR_LEN;
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
@@ -3406,25 +3406,24 @@ function __wbg_get_imports() {
         __wbindgen_generic_0000000000000001: function(arg0) {
             // Cast intrinsic for `F64 -> Externref`.
             const ret = arg0;
-            return ret;
+            return addHeapObject(ret);
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
-            return ret;
+            return addHeapObject(ret);
         },
         __wbindgen_generic_0000000000000003: function(arg0) {
             // Cast intrinsic for `U64 -> Externref`.
             const ret = BigInt.asUintN(64, arg0);
-            return ret;
+            return addHeapObject(ret);
         },
-        __wbindgen_init_externref_table: function() {
-            const table = wasm.__wbindgen_externrefs;
-            table.set(0, undefined);
-            table.set(1024, undefined);
-            table.set(1025, null);
-            table.set(1026, true);
-            table.set(1027, false);
+        __wbindgen_object_clone_ref: function(arg0) {
+            const ret = getObject(arg0);
+            return addHeapObject(ret);
+        },
+        __wbindgen_object_drop_ref: function(arg0) {
+            takeObject(arg0);
         },
     };
     return {
@@ -3497,6 +3496,21 @@ const WasmVocalToningTrackerFinalization = (typeof FinalizationRegistry === 'und
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmvocaltoningtracker_free(ptr, 1));
 
+function addHeapObject(obj) {
+    if (heap_next === heap.length) heap.push(heap.length + 1);
+    const idx = heap_next;
+    heap_next = heap[idx];
+
+    heap[idx] = obj;
+    return idx;
+}
+
+function dropObject(idx) {
+    if (idx < 1028) return;
+    heap[idx] = heap_next;
+    heap_next = idx;
+}
+
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
@@ -3512,9 +3526,8 @@ function getArrayJsValueFromWasm0(ptr, len) {
     const mem = getDataViewMemory0();
     const result = [];
     for (let i = ptr; i < ptr + 4 * len; i += 4) {
-        result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+        result.push(takeObject(mem.getUint32(i, true)));
     }
-    wasm.__wbindgen_export5(ptr, len);
     return result;
 }
 
@@ -3584,6 +3597,13 @@ function getUint8ArrayMemory0() {
     return cachedUint8ArrayMemory0;
 }
 
+function getObject(idx) { return heap[idx]; }
+
+let heap = new Array(1024).fill(undefined);
+heap.push(undefined, null, true, false);
+
+let heap_next = heap.length;
+
 function isLikeNone(x) {
     return x === undefined || x === null;
 }
@@ -3639,10 +3659,10 @@ function passStringToWasm0(arg, malloc, realloc) {
     return ptr;
 }
 
-function takeFromExternrefTable0(idx) {
-    const value = wasm.__wbindgen_externrefs.get(idx);
-    wasm.__wbindgen_export4(idx);
-    return value;
+function takeObject(idx) {
+    const ret = getObject(idx);
+    dropObject(idx);
+    return ret;
 }
 
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -3684,7 +3704,6 @@ function __wbg_finalize_init(instance, module) {
     cachedFloat32ArrayMemory0 = null;
     cachedFloat64ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
-    wasm.__wbindgen_start();
     return wasm;
 }
 

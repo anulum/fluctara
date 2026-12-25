@@ -460,7 +460,10 @@ def rebuild(repo: Path, rustc: str, workdir: Path) -> dict[str, dict[str, int | 
         "unknown",
     )
     registry = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry" / "src"
+    # The AudioWorklet instantiates its engine without imports. With reference types the
+    # generated module asks JavaScript to set up a table first.
     env["RUSTFLAGS"] = (
+        "-Ctarget-feature=-reference-types "
         f"--remap-path-prefix={sysroot}/lib/rustlib/src/rust=/rustc/{commit} "
         f"--remap-path-prefix={registry}=/cargo/registry/src"
     )

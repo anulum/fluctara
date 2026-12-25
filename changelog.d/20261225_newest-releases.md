@@ -17,7 +17,9 @@ Fluctara — Newest releases of libraries and tools
 - Registration with a passkey now offers ES384 before the algorithms offered
   until now. Keys that are already registered stay valid.
 - Both Cargo locks moved to the newest compatible crates, and the browser engine
-  was built again with wasm-bindgen 0.2.131 and wasm-pack 0.15.2.
+  was built again with wasm-bindgen 0.2.131 and wasm-pack 0.15.2. Both builds
+  leave out reference types, so the engine of the audio thread still needs no
+  import.
 - Semgrep 1.190.0, Kani 0.69.0, Lean 4.37.1, the Codecov action 7.2.0 and three
   rebuilt base images replace their predecessors in the workflows.
 - `stripe` stays at 15.6.1 in the typing lock: release 16 removed the parameter
