@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Tests: a cancelled membership lasts until the paid period ends
-"""A cancelled membership keeps its access until the paid period ends.
+"""A cancelled membership lasts until the paid period ends, a refunded one ends at once.
 
 A local HTTP server keeps the state that Polar would keep and refuses a second cancellation
 as Polar does. The routes, the account store and the mail outbox are the real ones.
@@ -24,9 +24,11 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from fluctara.api.v1 import billing
 from fluctara.mail.provider import reset_mail_provider
@@ -46,6 +48,7 @@ class PolarState:
 
     known: bool = True
     scheduled: bool = False
+    ended: bool = False
     outage: bool = False
     changes: list[dict[str, object]] = field(default_factory=list)
 
@@ -90,7 +93,8 @@ def member(tmp_path: Path) -> Iterator[Member]:
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            subscriptions = [polar.subscription()] if polar.known else []
+            active = polar.known and not polar.ended
+            subscriptions = [polar.subscription()] if active else []
             self._answer(200, {"id": "customer-1", "active_subscriptions": subscriptions})
 
         def do_PATCH(self) -> None:
@@ -102,6 +106,16 @@ def member(tmp_path: Path) -> Iterator[Member]:
                 self._answer(403, {"error": "AlreadyCanceledSubscription"})
             else:
                 polar.scheduled = True
+                self._answer(200, polar.subscription())
+
+        def do_DELETE(self) -> None:
+            polar.changes.append({"path": self.path, "ended": True})
+            if polar.outage:
+                self._answer(500, {"error": "ServerError"})
+            elif polar.ended:
+                self._answer(403, {"error": "AlreadyCanceledSubscription"})
+            else:
+                polar.ended = True
                 self._answer(200, polar.subscription())
 
         def _answer(self, status: int, body: dict[str, object]) -> None:
@@ -169,8 +183,8 @@ def test_a_cancelled_membership_lasts_until_the_paid_period_ends(member: Member)
             "metadata": {"user_id": member.user_id, "tier": "PREMIUM", "interval": "monthly"},
         },
     }
-    for message in ("msg-1", "msg-2"):
-        answer = _polar_signed_post(member.client, WEBHOOK_SECRET, event, message)
+    for _ in range(2):
+        answer = _polar_signed_post(member.client, WEBHOOK_SECRET, event, f"msg-{uuid4().hex}")
         assert answer.json()["action"] == "subscription_cancelled_notified"
     ((template, text),) = member.notices()
     assert template == "billing.subscription_cancelled"
@@ -199,3 +213,82 @@ def test_an_account_without_a_membership_has_nothing_to_cancel(member: Member) -
     member.polar.known = False
     assert member.client.post("/api/v1/billing/subscription/cancel").json() == {"ok": False}
     assert member.polar.changes == []
+
+
+def _refund(
+    member: Member, changes: dict[str, object] | None = None, message: str = ""
+) -> Response:
+    """Send the signed event of a refund; the order paid for the period that runs now.
+
+    Every message has a number of its own, because the route answers a repeated one from memory.
+    """
+    order = {
+        "id": "order-1",
+        "status": "refunded",
+        "billing_reason": "subscription_cycle",
+        "subscription_id": "sub-1",
+        "created_at": "2026-11-30T23:58:00Z",
+        "subscription": {"current_period_start": "2026-12-01T00:00:00Z"},
+        "metadata": {"user_id": member.user_id},
+        **(changes or {}),
+    }
+    return _polar_signed_post(
+        member.client,
+        WEBHOOK_SECRET,
+        {"type": "order.refunded", "data": order},
+        message or f"msg-{uuid4().hex}",
+    )
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_a_full_refund_of_the_running_period_ends_the_membership(
+    member: Member, scheduled: bool
+) -> None:
+    """The money went back, so the access goes, also when only its end was scheduled."""
+    member.polar.scheduled = scheduled
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "PREMIUM"}
+
+    assert _refund(member).json()["action"] == "refunded_membership_ended"
+
+    assert member.polar.changes == [{"path": "/v1/subscriptions/sub-1", "ended": True}]
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}
+    # A second event about the same end asks again and is told that it has ended.
+    assert _refund(member).json()["action"] == "refunded_membership_ended"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": "partially_refunded"},
+        {"billing_reason": "subscription_update"},
+        {"billing_reason": "purchase", "subscription_id": None},
+        {"created_at": "2026-11-01T00:00:00Z"},
+    ],
+    ids=["partial", "upgrade", "no membership", "earlier period"],
+)
+def test_every_other_refund_keeps_the_membership(
+    member: Member, changes: dict[str, object]
+) -> None:
+    """The running period is still paid."""
+    assert _refund(member, changes).json()["action"] == "refund_kept_access"
+    assert member.polar.changes == []
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "PREMIUM"}
+
+
+@pytest.mark.parametrize("changes", [{"created_at": None}, {"subscription": None}])
+def test_a_refund_without_a_period_counts_as_the_running_one(
+    member: Member, changes: dict[str, object]
+) -> None:
+    """Money that went back is not answered with access because a time is missing."""
+    assert _refund(member, changes).json()["action"] == "refunded_membership_ended"
+
+
+def test_a_refund_that_cannot_be_applied_is_sent_again(member: Member) -> None:
+    """During an outage the event is refused, and the same event succeeds afterwards."""
+    message = f"msg-{uuid4().hex}"
+    member.polar.outage = True
+    assert _refund(member, message=message).status_code == 503
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "PREMIUM"}
+    member.polar.outage = False
+    assert _refund(member, message=message).json()["action"] == "refunded_membership_ended"
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}

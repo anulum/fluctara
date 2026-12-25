@@ -600,6 +600,25 @@ class SubscriptionBilling:
             datetime.now(UTC).isoformat(),
         )
 
+    def end_refunded_subscription(self, subscription_id: str) -> bool:
+        """End a Polar subscription whose running period was refunded in full.
+
+        Parameters
+        ----------
+        subscription_id : str
+            Polar subscription named by the verified refund event.
+
+        Returns
+        -------
+        bool
+            True when the subscription has ended, False when Polar does not know it.
+
+        Notes
+        -----
+        ``BillingProviderError`` — Polar could not be asked, so the event has to be sent again.
+        """
+        return self._polar().revoke_subscription(subscription_id)
+
     def get_invoices(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
         """Return the subject's newest ``limit`` invoices from the billing store."""
         return self._store.list_invoices(user_id, limit)

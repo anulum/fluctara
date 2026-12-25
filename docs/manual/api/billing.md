@@ -110,7 +110,7 @@ Configure this URL at the provider: `https://api.fluctara.com/api/v1/billing/web
 
 ### Polar events
 
-The signature is verified before any field is read. Both Polar secret derivations are accepted: the specification-native `whsec_` secret of current endpoints and the literal secret of endpoints created before Polar's migration. Membership rights are never taken from the event; they are read from the live Polar customer state on each request, so a duplicated, late or out-of-order event cannot grant or remove access. Events only drive notices:
+The signature is verified before any field is read. Both Polar secret derivations are accepted: the specification-native `whsec_` secret of current endpoints and the literal secret of endpoints created before Polar's migration. Membership rights are never taken from the event; they are read from the live Polar customer state on each request, so a duplicated, late or out-of-order event cannot grant access. Events drive notices; only a full refund of the running period also ends a subscription:
 
 - `subscription.created`, `subscription.active` — `billing.subscription_active`, once per subscription.
 - `subscription.canceled` while the subscription is still active with a future `ends_at` — `billing.subscription_cancelled`, stating access until `ends_at`; keyed by the cancellation time, so a cancellation made again after a withdrawal is announced again.
@@ -118,6 +118,7 @@ The signature is verified before any field is read. Both Polar secret derivation
 - `subscription.revoked`, or `subscription.canceled` with status `canceled` or an `ended_at` — `billing.subscription_ended`, once per subscription whatever reports the end.
 - `subscription.past_due` — `billing.payment_failed`, keyed by `past_due_at` so failures in different periods each notify.
 - `order.paid` — `billing.invoice_available`, once per order.
+- `order.refunded` — a full refund (`status` `refunded`) of the order that paid for the running period (`billing_reason` `subscription_create` or `subscription_cycle`) ends the subscription at Polar at once, because Polar returns the money and keeps the subscription. Its own events then announce the end. A partial refund, a refund of an earlier period and a refund of an upgrade keep access. When Polar cannot be reached the route answers `503`, so the event is sent again.
 - All other events — acknowledged with `{"action": "ignored"}`.
 
 Each Polar event is audited under its Standard Webhooks message id with the Polar object id beside it, so a redelivery keeps one row and every update of one subscription keeps its own.

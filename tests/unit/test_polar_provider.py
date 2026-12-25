@@ -415,6 +415,10 @@ class TestPolarRevokeSubscription:
         with _server(status=404, body=b"{}") as (base, _):
             assert _provider(base).revoke_subscription("sub_missing") is False
 
+    def test_a_subscription_that_has_ended_is_success(self) -> None:
+        with _server(status=403, body=b'{"error":"AlreadyCanceledSubscription"}') as (base, _):
+            assert _provider(base).revoke_subscription("sub_1") is True
+
     def test_a_rejected_revocation_refuses(self) -> None:
         with (
             _server(status=500, body=b"boom") as (base, _),

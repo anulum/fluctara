@@ -351,11 +351,12 @@ class PolarProvider:
         return True
 
     def revoke_subscription(self, subscription_id: str) -> bool:
-        """Revoke one subscription at Polar.
+        """End one subscription at Polar at once.
 
         A subscription Polar does not know is reported as not revoked rather
-        than as success, so a cancellation is never claimed for a record the
-        provider never had.
+        than as success, so an end is never claimed for a record the provider
+        never had. Polar refuses to end a subscription twice; that answer means it
+        has ended, also when it was only scheduled before, and is success.
 
         Parameters
         ----------
@@ -365,7 +366,7 @@ class PolarProvider:
         Returns
         -------
         bool
-            True when Polar accepted the revocation, False when it was unknown.
+            True when the subscription has ended, False when it was unknown.
 
         Raises
         ------
@@ -382,6 +383,8 @@ class PolarProvider:
             raise BillingProviderError("Polar subscription could not be canceled") from exc
         if response.status_code == 404:
             return False
+        if response.status_code == 403 and _error_code(response) == "AlreadyCanceledSubscription":
+            return True
         try:
             response.raise_for_status()
         except httpx.HTTPError as exc:

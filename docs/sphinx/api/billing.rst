@@ -212,7 +212,8 @@ derivations are accepted: the specification-native ``whsec_`` secret of current
 endpoints and the literal secret of endpoints created before Polar's migration.
 Membership rights are never taken from the event; they are read from the live
 Polar customer state on each request, so a duplicated, late or out-of-order
-event cannot grant or remove access. Events only drive notices:
+event cannot grant access. Events drive notices; only a full refund of the
+running period also ends a subscription:
 
 - ``subscription.created``, ``subscription.active`` —
   ``billing.subscription_active``, once per subscription.
@@ -228,6 +229,13 @@ event cannot grant or remove access. Events only drive notices:
 - ``subscription.past_due`` — ``billing.payment_failed``, keyed by
   ``past_due_at`` so failures in different periods each notify.
 - ``order.paid`` — ``billing.invoice_available``, once per order.
+- ``order.refunded`` — a full refund (``status`` ``refunded``) of the order that
+  paid for the running period (``billing_reason`` ``subscription_create`` or
+  ``subscription_cycle``) ends the subscription at Polar at once, because Polar
+  returns the money and keeps the subscription. Its own events then announce the
+  end. A partial refund, a refund of an earlier period and a refund of an upgrade
+  keep access. When Polar cannot be reached the route answers ``503``, so the
+  event is sent again.
 - All other events — acknowledged with ``{"action": "ignored"}``.
 
 Each Polar event is audited under its Standard Webhooks message id with the Polar

@@ -25,7 +25,8 @@ avoid double-sending the same confirmation.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from fluctara.billing.subscriptions import Subscription
@@ -38,6 +39,11 @@ SUBSCRIPTION_CANCELLED_EVENTS = frozenset({"subscription.canceled", "subscriptio
 SUBSCRIPTION_RESUMED_EVENTS = frozenset({"subscription.uncanceled"})
 SUBSCRIPTION_PAST_DUE_EVENTS = frozenset({"subscription.past_due"})
 ORDER_PAID_EVENTS = frozenset({"order.paid"})
+ORDER_REFUNDED_EVENTS = frozenset({"order.refunded"})
+#: Orders that pay for a whole period. An upgrade or a metered order pays for less.
+PERIOD_BILLING_REASONS = frozenset({"subscription_create", "subscription_cycle"})
+#: An order is written close to the start of the period it pays for, not exactly at it.
+PERIOD_START_TOLERANCE = timedelta(days=1)
 
 
 class PolarWebhookError(RuntimeError):
@@ -113,6 +119,8 @@ class PolarWebhookOutcome:
     a distinct audit key: without it, every event of a given type would collapse
     onto one webhook-audit row. ``user_id`` is the account the event names, empty
     when it names none; the caller drops that account's cached membership answer.
+    ``refunded_subscription_id`` names the subscription whose running period was refunded in
+    full; the caller ends it, because Polar returns the money and keeps the subscription.
     """
 
     event_type: str
@@ -120,6 +128,7 @@ class PolarWebhookOutcome:
     ok: bool = True
     entity_id: str = ""
     user_id: str = ""
+    refunded_subscription_id: str = ""
 
 
 def verify_polar_event(payload: bytes, headers: Mapping[str, str], secret: str) -> dict[str, Any]:
@@ -199,6 +208,37 @@ def _has_ended(event_type: str, data: Any) -> bool:
     return _attr(data, "status", "") == "canceled" or bool(_attr(data, "ended_at", None))
 
 
+def _refunds_the_running_period(data: Any) -> bool:
+    """Whether a refunded order paid for the period the subscription is in now.
+
+    A refund of an earlier period leaves the running one paid. When the event gives no
+    readable time for the order or for the period, the order counts as the running one:
+    the money for the only known period went back.
+    """
+    period = _attr(data, "subscription", None)
+    try:
+        written = datetime.fromisoformat(_iso(_attr(data, "created_at", None)))
+        started = datetime.fromisoformat(_iso(_attr(period, "current_period_start", None)))
+        return written + PERIOD_START_TOLERANCE >= started
+    except TypeError, ValueError:
+        return True
+
+
+def _refund_outcome(kept: PolarWebhookOutcome, data: Any) -> PolarWebhookOutcome:
+    """Name the subscription to end when its running period was refunded in full."""
+    subscription_id = str(_attr(data, "subscription_id", "") or "")
+    if (
+        subscription_id
+        and _attr(data, "status", "") == "refunded"
+        and _attr(data, "billing_reason", "") in PERIOD_BILLING_REASONS
+        and _refunds_the_running_period(data)
+    ):
+        return replace(
+            kept, action="refunded_membership_ended", refunded_subscription_id=subscription_id
+        )
+    return kept
+
+
 class PolarWebhookProcessor:
     """Map verified Polar events onto the durable billing notification flow."""
 
@@ -273,14 +313,20 @@ class PolarWebhookProcessor:
                 occurrence=_iso(_attr(data, "past_due_at", None)),
             )
             return outcome("payment_failed_notified")
-        if event_type in ORDER_PAID_EVENTS:
-            self._flow.queue_invoice_available(
-                user=user,
-                provider=PROVIDER,
-                invoice_id=entity_id,
-                subscription_id=str(_attr(data, "subscription_id", "") or ""),
-                amount_paid_cents=int(_attr(data, "total_amount", 0) or 0),
-                currency=str(_attr(data, "currency", "usd") or "usd"),
-            )
-            return outcome("invoice_available_notified")
+        if event_type in ORDER_REFUNDED_EVENTS | ORDER_PAID_EVENTS:
+            return self._order(user, outcome("refund_kept_access"), data)
         return outcome("ignored")
+
+    def _order(self, user: User, kept: PolarWebhookOutcome, data: Any) -> PolarWebhookOutcome:
+        """Announce a paid order, or name the membership that a refunded one ends."""
+        if kept.event_type in ORDER_REFUNDED_EVENTS:
+            return _refund_outcome(kept, data)
+        self._flow.queue_invoice_available(
+            user=user,
+            provider=PROVIDER,
+            invoice_id=kept.entity_id,
+            subscription_id=str(_attr(data, "subscription_id", "") or ""),
+            amount_paid_cents=int(_attr(data, "total_amount", 0) or 0),
+            currency=str(_attr(data, "currency", "usd") or "usd"),
+        )
+        return replace(kept, action="invoice_available_notified")

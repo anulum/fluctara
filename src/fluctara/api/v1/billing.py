@@ -29,6 +29,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.billing.polar_webhook import (
     PolarWebhookError,
+    PolarWebhookOutcome,
     PolarWebhookProcessor,
     verify_polar_event,
 )
@@ -401,6 +402,36 @@ async def billing_webhook(request: Request) -> Any:
     return _handle_stripe_webhook(engine, raw, request)
 
 
+def _apply_polar_event(
+    engine: SubscriptionBilling, event: Any, webhook_id: str
+) -> PolarWebhookOutcome:
+    """Carry out one verified event that no other delivery holds, and record it."""
+    outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
+    # Polar returns the money of a refunded order and leaves the subscription running.
+    if outcome.refunded_subscription_id:
+        engine.end_refunded_subscription(outcome.refunded_subscription_id)
+    # Any verified event about an account may change its membership: drop the cached
+    # answer so the next admission asks Polar.
+    if outcome.user_id:
+        engine.invalidate_subscription(outcome.user_id)
+    # Record each provider event under its own audit key: the Standard Webhooks
+    # message id identifies one event, so a redelivery keeps one row while repeated
+    # updates of the same object each keep theirs. The Polar object id is kept for
+    # tracing. No customer PII is persisted here.
+    audit_payload = {
+        key: value
+        for key, value in (
+            ("id", webhook_id),
+            ("object_id", outcome.entity_id),
+        )
+        if value
+    }
+    engine.record_webhook(
+        outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
+    )
+    return outcome
+
+
 def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Request) -> Any:
     secret = engine.polar_webhook_secret
     if not secret:
@@ -437,28 +468,11 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
         # three known states fails closed, so the event is never processed unleased.
         raise HTTPException(status_code=400, detail="Invalid webhook signature")
     try:
-        outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(
-            event
-        )
-        # Any verified event about an account may change its membership: drop the cached
-        # answer so the next admission asks Polar.
-        if outcome.user_id:
-            engine.invalidate_subscription(outcome.user_id)
-        # Record each provider event under its own audit key: the Standard Webhooks
-        # message id identifies one event, so a redelivery keeps one row while repeated
-        # updates of the same object each keep theirs. The Polar object id is kept for
-        # tracing. No customer PII is persisted here.
-        audit_payload = {
-            key: value
-            for key, value in (
-                ("id", request.headers.get("webhook-id", "")),
-                ("object_id", outcome.entity_id),
-            )
-            if value
-        }
-        engine.record_webhook(
-            outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
-        )
+        outcome = _apply_polar_event(engine, event, webhook_id)
+    except BillingProviderError as exc:
+        # The refusal makes Polar send the event again.
+        release_webhook_delivery("polar", webhook_id, claim.token)
+        raise unavailable(MEMBERSHIP_UNAVAILABLE, exc, surface="membership refund") from exc
     except Exception:
         release_webhook_delivery("polar", webhook_id, claim.token)
         raise
