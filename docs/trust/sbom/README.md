@@ -70,13 +70,16 @@ Regenerate on: any runtime dependency change and any `fluctara-rs/Cargo.lock` ch
 
 Dependabot does not update the root Python locks (they are `uv pip compile`
 output it cannot rewrite), and CI's `pip-audit` runs only when a push reaches
-the hosted runners, which for this private repository happens only in a public
-window. The locks are therefore maintained on a fixed cadence:
+the hosted runners. The locks are therefore maintained by hand:
 
 - **Owner:** the FLUCTARA project manager seat.
 - **Same day:** when `pip-audit` reports a finding, locally or in CI, re-run the
   affected lock's recorded command with the fixed version allowed, then audit again.
-- **Monthly, first working day:** re-run every lock's recorded command with
+- **Before every push:** compare every pin of the repository with the newest
+  release at its source: Python and Rust locks, hooks, the tools the workflows
+  install, Actions and base images. Raise what is behind, or write down which
+  package holds it back.
+- **For every raise:** re-run every lock's recorded command with
   `--upgrade` added (without it uv keeps the pins already in the output file;
   uv leaves the flag out of the header), audit every lock locally, regenerate
   the runtime SBOM, and land the result as one commit through the normal gates.
