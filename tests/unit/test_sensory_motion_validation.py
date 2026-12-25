@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from itertools import product
 from pathlib import Path
@@ -195,3 +196,30 @@ def test_duplicate_target_masks(
     streams = capsys.readouterr()
     assert not streams.out
     assert "Identical selected mask in phases 50 and 60" in streams.err
+
+
+@pytest.mark.parametrize("filename", ["ref.nii", "target.nii", "series.json"])
+@pytest.mark.parametrize("missing", [True, False])
+def test_private_motion_errors(
+    series: list[str], tmp_path: Path, filename: str, missing: bool
+) -> None:
+    """Reject missing and damaged inputs without exposing the participant directory."""
+    path = tmp_path / filename
+    if missing:
+        path.unlink()
+    else:
+        path.write_bytes(b"synthetic-private-marker")
+    script = Path(__file__).resolve().parents[2] / "scripts" / "validate_sensory_motion.py"
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), *series[1:]],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert not result.stdout
+    assert str(tmp_path) not in result.stderr
+    assert "synthetic-private-marker" not in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "motion input" in result.stderr

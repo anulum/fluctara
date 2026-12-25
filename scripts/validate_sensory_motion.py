@@ -206,6 +206,21 @@ def main(arguments: Sequence[str] | None = None) -> None:
     args = parser.parse_args(arguments)
     if args.label <= 0 or not 0 < args.margin_mm < float("inf"):
         parser.error("Specify a positive label and a finite positive edge margin")
+    from nibabel.filebasedimages import ImageFileError
+    from nibabel.spatialimages import HeaderDataError
+
+    # File and decoder exceptions can include the participant directory.
+    invalid = (ValueError, RecursionError, ImageFileError, HeaderDataError, np.linalg.LinAlgError)
+    try:
+        _evaluate(parser, args)
+    except OSError:
+        parser.error("Cannot read motion input. Check the series and mask files")
+    except invalid:
+        parser.error("Invalid motion input. Check landmarks, mask geometry and labels")
+
+
+def _evaluate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Compare the requested phases after command-line validation."""
     key, path = args.reference
     inputs = [args.reference, *args.target]
     if len(inputs) > 12 or len({phase for phase, _ in inputs}) != len(inputs):
