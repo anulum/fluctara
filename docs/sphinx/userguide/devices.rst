@@ -21,7 +21,8 @@ Device status
      - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S and Muse 2016
        (each also via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black,
        BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32,
-       FreeEEG128, IronBCI32, Mentalab Explore and Explore+,
+       FreeEEG128, IronBCI32, NeuroPawn Knight and Knight IMU,
+       Mentalab Explore and Explore+,
        Shimmer3 GSR+, Lab Streaming Layer
        streams
      - A local installation with the device attached (BrainFlow over USB, a
@@ -130,6 +131,16 @@ consent to device processing.
        "discovery_device_id": "<descriptor device id>",
        "allow_unqualified_device": true
      }'
+
+Check the NeuroPawn firmware and sample rate before choosing a port.
+Select Knight for 21-byte packets or Knight IMU for 57-byte packets.
+Both require 125 Hz. If the firmware falls back to shorter packets, use
+Knight. A serial connection alone cannot confirm the format or rate.
+
+With biometric consent, connecting enables the eight EEG inputs at
+gain 12. The first ten seconds of data are discarded during setup.
+Verify the actual input settings separately. The motion sensor follows
+the recorder. Nine zeros together can mean the sensor is unavailable.
 
 For Mentalab Explore (4 or 8 inputs) and Explore+ (8 or 32), check the
 recorder settings before connecting. Enable all inputs at 250 Hz and pair

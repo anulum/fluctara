@@ -50,6 +50,7 @@ from fluctara.devices.errors import (
 from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
+from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS
 from fluctara.devices.neuro.lsl_adapter import (
     DEFAULT_TIME_CORRECTION_INTERVAL_S,
     LslAdapter,
@@ -226,18 +227,23 @@ class DeviceOrchestrator:
         owner: str | None,
         brainflow_playback: BrainFlowPlayback | None,
         brainflow_exg_montage: BrainFlowExgMontage | None,
-    ) -> None:
-        """Reject unsupported recordings and require biometric consent before opening ExG."""
+    ) -> bool:
+        """Check recording access and report whether to recheck consent at stream start."""
         if brainflow_playback is not None and not info.brainflow_replayable:
             raise ValueError(f"{info.display_name} has no BrainFlow path to replay a recording")
 
-        if brainflow_exg_montage is not None:
+        configuring_inputs = brainflow_exg_montage is not None or (
+            brainflow_playback is None and info.board_id in KNIGHT_BOARDS
+        )
+        if configuring_inputs:
             if not info.brainflow_connectable:
                 raise ValueError("BrainFlow ExG montage requires a local BrainFlow device")
             if owner is None or self._biometric_consent_checker is None:
                 raise BiometricChoiceRequiredError()
             if self._is_biometric_refused(owner, is_physical=True):
                 raise BiometricChoiceRequiredError()
+
+        return configuring_inputs
 
     @staticmethod
     def _brainflow_options(
@@ -292,7 +298,9 @@ class DeviceOrchestrator:
         info = self._catalog.get(device_type)
         if info is None:
             raise RequestRefusal(f"Unknown device type: {device_type}")
-        self._validate_brainflow_options(info, owner, brainflow_playback, brainflow_exg_montage)
+        configuring_inputs = self._validate_brainflow_options(
+            info, owner, brainflow_playback, brainflow_exg_montage
+        )
         synthetic_type = device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
         conn = DeviceConnection(
             device_info=info,
@@ -343,9 +351,7 @@ class DeviceOrchestrator:
             with self._lock:
                 self._connections[stream_did] = conn
             try:
-                if brainflow_exg_montage is not None and self._is_biometric_refused(
-                    owner, is_physical=True
-                ):
+                if configuring_inputs and self._is_biometric_refused(owner, is_physical=True):
                     raise BiometricChoiceRequiredError()
                 adapter.start_stream(
                     partial(self._on_device_data, stream_did),

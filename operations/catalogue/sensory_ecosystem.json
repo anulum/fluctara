@@ -620,21 +620,23 @@
       "name": "NeuroPawn",
       "region": "Open-Hardware",
       "segment": "research-eeg",
-      "models": "Knight Board",
+      "models": "Knight, Knight IMU",
       "modalities": [
-        "Open EEG",
-        "IMU"
+        "8-channel EEG",
+        "Board motion (IMU model)"
       ],
       "site_ids": [
-        "scalp-eeg",
-        "head-imu"
+        "scalp-eeg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
-        "BrainFlow"
+        "BrainFlow (local USB serial)"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Confirm 125 Hz and the packet size before connecting. Both models enable eight inputs at gain 12. The IMU tracks the board. Hardware verification is pending.",
+      "catalog_device_types": [
+        "neuropawn_knight",
+        "neuropawn_knight_imu"
+      ]
     },
     {
       "id": "hackeeg-starcat",

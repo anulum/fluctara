@@ -432,6 +432,35 @@ def _preset_checks(family: str, rates: tuple[tuple[str, int], ...]) -> tuple[Che
 _MUSE_RATES = (("default", 256), ("auxiliary", 52))
 
 
+_KNIGHT = BenchProcedure(
+    procedure_id="bench.eeg.neuropawn_knight.signal_path",
+    version=1,
+    title="NeuroPawn Knight and Knight IMU over USB serial",
+    device_types=frozenset({DeviceType.NEUROPAWN_KNIGHT, DeviceType.NEUROPAWN_KNIGHT_IMU}),
+    transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Keep the board off the body. Record its digest, revision, firmware and port. "
+        "Verify 125 Hz independently and check the actual packet length before selection. "
+        "Use Knight for 21 bytes and Knight IMU for 57 bytes.",
+        "Allow ten seconds for input setup within each capture. Verify all eight inputs "
+        "at gain 12 with an isolated reference signal. Check polarity and channel order.",
+        "Collect ten minutes after setup. Check counter wraparound, measure the rate on an "
+        "independent clock and inspect both electrode status bytes in the raw capture.",
+        "For IMU firmware, rotate the board about each axis. Check acceleration, angular "
+        "velocity and magnetic field separately. Record an all-zero vector as unavailable.",
+        "Reconnect, record another minute after startup, seal both sessions and compare "
+        "the raw packets and channel units with replay.",
+    ),
+    rationale=(
+        "A serial write does not confirm input activation. The host timestamp and the "
+        "declared rate do not establish a device clock or an amplitude tolerance.",
+    ),
+    checks=_rate_checks(125, "knight.sample_rate"),
+    counter=CounterSpec(modulus=256, divisor=1),
+)
+
+
 _MENTALAB = BenchProcedure(
     procedure_id="bench.eeg.mentalab.signal_path",
     version=1,
@@ -575,6 +604,7 @@ _SPECIFIC = (
     _CYTON_DAISY,
     _BRAINBIT,
     _ENOPHONE,
+    _KNIGHT,
     _MENTALAB,
     _MUSE_BLED,
     _MUSE_2016,

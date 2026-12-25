@@ -31,6 +31,7 @@ from tools.public_sensory_content import (
     DEVICE_PRICE_CLASSES,
     EEGO_MODELS,
     EXPLORE_MODELS,
+    KNIGHT_MODELS,
     MANUFACTURER_LINKS,
     PLAIN_STATUS_LABELS,
     PRICE_CLASS_LABELS,
@@ -225,6 +226,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         explicit_devices=(
             DeviceType.CALLIBRI_EEG,
             *EXPLORE_MODELS,
+            *KNIGHT_MODELS,
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,

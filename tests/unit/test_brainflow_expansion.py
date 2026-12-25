@@ -65,6 +65,7 @@ EXPLORE_MODELS = {
     DeviceType.MENTALAB_EXPLORE_PLUS_32: (32, 250),
 }
 SHARED_INPUTS = {**SERIAL_BOARDS, **EXPLORE_MODELS}
+KNIGHTS = (DeviceType.NEUROPAWN_KNIGHT, DeviceType.NEUROPAWN_KNIGHT_IMU)
 MUSE_BLED = (DeviceType.MUSE_S_BLED, DeviceType.MUSE_2_BLED)
 MUSE_HEADSETS = (DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED, *MUSE_BLED)
 BRAINBIT = (DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED)
@@ -76,7 +77,7 @@ CALLIBRI = {
 
 
 @pytest.fixture(
-    params=[*BRAINBIT, *CALLIBRI, *SHARED_INPUTS, *MUSE_HEADSETS, DeviceType.ENOPHONE],
+    params=[*BRAINBIT, *CALLIBRI, *SHARED_INPUTS, *KNIGHTS, *MUSE_HEADSETS, DeviceType.ENOPHONE],
     ids=[
         "native",
         "bled112",
@@ -87,6 +88,7 @@ CALLIBRI = {
         "freeeeg128",
         "ironbci32",
         *(model.value for model in EXPLORE_MODELS),
+        *(model.value for model in KNIGHTS),
         "muse2016",
         "muse2016_bled",
         "muse_s_bled",
@@ -454,7 +456,20 @@ def test_board_playback_respects_consent_and_withdrawal(
         _await_sample(lambda: manager.latest_data(owner=owner) is not None)
         data = manager.latest_data(owner=owner)
         assert data is not None
-        if device in EXPLORE_MODELS:
+        if device in KNIGHTS:
+            frame = SignalFrame.model_validate(data["frame"])
+            assert frame.source.simulated and frame.time.role is TimeRole.SYNTHETIC_SIMULATION
+            assert frame.sampling_rate.numerator_hz == 125 * frame.sampling_rate.denominator
+            assert all(c.body_site is None for c in frame.channels)
+            assert [v[0] for v in data["eeg_channels"]] == list(range(10, 81, 10))
+            assert not {"accel_channels", "gyro_channels", "magnetometer_channels"}.intersection(
+                data
+            )
+            missing = {q.channel_index for q in frame.quality if q.code == "not_reported"}
+            assert missing == (
+                set(range(8, 17)) if device is DeviceType.NEUROPAWN_KNIGHT_IMU else set()
+            )
+        elif device in EXPLORE_MODELS:
             _check_explore_streams(events, conn["device_id"], device)
         elif device in MUSE_HEADSETS:
             _check_muse_streams(events, conn["device_id"], optical=device in MUSE_BLED)
@@ -517,6 +532,9 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
         rate = SERIAL_BOARDS[device][1]
     if device in EXPLORE_MODELS:
         family = "mentalab"
+    if device in KNIGHTS:
+        family = "neuropawn_knight"
+        rate = 125
     if device is DeviceType.ENOPHONE:
         family = device.value
     if device in MUSE_HEADSETS:

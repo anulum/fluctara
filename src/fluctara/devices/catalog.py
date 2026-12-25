@@ -29,6 +29,8 @@ class DeviceType(Enum):
     OPENBCI_CYTON = "openbci_cyton"
     OPENBCI_CYTON_DAISY = "openbci_cyton_daisy"
     OPENBCI_GANGLION = "openbci_ganglion"
+    NEUROPAWN_KNIGHT = "neuropawn_knight"
+    NEUROPAWN_KNIGHT_IMU = "neuropawn_knight_imu"
     MENTALAB_EXPLORE_4 = "mentalab_explore_4"
     MENTALAB_EXPLORE_8 = "mentalab_explore_8"
     MENTALAB_EXPLORE_PLUS_8 = "mentalab_explore_plus_8"
@@ -222,6 +224,27 @@ class DeviceInfo:
         return self.brainflow_connectable or self.lsl_connectable
 
 
+def _knight(device: DeviceType, name: str, board: int, packet_bytes: int) -> DeviceInfo:
+    """Describe the serial firmware variant selected by the operator."""
+    return DeviceInfo(
+        device_type=device,
+        category=DeviceCategory.EEG,
+        board_id=board,
+        eeg_channels=tuple(range(1, 9)),
+        sample_rate=125,
+        display_name=name,
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                f"Select the USB serial port and confirm {packet_bytes}-byte packets at 125 Hz. "
+                "Connecting enables all eight EEG inputs at gain 12. Allow ten seconds "
+                "for startup. Verify the input configuration on the board.",
+            ),
+        ),
+    )
+
+
 def _mentalab(device: DeviceType, name: str, board: int, inputs: int) -> DeviceInfo:
     """Describe one full-width Explore board on the legacy Bluetooth driver."""
     return DeviceInfo(
@@ -380,6 +403,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 "requires live hardware qualification.",
             ),
         ),
+    ),
+    DeviceType.NEUROPAWN_KNIGHT: _knight(DeviceType.NEUROPAWN_KNIGHT, "NeuroPawn Knight", 57, 21),
+    DeviceType.NEUROPAWN_KNIGHT_IMU: _knight(
+        DeviceType.NEUROPAWN_KNIGHT_IMU, "NeuroPawn Knight IMU", 66, 57
     ),
     DeviceType.MENTALAB_EXPLORE_4: _mentalab(
         DeviceType.MENTALAB_EXPLORE_4, "Mentalab Explore 4", 44, 4

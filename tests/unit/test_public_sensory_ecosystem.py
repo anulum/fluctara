@@ -153,6 +153,8 @@ def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None
     shared_inputs = {"scalp-eeg", "surface-emg", "chest-ecg"}
     muse_sites = {"scalp-eeg", "head-imu"}
     expected = {
+        DeviceType.NEUROPAWN_KNIGHT: ("neuropawn", {"scalp-eeg"}),
+        DeviceType.NEUROPAWN_KNIGHT_IMU: ("neuropawn", {"scalp-eeg"}),
         DeviceType.ENOPHONE: ("enophone-mindset", {"scalp-eeg"}),
         DeviceType.CALLIBRI_EEG: ("brainbit", {"scalp-eeg"}),
         DeviceType.CALLIBRI_EMG: ("brainbit", {"surface-emg"}),

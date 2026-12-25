@@ -316,7 +316,7 @@ def test_the_committed_evidence_directory_loads(capsys: pytest.CaptureFixture[st
     """The committed evidence directory loads."""
     assert _bench("ladder") == 0
     out = capsys.readouterr().out
-    assert out.count("adapter_implemented") == 44
+    assert out.count("adapter_implemented") == 46
 
 
 def test_failures_are_reported_without_writing_or_overwriting(

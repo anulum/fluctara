@@ -48,6 +48,7 @@ No device is ``hardware_qualified``; that needs a record in the
 with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI
 Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE),
 Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle),
+NeuroPawn Knight and Knight IMU (USB serial),
 Mentalab Explore and Explore+ (classic Bluetooth),
 Enophone (paired over Bluetooth first), BrainBit
 and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112
@@ -63,6 +64,21 @@ other physical type is refused with 409 and its requirements before any
 descriptor or consent check, and no physical type ever falls back to
 BrainFlow's synthetic board. A successful physical connection reports
 ``qualification: adapter_implemented_unqualified``.
+
+Send ``neuropawn_knight`` or ``neuropawn_knight_imu`` with the local
+``serial_port``. The live connection requires biometric consent before
+it opens the port. It enables inputs 1 to 8 at gain 12. Disconnecting
+cancels pending commands. Replay sends no commands.
+
+Both models use one 125 Hz preset. The two electrode status bytes
+remain in the raw bench capture. The ten-second setup counts towards
+the requested bench duration. Choose a longer duration to collect data.
+
+Knight IMU adds acceleration in m/s², angular velocity in rad/s and
+magnetic flux density in µT. The compact view uses g, degrees per
+second and milligauss. If any sample has all nine axes at zero, the
+frame keeps the raw values and marks the channels ``not_reported``.
+The compact view omits motion for that block and keeps the EEG.
 
 Use ``mentalab_explore_4``, ``mentalab_explore_8``, ``mentalab_explore_plus_8``
 or ``mentalab_explore_plus_32`` with a paired classic Bluetooth ``mac_address``

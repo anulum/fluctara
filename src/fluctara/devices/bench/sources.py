@@ -58,6 +58,16 @@ SOURCES: MappingProxyType[str, CitedSource] = MappingProxyType(
     {
         source.source_id: source
         for source in (
+            CitedSource(
+                source_id="knight.sample_rate",
+                title="NeuroPawn Knight and Knight IMU default preset",
+                document="BrainFlow 5.24.0, retrieved 2026-12-25",
+                locator="brainflow_boards.cpp, lines 1053 and 1161",
+                url="https://github.com/brainflow-dev/brainflow/blob/"
+                "915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/"
+                "brainflow_boards.cpp#L1053-L1161",
+                quote='{"sampling_rate", 125}',
+            ),
             *(
                 CitedSource(
                     source_id=f"mentalab.{preset}.sample_rate",

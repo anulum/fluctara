@@ -357,6 +357,9 @@ def test_shared_inputs_do_not_enable_interval_feedback() -> None:
         "pieeg",
     ):
         assert models[model]["price_class"] == "unknown"
+    for model in ("neuropawn_knight", "neuropawn_knight_imu"):
+        assert models[model]["site_ids"] == ["scalp-eeg"]
+        assert models[model]["price_class"] == "unknown"
     assert models["callibri_ecg"]["loops"] == []
     assert models["callibri_emg"]["loops"] == []
     for model in ("muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled"):

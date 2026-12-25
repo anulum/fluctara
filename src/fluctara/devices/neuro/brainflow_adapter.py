@@ -77,6 +77,15 @@ from fluctara.devices.neuro.brainflow_explore import (
     EXPLORE_SOURCES,
     validate_explore_transport,
 )
+from fluctara.devices.neuro.brainflow_knight import (
+    KNIGHT_AXES,
+    KNIGHT_BOARDS,
+    KNIGHT_IMU,
+    enable_knight_inputs,
+    knight_motion_quality,
+    knight_motion_rows,
+    validate_knight_transport,
+)
 from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
@@ -124,8 +133,9 @@ _MARKER_MODALITY = ("marker_channel", "marker", "event.marker", "1")
 #: row only one key lists keeps that key's modality (Galea's EMG and EOG rows, Callibri's ECG
 #: rows). "For EXG channels BrainFlow returns uV wherever possible" (BrainFlow 5.24.0, tag
 #: commit 915009af, docs/DataFormatDesc.rst:9).
+_EEG_MODALITY = ("eeg_channels", "eeg", "eeg.potential", "uV")
 _BRAINFLOW_MODALITIES: tuple[tuple[str, str, str, str], ...] = (
-    ("eeg_channels", "eeg", "eeg.potential", "uV"),
+    _EEG_MODALITY,
     ("emg_channels", "emg", "emg.potential", "uV"),
     ("ecg_channels", "ecg", "ecg.potential", "uV"),
     ("eog_channels", "eog", "eog.potential", "uV"),
@@ -356,6 +366,17 @@ _CALLIBRI_SIGNAL = UnitCitation(
 _MARKER = UnitCitation(
     "1", LIBRARY_CODE, f"{_BF}board.cpp:170-178, :201 (the caller's insert_marker value)"
 )
+_KNIGHT_EEG = UnitCitation(
+    "uV",
+    LIBRARY_CODE,
+    f"{_BF}neuropawn/inc/knight_base.h:42-43, knight.cpp:79-84 and knight_imu.cpp:89-94 "
+    "(signed counts * 4 V * 1e6 / 32767 / 12 / 79.57)",
+)
+_KNIGHT_IMU_SOURCE = (
+    "https://docs.neuropawn.tech/knight-board/data-format/ (retrieved 2026-12-25), "
+    "IMU frame bytes 20-55. BrainFlow 915009af neuropawn/knight_imu.cpp:101-113."
+)
+_KNIGHT = MappingProxyType({"eeg_channels": _KNIGHT_EEG, "marker_channel": _MARKER})
 _EXPLORE = MappingProxyType(
     {
         **{
@@ -538,6 +559,21 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
         10: MappingProxyType({"emg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         11: MappingProxyType({"ecg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         **dict.fromkeys(EXPLORE_BOARDS, _EXPLORE),
+        57: _KNIGHT,
+        KNIGHT_IMU: MappingProxyType(
+            {
+                **_KNIGHT,
+                "accel_channels": UnitCitation(
+                    "m/s2", VENDOR_STATEMENT, _KNIGHT_IMU_SOURCE, "Accelerometer X, Y, Z in m/s2"
+                ),
+                "gyro_channels": UnitCitation(
+                    "rad/s", VENDOR_STATEMENT, _KNIGHT_IMU_SOURCE, "Gyroscope X, Y, Z in rad/s"
+                ),
+                "magnetometer_channels": UnitCitation(
+                    "uT", VENDOR_STATEMENT, _KNIGHT_IMU_SOURCE, "Magnetometer X, Y, Z in microtesla"
+                ),
+            }
+        ),
         17: _FREEEEG,  # FreeEEG32
         52: _FREEEEG,  # FreeEEG128
         65: _FREEEEG,  # IronBCI32
@@ -831,6 +867,14 @@ _UNAVAILABLE_BRAINFLOW_BOARDS = frozenset(
 )
 
 
+def _validate_live_selector(board: int, serial_port: str | None, mac_address: str | None) -> None:
+    """Validate the recorder selector after resolving the audited live layout."""
+    if board in EXPLORE_BOARDS:
+        validate_explore_transport(serial_port, mac_address)
+    elif board in KNIGHT_BOARDS:
+        validate_knight_transport(serial_port, mac_address)
+
+
 def _descriptor_rate(
     descr: Mapping[str, Any],
     fallback_rate_hz: float,
@@ -855,11 +899,19 @@ def _descriptor_rate(
     return rate_hz if rate_hz > 0.0 else None
 
 
-def _preset_rows(board_id: int | None, preset: int) -> tuple[tuple[str, str, str, str], ...]:
+def _preset_rows(
+    board_id: int | None, preset: int, descr: Mapping[str, Any]
+) -> tuple[Mapping[str, Any], tuple[tuple[str, str, str, str], ...]]:
     """Choose a descriptor vocabulary before interpreting overloaded row keys."""
     if board_id in EXPLORE_BOARDS:
-        return (*EXPLORE_MODALITIES.get(preset, ()), _MARKER_MODALITY)
-    return _BRAINFLOW_MODALITIES
+        return descr, (*EXPLORE_MODALITIES.get(preset, ()), _MARKER_MODALITY)
+    if board_id == KNIGHT_IMU:
+        return {**descr, **knight_motion_rows(descr)}, (
+            _EEG_MODALITY,
+            *KNIGHT_AXES,
+            _MARKER_MODALITY,
+        )
+    return descr, _BRAINFLOW_MODALITIES
 
 
 def parse_brainflow_descriptor(
@@ -886,6 +938,7 @@ def parse_brainflow_descriptor(
     if rate_hz is None:
         return None
 
+    descr, preset_rows = _preset_rows(board_id, preset, descr)
     row_indices: list[int] = []
     channels: list[SignalChannel] = []
     modalities: list[str] = []
@@ -920,7 +973,7 @@ def parse_brainflow_descriptor(
         return list(dict.fromkeys(rows))
 
     audited = CATALOGUED_ROW_CITATIONS.get(board_id) if board_id is not None else None
-    for descr_key, modality, measure_id, unit_ucum in _preset_rows(board_id, preset):
+    for descr_key, modality, measure_id, unit_ucum in preset_rows:
         rows = unseen(descr_key)
         placeholder: float | None = None
         if audited is not None:
@@ -1259,7 +1312,7 @@ class BrainFlowAdapter:
         Raises
         ------
         RequestRefusal
-            A Muse BLED or Explore connection has an invalid transport selector.
+            A Muse BLED, Explore or Knight connection has an invalid transport selector.
         """
         board = self._info.board_id
         if self._playback is None and board in (21, 22, 38, 39):
@@ -1275,8 +1328,8 @@ class BrainFlowAdapter:
                     raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
             return layouts
         layouts = self._resolve_layouts()
-        if self._playback is None and board in EXPLORE_BOARDS:
-            validate_explore_transport(serial_port, mac_address)
+        if self._playback is None:
+            _validate_live_selector(board, serial_port, mac_address)
         return layouts
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
@@ -1439,7 +1492,7 @@ class BrainFlowAdapter:
         self._streaming = True
         self._stop_event.clear()
         self._thread = threading.Thread(
-            target=self._poll_loop, args=(callback, on_lost, on_chunk), daemon=True
+            target=self._start_polling, args=(callback, on_lost, on_chunk), daemon=True
         )
         self._thread.start()
 
@@ -1548,6 +1601,8 @@ class BrainFlowAdapter:
         # Every path that builds frames (the live stream, its chunk consumers and the bench
         # recorder, and recorded-session replay) marks the driver's placeholders the same way.
         quality.extend(not_reported_quality(state.layout, channels))
+        if self._info.board_id == KNIGHT_IMU:
+            quality.extend(knight_motion_quality(state.layout.channels, channels))
         state.sequence += 1
         return state.factory.build(
             channels,
@@ -1569,6 +1624,21 @@ class BrainFlowAdapter:
             One stream per preset, each with its frame sequence at zero.
         """
         return [self._make_preset_state(layout) for layout in self._resolve_layouts()]
+
+    def _start_polling(
+        self, callback: FrameSink, on_lost: LossSink | None, on_chunk: ChunkSink | None
+    ) -> None:
+        """Complete live input activation before polling or recording any samples."""
+        board = self._board
+        assert board is not None
+        if self._playback is None and self._info.board_id in KNIGHT_BOARDS:
+            try:
+                if not enable_knight_inputs(board, self._stop_event):
+                    return
+            except _TRANSPORT_ERRORS:
+                self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
+                return
+        self._poll_loop(callback, on_lost, on_chunk)
 
     def _poll_loop(
         self,

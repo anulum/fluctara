@@ -51,6 +51,7 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS, KNIGHT_STARTUP_S
 from fluctara.devices.neuro.lsl_adapter import HAS_PYLSL, LslAdapter
 
 #: Adapter identifier recorded for captures made through :class:`BrainFlowAdapter`.
@@ -221,6 +222,8 @@ def record_brainflow_session(
     info = catalog[device_type]
     if synthetic:
         info = synthetic_board_stand_in(info)
+    if info.board_id in KNIGHT_BOARDS and duration_s <= KNIGHT_STARTUP_S:
+        raise ValueError(f"Knight sessions must exceed {KNIGHT_STARTUP_S:g} seconds of startup")
     target = BenchTarget(
         device_type=device_type.value,
         transport=DeviceTransport.BRAINFLOW_LOCAL.value,

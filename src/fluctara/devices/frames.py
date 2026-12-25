@@ -16,7 +16,7 @@ legacy channel-major values and never promotes an unknown source clock.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import chain
@@ -298,24 +298,36 @@ _MOTION_CONVERSIONS: dict[tuple[str, str], Callable[[float], float]] = {
     ("gyro_channels", "10*-3.deg/s"): lambda v: v / 1000,
     ("accel_channels", "m/s2"): lambda v: v / 9.80665,
     ("gyro_channels", "rad/s"): math.degrees,
+    ("magnetometer_channels", "uT"): lambda v: v * 10,
 }
 
 
 def _auxiliary_values(key: str, unit: str, values: list[int | float]) -> list[int | float]:
-    """Project g and degrees/s for the unitless view without changing native samples."""
+    """Project g, degrees/s and milligauss without changing native samples."""
     if convert := _MOTION_CONVERSIONS.get((key, unit)):
         return [convert(v) for v in values]
     return values
 
 
+def _projectable_channels(
+    frame: SignalFrame,
+) -> Iterator[tuple[ChannelDescriptor, list[int | float]]]:
+    """Exclude unavailable motion blocks from the view without shortening their timeline."""
+    unavailable = {q.channel_index for q in frame.quality if q.code == "not_reported"}
+    channels = signal_frame_channels(frame)
+    for index, (desc, values) in enumerate(zip(frame.channels, channels, strict=True)):
+        if index in unavailable and desc.measure_id.startswith("imu."):
+            continue
+        yield desc, values
+
+
 def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
     """Project a canonical frame for modality-aware coordinator and HTTP consumers."""
     rate = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
-    all_channels = signal_frame_channels(frame)
     eeg_channels: list[list[int | float]] = []
     rr_intervals_ms: list[float] = []
     auxiliary: dict[str, list[list[int | float]]] = {}
-    for descriptor, values in zip(frame.channels, all_channels, strict=True):
+    for descriptor, values in _projectable_channels(frame):
         if _is_ibi_channel(descriptor.measure_id, descriptor.unit_ucum):
             scale = 1000.0 if descriptor.unit_ucum.lower() == "s" else 1.0
             for raw in values:

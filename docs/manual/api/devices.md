@@ -29,7 +29,22 @@ Every catalogue entry lists `paths`: each way its data could reach FLUCTARA (`sy
 - `operator_access_required` — a client exists, but the operator must register an application, account or agreement.
 - `not_integrated` — nothing can reach the device yet; the requirement says what is missing.
 
-No device is `hardware_qualified`; that needs a record in the [Qualification](qualification.md) registry. `server_connectable` is true only for a `brainflow_local` or `lsl_local` adapter that a user-local runtime can open with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle), Mentalab Explore and Explore+ (classic Bluetooth), Enophone (paired over Bluetooth first), BrainBit and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer (`lsl_stream`) inlets. Local hardware transports are disabled under the hosted production profile (`FLUCTARA_PRODUCTION=true` or `FLUCTARA_LOCAL_HARDWARE_ENABLED=false`), where physical opens fail closed with HTTP `409` or a WebSocket error. Every other physical type is refused with 409 and its requirements before any descriptor or consent check, and no physical type ever falls back to BrainFlow's synthetic board. A successful physical connection reports `qualification: adapter_implemented_unqualified`.
+No device is `hardware_qualified`; that needs a record in the [Qualification](qualification.md) registry. `server_connectable` is true only for a `brainflow_local` or `lsl_local` adapter that a user-local runtime can open with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle), NeuroPawn Knight and Knight IMU (USB serial), Mentalab Explore and Explore+ (classic Bluetooth), Enophone (paired over Bluetooth first), BrainBit and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer (`lsl_stream`) inlets. Local hardware transports are disabled under the hosted production profile (`FLUCTARA_PRODUCTION=true` or `FLUCTARA_LOCAL_HARDWARE_ENABLED=false`), where physical opens fail closed with HTTP `409` or a WebSocket error. Every other physical type is refused with 409 and its requirements before any descriptor or consent check, and no physical type ever falls back to BrainFlow's synthetic board. A successful physical connection reports `qualification: adapter_implemented_unqualified`.
+
+Send `neuropawn_knight` or `neuropawn_knight_imu` with the local
+`serial_port`. The live connection requires biometric consent before
+it opens the port. It enables inputs 1 to 8 at gain 12. Disconnecting
+cancels pending commands. Replay sends no commands.
+
+Both models use one 125 Hz preset. The two electrode status bytes
+remain in the raw bench capture. The ten-second setup counts towards
+the requested bench duration. Choose a longer duration to collect data.
+
+Knight IMU adds acceleration in m/s², angular velocity in rad/s and
+magnetic flux density in µT. The compact view uses g, degrees per
+second and milligauss. If any sample has all nine axes at zero, the
+frame keeps the raw values and marks the channels `not_reported`.
+The compact view omits motion for that block and keeps the EEG.
 
 Use `mentalab_explore_4`, `mentalab_explore_8`, `mentalab_explore_plus_8`
 or `mentalab_explore_plus_32` with a paired classic Bluetooth `mac_address`
@@ -283,6 +298,8 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 
 | Board | Row | Unit | Kind of source | Where the unit comes from |
 |---|---|---|---|---|
+| NeuroPawn Knight and Knight IMU | EEG | µV | library code | BrainFlow `neuropawn/inc/knight_base.h:42-43` scales signed counts at gain 12 |
+| NeuroPawn Knight IMU | acceleration, angular velocity, magnetic field | m/s², rad/s, µT | **vendor statement** | [NeuroPawn IMU packet](https://docs.neuropawn.tech/knight-board/data-format/) bytes 20–55, retrieved 2026-12-25 |
 | Mentalab Explore and Explore+ | ExG, acceleration, rotation, magnetic field | µV, milli-g, millidegrees/s, mG | library code | [BrainFlow legacy packet conversion](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/mentalab/explore.cpp#L307-L460) |
 | Mentalab Explore and Explore+ | recorder temperature, light | °C, lx | library code | [Mentalab environment packet](https://github.com/Mentalab-hub/explorematlab/blob/fcb21c54ab12c6122c92adaa5fb5b3db867da43b/api/parser/parseBtPacket.m#L53-L63) |
 | Cyton, Cyton Daisy | EEG | µV | library code | BrainFlow scales the ADS1299 counts by its 4.5 V reference and gain |

@@ -67,6 +67,8 @@ QUALIFICATION_RECORDS: Mapping[DeviceType, QualificationRecord] = {}
 # groups those rows as EMG. No scalp montage is implied by this placement.
 # ANT Neuro EE-41x/43x user manual, revision 3 (2024-04-18), pp. 11, 22-23.
 # https://academy.ant-neuro.com/web/content/43640?download=true&unique=a21de9560002f0fd339ffa6f64f128055b5fab71
+KNIGHT_MODELS = (DeviceType.NEUROPAWN_KNIGHT, DeviceType.NEUROPAWN_KNIGHT_IMU)
+
 EXPLORE_MODELS = (
     DeviceType.MENTALAB_EXPLORE_4,
     DeviceType.MENTALAB_EXPLORE_8,
@@ -107,7 +109,7 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.CALLIBRI_EEG: "unknown",
     DeviceType.CALLIBRI_EMG: "unknown",
     DeviceType.CALLIBRI_ECG: "unknown",
-    **{model: "unknown" for model in EXPLORE_MODELS},
+    **{model: "unknown" for model in (*EXPLORE_MODELS, *KNIGHT_MODELS)},
     DeviceType.FREEEEG32: "unknown",
     DeviceType.FREEEEG128: "unknown",
     DeviceType.IRONBCI_32: "unknown",
@@ -421,6 +423,20 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
             "Recording and playback are unavailable."
         ),
     ),
+    **{
+        model: ManufacturerLink(
+            manufacturer="NeuroPawn",
+            url="https://docs.neuropawn.tech/knight-board/data-format/",
+            allowed_host="docs.neuropawn.tech",
+            checked_date="2026-12-25",
+            page_kind="project",
+            model_note=(
+                f"Confirm {size}-byte packets at 125 Hz before connecting over USB serial. "
+                "Startup enables eight EEG inputs at gain 12."
+            ),
+        )
+        for model, size in zip(KNIGHT_MODELS, (21, 57), strict=True)
+    },
     DeviceType.ENOPHONE: ManufacturerLink(
         manufacturer="ENO",
         url="https://www.eno.fm/",
@@ -874,6 +890,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.IRONBCI_32,
             *EEGO_MODELS,
             DeviceType.PIEEG,
+            *KNIGHT_MODELS,
             DeviceType.ENOPHONE,
             DeviceType.BRAINBIT,
             DeviceType.BRAINBIT_BLED,

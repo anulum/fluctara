@@ -708,7 +708,13 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#dir-more-btn").click()
         assert page.locator("#device-cards .dev-card").count() == 72
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 73
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 75
+        for model, width in (("neuropawn_knight", 21), ("neuropawn_knight_imu", 57)):
+            knight = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
+            assert knight.get_attribute("data-public-status") == "works_today"
+            assert f"{width}-byte" in knight.inner_text()
+            assert "125 Hz" in knight.inner_text()
+            assert "1/4 · Adapter implemented" in knight.inner_text()
         for model in (
             "mentalab_explore_4",
             "mentalab_explore_8",

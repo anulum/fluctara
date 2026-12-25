@@ -112,6 +112,8 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.OPENBCI_CYTON: "CYTON_BOARD",
         DeviceType.OPENBCI_CYTON_DAISY: "CYTON_DAISY_BOARD",
         DeviceType.OPENBCI_GANGLION: "GANGLION_BOARD",
+        DeviceType.NEUROPAWN_KNIGHT: "NEUROPAWN_KNIGHT_BOARD",
+        DeviceType.NEUROPAWN_KNIGHT_IMU: "NEUROPAWN_KNIGHT_BOARD_IMU",
         DeviceType.MENTALAB_EXPLORE_4: "EXPLORE_4_CHAN_BOARD",
         DeviceType.MENTALAB_EXPLORE_8: "EXPLORE_8_CHAN_BOARD",
         DeviceType.MENTALAB_EXPLORE_PLUS_8: "EXPLORE_PLUS_8_CHAN_BOARD",

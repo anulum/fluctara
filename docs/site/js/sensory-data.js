@@ -154,6 +154,50 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "neuropawn_knight": {
+      "device_type": "neuropawn_knight",
+      "display_name": "NeuroPawn Knight",
+      "category": "eeg",
+      "sample_rate": 125,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Select the USB serial port and confirm 21-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the input configuration on the board."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "NeuroPawn",
+        "url": "https://docs.neuropawn.tech/knight-board/data-format/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Confirm 21-byte packets at 125 Hz before connecting over USB serial. Startup enables eight EEG inputs at gain 12."
+      }
+    },
+    "neuropawn_knight_imu": {
+      "device_type": "neuropawn_knight_imu",
+      "display_name": "NeuroPawn Knight IMU",
+      "category": "eeg",
+      "sample_rate": 125,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Select the USB serial port and confirm 57-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the input configuration on the board."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "NeuroPawn",
+        "url": "https://docs.neuropawn.tech/knight-board/data-format/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Confirm 57-byte packets at 125 Hz before connecting over USB serial. Startup enables eight EEG inputs at gain 12."
+      }
+    },
     "mentalab_explore_4": {
       "device_type": "mentalab_explore_4",
       "display_name": "Mentalab Explore 4",
@@ -1654,12 +1698,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 23,
+        "works_today": 25,
         "simulated": 1,
         "planned": 18
       },
-      "status_breakdown": "✓ 23 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓23 · ◈1 · ○18",
+      "status_breakdown": "✓ 25 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
+      "callout_status": "✓25 · ◈1 · ○18",
       "has_simulated": true,
       "views": [
         "front",
@@ -2328,6 +2372,46 @@
             "url": "https://www.pieeg.com/store/pieeg",
             "hint": "opens the manufacturer's site",
             "model_note": "PiEEG-8 for Raspberry Pi. BrainFlow 5.24.0 loses EEG polarity. Recording and playback are unavailable."
+          }
+        },
+        {
+          "name": "NeuroPawn Knight (8 ch · 125 Hz)",
+          "display_name": "NeuroPawn Knight",
+          "source": "catalog",
+          "device_type": "neuropawn_knight",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Select the USB serial port and confirm 21-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the input configuration on the board.",
+          "technical_detail": "device_type=neuropawn_knight · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroPawn",
+            "url": "https://docs.neuropawn.tech/knight-board/data-format/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Confirm 21-byte packets at 125 Hz before connecting over USB serial. Startup enables eight EEG inputs at gain 12."
+          }
+        },
+        {
+          "name": "NeuroPawn Knight IMU (8 ch · 125 Hz)",
+          "display_name": "NeuroPawn Knight IMU",
+          "source": "catalog",
+          "device_type": "neuropawn_knight_imu",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Select the USB serial port and confirm 57-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the input configuration on the board.",
+          "technical_detail": "device_type=neuropawn_knight_imu · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "NeuroPawn",
+            "url": "https://docs.neuropawn.tech/knight-board/data-format/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Confirm 57-byte packets at 125 Hz before connecting over USB serial. Startup enables eight EEG inputs at gain 12."
           }
         },
         {
@@ -12926,8 +13010,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 43,
-        "implemented_devices": 25,
+        "catalog_devices": 45,
+        "implemented_devices": 27,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
@@ -12996,6 +13080,8 @@
         "recommended": [
           "openbci_cyton",
           "openbci_cyton_daisy",
+          "neuropawn_knight",
+          "neuropawn_knight_imu",
           "mentalab_explore_4",
           "mentalab_explore_8",
           "mentalab_explore_plus_8",
@@ -13329,6 +13415,134 @@
           "manufacturer": "OpenBCI",
           "url": "https://shop.openbci.com/products/ganglion-board",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "neuropawn_knight",
+        "anchor_id": "neuropawn_knight",
+        "display_name": "NeuroPawn Knight",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "NeuroPawn",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Select the USB serial port and confirm 21-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the input configuration on the board.",
+        "technical_detail": "device_type=neuropawn_knight · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "NeuroPawn",
+          "url": "https://docs.neuropawn.tech/knight-board/data-format/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Confirm 21-byte packets at 125 Hz before connecting over USB serial. Startup enables eight EEG inputs at gain 12."
+        }
+      },
+      {
+        "device_type": "neuropawn_knight_imu",
+        "anchor_id": "neuropawn_knight_imu",
+        "display_name": "NeuroPawn Knight IMU",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "NeuroPawn",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Select the USB serial port and confirm 57-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the input configuration on the board.",
+        "technical_detail": "device_type=neuropawn_knight_imu · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "NeuroPawn",
+          "url": "https://docs.neuropawn.tech/knight-board/data-format/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Confirm 57-byte packets at 125 Hz before connecting over USB serial. Startup enables eight EEG inputs at gain 12."
         }
       },
       {
@@ -19697,8 +19911,8 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 20,
-        "open_bridge": 59,
+        "works_today": 21,
+        "open_bridge": 58,
         "planned_sdk_oauth": 40,
         "excluded_boundary": 35
       }
@@ -20323,21 +20537,23 @@
         "name": "NeuroPawn",
         "region": "Open-Hardware",
         "segment": "research-eeg",
-        "models": "Knight Board",
+        "models": "Knight, Knight IMU",
         "modalities": [
-          "Open EEG",
-          "IMU"
+          "8-channel EEG",
+          "Board motion (IMU model)"
         ],
         "site_ids": [
-          "scalp-eeg",
-          "head-imu"
+          "scalp-eeg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
-          "BrainFlow"
+          "BrainFlow (local USB serial)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Confirm 125 Hz and the packet size before connecting. Both models enable eight inputs at gain 12. The IMU tracks the board. Hardware verification is pending.",
+        "catalog_device_types": [
+          "neuropawn_knight",
+          "neuropawn_knight_imu"
+        ]
       },
       {
         "id": "hackeeg-starcat",
@@ -23947,6 +24163,46 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "neuropawn_knight": {
+        "device_type": "neuropawn_knight",
+        "display_name": "NeuroPawn Knight",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "neuropawn_knight_imu": {
+        "device_type": "neuropawn_knight_imu",
+        "display_name": "NeuroPawn Knight IMU",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "mentalab_explore_4": {
         "device_type": "mentalab_explore_4",
         "display_name": "Mentalab Explore 4",
@@ -25775,6 +26031,54 @@
             "Scalp",
             "Chest (Precordium)",
             "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "neuropawn_knight",
+          "label": "NeuroPawn Knight",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "neuropawn_knight_imu",
+          "label": "NeuroPawn Knight IMU",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
           ],
           "public_status": "works_today",
           "transports": [

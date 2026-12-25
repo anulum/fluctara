@@ -97,6 +97,16 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
         )
         for device in EXPLORE_DEVICES
     },
+    DeviceType.NEUROPAWN_KNIGHT: frozenset({("eeg.potential", "uV"), ("event.marker", "1")}),
+    DeviceType.NEUROPAWN_KNIGHT_IMU: frozenset(
+        {
+            ("eeg.potential", "uV"),
+            ("imu.acceleration", "m/s2"),
+            ("imu.angular_velocity", "rad/s"),
+            ("imu.magnetic_flux_density", "uT"),
+            ("event.marker", "1"),
+        }
+    ),
     DeviceType.OPENBCI_CYTON: frozenset(
         {("eeg.potential", "uV"), ("imu.acceleration", "g"), ("event.marker", "1")}
     ),
@@ -252,6 +262,14 @@ def test_every_row_a_catalogued_board_declares_is_cited_or_refused(info: Any) ->
     refused = EXPECTED_REFUSED.get(info.device_type, frozenset())
     for preset in _presets(info.board_id):
         descr = BoardShim.get_board_descr(info.board_id, preset)
+        if info.device_type is DeviceType.NEUROPAWN_KNIGHT_IMU:
+            assert descr["other_channels"] == list(range(9, 20))
+            for key, unit in (
+                ("accel_channels", "m/s2"),
+                ("gyro_channels", "rad/s"),
+                ("magnetometer_channels", "uT"),
+            ):
+                assert citations[key].unit_ucum == unit
         for key in _contributing_keys(descr):
             if key in citations:
                 assert citations[key].unit_ucum == expected[key], (info.device_type, key)
@@ -287,7 +305,7 @@ def test_every_citation_names_its_kind_and_source(info: Any) -> None:
             assert len(citation.claim.split()) < 15, key
 
 
-def test_the_vendor_statements_are_the_brainbit_crown_and_unicorn_rows() -> None:
+def test_vendor_statements_cover_only_the_reviewed_rows() -> None:
     """The weaker kind is visible: these units are the vendor's words, not read in code."""
     vendor = {
         (info.board_id, key): citation.claim
@@ -298,7 +316,11 @@ def test_the_vendor_statements_are_the_brainbit_crown_and_unicorn_rows() -> None
     crown = BoardIds.CROWN_BOARD.value
     unicorn = BoardIds.UNICORN_BOARD.value
     brainbit = BoardIds.BRAINBIT_BOARD.value
+    knight = BoardIds.NEUROPAWN_KNIGHT_BOARD_IMU.value
     assert set(vendor) == {
+        (knight, "accel_channels"),
+        (knight, "gyro_channels"),
+        (knight, "magnetometer_channels"),
         (brainbit, "resistance_channels"),
         (brainbit, "battery_channel"),
         (crown, "eeg_channels"),
@@ -307,6 +329,9 @@ def test_the_vendor_statements_are_the_brainbit_crown_and_unicorn_rows() -> None
         (unicorn, "gyro_channels"),
         (unicorn, "battery_channel"),
     }
+    assert vendor[(knight, "accel_channels")] == "Accelerometer X, Y, Z in m/s2"
+    assert vendor[(knight, "gyro_channels")] == "Gyroscope X, Y, Z in rad/s"
+    assert vendor[(knight, "magnetometer_channels")] == "Magnetometer X, Y, Z in microtesla"
     assert "Ohm" in vendor[(brainbit, "resistance_channels")]
     assert "0 to 100%" in vendor[(brainbit, "battery_channel")]
     assert "Microvolt readings" in vendor[(crown, "eeg_channels")]
