@@ -37,6 +37,11 @@ a live connection on the server.
 
 No device is `hardware_qualified`; that needs a record in the [Qualification](qualification.md) registry. `server_connectable` is true only for a `brainflow_local` or `lsl_local` adapter that a user-local runtime can open with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle), NeuroPawn Knight and Knight IMU (USB serial), Mentalab Explore and Explore+ (classic Bluetooth), Enophone (paired over Bluetooth first), BrainBit and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer (`lsl_stream`) inlets. Local hardware transports are disabled under the hosted production profile (`FLUCTARA_PRODUCTION=true` or `FLUCTARA_LOCAL_HARDWARE_ENABLED=false`), where physical opens fail closed with HTTP `409` or a WebSocket error. Every other physical type is refused with 409 and its requirements before any descriptor or consent check, and no physical type ever falls back to BrainFlow's synthetic board. A successful physical connection reports `qualification: adapter_implemented_unqualified`.
 
+Send `openbci_ganglion_native` with `mac_address` for Ganglion firmware 3.
+Omit `serial_port`. Board 46 matches the address exactly. The live driver
+starts the signal stream without enabling the accelerometer. Replay retains
+recorded motion channels. The adapter awaits physical qualification.
+
 Send `neuropawn_knight` or `neuropawn_knight_imu` with the local
 `serial_port`. The live connection requires biometric consent before
 it opens the port. It enables inputs 1 to 8 at gain 12. Disconnecting
@@ -310,7 +315,8 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 | Mentalab Explore and Explore+ | recorder temperature, light | °C, lx | library code | [Mentalab environment packet](https://github.com/Mentalab-hub/explorematlab/blob/fcb21c54ab12c6122c92adaa5fb5b3db867da43b/api/parser/parseBtPacket.m#L53-L63) |
 | Cyton, Cyton Daisy | EEG | µV | library code | BrainFlow scales the ADS1299 counts by its 4.5 V reference and gain |
 | Cyton, Cyton Daisy | accelerometer | g | library code | BrainFlow scales by 0.002/16 g per count; the Daisy averages each pair of samples |
-| Ganglion | EEG, accelerometer | µV, g | library code | BrainFlow's Ganglion scale factors |
+| Ganglion (dongle) | EEG, accelerometer | µV, g | library code | BrainFlow's Ganglion scale factors |
+| Ganglion (native BLE) | EEG, recorded acceleration | µV, g | library code | BrainFlow 5.24.0 `openbci/inc/ganglion_native.h:118-119` and `openbci/ganglion_native.cpp:625-687`, [OpenBCI firmware 3.0.2 packet encoding](https://github.com/OpenBCI/OpenBCI_Ganglion_Library/blob/b6058e62ac8242ac8051e50d45a9db59d3aa1bfc/OpenBCI_Ganglion_Library.cpp#L178-L191) (checked 2026-12-25 UTC) |
 | Muse 2, Muse S (native and BLED112) | EEG, accelerometer, gyroscope | µV, g, deg/s | library code | BrainFlow's Muse scale factors |
 | Muse 2, Muse S (native and BLED112 recordings) | PPG | 1 (raw optical counts) | library code | BrainFlow stores the raw 24-bit counts unscaled |
 | Neurosity Crown | EEG | µV | **vendor statement** | Neurosity's [developer guide](https://neurosity.co/guides/best-developer-use-cases-neurosity-sdk) (retrieved 2026-12-05) lists the raw EEG stream, `.brainwaves('raw')`, as "Microvolt readings from 8 channels"; BrainFlow passes the values on unscaled |

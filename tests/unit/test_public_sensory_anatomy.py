@@ -97,6 +97,7 @@ def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
         DeviceType.OPENBCI_CYTON,
         DeviceType.OPENBCI_CYTON_DAISY,
         DeviceType.OPENBCI_GANGLION,
+        DeviceType.OPENBCI_GANGLION_NATIVE,
     ):
         assert by_dt[dt.value]["electrodes"] == list(DEVICE_CATALOG[dt].channel_map)
         assert by_dt[dt.value]["configurable"] is True

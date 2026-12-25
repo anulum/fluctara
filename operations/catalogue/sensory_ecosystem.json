@@ -119,11 +119,12 @@
         "BrainFlow",
         "LSL"
       ],
-      "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
+      "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Ganglion also supports native BLE with firmware 3. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
       "catalog_device_types": [
         "openbci_cyton",
         "openbci_cyton_daisy",
-        "openbci_ganglion"
+        "openbci_ganglion",
+        "openbci_ganglion_native"
       ]
     },
     {

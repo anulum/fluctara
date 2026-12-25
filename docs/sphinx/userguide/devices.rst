@@ -137,6 +137,12 @@ consent to device processing.
        "allow_unqualified_device": true
      }'
 
+For Ganglion with firmware 3, select OpenBCI Ganglion (native BLE) and
+enter the Bluetooth MAC address exactly as the host displays it, including
+letter case. The four inputs default to EEG at 200 Hz. Assign each input
+to one measurement. Native capture starts with motion disabled. Use the
+separate Ganglion entry for the serial dongle or browser connection.
+
 Check the NeuroPawn firmware and sample rate before choosing a port.
 Select Knight for 21-byte packets or Knight IMU for 57-byte packets.
 Both require 125 Hz. If the firmware falls back to shorter packets, use

@@ -71,6 +71,11 @@ descriptor or consent check, and no physical type ever falls back to
 BrainFlow's synthetic board. A successful physical connection reports
 ``qualification: adapter_implemented_unqualified``.
 
+Send ``openbci_ganglion_native`` with ``mac_address`` for Ganglion firmware 3.
+Omit ``serial_port``. Board 46 matches the address exactly. The live driver
+starts the signal stream without enabling the accelerometer. Replay retains
+recorded motion channels. The adapter awaits physical qualification.
+
 Send ``neuropawn_knight`` or ``neuropawn_knight_imu`` with the local
 ``serial_port``. The live connection requires biometric consent before
 it opens the port. It enables inputs 1 to 8 at gain 12. Disconnecting

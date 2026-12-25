@@ -111,6 +111,7 @@ RIG_CATALOG_DEVICES: Final[tuple[DeviceType, ...]] = (
     DeviceType.BRAINBIT_BLED,
     DeviceType.NEUROSITY_CROWN,
     DeviceType.OPENBCI_GANGLION,
+    DeviceType.OPENBCI_GANGLION_NATIVE,
     DeviceType.OPENBCI_CYTON,
     DeviceType.OPENBCI_CYTON_DAISY,
     DeviceType.EMOTIBIT,

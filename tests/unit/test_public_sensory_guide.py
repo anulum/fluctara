@@ -339,13 +339,21 @@ def test_shared_inputs_do_not_enable_interval_feedback() -> None:
     interfaces = snapshot["interfaces"]
     assert isinstance(interfaces, list)
     sites = {site["id"]: site for site in interfaces}
-    assert sites["eyes-gaze"]["status_counts"] == {"works_today": 3, "simulated": 0, "planned": 1}
-    for model in ("openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"):
+    assert sites["eyes-gaze"]["status_counts"] == {"works_today": 4, "simulated": 0, "planned": 1}
+    for model in (
+        "openbci_cyton",
+        "openbci_cyton_daisy",
+        "openbci_ganglion",
+        "openbci_ganglion_native",
+    ):
         item = models[model]
         assert item["primary_site_id"] == "scalp-eeg"
         assert set(item["site_ids"]) == {"scalp-eeg", "eyes-gaze", "chest-ecg", "surface-emg"}
         assert {loop["id"] for loop in item["loops"]} == {"sws-plas", "theta-gamma"}
-        assert len(item["transports"]) > 1
+        if model == "openbci_ganglion_native":
+            assert item["transports"] == ["brainflow_local"]
+        else:
+            assert len(item["transports"]) > 1
         for site_id in item["site_ids"]:
             (entry,) = (d for d in sites[site_id]["devices"] if d["device_type"] == model)
             if site_id == "scalp-eeg":

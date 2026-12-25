@@ -98,6 +98,7 @@ OPENBCI_MODELS = (
     DeviceType.OPENBCI_CYTON,
     DeviceType.OPENBCI_CYTON_DAISY,
     DeviceType.OPENBCI_GANGLION,
+    DeviceType.OPENBCI_GANGLION_NATIVE,
 )
 SHARED_EEG_MODELS = (
     *EXPLORE_MODELS,
@@ -114,6 +115,7 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.OPENBCI_CYTON: "mid",
     DeviceType.OPENBCI_CYTON_DAISY: "lab",
     DeviceType.OPENBCI_GANGLION: "mid",
+    DeviceType.OPENBCI_GANGLION_NATIVE: "mid",
     DeviceType.MUSE_2: "mid",
     DeviceType.MUSE_S: "mid",
     DeviceType.MUSE_2016: "unknown",
@@ -281,6 +283,14 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         allowed_host="shop.openbci.com",
         checked_date="2026-12-03",
         page_kind="product",
+    ),
+    DeviceType.OPENBCI_GANGLION_NATIVE: ManufacturerLink(
+        manufacturer="OpenBCI",
+        url="https://shop.openbci.com/products/ganglion-board",
+        allowed_host="shop.openbci.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+        model_note="Firmware 3 via the host BLE adapter. Enter the board's exact MAC address.",
     ),
     DeviceType.MUSE_2: ManufacturerLink(
         manufacturer="Muse (Interaxon)",

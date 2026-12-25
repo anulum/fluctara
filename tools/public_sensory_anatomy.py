@@ -611,6 +611,11 @@ _OPENBCI_MONTAGE_META: Final[tuple[tuple[DeviceType, str, str], ...]] = (
         ),
     ),
     (
+        DeviceType.OPENBCI_GANGLION_NATIVE,
+        "OpenBCI Ganglion (native BLE, 4 ch)",
+        "OpenBCI Ganglion documentation (docs.openbci.com). Electrode placement is configurable.",
+    ),
+    (
         DeviceType.OPENBCI_GANGLION,
         "OpenBCI Ganglion (4 ch)",
         (
@@ -653,7 +658,11 @@ def build_eeg_montages(catalog: Mapping[DeviceType, DeviceInfo]) -> list[dict[st
                 "channel_count": len(info.channel_map),
                 "electrodes": list(info.channel_map),
                 "reference": [],
-                "reference_label": "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)",
+                "reference_label": (
+                    "Reference and ground follow the Ganglion wiring."
+                    if dt in (DeviceType.OPENBCI_GANGLION, DeviceType.OPENBCI_GANGLION_NATIVE)
+                    else "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)"
+                ),
                 "configurable": True,
                 "citation": citation,
                 "note": (
@@ -758,6 +767,7 @@ def validate_anatomy_payload(
         "openbci_cyton",
         "openbci_cyton_daisy",
         "openbci_ganglion",
+        "openbci_ganglion_native",
         "unicorn_hybrid_black",
     }
     if not required_montages.issubset(seen_dt):

@@ -232,8 +232,42 @@ def test_explore_connection_requires_a_paired_unit(headset: DeviceType) -> None:
     ]
 
 
+def test_ganglion_native_uses_the_ble_address_and_four_shared_inputs() -> None:
+    """Resolve a firmware 3 connection with one electrode per measurement."""
+    info = DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION_NATIVE]
+    assert info.board_id == 46
+    assert len(info.paths) == 1 and info.brainflow_connectable
+    montage = BrainFlowExgMontage.model_validate(
+        [
+            {"row": 2, "modality": "ecg"},
+            {"row": 3, "modality": "emg"},
+            {"row": 4, "modality": "eog"},
+        ]
+    )
+    adapter = BrainFlowAdapter(info, exg_montage=montage)
+    (layout,) = adapter.connection_layouts(mac_address="02:1B:2C:3D:4E:5F")
+    assert layout.sample_rate_hz == 200
+    assert "accel" not in layout.modalities
+    assert "accel" in adapter.replay_streams()[0].layout.modalities
+    assert layout.row_indices[:4] == (1, 2, 3, 4)
+    assert [c.measure_id for c in layout.channels[:4]] == [
+        "eeg.potential",
+        "ecg.potential",
+        "emg.potential",
+        "eog.potential",
+    ]
+    assert all(c.unit_ucum == "uV" and c.body_site is None for c in layout.channels[:4])
+
+
 @pytest.mark.parametrize(
-    "headset", [*MUSE_DONGLES, *EXPLORE_MODELS, *PORT_ONLY, *PORT_AND_OPTIONAL_MAC]
+    "headset",
+    [
+        *MUSE_DONGLES,
+        *EXPLORE_MODELS,
+        *PORT_ONLY,
+        *PORT_AND_OPTIONAL_MAC,
+        DeviceType.OPENBCI_GANGLION_NATIVE,
+    ],
 )
 def test_brainflow_connection_reports_selection_errors(
     headset: DeviceType, client: TestClient, grant_biometrics: Callable[[str], None]
@@ -263,6 +297,16 @@ def test_brainflow_connection_reports_selection_errors(
             (
                 {"serial_port": "COM7", "mac_address": "00:00:00:00:00:00"},
                 "Muse BLED112 does not select a headset by MAC address",
+            ),
+        )
+    elif headset is DeviceType.OPENBCI_GANGLION_NATIVE:
+        required = "Ganglion native BLE requires the exact Bluetooth MAC address"
+        failures = (
+            ({}, required),
+            ({"mac_address": "02:1B:2C:3D:4E:5G"}, required),
+            (
+                {"serial_port": "COM7", "mac_address": "02:1B:2C:3D:4E:5F"},
+                "Ganglion native BLE does not use a serial port",
             ),
         )
     elif headset in EXPLORE_MODELS:

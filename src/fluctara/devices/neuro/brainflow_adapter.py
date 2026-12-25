@@ -75,7 +75,6 @@ from fluctara.devices.neuro.brainflow_explore import (
     EXPLORE_BOARDS,
     EXPLORE_MODALITIES,
     EXPLORE_SOURCES,
-    validate_explore_transport,
 )
 from fluctara.devices.neuro.brainflow_knight import (
     KNIGHT_AXES,
@@ -84,9 +83,8 @@ from fluctara.devices.neuro.brainflow_knight import (
     enable_knight_inputs,
     knight_motion_quality,
     knight_motion_rows,
-    validate_knight_transport,
 )
-from fluctara.refusals import RequestRefusal
+from fluctara.devices.neuro.brainflow_transport import validate_live_selector
 
 if TYPE_CHECKING:
     import brainflow.board_shim as board_shim
@@ -530,6 +528,24 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                 "marker_channel": _MARKER,
             }
         ),
+        # GANGLION_NATIVE_BOARD, firmware 3
+        46: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}openbci/inc/ganglion_native.h:119 (1.2 V times 1e6 / "
+                    "(8388607 * 1.5 * 51)), openbci/ganglion_native.cpp:666-687",
+                ),
+                "accel_channels": UnitCitation(
+                    "g",
+                    LIBRARY_CODE,
+                    f"{_BF}openbci/inc/ganglion_native.h:118 (0.016), "
+                    "openbci/ganglion_native.cpp:625-637,674-676",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
         # CYTON_DAISY_BOARD
         2: MappingProxyType(
             {
@@ -876,34 +892,6 @@ _UNAVAILABLE_BRAINFLOW_BOARDS = frozenset(
 )
 
 
-# BrainFlow 5.24.0 (915009af), src/board_controller: freeeeg/freeeeg.cpp:47,
-# openbci/openbci_serial_board.cpp:193, shimmer/shimmer3.cpp:417.
-_SERIAL_ONLY = frozenset({0, 2, 17, 52, 65, 68})
-# openbci/ganglion.cpp:139,711-715 and neuromd/brainbit_bled.cpp:81,105-106
-# use the address to select a transmitter through the serial dongle.
-_SERIAL_WITH_MAC = frozenset({1, 18})
-_MUSE_DONGLES = frozenset({21, 22, 42})
-
-
-def _validate_live_selector(board: int, serial_port: str | None, mac_address: str | None) -> None:
-    """Validate the recorder selector after resolving the audited live layout."""
-    if board in EXPLORE_BOARDS:
-        validate_explore_transport(serial_port, mac_address)
-    elif board in KNIGHT_BOARDS:
-        validate_knight_transport(serial_port, mac_address)
-    elif board in _MUSE_DONGLES:
-        # muse/muse_bled.cpp:98-119 and muse_bglib_helper.cpp:689-708
-        if not serial_port or not serial_port.strip():
-            raise RequestRefusal("Muse BLED112 requires the dongle serial port")
-        if mac_address:
-            raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
-    elif board in _SERIAL_ONLY or board in _SERIAL_WITH_MAC:
-        if not serial_port or not serial_port.strip():
-            raise RequestRefusal("This device requires a serial port")
-        if mac_address and board in _SERIAL_ONLY:
-            raise RequestRefusal("This device uses a serial port and cannot select a MAC address")
-
-
 def _descriptor_rate(
     descr: Mapping[str, Any],
     fallback_rate_hz: float,
@@ -1124,6 +1112,7 @@ def describe_brainflow_presets(
     presets: Collection[int] | None = None,
     installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
     exg_montage: BrainFlowExgMontage | None = None,
+    live: bool = False,
 ) -> list[BrainFlowPresetLayout]:
     """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
 
@@ -1149,6 +1138,8 @@ def describe_brainflow_presets(
         BrainFlow version associated with the board metadata.
     exg_montage : BrainFlowExgMontage | None
         Electrode layout for the board's EXG channels.
+    live : bool
+        Exclude rows disabled by the board's default startup command.
 
     Returns
     -------
@@ -1179,6 +1170,11 @@ def describe_brainflow_presets(
         # Invariant: BrainFlow describes every preset of every board as a mapping.
         if not isinstance(descr, Mapping):  # pragma: no cover - see the invariant above
             continue
+        # Ganglion firmware 3.0.2 (b6058e62) starts with useAccel false
+        # (OpenBCI_Ganglion_Library.cpp:1332). The native driver sends b
+        # without enabling motion. Retain the rows for external recordings.
+        if live and board_id == 46:
+            descr = {**descr, "accel_channels": []}
         assignments = exg_montage.for_preset(preset) if exg_montage is not None else None
         layout = parse_brainflow_descriptor(
             preset,
@@ -1361,8 +1357,8 @@ class BrainFlowAdapter:
         # BrainFlow 5.24.0 docs/SupportedBoards.rst:797-818,963-980.
         # Muse S and Muse 2 start with p21 on both transports. The optical
         # preset needs a separate command even when the descriptor lists it.
-        layouts = self._resolve_layouts((0, 1) if board in (21, 22, 38, 39) else None)
-        _validate_live_selector(board, serial_port, mac_address)
+        layouts = self._resolve_layouts((0, 1) if board in (21, 22, 38, 39) else None, live=True)
+        validate_live_selector(board, serial_port, mac_address)
         return layouts
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
@@ -1746,7 +1742,7 @@ class BrainFlowAdapter:
         )
 
     def _resolve_layouts(
-        self, presets: Collection[int] | None = None
+        self, presets: Collection[int] | None = None, *, live: bool = False
     ) -> list[BrainFlowPresetLayout]:
         """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows.
 
@@ -1756,6 +1752,8 @@ class BrainFlowAdapter:
         ----------
         presets : Collection[int] | None
             Restrict live connections to presets enabled at startup.
+        live : bool
+            Apply startup restrictions only when opening a physical connection.
 
         Returns
         -------
@@ -1780,6 +1778,7 @@ class BrainFlowAdapter:
             presets=presets if self._playback is None else set(self._playback.files),
             installed_version=self._installed_version,
             exg_montage=self._exg_montage,
+            live=live,
         )
         if layouts:
             return layouts

@@ -113,14 +113,17 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
     DeviceType.OPENBCI_CYTON_DAISY: frozenset(
         {("eeg.potential", "uV"), ("imu.acceleration", "g"), ("event.marker", "1")}
     ),
-    DeviceType.OPENBCI_GANGLION: frozenset(
-        {
-            ("eeg.potential", "uV"),
-            ("imu.acceleration", "g"),
-            ("electrode.impedance", "kOhm"),
-            ("event.marker", "1"),
-        }
-    ),
+    **{
+        device: frozenset(
+            {
+                ("eeg.potential", "uV"),
+                ("imu.acceleration", "g"),
+                ("electrode.impedance", "kOhm"),
+                ("event.marker", "1"),
+            }
+        )
+        for device in (DeviceType.OPENBCI_GANGLION, DeviceType.OPENBCI_GANGLION_NATIVE)
+    },
     **{
         device: frozenset(
             {

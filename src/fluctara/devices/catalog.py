@@ -29,6 +29,7 @@ class DeviceType(Enum):
     OPENBCI_CYTON = "openbci_cyton"
     OPENBCI_CYTON_DAISY = "openbci_cyton_daisy"
     OPENBCI_GANGLION = "openbci_ganglion"
+    OPENBCI_GANGLION_NATIVE = "openbci_ganglion_native"
     NEUROPAWN_KNIGHT = "neuropawn_knight"
     NEUROPAWN_KNIGHT_IMU = "neuropawn_knight_imu"
     MENTALAB_EXPLORE_4 = "mentalab_explore_4"
@@ -404,6 +405,24 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; "
                 "requires live hardware qualification.",
+            ),
+        ),
+    ),
+    DeviceType.OPENBCI_GANGLION_NATIVE: DeviceInfo(
+        device_type=DeviceType.OPENBCI_GANGLION_NATIVE,
+        category=DeviceCategory.EEG,
+        board_id=46,
+        eeg_channels=(1, 2, 3, 4),
+        sample_rate=200,
+        display_name="OpenBCI Ganglion (native BLE)",
+        channel_map=("Fp1", "Fp2", "O1", "O2"),
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Use firmware 3 and the computer's Bluetooth Low Energy adapter. "
+                "Enter the exact BLE MAC address shown by the host. No serial dongle is used. "
+                "Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
             ),
         ),
     ),

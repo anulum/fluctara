@@ -222,7 +222,7 @@ def _inventory_links(page: Page, tier: str | None = None) -> dict[str, str]:
         tiers = [_catalogue_tier(device) for device in spec.catalog_devices]
         tiers.extend(entry.public_status for entry in spec.runtime_devices)
         total = len(tiers)
-        assert text == f"View all {total} {'route' if total == 1 else 'routes'}"
+        assert text == f"{total} {'route' if total == 1 else 'routes'}"
         assert re.fullmatch(r"/sensory/devices/(?:[a-z0-9-]+/)?#site-" + re.escape(site), href)
         assert site not in links
         links[site] = href
@@ -353,6 +353,7 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
             "openbci_cyton",
             "openbci_cyton_daisy",
             "openbci_ganglion",
+            "openbci_ganglion_native",
         }
         assert all("Raw EOG" in text for text in devices.all_text_contents())
         arm.dispatch_event("click")
@@ -719,7 +720,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#dir-more-btn").click()
         assert page.locator("#device-cards .dev-card").count() == 72
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 75
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 76
         for model, width in (("neuropawn_knight", 21), ("neuropawn_knight_imu", 57)):
             knight = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
             assert knight.get_attribute("data-public-status") == "works_today"
@@ -775,7 +776,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 39
+        assert page.locator("#device-cards .dev-card").count() == 40
         assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
         for kind, provider in (
             ("fitbit", "Google Health"),
@@ -793,7 +794,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
             assert "jitter" not in dossier.inner_text()
             assert "Pending physical bench unit" not in dossier.inner_text()
         page.locator("#facet-manufacturer").select_option("OpenBCI")
-        assert page.locator("#device-cards .dev-card").count() == 3
+        assert page.locator("#device-cards .dev-card").count() == 4
         page.locator("#guide-search").fill("cyton")
         assert page.locator("#device-cards .dev-card").count() == 2
         page.locator("#facet-reset").click()
@@ -937,6 +938,9 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
             "neurosity_crown": {"CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4"},
             "openbci_cyton": set(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON].channel_map),
             "openbci_cyton_daisy": set(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON_DAISY].channel_map),
+            "openbci_ganglion_native": set(
+                DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION_NATIVE].channel_map
+            ),
             "openbci_ganglion": set(DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION].channel_map),
             "unicorn_hybrid_black": {"Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"},
         }
@@ -1817,6 +1821,7 @@ _NARROW_MONTAGES: tuple[str, ...] = (
     "openbci_cyton",
     "openbci_cyton_daisy",
     "openbci_ganglion",
+    "openbci_ganglion_native",
 )
 _NARROW_CRANIAL_MODES: tuple[str, ...] = ("eeg_10_20", "fnirs_optodes", "in_ear_eeg")
 _SENSORY_SITE_ROOT = Path(__file__).resolve().parents[2] / "docs" / "site"

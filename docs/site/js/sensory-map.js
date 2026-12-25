@@ -1802,7 +1802,7 @@
       link.setAttribute('data-inventory-site', item.id);
       link.href = inventoryPaths[item.id] || '/sensory/devices/#site-' + item.id;
       var total = item.devices.length;
-      link.textContent = 'View all ' + total + (total === 1 ? ' route' : ' routes');
+      link.textContent = total + (total === 1 ? ' route' : ' routes');
       link.addEventListener('click', function (event) {
         event.stopPropagation();
       });

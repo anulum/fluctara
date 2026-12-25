@@ -692,7 +692,7 @@ def _render_static_table_rows(snapshot: Mapping[str, object], inventory: Invento
             f"<td>{escape(str(item['modality']), quote=False)}"
             f'<td><a data-inventory-site="{_esc_attr(key)}" '
             f'href="{_esc_attr(inventory.site_urls[key])}">'
-            f"View all {count} {noun}</a>"
+            f"{count} {noun}</a>"
             f"<td>{escape(str(item['status_breakdown']), quote=False)}"
         )
     return "".join(rows)

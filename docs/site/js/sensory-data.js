@@ -154,6 +154,28 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "openbci_ganglion_native": {
+      "device_type": "openbci_ganglion_native",
+      "display_name": "OpenBCI Ganglion (native BLE)",
+      "category": "eeg",
+      "sample_rate": 200,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OpenBCI",
+        "url": "https://shop.openbci.com/products/ganglion-board",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
+      }
+    },
     "neuropawn_knight": {
       "device_type": "neuropawn_knight",
       "display_name": "NeuroPawn Knight",
@@ -1698,12 +1720,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 25,
+        "works_today": 26,
         "simulated": 1,
         "planned": 18
       },
-      "status_breakdown": "✓ 25 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓25 · ◈1 · ○18",
+      "status_breakdown": "✓ 26 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
+      "callout_status": "✓26 · ◈1 · ○18",
       "has_simulated": true,
       "views": [
         "front",
@@ -1791,6 +1813,26 @@
             "manufacturer": "OpenBCI",
             "url": "https://shop.openbci.com/products/ganglion-board",
             "hint": "opens the manufacturer's site"
+          }
+        },
+        {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
           }
         },
         {
@@ -3088,12 +3130,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 3,
+        "works_today": 4,
         "simulated": 0,
         "planned": 1
       },
-      "status_breakdown": "✓ 3 with adapters · hardware unverified · ○ 1 planned",
-      "callout_status": "✓3 · ○1",
+      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 1 planned",
+      "callout_status": "✓4 · ○1",
       "has_simulated": false,
       "views": [
         "front"
@@ -3169,6 +3211,27 @@
             "manufacturer": "OpenBCI",
             "url": "https://shop.openbci.com/products/ganglion-board",
             "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Raw EOG from an assigned input. No gaze or pupil measurements. Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
           },
           "secondary_modality": true
         },
@@ -3539,12 +3602,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 14,
+        "works_today": 15,
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 14 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓14 · ◈1 · ○1",
+      "status_breakdown": "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓15 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -3837,6 +3900,27 @@
             "manufacturer": "OpenBCI",
             "url": "https://shop.openbci.com/products/ganglion-board",
             "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
           },
           "secondary_modality": true
         },
@@ -4568,12 +4652,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 11,
+        "works_today": 12,
         "simulated": 0,
         "planned": 2
       },
-      "status_breakdown": "✓ 11 with adapters · hardware unverified · ○ 2 planned",
-      "callout_status": "✓11 · ○2",
+      "status_breakdown": "✓ 12 with adapters · hardware unverified · ○ 2 planned",
+      "callout_status": "✓12 · ○2",
       "has_simulated": false,
       "views": [
         "front",
@@ -4856,6 +4940,27 @@
             "manufacturer": "OpenBCI",
             "url": "https://shop.openbci.com/products/ganglion-board",
             "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
           },
           "secondary_modality": true
         }
@@ -13190,8 +13295,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 45,
-        "implemented_devices": 27,
+        "catalog_devices": 46,
+        "implemented_devices": 28,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
@@ -13236,6 +13341,7 @@
         "summary": "Consumer headbands and compact dry-electrode headsets for home neurofeedback and sleep/relaxation loops.",
         "recommended": [
           "openbci_ganglion",
+          "openbci_ganglion_native",
           "muse_2",
           "muse_s",
           "muse_s_bled",
@@ -13613,6 +13719,76 @@
           "manufacturer": "OpenBCI",
           "url": "https://shop.openbci.com/products/ganglion-board",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "openbci_ganglion_native",
+        "anchor_id": "openbci_ganglion_native",
+        "display_name": "OpenBCI Ganglion (native BLE)",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "eyes-gaze",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Eyes",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OpenBCI",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+        "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "OpenBCI",
+          "url": "https://shop.openbci.com/products/ganglion-board",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
         }
       },
       {
@@ -18248,6 +18424,24 @@
         "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
       },
       {
+        "device_type": "openbci_ganglion_native",
+        "label": "OpenBCI Ganglion (native BLE, 4 ch)",
+        "display_name": "OpenBCI Ganglion (native BLE)",
+        "sample_rate": 200,
+        "channel_count": 4,
+        "electrodes": [
+          "Fp1",
+          "Fp2",
+          "O1",
+          "O2"
+        ],
+        "reference": [],
+        "reference_label": "Reference and ground follow the Ganglion wiring.",
+        "configurable": true,
+        "citation": "OpenBCI Ganglion documentation (docs.openbci.com). Electrode placement is configurable.",
+        "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
+      },
+      {
         "device_type": "openbci_ganglion",
         "label": "OpenBCI Ganglion (4 ch)",
         "display_name": "OpenBCI Ganglion",
@@ -18260,7 +18454,7 @@
           "O2"
         ],
         "reference": [],
-        "reference_label": "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)",
+        "reference_label": "Reference and ground follow the Ganglion wiring.",
         "configurable": true,
         "citation": "OpenBCI Ganglion documentation — configurable 4-channel 10–20 board; default montage derived from fluctara.devices.catalog (docs.openbci.com).",
         "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
@@ -20234,11 +20428,12 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
+        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Ganglion also supports native BLE with firmware 3. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
         "catalog_device_types": [
           "openbci_cyton",
           "openbci_cyton_daisy",
-          "openbci_ganglion"
+          "openbci_ganglion",
+          "openbci_ganglion_native"
         ]
       },
       {
@@ -24365,6 +24560,26 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "openbci_ganglion_native": {
+        "device_type": "openbci_ganglion_native",
+        "display_name": "OpenBCI Ganglion (native BLE)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "neuropawn_knight": {
         "device_type": "neuropawn_knight",
         "display_name": "NeuroPawn Knight",
@@ -26813,6 +27028,30 @@
             "Local desktop host",
             "Chromium desktop",
             "Chrome Android"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "openbci_ganglion_native",
+          "label": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
           ],
           "loop_site_ids": [
             "scalp-eeg"

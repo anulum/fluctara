@@ -345,7 +345,12 @@ def test_a_board_with_no_streamable_row_is_refused_before_it_opens() -> None:
 # --- "Not reported" values, replayed through the real adapter ------------------------------
 
 
-def test_a_ganglion_impedance_of_zero_is_marked_not_reported(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "device", [DeviceType.OPENBCI_GANGLION, DeviceType.OPENBCI_GANGLION_NATIVE]
+)
+def test_a_ganglion_impedance_of_zero_is_marked_not_reported(
+    tmp_path: Path, device: DeviceType
+) -> None:
     """Ganglion writes 0 until an impedance check measures a channel; 0 is never contact."""
 
     def fill(data: np.ndarray, descr: dict[str, Any]) -> None:
@@ -354,11 +359,12 @@ def test_a_ganglion_impedance_of_zero_is_marked_not_reported(tmp_path: Path) -> 
         # The first electrode is measured halfway through; the others never are.
         data[descr["resistance_channels"][0], data.shape[1] // 2 :] = 12.0
 
-    recording = _recording(tmp_path / "ganglion.csv", BoardIds.GANGLION_BOARD, 0, 2.0, fill)
-    total = BoardShim.get_sampling_rate(BoardIds.GANGLION_BOARD.value) * 2
+    info = DEVICE_CATALOG[device]
+    recording = _recording(tmp_path / "ganglion.csv", BoardIds(info.board_id), 0, 2.0, fill)
+    total = BoardShim.get_sampling_rate(info.board_id) * 2
 
     _replay(
-        DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION],
+        info,
         BrainFlowPlayback({0: recording}),
         until=lambda: _samples_of(IMPEDANCE) >= total,
     )

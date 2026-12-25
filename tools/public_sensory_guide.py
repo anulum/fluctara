@@ -212,6 +212,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
             DeviceType.BRAINBIT_BLED,
             DeviceType.NEUROSITY_CROWN,
             DeviceType.OPENBCI_GANGLION,
+            DeviceType.OPENBCI_GANGLION_NATIVE,
             DeviceType.EMOTIV_INSIGHT,
             DeviceType.FOCUSCALM,
         ),
