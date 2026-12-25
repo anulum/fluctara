@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from fluctara.api.field_units import field_units
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
+from fluctara.privacy.compat_memory_erasure import erase_compat_memory_data
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -42,6 +43,7 @@ def sign_in(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SignIn]:
     """Return a function that signs a new user in to one application with its own databases."""
     folder = tmp_path_factory.mktemp("units")
     numbers = itertools.count()
+    signed_in: list[str] = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("FLUCTARA_DB_PATH", str(folder / "fluctara.db"))
         patch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(folder / "rights.db"))
@@ -50,6 +52,7 @@ def sign_in(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SignIn]:
 
         def new_user() -> tuple[TestClient, str]:
             user_id = f"unit-user-{next(numbers)}"
+            signed_in.append(user_id)
             for purpose in ("PUR-BIOMETRIC", "PUR-PERSONALISE"):
                 get_rights_store().record_grant(
                     user_id,
@@ -62,6 +65,9 @@ def sign_in(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SignIn]:
             return TestClient(application, headers={"Authorization": f"Bearer {token}"}), user_id
 
         yield new_user
+        # Later modules in the same process count the sessions that are still running.
+        for user_id in signed_in:
+            erase_compat_memory_data(user_id)
     reset_rights_store()
 
 
