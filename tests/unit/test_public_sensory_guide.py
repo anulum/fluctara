@@ -330,12 +330,24 @@ def test_shared_inputs_do_not_enable_interval_feedback() -> None:
     guide = snapshot["guide"]
     assert isinstance(guide, dict)
     models = {entry["device_type"]: entry for entry in guide["device_directory"]}
-    for model in ("freeeeg32", "freeeeg128", "ironbci_32"):
+    for model in (
+        "mentalab_explore_4",
+        "mentalab_explore_8",
+        "mentalab_explore_plus_8",
+        "mentalab_explore_plus_32",
+        "freeeeg32",
+        "freeeeg128",
+        "ironbci_32",
+    ):
         item = models[model]
         assert item["site_ids"] == ["scalp-eeg", "chest-ecg", "surface-emg"]
         assert item["primary_site_id"] == "scalp-eeg"
         assert {loop["id"] for loop in item["loops"]} == {"sws-plas", "theta-gamma"}
     for model in (
+        "mentalab_explore_4",
+        "mentalab_explore_8",
+        "mentalab_explore_plus_8",
+        "mentalab_explore_plus_32",
         "freeeeg32",
         "freeeeg128",
         "callibri_eeg",

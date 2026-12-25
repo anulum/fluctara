@@ -29,7 +29,21 @@ Every catalogue entry lists `paths`: each way its data could reach FLUCTARA (`sy
 - `operator_access_required` — a client exists, but the operator must register an application, account or agreement.
 - `not_integrated` — nothing can reach the device yet; the requirement says what is missing.
 
-No device is `hardware_qualified`; that needs a record in the [Qualification](qualification.md) registry. `server_connectable` is true only for a `brainflow_local` or `lsl_local` adapter that a user-local runtime can open with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle), Enophone (paired over Bluetooth first), BrainBit and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer (`lsl_stream`) inlets. Local hardware transports are disabled under the hosted production profile (`FLUCTARA_PRODUCTION=true` or `FLUCTARA_LOCAL_HARDWARE_ENABLED=false`), where physical opens fail closed with HTTP `409` or a WebSocket error. Every other physical type is refused with 409 and its requirements before any descriptor or consent check, and no physical type ever falls back to BrainFlow's synthetic board. A successful physical connection reports `qualification: adapter_implemented_unqualified`.
+No device is `hardware_qualified`; that needs a record in the [Qualification](qualification.md) registry. `server_connectable` is true only for a `brainflow_local` or `lsl_local` adapter that a user-local runtime can open with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle), Mentalab Explore and Explore+ (classic Bluetooth), Enophone (paired over Bluetooth first), BrainBit and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on the same network), g.tec Unicorn Hybrid Black (paired over Bluetooth; the first paired headset is opened), Shimmer3 GSR+ (the original, hardware version 3; its Bluetooth serial port; EDA only) and local-network Lab Streaming Layer (`lsl_stream`) inlets. Local hardware transports are disabled under the hosted production profile (`FLUCTARA_PRODUCTION=true` or `FLUCTARA_LOCAL_HARDWARE_ENABLED=false`), where physical opens fail closed with HTTP `409` or a WebSocket error. Every other physical type is refused with 409 and its requirements before any descriptor or consent check, and no physical type ever falls back to BrainFlow's synthetic board. A successful physical connection reports `qualification: adapter_implemented_unqualified`.
+
+Use `mentalab_explore_4`, `mentalab_explore_8`, `mentalab_explore_plus_8`
+or `mentalab_explore_plus_32` with a paired classic Bluetooth `mac_address`
+(six hexadecimal pairs separated by colons). Omit `serial_port`. Only
+legacy packets with all inputs enabled at 250 Hz are supported. Verify
+the settings on the unit. The driver declares its rate independently of
+the measured sample timing.
+
+The default preset carries EEG or the selected EMG and ECG rows in µV.
+The 20 Hz auxiliary preset carries recorder motion. The compact projection
+converts acceleration to g and angular velocity to degrees per second.
+The 1 Hz ancillary preset reports `device_temperature_channels` in °C,
+`light_channels` in lux and `battery_channels` as estimated percentages.
+Replay uses the supplied preset files without opening a radio.
 
 The local BrainFlow routes `muse_s_bled` and `muse_2_bled` require a
 nonblank `serial_port` for the BLED112 dongle. They reject a supplied
@@ -252,6 +266,7 @@ The BrainFlow adapter reads each board's rows from BrainFlow's own descriptor, p
   |---|---|---|---|
   | Ganglion (dongle, native, WiFi) | impedance | kΩ | Ganglion firmware 3.0.2 (`OpenBCI_Ganglion_Library.cpp:440-441`, `:446-460`, `:496-506`) and BrainFlow's Ganglion drivers |
   | EmotiBit | battery | % | BrainFlow `emotibit/emotibit.cpp:364-366`, the `B%` battery-percent tag |
+  | Mentalab Explore and Explore+ | battery | % | BrainFlow `mentalab/explore.cpp:483-516` estimates charge from voltage |
   | Muse S Athena | battery | % | BrainFlow `muse/muse_athena.cpp:752-754`, `MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR` |
   | g.tec Unicorn Hybrid Black | battery | % | **vendor statement**: g.tec's [channel list](https://github.com/unicorn-bi/Unicorn-Recorder-Hybrid-Black/blob/476f06b1bc4e15488962169e4d1863bfee9f1faa/README.md) (commit `476f06b1`, retrieved 2026-12-05) gives "Battery Level in percent"; BrainFlow `gtec/unicorn_board.cpp:198-199` copies it |
 
@@ -268,6 +283,8 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 
 | Board | Row | Unit | Kind of source | Where the unit comes from |
 |---|---|---|---|---|
+| Mentalab Explore and Explore+ | ExG, acceleration, rotation, magnetic field | µV, milli-g, millidegrees/s, mG | library code | [BrainFlow legacy packet conversion](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/mentalab/explore.cpp#L307-L460) |
+| Mentalab Explore and Explore+ | recorder temperature, light | °C, lx | library code | [Mentalab environment packet](https://github.com/Mentalab-hub/explorematlab/blob/fcb21c54ab12c6122c92adaa5fb5b3db867da43b/api/parser/parseBtPacket.m#L53-L63) |
 | Cyton, Cyton Daisy | EEG | µV | library code | BrainFlow scales the ADS1299 counts by its 4.5 V reference and gain |
 | Cyton, Cyton Daisy | accelerometer | g | library code | BrainFlow scales by 0.002/16 g per count; the Daisy averages each pair of samples |
 | Ganglion | EEG, accelerometer | µV, g | library code | BrainFlow's Ganglion scale factors |

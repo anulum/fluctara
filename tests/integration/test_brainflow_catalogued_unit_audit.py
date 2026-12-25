@@ -57,8 +57,7 @@ WAIT_S = 15.0
 REPO = Path(__file__).parents[2]
 
 #: The generic descriptor keys in the adapter's order (the first key to list a row takes it),
-#: with the unit each streamed in before the audit. The audit found every catalogued row in
-#: this unit, so no catalogued stream changes.
+#: with default units. Explore motion rows use the driver's native milli-scale units.
 GENERIC_UNITS: tuple[tuple[str, str], ...] = (
     ("eeg_channels", "uV"),
     ("emg_channels", "uV"),
@@ -72,8 +71,32 @@ GENERIC_UNITS: tuple[tuple[str, str], ...] = (
     ("marker_channel", "1"),
 )
 
+EXPLORE_DEVICES = frozenset(
+    {
+        DeviceType.MENTALAB_EXPLORE_4,
+        DeviceType.MENTALAB_EXPLORE_8,
+        DeviceType.MENTALAB_EXPLORE_PLUS_8,
+        DeviceType.MENTALAB_EXPLORE_PLUS_32,
+    }
+)
+
 #: What each catalogued board streams, as (measure, unit), across every preset.
 EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
+    **{
+        device: frozenset(
+            {
+                ("eeg.potential", "uV"),
+                ("imu.acceleration", "m[g]"),
+                ("imu.angular_velocity", "10*-3.deg/s"),
+                ("imu.magnetic_flux_density", "mG"),
+                ("device.temperature", "Cel"),
+                ("device.battery_charge", "%"),
+                ("ambient.illuminance", "lx"),
+                ("event.marker", "1"),
+            }
+        )
+        for device in EXPLORE_DEVICES
+    },
     DeviceType.OPENBCI_CYTON: frozenset(
         {("eeg.potential", "uV"), ("imu.acceleration", "g"), ("event.marker", "1")}
     ),
@@ -221,15 +244,17 @@ def test_every_catalogued_brainflow_board_has_an_audited_table() -> None:
 
 @pytest.mark.parametrize("info", CATALOGUED, ids=lambda info: info.device_type.value)
 def test_every_row_a_catalogued_board_declares_is_cited_or_refused(info: Any) -> None:
-    """Each generic row of each preset is cited in its generic unit or refused by design."""
+    """Each generic row of each preset is cited in its expected native unit or refused by design."""
     citations = CATALOGUED_ROW_CITATIONS[info.board_id]
-    generic = dict(GENERIC_UNITS)
+    expected = dict(GENERIC_UNITS)
+    if info.device_type in EXPLORE_DEVICES:
+        expected.update(accel_channels="m[g]", gyro_channels="10*-3.deg/s")
     refused = EXPECTED_REFUSED.get(info.device_type, frozenset())
     for preset in _presets(info.board_id):
         descr = BoardShim.get_board_descr(info.board_id, preset)
         for key in _contributing_keys(descr):
             if key in citations:
-                assert citations[key].unit_ucum == generic[key], (info.device_type, key)
+                assert citations[key].unit_ucum == expected[key], (info.device_type, key)
             else:
                 assert (preset, key, RAW_COUNTS_UNCALIBRATED) in refused, (info.device_type, key)
     layouts = describe_brainflow_presets(info.board_id)

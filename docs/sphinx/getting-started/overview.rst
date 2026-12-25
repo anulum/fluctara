@@ -139,5 +139,5 @@ Next steps
 .. |metric:rest_operations| replace:: 2,300+
 .. |metric:ws_routers| replace:: 14
 .. |metric:ws_endpoints| replace:: 24
-.. |metric:device_types| replace:: 69
-.. |metric:device_adapters_unqualified| replace:: 33
+.. |metric:device_types| replace:: 73
+.. |metric:device_adapters_unqualified| replace:: 37

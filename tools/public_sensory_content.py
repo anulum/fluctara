@@ -67,6 +67,13 @@ QUALIFICATION_RECORDS: Mapping[DeviceType, QualificationRecord] = {}
 # groups those rows as EMG. No scalp montage is implied by this placement.
 # ANT Neuro EE-41x/43x user manual, revision 3 (2024-04-18), pp. 11, 22-23.
 # https://academy.ant-neuro.com/web/content/43640?download=true&unique=a21de9560002f0fd339ffa6f64f128055b5fab71
+EXPLORE_MODELS = (
+    DeviceType.MENTALAB_EXPLORE_4,
+    DeviceType.MENTALAB_EXPLORE_8,
+    DeviceType.MENTALAB_EXPLORE_PLUS_8,
+    DeviceType.MENTALAB_EXPLORE_PLUS_32,
+)
+
 EEGO_MODELS = (
     DeviceType.ANT_NEURO_EE_410,
     DeviceType.ANT_NEURO_EE_411,
@@ -100,6 +107,7 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.CALLIBRI_EEG: "unknown",
     DeviceType.CALLIBRI_EMG: "unknown",
     DeviceType.CALLIBRI_ECG: "unknown",
+    **{model: "unknown" for model in EXPLORE_MODELS},
     DeviceType.FREEEEG32: "unknown",
     DeviceType.FREEEEG128: "unknown",
     DeviceType.IRONBCI_32: "unknown",
@@ -340,6 +348,20 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
             "the Callibri family."
         ),
     ),
+    **{
+        model: ManufacturerLink(
+            manufacturer="Mentalab",
+            url="https://mentalab.com/about/",
+            allowed_host="mentalab.com",
+            checked_date="2026-12-24",
+            page_kind="home",
+            model_note=(
+                "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. "
+                "Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+            ),
+        )
+        for model in EXPLORE_MODELS
+    },
     DeviceType.FREEEEG32: ManufacturerLink(
         manufacturer="NeuroIDSS",
         url="https://github.com/neuroidss/FreeEEG32-beta",
@@ -846,6 +868,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.MUSE_S_BLED,
             DeviceType.MUSE_2_BLED,
             DeviceType.CALLIBRI_EEG,
+            *EXPLORE_MODELS,
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
@@ -1045,8 +1068,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note=(
             "Callibri ECG and serial boards provide voltage, not derived beat intervals. "
-            "Select ECG rows for FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD "
-            "medical firmware are not integrated."
+            "Assign ECG rows on Explore, FreeEEG or IronBCI. Polar AccessLink OAuth and "
+            "Movesense MD medical firmware are not integrated."
         ),
         views=("front",),
         front=MarkerPlacement(x=252, y=268, lx=428, ly=294, align="start"),
@@ -1055,6 +1078,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.MOVESENSE_HR2,
             DeviceType.MOVESENSE_FLASH,
             DeviceType.CALLIBRI_ECG,
+            *EXPLORE_MODELS,
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
@@ -1183,7 +1207,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "The upper arm is an example. Placement depends on the muscle and recording setup."
         ),
         note=(
-            "Callibri EMG has a dedicated profile. FreeEEG32, FreeEEG128 and IronBCI32 "
+            "Callibri EMG has a dedicated profile. Explore, FreeEEG and IronBCI32 "
             "require an explicit EMG channel assignment. An EEG connection alone does not "
             "confirm a muscle signal. The gForcePro armband and gForceDual wristband are "
             "planned. Their Windows drivers supply raw counts without verified calibration."
@@ -1195,6 +1219,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.CALLIBRI_EMG,
             DeviceType.GFORCE_PRO,
             DeviceType.GFORCE_DUAL,
+            *EXPLORE_MODELS,
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,

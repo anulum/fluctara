@@ -36,7 +36,11 @@ from fluctara.devices.bench.evaluate import evaluate_capture
 from fluctara.devices.bench.replay import replay_brainflow_capture, replay_conformance_receipt
 from fluctara.devices.bench.session import bench_device_info, record_brainflow_session
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
-from fluctara.devices.errors import DeviceNotIntegratedError, LocalHardwareRuntimeRequiredError
+from fluctara.devices.errors import (
+    BiometricChoiceRequiredError,
+    DeviceNotIntegratedError,
+    LocalHardwareRuntimeRequiredError,
+)
 from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro.brainflow_adapter import (
@@ -54,6 +58,13 @@ SERIAL_BOARDS = {
     DeviceType.FREEEEG128: (128, 256),
     DeviceType.IRONBCI_32: (32, 512),
 }
+EXPLORE_MODELS = {
+    DeviceType.MENTALAB_EXPLORE_4: (4, 250),
+    DeviceType.MENTALAB_EXPLORE_8: (8, 250),
+    DeviceType.MENTALAB_EXPLORE_PLUS_8: (8, 250),
+    DeviceType.MENTALAB_EXPLORE_PLUS_32: (32, 250),
+}
+SHARED_INPUTS = {**SERIAL_BOARDS, **EXPLORE_MODELS}
 MUSE_BLED = (DeviceType.MUSE_S_BLED, DeviceType.MUSE_2_BLED)
 MUSE_HEADSETS = (DeviceType.MUSE_2016, DeviceType.MUSE_2016_BLED, *MUSE_BLED)
 BRAINBIT = (DeviceType.BRAINBIT, DeviceType.BRAINBIT_BLED)
@@ -65,7 +76,7 @@ CALLIBRI = {
 
 
 @pytest.fixture(
-    params=[*BRAINBIT, *CALLIBRI, *SERIAL_BOARDS, *MUSE_HEADSETS, DeviceType.ENOPHONE],
+    params=[*BRAINBIT, *CALLIBRI, *SHARED_INPUTS, *MUSE_HEADSETS, DeviceType.ENOPHONE],
     ids=[
         "native",
         "bled112",
@@ -75,6 +86,7 @@ CALLIBRI = {
         "freeeeg32",
         "freeeeg128",
         "ironbci32",
+        *(model.value for model in EXPLORE_MODELS),
         "muse2016",
         "muse2016_bled",
         "muse_s_bled",
@@ -85,6 +97,23 @@ CALLIBRI = {
 def device(request: pytest.FixtureRequest) -> DeviceType:
     """Select each local transport and signal mode independently."""
     return DeviceType(request.param.value)
+
+
+def _explore_files(device: DeviceType, primary: Path, start: float) -> BrainFlowPlayback:
+    """Record orientation and environment samples on their own clocks."""
+    files = {0: primary}
+    for preset, rate, values in (
+        (1, 20, (61, -122, 0, 8750, -17500, 0, -1.52, 3.04, 0)),
+        (2, 1, (26, 82, 120)),
+    ):
+        descr = BoardShim.get_board_descr(DEVICE_CATALOG[device].board_id, preset)
+        assert descr["sampling_rate"] == rate
+        data = np.zeros((descr["num_rows"], 6 * rate))
+        data[descr["timestamp_channel"]] = start + np.arange(6 * rate) / rate
+        data[1 : len(values) + 1] = np.array(values)[:, None]
+        files[preset] = primary.with_name(f"explore-{preset}.csv")
+        DataFilter.write_file(data, str(files[preset]), "w")
+    return BrainFlowPlayback(files)
 
 
 @pytest.fixture
@@ -111,6 +140,8 @@ def playback(device: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
             data[6:9] = 5200
     path = tmp_path / "board.csv"
     DataFilter.write_file(data, str(path), "w")
+    if device in EXPLORE_MODELS:
+        return _explore_files(device, path, float(data[descr["timestamp_channel"], 0]))
     if device in MUSE_HEADSETS:
         aux = BoardShim.get_board_descr(DEVICE_CATALOG[device].board_id, 1)
         motion = np.zeros((aux["num_rows"], 6 * 52))
@@ -162,12 +193,24 @@ def test_muse_dongle_refuses_missing_port_and_unsupported_address(headset: Devic
         adapter.connect(serial_port="COM7", mac_address="00:00:00:00:00:00")
 
 
-@pytest.mark.parametrize("headset", MUSE_BLED)
-def test_muse_dongle_connection_reports_selection_errors(
+@pytest.mark.parametrize("headset", EXPLORE_MODELS)
+def test_explore_connection_requires_a_paired_unit(headset: DeviceType) -> None:
+    """A paired address resolves all three streams without opening hardware."""
+    adapter = BrainFlowAdapter(DEVICE_CATALOG[headset])
+    layouts = adapter.connection_layouts(mac_address="02:1B:2C:3D:4E:5F")
+    assert [(layout.preset, layout.sample_rate_hz) for layout in layouts] == [
+        (0, 250),
+        (1, 20),
+        (2, 1),
+    ]
+
+
+@pytest.mark.parametrize("headset", [*MUSE_BLED, *EXPLORE_MODELS])
+def test_brainflow_connection_reports_selection_errors(
     headset: DeviceType, client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
     """Reject unusable selectors after consent and discovery without opening a board."""
-    owner = "dongle-" + headset.value
+    owner = "selector-" + headset.value
     headers = {"Authorization": f"Bearer {create_token(owner, get_auth_secret())}"}
     grant_biometrics(owner)
     choice = client.post(
@@ -184,13 +227,28 @@ def test_muse_dongle_connection_reports_selection_errors(
         "discovery_device_id": descriptor["descriptor_id"],
         "allow_unqualified_device": True,
     }
-    for selectors, detail in (
-        ({"serial_port": "  "}, "Muse BLED112 requires the dongle serial port"),
+    failures = (
         (
-            {"serial_port": "COM7", "mac_address": "00:00:00:00:00:00"},
-            "Muse BLED112 does not select a headset by MAC address",
-        ),
-    ):
+            ({"serial_port": "  "}, "Muse BLED112 requires the dongle serial port"),
+            (
+                {"serial_port": "COM7", "mac_address": "00:00:00:00:00:00"},
+                "Muse BLED112 does not select a headset by MAC address",
+            ),
+        )
+        if headset in MUSE_BLED
+        else (
+            ({}, "Mentalab Explore requires a paired Bluetooth MAC address"),
+            (
+                {"mac_address": "02:1B:2C:3D:4E:5G"},
+                "Mentalab Explore requires a paired Bluetooth MAC address",
+            ),
+            (
+                {"serial_port": "COM7", "mac_address": "02:1B:2C:3D:4E:5F"},
+                "Mentalab Explore uses classic Bluetooth, not a serial port",
+            ),
+        )
+    )
+    for selectors, detail in failures:
         response = client.post(
             "/api/v1/devices/connect", headers=headers, json={**request, **selectors}
         )
@@ -236,8 +294,8 @@ def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
     assert frame.time.role is TimeRole.SYNTHETIC_SIMULATION
     assert frame.source.source_kind.startswith("brainflow.playback.")
     values = signal_frame_channels(frame)
-    if device in SERIAL_BOARDS:
-        count, rate = SERIAL_BOARDS[device]
+    if device in SHARED_INPUTS:
+        count, rate = SHARED_INPUTS[device]
         assert frame.sampling_rate.numerator_hz == rate * frame.sampling_rate.denominator
         assert [(c.measure_id, c.unit_ucum) for c in frame.channels] == [
             ("emg.potential", "uV"),
@@ -286,12 +344,13 @@ def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
         assert all(c.measure_id != "device.battery_charge" for c in frame.channels)
 
 
-def _check_muse_streams(events: Queue[dict[str, Any]], device_id: str, *, optical: bool) -> None:
-    """Collect each recorded preset independently of arrival order."""
-    frames: dict[int, SignalFrame] = {}
+def _recorded_presets(
+    events: Queue[dict[str, Any]], device_id: str, expected: set[int]
+) -> dict[int, dict[str, Any]]:
+    """Collect one simulated payload per rate without relying on delivery order."""
+    packets: dict[int, dict[str, Any]] = {}
     deadline = time.monotonic() + 10
-    expected = {256, 52, 64} if optical else {256, 52}
-    while frames.keys() != expected:
+    while packets.keys() != expected:
         assert time.monotonic() < deadline
         data = events.get(timeout=5)
         if data["device_id"] != device_id:
@@ -301,9 +360,40 @@ def _check_muse_streams(events: Queue[dict[str, Any]], device_id: str, *, optica
         assert frame.source.source_kind.startswith("brainflow.playback.")
         assert frame.sampling_rate.denominator == 1
         assert frame.sampling_rate.numerator_hz in expected
-        frames[frame.sampling_rate.numerator_hz] = frame
+        packets[frame.sampling_rate.numerator_hz] = data
+    assert len({packet["frame"]["stream_id"] for packet in packets.values()}) == len(expected)
+    return packets
+
+
+def _check_explore_streams(
+    events: Queue[dict[str, Any]], device_id: str, device: DeviceType
+) -> None:
+    """Retain assigned electrode values alongside separate orientation and device readings."""
+    packets = _recorded_presets(events, device_id, {250, 20, 1})
+    exg, motion, environment = packets[250], packets[20], packets[1]
+    _check_frame(device, SignalFrame.model_validate(exg["frame"]))
+    count, _ = EXPLORE_MODELS[device]
+    assert [row[0] for row in exg["eeg_channels"]] == list(range(20, count * 10, 10))
+    assert [row[0] for row in exg["emg_channels"]] == [10]
+    assert [row[0] for row in exg["ecg_channels"]] == [count * 10]
+    assert [row[0] for row in motion["accel_channels"]] == [0.061, -0.122, 0]
+    assert [row[0] for row in motion["gyro_channels"]] == [8.75, -17.5, 0]
+    assert [row[0] for row in motion["magnetometer_channels"]] == [-1.52, 3.04, 0]
+    assert environment["device_temperature_channels"][0][0] == 26
+    assert environment["battery_channels"][0][0] == 82
+    assert environment["light_channels"][0][0] == 120
+    assert "temperature_channels" not in environment
+    for packet in (motion, environment):
+        assert not packet["eeg_channels"]
+        assert {"emg_channels", "ecg_channels"}.isdisjoint(packet)
+
+
+def _check_muse_streams(events: Queue[dict[str, Any]], device_id: str, *, optical: bool) -> None:
+    """Verify the recorded EEG, motion and optional optical channels independently."""
+    expected = {256, 52, 64} if optical else {256, 52}
+    packets = _recorded_presets(events, device_id, expected)
+    frames = {rate: SignalFrame.model_validate(data["frame"]) for rate, data in packets.items()}
     eeg, motion = frames[256], frames[52]
-    assert len({frame.stream_id for frame in frames.values()}) == len(expected)
     if optical:
         ppg = frames[64]
         assert [(c.measure_id, c.unit_ucum) for c in ppg.channels] == [("ppg.optical", "1")] * 3 + [
@@ -344,13 +434,19 @@ def test_board_playback_respects_consent_and_withdrawal(
         assert manager.latest_data(owner=owner) is None
         assert events.empty()
         manager.disconnect(denied["device_id"], owner=owner)
-        grant_biometrics(owner)
         montage = None
-        if device in SERIAL_BOARDS:
-            count, _ = SERIAL_BOARDS[device]
+        if device in SHARED_INPUTS:
+            count, _ = SHARED_INPUTS[device]
             montage = BrainFlowExgMontage.model_validate(
                 [{"row": 1, "modality": "emg"}, {"row": count, "modality": "ecg"}]
             )
+            with pytest.raises(BiometricChoiceRequiredError):
+                manager.connect(
+                    device, owner=owner, brainflow_playback=playback, brainflow_exg_montage=montage
+                )
+            assert manager.status(owner=owner)["connections"] == {}
+            assert events.empty()
+        grant_biometrics(owner)
         conn = manager.connect(
             device, owner=owner, brainflow_playback=playback, brainflow_exg_montage=montage
         )
@@ -358,7 +454,9 @@ def test_board_playback_respects_consent_and_withdrawal(
         _await_sample(lambda: manager.latest_data(owner=owner) is not None)
         data = manager.latest_data(owner=owner)
         assert data is not None
-        if device in MUSE_HEADSETS:
+        if device in EXPLORE_MODELS:
+            _check_explore_streams(events, conn["device_id"], device)
+        elif device in MUSE_HEADSETS:
             _check_muse_streams(events, conn["device_id"], optical=device in MUSE_BLED)
         else:
             _check_frame(device, SignalFrame.model_validate(data["frame"]))
@@ -417,6 +515,8 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     if device in SERIAL_BOARDS:
         family = device.value
         rate = SERIAL_BOARDS[device][1]
+    if device in EXPLORE_MODELS:
+        family = "mentalab"
     if device is DeviceType.ENOPHONE:
         family = device.value
     if device in MUSE_HEADSETS:
@@ -439,7 +539,11 @@ def test_board_synthetic_bench_cannot_qualify_hardware(device: DeviceType) -> No
     checks = {c.check_id: c.outcome for c in record.checks}
     # BrainFlow's synthetic board always runs at 250 Hz, regardless of the target.
     matching_rate = rate == 250
-    if device in MUSE_HEADSETS:
+    if device in EXPLORE_MODELS:
+        assert checks["default_rate_hz"] is CheckOutcome.PASS
+        assert checks["auxiliary_rate_hz"] is CheckOutcome.NOT_MEASURED
+        assert checks["ancillary_rate_hz"] is CheckOutcome.NOT_MEASURED
+    elif device in MUSE_HEADSETS:
         assert checks["default_rate_hz"] is CheckOutcome.FAIL
         # Synthetic motion shares the default frame, so there is no second stream.
         assert {packet.channel for packet in capture.packets} == {"brainflow:default"}

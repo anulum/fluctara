@@ -706,7 +706,18 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#dir-more-btn").click()
         assert page.locator("#device-cards .dev-card").count() == 48
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 69
+        assert page.locator("#device-cards .dev-card").count() == 72
+        page.locator("#dir-more-btn").click()
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 73
+        for model in (
+            "mentalab_explore_4",
+            "mentalab_explore_8",
+            "mentalab_explore_plus_8",
+            "mentalab_explore_plus_32",
+        ):
+            recorder = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
+            assert recorder.get_attribute("data-public-status") == "works_today"
+            assert "250 Hz" in recorder.inner_text()
         for model in ("muse_s_bled", "muse_2_bled"):
             dongle = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
             assert dongle.get_attribute("data-public-status") == "works_today"
@@ -747,7 +758,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 33
+        assert page.locator("#device-cards .dev-card").count() == 37
         assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
         for kind, provider in (
             ("fitbit", "Google Health"),

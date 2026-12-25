@@ -30,6 +30,7 @@ from fluctara.devices.catalog import (
 from tools.public_sensory_content import (
     DEVICE_PRICE_CLASSES,
     EEGO_MODELS,
+    EXPLORE_MODELS,
     MANUFACTURER_LINKS,
     PLAIN_STATUS_LABELS,
     PRICE_CLASS_LABELS,
@@ -223,6 +224,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         categories=(),
         explicit_devices=(
             DeviceType.CALLIBRI_EEG,
+            *EXPLORE_MODELS,
             DeviceType.FREEEEG32,
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
@@ -385,7 +387,7 @@ def device_platforms(info: DeviceInfo) -> list[str]:
 
 def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
     """Exclude cloud imports, raw voltage and optional channels from live loops."""
-    if dt in {DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
+    if dt in {*EXPLORE_MODELS, DeviceType.FREEEEG32, DeviceType.FREEEEG128, DeviceType.IRONBCI_32}:
         return [site for site in sites if site == "scalp-eeg"]
     if dt in {
         *EEGO_MODELS,

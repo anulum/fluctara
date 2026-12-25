@@ -42,19 +42,21 @@ from fluctara.contracts.device_bench import (
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink, lsl_chunk_sink
 from fluctara.devices.bench.evaluate import evaluate_capture
+from fluctara.devices.bench.procedures import procedure_for
 from fluctara.devices.bench.replay import (
     ReplayResult,
     replay_brainflow_capture,
     replay_conformance_receipt,
     replay_lsl_capture,
 )
-from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceType
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceTransport, DeviceType
 from fluctara.devices.frames import (
     SignalChannel,
     SignalFrameFactory,
     exact_sampling_rate,
     signal_frame_channels,
 )
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 
 CYTON = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
 BLOCK_SAMPLES = 10
@@ -410,29 +412,68 @@ def test_an_unreferenced_path_measures_only_its_informational_checks() -> None:
     assert record.verdict is BenchVerdict.INCOMPLETE
 
 
-def _muse_capture(
+def _preset_capture(
     device: DeviceType, labels: tuple[str, ...]
 ) -> tuple[DeviceSessionCapture, ReplayResult]:
     info = DEVICE_CATALOG[device]
     recorder = CaptureRecorder(payload_encoding=PayloadEncoding.BRAINFLOW_ROWS_F64LE, start_ns=0)
     recorder.add_lifecycle(LifecycleKind.CONNECTED, arrival_ns=0)
     sink = brainflow_chunk_sink(recorder, counter_row=0)
+    adapter = BrainFlowAdapter(info)
+    streams = {stream.layout.preset_label: stream for stream in adapter.replay_streams()}
     for i, label in enumerate(labels, 1):
-        rows = BoardShim.get_num_rows(info.board_id, int(label == "auxiliary"))
-        sink(label, np.zeros((rows, 4)), i * NOMINAL_BLOCK_NS)
+        stream = streams[label]
+        rows = BoardShim.get_num_rows(info.board_id, stream.layout.preset)
+        block = np.zeros((rows, 4))
+        block[1] = [i, i + 0.25, i + 0.5, i + 0.75]
+        arrival = i * NOMINAL_BLOCK_NS
+        sink(label, block, arrival)
+        recorder.add_frame(adapter.build_frame(stream, block, arrival))
     recorder.add_lifecycle(
         LifecycleKind.DISCONNECTED, arrival_ns=(len(labels) + 1) * NOMINAL_BLOCK_NS
     )
-    family = (
-        "muse_bled" if device in (DeviceType.MUSE_S_BLED, DeviceType.MUSE_2_BLED) else "muse_2016"
-    )
-    procedure = f"bench.eeg.{family}.signal_path"
+    procedure = procedure_for(
+        device, DeviceTransport.BRAINFLOW_LOCAL, EvidenceTier.SIGNAL_PATH
+    ).procedure_id
     target = _target(device.value).model_copy(update={"runtime_version": version("brainflow")})
-    draft = _seal(recorder, procedure, target)
-    for frame in replay_brainflow_capture(draft, info).frames:
-        recorder.add_frame(frame)
     capture = _seal(recorder, procedure, target)
     return capture, replay_brainflow_capture(capture, info)
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        DeviceType.MENTALAB_EXPLORE_4,
+        DeviceType.MENTALAB_EXPLORE_8,
+        DeviceType.MENTALAB_EXPLORE_PLUS_8,
+        DeviceType.MENTALAB_EXPLORE_PLUS_32,
+    ],
+)
+@pytest.mark.parametrize("missing", [None, "default", "auxiliary", "ancillary"])
+def test_explore_bench_checks_each_declared_rate(device: DeviceType, missing: str | None) -> None:
+    """Interleaved packets retain their own samples and sequence even with one preset absent."""
+    cycle = ("auxiliary", "default", "ancillary")
+    labels = tuple(label for label in cycle * 2 if label != missing)
+    capture, replay = _preset_capture(device, labels)
+    assert capture.procedure_id == "bench.eeg.mentalab.signal_path"
+    assert replay.matches
+    measures = {
+        "default": "eeg.potential",
+        "auxiliary": "imu.acceleration",
+        "ancillary": "device.temperature",
+    }
+    for i, (label, frame) in enumerate(zip(labels, replay.frames, strict=True), 1):
+        assert frame.channels[0].measure_id == measures[label]
+        assert frame.time.sequence == labels[:i].count(label)
+        assert signal_frame_channels(frame)[0] == [i, i + 0.25, i + 0.5, i + 0.75]
+    record = _evaluate(capture, replay)
+    checks = _checks(record)
+    for label, rate in (("default", 250), ("auxiliary", 20), ("ancillary", 1)):
+        expected = (
+            (CheckOutcome.NOT_MEASURED, None) if label == missing else (CheckOutcome.PASS, rate)
+        )
+        assert checks[f"{label}_rate_hz"] == expected
+    assert record.verdict is BenchVerdict.INCOMPLETE
 
 
 @pytest.mark.parametrize(
@@ -448,7 +489,7 @@ def _muse_capture(
 def test_muse_bench_checks_both_rates_in_either_order(device: DeviceType, first: str) -> None:
     """The first packet can be motion. Neither preset supplies the other's rate."""
     other = "default" if first == "auxiliary" else "auxiliary"
-    capture, replay = _muse_capture(device, (first, other, first, other))
+    capture, replay = _preset_capture(device, (first, other, first, other))
     assert replay.matches
     record = _evaluate(capture, replay)
     checks = _checks(record)
@@ -465,7 +506,7 @@ def test_muse_bench_withholds_missing_inconsistent_and_fractional_rates(
 ) -> None:
     """No default samples and no single integer motion rate leave both checks unresolved."""
     device = DeviceType.MUSE_2016
-    capture, replay = _muse_capture(device, ("auxiliary", "auxiliary"))
+    capture, replay = _preset_capture(device, ("auxiliary", "auxiliary"))
     frames = [
         frame.model_copy(update={"sampling_rate": exact_sampling_rate(rate)})
         for frame, rate in zip(replay.frames, rates, strict=True)

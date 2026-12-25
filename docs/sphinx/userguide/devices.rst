@@ -21,7 +21,8 @@ Device status
      - OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S and Muse 2016
        (each also via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black,
        BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32,
-       FreeEEG128, IronBCI32, Shimmer3 GSR+, Lab Streaming Layer
+       FreeEEG128, IronBCI32, Mentalab Explore and Explore+,
+       Shimmer3 GSR+, Lab Streaming Layer
        streams
      - A local installation with the device attached (BrainFlow over USB, a
        serial port, Bluetooth or LAN; or local-network LSL outlet).
@@ -129,6 +130,17 @@ consent to device processing.
        "discovery_device_id": "<descriptor device id>",
        "allow_unqualified_device": true
      }'
+
+For Mentalab Explore (4 or 8 inputs) and Explore+ (8 or 32), check the
+recorder settings before connecting. Enable all inputs at 250 Hz and pair
+the legacy classic Bluetooth interface with the local computer. Enter its
+MAC address. Explore Pro, BLE and USB are outside this adapter's scope.
+
+Confirm biometric consent and the unqualified device prompt. Each input
+starts as EEG. For a muscle or cardiac electrode, select EMG or ECG on
+that physical row. Reapply the assignment on each connection. The motion
+sensor follows the recorder wherever it is placed. Its temperature reading
+describes the device.
 
 For a Muse 2 or Muse S with a BLED112 dongle, choose ``muse_2_bled`` or
 ``muse_s_bled`` and supply the dongle's ``serial_port``, for example ``COM7``

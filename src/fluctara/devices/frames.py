@@ -260,6 +260,13 @@ def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
     return "eeg" in m or "potential" in m or u in {"uv", "µv"}
 
 
+_ENVIRONMENT_KEYS = {
+    "device.temperature": "device_temperature_channels",
+    "ambient.illuminance": "light_channels",
+    "imu.magnetic_flux_density": "magnetometer_channels",
+}
+
+
 def _auxiliary_modality_key(measure_id: str) -> str | None:
     """Map an auxiliary canonical measure identifier to its projected payload key."""
     m = measure_id.lower()
@@ -270,6 +277,8 @@ def _auxiliary_modality_key(measure_id: str) -> str | None:
         return "ppg_channels"
     if "eda" in m or "conductance" in m:
         return "eda_channels"
+    if m in _ENVIRONMENT_KEYS:
+        return _ENVIRONMENT_KEYS[m]
     if "temperature" in m:
         return "temperature_channels"
     if "acceleration" in m or "accel" in m:
@@ -281,6 +290,16 @@ def _auxiliary_modality_key(measure_id: str) -> str | None:
     if "battery" in m:
         return "battery_channels"
     return None
+
+
+_MILLI_MOTION_UNITS = {"accel_channels": "m[g]", "gyro_channels": "10*-3.deg/s"}
+
+
+def _auxiliary_values(key: str, unit: str, values: list[int | float]) -> list[int | float]:
+    """Project g and degrees/s for the unitless view without changing native samples."""
+    if _MILLI_MOTION_UNITS.get(key) == unit:
+        return [v / 1000 for v in values]
+    return values
 
 
 def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
@@ -304,7 +323,9 @@ def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
         else:
             aux_key = _auxiliary_modality_key(descriptor.measure_id)
             if aux_key is not None:
-                auxiliary.setdefault(aux_key, []).append(values)
+                auxiliary.setdefault(aux_key, []).append(
+                    _auxiliary_values(aux_key, descriptor.unit_ucum, values)
+                )
 
     projected: dict[str, Any] = {
         "frame": frame.model_dump(mode="json", by_alias=True),

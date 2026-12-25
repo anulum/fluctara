@@ -29,6 +29,10 @@ class DeviceType(Enum):
     OPENBCI_CYTON = "openbci_cyton"
     OPENBCI_CYTON_DAISY = "openbci_cyton_daisy"
     OPENBCI_GANGLION = "openbci_ganglion"
+    MENTALAB_EXPLORE_4 = "mentalab_explore_4"
+    MENTALAB_EXPLORE_8 = "mentalab_explore_8"
+    MENTALAB_EXPLORE_PLUS_8 = "mentalab_explore_plus_8"
+    MENTALAB_EXPLORE_PLUS_32 = "mentalab_explore_plus_32"
     MUSE_2 = "muse_2"
     MUSE_S = "muse_s"
     MUSE_S_BLED = "muse_s_bled"
@@ -218,6 +222,27 @@ class DeviceInfo:
         return self.brainflow_connectable or self.lsl_connectable
 
 
+def _mentalab(device: DeviceType, name: str, board: int, inputs: int) -> DeviceInfo:
+    """Describe one full-width Explore board on the legacy Bluetooth driver."""
+    return DeviceInfo(
+        device_type=device,
+        category=DeviceCategory.EEG,
+        board_id=board,
+        eeg_channels=tuple(range(1, inputs + 1)),
+        sample_rate=250,
+        display_name=name,
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Enter the paired classic Bluetooth MAC address. Use legacy packets with "
+                f"all {inputs} inputs enabled at 250 Hz. Each defaults to EEG and can be "
+                "assigned to EMG or ECG. BLE and USB are unsupported.",
+            ),
+        ),
+    )
+
+
 def _ant_neuro(
     device: DeviceType, model: str, board_id: int, eeg_count: int, rate: int
 ) -> DeviceInfo:
@@ -355,6 +380,18 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 "requires live hardware qualification.",
             ),
         ),
+    ),
+    DeviceType.MENTALAB_EXPLORE_4: _mentalab(
+        DeviceType.MENTALAB_EXPLORE_4, "Mentalab Explore 4", 44, 4
+    ),
+    DeviceType.MENTALAB_EXPLORE_8: _mentalab(
+        DeviceType.MENTALAB_EXPLORE_8, "Mentalab Explore 8", 45, 8
+    ),
+    DeviceType.MENTALAB_EXPLORE_PLUS_8: _mentalab(
+        DeviceType.MENTALAB_EXPLORE_PLUS_8, "Mentalab Explore+ 8", 54, 8
+    ),
+    DeviceType.MENTALAB_EXPLORE_PLUS_32: _mentalab(
+        DeviceType.MENTALAB_EXPLORE_PLUS_32, "Mentalab Explore+ 32", 55, 32
     ),
     DeviceType.MUSE_2: DeviceInfo(
         device_type=DeviceType.MUSE_2,

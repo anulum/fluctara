@@ -60,6 +60,23 @@ SOURCES: MappingProxyType[str, CitedSource] = MappingProxyType(
         for source in (
             *(
                 CitedSource(
+                    source_id=f"mentalab.{preset}.sample_rate",
+                    title=f"Mentalab Explore and Explore+ {preset} preset",
+                    document="BrainFlow 5.24.0, retrieved 2026-12-24",
+                    locator=f"brainflow_boards.cpp, lines {lines}",
+                    url="https://github.com/brainflow-dev/brainflow/blob/"
+                    "915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/"
+                    "brainflow_boards.cpp#L781-L1039",
+                    quote=f'{{"sampling_rate", {rate}}}',
+                )
+                for preset, rate, lines in (
+                    ("default", 250, "784, 821, 969 and 1006"),
+                    ("auxiliary", 20, "797, 834, 982 and 1019"),
+                    ("ancillary", 1, "809, 846, 994 and 1031"),
+                )
+            ),
+            *(
+                CitedSource(
                     source_id=f"muse_bled.{preset}.sample_rate",
                     title=f"Muse S and Muse 2 BLED112 {preset} preset",
                     document="BrainFlow 5.24.0, retrieved 2026-12-24",

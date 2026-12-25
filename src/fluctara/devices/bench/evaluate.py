@@ -186,13 +186,13 @@ def _check(spec: CheckSpec, value: int | None) -> BenchCheck:
 
 
 def _preset_rates(capture: DeviceSessionCapture, replay: ReplayResult) -> dict[str, int]:
-    """Measure only a consistent whole-number rate for each recorded BrainFlow preset."""
+    """Read consistent whole-number declared rates, without inferring hardware cadence."""
     rates: dict[str, set[Fraction]] = {}
     for packet, frame in zip(capture.packets, replay.frames, strict=True):
         rate = frame.sampling_rate
         rates.setdefault(packet.channel, set()).add(Fraction(rate.numerator_hz, rate.denominator))
     result = {}
-    for label in ("default", "auxiliary"):
+    for label in ("default", "auxiliary", "ancillary"):
         observed = rates.get(BRAINFLOW_CHANNEL_PREFIX + label, set())
         if len(observed) == 1:
             (rate_hz,) = observed

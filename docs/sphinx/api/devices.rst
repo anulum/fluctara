@@ -48,6 +48,7 @@ No device is ``hardware_qualified``; that needs a record in the
 with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI
 Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE),
 Muse 2, Muse S and Muse 2016 (native Bluetooth or a BLED112 dongle),
+Mentalab Explore and Explore+ (classic Bluetooth),
 Enophone (paired over Bluetooth first), BrainBit
 and Callibri Yellow (on Windows or macOS; BrainBit also through a BLED112
 dongle), FreeEEG32, FreeEEG128 and IronBCI32 (serial port), Neurosity Crown (on
@@ -62,6 +63,20 @@ other physical type is refused with 409 and its requirements before any
 descriptor or consent check, and no physical type ever falls back to
 BrainFlow's synthetic board. A successful physical connection reports
 ``qualification: adapter_implemented_unqualified``.
+
+Use ``mentalab_explore_4``, ``mentalab_explore_8``, ``mentalab_explore_plus_8``
+or ``mentalab_explore_plus_32`` with a paired classic Bluetooth ``mac_address``
+(six hexadecimal pairs separated by colons). Omit ``serial_port``. Only
+legacy packets with all inputs enabled at 250 Hz are supported. Verify
+the settings on the unit. The driver declares its rate independently of
+the measured sample timing.
+
+The default preset carries EEG or the selected EMG and ECG rows in µV.
+The 20 Hz auxiliary preset carries recorder motion. The compact projection
+converts acceleration to g and angular velocity to degrees per second.
+The 1 Hz ancillary preset reports ``device_temperature_channels`` in °C,
+``light_channels`` in lux and ``battery_channels`` as estimated percentages.
+Replay uses the supplied preset files without opening a radio.
 
 The local BrainFlow routes ``muse_s_bled`` and ``muse_2_bled`` require a
 nonblank ``serial_port`` for the BLED112 dongle. They reject a supplied

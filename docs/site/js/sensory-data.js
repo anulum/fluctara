@@ -154,6 +154,94 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "mentalab_explore_4": {
+      "device_type": "mentalab_explore_4",
+      "display_name": "Mentalab Explore 4",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
+    "mentalab_explore_8": {
+      "device_type": "mentalab_explore_8",
+      "display_name": "Mentalab Explore 8",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
+    "mentalab_explore_plus_8": {
+      "device_type": "mentalab_explore_plus_8",
+      "display_name": "Mentalab Explore+ 8",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
+    "mentalab_explore_plus_32": {
+      "device_type": "mentalab_explore_plus_32",
+      "display_name": "Mentalab Explore+ 32",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 32,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Mentalab",
+        "url": "https://mentalab.com/about/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+      }
+    },
     "muse_2": {
       "device_type": "muse_2",
       "display_name": "Muse 2",
@@ -1566,12 +1654,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 19,
+        "works_today": 23,
         "simulated": 1,
         "planned": 18
       },
-      "status_breakdown": "✓ 19 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓19 · ◈1 · ○18",
+      "status_breakdown": "✓ 23 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
+      "callout_status": "✓23 · ◈1 · ○18",
       "has_simulated": true,
       "views": [
         "front",
@@ -1800,6 +1888,86 @@
             "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
             "hint": "opens the manufacturer's site",
             "model_note": "Callibri Yellow in EEG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "Mentalab Explore 4 (4 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 4",
+          "source": "catalog",
+          "device_type": "mentalab_explore_4",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 32 (32 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
           }
         },
         {
@@ -3227,12 +3395,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 7,
+        "works_today": 11,
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 7 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓7 · ◈1 · ○1",
+      "status_breakdown": "✓ 11 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓11 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -3329,6 +3497,86 @@
           }
         },
         {
+          "name": "Mentalab Explore 4 (4 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 4",
+          "source": "catalog",
+          "device_type": "mentalab_explore_4",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 32 (32 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
           "name": "FreeEEG32 (32 ch · 512 Hz)",
           "display_name": "FreeEEG32",
           "source": "catalog",
@@ -3422,7 +3670,7 @@
           }
         }
       ],
-      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Select ECG rows for FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
+      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG rows on Explore, FreeEEG or IronBCI. Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -4116,12 +4364,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 4,
+        "works_today": 8,
         "simulated": 0,
         "planned": 2
       },
-      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 2 planned",
-      "callout_status": "✓4 · ○2",
+      "status_breakdown": "✓ 8 with adapters · hardware unverified · ○ 2 planned",
+      "callout_status": "✓8 · ○2",
       "has_simulated": false,
       "views": [
         "front",
@@ -4208,6 +4456,86 @@
           }
         },
         {
+          "name": "Mentalab Explore 4 (4 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 4",
+          "source": "catalog",
+          "device_type": "mentalab_explore_4",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 8 (8 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_8",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
+          "name": "Mentalab Explore+ 32 (32 ch · 250 Hz)",
+          "display_name": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "device_type": "mentalab_explore_plus_32",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+          "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Mentalab",
+            "url": "https://mentalab.com/about/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+          }
+        },
+        {
           "name": "FreeEEG32 (32 ch · 512 Hz)",
           "display_name": "FreeEEG32",
           "source": "catalog",
@@ -4268,7 +4596,7 @@
           }
         }
       ],
-      "note": "Callibri EMG has a dedicated profile. FreeEEG32, FreeEEG128 and IronBCI32 require an explicit EMG channel assignment. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
+      "note": "Callibri EMG has a dedicated profile. Explore, FreeEEG and IronBCI32 require an explicit EMG channel assignment. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -12598,8 +12926,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 39,
-        "implemented_devices": 21,
+        "catalog_devices": 43,
+        "implemented_devices": 25,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
@@ -12668,6 +12996,10 @@
         "recommended": [
           "openbci_cyton",
           "openbci_cyton_daisy",
+          "mentalab_explore_4",
+          "mentalab_explore_8",
+          "mentalab_explore_plus_8",
+          "mentalab_explore_plus_32",
           "callibri_eeg",
           "freeeeg32",
           "freeeeg128",
@@ -12997,6 +13329,278 @@
           "manufacturer": "OpenBCI",
           "url": "https://shop.openbci.com/products/ganglion-board",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "mentalab_explore_4",
+        "anchor_id": "mentalab_explore_4",
+        "display_name": "Mentalab Explore 4",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 4 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_4 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
+        "device_type": "mentalab_explore_8",
+        "anchor_id": "mentalab_explore_8",
+        "display_name": "Mentalab Explore 8",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
+        "device_type": "mentalab_explore_plus_8",
+        "anchor_id": "mentalab_explore_plus_8",
+        "display_name": "Mentalab Explore+ 8",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 8 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_plus_8 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
+        }
+      },
+      {
+        "device_type": "mentalab_explore_plus_32",
+        "anchor_id": "mentalab_explore_plus_32",
+        "display_name": "Mentalab Explore+ 32",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Mentalab",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Enter the paired classic Bluetooth MAC address. Use legacy packets with all 32 inputs enabled at 250 Hz. Each defaults to EEG and can be assigned to EMG or ECG. BLE and USB are unsupported.",
+        "technical_detail": "device_type=mentalab_explore_plus_32 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Mentalab",
+          "url": "https://mentalab.com/about/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Use the legacy classic Bluetooth interface with all inputs at 250 Hz. Assign one signal per electrode. Explore Pro, BLE and USB are excluded."
         }
       },
       {
@@ -19093,8 +19697,8 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 19,
-        "open_bridge": 60,
+        "works_today": 20,
+        "open_bridge": 59,
         "planned_sdk_oauth": 40,
         "excluded_boundary": 35
       }
@@ -19250,7 +19854,7 @@
         "name": "Mentalab",
         "region": "Germany, EU",
         "segment": "research-eeg",
-        "models": "Explore, Explore+, Explore Pro (8/16/32 ch)",
+        "models": "Explore (4, 8), Explore+ (8, 32)",
         "modalities": [
           "Scalp EEG",
           "ECG",
@@ -19260,15 +19864,19 @@
         "site_ids": [
           "scalp-eeg",
           "chest-ecg",
-          "jaw-semg"
+          "surface-emg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
-          "BrainFlow",
-          "LSL"
+          "BrainFlow (local classic Bluetooth)"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Pair the legacy recorder and enable every input at 250 Hz. Each electrode defaults to EEG. Assign ECG or EMG per input. Hardware verification is pending. Explore Pro, BLE and USB are excluded.",
+        "catalog_device_types": [
+          "mentalab_explore_4",
+          "mentalab_explore_8",
+          "mentalab_explore_plus_8",
+          "mentalab_explore_plus_32"
+        ]
       },
       {
         "id": "ant-neuro",
@@ -22594,7 +23202,7 @@
         "site_id": "surface-emg",
         "rate_and_unit": "256–1000 Hz · µV",
         "status": "works_today",
-        "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
+        "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned Explore, FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
       },
       {
         "id": "ecg-mod",
@@ -22604,7 +23212,7 @@
         "site_id": "chest-ecg",
         "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
         "status": "works_today",
-        "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
+        "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
       },
       {
         "id": "egg-mod",
@@ -23322,6 +23930,86 @@
       "openbci_ganglion": {
         "device_type": "openbci_ganglion",
         "display_name": "OpenBCI Ganglion",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_4": {
+        "device_type": "mentalab_explore_4",
+        "display_name": "Mentalab Explore 4",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_8": {
+        "device_type": "mentalab_explore_8",
+        "display_name": "Mentalab Explore 8",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_plus_8": {
+        "device_type": "mentalab_explore_plus_8",
+        "display_name": "Mentalab Explore+ 8",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mentalab_explore_plus_32": {
+        "device_type": "mentalab_explore_plus_32",
+        "display_name": "Mentalab Explore+ 32",
         "schema": "fluctara.measure-qualification.v1",
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",
@@ -24987,6 +25675,118 @@
           ],
           "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-ecg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_4",
+          "label": "Mentalab Explore 4",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_8",
+          "label": "Mentalab Explore 8",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_plus_8",
+          "label": "Mentalab Explore+ 8",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mentalab_explore_plus_32",
+          "label": "Mentalab Explore+ 32",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg",
+            "surface-emg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)",
+            "Muscle surface (placement varies)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
           "a2dp_wireless": false
         },
         {

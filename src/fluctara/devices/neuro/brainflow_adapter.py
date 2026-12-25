@@ -71,6 +71,12 @@ from fluctara.devices.exg_montage import (
     apply_brainflow_exg_montage,
 )
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.brainflow_explore import (
+    EXPLORE_BOARDS,
+    EXPLORE_MODALITIES,
+    EXPLORE_SOURCES,
+    validate_explore_transport,
+)
 from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
@@ -107,6 +113,9 @@ HIGH_RATE_DEFAULT_POLL_S = 0.006
 #: Default poll interval when no positive sample rate is declared.
 FALLBACK_POLL_INTERVAL_S = 0.050
 
+_MARKER_MODALITY = ("marker_channel", "marker", "event.marker", "1")
+
+
 #: BrainFlow board-descriptor keys mapped to canonical channel metadata, in precedence order.
 #:
 #: BrainFlow lists one physical row under several ExG keys when the electrode's use depends on
@@ -125,7 +134,7 @@ _BRAINFLOW_MODALITIES: tuple[tuple[str, str, str, str], ...] = (
     ("temperature_channels", "temperature", "skin.temperature", "Cel"),
     ("accel_channels", "accel", "imu.acceleration", "g"),
     ("gyro_channels", "gyro", "imu.angular_velocity", "deg/s"),
-    ("marker_channel", "marker", "event.marker", "1"),
+    _MARKER_MODALITY,
 )
 
 #: Refusal reason for an impedance or battery row whose unit no primary source states.
@@ -274,6 +283,17 @@ SOURCED_ROW_UNITS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
             kind=VENDOR_STATEMENT,
             claim="Battery Level in percent",
         ),
+        **{
+            (board, "battery_channel"): SourcedRowUnit(
+                "battery",
+                "device.battery_charge",
+                "%",
+                None,
+                "BrainFlow 5.24.0 (915009af) mentalab/explore.cpp:483-516 "
+                "converts voltage to an estimated percentage on each environment packet",
+            )
+            for board in EXPLORE_BOARDS
+        },
         # GANGLION_NATIVE_BOARD
         (46, "resistance_channels"): _ganglion_impedance(
             "BrainFlow 5.24.0 (915009af) openbci/inc/ganglion_native.h:30-34 starts the rows at "
@@ -301,7 +321,7 @@ class UnitCitation:
     Attributes
     ----------
     unit_ucum : str
-        The unit the row is streamed in; it equals the generic unit for the row's key.
+        The unit stored by the audited driver for this row.
     kind : str
         :data:`LIBRARY_CODE` or :data:`VENDOR_STATEMENT`.
     source : str
@@ -335,6 +355,18 @@ _CALLIBRI_SIGNAL = UnitCitation(
 )
 _MARKER = UnitCitation(
     "1", LIBRARY_CODE, f"{_BF}board.cpp:170-178, :201 (the caller's insert_marker value)"
+)
+_EXPLORE = MappingProxyType(
+    {
+        **{
+            key: UnitCitation(
+                unit, LIBRARY_CODE, f"{_BF}mentalab/explore.cpp:{EXPLORE_SOURCES[key]}"
+            )
+            for group in EXPLORE_MODALITIES.values()
+            for key, _, _, unit in group
+        },
+        "marker_channel": _MARKER,
+    }
 )
 # All three boards use the same serial decoder. The ExG names alias the same rows.
 _FREEEEG = MappingProxyType(
@@ -505,6 +537,7 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
         9: MappingProxyType({"eeg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         10: MappingProxyType({"emg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
         11: MappingProxyType({"ecg_channels": _CALLIBRI_SIGNAL, "marker_channel": _MARKER}),
+        **dict.fromkeys(EXPLORE_BOARDS, _EXPLORE),
         17: _FREEEEG,  # FreeEEG32
         52: _FREEEEG,  # FreeEEG128
         65: _FREEEEG,  # IronBCI32
@@ -822,6 +855,13 @@ def _descriptor_rate(
     return rate_hz if rate_hz > 0.0 else None
 
 
+def _preset_rows(board_id: int | None, preset: int) -> tuple[tuple[str, str, str, str], ...]:
+    """Choose a descriptor vocabulary before interpreting overloaded row keys."""
+    if board_id in EXPLORE_BOARDS:
+        return (*EXPLORE_MODALITIES.get(preset, ()), _MARKER_MODALITY)
+    return _BRAINFLOW_MODALITIES
+
+
 def parse_brainflow_descriptor(
     preset: int,
     descr: Mapping[str, Any],
@@ -880,7 +920,7 @@ def parse_brainflow_descriptor(
         return list(dict.fromkeys(rows))
 
     audited = CATALOGUED_ROW_CITATIONS.get(board_id) if board_id is not None else None
-    for descr_key, modality, measure_id, unit_ucum in _BRAINFLOW_MODALITIES:
+    for descr_key, modality, measure_id, unit_ucum in _preset_rows(board_id, preset):
         rows = unseen(descr_key)
         placeholder: float | None = None
         if audited is not None:
@@ -1201,7 +1241,8 @@ class BrainFlowAdapter:
         """Resolve the streams a connection will open without starting hardware.
 
         Layout resolution raises ``BrainFlowVersionUnauditedError`` if the installed
-        BrainFlow version differs from the audited release.
+        BrainFlow version differs from the audited release. Before a live Explore
+        session, ``validate_explore_transport`` requires a paired Bluetooth address.
 
         Parameters
         ----------
@@ -1218,7 +1259,7 @@ class BrainFlowAdapter:
         Raises
         ------
         RequestRefusal
-            A Muse BLED connection lacks a dongle port or requests unsupported MAC selection.
+            A Muse BLED or Explore connection has an invalid transport selector.
         """
         board = self._info.board_id
         if self._playback is None and board in (21, 22, 38, 39):
@@ -1233,7 +1274,10 @@ class BrainFlowAdapter:
                 if mac_address:
                     raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
             return layouts
-        return self._resolve_layouts()
+        layouts = self._resolve_layouts()
+        if self._playback is None and board in EXPLORE_BOARDS:
+            validate_explore_transport(serial_port, mac_address)
+        return layouts
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
         """Open the catalogued BrainFlow board for this device on a user-local runtime.
@@ -1241,8 +1285,9 @@ class BrainFlowAdapter:
         A replay (``playback``) opens BrainFlow's playback board with this board as its
         ``master_board`` instead, under the same guards.
 
-        For live Muse S and Muse 2 BLED connections, ``connection_layouts`` raises
-        ``RequestRefusal`` for a missing dongle port or unsupported MAC selection.
+        Live Muse BLED connections require a dongle port. Live Explore connections
+        require a paired classic Bluetooth address. Invalid selectors raise
+        ``RequestRefusal`` before opening the board.
 
         Parameters
         ----------

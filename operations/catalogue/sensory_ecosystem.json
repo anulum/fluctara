@@ -151,7 +151,7 @@
       "name": "Mentalab",
       "region": "Germany, EU",
       "segment": "research-eeg",
-      "models": "Explore, Explore+, Explore Pro (8/16/32 ch)",
+      "models": "Explore (4, 8), Explore+ (8, 32)",
       "modalities": [
         "Scalp EEG",
         "ECG",
@@ -161,15 +161,19 @@
       "site_ids": [
         "scalp-eeg",
         "chest-ecg",
-        "jaw-semg"
+        "surface-emg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
-        "BrainFlow",
-        "LSL"
+        "BrainFlow (local classic Bluetooth)"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Pair the legacy recorder and enable every input at 250 Hz. Each electrode defaults to EEG. Assign ECG or EMG per input. Hardware verification is pending. Explore Pro, BLE and USB are excluded.",
+      "catalog_device_types": [
+        "mentalab_explore_4",
+        "mentalab_explore_8",
+        "mentalab_explore_plus_8",
+        "mentalab_explore_plus_32"
+      ]
     },
     {
       "id": "ant-neuro",
@@ -3495,7 +3499,7 @@
       "site_id": "surface-emg",
       "rate_and_unit": "256–1000 Hz · µV",
       "status": "works_today",
-      "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
+      "boundary_note": "Surface electrode placement varies. Local BrainFlow adapters read Callibri Yellow in EMG mode or assigned Explore, FreeEEG and IronBCI32 inputs. Hardware verification is pending. RMS/MNF analysis and jaw artefact rejection remain planned."
     },
     {
       "id": "ecg-mod",
@@ -3505,7 +3509,7 @@
       "site_id": "chest-ecg",
       "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
       "status": "works_today",
-      "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
+      "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
     },
     {
       "id": "egg-mod",

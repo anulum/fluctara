@@ -216,7 +216,7 @@ def render_inventory(
                 if device.get("device_type"):
                     dt = _esc_attr(str(device["device_type"]))
                     name = escape(str(device.get("display_name") or device["name"]))
-                    anchors.setdefault(dt, f'<a id="{dt}" href="{route}#{dt}">View {name}</a>')
+                    anchors.setdefault(dt, f'<a id="{dt}" href="{route}#{dt}">{name}</a>')
             links.append(f'<a href="#{fragment}">{site} ({len(devices)})</a>')
             direction = "Measures" if item["direction"] == "measures" else "Acts"
             sections.append(

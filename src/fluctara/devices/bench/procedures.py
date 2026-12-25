@@ -36,6 +36,7 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.neuro.brainflow_explore import EXPLORE_RATES
 
 ACCEPTANCE_POLICY_ID = "fluctara.bench.acceptance"
 ACCEPTANCE_POLICY_VERSION = 1
@@ -408,8 +409,8 @@ def _freeeeg_procedure(device: DeviceType) -> BenchProcedure:
     )
 
 
-def _muse_checks(family: str) -> tuple[CheckSpec, ...]:
-    """Check separate EEG and motion rates against the model's board definitions."""
+def _preset_checks(family: str, rates: tuple[tuple[str, int], ...]) -> tuple[CheckSpec, ...]:
+    """Check each stream against its own rate in the board definitions."""
     return (
         *(
             CheckSpec(
@@ -422,10 +423,49 @@ def _muse_checks(family: str) -> tuple[CheckSpec, ...]:
                 limit=rate,
                 source_id=f"{family}.{preset}.sample_rate",
             )
-            for preset, rate in (("default", 256), ("auxiliary", 52))
+            for preset, rate in rates
         ),
         *_WITHOUT_REFERENCE,
     )
+
+
+_MUSE_RATES = (("default", 256), ("auxiliary", 52))
+
+
+_MENTALAB = BenchProcedure(
+    procedure_id="bench.eeg.mentalab.signal_path",
+    version=1,
+    title="Mentalab Explore and Explore+ over classic Bluetooth",
+    device_types=frozenset(
+        {
+            DeviceType.MENTALAB_EXPLORE_4,
+            DeviceType.MENTALAB_EXPLORE_8,
+            DeviceType.MENTALAB_EXPLORE_PLUS_8,
+            DeviceType.MENTALAB_EXPLORE_PLUS_32,
+        }
+    ),
+    transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Keep the unit off the body. Record its digest, firmware, model and electrode "
+        "assignments. Pair the classic Bluetooth interface and select the paired address.",
+        "Confirm the full channel count and 250 Hz setting independently on the unit. "
+        "Stop if the rate is unknown, 500 or 1000 Hz. Assign one role per electrode.",
+        "Record ten minutes of ExG with an isolated reference input. Compare sample "
+        "counts to elapsed time on an independent clock for each stream.",
+        "Rotate each axis and change the light level. Check the separate 20 Hz motion "
+        "and 1 Hz environment streams. Confirm the temperature is the device reading.",
+        "Reconnect, record another minute, seal both captures and compare every stream "
+        "to its replay. Record missing orientation or environment packets as absent.",
+    ),
+    rationale=(
+        "The host interpolates timestamps between ExG packets. Each packet counter "
+        "covers several samples. Neither establishes per-sample loss or a device clock.",
+        "Rate checks compare frame declarations only. They cannot verify the device "
+        "clock. No tolerance for signal amplitude or timing has been established.",
+    ),
+    checks=_preset_checks("mentalab", EXPLORE_RATES),
+)
 
 
 _MUSE_BLED = BenchProcedure(
@@ -449,7 +489,7 @@ _MUSE_BLED = BenchProcedure(
         "The packet number repeats across samples. It is not a per-sample loss counter. "
         "Arrival jitter uses EEG. No amplitude or timing tolerance has been established.",
     ),
-    checks=_muse_checks("muse_bled"),
+    checks=_preset_checks("muse_bled", _MUSE_RATES),
 )
 
 
@@ -475,7 +515,7 @@ _MUSE_2016 = BenchProcedure(
         "its own rate. Arrival jitter uses EEG only. No amplitude or timing tolerance "
         "has been established.",
     ),
-    checks=_muse_checks("muse_2016"),
+    checks=_preset_checks("muse_2016", _MUSE_RATES),
 )
 
 
@@ -535,6 +575,7 @@ _SPECIFIC = (
     _CYTON_DAISY,
     _BRAINBIT,
     _ENOPHONE,
+    _MENTALAB,
     _MUSE_BLED,
     _MUSE_2016,
     _freeeeg_procedure(DeviceType.FREEEEG32),
