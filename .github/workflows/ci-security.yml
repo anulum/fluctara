@@ -120,16 +120,16 @@ jobs:
         with:
           python-version: "3.14.11"
       - name: Install the pinned Semgrep engine
-        # v1.182.1. Only the engine and its libraries are unpacked from the wheel; its Python
+        # v1.190.0. Only the engine and its libraries are unpacked from the wheel; its Python
         # command line and the packages that needs are not installed.
         run: |
-          base=https://files.pythonhosted.org/packages/92/11
-          base+=/1bfd4abd746509ad90726397dd8e0d9e1150378ac329821757ea56d4ea4c
-          tags=cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314
-          digest=bba25e5a38db5061d725c0920699ecee3e8137026427e722a271bd9bb8d25a40
+          base=https://files.pythonhosted.org/packages/3f/42
+          base+=/7f8434f18c4a915ef59b444d074ad8a57cbec65d45df284f21654f94789d
+          tags=cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315
+          digest=6a93bd55b979c9bbb9297bc30d6df287e38ddb77fc4102ea03247075d751cadb
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location --retry 3 \
-            "$base/semgrep-1.182.1-$tags-none-manylinux_2_34_x86_64.whl" -o semgrep.whl
+            "$base/semgrep-1.190.0-$tags-none-manylinux_2_34_x86_64.whl" -o semgrep.whl
           echo "$digest  semgrep.whl" | sha256sum --check
           unzip -jq semgrep.whl '*semgrep/bin/semgrep-core' -d semgrep
           unzip -jq semgrep.whl '*semgrep/bin/libs/*' -d semgrep/libs

@@ -152,11 +152,11 @@ jobs:
         env:
           KANI_HOME: ${{ runner.temp }}/fluctara-kani
         run: |
-          cargo install --locked kani-verifier --version 0.68.0
-          bundle="$RUNNER_TEMP/kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz"
+          cargo install --locked kani-verifier --version 0.69.0
+          bundle="$RUNNER_TEMP/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz"
           curl -fsSL --retry 3 -o "$bundle" \
-            https://github.com/model-checking/kani/releases/download/kani-0.68.0/kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz
-          printf '%s  %s\n' 32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3 "$bundle" \
+            https://github.com/model-checking/kani/releases/download/kani-0.69.0/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' 1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35 "$bundle" \
             | sha256sum --check --strict
           cargo kani setup --use-local-bundle "$bundle"
       - name: Prove the native generator invariant

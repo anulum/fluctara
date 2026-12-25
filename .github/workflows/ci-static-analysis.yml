@@ -238,13 +238,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install checksum-verified Lean
         run: |
-          version=4.36.0
+          version=4.37.1
           grep -qx "leanprover/lean4:v$version" formal/lean/lean-toolchain
           archive="lean-$version-linux.tar.zst"
           curl --proto '=https' --fail --silent --show-error --location --retry 3 \
             --output "$RUNNER_TEMP/$archive" \
             "https://github.com/leanprover/lean4/releases/download/v$version/$archive"
-          digest=2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+          digest=dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1
           printf '%s  %s\n' "$digest" "$RUNNER_TEMP/$archive" | sha256sum --check
           mkdir "$RUNNER_TEMP/lean"
           tar --zstd -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/lean" --strip-components=1
