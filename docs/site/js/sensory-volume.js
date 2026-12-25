@@ -767,6 +767,20 @@ function control(parent, tag, label, options) {
 	return node;
 }
 
+/** Pixels per CSS pixel of a settled frame, or of the atlas while it moves. */
+function frameScale(atlas, moving, branches, area) {
+	if (atlas && moving) return Math.min(devicePixelRatio, Math.sqrt(290000 / area));
+	const density = Math.max(branches ? 2 : 1.25, devicePixelRatio);
+	return Math.min(density, Math.sqrt((atlas ? 980000 : 680000) / area));
+}
+
+/** Bound all yaw angles, including views centred on a displaced landmark. */
+function yawRadius(atlas, bounds) {
+	return atlas
+		? atlas.radius + Math.hypot(bounds[4][0], bounds[4][2])
+		: Math.hypot(62 * bounds[3], 24);
+}
+
 /** Mount a local, demand-driven volume. The host owns selection and admission state. */
 export function mountVolume(root, select, fallback) {
 	const panel = document.createElement('div');
@@ -1153,18 +1167,11 @@ export function mountVolume(root, select, fallback) {
 			isolated,
 		].join('/');
 		if (key !== signature) {
-			const branches = nerveView();
 			const area = width * height;
-			const density = Math.max(branches ? 2 : 1.25, devicePixelRatio);
-			const still = Math.min(density, Math.sqrt((atlas ? 980000 : 680000) / area));
-			const grid = atlas && settle ? Math.min(devicePixelRatio, Math.sqrt(290000 / area)) : still;
+			const grid = frameScale(atlas, settle, nerveView(), area);
 			const full = Math.max(1, Math.round(width * grid));
-			// Bound all yaw angles, including views centred on a displaced
-			// landmark. Keep the full projection and one clear pixel per edge.
-			const radius = atlas
-				? atlas.radius + Math.hypot(bounds[4][0], bounds[4][2])
-				: Math.hypot(62 * bounds[3], 24);
-			const span = Math.min(1, 2 * radius / bounds[0]);
+			// Keep the full projection and one clear pixel per edge.
+			const span = Math.min(1, 2 * yawRadius(atlas, bounds) / bounds[0]);
 			const trim = Math.max(0, Math.floor(full * (1 - span) / 2) - 1);
 			const fraction = (full - 2 * trim) / full;
 			const transform = trim ? 'scaleX(' + fraction + ')' : '';
