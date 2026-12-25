@@ -142,7 +142,7 @@ Biometric data is special-category data under GDPR Art. 9 and the Swiss FADP. Th
 [RECORD_OF_PROCESSING_ACTIVITIES.md](RECORD_OF_PROCESSING_ACTIVITIES.md).
 
 - **Explicit, granular consent.** Each biometric stream needs its own explicit consent, which can be withdrawn at any time through the API or the app settings.
-- **Pseudonymised storage.** Biometric data is pseudonymised with HMAC-SHA256 before storage; the key is kept apart from the data. Raw streams are processed in memory during a session and are not persisted unless the user turns session recording on.
+- **Encrypted health records.** Health, clinical, sleep and session-analysis stores encrypt their records with AES-256-GCM before writing them; the key is kept outside the database. Raw streams are processed in memory during a session and are not persisted unless the user turns session recording on.
 - **Rights through the API.** Access, export, rectification, erasure and consent withdrawal each have an endpoint; requests are answered within 30 days.
 - **Accountable erasure.** An erasure deletes the consent records, but first keeps a minimised proof of each consent decision (GDPR Art. 7(1)) — the keyed account hash, purpose, notice version, decision and times, never an e-mail address, IP address or free text — and deletes that proof three years later.
 - **EU hosting.** The managed service runs on a server in Germany under an Art. 28 GDPR data processing agreement.

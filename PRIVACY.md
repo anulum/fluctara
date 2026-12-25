@@ -1,7 +1,11 @@
 # Privacy Policy — Fluctara
 
 **Effective date:** 2026-04-04
-**Last updated:** 2026-11-18
+**Last updated:** 2026-12-25
+
+The [published policy](https://fluctara.com/privacy-policy.html) gives the details, among them the
+retention of each kind of record. This file is a short form for readers of the repository. Where the
+two differ, the published policy applies.
 
 ## Controller
 
@@ -16,8 +20,7 @@ protoscience@anulum.li
 | **Account** | Email, display name | Authentication, communication | Until account deletion |
 | **Session telemetry** | EVS scores, protocol parameters, timestamps | Entrainment optimisation, recommendations | Until account deletion |
 | **Biometric** | Heart rate (BPM), HRV (RMSSD), EEG band power | Closed-loop entrainment, research analytics | Until account deletion or consent withdrawal |
-| **Device identifiers** | Device type, BLE address (hashed) | Device pairing, session continuity | Until account deletion |
-| **Usage analytics** | Pages visited, feature usage counts | Product improvement | Aggregated, no PII, 12 months |
+| **Device identifiers** | Device type; the address or serial number you enter for a connection | Device connection | Until account deletion |
 
 ## How we process biometric data
 
@@ -26,13 +29,13 @@ Biometric data is classified as **special category data** under GDPR Art. 9 and 
 - Processing is based on **explicit consent** (GDPR Art. 9(2)(a)).
 - Consent is granular: users choose which biometric streams to enable.
 - Consent can be withdrawn at any time via `/api/v1/privacy/consent/withdraw/{purpose}` or the app settings.
-- Biometric data is **pseudonymised** using HMAC-SHA256 before storage. The pseudonymisation key is stored separately from the data.
+- Stored readings stay linked to your account so that you can see, export and erase them. They are **not pseudonymised** in the database. Research records replace the account identifier with a keyed HMAC-SHA256 reference.
 - Raw biometric streams are processed in memory during sessions and are **not persisted** unless the user explicitly enables session recording.
 
 ## Data storage and security
 
 - All server-side data is stored on a server in Germany (EU), hosted by netcup GmbH (Karlsruhe, Germany) under an Art. 28 GDPR data processing agreement.
-- Data at rest: SQLite database on encrypted disk.
+- Data at rest: the application encrypts the records of its health, clinical, sleep and session-analysis stores with AES-256-GCM before it writes them to the database. The key is kept outside the database. Other records, such as the account and mail preferences, are not encrypted by the application, and we do not claim that the disk of the server is encrypted.
 - Data in transit: TLS 1.2+ for all API and WebSocket connections.
 - Passwords: PBKDF2-HMAC-SHA256 with 600,000 iterations and per-user salt.
 - API authentication: HMAC-signed bearer tokens with expiry.
