@@ -89,7 +89,7 @@ def test_the_engine_wheel_is_built_for_the_runtime_interpreter_from_the_locked_g
     lock = "requirements/ci/requirements-ci-python-matrix-builder.txt"
     assert f"COPY {lock} /tmp/requirements-builder.txt" in builder
     assert "pip install --no-cache-dir --require-hashes -r /tmp/requirements-builder.txt" in builder
-    assert "maturin==1.17.0 " in (ROOT / lock).read_text(encoding="utf-8")
+    assert "maturin==1.17.1 " in (ROOT / lock).read_text(encoding="utf-8")
     assert (
         "maturin build --release --locked "
         "--manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml "

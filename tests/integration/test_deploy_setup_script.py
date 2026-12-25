@@ -213,7 +213,7 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     assert (uv_env / "bin" / "uv").exists()
     lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt"
     installs = [
-        calls.index("pip install --quiet maturin==1.17.0"),
+        calls.index("pip install --quiet maturin==1.17.1"),
         calls.index(lock),
         calls.index("pip install --no-deps -e ."),
         calls.index("maturin develop"),

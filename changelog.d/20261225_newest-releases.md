@@ -13,7 +13,8 @@ Fluctara — Newest releases of libraries and tools
 - Every Python lock was resolved again without a date limit. The runtime moves
   to FastAPI 0.168.5, Uvicorn 0.58.0, WebAuthn 3.1.0, boto3 1.45.8,
   Prometheus client 0.27.0, OpenTelemetry 1.46.2 and psycopg 3.3.11. The checks
-  move to mypy 2.5.0, Ruff 0.17.8, ShellCheck 0.12.0 and PyMarkdown 0.9.43.
+  move to mypy 2.5.0, Ruff 0.17.8, ShellCheck 0.12.0 and PyMarkdown 0.9.43, the
+  engine build to maturin 1.17.1.
 - Registration with a passkey now offers ES384 before the algorithms offered
   until now. Keys that are already registered stay valid.
 - Both Cargo locks moved to the newest compatible crates, and the browser engine

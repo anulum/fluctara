@@ -360,10 +360,10 @@ wheels = [
 
 [[packages]]
 name = "maturin"
-version = "1.17.0"
-sdist = { url = "https://files.pythonhosted.org/packages/dc/fa/f7a63339dad04bee8035a0bdbb9bbf51a5f133ddc8cbcb281ff85b98a24a/maturin-1.17.0.tar.gz", upload-time = 2026-12-22T11:11:50Z, size = 533515, hashes = { sha256 = "6e87a58a05273777d737c76bf2a49af8fb7cfb9520b86f65cefc1791aea01279" } }
+version = "1.17.1"
+sdist = { url = "https://files.pythonhosted.org/packages/89/17/39cd6bba018da98310eae72f30312d867c72b2aabe73a11fc6fccb1e6a9a/maturin-1.17.1.tar.gz", upload-time = 2026-12-25T16:40:29Z, size = 533956, hashes = { sha256 = "329324a2607b5d17a45c10642e8df224e0ba1821f55d3aa4f5cc4cd596a64c51" } }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ae/83/053f3eece3143fa1cea89f237570664875fc57f6d5627f5810bce95856f3/maturin-1.17.0-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl", upload-time = 2026-12-22T11:11:25Z, size = 11519271, hashes = { sha256 = "cb2693312e57dd97d291f8c6bad9527959ae887aeb121432367be487d45c0f07" } },
+    { url = "https://files.pythonhosted.org/packages/17/bb/4b1d6e5ea9ffa3e515204584841b08ee05cbb505503a10d6ecdb871f2ec5/maturin-1.17.1-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl", upload-time = 2026-12-25T16:40:03Z, size = 11218830, hashes = { sha256 = "74eaa23a15afa1d59c19f47edddc0717dea240ce64b0db1af039fa55df4232bc" } },
 ]
 
 [[packages]]
