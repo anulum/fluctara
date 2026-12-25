@@ -7,9 +7,10 @@
 # Fluctara — Offline rigid registration for same-subject OBJ surfaces
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy>=2,<3", "scipy>=1.13,<2",
+# dependencies = ["numpy>=2,<2.5", "scipy>=1.13,<2",
 #                 "nibabel>=5.3,<6", "scikit-image>=0.25,<0.27", "pydicom>=3,<4"]
 # ///
+# scikit-image 0.26 assigns array.shape in marching cubes, deprecated by NumPy 2.5.
 """Register segmented organs to one person's skin, in millimetres.
 
 Supply triangulated OBJ files with positive vertex indices. Both frames use
