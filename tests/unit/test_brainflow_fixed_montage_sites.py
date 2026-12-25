@@ -79,6 +79,29 @@ def test_a_fixed_montage_board_labels_its_eeg_rows_in_order(board: BoardIds) -> 
     assert all(c.body_site is None for c in layout.channels if c.measure_id != "eeg.potential")
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("eeg_channels", [2, 1, 3, 4]),
+        ("eeg_channels", [1, 2, 3, 5]),
+        ("eeg_channels", [1, 2, -1, 3, 4]),
+        ("eeg_names", "AF7,TP9,AF8,TP10"),
+    ],
+)
+def test_conflicting_muse_montage_keeps_the_signals_without_sites(key: str, value: object) -> None:
+    """A descriptor with four rows can still disagree with the headset wiring."""
+    board_id = BoardIds.MUSE_2_BOARD.value
+    descr = BoardShim.get_board_descr(board_id)
+    descr[key] = value
+    layout = parse_brainflow_descriptor(0, descr, board_id=board_id)
+    assert layout is not None
+    eeg = [c for c in layout.channels if c.measure_id == "eeg.potential"]
+    assert [c.channel_id for c in eeg] == [
+        f"eeg.channel.{row}" for row in descr["eeg_channels"] if row >= 0
+    ]
+    assert all(c.body_site is None for c in eeg)
+
+
 def test_a_descriptor_with_another_row_count_gets_no_site() -> None:
     """A descriptor that differs from the audited montage never mislabels an electrode."""
     assert fixed_montage_sites(BoardIds.MUSE_2_BOARD.value, [1, 2, 3]) == {}

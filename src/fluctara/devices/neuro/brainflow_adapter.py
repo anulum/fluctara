@@ -477,14 +477,23 @@ FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
 )
 
 
+_FIXED_MONTAGE_ROWS = {
+    info.board_id: info.eeg_channels
+    for info in DEVICE_CATALOG.values()
+    if info.board_id in FIXED_MONTAGE_EEG_SITES
+}
+
+
 def fixed_montage_sites(board_id: int | None, eeg_rows: Sequence[int]) -> dict[int, str]:
     """Return each EEG row's electrode site for a fixed-montage board, else an empty mapping.
 
-    Sites are given only when the board's EEG row count equals its cited montage, so a
-    descriptor that differs from the audited one never mislabels an electrode.
+    Require the catalogue's exact row order. A permutation keeps the channel count
+    but would attach a different electrode to each moved row.
     """
-    sites = FIXED_MONTAGE_EEG_SITES.get(board_id) if board_id is not None else None
-    if sites is None or len(sites) != len(eeg_rows):
+    if board_id is None:
+        return {}
+    sites = FIXED_MONTAGE_EEG_SITES.get(board_id)
+    if sites is None or tuple(eeg_rows) != _FIXED_MONTAGE_ROWS.get(board_id):
         return {}
     return dict(zip(eeg_rows, sites, strict=True))
 
@@ -899,6 +908,18 @@ def _descriptor_rate(
     return rate_hz if rate_hz > 0.0 else None
 
 
+def _descriptor_sites(board_id: int | None, descr: Mapping[str, Any]) -> dict[int, str]:
+    """Check the original row list and names before labelling any EEG channel."""
+    raw = descr.get("eeg_channels")
+    rows = _extract_channel_rows(raw)
+    sites = fixed_montage_sites(board_id, rows)
+    if not isinstance(raw, Sequence) or len(raw) != len(rows):
+        return {}
+    if not sites or descr.get("eeg_names") != ",".join(sites.values()):
+        return {}
+    return sites
+
+
 def _preset_rows(
     board_id: int | None, preset: int, descr: Mapping[str, Any]
 ) -> tuple[Mapping[str, Any], tuple[tuple[str, str, str, str], ...]]:
@@ -946,7 +967,7 @@ def parse_brainflow_descriptor(
     refused: list[RefusedRows] = []
     seen_rows: set[int] = set()
 
-    sites = fixed_montage_sites(board_id, _extract_channel_rows(descr.get("eeg_channels")))
+    sites = _descriptor_sites(board_id, descr)
 
     def take(
         rows: list[int], modality: str, measure_id: str, unit_ucum: str, placeholder: float | None
