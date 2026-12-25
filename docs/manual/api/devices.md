@@ -95,13 +95,17 @@ before a driver starts.
 
 The same routes are served under `/api/v3/hardware-v2` by `src/fluctara/api/v1/hardwarev2compat.py`, with `POST /connect` (provider in the body), `DELETE /disconnect/{provider}` and a root `GET /status`. Both surfaces use one store and take the account from the token; a `user_id` in a body or query is ignored.
 
-No Oura, WHOOP, Garmin, Polar AccessLink or HealthKit client exists, and no watchOS app or standalone recorder. Earlier versions accepted any string as an access token, reported the provider as connected, returned readiness and recovery values derived from a hash of the user id and the date, and listed a fixed `accuracy` for each provider; none of that came from a device.
+These hardware routes have no Oura, WHOOP, Garmin, Polar AccessLink or
+HealthKit client, watchOS app or standalone recorder. The wellness tracker
+imports saved records from Oura, WHOOP and Withings separately. Linking a
+tracker account does not enable hardware readiness or recovery routes.
+Earlier versions accepted any string as an access token, reported the provider as connected, returned readiness and recovery values derived from a hash of the user id and the date, and listed a fixed `accuracy` for each provider; none of that came from a device.
 
 ### REST Endpoints
 
 | Method | Path | Request Model | Description |
 |--------|------|---------------|-------------|
-| GET    | `/providers` | --- | The five providers with `name`, `features` (what the vendor offers), `auth_method`, and the device catalogue's `integration` and `requirement`. |
+| GET    | `/providers` | --- | The five providers with `name`, `features` (what the vendor offers), `auth_method`, and the hardware API's `integration` and `requirement`. |
 | POST   | `/providers/{provider}/connect` | `ConnectRequest` | 501. The token is not verified, stored or echoed. An unknown provider is 404. |
 | POST   | `/providers/{provider}/disconnect` | --- | Marks a connection stored by an earlier version as `disconnected`; 404 if none is stored. |
 | GET    | `/status/{provider}` | --- | `not_connected`, or a stored connection with `status: unverified` (stored as connected, never checked) or `disconnected`; always with `integration` and `requirement`. An unknown provider is 404. |

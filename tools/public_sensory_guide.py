@@ -169,6 +169,14 @@ class GoalSpec:
     excluded_devices: tuple[DeviceType, ...] = ()
 
 
+CLOUD_IMPORTS = {
+    DeviceType.FITBIT: "Google Health",
+    DeviceType.OURA_RING: "Oura",
+    DeviceType.WHOOP_BAND: "WHOOP",
+    DeviceType.WITHINGS: "Withings",
+}
+
+
 GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
     GoalSpec(
         id="hrv-breath",
@@ -179,7 +187,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         ),
         categories=(DeviceCategory.HR, DeviceCategory.WEARABLE),
         explicit_devices=(DeviceType.HEARTMATH, DeviceType.SPIRE, DeviceType.LIEF),
-        excluded_devices=(DeviceType.FITBIT, DeviceType.TERRA_UNIFIED),
+        excluded_devices=(*CLOUD_IMPORTS, DeviceType.TERRA_UNIFIED),
     ),
     GoalSpec(
         id="eeg-home",
@@ -237,8 +245,6 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
         explicit_devices=(
             DeviceType.SHIMMER3_GSR_PLUS,
             DeviceType.EMOTIBIT,
-            DeviceType.OURA_RING,
-            DeviceType.WITHINGS,
             DeviceType.EIGHTSLEEP,
         ),
     ),
@@ -283,9 +289,11 @@ def resolve_qualification(
             "record_url": None,
         }
     rec = records.get(info.device_type)
-    if rec is not None and rec.qualified and rec.record_url:
+    # A hardware receipt can document possession. Signal captures cannot qualify a cloud import.
+    url = rec.record_url if rec is not None and info.device_type not in CLOUD_IMPORTS else None
+    if rec is not None and rec.qualified and url:
         rung = 4
-    elif rec is not None and rec.record_url:
+    elif url:
         rung = 3
     elif rec is not None and rec.unit_received_date:
         rung = 2
@@ -298,7 +306,7 @@ def resolve_qualification(
         "stage_id": stage_id,
         "label": f"{rung}/4 · {stage_label}",
         "unit_received_date": rec.unit_received_date if rec is not None else None,
-        "record_url": rec.record_url if rec is not None else None,
+        "record_url": url,
     }
 
 
@@ -358,8 +366,8 @@ def device_platforms(info: DeviceInfo) -> list[str]:
     """Use the device's actual host when the transport label is too broad."""
     if info.device_type is DeviceType.EMOTIBIT:
         return ["Local desktop host (live connection disabled)"]
-    if info.device_type is DeviceType.FITBIT:
-        return ["Google Health (cloud import)"]
+    if info.device_type in CLOUD_IMPORTS:
+        return [f"{CLOUD_IMPORTS[info.device_type]} (cloud import)"]
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
         return ["Windows (planned)"]
     if info.device_type in EEGO_MODELS:
@@ -383,7 +391,7 @@ def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
         *EEGO_MODELS,
         DeviceType.CALLIBRI_ECG,
         DeviceType.EMOTIBIT,
-        DeviceType.FITBIT,
+        *CLOUD_IMPORTS,
         DeviceType.PIEEG,
         DeviceType.GFORCE_PRO,
         DeviceType.GFORCE_DUAL,

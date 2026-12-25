@@ -33,7 +33,12 @@ from tools.public_sensory_content import (
     TRANSPORT_LABELS,
     QualificationRecord,
 )
-from tools.public_sensory_guide import device_platforms, loop_source_sites, resolve_qualification
+from tools.public_sensory_guide import (
+    CLOUD_IMPORTS,
+    device_platforms,
+    loop_source_sites,
+    resolve_qualification,
+)
 
 
 def is_safe_record_url(url: str) -> bool:
@@ -51,7 +56,7 @@ def build_qualification_dossiers(
     dossiers: dict[str, dict[str, object]] = {}
     for dt, info in catalog.items():
         qual = resolve_qualification(info, records)
-        rec = records.get(dt)
+        rec = records.get(dt) if dt not in CLOUD_IMPORTS else None
         gates = dict(BENCH_GATES_BY_CATEGORY[info.category.value])
         is_verified = (
             info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
@@ -77,6 +82,14 @@ def build_qualification_dossiers(
             bench_state = "verified"
             bench_label = "Hardware qualified (Rung 4/4 — verified bench record)"
             v3_stage = "Verification & analytical bench pass (clinical validation: not claimed)"
+        elif (
+            dt in CLOUD_IMPORTS
+            and info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        ):
+            bench_state = "saved_import"
+            bench_label = f"{CLOUD_IMPORTS[dt]} saved records only. No live signal."
+            v3_stage = "Protocol replay does not verify hardware or clinical use."
+            gates = {}
         elif info.integration is IntegrationStatus.SIMULATED:
             bench_state = "synthetic_reference"
             bench_label = "Synthetic loopback fixture (never promoted to physical hardware)"

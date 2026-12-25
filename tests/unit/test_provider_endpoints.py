@@ -40,8 +40,8 @@ def test_retired_fitbit_has_no_callable_addresses() -> None:
     assert "Google Health API" in entry.requirement
 
 
-def test_fitbit_import_requires_google_health() -> None:
-    """Only the Google Health cloud path can import Fitbit readings."""
+def test_cloud_imports_require_provider_setup() -> None:
+    """Imports expose the operator requirements for their actual OAuth provider."""
     from fluctara.devices.catalog import (
         DEVICE_CATALOG,
         DeviceTransport,
@@ -49,9 +49,16 @@ def test_fitbit_import_requires_google_health() -> None:
         IntegrationStatus,
     )
 
-    device = DEVICE_CATALOG[DeviceType.FITBIT]
-    (path,) = device.paths
-    assert path.transport == DeviceTransport.CLOUD_OAUTH
-    assert path.status == IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
-    assert requirement("google_health") in path.requirement
-    assert not device.server_connectable
+    for kind, provider in (
+        (DeviceType.FITBIT, "google_health"),
+        (DeviceType.OURA_RING, "oura"),
+        (DeviceType.WHOOP_BAND, "whoop"),
+        (DeviceType.WITHINGS, "withings"),
+    ):
+        assert provider in PROVIDER_ENDPOINTS
+        device = DEVICE_CATALOG[kind]
+        (path,) = device.paths
+        assert path.transport == DeviceTransport.CLOUD_OAUTH
+        assert path.status == IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        assert requirement(provider) in path.requirement
+        assert not device.server_connectable

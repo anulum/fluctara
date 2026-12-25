@@ -1963,20 +1963,19 @@
       "segment": "cardiorespiratory-wearables",
       "models": "Oura Ring Gen 3, Oura Ring 4",
       "modalities": [
-        "Ring PPG HRV",
-        "Sleep",
-        "Skin Temp",
-        "SpO2"
+        "Heart rate",
+        "Steps",
+        "Sleep duration",
+        "Breathing rate"
       ],
       "site_ids": [
-        "wrist-wearables",
-        "hand-palmar-eda"
+        "wrist-wearables"
       ],
-      "access_tier": "planned_sdk_oauth",
+      "access_tier": "works_today",
       "transports": [
         "Cloud OAuth"
       ],
-      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "qualification_note": "Rung 1/4 · Oura import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
       "catalog_device_types": [
         "oura_ring"
       ]
@@ -2053,19 +2052,20 @@
       "segment": "cardiorespiratory-wearables",
       "models": "WHOOP 4.0 / 5.0",
       "modalities": [
-        "Recovery HRV",
-        "Strain",
-        "Sleep",
-        "Skin Temp"
+        "Resting heart rate",
+        "HRV (RMSSD)",
+        "Sleep duration",
+        "Breathing rate",
+        "Workout duration"
       ],
       "site_ids": [
         "wrist-wearables"
       ],
-      "access_tier": "planned_sdk_oauth",
+      "access_tier": "works_today",
       "transports": [
         "Cloud OAuth"
       ],
-      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "qualification_note": "Rung 1/4 · WHOOP import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
       "catalog_device_types": [
         "whoop_band"
       ]
@@ -2172,19 +2172,21 @@
       "segment": "cardiorespiratory-wearables",
       "models": "ScanWatch, Sleep Analyzer (BCG), BPM",
       "modalities": [
-        "Hybrid Watch ECG",
-        "Under-Mattress BCG",
-        "Sleep"
+        "Body mass",
+        "Heart rate",
+        "Steps",
+        "Sleep duration",
+        "Sleep score",
+        "Breathing rate"
       ],
       "site_ids": [
-        "wrist-wearables",
-        "room-sleep-field"
+        "wrist-wearables"
       ],
-      "access_tier": "planned_sdk_oauth",
+      "access_tier": "works_today",
       "transports": [
         "Cloud OAuth"
       ],
-      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "qualification_note": "Rung 1/4 · Withings import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
       "catalog_device_types": [
         "withings"
       ]

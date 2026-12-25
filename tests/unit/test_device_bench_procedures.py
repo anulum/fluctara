@@ -104,11 +104,21 @@ def test_every_implemented_catalogue_path_resolves_to_a_procedure() -> None:
         for path in info.paths
         if path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
     ]
-    assert len(paths) == 37
+    assert len(paths) == 40
     for device_type, transport in paths:
         resolved = procedure_for(device_type, transport, EvidenceTier.SIGNAL_PATH)
         assert device_type in resolved.device_types
         assert transport in resolved.transports
+        if transport is DeviceTransport.CLOUD_OAUTH:
+            assert resolved.procedure_id == "bench.cloud.import"
+            module = {
+                DeviceType.FITBIT: "google_health",
+                DeviceType.OURA_RING: "oura",
+                DeviceType.WHOOP_BAND: "whoop",
+                DeviceType.WITHINGS: "withings",
+            }[device_type]
+            command = f"python -m fluctara.devices.bench.{module} --replay"
+            assert any(step.endswith(command) for step in resolved.steps)
 
 
 def test_paths_without_an_adapter_and_the_on_body_tier_are_refused() -> None:

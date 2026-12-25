@@ -8,7 +8,7 @@
 """Wearable provider surface (hardware v2): Oura, WHOOP, Apple Watch, Garmin, Polar.
 
 No provider API client stands behind this surface. It lists the providers with the
-integration status and requirement recorded in the device catalogue, refuses operations
+hardware status and requirement, refuses operations
 that would need a provider integration with :class:`ProviderIntegrationUnavailable`, and
 reports connection and session records stored by earlier versions without presenting
 them as live.
@@ -22,7 +22,13 @@ from typing import Any, NoReturn
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
-from fluctara.devices.catalog import DEVICE_CATALOG, DevicePath, DeviceTransport, DeviceType
+from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
+    DevicePath,
+    DeviceTransport,
+    DeviceType,
+    IntegrationStatus,
+)
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 from fluctara.refusals import RequestRefusal
 
@@ -46,7 +52,7 @@ class DeviceProvider:
     name : str
         Display name.
     features : list[str]
-        Data kinds the vendor offers; none of them is read by FLUCTARA yet.
+        Data kinds the vendor offers; this API reads none of them.
     auth_method : str
         How the vendor grants access.
     device_type : DeviceType
@@ -71,8 +77,8 @@ class DeviceProvider:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the public provider record with its catalogue status and requirement."""
-        path = self.path()
+        """Return the public provider record with its hardware status and requirement."""
+        path = _hardware_path(self)
         return {
             "provider_id": self.provider_id,
             "name": self.name,
@@ -81,6 +87,19 @@ class DeviceProvider:
             "integration": path.status.value,
             "requirement": path.requirement,
         }
+
+
+def _hardware_path(provider: DeviceProvider) -> DevicePath:
+    """Keep tracker imports separate from connections on the hardware API."""
+    path = provider.path()
+    if path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
+        return DevicePath(
+            path.transport,
+            IntegrationStatus.NOT_INTEGRATED,
+            "Hardware connections are unavailable. Only the separate wellness tracker "
+            "can import saved records. " + path.requirement,
+        )
+    return path
 
 
 _PROVIDERS: dict[str, DeviceProvider] = {
@@ -136,9 +155,9 @@ def _provider(provider: str) -> DeviceProvider:
 
 
 def _unavailable(provider: DeviceProvider, operation: str) -> ProviderIntegrationUnavailable:
-    """Build the refusal for a provider operation from its catalogue requirement."""
+    """Build the refusal for a provider operation from its hardware requirement."""
     return ProviderIntegrationUnavailable(
-        provider.provider_id, operation, provider.path().requirement
+        provider.provider_id, operation, _hardware_path(provider).requirement
     )
 
 
@@ -167,7 +186,7 @@ class WearableIntegrationSuite(PersistentEngineMixin):
         return f"{user_id}:{provider}"
 
     def list_providers(self) -> list[dict[str, Any]]:
-        """List every provider with its catalogue integration status and requirement."""
+        """List every provider with its hardware integration status and requirement."""
         return [provider.to_dict() for provider in _PROVIDERS.values()]
 
     def connect(
@@ -199,7 +218,7 @@ class WearableIntegrationSuite(PersistentEngineMixin):
         ``unverified``: its token was never checked with the provider and nothing reads
         data with it.
         """
-        path = _provider(provider).path()
+        path = _hardware_path(_provider(provider))
         integration = {"integration": path.status.value, "requirement": path.requirement}
         stored = self._load("connection", self._connection_key(provider, user_id))
         if stored is None:

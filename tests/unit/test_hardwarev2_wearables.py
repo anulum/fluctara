@@ -65,7 +65,7 @@ def _legacy_session(suite: WearableIntegrationSuite, session_id: str, user_id: s
 
 
 class TestProviderList:
-    """The provider list states the catalogue's integration status, not invented accuracy."""
+    """The provider list states the hardware integration status, not invented accuracy."""
 
     def test_lists_five_providers_without_accuracy_or_capability_claims(self) -> None:
         """Every provider is listed with integration and requirement only."""
@@ -89,14 +89,20 @@ class TestProviderList:
             assert provider["integration"] == IntegrationStatus.NOT_INTEGRATED.value
 
     def test_every_provider_resolves_to_its_catalogue_path(self) -> None:
-        """Each provider's status and requirement are the catalogue path's own."""
+        """Keep the catalogue requirement but refuse hardware access for tracker imports."""
         for provider in _PROVIDERS.values():
             path = provider.path()
             assert path in DEVICE_CATALOG[provider.device_type].paths
             assert path.transport is provider.transport
             record = provider.to_dict()
-            assert record["integration"] == path.status.value
-            assert record["requirement"] == path.requirement
+            if provider.provider_id in {"oura", "whoop"}:
+                assert path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+                assert record["integration"] == "not_integrated"
+                assert "separate wellness tracker" in record["requirement"]
+                assert record["requirement"].endswith(path.requirement)
+            else:
+                assert record["integration"] == path.status.value
+                assert record["requirement"] == path.requirement
 
 
 class TestRefusals:
@@ -112,7 +118,7 @@ class TestRefusals:
             self.suite.connect("oura", "u1", "SECRET-RAW-TOKEN-VALUE", "REFRESH-VALUE")
         payload = refused.value.payload()
         assert payload["provider"] == "oura"
-        assert payload["requirement"] == _PROVIDERS["oura"].path().requirement
+        assert payload["requirement"] == _PROVIDERS["oura"].to_dict()["requirement"]
         assert "SECRET" not in str(payload)
         assert "REFRESH" not in str(payload)
         assert self.suite.get_status("oura", "u1")["status"] == "not_connected"

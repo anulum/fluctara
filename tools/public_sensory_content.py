@@ -469,6 +469,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.OURA_RING: ManufacturerLink(
         manufacturer="Oura",
+        model_note="Oura import requires OAuth consent. No live stream.",
         url="https://ouraring.com/",
         allowed_host="ouraring.com",
         checked_date="2026-12-03",
@@ -476,6 +477,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.WHOOP_BAND: ManufacturerLink(
         manufacturer="WHOOP",
+        model_note="WHOOP import requires OAuth consent. No live stream.",
         url="https://www.whoop.com/",
         allowed_host="www.whoop.com",
         checked_date="2026-12-03",
@@ -547,6 +549,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.WITHINGS: ManufacturerLink(
         manufacturer="Withings",
+        model_note="Withings import requires OAuth consent. No live stream.",
         url="https://www.withings.com/",
         allowed_host="www.withings.com",
         checked_date="2026-12-03",
@@ -1148,9 +1151,9 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "Available readings depend on the wearable and the permissions you grant."
         ),
         note=(
-            "Import Fitbit records in Settings → Integrations → Google Health. "
-            "The operator must configure Google OAuth. This import cannot drive live feedback. "
-            "Other wrist and ring connections listed here are planned."
+            "In the built-in web app, open Settings → Integrations and choose Google Health "
+            "(Fitbit), Oura, WHOOP or Withings. Imports require operator setup and your "
+            "permission. Saved readings cannot drive live feedback."
         ),
         views=("front", "back"),
         front=MarkerPlacement(x=374, y=430, lx=428, ly=450, align="start"),

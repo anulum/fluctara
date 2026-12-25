@@ -140,4 +140,4 @@ Next steps
 .. |metric:ws_routers| replace:: 14
 .. |metric:ws_endpoints| replace:: 24
 .. |metric:device_types| replace:: 69
-.. |metric:device_adapters_unqualified| replace:: 30
+.. |metric:device_adapters_unqualified| replace:: 33

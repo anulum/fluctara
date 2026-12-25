@@ -104,6 +104,12 @@ limits and the document, section and line each limit cites.
    * - ``bench.eeg.cyton_daisy.test_signal`` v1
      - OpenBCI Cyton+Daisy over BrainFlow
      - declared rate 125 Hz; the same three limits
+   * - ``bench.cloud.import`` v1
+     - Fitbit through Google Health, Oura Ring, WHOOP Band and Withings over cloud OAuth
+     - ``signal_path_reference`` stays unmeasured. Run the
+       :doc:`provider replay <wellness-tracker>` listed by
+       ``fluctara device-bench procedures --json`` to check the import.
+       Saved records cannot qualify live hardware.
    * - ``bench.signal_path.unreferenced`` v1
      - every other implemented path
      - ``signal_path_reference``, which has no source yet, so these paths stay

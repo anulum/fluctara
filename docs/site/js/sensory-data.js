@@ -892,19 +892,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs an Oura API application registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import saved readings in the built-in web app under Settings → Integrations → Oura with Oura OAuth consent. No live device stream. Operator setup: Register an application in the Oura developer portal for a client id and secret. Personal access tokens were retired in December 2025, so OAuth 2.0 is the only route."
         }
       ],
       "manufacturer": {
         "manufacturer": "Oura",
         "url": "https://ouraring.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "Oura import requires OAuth consent. No live stream."
       }
     },
     "whoop_band": {
@@ -913,19 +914,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs a WHOOP developer application registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import saved readings in the built-in web app under Settings → Integrations → WHOOP with WHOOP OAuth consent. No live device stream. Operator setup: Register an application in the WHOOP developer portal. Version 1 of the data API is retired and its webhooks removed; version 2 is the documented one."
         }
       ],
       "manufacturer": {
         "manufacturer": "WHOOP",
         "url": "https://www.whoop.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "WHOOP import requires OAuth consent. No live stream."
       }
     },
     "generic_ble_hr": {
@@ -1282,19 +1284,20 @@
       "category": "wearable",
       "sample_rate": 0,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "cloud_oauth",
-          "status": "not_integrated",
-          "requirement": "Needs a Withings developer application registered by the operator."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Import saved readings in the built-in web app under Settings → Integrations → Withings with Withings OAuth consent. No live device stream. Operator setup: Register an application with Withings. Separate OAuth scopes with commas. Send action=requesttoken for both code exchange and refresh."
         }
       ],
       "manufacturer": {
         "manufacturer": "Withings",
         "url": "https://www.withings.com/",
-        "hint": "opens the manufacturer's site"
+        "hint": "opens the manufacturer's site",
+        "model_note": "Withings import requires OAuth consent. No live stream."
       }
     },
     "eightsleep": {
@@ -3827,12 +3830,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 1,
+        "works_today": 4,
         "simulated": 0,
-        "planned": 9
+        "planned": 6
       },
-      "status_breakdown": "✓ 1 with adapters · hardware unverified · ○ 9 planned",
-      "callout_status": "✓1 · ○9",
+      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 6 planned",
+      "callout_status": "✓4 · ○6",
       "has_simulated": false,
       "views": [
         "front",
@@ -3863,18 +3866,19 @@
           "display_name": "Oura Ring",
           "source": "catalog",
           "device_type": "oura_ring",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs an Oura API application registered by the operator.",
-          "technical_detail": "device_type=oura_ring · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Oura with Oura OAuth consent. No live device stream. Operator setup: Register an application in the Oura developer portal for a client id and secret. Personal access tokens were retired in December 2025, so OAuth 2.0 is the only route.",
+          "technical_detail": "device_type=oura_ring · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Oura",
             "url": "https://ouraring.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "Oura import requires OAuth consent. No live stream."
           }
         },
         {
@@ -3882,18 +3886,19 @@
           "display_name": "WHOOP Band",
           "source": "catalog",
           "device_type": "whoop_band",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs a WHOOP developer application registered by the operator.",
-          "technical_detail": "device_type=whoop_band · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → WHOOP with WHOOP OAuth consent. No live device stream. Operator setup: Register an application in the WHOOP developer portal. Version 1 of the data API is retired and its webhooks removed; version 2 is the documented one.",
+          "technical_detail": "device_type=whoop_band · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "WHOOP",
             "url": "https://www.whoop.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "WHOOP import requires OAuth consent. No live stream."
           }
         },
         {
@@ -3997,18 +4002,19 @@
           "display_name": "Withings",
           "source": "catalog",
           "device_type": "withings",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "Cloud OAuth (planned · not integrated yet): Needs a Withings developer application registered by the operator.",
-          "technical_detail": "device_type=withings · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Withings with Withings OAuth consent. No live device stream. Operator setup: Register an application with Withings. Separate OAuth scopes with commas. Send action=requesttoken for both code exchange and refresh.",
+          "technical_detail": "device_type=withings · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Withings",
             "url": "https://www.withings.com/",
-            "hint": "opens the manufacturer's site"
+            "hint": "opens the manufacturer's site",
+            "model_note": "Withings import requires OAuth consent. No live stream."
           }
         },
         {
@@ -4050,7 +4056,7 @@
           }
         }
       ],
-      "note": "Import Fitbit records in Settings → Integrations → Google Health. The operator must configure Google OAuth. This import cannot drive live feedback. Other wrist and ring connections listed here are planned.",
+      "note": "In the built-in web app, open Settings → Integrations and choose Google Health (Fitbit), Oura, WHOOP or Withings. Imports require operator setup and your permission. Saved readings cannot drive live feedback.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -12622,13 +12628,10 @@
           "movesense_flash"
         ],
         "planned": [
-          "oura_ring",
-          "whoop_band",
           "garmin",
           "samsung_health",
           "huawei_health",
           "apple_watch",
-          "withings",
           "eightsleep",
           "heartmath",
           "spire",
@@ -12698,8 +12701,6 @@
           "shimmer3_gsr_plus"
         ],
         "planned": [
-          "oura_ring",
-          "withings",
           "eightsleep",
           "emotibit",
           "dexcom",
@@ -14905,9 +14906,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "Oura",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -14915,29 +14916,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "Oura (cloud import)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [
-          "hrv-breath",
-          "skin-temp-eda"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs an Oura API application registered by the operator.",
-        "technical_detail": "device_type=oura_ring · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Oura with Oura OAuth consent. No live device stream. Operator setup: Register an application in the Oura developer portal for a client id and secret. Personal access tokens were retired in December 2025, so OAuth 2.0 is the only route.",
+        "technical_detail": "device_type=oura_ring · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Oura",
           "url": "https://ouraring.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "Oura import requires OAuth consent. No live stream."
         }
       },
       {
@@ -14954,9 +14953,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "WHOOP",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -14964,28 +14963,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "WHOOP (cloud import)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [
-          "hrv-breath"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs a WHOOP developer application registered by the operator.",
-        "technical_detail": "device_type=whoop_band · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → WHOOP with WHOOP OAuth consent. No live device stream. Operator setup: Register an application in the WHOOP developer portal. Version 1 of the data API is retired and its webhooks removed; version 2 is the documented one.",
+        "technical_detail": "device_type=whoop_band · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "WHOOP",
           "url": "https://www.whoop.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "WHOOP import requires OAuth consent. No live stream."
         }
       },
       {
@@ -15918,9 +15916,9 @@
         ],
         "primary_site_id": "wrist-wearables",
         "manufacturer_name": "Withings",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
         "transports": [
           "cloud_oauth"
         ],
@@ -15928,29 +15926,27 @@
           "Cloud OAuth"
         ],
         "platforms": [
-          "Planned (cloud OAuth)"
+          "Withings (cloud import)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
-        "goals": [
-          "hrv-breath",
-          "skin-temp-eda"
-        ],
+        "goals": [],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Cloud OAuth (planned · not integrated yet): Needs a Withings developer application registered by the operator.",
-        "technical_detail": "device_type=withings · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "detail": "Cloud OAuth (Adapter ready · hardware unverified): Import saved readings in the built-in web app under Settings → Integrations → Withings with Withings OAuth consent. No live device stream. Operator setup: Register an application with Withings. Separate OAuth scopes with commas. Send action=requesttoken for both code exchange and refresh.",
+        "technical_detail": "device_type=withings · integration=adapter_implemented_unqualified · paths: cloud_oauth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Withings",
           "url": "https://www.withings.com/",
-          "hint": "opens the manufacturer's site"
+          "hint": "opens the manufacturer's site",
+          "model_note": "Withings import requires OAuth consent. No live stream."
         }
       },
       {
@@ -19097,9 +19093,9 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 16,
+        "works_today": 19,
         "open_bridge": 60,
-        "planned_sdk_oauth": 43,
+        "planned_sdk_oauth": 40,
         "excluded_boundary": 35
       }
     },
@@ -21066,20 +21062,19 @@
         "segment": "cardiorespiratory-wearables",
         "models": "Oura Ring Gen 3, Oura Ring 4",
         "modalities": [
-          "Ring PPG HRV",
-          "Sleep",
-          "Skin Temp",
-          "SpO2"
+          "Heart rate",
+          "Steps",
+          "Sleep duration",
+          "Breathing rate"
         ],
         "site_ids": [
-          "wrist-wearables",
-          "hand-palmar-eda"
+          "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · Oura import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "oura_ring"
         ]
@@ -21156,19 +21151,20 @@
         "segment": "cardiorespiratory-wearables",
         "models": "WHOOP 4.0 / 5.0",
         "modalities": [
-          "Recovery HRV",
-          "Strain",
-          "Sleep",
-          "Skin Temp"
+          "Resting heart rate",
+          "HRV (RMSSD)",
+          "Sleep duration",
+          "Breathing rate",
+          "Workout duration"
         ],
         "site_ids": [
           "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · WHOOP import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "whoop_band"
         ]
@@ -21275,19 +21271,21 @@
         "segment": "cardiorespiratory-wearables",
         "models": "ScanWatch, Sleep Analyzer (BCG), BPM",
         "modalities": [
-          "Hybrid Watch ECG",
-          "Under-Mattress BCG",
-          "Sleep"
+          "Body mass",
+          "Heart rate",
+          "Steps",
+          "Sleep duration",
+          "Sleep score",
+          "Breathing rate"
         ],
         "site_ids": [
-          "wrist-wearables",
-          "room-sleep-field"
+          "wrist-wearables"
         ],
-        "access_tier": "planned_sdk_oauth",
+        "access_tier": "works_today",
         "transports": [
           "Cloud OAuth"
         ],
-        "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+        "qualification_note": "Rung 1/4 · Withings import requires operator setup and OAuth consent. No live stream. Hardware and production account access remain unverified.",
         "catalog_device_types": [
           "withings"
         ]
@@ -24005,19 +24003,13 @@
         "device_type": "oura_ring",
         "display_name": "Oura Ring",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "Oura saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -24025,19 +24017,13 @@
         "device_type": "whoop_band",
         "display_name": "WHOOP Band",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "WHOOP saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -24288,16 +24274,10 @@
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "awaiting_physical_unit",
-        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
-        "v3_stage": "V3 Verification pending physical hardware replay",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "Google Health saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -24385,19 +24365,13 @@
         "device_type": "withings",
         "display_name": "Withings",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
-        "acceptance_gates": {
-          "latency_p99_max_ms": 500.0,
-          "jitter_max_ms": 25.0,
-          "packet_loss_max_pct": 1.0,
-          "sample_rate_drift_max_ppm": 1000,
-          "target_tier": "Tier 2 recovery & session context"
-        },
+        "bench_state": "saved_import",
+        "bench_status_label": "Withings saved records only. No live signal.",
+        "v3_stage": "Protocol replay does not verify hardware or clinical use.",
+        "acceptance_gates": {},
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
@@ -25696,16 +25670,14 @@
           "site_labels": [
             "Wrist / Finger"
           ],
-          "public_status": "planned",
+          "public_status": "works_today",
           "transports": [
             "Cloud OAuth"
           ],
           "platforms": [
-            "Planned (cloud OAuth)"
+            "Oura (cloud import)"
           ],
-          "loop_site_ids": [
-            "wrist-wearables"
-          ],
+          "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz",
           "a2dp_wireless": false
         },

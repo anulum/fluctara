@@ -240,7 +240,7 @@ Indices and tables
 .. |metric:python_packages| replace:: 120+
 .. |metric:persistent_stores| replace:: 68
 .. |metric:device_types| replace:: 69
-.. |metric:device_adapters_unqualified| replace:: 30
+.. |metric:device_adapters_unqualified| replace:: 33
 .. |metric:total_tests| replace:: 19,000+
 .. |metric:python_tests| replace:: 18,000+
 .. |metric:coverage_floor| replace:: 100.00 %

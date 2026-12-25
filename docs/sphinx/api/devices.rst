@@ -280,8 +280,11 @@ in the body), ``DELETE /disconnect/{provider}`` and a root ``GET /status``.
 Both surfaces use one store and take the account from the token; a
 ``user_id`` in a body or query is ignored.
 
-No Oura, WHOOP, Garmin, Polar AccessLink or HealthKit client exists, and no
-watchOS app or standalone recorder. Earlier versions accepted any string as an
+These hardware routes have no Oura, WHOOP, Garmin, Polar AccessLink or
+HealthKit client, watchOS app or standalone recorder. The wellness tracker
+imports saved records from Oura, WHOOP and Withings separately. Linking a
+tracker account does not enable hardware readiness or recovery routes.
+Earlier versions accepted any string as an
 access token, reported the provider as connected, returned readiness and
 recovery values derived from a hash of the user id and the date, and listed a
 fixed ``accuracy`` for each provider; none of that came from a device.
@@ -301,7 +304,7 @@ REST Endpoints
      - ``/providers``
      - ---
      - The five providers with ``name``, ``features`` (what the vendor
-       offers), ``auth_method``, and the device catalogue's ``integration``
+       offers), ``auth_method``, and the hardware API's ``integration``
        and ``requirement``.
    * - POST
      - ``/providers/{provider}/connect``

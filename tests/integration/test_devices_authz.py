@@ -197,30 +197,41 @@ class TestNativeRestAuthz:
         client = app_client
         r = client.post(
             "/api/v1/devices/connect",
-            json={"device_type": "oura_ring", "discovery_device_id": "device_alpha"},
+            json={"device_type": "garmin", "discovery_device_id": "device_alpha"},
             headers=_auth(client, _ALICE),
         )
         assert r.status_code == 409
-        assert "Oura Ring cannot be connected by this server (not_integrated)" in r.json()["detail"]
-        assert "Needs an Oura API application" in r.json()["detail"]
+        assert "Garmin cannot be connected by this server (not_integrated)" in r.json()["detail"]
+        assert "Needs Garmin Health API partner approval" in r.json()["detail"]
 
-    def test_fitbit_import_is_not_a_live_connection(self, app_client: TestClient) -> None:
+    @pytest.mark.parametrize(
+        ("kind", "provider"),
+        [
+            ("fitbit", "Google Health"),
+            ("oura_ring", "Oura"),
+            ("whoop_band", "WHOOP"),
+            ("withings", "Withings"),
+        ],
+    )
+    def test_cloud_import_is_not_a_live_connection(
+        self, app_client: TestClient, kind: str, provider: str
+    ) -> None:
         """The catalogue and direct connect refusal point to the same cloud import."""
         headers = _auth(app_client, _ALICE)
         response = app_client.get("/api/v1/devices/catalog", headers=headers)
         assert response.status_code == 200
-        (fitbit,) = [d for d in response.json()["devices"] if d["device_type"] == "fitbit"]
-        assert fitbit["integration"] == "adapter_implemented_unqualified"
-        assert fitbit["server_connectable"] is False
-        (path,) = fitbit["paths"]
+        (device,) = [d for d in response.json()["devices"] if d["device_type"] == kind]
+        assert device["integration"] == "adapter_implemented_unqualified"
+        assert device["server_connectable"] is False
+        (path,) = device["paths"]
         assert path["transport"] == "cloud_oauth"
-        assert path["status"] == fitbit["integration"]
-        assert "Settings → Integrations → Google Health" in path["requirement"]
-        assert "Google OAuth consent" in path["requirement"]
+        assert path["status"] == device["integration"]
+        assert f"Settings → Integrations → {provider}" in path["requirement"]
+        assert "OAuth consent" in path["requirement"]
 
         refused = app_client.post(
             "/api/v1/devices/connect",
-            json={"device_type": "fitbit", "discovery_device_id": "device_alpha"},
+            json={"device_type": kind, "discovery_device_id": "device_alpha"},
             headers=headers,
         )
         assert refused.status_code == 409
@@ -266,7 +277,8 @@ class TestNativeRestAuthz:
         ]
         by_type = {device["device_type"]: device for device in devices}
         assert by_type["muse_2"]["server_connectable"] is True
-        assert by_type["whoop_band"]["integration"] == "not_integrated"
+        assert by_type["whoop_band"]["integration"] == "adapter_implemented_unqualified"
+        assert by_type["whoop_band"]["server_connectable"] is False
 
     def test_unauthenticated_401(self, app_client: TestClient) -> None:
         """An anonymous status request is refused."""

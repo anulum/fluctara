@@ -101,7 +101,7 @@ class TestCatalogue:
         assert len(body["providers"]) == 5
 
     def test_providers(self, client: TestClient) -> None:
-        """Every provider carries the catalogue's integration status."""
+        """The standalone API cannot connect providers through tracker imports."""
         r = client.get(f"{_BASE}/providers")
         assert r.status_code == 200
         providers = r.json()["providers"]
@@ -113,6 +113,12 @@ class TestCatalogue:
             "polar",
         }
         assert all(p["integration"] == "not_integrated" for p in providers)
+        for row in providers:
+            if row["provider_id"] in {"oura", "whoop"}:
+                assert "separate wellness tracker" in row["requirement"]
+                status = client.get(f"{_BASE}/status/{row['provider_id']}").json()
+                assert status["integration"] == "not_integrated"
+                assert status["requirement"] == row["requirement"]
 
 
 class TestConnectionLifecycle:

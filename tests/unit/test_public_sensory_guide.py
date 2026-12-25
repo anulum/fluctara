@@ -52,7 +52,7 @@ def test_qualification_ladder_advances_data_driven_across_all_four_rungs() -> No
     assert len(QUALIFICATION_RUNGS) == 4
     polar = DEVICE_CATALOG[DeviceType.POLAR_H10]
     sim = DEVICE_CATALOG[DeviceType.SYNTHETIC_EEG]
-    planned = DEVICE_CATALOG[DeviceType.OURA_RING]
+    planned = DEVICE_CATALOG[DeviceType.GARMIN]
 
     # Default empty records: implemented -> rung 1, simulated & planned -> rung 0.
     r1 = resolve_qualification(polar, {})
@@ -145,22 +145,29 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
     assert "emotibit" in skin["planned"]
     assert "shimmer3_gsr_plus" in skin["recommended"]
 
-    fitbit = by_dt["fitbit"]
-    assert fitbit["site_ids"] == ["wrist-wearables"]
-    assert fitbit["transports"] == ["cloud_oauth"]
-    assert fitbit["platforms"] == ["Google Health (cloud import)"]
-    assert fitbit["public_status"] == "works_today"
-    assert fitbit["integration"] == "adapter_implemented_unqualified"
-    assert fitbit["qualification"]["rung"] == 1
-    assert "fresh Google OAuth consent" in fitbit["detail"]
-    assert "No live device stream" in fitbit["detail"]
-    assert fitbit["loops"] == []
-    assert "hrv-breath" not in fitbit["goals"]
+    assert "fresh Google OAuth consent" in by_dt["fitbit"]["detail"]
     breathing = next(g for g in goals if g["id"] == "hrv-breath")
-    assert "fitbit" not in breathing["recommended"]
-    assert "fitbit" not in breathing["planned"]
-    assert by_dt["oura_ring"]["platforms"] == ["Planned (cloud OAuth)"]
-    assert by_dt["oura_ring"]["public_status"] == "planned"
+    for kind, provider in (
+        ("fitbit", "Google Health"),
+        ("oura_ring", "Oura"),
+        ("whoop_band", "WHOOP"),
+        ("withings", "Withings"),
+    ):
+        imported = by_dt[kind]
+        assert imported["site_ids"] == ["wrist-wearables"]
+        assert imported["transports"] == ["cloud_oauth"]
+        assert imported["platforms"] == [f"{provider} (cloud import)"]
+        assert imported["public_status"] == "works_today"
+        assert imported["integration"] == "adapter_implemented_unqualified"
+        assert imported["qualification"]["rung"] == 1
+        assert "No live device stream" in imported["detail"]
+        assert imported["loops"] == []
+        for goal in (skin, breathing):
+            assert goal["id"] not in imported["goals"]
+            assert kind not in goal["recommended"]
+            assert kind not in goal["planned"]
+    assert by_dt["garmin"]["platforms"] == ["Planned (cloud OAuth)"]
+    assert by_dt["garmin"]["public_status"] == "planned"
 
     for model, channels, placement in (("gforce_pro", 8, "Arm"), ("gforce_dual", 2, "Wrist")):
         item = by_dt[model]
@@ -265,7 +272,7 @@ def test_guide_validation_and_static_anchors_refuse_every_violation() -> None:
 
     bad_goal_rec = {
         **guide,
-        "goals": [{"id": "hrv-breath", "recommended": ["oura_ring"], "planned": []}],
+        "goals": [{"id": "hrv-breath", "recommended": ["garmin"], "planned": []}],
     }
     with pytest.raises(SensorySiteError, match="only works_today devices may be recommended"):
         validate_snapshot({**snapshot, "guide": bad_goal_rec})

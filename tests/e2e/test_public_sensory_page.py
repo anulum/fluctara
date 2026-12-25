@@ -313,8 +313,15 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert "Existing recordings can still be played back" in held.inner_text()
         wrist = page.locator('#markers-layer .site-marker[data-site-id="wrist-wearables"]')
         wrist.dispatch_event("click")
-        assert page.locator('#insp-devices li[data-device-type="fitbit"]').count() == 0
-        assert page.locator('#insp-devices li[data-device-type="oura_ring"]').count() == 1
+        imports = {
+            "fitbit": "Google Health",
+            "oura_ring": "Oura",
+            "whoop_band": "WHOOP",
+            "withings": "Withings",
+        }
+        for kind in imports:
+            assert page.locator(f'#insp-devices li[data-device-type="{kind}"]').count() == 0
+        assert page.locator('#insp-devices li[data-device-type="garmin"]').count() == 1
         marker = page.locator('#markers-layer .site-marker[data-site-id="surface-emg"]')
         marker.dispatch_event("click")
         devices = page.locator("#insp-devices li")
@@ -341,11 +348,12 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert page.locator('#insp-devices li[data-device-type="emotibit"]').count() == 0
         assert page.locator('#insp-devices li[data-device-type="shimmer3_gsr_plus"]').count() == 1
         wrist.dispatch_event("click")
-        assert devices.count() == 1
-        assert devices.get_attribute("data-device-type") == "fitbit"
-        assert devices.get_attribute("data-integration") == "adapter_implemented_unqualified"
-        assert "Google Health" in devices.inner_text()
-        assert "No live device stream" in devices.inner_text()
+        assert devices.count() == len(imports)
+        for kind, provider in imports.items():
+            item = page.locator(f'#insp-devices li[data-device-type="{kind}"]')
+            assert item.get_attribute("data-integration") == "adapter_implemented_unqualified"
+            assert f"Settings → Integrations → {provider}" in item.inner_text()
+            assert "No live device stream" in item.inner_text()
 
         page.locator('[data-status="all"]').click()
         assert len(_visible_marker_ids()) == len(INTERFACE_SPECS)
@@ -739,11 +747,23 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 30
+        assert page.locator("#device-cards .dev-card").count() == 33
         assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
-        fitbit = page.locator('#device-cards .dev-card[data-device-type="fitbit"]')
-        assert "Google Health (cloud import)" in fitbit.inner_text()
-        assert fitbit.locator(".loop-chip").count() == 0
+        for kind, provider in (
+            ("fitbit", "Google Health"),
+            ("oura_ring", "Oura"),
+            ("whoop_band", "WHOOP"),
+            ("withings", "Withings"),
+        ):
+            card = page.locator(f'#device-cards .dev-card[data-device-type="{kind}"]')
+            assert f"{provider} (cloud import)" in card.inner_text()
+            assert card.locator(".loop-chip").count() == 0
+            dossier = card.locator("details.qual-dossier")
+            dossier.locator("summary").click()
+            assert f"{provider} saved records only. No live signal." in dossier.inner_text()
+            assert "Not applicable to saved records." in dossier.inner_text()
+            assert "jitter" not in dossier.inner_text()
+            assert "Pending physical bench unit" not in dossier.inner_text()
         page.locator("#facet-manufacturer").select_option("OpenBCI")
         assert page.locator("#device-cards .dev-card").count() == 3
         page.locator("#guide-search").fill("cyton")

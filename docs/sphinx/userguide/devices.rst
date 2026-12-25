@@ -74,8 +74,15 @@ Device status
        consent. There is no live device stream.
        `Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02
        <https://developers.google.com/health/about>`__.
+   * - Adapter implemented, unqualified
+     - Oura Ring, WHOOP Band, Withings
+     - In the built-in web app, open Settings → Integrations and select
+       Oura, WHOOP or Withings. The operator must register each provider.
+       Grant OAuth access and choose Sync readings after uploading to the
+       vendor. :doc:`Saved readings <../api/wellness-tracker>` cannot drive
+       live feedback.
    * - Not integrated
-     - Oura, WHOOP, Garmin, Huawei Health, Withings, Polar
+     - Garmin, Huawei Health, Polar
        (AccessLink), Dexcom, Terra
      - Vendor cloud access needs a developer application, partner approval or
        plan held by the operator.
@@ -189,7 +196,8 @@ Hardware v2 Integration
 ------------------------
 
 The v2 hardware API (``/api/v1/hardwarev2/``) lists Oura, WHOOP, Apple Watch,
-Garmin and Polar with what each would need. None of them is integrated:
+Garmin and Polar with what each would need. This API is separate from tracker imports.
+Its operations remain unavailable:
 connecting, readiness, recovery, Apple Watch complications and standalone
 sessions answer 501 and name the missing application, agreement or app.
 
@@ -258,7 +266,7 @@ Dependencies
 - **Bleak** (``pip install bleak``) — required for BLE transport
   (Polar, Apollo Neuro)
 - **httpx** (``pip install httpx``) — required for cloud API
-  integrations (Oura and WHOOP)
+  integrations (Google Health, Oura, WHOOP and Withings)
 
 Install all device dependencies:
 

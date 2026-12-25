@@ -519,9 +519,9 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 30
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 33
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 37
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 34
 
     html = _published_inventory()
     assert MANUFACTURER_DISCLAIMER in html
@@ -555,8 +555,16 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
         if dt is DeviceType.EMOTIBIT:
             assert "Live connections are disabled" in block
             assert "Existing recordings can still be played back" in block
-        if dt is DeviceType.FITBIT:
-            assert "Google Health import" in block and "No live stream" in block
+        if dt in {
+            DeviceType.FITBIT,
+            DeviceType.OURA_RING,
+            DeviceType.WHOOP_BAND,
+            DeviceType.WITHINGS,
+        }:
+            name = (
+                "Google Health" if dt is DeviceType.FITBIT else MANUFACTURER_LINKS[dt].manufacturer
+            )
+            assert f"{name} import" in block and "No live stream" in block
         if dt in NON_PRODUCT_CATALOG_DEVICES:
             assert "<a " not in block, f"non-product device {dt_val} must not carry a link"
         elif id_match is not None:
@@ -1007,3 +1015,21 @@ def test_directory_links_survive_family_split_and_page_limits() -> None:
             assert len(page.encode()) <= (limit if directory is split else HTML_BYTE_BUDGET)
     with pytest.raises(ValueError, match="exceeds HTML byte budget"):
         render_inventory(snapshot, 1)
+
+
+def test_cloud_imports_share_one_wrist_destination() -> None:
+    """Publishing another wrist section must fail before its anchor becomes ambiguous."""
+    snapshot = _load_snapshot_from_js()
+    interfaces = snapshot["interfaces"]
+    assert isinstance(interfaces, list)
+    wrist = next(item for item in interfaces if item["id"] == "wrist-wearables")
+    for selected in ([wrist], interfaces):
+        directory = render_inventory({**snapshot, "interfaces": selected}, HTML_BYTE_BUDGET)
+        route, fragment = directory.site_urls["wrist-wearables"].split("#")
+        page = directory.pages[route.lstrip("/") + "index.html"]
+        assert page.count(f'id="{fragment}"') == 1
+        for kind in ("fitbit", "oura_ring", "whoop_band", "withings"):
+            assert f'href="{route}#{kind}"' in directory.legacy_links
+            assert page.count(f'id="{kind}"') == 1
+    with pytest.raises(ValueError, match="duplicate ids: .*site-wrist-wearables"):
+        render_inventory({**snapshot, "interfaces": [*interfaces, wrist]}, HTML_BYTE_BUDGET)

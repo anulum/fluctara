@@ -107,9 +107,24 @@ def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> 
         ),
         DeviceType.MUSE_2: QualificationRecord(unit_received_date="2026-12-04"),
     }
+    # A physical timing record must never qualify an account import.
+    for kind in (
+        DeviceType.OURA_RING,
+        DeviceType.WHOOP_BAND,
+        DeviceType.WITHINGS,
+        DeviceType.FITBIT,
+    ):
+        records[kind] = records[DeviceType.POLAR_H10]
     upgraded = build_lab_payload(DEVICE_CATALOG, interfaces, loops, records=records)
     up_dossiers = upgraded["qualification_dossiers"]
     assert isinstance(up_dossiers, Mapping)
+    for key in ("oura_ring", "whoop_band", "withings", "fitbit"):
+        imported = up_dossiers[key]
+        assert imported["rung"] == 2
+        assert imported["bench_state"] == "saved_import"
+        assert not imported["verified"]
+        assert imported["measured"] is None
+        assert imported["acceptance_gates"] == {}
     up_polar = up_dossiers[DeviceType.POLAR_H10.value]
     assert isinstance(up_polar, Mapping)
     assert up_polar["verified"] is True
@@ -159,6 +174,7 @@ def test_rig_builder_handles_malformed_interface_rows_and_all_categories() -> No
     assert "eda-ppg" in str(by_id["emotibit"]["bids_file"])
     assert "events.tsv" in str(by_id["apollo_neuro"]["bids_file"])
     assert "context_physio" in str(by_id["oura_ring"]["bids_file"])
+    assert by_id["oura_ring"]["loop_site_ids"] == []
     assert "recording-emg" in by_id["callibri_emg"]["bids_file"]
     assert "recording-ecg" in by_id["callibri_ecg"]["bids_file"]
     assert len(INTERFACE_SPECS) == 20

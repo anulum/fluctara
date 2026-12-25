@@ -79,6 +79,38 @@ def test_ecosystem_dataset_and_payload_validate_against_draft_2020_12_schema() -
             }
 
 
+def test_saved_imports_advertise_only_supported_readings() -> None:
+    """Connectors import selected records without streaming raw sensor data."""
+    rows = cast(list[dict[str, Any]], build_ecosystem_payload()["manufacturers"])
+    for vendor, kind, readings in (
+        ("oura-health", "oura_ring", {"Heart rate", "Steps", "Sleep duration", "Breathing rate"}),
+        (
+            "whoop",
+            "whoop_band",
+            {
+                "Resting heart rate",
+                "HRV (RMSSD)",
+                "Sleep duration",
+                "Breathing rate",
+                "Workout duration",
+            },
+        ),
+        (
+            "withings",
+            "withings",
+            {"Body mass", "Heart rate", "Steps", "Sleep duration", "Sleep score", "Breathing rate"},
+        ),
+    ):
+        row = next(item for item in rows if item["id"] == vendor)
+        assert row["catalog_device_types"] == [kind]
+        assert row["site_ids"] == ["wrist-wearables"]
+        assert row["transports"] == ["Cloud OAuth"]
+        assert row["access_tier"] == "works_today"
+        assert set(row["modalities"]) == readings
+        assert "No live stream" in row["qualification_note"]
+        assert "unverified" in row["qualification_note"]
+
+
 def test_fitbit_import_is_separate_from_local_sensor_streams() -> None:
     """Google Health provides historical records without a live Fitbit transport."""
     payload = build_ecosystem_payload()

@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/hardwarev2`` route module.
 
 Drives the real HTTP surface through ``TestClient`` against the ORM-backed
-``WearableIntegrationSuite`` (no mocks): the provider list with the catalogue's
+``WearableIntegrationSuite`` (no mocks): the provider list with the hardware API's
 integration status, the 501 refusal of connections, provider readings, Apple Watch
 complications and standalone sessions, the validation that still answers 404 or 400
 first, the reporting of connection and session rows stored by earlier versions, and the
@@ -30,6 +30,7 @@ from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.hardwarev2.wearables import WearableIntegrationSuite
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -134,13 +135,22 @@ class TestProviderCatalogue:
         }
         assert set(providers) == {"oura", "whoop", "apple_watch", "garmin", "polar"}
         oura = providers["oura"]
+        for key, name in (("oura", "Oura"), ("whoop", "WHOOP")):
+            row = providers[key]
+            assert row["integration"] == "not_integrated"
+            assert "Hardware connections are unavailable" in row["requirement"]
+            assert f"Settings → Integrations → {name}" in row["requirement"]
         assert oura == {
             "provider_id": "oura",
             "name": "Oura Ring",
             "features": ["hrv", "sleep", "readiness", "activity"],
             "auth_method": "OAuth2",
             "integration": "not_integrated",
-            "requirement": "Needs an Oura API application registered by the operator.",
+            "requirement": (
+                "Hardware connections are unavailable. Only the separate wellness tracker "
+                "can import saved records. "
+                + DEVICE_CATALOG[DeviceType.OURA_RING].paths[0].requirement
+            ),
         }
         assert providers["apple_watch"]["auth_method"] == "HealthKit"
         assert "accuracy" not in providers["apple_watch"]
@@ -172,12 +182,14 @@ class TestConnectionLifecycle:
     def test_status_without_and_with_a_stored_connection(self, app: FastAPI) -> None:
         """Status is not_connected without a row and unverified for a stored one."""
         alice = _as(app, "alice-hw")
+        rows = alice.get("/api/v1/hardwarev2/providers").json()["providers"]
+        oura = next(row for row in rows if row["provider_id"] == "oura")
         assert alice.get("/api/v1/hardwarev2/status/oura").json() == {
             "provider": "oura",
             "user_id": "alice-hw",
             "status": "not_connected",
             "integration": "not_integrated",
-            "requirement": "Needs an Oura API application registered by the operator.",
+            "requirement": oura["requirement"],
         }
         _legacy_connection("oura", "alice-hw")
         after = alice.get("/api/v1/hardwarev2/status/oura").json()

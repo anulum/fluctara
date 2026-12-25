@@ -15,10 +15,10 @@ limits for radio links, test-signal amplitude and vendor-unspecified rate
 accuracy are measured only.
 
 Only the OpenBCI Cyton and Cyton+Daisy BrainFlow paths have a sourced
-signal-path reference in version 1: the ADS1299 internal test signal. Every
-other implemented path resolves to the unreferenced procedure, whose required
-reference check cannot be measured, so its records stay incomplete until a
-sourced reference exists. No on-body procedure exists until the owner decides
+signal-path reference in version 1: the ADS1299 internal test signal. A
+path without a sourced reference stays incomplete. Cloud imports use
+protocol replay and cannot supply a live signal-path reference.
+No on-body procedure exists until the owner decides
 where raw on-body captures are kept.
 """
 
@@ -296,7 +296,7 @@ _CYTON_DAISY = _test_signal_procedure(
     rate_source="openbci.cyton_daisy.sample_rate",
     counter=CounterSpec(modulus=128, divisor=2),
 )
-_WITHOUT_REFERENCE = (
+_MISSING_REFERENCE = (
     CheckSpec(
         check_id="signal_path_reference",
         required=True,
@@ -304,8 +304,8 @@ _WITHOUT_REFERENCE = (
         scale_exponent=0,
         description="A sourced signal-path reference; none exists for this path yet.",
     ),
-    *_INFORMATIONAL,
 )
+_WITHOUT_REFERENCE = (*_MISSING_REFERENCE, *_INFORMATIONAL)
 
 
 def _rate_checks(rate_hz: int, source_id: str) -> tuple[CheckSpec, ...]:
@@ -505,6 +505,31 @@ _ENOPHONE = BenchProcedure(
 )
 
 
+_CLOUD_IMPORT = BenchProcedure(
+    procedure_id="bench.cloud.import",
+    version=1,
+    title="Saved OAuth records only, no live signal or hardware qualification",
+    device_types=frozenset(
+        {DeviceType.FITBIT, DeviceType.OURA_RING, DeviceType.WHOOP_BAND, DeviceType.WITHINGS}
+    ),
+    transports=frozenset({DeviceTransport.CLOUD_OAUTH}),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Run only the replay for the selected provider, without account credentials.",
+        "Fitbit: python -m fluctara.devices.bench.google_health --replay",
+        "Oura Ring: python -m fluctara.devices.bench.oura --replay",
+        "WHOOP Band: python -m fluctara.devices.bench.whoop --replay",
+        "Withings: python -m fluctara.devices.bench.withings --replay",
+        "Check the comparison against the synthetic reference. Do not submit the result "
+        "as a device capture or hardware qualification.",
+    ),
+    rationale=(
+        "Saved records cannot establish signal continuity, packet timing or device accuracy.",
+    ),
+    checks=_MISSING_REFERENCE,
+)
+
+
 _SPECIFIC = (
     _CYTON,
     _CYTON_DAISY,
@@ -518,6 +543,7 @@ _SPECIFIC = (
     _callibri_procedure(DeviceType.CALLIBRI_EEG, "eeg", 250),
     _callibri_procedure(DeviceType.CALLIBRI_EMG, "emg", 1000),
     _callibri_procedure(DeviceType.CALLIBRI_ECG, "ecg", 125),
+    _CLOUD_IMPORT,
 )
 _REFERENCED = frozenset(
     (device, transport)

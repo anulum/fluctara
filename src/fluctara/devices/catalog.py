@@ -717,8 +717,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Needs an Oura API application registered by the operator.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Import saved readings in the built-in web app under Settings → Integrations → "
+                "Oura with Oura OAuth consent. No live device stream. "
+                "Operator setup: " + provider_requirement("oura"),
             ),
         ),
     ),
@@ -732,8 +734,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Needs a WHOOP developer application registered by the operator.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Import saved readings in the built-in web app under Settings → Integrations → "
+                "WHOOP with WHOOP OAuth consent. No live device stream. "
+                "Operator setup: " + provider_requirement("whoop"),
             ),
         ),
     ),
@@ -1039,8 +1043,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Needs a Withings developer application registered by the operator.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Import saved readings in the built-in web app under Settings → Integrations → "
+                "Withings with Withings OAuth consent. No live device stream. "
+                "Operator setup: " + provider_requirement("withings"),
             ),
         ),
     ),
