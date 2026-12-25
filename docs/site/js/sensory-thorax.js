@@ -1111,16 +1111,27 @@ export function mountAtlas(
 		}
 		probe.setAttribute('aria-pressed', String(!report.hidden));
 	}
+	// A wrapped toolbar and the new readout can move the crosshair out
+	// of view. The intersection observer suspends painting off screen.
+	function keepCrosshairInView() {
+		const rect = scene.getBoundingClientRect();
+		const centre = rect.top + rect.height / 2;
+		if (centre < 0 || centre > window.innerHeight)
+			scene.scrollIntoView({ block: 'center', behavior: 'instant' });
+	}
+	// The first readout arrives with the next painted frame and can wrap.
+	let awaitingReadout = false;
+	function followFirstReadout(busy) {
+		if (busy || !awaitingReadout) return;
+		awaitingReadout = false;
+		keepCrosshairInView();
+	}
 	probe.onclick = () => {
 		setProbe(report.hidden);
-		if (!report.hidden) {
+		awaitingReadout = !report.hidden;
+		if (awaitingReadout) {
 			scene.lastChild.focus({ preventScroll: true });
-			// A wrapped toolbar and the new readout can move the crosshair out
-			// of view. The intersection observer suspends painting off screen.
-			const rect = scene.getBoundingClientRect();
-			const centre = rect.top + rect.height / 2;
-			if (centre < 0 || centre > window.innerHeight)
-				scene.scrollIntoView({ block: 'center', behavior: 'instant' });
+			keepCrosshairInView();
 		}
 		move(0.5, 0.5);
 	};
@@ -1222,6 +1233,7 @@ export function mountAtlas(
 				}
 			}
 			if (!busy && query !== key && !calibration.hidden) preview(camera, bounds, cut);
+			followFirstReadout(busy);
 			query = busy ? '' : key;
 			return isolated;
 		},

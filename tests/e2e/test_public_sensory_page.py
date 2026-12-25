@@ -2758,6 +2758,64 @@ def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> No
         page.context.close()
 
 
+def test_depth_crosshair_stays_on_a_phone_screen(public_page: Page, public_site_url: str) -> None:
+    """The first readout wraps and moves the body down; the crosshair returns to the screen."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    centre = """() => {
+      const { top, height } = document.querySelector('.volume-scene').getBoundingClientRect();
+      return top + height / 2;
+    }"""
+    # The browser may move the page when its height changes, so measure from the button above.
+    below_toggle = f"""() => ({centre})()
+      - document.querySelector('.volume-toggle').getBoundingClientRect().top"""
+    try:
+        page.locator(".volume-toggle").click()
+        reference = page.get_by_label("Reference anatomy")
+        probe = page.get_by_role("button", name="Inspect depth")
+        readout = page.get_by_text("Near to far", exact=False)
+        reference.select_option("male")
+        page.wait_for_function(
+            "() => !document.querySelector('[aria-label=\"Reference anatomy\"]').disabled"
+        )
+        probe.evaluate("button => button.click()")
+        readout.wait_for()
+        text = readout.evaluate("""node => {
+          const lines = document.createRange();
+          lines.selectNodeContents(node);
+          return lines.getBoundingClientRect().height;
+        }""")
+        opened = page.evaluate(below_toggle)
+        probe.evaluate("button => button.click()")
+        grown = opened - page.evaluate(below_toggle)
+        assert grown > text > 0
+
+        # A new reference starts with an empty readout. Leave room for the controls that open
+        # with the click and for half of its text.
+        reference.select_option("female")
+        page.wait_for_function(
+            "() => !document.querySelector('[aria-label=\"Reference anatomy\"]').disabled"
+        )
+        page.evaluate(
+            "room => scrollBy(0, room - innerHeight)",
+            page.evaluate(centre) + grown - text / 2,
+        )
+        assert 844 < page.evaluate(centre) + grown < 844 + text
+        probe.evaluate("button => button.click()")
+        readout.wait_for()
+        page.wait_for_function(
+            f"() => {{ const y = ({centre})(); return 0 < y && y < innerHeight; }}", timeout=5000
+        )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_long_device_lists_fold_on_phones(public_page: Page, public_site_url: str) -> None:
     """A phone shows the first devices of a site; the others open on request and stay open."""
     page, errors, exceptions, external = _open_audited_page(
