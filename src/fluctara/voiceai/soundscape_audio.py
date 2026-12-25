@@ -179,7 +179,8 @@ def _style_texture(style: SoundscapeStyle, texture: Signal, t: Signal) -> Signal
     if style is SoundscapeStyle.MINIMAL:
         return texture * 0.35
     if style is SoundscapeStyle.COSMIC:
-        return texture * 0.7 + np.sin(_TAU * 0.03 * t) * np.sin(_TAU * 240.0 * t) * 0.08
+        shimmer: Signal = np.sin(_TAU * 0.03 * t) * np.sin(_TAU * 240.0 * t)
+        return texture * 0.7 + shimmer * 0.08
     if style is SoundscapeStyle.NATURE:
         return texture * 0.9
     return texture

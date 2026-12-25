@@ -254,7 +254,8 @@ def _ramp_over(index: SampleIndex, first: float, last: float, count: int) -> Sig
 
 def heartbeat(t: Signal, power: int) -> Signal:
     """Return the heartbeat loudness envelope ``2/3 + sin^power(πt) / 3``, one beat per second."""
-    return (1.0 - HEARTBEAT_DEPTH) + HEARTBEAT_DEPTH * np.sin(np.pi * t) ** power
+    pulse: Signal = np.sin(np.pi * t) ** power
+    return (1.0 - HEARTBEAT_DEPTH) + HEARTBEAT_DEPTH * pulse
 
 
 def _blend_integral(t: Signal, rate: float, first: float, second: float) -> Signal:

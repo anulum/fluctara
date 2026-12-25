@@ -410,8 +410,9 @@ def _reality_cue_waveform(sample_rate: int) -> Signal:
     t = np.arange(length, dtype=np.float64) / sample_rate
     top = max(float(t[-1]), 1e-6)
     sweep = _TAU * (200.0 * t + 100.0 * t**2 / top)
-    envelope = np.sin(np.pi * t / top) ** 2 * 0.1
-    return np.stack((np.sin(sweep), np.sin(sweep + _TAU * 10.0 * t))) * envelope
+    envelope: Signal = np.sin(np.pi * t / top) ** 2 * 0.1
+    tones: Signal = np.stack((np.sin(sweep), np.sin(sweep + _TAU * 10.0 * t)))
+    return tones * envelope
 
 
 def _reality_cues(frames: int, interval_minutes: float, sample_rate: int) -> ScheduledWaveforms:

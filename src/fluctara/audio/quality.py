@@ -607,7 +607,8 @@ def analyze_pcm(
     # between hosts moves the archive even when every digest over it agrees.
     report_core = quantised_value(report_core)
     receipt = _digest_json(report_core)
-    return report_core | {"receipt_sha256": receipt}
+    report: dict[str, Any] = report_core | {"receipt_sha256": receipt}
+    return report
 
 
 def analyze_wav_quality(

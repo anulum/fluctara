@@ -619,7 +619,8 @@ def whisper_layer(
 
     def syllable(index: int) -> Signal:
         """Render syllable ``index``'s envelope."""
-        return np.sin(np.pi * np.arange(lengths[index]) / lengths[index]) ** 2 * levels[index]
+        envelope: Signal = np.sin(np.pi * np.arange(lengths[index]) / lengths[index]) ** 2
+        return envelope * levels[index]
 
     envelope = EventTrain(
         np.asarray(starts, dtype=np.int64), np.asarray(lengths, dtype=np.int64), syllable
