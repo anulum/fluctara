@@ -17,6 +17,10 @@ _BASE = """def gain(sample):
     return 2 * sample
 
 
+def mix(left, right):
+    return right
+
+
 class Filter:
     def reset(self):
         return None
@@ -83,6 +87,20 @@ def test_only_an_approved_removal_passes(
     output = capsys.readouterr()
     finding = f"src/sample/signal.py:{output.err.split(':')[1]}: {expected}" if status else ""
     assert (output.out, output.err) == ("" if status else expected, finding)
+
+
+def test_each_changed_parameter_needs_an_entry_of_its_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Refuse a parameter that moved because an approved one left, until it is listed too."""
+    shorter = _BASE.replace("mix(left, right)", "mix(right)")
+    left, right = (_ENTRY.format(f"sample.signal.mix({name})") for name in ("left", "right"))
+    for folder, removals, status in (("one", left, 1), ("both", left + right, 0)):
+        change = {"src/sample/signal.py": shorter, str(REMOVALS): removals}
+        assert check(_repository(tmp_path / folder, change), "HEAD^", "sample") == status
+        output = capsys.readouterr()
+        assert "approved removal: sample.signal.mix(left)" in output.out
+        assert ("mix(right): Positional parameter was moved" in output.err) == bool(status)
 
 
 def test_a_comparison_that_did_not_finish_fails(

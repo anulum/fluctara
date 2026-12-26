@@ -9,9 +9,11 @@
 
 ``griffe check`` reports every public name that is gone or changed since the base. It has
 no way to accept a removal that was decided, so a deliberate one could never pass. This
-tool runs the same comparison and accepts a removed name only when
-``tools/python_api_removals.toml`` lists it with a reason. Every other finding, every line
-that it cannot read and a comparison that did not finish fail the gate.
+tool runs the same comparison and accepts a removed name, or a parameter that is gone or has
+moved, only when ``tools/python_api_removals.toml`` lists it with a reason. A field that
+leaves a dataclass changes the constructor too, so each parameter needs its own entry.
+Every other finding, every line that it cannot read and a comparison that did not finish
+fail the gate.
 
 Run it from the repository root with the pinned ``griffe`` on ``PATH``::
 
@@ -29,6 +31,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REMOVALS = Path("tools/python_api_removals.toml")
+_APPROVABLE = frozenset(
+    {
+        "Public object was removed",
+        "Parameter was removed",
+        "Positional parameter was moved",
+    }
+)
 _FINDING = re.compile(r"src/(?P<module>\S+?)(?:/__init__)?\.py:\d+: (?P<name>\S+): (?P<what>.+)")
 
 
@@ -88,7 +97,7 @@ def decide(
             continue
         module = found["module"].replace("/", ".")
         name = module if found["name"] == "<module>" else f"{module}.{found['name']}"
-        if found["what"] == "Public object was removed" and name in approved:
+        if found["what"] in _APPROVABLE and name in approved:
             accepted.append(f"{name}: {approved[name]}")
         else:
             errors.append(line)

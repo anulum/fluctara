@@ -7,8 +7,9 @@
 # Fluctara — Approved removals of public Python names
 
 # One [[removed]] table for each public name that was removed on purpose: its full "name" and
-# the "reason" with the date of the decision. tools/check_python_api.py refuses every other
-# removal. The release that ships the removals empties the list.
+# the "reason" with the date of the decision. A parameter is named as "module.function(name)".
+# tools/check_python_api.py refuses every other removal. The release that ships the removals
+# empties the list.
 
 [[removed]]
 name = "fluctara.platform.membership.API_GATES"
@@ -21,3 +22,23 @@ reason = "Approved on 2026-12-25: moved with the table of paid routes to fluctar
 [[removed]]
 name = "fluctara.platform.check_api_path"
 reason = "Approved on 2026-12-25 with the one table of paid features: import it from fluctara.platform.paid_routes, so that a starting server does not load the table."
+
+[[removed]]
+name = "fluctara.api.v1.membership.PlanLimits.expert_mode"
+reason = "Approved on 2026-12-25: the plans offer only what exists, and an expert mode never did."
+
+[[removed]]
+name = "fluctara.api.v1.membership.NamedLimits.expert_mode"
+reason = "Approved on 2026-12-25: the plans offer only what exists, and an expert mode never did."
+
+[[removed]]
+name = "fluctara.platform.membership.TierLimits.expert_mode"
+reason = "Approved on 2026-12-25: the plans offer only what exists, and an expert mode never did."
+
+[[removed]]
+name = "fluctara.platform.membership.TierLimits.__init__(expert_mode)"
+reason = "Approved on 2026-12-25: the plans offer only what exists, and an expert mode never did."
+
+[[removed]]
+name = "fluctara.platform.membership.TierLimits.__init__(api_requests_per_hour)"
+reason = "Approved on 2026-12-25: it stands one place earlier since the expert mode left the constructor."
