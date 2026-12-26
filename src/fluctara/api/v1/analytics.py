@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +21,7 @@ from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.analytics.windows import ReportRange
 from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
+from fluctara.api.v1.plan_access import visible_since, within_window
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
@@ -98,9 +99,10 @@ def get_history(
     limit: ListLimit = 50,
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
+    since: Annotated[datetime | None, Depends(visible_since)] = None,
 ) -> Any:
-    """Return the caller's recent session history."""
-    return {"sessions": eng.get_history(user_id, limit)}
+    """Return the caller's recent session history within the window of the plan."""
+    return {"sessions": within_window(eng.get_history(user_id, limit), since)}
 
 
 @router.get("/trends", summary="Get metric trends")

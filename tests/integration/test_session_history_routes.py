@@ -20,7 +20,7 @@ from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from fluctara.api.v1.delivery import reset_delivery_store
 from fluctara.api.v1.privacy import reset_rights_store
@@ -40,7 +40,7 @@ from fluctara.contracts.qualification import (
 )
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.models import SessionHistoryAnnotationRecord
+from fluctara.db.models import SessionHistoryAnnotationRecord, SessionHistoryRecord
 from fluctara.devices.capability import CapabilityDiscoveryService
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
@@ -48,6 +48,7 @@ from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.programmes.store import ProgrammeStore
 from fluctara.qualification.registry import QualificationRegistry
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.paid_membership import join_plan, own_billing
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
 OWNER = "history-owner"
@@ -405,10 +406,9 @@ def test_history_is_persisted_paginated_reconstructable_and_owner_scoped(
 
     stranger = _client(app, "history-stranger")
     stranger_listing = stranger.get(API)
-    assert (stranger_listing.status_code, stranger_listing.json()) == (
-        200,
-        {"items": [], "next_cursor": None},
-    )
+    assert stranger_listing.status_code == 200
+    page = stranger_listing.json()
+    assert (page["items"], page["next_cursor"], page["older_entries"]) == ([], None, 0)
     stranger_export = stranger.get(f"{API}/export")
     assert stranger_export.status_code == 200, stranger_export.text
     assert (
@@ -436,6 +436,53 @@ def test_history_is_persisted_paginated_reconstructable_and_owner_scoped(
     after_restart = restarted.get(f"{API}/{first['history_id']}")
     assert after_restart.status_code == 200, after_restart.text
     assert after_restart.json()["constraint_sha256"] == first["constraint_sha256"]
+
+
+def test_the_plan_shows_a_window_and_keeps_the_older_entries(
+    history_runtime: tuple[Any, Path, Path, datetime],
+    examples: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    """Free shows seven days, Premium ninety; the export and the single entry have all."""
+    app, _, _, compile_at = history_runtime
+    owner = _client(app)
+    _seed_owner(owner, examples, compile_at)
+    entries = [
+        _create_history(owner, compile_at + timedelta(seconds=n), f"window-{n}")["history_id"]
+        for n in range(3)
+    ]
+    with engine_mod.get_session() as db:
+        for history_id, days in zip(entries, (100, 30, 1), strict=True):
+            db.execute(
+                update(SessionHistoryRecord)
+                .where(SessionHistoryRecord.history_id == history_id)
+                .values(created_at=datetime.now(UTC) - timedelta(days=days))
+            )
+        db.commit()
+
+    def shown() -> tuple[list[str], int, bool]:
+        page = owner.get(API).json()
+        names = [item["history_id"] for item in page["items"]]
+        return names, page["older_entries"], page["shown_since"] is None
+
+    with own_billing(tmp_path):
+        assert shown() == (entries[2:], 2, False)
+        absent = {
+            "operation_id": "offline-delete-absent",
+            "history_id": "history-absent",
+            "action": "delete_history",
+            "expected_revision": 1,
+        }
+        sync = owner.post(f"{API}/sync", json={"device_id": "phone", "operations": [absent]})
+        assert sync.json()["acknowledgements"][0]["status"] == "not_found"
+        assert sync.json()["page"]["older_entries"] == 2
+        join_plan(OWNER, "PREMIUM")
+        assert shown() == ([entries[2], entries[1]], 1, False)
+        exported = owner.get(f"{API}/export").json()["entries"]
+        assert {item["history_id"] for item in exported} == set(entries)
+        assert owner.get(f"{API}/{entries[0]}").status_code == 200
+        join_plan(OWNER, "PRO")
+        assert shown() == (entries[::-1], 0, True)
 
 
 def test_annotations_corrections_concurrency_sync_and_deletion_recover_cleanly(

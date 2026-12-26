@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -149,13 +149,16 @@ class SessionHistoryStore:
         *,
         cursor: str | None,
         limit: int,
+        since: datetime | None = None,
     ) -> tuple[tuple[SessionHistoryRecord, ...], str | None]:
-        """Return newest active rows using an owner-bound opaque cursor."""
+        """Return newest active rows, from ``since`` on, using an owner-bound opaque cursor."""
         boundary = self._decode_cursor(owner_id, cursor) if cursor else None
         query = select(SessionHistoryRecord).where(
             SessionHistoryRecord.owner_id == owner_id,
             SessionHistoryRecord.deleted_at.is_(None),
         )
+        if since is not None:
+            query = query.where(SessionHistoryRecord.created_at >= since)
         if boundary is not None:
             created_at, history_id = boundary
             query = query.where(
@@ -180,6 +183,34 @@ class SessionHistoryStore:
         page = rows[:limit]
         last = page[-1]
         return page, self._encode_cursor(owner_id, aware_utc(last.created_at), last.history_id)
+
+    def count_before(self, owner_id: str, moment: datetime) -> int:
+        """Count the active rows of an owner that are older than a moment.
+
+        Parameters
+        ----------
+        owner_id : str
+            Account that owns the history.
+        moment : datetime
+            Aware UTC moment.
+
+        Returns
+        -------
+        int
+            Rows that a list from ``moment`` on leaves out.
+        """
+        return (
+            self._db.scalar(
+                select(func.count())
+                .select_from(SessionHistoryRecord)
+                .where(
+                    SessionHistoryRecord.owner_id == owner_id,
+                    SessionHistoryRecord.deleted_at.is_(None),
+                    SessionHistoryRecord.created_at < moment,
+                )
+            )
+            or 0
+        )
 
     def annotations(
         self, owner_id: str, history_id: str

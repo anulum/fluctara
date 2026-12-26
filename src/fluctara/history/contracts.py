@@ -158,10 +158,16 @@ class HistoryEntry(StrictModel):
 
 
 class HistoryPage(StrictModel):
-    """Cursor-paginated owner history without a total-count side channel."""
+    """Cursor-paginated owner history inside the window that the plan shows."""
 
     items: tuple[HistoryEntry, ...]
     next_cursor: str | None
+    shown_since: datetime | None = Field(
+        default=None, description="Start of the shown history. Null shows everything."
+    )
+    older_entries: int = Field(
+        default=0, ge=0, description="Stored entries before the window. The export has them."
+    )
 
 
 class HistoryDifference(StrictModel):

@@ -12,11 +12,13 @@ Routes under /api/v3/analytics/users/{user_id}/* reuse the core analytics handle
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from typing import Annotated, Any
 
 from fastapi import Depends, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_same_account
+from fluctara.api.v1.plan_access import visible_since
 
 from .models import TimeRange
 from .routes import (
@@ -63,9 +65,10 @@ def user_sessions_alias(
     time_range: str = Query("month"),
     limit: int = Query(50, ge=1, le=500),
     caller: str = Depends(get_current_user_id),
+    since: Annotated[datetime | None, Depends(visible_since)] = None,
 ) -> dict[str, Any]:
     """Alias of ``/sessions/history/{user_id}`` with 50 sessions by default."""
-    return get_session_history(user_id, time_range, limit, caller)
+    return get_session_history(user_id, time_range, limit, caller, since)
 
 
 @router.get("/users/{user_id}/export")

@@ -16,8 +16,10 @@ admission: a paid period, an operator grant or the Enterprise allowlist.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
 
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection, Request
 
@@ -27,7 +29,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.listening_policy import listening_policy
 from fluctara.billing.subscriptions import BillingProviderError
 from fluctara.middleware.auth import enterprise_allowlisted
-from fluctara.platform.membership import PLAN_FEATURES, Tier
+from fluctara.platform.membership import PLAN_FEATURES, Tier, get_limits
 from fluctara.platform.paid_routes import paid_feature
 
 
@@ -110,6 +112,56 @@ async def require_plan(connection: HTTPConnection) -> None:
     refusal = plan_refusal(feature, await run_in_threadpool(account_tier, user_id))
     if refusal is not None:
         raise HTTPException(402, detail=refusal, headers={"Cache-Control": "no-store"})
+
+
+def visible_since(user_id: Annotated[str, Depends(get_current_user_id)]) -> datetime | None:
+    """Return the start of the history that the plan of an account shows.
+
+    The window hides older entries of a list. It never deletes them, and exports, single
+    entries and deletion ignore it. When the plan cannot be confirmed the list is complete:
+    an outage at the payment provider does not take a person's own entries away.
+
+    Parameters
+    ----------
+    user_id : str
+        Authenticated account.
+
+    Returns
+    -------
+    datetime | None
+        Aware UTC moment, or None when everything is shown.
+    """
+    try:
+        days = get_limits(account_tier(user_id)).history_days
+    except HTTPException:
+        return None
+    return None if days is None else datetime.now(UTC) - timedelta(days=days)
+
+
+def within_window(entries: list[dict[str, Any]], since: datetime | None) -> list[dict[str, Any]]:
+    """Leave out the entries of a list that started before the window of the plan.
+
+    Parameters
+    ----------
+    entries : list[dict[str, Any]]
+        Records with an ISO time under ``started_at``.
+    since : datetime | None
+        Start of the window from :func:`visible_since`.
+
+    Returns
+    -------
+    list[dict[str, Any]]
+        The same records in the same order. One without a readable time stays.
+    """
+
+    def shown(entry: dict[str, Any]) -> bool:
+        """Compare one record with the start of the window."""
+        try:
+            return since is None or datetime.fromisoformat(entry["started_at"]) >= since
+        except KeyError, TypeError, ValueError:
+            return True
+
+    return [entry for entry in entries if shown(entry)]
 
 
 def refusal_frame(decide: Callable[[], dict[str, str] | None]) -> dict[str, str] | None:

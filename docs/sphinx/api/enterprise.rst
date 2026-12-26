@@ -384,7 +384,9 @@ path decides. A well-formed path outside the table of paid routes is open.
 Tier names are case-insensitive. An unknown tier returns HTTP 200 with
 ``error`` for a limits lookup or ``allowed=false`` and ``reason`` for a check.
 All four limit fields are required. A null allowance means no commercial
-cap. The history window describes visibility, independently of retention.
+cap. The history window describes visibility, independently of retention:
+the lists of sessions, of the practice history and of recorded analytics
+sessions leave older entries out, exports and single entries do not.
 Each tier lists the features it adds to the tier below. Enterprise lists
 no figures: its ``contact`` address says where price and limits are agreed.
 

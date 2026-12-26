@@ -12,6 +12,14 @@ Reconstruction reruns the current programme/profile/context, capability, qualifi
 
 Outcome, adverse-response and note annotations are append-only. A correction references its prior annotation; exports retain the full revision chain. Mutations use expected revisions and idempotency keys. Offline sync returns a durable acknowledgement for every ordered operation so clients can distinguish applied, replayed, conflicting and absent records without guessing.
 
+## Shown history
+
+The list and the page that a sync returns show the window of the plan: seven
+days on Free, ninety on Premium, everything above. `shown_since` names its
+start and `older_entries` counts what lies before it. The window hides, it
+never deletes: the export, a single entry, comparison and deletion cover the
+complete history. When the plan cannot be confirmed, the list is complete.
+
 ## Privacy and deletion
 
 All lookups and opaque cursors are bound to the authenticated owner. Foreign identifiers are indistinguishable from absent ones. Deletion redacts the encrypted snapshot and annotation ciphertext while retaining a value-free tombstone. Delivery receipts and source programme/profile/context authorities remain subject to their separate retention controls.

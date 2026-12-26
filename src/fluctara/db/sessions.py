@@ -315,7 +315,9 @@ class SessionStore:
             ).fetchall()
         return [_row_to_session(r) for r in rows]
 
-    def list_recent_for_user(self, user_id: str, limit: int = 20) -> list[Session]:
+    def list_recent_for_user(
+        self, user_id: str, limit: int = 20, since: datetime | None = None
+    ) -> list[Session]:
         """Return the most recent sessions attributed to one user, newest first.
 
         Legacy unattributed sessions (``user_id IS NULL``) are excluded — a
@@ -327,6 +329,8 @@ class SessionStore:
             Owning account whose sessions are listed.
         limit : int
             Maximum number of rows to return.
+        since : datetime | None
+            Aware UTC moment; earlier sessions are left out. None lists all of them.
 
         Returns
         -------
@@ -335,8 +339,9 @@ class SessionStore:
         """
         with self._locked() as conn:
             rows = conn.execute(
-                "SELECT * FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
-                (user_id, limit),
+                "SELECT * FROM sessions WHERE user_id = ? AND created_at >= ? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (user_id, "" if since is None else since.isoformat(), limit),
             ).fetchall()
         return [_row_to_session(r) for r in rows]
 

@@ -10,12 +10,14 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
+from fluctara.api.v1.plan_access import visible_since
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session as DBSession
 from fluctara.db.deps import get_db
@@ -150,10 +152,11 @@ async def create_session(
 async def list_sessions(
     limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
+    since: Annotated[datetime | None, Depends(visible_since)] = None,
 ) -> Any:
-    """Return the caller's own most recent sessions, newest first."""
+    """Return the caller's own most recent sessions within the window of the plan."""
     s = get_store()
-    return [s.to_dict(sess) for sess in s.list_recent_for_user(user_id, limit)]
+    return [s.to_dict(sess) for sess in s.list_recent_for_user(user_id, limit, since)]
 
 
 @router.get("/{session_id}", summary="Get a session")

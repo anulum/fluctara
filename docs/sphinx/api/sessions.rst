@@ -64,8 +64,9 @@ REST Endpoints
    * - GET
      - ``/``
      - Query params
-     - List recent sessions. Accepts ``limit`` (1–200, default 20). Returns
-       sessions ordered by creation time, newest first.
+     - List recent sessions. Accepts ``limit`` (1–200, default 20). Shows the
+       window of the plan, as session history does. Returns sessions ordered
+       by creation time, newest first.
    * - GET
      - ``/{session_id}``
      - ---

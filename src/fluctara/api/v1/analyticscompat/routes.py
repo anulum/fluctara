@@ -16,11 +16,12 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
+from fluctara.api.v1.plan_access import visible_since, within_window
 from fluctara.api.v1.privacy import require_biometric_choice
 
 from .models import (
@@ -129,11 +130,12 @@ def get_session_history(
     time_range: str = Query("month"),
     limit: int = Query(100, ge=1, le=500),
     caller: str = Depends(get_current_user_id),
+    since: Annotated[datetime | None, Depends(visible_since)] = None,
 ) -> dict[str, Any]:
-    """Return the caller's most recent sessions in a time range."""
+    """Return the caller's most recent sessions in a time range within the window of the plan."""
     require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
-    sessions = _filter_sessions(user_id, tr)
+    sessions = within_window(_filter_sessions(user_id, tr), since)
     sessions = sorted(sessions, key=lambda s: s["started_at"], reverse=True)[:limit]
     return {
         "user_id": user_id,

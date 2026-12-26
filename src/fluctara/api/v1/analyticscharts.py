@@ -12,13 +12,14 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from fluctara.analytics.windows import ReportRange, ReportWindow
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.plan_access import visible_since, within_window
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -177,10 +178,11 @@ def user_sessions_alias(
     limit: int = Query(50, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
+    since: Annotated[datetime | None, Depends(visible_since)] = None,
 ) -> dict[str, Any]:
-    """List recent sessions for the authenticated caller."""
+    """List recent sessions for the authenticated caller within the window of the plan."""
     del path_user_id
-    sessions = eng.get_history(user_id, limit)
+    sessions = within_window(eng.get_history(user_id, limit), since)
     return {"user_id": user_id, "count": len(sessions), "sessions": sessions}
 
 

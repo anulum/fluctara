@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fluctara.api.v1.delivery import get_delivery_store
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.personal_constraint_compiler import compile_registered_constraints
+from fluctara.api.v1.plan_access import visible_since
 from fluctara.api.v1.privacy import get_rights_store
 from fluctara.db.deps import Session, get_db
 from fluctara.db.field_seal import EncryptionKeyUnavailable
@@ -57,6 +58,7 @@ UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
 RightsStore = Annotated[RightsJobStore, Depends(get_rights_store)]
 DeliveryStore = Annotated[DeliveryReceiptStore, Depends(get_delivery_store)]
+ShownSince = Annotated[datetime | None, Depends(visible_since)]
 
 
 SESSION_HISTORY_UNAVAILABLE = "Session history is temporarily unavailable. Please try again later."
@@ -203,9 +205,10 @@ def _page(
     *,
     cursor: str | None,
     limit: int,
+    since: datetime | None = None,
 ) -> HistoryPage:
     try:
-        rows, next_cursor = store.list_rows(owner_id, cursor=cursor, limit=limit)
+        rows, next_cursor = store.list_rows(owner_id, cursor=cursor, limit=limit, since=since)
     except HistoryPolicyError as exc:
         _raise_store_error(exc)
     return HistoryPage(
@@ -213,6 +216,8 @@ def _page(
             _entry(owner_id, row, store.snapshot(row), store, db, rights, delivery) for row in rows
         ),
         next_cursor=next_cursor,
+        shown_since=since,
+        older_entries=0 if since is None else store.count_before(owner_id, since),
     )
 
 
@@ -262,8 +267,9 @@ def list_history(
     delivery: DeliveryStore,
     cursor: Annotated[str | None, Query(max_length=1024)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    since: ShownSince = None,
 ) -> HistoryPage:
-    """List newest owner records through an opaque owner-bound cursor."""
+    """List newest owner records inside the window that the plan shows."""
     return _page(
         user_id,
         SessionHistoryStore(db),
@@ -272,6 +278,7 @@ def list_history(
         delivery,
         cursor=cursor,
         limit=limit,
+        since=since,
     )
 
 
@@ -440,6 +447,7 @@ def sync_history(
     db: Database,
     rights: RightsStore,
     delivery: DeliveryStore,
+    since: ShownSince = None,
 ) -> HistorySyncResult:
     """Apply ordered offline mutations with persistent per-operation receipts."""
     store = SessionHistoryStore(db)
@@ -532,6 +540,7 @@ def sync_history(
         delivery,
         cursor=None,
         limit=20,
+        since=since,
     )
     return HistorySyncResult(acknowledgements=tuple(acknowledgements), page=page)
 

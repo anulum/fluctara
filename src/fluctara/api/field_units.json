@@ -630,6 +630,7 @@
     "observed_periods",
     "occurrence_count",
     "offset",
+    "older_entries",
     "open_alerts",
     "orb_factor",
     "orientation",
