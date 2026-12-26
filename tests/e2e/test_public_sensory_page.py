@@ -760,6 +760,11 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         for card in eego.all():
             assert card.get_attribute("data-public-status") == "planned"
             assert "volts or ohms" in card.locator(".mn").inner_text()
+            repeated = card.get_attribute("data-device-type") in {
+                "ant_neuro_ee_215",
+                "ant_neuro_ee_225",
+            }
+            assert ("row 55" in (card.locator(".dev-card-detail").text_content() or "")) == repeated
         pieeg = page.locator('#device-cards .dev-card[data-device-type="pieeg"]')
         assert pieeg.get_attribute("data-public-status") == "planned"
         assert pieeg.locator(".loop-chip").count() == 0

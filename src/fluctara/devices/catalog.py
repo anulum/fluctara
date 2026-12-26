@@ -336,6 +336,17 @@ def _ant_neuro(
     # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/ant_neuro/eemagine/sdk/amplifier.h#L165-L205
     # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/ant_neuro/ant_neuro.cpp#L318-L364
     # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/ant_neuro/LICENSE#L7-L42
+    requirement = (
+        "Recording and playback require a verified distinction between voltage "
+        "(volts) and impedance (ohms), unit conversion and review of SDK terms."
+    )
+    # BrainFlow 5.24.0 brainflow_boards.cpp:573,641 repeats 55. The driver
+    # indexes resistance_channels by position for reference and ground.
+    if board_id in (31, 36):
+        requirement += (
+            " BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference "
+            "and ground positions against the acquisition log."
+        )
     return DeviceInfo(
         device_type=device,
         category=DeviceCategory.EEG if eeg_count else DeviceCategory.BIOFEEDBACK,
@@ -347,8 +358,7 @@ def _ant_neuro(
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
                 IntegrationStatus.NOT_INTEGRATED,
-                "Recording and playback require a verified distinction between voltage "
-                "(volts) and impedance (ohms), unit conversion and review of SDK terms.",
+                requirement,
             ),
         ),
     )

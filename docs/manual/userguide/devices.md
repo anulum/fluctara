@@ -13,7 +13,7 @@
 | Not integrated | EmotiBit | Local connections are disabled because the BrainFlow 5.24.0 driver does not limit the size of an EmotiBit packet. They require a fixed BrainFlow release. |
 | Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
 | Not integrated | PiEEG | The current BrainFlow driver loses the polarity of the EEG voltages. |
-| Not integrated | ANT Neuro eego (14 amplifiers) | The driver writes voltage and impedance into the same rows; the two must be told apart first. |
+| Not integrated | ANT Neuro eego (14 amplifiers) | Voltage and impedance share rows. BrainFlow 5.24.0 also repeats [impedance row 55](../api/devices.md#ant-neuro-eego-recordings) for EE-215 and EE-225. |
 | Not integrated | OYMotion gForcePro, gForceDual | The Windows driver supplies raw counts that need a verified calibration to microvolts. |
 | Not integrated | HeartMath | Its Bluetooth profile has not been verified. |
 | Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |

@@ -659,7 +659,7 @@
         {
           "transport": "brainflow_local",
           "status": "not_integrated",
-          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log."
         }
       ],
       "manufacturer": {
@@ -769,7 +769,7 @@
         {
           "transport": "brainflow_local",
           "status": "not_integrated",
-          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log."
         }
       ],
       "manufacturer": {
@@ -2399,7 +2399,7 @@
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
           "technical_detail": "device_type=ant_neuro_ee_215 · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "ANT Neuro",
@@ -2499,7 +2499,7 @@
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
           "technical_detail": "device_type=ant_neuro_ee_225 · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "ANT Neuro",
@@ -15420,7 +15420,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
         "technical_detail": "device_type=ant_neuro_ee_215 · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "ANT Neuro",
@@ -15670,7 +15670,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
         "technical_detail": "device_type=ant_neuro_ee_225 · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "ANT Neuro",

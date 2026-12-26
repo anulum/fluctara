@@ -350,6 +350,24 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 > The original frame retains those channels. Explicit channel configuration can still request projection
 > for a channel at its existing index.
 
+### ANT Neuro eego recordings
+
+All 14 eego models remain unavailable for recording and playback.
+The [BrainFlow driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/ant_neuro/ant_neuro.cpp#L318-L373)
+uses the same matrix rows for voltages and impedances. The file alone
+does not identify the acquisition mode.
+
+Two models also share a row numbering problem. The BrainFlow 5.24.0
+descriptors for [EE-215](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L561-L575)
+and [EE-225](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L629-L643)
+list impedance row 55 twice (checked 2026-12-26). Each list has 67
+positions for 66 distinct rows. If 64 reference inputs precede the
+impedance reference and ground, the driver selects rows 64 and 89.
+Row 64 already holds an input. Removing the duplicate from the list
+after acquisition cannot restore an overwritten sample. Verify the
+mode and channel sequence against the acquisition log before interpreting
+a file.
+
 ### Identifying recordings from other BrainFlow boards
 
 Use this table to identify a file by the default preset of its source board.

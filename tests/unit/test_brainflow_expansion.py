@@ -768,3 +768,35 @@ def test_unavailable_board_refuses_voltage_and_replay(
             brainflow_playback=BrainFlowPlayback({0: tmp_path / "recording.tsv"}),
         )
     assert manager.status()["connections"] == {}
+
+
+def test_eego_impedance_positions_match_the_catalogue_refusals() -> None:
+    """Check all amplifier layouts and the two repeated resistance positions in the SDK."""
+    manager = DeviceOrchestrator()
+    devices_by_id = {row["board_id"]: row for row in manager.list_catalog()}
+    inventory = {row["board_id"]: row for row in manager.list_brainflow_recordings()}
+    repeated = set()
+    for board in (*range(24, 37), 51):
+        descriptor = BoardShim.get_board_descr(board)
+        assert descriptor["name"].startswith("AntNeuroEE")
+        primary = descriptor.get("eeg_channels") or descriptor["emg_channels"]
+        resistance = descriptor["resistance_channels"]
+        # The last two separate positions precede trigger, timestamp and marker.
+        reference = descriptor["other_channels"][0] - 2
+        expected = [*primary, reference, reference + 1]
+        assert list(dict.fromkeys(resistance)) == expected
+        if len(resistance) != len(expected):
+            assert resistance == [*expected[:55], 55, *expected[55:]]
+            assert resistance[len(primary) : len(primary) + 2] == [64, 89]
+            repeated.add(board)
+        else:
+            assert resistance[len(primary) :] == [reference, reference + 1]
+        device = devices_by_id[board]
+        assert not device["server_connectable"]
+        assert device["integration"] == IntegrationStatus.NOT_INTEGRATED.value
+        reason = device["paths"][0]["requirement"]
+        assert ("row 55" in reason) == (board in repeated)
+        assert "impedance" in reason
+        assert inventory[board]["reason"] == reason
+        assert inventory[board]["presets"] == []
+    assert repeated == {31, 36}
