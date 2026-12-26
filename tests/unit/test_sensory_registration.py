@@ -1178,3 +1178,67 @@ def test_skin_extents_in_export(tmp_path: Path) -> None:
     skin.write_text(triangle + "v 1000001 0 0\n")
     assert "coordinate limits" in invoke().stderr
     assert not out.exists()
+
+
+@pytest.mark.parametrize("regional", [True, False])
+def test_registered_viewer_frame(
+    tmp_path: Path,
+    regional: bool,
+) -> None:
+    """Only visible exported vertices fill the viewer's vertical coverage bands."""
+    skin, organ, out = (tmp_path / name for name in ("skin.obj", "heart.obj", "out.obj"))
+    organ.write_text("v 0 1 0\nv 1 1 0\nv 0 2 0\nf 1 2 3\n")
+    script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
+    argv = [
+        sys.executable,
+        "-B",
+        str(script),
+        str(skin),
+        str(out),
+        "--aligned",
+        "--organ",
+        f"Heart={organ}",
+    ]
+    if regional:
+        argv.append("--regional")
+
+    def run(expected: int) -> str:
+        result = subprocess.run(argv, capture_output=True, check=False, text=True, timeout=30)
+        assert result.returncode == expected and not result.stdout
+        return result.stderr
+
+    def frame(width: float, height: float, depth: float, gap: bool = False) -> None:
+        rows: list[str] = []
+        for i in range(12):
+            y = height * i / 11
+            start = 3 * i + 1
+            rows.extend((f"v 0 {y} 0", f"v {width} {y} 0", f"v 0 {y} {depth}"))
+            end = start if gap and i == 5 else start + 2
+            rows.append(f"f {start} {start + 1} {end}")
+        skin.write_text("\n".join(rows) + "\n")
+
+    low = (100, 100, 100) if regional else (200, 900, 100)
+    high = (1000, 2500, 650) if regional else (2500, 2500, 650)
+    frame(*low, gap=True)
+    assert not run(0)
+    assert out.exists()
+    out.unlink()
+    argv.append("--check-viewer-frame")
+    assert "Missing surface bands" in run(2)
+    assert not out.exists()
+    for dims in (low, high):
+        frame(*dims)
+        assert not run(0)
+        assert out.exists()
+        out.unlink()
+    for dims in (
+        (low[0] - 1, low[1], 100),
+        (low[0], low[1] - 1, 100),
+        (high[0] + 1, 2500, 650),
+        (200, 2501, 100),
+        (200, 900, 651),
+        (200, 900, 99),
+    ):
+        frame(*dims)
+        assert "dimensions outside viewer limits" in run(2)
+        assert not out.exists()

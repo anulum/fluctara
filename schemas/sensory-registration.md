@@ -86,6 +86,29 @@ below 10,000 and absolute determinant above 1e-12, and limits Hausdorff
 distance to 10,000 mm. These import limits are separate from the export
 schema. For a large file, export fewer organs per comparison.
 
+## Check a registered scan before opening Sensory
+
+Add `--check-viewer-frame` to a registration command to test the exported
+surface against the Sensory viewer's scale and coverage rules. A failure
+stops export before writing the OBJ or printing the measurement report.
+For both OBJ files, positive X points left, Y towards the head and Z forwards.
+Measure coordinates in millimetres. Use `--aligned` only for sources already in the same frame.
+
+| Registered frame | Width (mm) | Height (mm) | Depth (mm) |
+| --- | --- | --- | --- |
+| Whole body | 200 to body height | 900 to 2500 | 100 to 650 |
+| Regional or predicted phase | 100 to 1000 | 100 to 2500 | 100 to 650 |
+
+Limits are inclusive. The viewer divides the height into 12 equal bands.
+Each must contain a vertex of a nonzero-area skin triangle after decimal
+rounding. A vertex on a boundary belongs to the higher band, with the top
+endpoint included in the last band. Unused points do not count.
+
+This optional check leaves small research exports available for separate
+analysis. Passing it does not establish surface completeness, anatomical
+accuracy or fitness for sensor placement. Regional views keep placement
+disabled. Keep an existing calibration with its original scan file.
+
 ## Coordinates and independent checks
 
 - Keep every original scan, landmark and derived file private. Verify subject

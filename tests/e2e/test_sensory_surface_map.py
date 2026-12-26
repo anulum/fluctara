@@ -294,6 +294,7 @@ def test_registered_scan_calibration(
                 str(script),
                 str(surface),
                 str(path),
+                "--check-viewer-frame",
                 "--aligned",
                 "--organ",
                 f"Heart={organ}",
@@ -356,6 +357,16 @@ def test_registered_scan_calibration(
         inspect_site()
         place("Shift+ArrowRight")
         original = export(first)
+        # A failed replacement must leave the live placement and scan identity intact.
+        incomplete = tmp_path / "partial.obj"
+        incomplete.write_bytes(
+            b"o FLUCTARA-Skin\nv -150 0 -150\nv 150 0 150\nv 0 1700 0\nf 1 2 3\n"
+            b"o FLUCTARA-Heart\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 4 5 6\n"
+        )
+        scan.set_input_files(incomplete)
+        expect(page.get_by_text("Missing surface bands", exact=False)).to_be_visible()
+        expect(page.get_by_role("button", name="Reset site")).to_be_enabled()
+        assert export(first).read_bytes() == original.read_bytes()
         switch(second)
         place("Shift+ArrowLeft")
         other = export(second)

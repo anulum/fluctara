@@ -32,3 +32,5 @@ Fluctara — Scan registration
 - Registration now derives skin bounds from visible triangles and checks
   them again at OBJ precision. Unused vertices and collapsed faces cannot
   extend the frame used to accept an organ or a motion fit.
+- Add `--check-viewer-frame` to check Sensory dimensions and coverage
+  before exporting a registered OBJ for the browser.

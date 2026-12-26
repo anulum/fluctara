@@ -936,7 +936,7 @@ def triangle_areas(triangles: np.ndarray) -> np.ndarray:
     return np.asarray(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1))
 
 
-def surface_bounds(points: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def visible_vertices(points: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """Match the viewer's frame using only vertices of nonzero-area triangles."""
     used = np.zeros(len(points), dtype=bool)
     for start in range(0, len(faces), 4096):
@@ -946,8 +946,34 @@ def surface_bounds(points: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, n
         used[indices[visible]] = True
     if not used.any():
         raise ValueError("No usable triangles in surface")
-    vertices = points if used.all() else points[used]
+    return points if used.all() else points[used]
+
+
+def surface_bounds(points: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return extrema of the visible surface in OBJ coordinates."""
+    vertices = visible_vertices(points, faces)
     return vertices.min(0), vertices.max(0)
+
+
+def check_viewer_frame(
+    vertices: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    regional: bool,
+    parser: argparse.ArgumentParser,
+) -> None:
+    """Mirror the registered millimetre frame checks in sensory-scan.js."""
+    width, height, depth = (upper - lower) / 10
+    if not (
+        (10 if regional else 90) <= height <= 250
+        and (10 if regional else 20) <= width <= (100 if regional else height)
+        and 10 <= depth <= 65
+    ):
+        parser.error("Scan dimensions outside viewer limits. Check scale and orientation")
+    # Include the upper endpoint in the final band, as in the browser.
+    bands = np.floor((vertices[:, 1] - lower[1]) * 12 / (upper[1] - lower[1]))
+    if not np.bincount(np.minimum(bands, 11).astype(np.intp), minlength=12).all():
+        parser.error("Missing surface bands. Check scan coverage")
 
 
 def surface_center_x(points: np.ndarray, faces: np.ndarray) -> float:
@@ -1273,6 +1299,11 @@ def main() -> None:
     )
     parser.add_argument("--regional", action="store_true")
     parser.add_argument(
+        "--check-viewer-frame",
+        action="store_true",
+        help="Require Sensory dimensions and visible vertices in all 12 height bands",
+    )
+    parser.add_argument(
         "--stability-json",
         action="store_true",
         help="Print leave-one-out sensitivity. Requires 5–64 fit pairs and separate checks.",
@@ -1459,7 +1490,10 @@ def main() -> None:
         if not np.isfinite(encoded).all() or np.any(np.abs(encoded) > 1e6):
             parser.error("Scan exceeds viewer coordinate limits")
         if not offset:
-            lower, upper = surface_bounds(encoded, f)
+            visible = visible_vertices(encoded, f)
+            lower, upper = visible.min(0), visible.max(0)
+            if args.check_viewer_frame:
+                check_viewer_frame(visible, lower, upper, name == "Region", parser)
         else:
             lo, hi = surface_bounds(encoded, f)
             if np.any(lo < lower) or np.any(hi > upper):
