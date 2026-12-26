@@ -7,22 +7,19 @@
 # Fluctara — Test BrainFlow Neuro Adapter
 """Unit tests for the BrainFlow EEG adapter (devices/neuro/brainflow_adapter).
 
-Polling uses native serial and synthetic boards. Only the loader fault tests
-substitute imports. SDK absence is exercised in test_brainflow_unavailable.
+Polling uses native serial and synthetic boards. Missing SDK components
+are exercised in isolated interpreters in test_brainflow_unavailable.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import sys
 import threading
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
-from importlib.resources.abc import Traversable
-from pathlib import Path
+from collections.abc import Iterator
+from contextlib import ExitStack
 from queue import Queue
-from types import CodeType, ModuleType, SimpleNamespace
+from types import CodeType
 from typing import Any
 
 import numpy as np
@@ -44,7 +41,6 @@ from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import brainflow_adapter
 from tests.unit._device_events import at_entry
-from tests.unit._module_copy import fresh_copy
 
 #: A local BrainFlow path, which is what the adapter requires before it opens a board.
 _LOCAL_PATH = DevicePath(
@@ -52,30 +48,6 @@ _LOCAL_PATH = DevicePath(
     IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
     "Local installation with the device's dongle; pass its serial port.",
 )
-
-
-class _PreparationFailure:
-    """Expose the delayed import failure of a driver that loads at prepare time."""
-
-    def __init__(self, error: ImportError) -> None:
-        self.error = error
-
-    def prepare_session(self) -> None:
-        """Propagate the missing native dependency."""
-        raise self.error
-
-
-@contextmanager
-def _swap_attrs(target: object, **overrides: object) -> Iterator[None]:
-    """Temporarily replace existing module or object attributes and restore them on exit."""
-    saved = {name: getattr(target, name) for name in overrides}
-    for name, value in overrides.items():
-        setattr(target, name, value)
-    try:
-        yield
-    finally:
-        for name, value in saved.items():
-            setattr(target, name, value)
 
 
 def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> DeviceInfo:
@@ -140,88 +112,7 @@ def native_session() -> Iterator[tuple[brainflow_adapter.BrainFlowAdapter, Board
 
 
 class TestBrainFlowAdapter:
-    """Lifecycle, import-fallback, and polling tests for BrainFlowAdapter."""
-
-    @pytest.mark.parametrize("crash_site", ["construction", "prepare_session"])
-    def test_connect_degrades_import_crash_inside_brainflow(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path,
-        crash_site: str,
-    ) -> None:
-        """DLL loader import crashes degrade to RuntimeError and Python 3.11 patches files()."""
-        # brainflow lazily imports pkg_resources in its DLL-loader singletons
-        # (BoardShim.__init__ AND BoardControllerDLL.__init__ reached from
-        # prepare_session) and setuptools >= 81 no longer ships it — an
-        # importable brainflow can still blow up at either site. The adapter
-        # must keep its contract (RuntimeError), not leak ModuleNotFoundError.
-        if crash_site == "construction":
-            pkg_dir = tmp_path / "brainflow"
-            pkg_dir.mkdir()
-            init_file = pkg_dir / "__init__.py"
-            init_file.write_text("", encoding="utf-8")
-            spec = importlib.util.spec_from_file_location(
-                "brainflow",
-                init_file,
-                submodule_search_locations=[str(pkg_dir)],
-            )
-            assert spec is not None
-            fake_pkg = importlib.util.module_from_spec(spec)
-            fake_shim = ModuleType("brainflow.board_shim")
-            fake_shim.__dict__.update(
-                {
-                    "BoardIds": SimpleNamespace(PLAYBACK_FILE_BOARD=SimpleNamespace(value=-3)),
-                    "BoardShim": BoardShim,
-                    "BrainFlowError": RuntimeError,
-                    "BrainFlowInputParams": BrainFlowInputParams,
-                }
-            )
-            fake_filter = ModuleType("brainflow.data_filter")
-            fake_ml = ModuleType("brainflow.ml_model")
-            with (
-                _swap_attrs(sys, version_info=(3, 11, 9, "final", 0)),
-                monkeypatch.context() as py311_mp,
-            ):
-                py311_copy = fresh_copy(
-                    brainflow_adapter,
-                    py311_mp,
-                    modules={
-                        "brainflow": fake_pkg,
-                        "brainflow.board_shim": fake_shim,
-                        "brainflow.data_filter": fake_filter,
-                        "brainflow.ml_model": fake_ml,
-                    },
-                )
-                assert py311_copy.HAS_BRAINFLOW is True
-                package_files: Callable[[str], Traversable] = py311_copy._brainflow_package_files
-                assert fake_shim.__dict__["files"] is package_files
-                assert fake_filter.__dict__["files"] is package_files
-                assert fake_ml.__dict__["files"] is package_files
-                py311_mp.setitem(sys.modules, "brainflow", fake_pkg)
-                resolved = package_files("brainflow.board_shim")
-                assert Path(str(resolved)) == pkg_dir
-                assert resolved.joinpath("__init__.py").is_file()
-
-        crash = ModuleNotFoundError("No module named 'pkg_resources'")
-
-        def _crashing_board_factory(
-            _board_id: int, _params: BrainFlowInputParams
-        ) -> _PreparationFailure:
-            """Raise the simulated DLL import crash at the requested site."""
-            if crash_site == "construction":
-                raise crash
-            return _PreparationFailure(crash)
-
-        with _swap_attrs(
-            brainflow_adapter,
-            HAS_BRAINFLOW=True,
-            BoardShim=_crashing_board_factory,
-        ):
-            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
-            with pytest.raises(RuntimeError, match="brainflow unusable"):
-                adapter.connect(serial_port="COM7")
-            assert adapter.is_connected is False
-            assert adapter._board is None
+    """Lifecycle and polling tests for BrainFlowAdapter."""
 
     def test_initial_properties(self) -> None:
         """Fresh BrainFlowAdapter starts disconnected, idle, and with zero received samples."""

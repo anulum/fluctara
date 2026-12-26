@@ -19,6 +19,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     INSTALLED_BRAINFLOW_VERSION,
     PINNED_HARDWARE_IDS,
     describe_brainflow_presets,
+    require_brainflow_runtime,
 )
 from fluctara.devices.neuro.brainflow_recordings import RECORDING_BOARDS, RecordedBoard
 
@@ -52,6 +53,12 @@ def recording_inventory(
 ) -> list[dict[str, Any]]:
     """Report each pinned hardware ID once, with the usable file presets or a refusal."""
     sources = recording_sources(catalog)
+    available = HAS_BRAINFLOW and installed_version is not None
+    if available and installed_version == AUDITED_BRAINFLOW_VERSION:
+        try:
+            require_brainflow_runtime("BrainFlow is unavailable.")
+        except RuntimeError:
+            available = False
     entries = []
     for board in sorted(PINNED_HARDWARE_IDS):
         info = sources.get(board)
@@ -65,7 +72,7 @@ def recording_inventory(
             name = info.display_name
             if isinstance(info, DeviceInfo) and not info.brainflow_replayable:
                 reason = " ".join(path.requirement for path in info.paths)
-            elif installed_version is None or not HAS_BRAINFLOW:
+            elif not available:
                 reason = f"BrainFlow is unavailable. Playback requires {AUDITED_BRAINFLOW_VERSION}."
             elif installed_version != AUDITED_BRAINFLOW_VERSION:
                 reason = (

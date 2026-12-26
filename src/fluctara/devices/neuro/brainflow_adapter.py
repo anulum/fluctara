@@ -42,13 +42,10 @@ import contextlib
 import importlib.metadata
 import logging
 import math
-import sys
 import threading
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from importlib.resources import files as resource_files
-from importlib.resources.abc import Traversable
 from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
@@ -874,21 +871,6 @@ _PRESET_LABELS: dict[int, str] = {
 }
 
 
-def _brainflow_package_files(_module: str) -> Traversable:
-    """Resolve BrainFlow's native libraries from its package on Python 3.11."""
-    return resource_files("brainflow")
-
-
-if HAS_BRAINFLOW and sys.version_info < (3, 12):
-    # BrainFlow 5.23 passes a module name to files(); Python 3.11 accepts only
-    # packages, then BrainFlow falls back to pkg_resources (removed in
-    # setuptools 82). Keep the workaround scoped to its three DLL loaders.
-    import brainflow.data_filter as data_filter
-    import brainflow.ml_model as ml_model
-
-    for _module in (board_shim, data_filter, ml_model):
-        _module.files = _brainflow_package_files
-
 FrameSink = Callable[[SignalFrame], None]
 LossSink = Callable[[str], None]
 ChunkSink = Callable[[str, Any, int], None]
@@ -1393,6 +1375,39 @@ def not_reported_quality(
     return quality
 
 
+@contextlib.contextmanager
+def _loading_controller() -> Iterator[None]:
+    """Translate loader failures without exposing local paths or masking BrainFlowError."""
+    try:
+        yield
+    except (ImportError, OSError) as exc:
+        raise RuntimeError(
+            "brainflow unusable in this environment. Reinstall fluctara[devices] "
+            "with the native BoardController library."
+        ) from exc
+
+
+def require_brainflow_runtime(missing_message: str) -> None:
+    """Load the native controller before creating a board handle.
+
+    Parameters
+    ----------
+    missing_message : str
+        Operation-specific guidance if the Python binding is absent.
+
+    Raises
+    ------
+    RuntimeError
+        The binding or its native library cannot be loaded.
+    """
+    if not HAS_BRAINFLOW:
+        raise RuntimeError(missing_message)
+    # BoardShim also consults the controller during destruction. A first load
+    # in prepare_session would leave a handle that cannot clean itself up.
+    with _loading_controller():
+        BoardShim.get_version()
+
+
 def _board_presets(board_id: int, presets: Collection[int] | None) -> list[int]:
     """Discover the board presets in default-first order and apply the replay filter."""
     raw_presets: list[int] = [0]
@@ -1403,6 +1418,9 @@ def _board_presets(board_id: int, presets: Collection[int] | None) -> list[int]:
         if listed:  # pragma: no branch - see the invariant above
             ints = [int(p) for p in candidate if isinstance(p, int) and not isinstance(p, bool)]
             raw_presets = sorted(set(ints or [0]), key=lambda p: (0 if p == 0 else 1, p))
+    except ImportError, OSError:
+        # No controller can answer the default-preset query either.
+        return []
     except Exception as exc:
         logger.warning("BrainFlow preset discovery failed for board_id=%s: %s", board_id, exc)
     if presets is not None:
@@ -1725,8 +1743,11 @@ class BrainFlowAdapter:
         LocalHardwareRuntimeRequiredError
             If the process runs under the hosted production profile where local hardware
             transports are disabled.
-        RuntimeError
-            If the BrainFlow SDK is absent or unusable in this environment.
+
+        Notes
+        -----
+        The runtime check raises ``RuntimeError`` if BrainFlow or its native
+        controller is unavailable. Driver errors during board preparation propagate.
         """
         # A recording opens only PLAYBACK_FILE_BOARD. Never use that permission
         # for the original transport, even when its channel units remain audited.
@@ -1740,8 +1761,7 @@ class BrainFlowAdapter:
                 raise DeviceNotIntegratedError(self._info)
         if not local_hardware_transports_enabled():
             raise LocalHardwareRuntimeRequiredError()
-        if not HAS_BRAINFLOW:
-            raise RuntimeError(f"brainflow not installed. {INSTALL_DEVICE_PACKAGES}")
+        require_brainflow_runtime(f"brainflow not installed. {INSTALL_DEVICE_PACKAGES}")
         layouts = self.connection_layouts(serial_port, mac_address)
         if not layouts and isinstance(self._info, DeviceInfo):
             raise DeviceHasNoStreamError(self._info)
@@ -1752,15 +1772,10 @@ class BrainFlowAdapter:
             self._params.mac_address = mac_address
         board_id = self._session_board(self._params)
 
-        try:
-            self._board = BoardShim(board_id, self._params)
-            self._board.prepare_session()
-        except ImportError as exc:
-            # An importable BrainFlow can still fail while loading native
-            # libraries. Keep the adapter fail-closed without hiding genuine
-            # BrainFlowError device failures.
-            self._board = None
-            raise RuntimeError(f"brainflow unusable in this environment: {exc}") from exc
+        with _loading_controller():
+            board = BoardShim(board_id, self._params)
+            board.prepare_session()
+        self._board = board
         self._session += 1
         self._preset_streams = [self._make_preset_state(layout) for layout in layouts]
         for refused in self.refused_rows:

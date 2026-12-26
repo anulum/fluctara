@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,8 +21,8 @@ import coverage
 import pytest
 
 
-def _search_path(folder: Path, keep_metadata: bool) -> str:
-    """Expose the installed dependencies except BrainFlow, leaving the installation intact."""
+def _search_path(folder: Path, installation: str) -> str:
+    """Build an isolated dependency path without modifying the installed SDK."""
     paths = []
     for index, entry in enumerate(sys.path):
         root = Path(entry).resolve()
@@ -30,8 +31,14 @@ def _search_path(folder: Path, keep_metadata: bool) -> str:
             view.mkdir()
             for item in root.iterdir():
                 if item.name == "brainflow":
+                    if installation == "missing-library":
+                        # Keep the installed Python loader, withholding only its native libraries.
+                        package = view / item.name
+                        package.mkdir()
+                        for source in item.glob("*.py"):
+                            shutil.copyfile(source, package / source.name)
                     continue
-                if not keep_metadata and item.match("brainflow-*.dist-info"):
+                if installation == "absent" and item.match("brainflow-*.dist-info"):
                     continue
                 (view / item.name).symlink_to(item, target_is_directory=item.is_dir())
             root = view
@@ -39,33 +46,36 @@ def _search_path(folder: Path, keep_metadata: bool) -> str:
     return os.pathsep.join(paths)
 
 
-@pytest.mark.parametrize("metadata", [False, True], ids=["absent", "metadata-only"])
-def test_brainflow_unavailable(tmp_path: Path, metadata: bool) -> None:
+@pytest.mark.parametrize("installation", ["absent", "metadata-only", "missing-library"])
+def test_brainflow_unavailable(tmp_path: Path, installation: str) -> None:
     """An absent or incomplete installation must never enable hardware or replay."""
-    env = {**os.environ, "PYTHONPATH": _search_path(tmp_path, metadata)}
+    env = {**os.environ, "PYTHONPATH": _search_path(tmp_path, installation)}
     command = [sys.executable, "-B", "-P", "-S"]
     measured = coverage.Coverage.current()
     if measured is not None:
         env["COVERAGE_FILE"] = str(measured.get_option("run:data_file"))
         command.extend(["-m", "coverage", "run", "--parallel-mode"])
     result = subprocess.run(
-        [*command, __file__, str(int(metadata))],
+        [*command, __file__, installation],
         capture_output=True,
         text=True,
         env=env,
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    if metadata:
+    assert "Exception ignored" not in result.stderr
+    assert str(tmp_path) not in result.stderr
+    if installation != "absent":
         # The parent still has a working SDK and can resolve the same board.
         from fluctara.devices.neuro.brainflow_adapter import describe_brainflow_presets
 
         assert describe_brainflow_presets(0)
 
 
-def _check_devices(metadata: bool) -> None:
+def _check_devices(installation: str) -> None:
     """Check the same public operations with and without residual version metadata."""
-    assert importlib.util.find_spec("brainflow") is None
+    missing_library = installation == "missing-library"
+    assert (importlib.util.find_spec("brainflow") is not None) == missing_library
     from fluctara.contracts.device_bench import DeviceSessionCapture, EvidenceTier
     from fluctara.devices.bench.replay import replay_brainflow_capture
     from fluctara.devices.bench.session import record_brainflow_session, synthetic_board_stand_in
@@ -74,10 +84,13 @@ def _check_devices(metadata: bool) -> None:
     from fluctara.devices.neuro import brainflow_adapter as sdk
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
-    assert (sdk.AUDITED_BRAINFLOW_VERSION if metadata else None) == sdk.INSTALLED_BRAINFLOW_VERSION
-    assert sdk.HAS_BRAINFLOW is False
-    assert "brainflow.board_shim" not in sys.modules
-    assert (OSError,) == sdk._TRANSPORT_ERRORS
+    assert (
+        sdk.AUDITED_BRAINFLOW_VERSION if installation != "absent" else None
+    ) == sdk.INSTALLED_BRAINFLOW_VERSION
+    assert sdk.HAS_BRAINFLOW is missing_library
+    assert ("brainflow.board_shim" in sys.modules) == missing_library
+    if not missing_library:
+        assert (OSError,) == sdk._TRANSPORT_ERRORS
     assert sdk.describe_brainflow_presets(0) == []
     assert sdk.describe_brainflow_presets(SYNTHETIC_BOARD_ID) == []
 
@@ -90,13 +103,21 @@ def _check_devices(metadata: bool) -> None:
     cyton = next(row for row in entries if row["board_id"] == info.board_id)
     assert "BrainFlow is unavailable" in cyton["reason"]
 
+    def message(absent: str) -> str:
+        return "brainflow unusable" if missing_library else absent
+
     adapter = sdk.BrainFlowAdapter(info)
-    with pytest.raises(RuntimeError, match="brainflow not installed") as failure:
+    with pytest.raises(RuntimeError, match=message("brainflow not installed")) as failure:
         adapter.connect(serial_port="/dev/null")
     assert not isinstance(failure.value, DeviceNotIntegratedError)
     assert "fluctara[devices]" in str(failure.value)
+    if missing_library:
+        assert isinstance(failure.value.__cause__, FileNotFoundError)
+        assert "BoardController" in str(failure.value.__cause__)
+        assert str(failure.value.__cause__) not in str(failure.value)
     assert adapter.is_connected is False
-    with pytest.raises(RuntimeError, match="brainflow not installed"):
+    assert adapter.is_streaming is False
+    with pytest.raises(RuntimeError, match=message("brainflow not installed")):
         manager.connect(
             info.device_type,
             owner="alice",
@@ -105,9 +126,9 @@ def _check_devices(metadata: bool) -> None:
         )
     assert manager.status()["connections"] == {}
 
-    with pytest.raises(RuntimeError, match="brainflow is required for bench sessions"):
+    with pytest.raises(RuntimeError, match=message("brainflow is required for bench sessions")):
         synthetic_board_stand_in(info)
-    with pytest.raises(RuntimeError, match="brainflow is required for bench sessions"):
+    with pytest.raises(RuntimeError, match=message("brainflow is required for bench sessions")):
         record_brainflow_session(
             info.device_type,
             synthetic=True,
@@ -120,9 +141,9 @@ def _check_devices(metadata: bool) -> None:
         )
     fixture = Path(__file__).parents[1] / "fixtures" / "device_session_capture_v1.json"
     capture = DeviceSessionCapture.model_validate_json(fixture.read_bytes())
-    with pytest.raises(RuntimeError, match="brainflow is required to replay"):
+    with pytest.raises(RuntimeError, match=message("brainflow is required to replay")):
         replay_brainflow_capture(capture, info)
 
 
 if __name__ == "__main__":
-    _check_devices(bool(int(sys.argv[1])))
+    _check_devices(sys.argv[1])

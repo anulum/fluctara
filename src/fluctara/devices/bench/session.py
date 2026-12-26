@@ -52,7 +52,7 @@ from fluctara.devices.catalog import (
 )
 from fluctara.devices.catalog import SYNTHETIC_BOARD_ID as SYNTHETIC_BOARD_ID
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
-from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, require_brainflow_runtime
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS, KNIGHT_STARTUP_S
 from fluctara.devices.neuro.lsl_adapter import HAS_PYLSL, LslAdapter
 
@@ -90,7 +90,7 @@ def synthetic_board_stand_in(info: DeviceInfo) -> DeviceInfo:
 
     Notes
     -----
-    ``RuntimeError`` — When BrainFlow is not installed.
+    ``RuntimeError`` — When BrainFlow or its native controller is unavailable.
     """
     _require_brainflow()
     from brainflow.board_shim import BoardShim
@@ -303,8 +303,9 @@ def _version_label(value: str) -> str:
 
 def _require_brainflow() -> None:
     """Require the optional BrainFlow dependency before starting a bench session."""
-    if not HAS_BRAINFLOW:
-        raise RuntimeError(f"brainflow is required for bench sessions. {INSTALL_DEVICE_PACKAGES}")
+    require_brainflow_runtime(
+        f"brainflow is required for bench sessions. {INSTALL_DEVICE_PACKAGES}"
+    )
 
 
 def _pylsl_version() -> str:

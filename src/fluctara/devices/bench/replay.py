@@ -44,7 +44,7 @@ from fluctara.devices.bench.lsl_codec import (
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.conformance import run_conformance_suite
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
-from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, require_brainflow_runtime
 from fluctara.devices.neuro.lsl_frames import build_lsl_chunk_frame
 
 BRAINFLOW_CHANNEL_PREFIX = "brainflow:"
@@ -161,8 +161,11 @@ def replay_brainflow_capture(capture: DeviceSessionCapture, info: DeviceInfo) ->
     ValueError
         When the capture is not BrainFlow blocks, names another device, uses a
         channel with no preset, or holds a block that is not whole board rows.
-    RuntimeError
-        When BrainFlow is not installed.
+
+    Notes
+    -----
+    The runtime check raises ``RuntimeError`` when BrainFlow or its native
+    controller is unavailable.
     """
     if capture.payload_encoding is not PayloadEncoding.BRAINFLOW_ROWS_F64LE:
         raise ValueError(
@@ -171,8 +174,7 @@ def replay_brainflow_capture(capture: DeviceSessionCapture, info: DeviceInfo) ->
         )
     if capture.target.device_type != info.device_type.value:
         raise ValueError("capture device does not match the catalogue entry")
-    if not HAS_BRAINFLOW:
-        raise RuntimeError("brainflow is required to replay BrainFlow captures")
+    require_brainflow_runtime("brainflow is required to replay BrainFlow captures")
     from brainflow.board_shim import BoardShim
 
     adapter = BrainFlowAdapter(info)
