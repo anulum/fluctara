@@ -11,11 +11,14 @@ import json
 from collections.abc import Callable
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1.researchcorecompat import erase_user_data, router
 from fluctara.platform.auth import create_token, get_auth_secret
+
+pytestmark = pytest.mark.usefixtures("pro_members")
 
 ROOT = "/api/v3/research-core"
 
