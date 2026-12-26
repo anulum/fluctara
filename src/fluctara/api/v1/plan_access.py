@@ -15,6 +15,8 @@ admission: a paid period, an operator grant or the Enterprise allowlist.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection, Request
@@ -110,6 +112,30 @@ async def require_plan(connection: HTTPConnection) -> None:
         raise HTTPException(402, detail=refusal, headers={"Cache-Control": "no-store"})
 
 
+def refusal_frame(decide: Callable[[], dict[str, str] | None]) -> dict[str, str] | None:
+    """Turn a decision about a plan into the error frame of a socket.
+
+    Parameters
+    ----------
+    decide : Callable[[], dict[str, str] | None]
+        Reads the plan and returns a refusal like :func:`plan_refusal`.
+
+    Returns
+    -------
+    dict[str, str] | None
+        Frame with the reason, ``membership_unavailable`` when the plan cannot be
+        confirmed, or None when nothing is refused.
+    """
+    try:
+        refusal = decide()
+    except HTTPException:
+        return {"type": "error", "code": "membership_unavailable", "msg": MEMBERSHIP_UNAVAILABLE}
+    if refusal is None:
+        return None
+    message = refusal.pop("message")
+    return {"type": "error", **refusal, "msg": message}
+
+
 async def plan_frame(socket: HTTPConnection, user_id: str) -> dict[str, str] | None:
     """Return the error frame that refuses a paid socket, or None when it may go on.
 
@@ -126,13 +152,9 @@ async def plan_frame(socket: HTTPConnection, user_id: str) -> dict[str, str] | N
         ``membership_required`` with the feature and its lowest plan, or
         ``membership_unavailable`` when the tier is unknown.
     """
-    try:
-        tier = await run_in_threadpool(account_tier, user_id)
-    except HTTPException:
-        return {"type": "error", "code": "membership_unavailable", "msg": MEMBERSHIP_UNAVAILABLE}
     feature = paid_feature("WS", socket.scope["path"])
-    refusal = None if feature is None else plan_refusal(feature, tier)
-    if refusal is None:
+    if feature is None:
         return None
-    message = refusal.pop("message")
-    return {"type": "error", **refusal, "msg": message}
+    return await run_in_threadpool(
+        refusal_frame, lambda: plan_refusal(feature, account_tier(user_id))
+    )

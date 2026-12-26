@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.api.v1.device_allowance import SensorSources
 from fluctara.api.v1.privacy import (
     biometric_choice_given,
     biometric_choice_refusal_reason,
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from fluctara.api.v1.devices import ConnectRequest
+    from fluctara.contracts.frames import SignalFrame
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
@@ -55,6 +57,22 @@ def _lazy_manager() -> DeviceOrchestrator:
 
             _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
         return _manager
+
+
+def physical_device_count(user_id: str) -> int:
+    """Count the physical devices of an account that the socket has open.
+
+    Parameters
+    ----------
+    user_id : str
+        Account that connected them.
+
+    Returns
+    -------
+    int
+        Open connections without the synthetic sources.
+    """
+    return 0 if _manager is None else _manager.physical_count(user_id)
 
 
 def disconnect_physical_devices(user_id: str) -> int:
@@ -100,10 +118,22 @@ def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> f
     return out
 
 
+def _frame_refusal(
+    user_id: str, frame: SignalFrame, sources: SensorSources | None
+) -> dict[str, str] | None:
+    """Refuse a frame without the biometric choice, then one from a sensor beyond the plan."""
+    choice = biometric_choice_refusal_reason(user_id)
+    if choice is not None:
+        return biometric_choice_required_frame(choice)
+    unplanned = None if sources is None else sources.refusal(frame.source)
+    return None if unplanned is None else {**unplanned, "stream_id": frame.stream_id}
+
+
 def _handle_sensor_bus_action(
     user_id: str,
     action: object,
     msg: dict[str, Any],
+    sources: SensorSources | None = None,
 ) -> tuple[list[dict[str, Any]], bool] | None:
     """Return sensor replies without starting a device drain, or None for unrelated actions."""
     if action not in {
@@ -130,9 +160,9 @@ def _handle_sensor_bus_action(
             parsed = SignalFrame.model_validate(raw_frame)
         except ValidationError, ValueError, TypeError:
             return [{"type": "error", "msg": "invalid signal frame"}], False
-        refusal = biometric_choice_refusal_reason(user_id)
+        refusal = _frame_refusal(user_id, parsed, sources)
         if refusal is not None:
-            return [biometric_choice_required_frame(refusal)], False
+            return [refusal], False
         try:
             outcome = get_coordinator(user_id).ingest_sensor_frame(parsed)
         except SensorProjectorRefusalError as exc:
@@ -252,6 +282,9 @@ def _physical_capability(
     info = DEVICE_CATALOG[dt]
     if not info.server_connectable:
         return {"type": "error", "msg": str(DeviceNotIntegratedError(info))}
+    unplanned = SensorSources(user_id).refused_now()
+    if unplanned is not None:
+        return unplanned
     device_refusal = device_choice_refusal_reason(user_id)
     if device_refusal is not None:
         return device_choice_required_frame(device_refusal)
@@ -351,6 +384,7 @@ def _handle_action(
     msg: dict[str, Any],
     owned_device_ids: set[str],
     capability_service: object | None = None,
+    sources: SensorSources | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Dispatch one client message to the (owner-scoped) manager.
 
@@ -359,7 +393,8 @@ def _handle_action(
     WebSocket portal thread. Returns the messages to send back and whether the
     caller should ensure the sample-drain task is running (a connect started a
     device). All manager calls carry ``user_id`` as ``owner`` so one account can
-    neither operate on nor stream another's device.
+    neither operate on nor stream another's device. ``sources`` holds the browser
+    sensors that the plan of the account has admitted on this socket.
     """
     action = msg.get("action")
     if not isinstance(action, str):
@@ -382,7 +417,7 @@ def _handle_action(
     if action == "status":
         return [{"type": "status", **mgr.status(owner=user_id)}], False
 
-    sensor_handled = _handle_sensor_bus_action(user_id, action, msg)
+    sensor_handled = _handle_sensor_bus_action(user_id, action, msg, sources)
     if sensor_handled is not None:
         return sensor_handled
 
@@ -434,6 +469,7 @@ async def devices_stream(ws: WebSocket) -> None:
     mgr.add_listener(queue)
     loop = asyncio.get_running_loop()
     owned_device_ids: set[str] = set()
+    sources = SensorSources(user_id)
 
     async def _drain_queue() -> None:
         """Forward shared queue samples only while the account owns the device."""
@@ -466,6 +502,7 @@ async def devices_stream(ws: WebSocket) -> None:
                     msg,
                     owned_device_ids,
                     CapabilityDiscoveryService(db),
+                    sources,
                 )
             finally:
                 db.close()

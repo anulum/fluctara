@@ -467,14 +467,33 @@ class DeviceOrchestrator:
             if owner is None or loss["owner"] == owner
         ]
 
-    def disconnect_physical(self, owner: str) -> int:
-        """Disconnect every physical device owned by one account."""
+    def _physical_ids(self, owner: str) -> list[str]:
+        """Name the open connections of ``owner`` that no synthetic source feeds."""
         with self._lock:
-            device_ids = [
+            return [
                 device_id
                 for device_id, connection in self._connections.items()
                 if connection.owner == owner and connection.synthetic is None
             ]
+
+    def physical_count(self, owner: str) -> int:
+        """Count the physical devices of one account that are open now.
+
+        Parameters
+        ----------
+        owner : str
+            Account that connected them.
+
+        Returns
+        -------
+        int
+            Open connections without the synthetic sources.
+        """
+        return len(self._physical_ids(owner))
+
+    def disconnect_physical(self, owner: str) -> int:
+        """Disconnect every physical device owned by one account."""
+        device_ids = self._physical_ids(owner)
         for device_id in device_ids:
             self.disconnect(device_id, owner=owner)
         return len(device_ids)

@@ -262,9 +262,11 @@ REST Endpoints
        ``discovery_device_id`` of a present or degraded descriptor with the
        same ``catalogue_type``, a ``PUR-DEVICE`` grant, and
        ``allow_unqualified_device`` for an unrecognised device; optional
-       ``serial_port`` and ``mac_address`` reach the adapter. 409 for a
-       device without an adapter or without a usable descriptor, 404 for an
-       unknown descriptor, 400 when the adapter cannot open the device.
+       ``serial_port`` and ``mac_address`` reach the adapter. 402 when the
+       plan has no room for one more device (see the device allowance under
+       membership), 409 for a device without an adapter or without a usable
+       descriptor, 404 for an unknown descriptor, 400 when the adapter
+       cannot open the device.
    * - POST
      - ``/disconnect``
      - ``DisconnectRequest``

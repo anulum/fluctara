@@ -271,6 +271,20 @@ open. When the payment provider cannot confirm the plan, a route answers
 503 and a socket sends `membership_unavailable` and closes with 1013. An
 unknown plan is never treated as Free.
 
+### Device allowance
+
+Device integration counts connections instead of routes: none on Free, three
+at a time on Premium, any number above. A connection is an account at a
+health service, a physical device this server opened, or a sensor whose
+frames a browser sends over a socket. Simulated sources never count.
+
+Connecting one more answers 402 with `membership_required` on Free and
+`device_limit_reached` when every included connection is in use. The socket
+`/ws/devices` sends the same code in an `error` frame, for `connect` and for
+the first frame of a new sensor; `/ws/closedloop` does so for `ingest`. Both
+stay open. A connection that exists stays when a plan ends. Disconnecting and
+reading or deleting stored measurements never ask for a plan.
+
 ### Tier Limits Response
 
 ``` json

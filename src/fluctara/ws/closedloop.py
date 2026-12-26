@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.api.v1.device_allowance import SensorSources
 from fluctara.api.v1.plan_access import plan_frame
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
@@ -338,6 +339,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
 
     demo = False
     generation_protocol = False
+    sources = SensorSources(user_id)
     try:
         while True:
             msg = await ws.receive_json()
@@ -535,6 +537,10 @@ async def closedloop_stream(ws: WebSocket) -> None:
                         parsed_frame = SignalFrame.model_validate(raw_frame)
                     except ValidationError, ValueError, TypeError:
                         await ws.send_json({"type": "error", "msg": "invalid signal frame"})
+                        continue
+                    unplanned = await _offload(sources.refusal, parsed_frame.source)
+                    if unplanned is not None:
+                        await ws.send_json({**unplanned, "stream_id": parsed_frame.stream_id})
                         continue
                     try:
                         outcome = await _offload(coord.ingest_sensor_frame, parsed_frame)

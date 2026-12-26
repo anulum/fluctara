@@ -129,6 +129,9 @@ start with `/api/v1/health-data/google-health`.
 2. POST `/authorize` with the returned `consent_id`. Open `authorization_url`
    in the browser. The server stores one encrypted PKCE verifier per account.
    Starting again replaces the previous request. It expires in ten minutes.
+   Every health service counts against the
+   [device allowance](enterprise.md#device-allowance) of the plan; without
+   room the route answers 402.
 3. The registered return page must POST `state` and `code` as JSON to
    `/callback` for the same authenticated person. Remove these values from
    the page URL immediately and exclude them from logs and analytics.

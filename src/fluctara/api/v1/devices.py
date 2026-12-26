@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.device_allowance import require_device_slot
 from fluctara.api.v1.privacy import (
     biometric_choice_given,
     biometric_choice_refusal_reason,
@@ -120,6 +121,7 @@ def _connection_descriptor(
     info = DEVICE_CATALOG[dt]
     if not info.server_connectable:
         raise HTTPException(status_code=409, detail=str(DeviceNotIntegratedError(info)))
+    require_device_slot(user_id, db)
     require_processing_allowed(
         user_id,
         "PUR-DEVICE",
@@ -210,6 +212,22 @@ def connect_device(
         logger.warning("device connect unavailable: %s", exc)
         raise HTTPException(503, DEVICE_CONNECT_UNAVAILABLE) from None
     return result
+
+
+def physical_device_count(user_id: str) -> int:
+    """Count the physical devices of an account that the REST interface has open.
+
+    Parameters
+    ----------
+    user_id : str
+        Account that connected them.
+
+    Returns
+    -------
+    int
+        Open connections without the synthetic sources.
+    """
+    return 0 if _manager is None else _manager.physical_count(user_id)
 
 
 def disconnect_physical_devices(user_id: str) -> int:

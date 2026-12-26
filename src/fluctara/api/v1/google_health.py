@@ -25,6 +25,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.device_allowance import require_device_slot
 from fluctara.db.deps import Session, get_db
 from fluctara.db.field_seal import phi_seal_enabled
 from fluctara.health_data.connectors.core import ConnectorRefused, SyncReceipt
@@ -102,7 +103,7 @@ def google_connection(db: Database) -> Iterator[GoogleConnection]:
 Connection = Annotated[GoogleConnection, Depends(google_connection)]
 
 
-@router.post("/authorize")
+@router.post("/authorize", dependencies=[Depends(require_device_slot)])
 def authorize_google_health(
     body: GoogleAuthorization, user_id: UserId, connection: Connection
 ) -> dict[str, str]:

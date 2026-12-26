@@ -121,6 +121,21 @@ class ConnectorAccountStore(PersistentEngineMixin):
             "connected_at": str(state["connected_at"]),
         }
 
+    def connected_count(self, user_id: str) -> int:
+        """Count the services an account has connected.
+
+        Parameters
+        ----------
+        user_id : str
+            Account that owns the connections.
+
+        Returns
+        -------
+        int
+            Services with stored credentials.
+        """
+        return self._count_entities("connection", user_id)
+
     def _credentials(self, user_id: str, provider: str) -> dict[str, str | None] | None:
         """Read this mapping for internal use only. Keep it out of public routes and receipts."""
         return self._load_owned("connection", self._id(user_id, provider), user_id)
