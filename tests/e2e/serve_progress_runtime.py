@@ -78,8 +78,7 @@ def main() -> None:
             user = get_user_store().create_user(
                 f"progress-{name}@fluctara.test", f"Progress {name}", secrets.token_urlsafe(32)
             )
-            if name in {"alice", "bob"}:
-                join_plan(user.id)
+            join_plan(user.id)
             db = get_session()
             try:
                 if name == "alice":
