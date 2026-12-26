@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -999,3 +1000,62 @@ def test_swapped_pair_cannot_be_hidden_by_rotation(
         main()
     assert "left/right" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_registration_process_output(tmp_path: Path) -> None:
+    """Keep private paths, invalid values and incomplete results off the console."""
+    script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
+    marker = "synthetic-private-marker"
+    skin = tmp_path / "skin.obj"
+    organ = tmp_path / (marker + ".obj")
+    output = tmp_path / (marker + "-registered.obj")
+    pairs = tmp_path / "pairs.json"
+    skin.write_text("v -2 -2 -2\nv 2 2 -2\nv 0 2 2\nf 1 2 3\n")
+    fit = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    pairs.write_text(json.dumps({"fit": [[p, p] for p in fit], "check": [[[1] * 3, [1] * 3]]}))
+    args = [
+        str(skin),
+        str(output),
+        "--regional",
+        "--organ",
+        f"Heart={organ}",
+        "--pairs",
+        str(pairs),
+        "--tolerance-mm",
+        "0.1",
+    ]
+
+    def invoke(*options: str) -> subprocess.CompletedProcess[str]:
+        result = subprocess.run(
+            [sys.executable, "-B", str(script), *options],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        for private in (str(tmp_path), marker, "Traceback"):
+            assert private not in result.stderr + result.stdout
+        return result
+
+    def rejected(reason: str, *extra: str) -> None:
+        result = invoke(*args, *extra)
+        assert result.returncode == 2
+        assert not result.stdout
+        assert reason in result.stderr
+
+    assert "--organ" in invoke("--help").stdout
+    rejected("arguments", "--tolerance-mm", marker)
+    rejected("Cannot read")
+    organ.write_text(f"v {marker} 0 0\n")
+    rejected("Invalid registration data")
+    organ.write_text("v 3 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    rejected("outside the skin bounds")
+    assert not output.exists()
+    organ.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    success = invoke(*args)
+    assert success.returncode == 0
+    assert "check maximum error" in success.stdout
+    saved = output.read_bytes()
+    assert b"o FLUCTARA-Heart" in saved
+    rejected("already exists")
+    assert output.read_bytes() == saved

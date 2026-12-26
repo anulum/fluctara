@@ -83,8 +83,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections.abc import Callable, Sequence
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
+from io import StringIO
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -1246,7 +1249,14 @@ def main() -> None:
         action="store_true",
         help="Include voxel-centre displacement and Jacobian statistics for segmented volumes",
     )
-    args = parser.parse_args()
+    # argparse can echo a private path or a malformed command-line value.
+    try:
+        with redirect_stderr(StringIO()):
+            args = parser.parse_args()
+    except SystemExit as exc:
+        if exc.code == 0:
+            raise
+        parser.error("Invalid registration arguments. See --help")
     if args.motion_interior and not (args.motion_series and args.volume):
         parser.error("--motion-interior requires --motion-series and a segmented volume")
     motion_args = (args.motion_series, args.phase, args.hold_out, args.motion_tolerance_mm)
@@ -1387,5 +1397,34 @@ def main() -> None:
         print(summary)
 
 
+def _cli() -> int:
+    """Publish residuals only after export. Keep file and decoder errors local."""
+    output = StringIO()
+    try:
+        with redirect_stdout(output):
+            main()
+    except SystemExit as exc:
+        if exc.code == 0:  # --help
+            sys.stdout.write(output.getvalue())
+        raise
+    except FileExistsError:
+        message = "Output already exists. Choose a new file"
+    except OSError:
+        message = "Cannot read scan inputs or write the output file"
+    except ImportError:
+        message = "Missing registration dependency. Check the script requirements"
+    except ValueError, ArithmeticError, RecursionError, np.linalg.LinAlgError:
+        message = "Invalid registration data. Check geometry, landmarks and tolerances"
+    except Exception:
+        # Optional image decoders have their own exception hierarchies.
+        print("Registration failed. Review the inputs in a private environment", file=sys.stderr)
+        return 1
+    else:
+        sys.stdout.write(output.getvalue())
+        return 0
+    print(message, file=sys.stderr)
+    return 2
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(_cli())
