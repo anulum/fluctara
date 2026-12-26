@@ -49,6 +49,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files as resource_files
 from importlib.resources.abc import Traversable
+from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -1683,6 +1684,10 @@ class BrainFlowAdapter:
         """Select the native board and bind recording files only to the playback board."""
         if self._playback is None:
             return self._info.board_id
+        # Different presets can have identical widths but unrelated physical units.
+        for first, second in combinations(self._playback.files.values(), 2):
+            if first.samefile(second):
+                raise RequestRefusal("BrainFlow playback presets require distinct files")
         for preset, path in self._playback.files.items():
             setattr(params, _PLAYBACK_FILE_PARAMS[preset], str(path))
         params.master_board = self._info.board_id
@@ -1692,7 +1697,8 @@ class BrainFlowAdapter:
         """Open the selected board or local recording on a user-local runtime.
 
         A replay (``playback``) opens BrainFlow's playback board with this board as its
-        ``master_board`` instead, under the same guards.
+        ``master_board`` instead, under the same guards. If two presets refer
+        to the same file, the adapter raises ``RequestRefusal`` before opening it.
 
         Live Muse BLED connections require a dongle port. Live Explore connections
         require a paired classic Bluetooth address. Invalid selectors raise

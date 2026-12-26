@@ -548,7 +548,9 @@ carry `osc_sender_unverified`. Check the recording log before using a file.
 
 **BioListener recording checks** (sources checked 2026-12-26)
 
-Both files have 13 rows. Confirm the preset in the acquisition log before
+Both files have 13 rows. The adapter refuses to open one file as two
+presets, even through different links. Separate copies can still contain
+the same data. Confirm the preset in the acquisition log before
 analysis. The adapter checks the descriptor, but the files cannot prove
 which preset produced them. Each frame carries `recording_provenance_unverified`.
 

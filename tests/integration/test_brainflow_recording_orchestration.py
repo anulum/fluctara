@@ -184,6 +184,27 @@ def test_non_integer_playback_keys_are_not_preset_ids(tmp_path: Path, preset: An
         BrainFlowPlayback(files)
 
 
+@pytest.mark.parametrize("alias", [False, True])
+def test_one_recording_file_cannot_supply_two_presets(tmp_path: Path, alias: bool) -> None:
+    """BioListener has 13 rows in both files but the electrical rows are not motion."""
+    board = BoardIds.BIOLISTENER_BOARD.value
+    primary = _file(tmp_path, board)
+    auxiliary = primary
+    if alias:
+        auxiliary = tmp_path / "motion.tsv"
+        auxiliary.hardlink_to(primary)
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
+    playback = BrainFlowPlayback({0: primary, 1: auxiliary})
+    try:
+        with pytest.raises(RequestRefusal, match="distinct files"):
+            manager.connect_recording(board, playback, owner="alice")
+        assert manager.status()["connections"] == {}
+        assert manager.latest_data(owner="alice") is None
+        assert manager.lost_devices() == []
+    finally:
+        manager.forget_biometrics("alice")
+
+
 def test_cyton_extra_file_refused_before_native_playback(tmp_path: Path) -> None:
     """A valid default file cannot hide an unavailable auxiliary preset on either path."""
     manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
