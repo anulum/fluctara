@@ -26,3 +26,6 @@ Fluctara — Scan registration
 - Offline CT segmentation validates the input before unpacking weights.
   Failures identify the processing stage without printing exception traces
   or participant paths. Organ options appear only after a verified export.
+- Before reading the scan, the CT command checks whether a local model
+  worker can create its Unix socket. If the temporary path is too long,
+  choose a shorter private directory with `TMPDIR`.

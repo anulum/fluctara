@@ -267,6 +267,7 @@ def test_compressed_volume_end(tmp_path: Path, version: int, labels: bool) -> No
 @pytest.mark.parametrize("missing_parent", [True, False])
 def test_segment_command_refusal(tmp_path: Path, missing_parent: bool) -> None:
     """No scan paths, model logs or partial masks on a failed standalone run."""
+    import os
     import subprocess
 
     script = Path(__file__).resolve().parents[2] / "scripts/segment_sensory_ct.py"
@@ -274,6 +275,10 @@ def test_segment_command_refusal(tmp_path: Path, missing_parent: bool) -> None:
     private.mkdir()
     source = private / "scan.nii.gz"
     source.write_bytes(b"broken")
+    # A socket-restricted runner reaches the multiprocessing preflight.
+    # Older runtimes use this full path. Newer ones can fall back to a shorter path.
+    work = tmp_path / ("worker-" + "x" * 110)
+    work.mkdir()
     parent = private / "missing" if missing_parent else private
     output = parent / "candidate.nii.gz"
     result = subprocess.run(
@@ -288,6 +293,7 @@ def test_segment_command_refusal(tmp_path: Path, missing_parent: bool) -> None:
             "--output",
             str(output),
         ],
+        env=dict(os.environ, TMPDIR=str(work)),
         capture_output=True,
         text=True,
         timeout=45,
@@ -299,7 +305,12 @@ def test_segment_command_refusal(tmp_path: Path, missing_parent: bool) -> None:
         assert "existing directory" in result.stderr
     else:
         # Both ordinary and socket-restricted test runners must fail closed.
-        assert "Internet sockets disabled" in result.stderr or "Cannot read CT" in result.stderr
+        assert (
+            "Internet sockets disabled" in result.stderr
+            or "short private directory" in result.stderr
+            or "Cannot read CT" in result.stderr  # Some runtimes choose a shorter socket path.
+        )
+    assert not list(work.iterdir())
     assert list(private.iterdir()) == [source]
     assert source.read_bytes() == b"broken"
 

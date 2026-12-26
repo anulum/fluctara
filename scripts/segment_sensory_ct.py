@@ -15,6 +15,7 @@ systemd-run --user --wait --pipe --same-dir -p RestrictAddressFamilies=AF_UNIX
   --ct-hu scan.nii.gz --weights Dataset297_TotalSegmentator_total_3mm_1559subj.zip
   --output candidate.nii.gz
 
+Use a short, private TMPDIR with room for the model's local worker sockets.
 Supply a CT volume in Hounsfield units only. Do not use MRI, labels or
 windowed display images. Review each mask in the source grid before
 passing --labels candidate.nii.gz and the matching --organ options to
@@ -36,6 +37,7 @@ from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from importlib import import_module
 from importlib.metadata import version
+from multiprocessing.connection import Listener
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -170,6 +172,11 @@ def main() -> None:
             parser.error(failure)
         failure = "Run with Internet sockets disabled. See --help."
         require_offline()
+        # Exercise the same temporary Unix socket naming as the model's
+        # multiprocessing manager. Directory writability alone is insufficient.
+        failure = "Cannot create local worker socket. Set TMPDIR to a short private directory"
+        with Listener(family="AF_UNIX"):
+            pass
         failure = "Cannot read CT. Check NIfTI data, units and geometry"
         volume, affine = read_ct(args.ct_hu, assume_mm=args.assume_mm)
         failure = "Expected TotalSegmentator 2.18.0"
