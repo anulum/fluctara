@@ -18,7 +18,6 @@ from pathlib import Path
 from shutil import copy
 
 import pytest
-from bs4 import BeautifulSoup, Tag
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -43,6 +42,7 @@ from fluctara.db.models import (
 from fluctara.mail.provider import get_mail_store, reset_mail_provider
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
+from tests.page_tree import Element, read_page
 
 KEY = b"synthetic-commerce-custody-key-of-32-bytes"
 MERCHANT = "merchant-test"
@@ -252,10 +252,10 @@ def site(app: FastAPI, empty_shop: Path, tmp_path: Path) -> Iterator[TestClient]
                 os.environ[name] = value
 
 
-def _field(page: str, name: str) -> Tag:
+def _field(page: str, name: str) -> Element:
     """Return one input of the form."""
-    found = BeautifulSoup(page, "html.parser").select_one(f"form input[name={name}]")
-    assert found is not None
+    [form] = read_page(page).every("form")
+    [found] = form.every("input", name=name)
     return found
 
 
@@ -266,11 +266,10 @@ def test_a_consumer_withdraws_without_an_account(site: TestClient) -> None:
     )
     page = site.get(WITHDRAWAL_PATH)
     assert page.status_code == 200
-    form = BeautifulSoup(page.text, "html.parser").select_one("form")
-    assert form is not None
-    assert [button.get_text() for button in form.find_all("button")] == ["Confirm withdrawal"]
-    labels = {label["for"] for label in form.find_all("label")}
-    assert labels == {field["id"] for field in form.find_all("input")}
+    [form] = read_page(page.text).every("form")
+    assert [button.text for button in form.every("button")] == ["Confirm withdrawal"]
+    labels = {label["for"] for label in form.every("label")}
+    assert labels == {field["id"] for field in form.every("input")}
 
     answer = site.post(WITHDRAWAL_PATH, data=FORM)
     assert answer.status_code == 200
@@ -301,9 +300,8 @@ def test_a_form_with_a_fault_comes_back_filled_in(
     typed = {**FORM, "contract": '"><script>', **changed}
     answer = site.post(WITHDRAWAL_PATH, data=typed)
     assert answer.status_code == 400
-    alert = BeautifulSoup(answer.text, "html.parser").select_one("[role=alert]")
-    assert alert is not None
-    assert reason in alert.get_text()
+    [alert] = read_page(answer.text).every(role="alert")
+    assert reason in alert.text
     assert "<script>" not in answer.text
     for name, value in typed.items():
         assert _field(answer.text, name)["value"] == value

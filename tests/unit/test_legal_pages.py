@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bs4 import BeautifulSoup
 from tools.public_purchase_controls import CONSENT_CONTROLS
 from tools.public_site_shell import SUPPLIER, WITHDRAWAL_URL
 from tools.public_topic_content import (
@@ -38,6 +37,7 @@ from fluctara.commerce.purchase_policy import (
     PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
     PURCHASE_TERMS_VERSION,
 )
+from tests.page_tree import read_page
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "docs/site"
@@ -215,37 +215,37 @@ def test_every_purchase_form_says_what_the_terms_say() -> None:
     forms = [
         form
         for page in pages
-        for form in BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser").select(
-            "form.purchase-form"
+        for form in read_page(page.read_text(encoding="utf-8")).every(
+            "form", class_="purchase-form"
         )
     ]
     assert forms
-    consent = BeautifulSoup(CONSENT_CONTROLS, "html.parser")
-    accepted = [" ".join(label.get_text().split()) for label in consent.find_all("label")]
+    accepted = [label.text for label in read_page(CONSENT_CONTROLS).every("label")]
     assert accepted[1].endswith(
         "my right to withdraw within fourteen days ends when I download a file."
     )
     for form in forms:
-        labels = [" ".join(label.get_text().split()) for label in form.find_all("label")]
+        labels = [label.text for label in form.every("label")]
         assert labels[-2:] == accepted
         assert {"/statutory-rights/", "/terms-of-sale/", "/licence/"} <= {
-            link["href"] for link in form.find_all("a")
+            link["href"] for link in form.every("a")
         }
-        sent = {field["name"]: field["value"] for field in form.select("input[type=hidden]")}
+        sent = {field["name"]: field["value"] for field in form.every("input", type="hidden")}
         assert sent["terms_version"] == TERMS_VERSION
         assert sent["statutory_rights_notice_version"] == STATUTORY_RIGHTS_NOTICE_VERSION
 
 
 def test_the_terms_of_service_keep_a_paid_period_and_name_the_seller() -> None:
     """A membership runs to its paid end, and the reasons for a refund stand in one place."""
-    page = BeautifulSoup((SITE / "terms.html").read_text(encoding="utf-8"), "html.parser")
-    text = " ".join(page.get_text().split())
+    page = read_page((SITE / "terms.html").read_text(encoding="utf-8"))
+    text = page.text
     assert "sold by Polar Software, Inc." in text
     assert "stays active until the end of the period you have paid for" in text
     assert "A period that has started is not refunded, except where the law requires it" in text
     assert "Anulum Institute / ANULUM / Fortis Studio" in text
     assert "the English text decides" in text
-    links = {link["href"]: link.get_text() for link in page.select("article a")}
+    [article] = page.every("article")
+    links = {link["href"]: link.text for link in article.every("a")}
     assert links["/terms-of-sale/"] == "every reason for a refund"
 
 
@@ -323,10 +323,10 @@ def test_every_page_names_the_supplier_and_the_way_to_withdraw() -> None:
     """The footer names one supplier and leads to the withdrawal form on every page."""
     pages = 0
     for path in sorted(SITE.rglob("*.html")):
-        footer = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser").select_one("footer")
-        if footer is None or footer.select_one(".footer-bottom") is None:
+        footers = read_page(path.read_text(encoding="utf-8")).every("footer")
+        if not footers or not footers[0].every(class_="footer-bottom"):
             continue
         pages += 1
-        assert SUPPLIER in footer.get_text(), path
-        assert footer.select_one(f'a[href="{WITHDRAWAL_URL}"]') is not None, path
+        assert SUPPLIER in footers[0].text, path
+        assert footers[0].every("a", href=WITHDRAWAL_URL), path
     assert pages > 50
