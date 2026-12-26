@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
-from fluctara.devices.catalog import DeviceType, IntegrationStatus
+from fluctara.devices.catalog import SYNCHRONI_RECORDINGS, DeviceType, IntegrationStatus
 from fluctara.visualization.vocabulary import FIGURE_NAMES
 
 PublicStatus = Literal["works_today", "simulated", "planned"]
@@ -76,6 +76,9 @@ EXPLORE_MODELS = (
     DeviceType.MENTALAB_EXPLORE_PLUS_32,
 )
 
+SYNCHRONI_MODELS = tuple(item.device for item in SYNCHRONI_RECORDINGS.values())
+SYNCHRONI_ECG = tuple(item.device for item in SYNCHRONI_RECORDINGS.values() if item.ecg)
+
 EEGO_MODELS = (
     DeviceType.ANT_NEURO_EE_410,
     DeviceType.ANT_NEURO_EE_411,
@@ -130,6 +133,7 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.FREEEEG128: "unknown",
     DeviceType.IRONBCI_32: "unknown",
     **{model: "unknown" for model in EEGO_MODELS},
+    **{model: "unknown" for model in SYNCHRONI_MODELS},
     DeviceType.PIEEG: "unknown",
     DeviceType.ENOPHONE: "unknown",
     DeviceType.BRAINBIT: "mid",
@@ -435,6 +439,21 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
             ),
         )
         for model in EEGO_MODELS
+    },
+    **{
+        model: ManufacturerLink(
+            manufacturer="OYMotion",
+            url="https://github.com/oymotion/SynchroniSDKPython",
+            allowed_host="github.com",
+            checked_date="2026-12-26",
+            page_kind="project",
+            model_note=(
+                "Recorded files only. Identify the model by its BrainFlow ID. "
+                "The file omits sample loss flags."
+                + (" ECG timing relative to EEG is unverified." if model in SYNCHRONI_ECG else "")
+            ),
+        )
+        for model in SYNCHRONI_MODELS
     },
     DeviceType.PIEEG: ManufacturerLink(
         manufacturer="PiEEG",
@@ -911,6 +930,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
             *EEGO_MODELS,
+            *SYNCHRONI_MODELS,
             DeviceType.PIEEG,
             *KNIGHT_MODELS,
             DeviceType.ENOPHONE,
@@ -1123,6 +1143,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.MOVESENSE_HR2,
             DeviceType.MOVESENSE_FLASH,
             DeviceType.CALLIBRI_ECG,
+            *SYNCHRONI_ECG,
             *SHARED_EEG_MODELS,
             DeviceType.SYNTHETIC_HR,
             DeviceType.LIEF,

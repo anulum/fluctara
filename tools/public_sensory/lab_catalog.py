@@ -16,7 +16,12 @@ from typing import Final
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import DeviceCategory, DeviceType
-from tools.public_sensory_content import EEGO_MODELS, EXPLORE_MODELS, KNIGHT_MODELS
+from tools.public_sensory_content import (
+    EEGO_MODELS,
+    EXPLORE_MODELS,
+    KNIGHT_MODELS,
+    SYNCHRONI_MODELS,
+)
 
 LAB_SCHEMA_VERSION: Final[str] = "fluctara.sensory-lab.v1"
 SHA256_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
@@ -105,6 +110,7 @@ RIG_CATALOG_DEVICES: Final[tuple[DeviceType, ...]] = (
     DeviceType.FREEEEG128,
     DeviceType.IRONBCI_32,
     *EEGO_MODELS,
+    *SYNCHRONI_MODELS,
     DeviceType.PIEEG,
     DeviceType.ENOPHONE,
     DeviceType.BRAINBIT,

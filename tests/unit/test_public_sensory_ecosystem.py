@@ -202,9 +202,27 @@ def test_local_board_manufacturers_and_sensor_sites_match_each_adapter() -> None
 
     vendor = next(row for row in rows if row["id"] == "oymotion")
     assert vendor["access_tier"] == "planned_sdk_oauth"
-    assert vendor["site_ids"] == ["surface-emg"]
-    assert vendor["modalities"] == ["Surface EMG"]
-    assert set(vendor["catalog_device_types"]) == {"gforce_pro", "gforce_dual"}
+    assert vendor["site_ids"] == ["surface-emg", "scalp-eeg", "chest-ecg"]
+    assert vendor["modalities"] == ["Surface EMG", "EEG", "ECG"]
+    assert set(vendor["catalog_device_types"]) == {
+        "gforce_pro",
+        "gforce_dual",
+        "synchroni_trio",
+        "synchroni_octo",
+        "ob5000max",
+        "synchroni_neo",
+        "synchroni_uno",
+        "ob3000",
+    }
+    for info in DEVICE_CATALOG.values():
+        if 58 <= info.board_id <= 63:
+            assert info.brainflow_replayable and not info.server_connectable
+            assigned = {
+                site.id for site in INTERFACE_SPECS if info.device_type in site.catalog_devices
+            }
+            assert assigned == (
+                {"scalp-eeg", "chest-ecg"} if info.board_id in (58, 59, 63) else {"scalp-eeg"}
+            )
     for model in (DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL):
         assert not DEVICE_CATALOG[model].server_connectable
         sites = [s.id for s in INTERFACE_SPECS if model in s.catalog_devices]

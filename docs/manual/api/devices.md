@@ -346,7 +346,7 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 ### Identifying recordings from other BrainFlow boards
 
 Use this table to identify a file by the default preset of its source board.
-These IDs have no connection in the device catalogue. Row numbers are indices
+None of these IDs supports a live connection. Row numbers are indices
 in the BrainFlow matrix. A shared ECG row uses the same physical input as EEG.
 The rate describes the preset and does not establish the timing of a recording.
 
@@ -380,6 +380,33 @@ For AAVAA V3, [BrainFlow assumes a gain of 12](https://github.com/brainflow-dev/
 (checked 2026-12-26). We have no manufacturer confirmation for that value.
 For ID 61, the [Python enumeration uses Pento](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/python_package/brainflow/board_shim.py#L78)
 while the descriptor uses Sync-Neo (checked 2026-12-26). Match files by ID.
+
+### Replaying Synchroni and OB recordings
+
+Use the board ID from the recording session. IDs 59, 60 and 61 all have
+eleven rows. Only ID 59 has a separate ECG input. The file width alone
+cannot identify the model. For example, to read a Sync-Trio file locally,
+
+```python
+from pathlib import Path
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
+
+reader = BrainFlowAdapter(
+    DEVICE_CATALOG[DeviceType.SYNCHRONI_TRIO],
+    playback=BrainFlowPlayback({0: Path("trio.tsv")}),
+)
+```
+
+Pass the reader a default preset file written by BrainFlow. Call
+`connect()` and `start_stream(callback)`, then `disconnect()` when done.
+Frames are simulated. [OYMotion states the EEG and ECG units in microvolts](https://github.com/oymotion/SynchroniSDKPython/blob/dbecf48ab17afd33e8e216e92592fc758f393925/README.md#L277-L299).
+The [driver copies those samples in arrival order](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/synchroni/src/synchroni_wrapper.cpp#L510-L563)
+and uses the EEG time for the entire column. Both sources were checked on
+2026-12-26. Every frame carries `sample_loss_unreported` because the file
+omits individual loss flags. On IDs 58, 59 and 63 the ECG channel also
+carries `ecg_alignment_unverified`. Avoid drawing timing conclusions
+between EEG and ECG from these files.
 
 ### Assigning shared ExG rows
 

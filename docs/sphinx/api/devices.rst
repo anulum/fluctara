@@ -113,6 +113,13 @@ enables four EEG channels at 256 Hz and motion at 52 Hz. A recording
 with an ancillary file also replays the three 64 Hz optical rows as signed
 counts. This does not establish that every sensor was active during capture.
 
+For BrainFlow IDs 58 through 63, use the original board ID with a local
+default preset recording. Playback marks all frames as simulated. The
+files omit individual sample loss flags. On Sync-Trio, Sync-Octo and
+OB3000, ECG occupies a separate row and uses the EEG timestamp. The
+adapter reports unverified ECG alignment on that channel. Live connections
+are disabled for all six models.
+
 EmotiBit connections are disabled. The BrainFlow 5.24.0 driver does not
 limit the size of an EmotiBit packet. REST returns HTTP 409 and WebSocket
 returns an error before opening the device. File playback remains available

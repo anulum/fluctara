@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
 
 from fluctara.devices.provider_endpoints import requirement as provider_requirement
 
@@ -44,6 +45,12 @@ class DeviceType(Enum):
     MUSE_2016_BLED = "muse_2016_bled"
     ENOPHONE = "enophone"
     PIEEG = "pieeg"
+    SYNCHRONI_TRIO = "synchroni_trio"
+    SYNCHRONI_OCTO = "synchroni_octo"
+    OB5000MAX = "ob5000max"
+    SYNCHRONI_NEO = "synchroni_neo"
+    SYNCHRONI_UNO = "synchroni_uno"
+    OB3000 = "ob3000"
     ANT_NEURO_EE_410 = "ant_neuro_ee_410"
     ANT_NEURO_EE_411 = "ant_neuro_ee_411"
     ANT_NEURO_EE_430 = "ant_neuro_ee_430"
@@ -171,6 +178,31 @@ class DeviceCategory(Enum):
 
 
 @dataclass(frozen=True)
+class SynchroniRecording:
+    """Default BrainFlow file layout for one OYMotion recorder."""
+
+    device: DeviceType
+    name: str
+    eeg_count: int
+    ecg: bool
+    rate: int
+
+
+# Checked 2026-12-26. Python calls ID 61 Pento. Use the stored descriptor name.
+# https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1061-L1117
+SYNCHRONI_RECORDINGS = MappingProxyType(
+    {
+        58: SynchroniRecording(DeviceType.SYNCHRONI_TRIO, "Sync-Trio", 2, True, 250),
+        59: SynchroniRecording(DeviceType.SYNCHRONI_OCTO, "Sync-Octo", 7, True, 250),
+        60: SynchroniRecording(DeviceType.OB5000MAX, "OB5000MAX", 8, False, 250),
+        61: SynchroniRecording(DeviceType.SYNCHRONI_NEO, "Sync-Neo", 8, False, 250),
+        62: SynchroniRecording(DeviceType.SYNCHRONI_UNO, "Sync-Uno", 1, False, 250),
+        63: SynchroniRecording(DeviceType.OB3000, "OB3000", 23, True, 500),
+    }
+)
+
+
+@dataclass(frozen=True)
 class DeviceInfo:
     """Catalogue description of one device type.
 
@@ -205,7 +237,10 @@ class DeviceInfo:
 
     @property
     def brainflow_replayable(self) -> bool:
-        """Allow audited file playback independently of the EmotiBit network hold."""
+        """Allow audited recordings without giving the original device live access."""
+        recording = SYNCHRONI_RECORDINGS.get(self.board_id)
+        if recording is not None:
+            return self.device_type is recording.device
         return self.brainflow_connectable or (
             self.device_type is DeviceType.EMOTIBIT and self.board_id == 47
         )
@@ -223,6 +258,29 @@ class DeviceInfo:
     def server_connectable(self) -> bool:
         """Report whether this server process has an adapter that can reach the device."""
         return self.brainflow_connectable or self.lsl_connectable
+
+
+def _synchroni(board: int, model: SynchroniRecording) -> DeviceInfo:
+    """Identify the recording without inferring a device from the number of columns."""
+    inputs = f"{model.eeg_count} EEG"
+    if model.ecg:
+        inputs += " and one ECG"
+    return DeviceInfo(
+        device_type=model.device,
+        category=DeviceCategory.EEG,
+        board_id=board,
+        eeg_channels=tuple(range(1, model.eeg_count + 1)),
+        sample_rate=model.rate,
+        display_name=model.name,
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                f"Local file replay only. BrainFlow ID {board}, {inputs} at {model.rate} Hz. "
+                "Use the original board ID. Live connection disabled.",
+            ),
+        ),
+    )
 
 
 def _knight(device: DeviceType, name: str, board: int, packet_bytes: int) -> DeviceInfo:
@@ -294,6 +352,7 @@ def _ant_neuro(
 
 
 DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
+    **{model.device: _synchroni(board, model) for board, model in SYNCHRONI_RECORDINGS.items()},
     DeviceType.SYNTHETIC_EEG: DeviceInfo(
         device_type=DeviceType.SYNTHETIC_EEG,
         category=DeviceCategory.EEG,

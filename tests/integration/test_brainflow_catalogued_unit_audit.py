@@ -99,6 +99,14 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
         )
         for device in EXPLORE_DEVICES
     },
+    **{
+        device: frozenset({("eeg.potential", "uV"), ("ecg.potential", "uV"), ("event.marker", "1")})
+        for device in (DeviceType.SYNCHRONI_TRIO, DeviceType.SYNCHRONI_OCTO, DeviceType.OB3000)
+    },
+    **{
+        device: frozenset({("eeg.potential", "uV"), ("event.marker", "1")})
+        for device in (DeviceType.OB5000MAX, DeviceType.SYNCHRONI_NEO, DeviceType.SYNCHRONI_UNO)
+    },
     DeviceType.NEUROPAWN_KNIGHT: frozenset({("eeg.potential", "uV"), ("event.marker", "1")}),
     DeviceType.NEUROPAWN_KNIGHT_IMU: frozenset(
         {
@@ -362,6 +370,8 @@ def test_vendor_statements_cover_only_the_reviewed_rows() -> None:
     brainbit = BoardIds.BRAINBIT_BOARD.value
     knight = BoardIds.NEUROPAWN_KNIGHT_BOARD_IMU.value
     assert set(vendor) == {
+        *((board, "eeg_channels") for board in range(58, 64)),
+        *((board, "ecg_channels") for board in (58, 59, 63)),
         (knight, "accel_channels"),
         (knight, "gyro_channels"),
         (knight, "magnetometer_channels"),
@@ -480,12 +490,16 @@ def test_an_unaudited_brainflow_refuses_every_catalogued_board(info: Any, tmp_pa
         is None
     )
     adapter = BrainFlowAdapter(info, installed_version="5.23.0")
-    if info.device_type is DeviceType.EMOTIBIT:
-        assert not info.brainflow_connectable
-        with pytest.raises(DeviceNotIntegratedError, match="EmotiBit packet"):
+    if not info.brainflow_connectable:
+        refusal = (
+            "EmotiBit packet"
+            if info.device_type is DeviceType.EMOTIBIT
+            else "Local file replay only"
+        )
+        with pytest.raises(DeviceNotIntegratedError, match=refusal):
             BrainFlowAdapter(info).connect()
         # The catalogue hold takes priority even when the runtime is unaudited.
-        with pytest.raises(DeviceNotIntegratedError, match="EmotiBit packet"):
+        with pytest.raises(DeviceNotIntegratedError, match=refusal):
             adapter.connect()
         assert not adapter.is_connected
         # Playback remains subject to the same unit version check as every other board.

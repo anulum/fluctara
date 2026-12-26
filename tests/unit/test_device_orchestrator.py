@@ -140,6 +140,13 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.ANT_NEURO_EE_225: "ANT_NEURO_EE_225_BOARD",
         DeviceType.ANT_NEURO_EE_511: "ANT_NEURO_EE_511_BOARD",
         DeviceType.PIEEG: "PIEEG_BOARD",
+        DeviceType.SYNCHRONI_TRIO: "SYNCHRONI_TRIO_3_CHANNELS_BOARD",
+        DeviceType.SYNCHRONI_OCTO: "SYNCHRONI_OCTO_8_CHANNELS_BOARD",
+        DeviceType.OB5000MAX: "OB5000_8_CHANNELS_BOARD",
+        # The Python enum still calls the Sync-Neo descriptor Pento.
+        DeviceType.SYNCHRONI_NEO: "SYNCHRONI_PENTO_8_CHANNELS_BOARD",
+        DeviceType.SYNCHRONI_UNO: "SYNCHRONI_UNO_1_CHANNELS_BOARD",
+        DeviceType.OB3000: "OB3000_24_CHANNELS_BOARD",
         DeviceType.ENOPHONE: "ENOPHONE_BOARD",
         DeviceType.MUSE_2: "MUSE_2_BOARD",
         DeviceType.MUSE_S: "MUSE_S_BOARD",
@@ -173,7 +180,7 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         info = DEVICE_CATALOG[device_type]
         board_id = board_shim.BoardIds[board_name].value
         assert info.board_id == board_id
-        if info.server_connectable:
+        if info.server_connectable or info.brainflow_replayable:
             assert info.sample_rate == board_shim.BoardShim.get_sampling_rate(board_id)
             if info.eeg_channels:
                 assert list(info.eeg_channels) == board_shim.BoardShim.get_eeg_channels(board_id)

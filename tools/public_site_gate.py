@@ -1288,6 +1288,7 @@ def validate(site_root: Path) -> list[str]:
                     if parsed.hostname == "github.com" and href not in {
                         "https://github.com/neuroidss/FreeEEG32-beta",
                         "https://github.com/neuroidss/FreeEEG128-alpha",
+                        "https://github.com/oymotion/SynchroniSDKPython",
                     }:
                         errors.append(f"{relative}: unapproved hardware project URL: {href}")
                     if parsed.scheme != "https":

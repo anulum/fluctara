@@ -47,8 +47,8 @@ def test_committed_explore_page_matches_live_counts_and_structure() -> None:
     counts = load_live_counts(SITE)
     assert counts.interfaces == 20
     assert counts.loops == 5
-    assert counts.total_devices == 76
-    assert counts.hardware_devices == 74
+    assert counts.total_devices == 82
+    assert counts.hardware_devices == 80
     assert counts.simulated_devices == 2
     assert counts.programmes == 15
     assert counts.total_views == 12
@@ -77,7 +77,7 @@ def test_committed_explore_page_matches_live_counts_and_structure() -> None:
     html = (SITE / "explore/index.html").read_text(encoding="utf-8")
     assert len(html.encode("utf-8")) <= HTML_BYTE_BUDGET
     assert f'<link rel="canonical" href="{CANONICAL_URL}">' in html
-    assert "76 catalogued devices (74 hardware devices and 2 simulated)" in html
+    assert "82 catalogued devices (80 hardware devices and 2 simulated)" in html
     assert "15 prepared programmes" in html
     assert "12 browser visual views: 3 audio-derived views, 8 labelled computed plate" in html
     assert 'href="/terms-of-sale/"' in html

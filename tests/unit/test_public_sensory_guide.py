@@ -185,6 +185,24 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
         note = item["manufacturer"]["model_note"]
         assert placement in note and f"{channels} surface EMG channels" in note
         assert "Recording and playback are unavailable" in note
+    for name in (
+        "synchroni_trio",
+        "synchroni_octo",
+        "ob5000max",
+        "synchroni_neo",
+        "synchroni_uno",
+        "ob3000",
+    ):
+        entry = by_dt[name]
+        assert entry["public_status"] == "planned"
+        assert entry["loops"] == []
+        assert entry["platforms"] == ["Local desktop host (file replay only)"]
+        assert entry["site_ids"] == (
+            ["scalp-eeg", "chest-ecg"]
+            if name in {"synchroni_trio", "synchroni_octo", "ob3000"}
+            else ["scalp-eeg"]
+        )
+        assert "Live connection disabled" in entry["detail"]
     pieeg = by_dt["pieeg"]
     assert pieeg["site_ids"] == ["scalp-eeg"]
     assert pieeg["platforms"] == ["Raspberry Pi (planned)"]

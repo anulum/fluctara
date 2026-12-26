@@ -38,6 +38,7 @@ from tools.public_sensory_content import (
     QUALIFICATION_RECORDS,
     SHARED_EEG_MODELS,
     STATUS_LABELS,
+    SYNCHRONI_MODELS,
     TRANSPORT_LABELS,
     ManufacturerLink,
     PriceClass,
@@ -233,6 +234,7 @@ GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
             DeviceType.FREEEEG128,
             DeviceType.IRONBCI_32,
             *EEGO_MODELS,
+            *SYNCHRONI_MODELS,
             DeviceType.PIEEG,
             DeviceType.OPENBCI_CYTON,
             DeviceType.OPENBCI_CYTON_DAISY,
@@ -381,6 +383,8 @@ def device_platforms(info: DeviceInfo) -> list[str]:
         return [f"{CLOUD_IMPORTS[info.device_type]} (cloud import)"]
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
         return ["Windows (planned)"]
+    if info.device_type in SYNCHRONI_MODELS:
+        return ["Local desktop host (file replay only)"]
     if info.device_type in EEGO_MODELS:
         return ["Windows (planned)", "Linux (planned)"]
     if info.device_type is DeviceType.PIEEG:
@@ -400,6 +404,7 @@ def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
         return [site for site in sites if site == "scalp-eeg"]
     if dt in {
         *EEGO_MODELS,
+        *SYNCHRONI_MODELS,
         DeviceType.CALLIBRI_ECG,
         DeviceType.EMOTIBIT,
         *CLOUD_IMPORTS,

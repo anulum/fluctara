@@ -1656,21 +1656,32 @@
       "name": "OYMotion",
       "region": "China",
       "segment": "myography-biomechanics",
-      "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels)",
+      "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels), Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000",
       "modalities": [
-        "Surface EMG"
+        "Surface EMG",
+        "EEG",
+        "ECG"
       ],
       "site_ids": [
-        "surface-emg"
+        "surface-emg",
+        "scalp-eeg",
+        "chest-ecg"
       ],
       "access_tier": "planned_sdk_oauth",
       "transports": [
-        "BrainFlow (Windows, planned)"
+        "BrainFlow (Windows, planned)",
+        "BrainFlow (local file replay)"
       ],
-      "qualification_note": "The Windows drivers supply raw EMG counts. Recording and playback remain disabled until channel mapping and conversion to microvolts have been verified.",
+      "qualification_note": "The gForce Windows drivers supply raw EMG counts. Recording and playback remain disabled for both armbands. BrainFlow IDs 58 to 63 support local file replay only. The files omit sample loss flags. ECG timing relative to EEG is unverified.",
       "catalog_device_types": [
         "gforce_pro",
-        "gforce_dual"
+        "gforce_dual",
+        "synchroni_trio",
+        "synchroni_octo",
+        "ob5000max",
+        "synchroni_neo",
+        "synchroni_uno",
+        "ob3000"
       ]
     },
     {

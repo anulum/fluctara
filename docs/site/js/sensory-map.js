@@ -28,8 +28,8 @@
   var loopPlayBtn = document.getElementById('loop-play-btn');
   var tbodyEl = document.getElementById('inventory-tbody');
   var inventoryPaths = Object.create(null);
-  document.querySelectorAll('#inventory-tbody a[data-inventory-site]').forEach(function (link) {
-    inventoryPaths[link.getAttribute('data-inventory-site')] = link.getAttribute('href');
+  document.querySelectorAll('#inventory-tbody a[href*="#site-"]').forEach(function (link) {
+    inventoryPaths[link.hash.slice('#site-'.length)] = link.getAttribute('href');
   });
   var visibleCountEl = document.getElementById('visible-count');
   var waveCanvas = document.getElementById('wave-canvas');
@@ -1799,7 +1799,6 @@
       var c4 = document.createElement('td');
       var rowDevices = devicesForActiveFilter(item);
       var link = document.createElement('a');
-      link.setAttribute('data-inventory-site', item.id);
       link.href = inventoryPaths[item.id] || '/sensory/devices/#site-' + item.id;
       var total = item.devices.length;
       link.textContent = total + (total === 1 ? ' route' : ' routes');

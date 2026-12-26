@@ -115,7 +115,7 @@ def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -
     catalog_devices = snapshot["catalog_devices"]
     assert isinstance(catalog_devices, Mapping)
     assert set(catalog_devices.keys()) == {dt.value for dt in DEVICE_CATALOG}
-    assert len(catalog_devices) == 76
+    assert len(catalog_devices) == 82
     for model in ("muse_s_bled", "muse_2_bled"):
         device = catalog_devices[model]
         assert device["integration"] == "adapter_implemented_unqualified"
@@ -386,7 +386,7 @@ def test_manufacturer_links_contract_and_refusals() -> None:
 
     expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
     assert set(MANUFACTURER_LINKS) == expected_real
-    assert len(expected_real) == 70
+    assert len(expected_real) == 76
     assert MANUFACTURER_LINKS[DeviceType.GFORCE_PRO].url == (
         "https://developer.oymotion.com/gForcePro/gForcePro/"
     )
@@ -521,7 +521,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
         counts_by_integration[info.integration] += 1
     assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 40
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 34
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 40
 
     html = _published_inventory()
     assert MANUFACTURER_DISCLAIMER in html
@@ -591,11 +591,11 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     )
     assert (
         by_id["scalp-eeg"]["status_breakdown"]
-        == "✓ 26 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned"
+        == "✓ 26 with adapters · hardware unverified · ◈ 1 simulated · ○ 24 planned"
     )
     assert (
         by_id["chest-ecg"]["status_breakdown"]
-        == "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned"
+        == "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned"
     )
     assert (
         by_id["chest-hr"]["status_breakdown"]
@@ -972,10 +972,11 @@ def test_directory_links_survive_family_split_and_page_limits() -> None:
     snapshot = _load_snapshot_from_js()
     full = render_inventory(snapshot, HTML_BYTE_BUDGET, site_root=SITE)
     main = SENSORY_HTML.read_text(encoding="utf-8")
-    assert main.count('data-inventory-site="') == len(INTERFACE_SPECS)
+    assert len(full.site_urls) == len(INTERFACE_SPECS)
     assert full.legacy_links in main
     for site, url in full.site_urls.items():
-        assert f'data-inventory-site="{site}" href="{url}"' in main
+        assert url.endswith(f"#site-{site}")
+        assert main.count(f'<td><a href="{url}">') == 1
     for relative, content in full.pages.items():
         assert (SITE / relative).read_text(encoding="utf-8") == content
         assert f"<loc>https://fluctara.com/{relative.removesuffix('index.html')}</loc>" in (

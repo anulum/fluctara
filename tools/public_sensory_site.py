@@ -397,6 +397,7 @@ def _validate_manufacturer_url(device_label: str, link: ManufacturerLink) -> Non
     if parsed.hostname == "github.com" and link.url not in {
         "https://github.com/neuroidss/FreeEEG32-beta",
         "https://github.com/neuroidss/FreeEEG128-alpha",
+        "https://github.com/oymotion/SynchroniSDKPython",
     }:
         raise SensorySiteError(f"{device_label}: unapproved hardware project URL")
     if parsed.username or parsed.password:
@@ -690,8 +691,7 @@ def _render_static_table_rows(snapshot: Mapping[str, object], inventory: Invento
             f'<th scope="row">{escape(str(item["site"]), quote=False)}</th>'
             f"<td>{direction}"
             f"<td>{escape(str(item['modality']), quote=False)}"
-            f'<td><a data-inventory-site="{_esc_attr(key)}" '
-            f'href="{_esc_attr(inventory.site_urls[key])}">'
+            f'<td><a href="{_esc_attr(inventory.site_urls[key])}">'
             f"{count} {noun}</a>"
             f"<td>{escape(str(item['status_breakdown']), quote=False)}"
         )

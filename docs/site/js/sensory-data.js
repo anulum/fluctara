@@ -50,6 +50,138 @@
     "max_brightness": 0.8
   },
   "catalog_devices": {
+    "synchroni_trio": {
+      "device_type": "synchroni_trio",
+      "display_name": "Sync-Trio",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 2,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+      }
+    },
+    "synchroni_octo": {
+      "device_type": "synchroni_octo",
+      "display_name": "Sync-Octo",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 7,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+      }
+    },
+    "ob5000max": {
+      "device_type": "ob5000max",
+      "display_name": "OB5000MAX",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 60, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+      }
+    },
+    "synchroni_neo": {
+      "device_type": "synchroni_neo",
+      "display_name": "Sync-Neo",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 61, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+      }
+    },
+    "synchroni_uno": {
+      "device_type": "synchroni_uno",
+      "display_name": "Sync-Uno",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 1,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 62, 1 EEG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+      }
+    },
+    "ob3000": {
+      "device_type": "ob3000",
+      "display_name": "OB3000",
+      "category": "eeg",
+      "sample_rate": 500,
+      "eeg_channel_count": 23,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+      }
+    },
     "synthetic_eeg": {
       "device_type": "synthetic_eeg",
       "display_name": "Synthetic EEG",
@@ -1722,10 +1854,10 @@
       "status_counts": {
         "works_today": 26,
         "simulated": 1,
-        "planned": 18
+        "planned": 24
       },
-      "status_breakdown": "✓ 26 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓26 · ◈1 · ○18",
+      "status_breakdown": "✓ 26 with adapters · hardware unverified · ◈ 1 simulated · ○ 24 planned",
+      "callout_status": "✓26 · ◈1 · ○24",
       "has_simulated": true,
       "views": [
         "front",
@@ -2394,6 +2526,126 @@
             "url": "https://www.ant-neuro.com/products/eeg-solutions",
             "hint": "opens the manufacturer's site",
             "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "Sync-Trio (2 ch · 250 Hz)",
+          "display_name": "Sync-Trio",
+          "source": "catalog",
+          "device_type": "synchroni_trio",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_trio · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "Sync-Octo (7 ch · 250 Hz)",
+          "display_name": "Sync-Octo",
+          "source": "catalog",
+          "device_type": "synchroni_octo",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_octo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "OB5000MAX (8 ch · 250 Hz)",
+          "display_name": "OB5000MAX",
+          "source": "catalog",
+          "device_type": "ob5000max",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 60, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=ob5000max · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+          }
+        },
+        {
+          "name": "Sync-Neo (8 ch · 250 Hz)",
+          "display_name": "Sync-Neo",
+          "source": "catalog",
+          "device_type": "synchroni_neo",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 61, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_neo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+          }
+        },
+        {
+          "name": "Sync-Uno (1 ch · 250 Hz)",
+          "display_name": "Sync-Uno",
+          "source": "catalog",
+          "device_type": "synchroni_uno",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 62, 1 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_uno · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+          }
+        },
+        {
+          "name": "OB3000 (23 ch · 500 Hz)",
+          "display_name": "OB3000",
+          "source": "catalog",
+          "device_type": "ob3000",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=ob3000 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
           }
         },
         {
@@ -3604,10 +3856,10 @@
       "status_counts": {
         "works_today": 15,
         "simulated": 1,
-        "planned": 1
+        "planned": 4
       },
-      "status_breakdown": "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓15 · ◈1 · ○1",
+      "status_breakdown": "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned",
+      "callout_status": "✓15 · ◈1 · ○4",
       "has_simulated": true,
       "views": [
         "front"
@@ -3701,6 +3953,66 @@
             "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
             "hint": "opens the manufacturer's site",
             "model_note": "Callibri Yellow in ECG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "Sync-Trio (2 ch · 250 Hz)",
+          "display_name": "Sync-Trio",
+          "source": "catalog",
+          "device_type": "synchroni_trio",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_trio · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "Sync-Octo (7 ch · 250 Hz)",
+          "display_name": "Sync-Octo",
+          "source": "catalog",
+          "device_type": "synchroni_octo",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_octo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "OB3000 (23 ch · 500 Hz)",
+          "display_name": "OB3000",
+          "source": "catalog",
+          "device_type": "ob3000",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=ob3000 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
           }
         },
         {
@@ -13295,7 +13607,7 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 46,
+        "catalog_devices": 52,
         "implemented_devices": 28,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
@@ -13379,6 +13691,12 @@
           "lsl_stream"
         ],
         "planned": [
+          "synchroni_trio",
+          "synchroni_octo",
+          "ob5000max",
+          "synchroni_neo",
+          "synchroni_uno",
+          "ob3000",
           "pieeg",
           "ant_neuro_ee_410",
           "ant_neuro_ee_411",
@@ -13440,6 +13758,306 @@
       }
     ],
     "device_directory": [
+      {
+        "device_type": "synchroni_trio",
+        "anchor_id": "synchroni_trio",
+        "display_name": "Sync-Trio",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_trio · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+        }
+      },
+      {
+        "device_type": "synchroni_octo",
+        "anchor_id": "synchroni_octo",
+        "display_name": "Sync-Octo",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_octo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+        }
+      },
+      {
+        "device_type": "ob5000max",
+        "anchor_id": "ob5000max",
+        "display_name": "OB5000MAX",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 60, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=ob5000max · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+        }
+      },
+      {
+        "device_type": "synchroni_neo",
+        "anchor_id": "synchroni_neo",
+        "display_name": "Sync-Neo",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 61, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_neo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+        }
+      },
+      {
+        "device_type": "synchroni_uno",
+        "anchor_id": "synchroni_uno",
+        "display_name": "Sync-Uno",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 62, 1 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_uno · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags."
+        }
+      },
+      {
+        "device_type": "ob3000",
+        "anchor_id": "ob3000",
+        "display_name": "OB3000",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=ob3000 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Recorded files only. Identify the model by its BrainFlow ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+        }
+      },
       {
         "device_type": "synthetic_eeg",
         "anchor_id": "synthetic_eeg",
@@ -21965,21 +22583,32 @@
         "name": "OYMotion",
         "region": "China",
         "segment": "myography-biomechanics",
-        "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels)",
+        "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels), Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000",
         "modalities": [
-          "Surface EMG"
+          "Surface EMG",
+          "EEG",
+          "ECG"
         ],
         "site_ids": [
-          "surface-emg"
+          "surface-emg",
+          "scalp-eeg",
+          "chest-ecg"
         ],
         "access_tier": "planned_sdk_oauth",
         "transports": [
-          "BrainFlow (Windows, planned)"
+          "BrainFlow (Windows, planned)",
+          "BrainFlow (local file replay)"
         ],
-        "qualification_note": "The Windows drivers supply raw EMG counts. Recording and playback remain disabled until channel mapping and conversion to microvolts have been verified.",
+        "qualification_note": "The gForce Windows drivers supply raw EMG counts. Recording and playback remain disabled for both armbands. BrainFlow IDs 58 to 63 support local file replay only. The files omit sample loss flags. ECG timing relative to EEG is unverified.",
         "catalog_device_types": [
           "gforce_pro",
-          "gforce_dual"
+          "gforce_dual",
+          "synchroni_trio",
+          "synchroni_octo",
+          "ob5000max",
+          "synchroni_neo",
+          "synchroni_uno",
+          "ob3000"
         ]
       },
       {
@@ -24480,6 +25109,126 @@
       "impedance_citation": "Kappenman & Luck (2010), The effects of electrode impedance on data quality and statistical significance in ERP recordings, Psychophysiology 47(5):888–904, DOI 10.1111/j.1469-8986.2010.01009.x."
     },
     "qualification_dossiers": {
+      "synchroni_trio": {
+        "device_type": "synchroni_trio",
+        "display_name": "Sync-Trio",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_octo": {
+        "device_type": "synchroni_octo",
+        "display_name": "Sync-Octo",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ob5000max": {
+        "device_type": "ob5000max",
+        "display_name": "OB5000MAX",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_neo": {
+        "device_type": "synchroni_neo",
+        "display_name": "Sync-Neo",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_uno": {
+        "device_type": "synchroni_uno",
+        "display_name": "Sync-Uno",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ob3000": {
+        "device_type": "ob3000",
+        "display_name": "OB3000",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "synthetic_eeg": {
         "device_type": "synthetic_eeg",
         "display_name": "Synthetic EEG",
@@ -26883,6 +27632,144 @@
           "platforms": [
             "Windows (planned)",
             "Linux (planned)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_trio",
+          "label": "Sync-Trio",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_octo",
+          "label": "Sync-Octo",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ob5000max",
+          "label": "OB5000MAX",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_neo",
+          "label": "Sync-Neo",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_uno",
+          "label": "Sync-Uno",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ob3000",
+          "label": "OB3000",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
           ],
           "loop_site_ids": [],
           "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",

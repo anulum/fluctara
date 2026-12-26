@@ -211,8 +211,8 @@ def _inventory_links(page: Page, tier: str | None = None) -> dict[str, str]:
     """Check the filtered summary independently of the unfiltered directory totals."""
     rows = page.locator("#inventory-tbody tr:not([hidden])").evaluate_all(
         """rows => rows.map(row => {
-            const a = row.cells[3].querySelector('a[data-inventory-site]');
-            return [a.dataset.inventorySite, a.getAttribute('href'), a.textContent,
+            const a = row.cells[3].querySelector('a[href*="#site-"]');
+            return [a.hash.slice('#site-'.length), a.getAttribute('href'), a.textContent,
                     row.cells[4].textContent];
         })"""
     )
@@ -423,7 +423,7 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         assert marker_button.and_(scalp_marker).count() == 1
         description_id = scalp_marker.get_attribute("aria-describedby")
         assert description_id
-        assert "18 planned" in (page.locator(f"#{description_id}").text_content() or "")
+        assert "24 planned" in (page.locator(f"#{description_id}").text_content() or "")
         pieeg = page.locator('#insp-devices li[data-device-type="pieeg"]')
         assert pieeg.get_attribute("data-public-status") == "planned"
         detail = pieeg.locator(".device-detail").inner_text()
@@ -720,7 +720,19 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         page.locator("#dir-more-btn").click()
         assert page.locator("#device-cards .dev-card").count() == 72
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 76
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG) == 82
+        for model in (
+            "synchroni_trio",
+            "synchroni_octo",
+            "ob5000max",
+            "synchroni_neo",
+            "synchroni_uno",
+            "ob3000",
+        ):
+            recording = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
+            assert recording.get_attribute("data-public-status") == "planned"
+            assert "Local file replay only" in recording.inner_text()
+            assert "Live connection disabled" in recording.inner_text()
         for model, width in (("neuropawn_knight", 21), ("neuropawn_knight_imu", 57)):
             knight = page.locator(f'#device-cards .dev-card[data-device-type="{model}"]')
             assert knight.get_attribute("data-public-status") == "works_today"
@@ -3418,7 +3430,7 @@ def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url
         name = target.locator("th").inner_text()
         target.press("Enter")
         assert page.locator("#inventory-tbody tr.is-selected:focus th").inner_text() == name
-        link = rows.first.locator("a[data-inventory-site]")
+        link = rows.first.locator('a[href*="#site-"]')
         # The row handler must leave Enter on a nested link alone.
         assert link.evaluate(
             """link => link.dispatchEvent(new KeyboardEvent('keydown',

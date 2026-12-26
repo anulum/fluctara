@@ -56,7 +56,7 @@ from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
-from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo
+from fluctara.devices.catalog import DEVICE_CATALOG, SYNCHRONI_RECORDINGS, DeviceInfo
 from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
     BrainFlowVersionUnauditedError,
@@ -84,6 +84,7 @@ from fluctara.devices.neuro.brainflow_knight import (
     knight_motion_quality,
     knight_motion_rows,
 )
+from fluctara.devices.neuro.brainflow_synchroni import matches_recording, recording_quality
 from fluctara.devices.neuro.brainflow_transport import validate_live_selector
 
 if TYPE_CHECKING:
@@ -496,12 +497,37 @@ def fixed_montage_sites(board_id: int | None, eeg_rows: Sequence[int]) -> dict[i
     return dict(zip(eeg_rows, sites, strict=True))
 
 
+# The wrapper copies Sample.data directly. OYMotion defines the unit.
+_SYNCHRONI_SOURCE = (
+    "https://github.com/oymotion/SynchroniSDKPython/blob/"
+    "dbecf48ab17afd33e8e216e92592fc758f393925/README.md#L277-L299 "
+    "(retrieved 2026-12-26), BrainFlow 915009af "
+    "third_party/synchroni/src/synchroni_wrapper.cpp:540-561"
+)
+_SYNCHRONI_EEG = UnitCitation(
+    "uV", VENDOR_STATEMENT, _SYNCHRONI_SOURCE, "NTF_EEG = 0x10  # unit is uV"
+)
+_SYNCHRONI_ECG = UnitCitation(
+    "uV", VENDOR_STATEMENT, _SYNCHRONI_SOURCE, "NTF_ECG = 0x11  # unit is uV"
+)
+
+
 #: Audited units of every generic row a catalogued BrainFlow board streams, by board id and
 #: descriptor key. Such a row streams in its cited unit; a row of an audited board without an
 #: entry here is refused as :data:`RAW_COUNTS_UNCALIBRATED` rather than labelled with a unit
 #: nobody proved. Impedance and battery rows are cited in ``SOURCED_ROW_UNITS``.
 CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProxyType(
     {
+        **{
+            board: MappingProxyType(
+                {
+                    "eeg_channels": _SYNCHRONI_EEG,
+                    **({"ecg_channels": _SYNCHRONI_ECG} if model.ecg else {}),
+                    "marker_channel": _MARKER,
+                }
+            )
+            for board, model in SYNCHRONI_RECORDINGS.items()
+        },
         # CYTON_BOARD
         0: MappingProxyType(
             {
@@ -895,6 +921,9 @@ _NO_CATALOGUE_REPLAY = PINNED_HARDWARE_IDS.difference(
 )
 
 
+_NO_GENERIC_FALLBACK = _NO_CATALOGUE_REPLAY.union(SYNCHRONI_RECORDINGS)
+
+
 # Offline descriptor evidence does not authorise opening these devices.
 # The catalogue has no connection path for them. Never use the fallback
 # EEG rows when a recording lacks a supported descriptor.
@@ -959,6 +988,9 @@ def _descriptor_rate(
     installed_version: str | None,
 ) -> float | None:
     """Resolve a rate only for descriptors whose board version permits streaming."""
+    model = SYNCHRONI_RECORDINGS.get(board_id) if board_id is not None else None
+    if model is not None and not matches_recording(model, preset, descr):
+        return None
     if board_id in _NO_CATALOGUE_REPLAY and (board_id, preset) not in _RECORDING_ROWS:
         return None
     if board_id in PINNED_HARDWARE_IDS and installed_version != AUDITED_BRAINFLOW_VERSION:
@@ -1212,7 +1244,7 @@ def describe_brainflow_presets(
     ValueError
         The montage names an unavailable preset or an unsupported row assignment.
     """
-    if not HAS_BRAINFLOW or (live and board_id in _NO_CATALOGUE_REPLAY):
+    if not HAS_BRAINFLOW or (live and board_id in _NO_GENERIC_FALLBACK):
         return []
     raw_presets = _board_presets(board_id, presets)
     layouts: list[BrainFlowPresetLayout] = []
@@ -1693,6 +1725,8 @@ class BrainFlowAdapter:
         quality.extend(not_reported_quality(state.layout, channels))
         if self._info.board_id == KNIGHT_IMU:
             quality.extend(knight_motion_quality(state.layout.channels, channels))
+        if self._info.board_id in SYNCHRONI_RECORDINGS:
+            quality.extend(recording_quality(self._info.board_id))
         state.sequence += 1
         return state.factory.build(
             channels,
@@ -1779,7 +1813,7 @@ class BrainFlowAdapter:
 
     def _fallback_layout(self) -> BrainFlowPresetLayout | None:
         """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
-        if self._info.board_id in _NO_CATALOGUE_REPLAY:
+        if self._info.board_id in _NO_GENERIC_FALLBACK:
             return None
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
             return None
