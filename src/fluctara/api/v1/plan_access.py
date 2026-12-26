@@ -188,10 +188,16 @@ async def plan_frame(socket: HTTPConnection, user_id: str) -> dict[str, str] | N
     dict[str, str] | None
         ``membership_required`` with the feature and its lowest plan, or
         ``membership_unavailable`` when the tier is unknown.
+
+    Raises
+    ------
+    LookupError
+        The route is not in the table, so nothing says which plan opens it.
     """
-    feature = paid_feature("WS", socket.scope["path"])
+    path = socket.scope["path"]
+    feature = paid_feature("WS", path)
     if feature is None:
-        return None
+        raise LookupError(f"{path} is not in the table of paid routes")
     return await run_in_threadpool(
         refusal_frame, lambda: plan_refusal(feature, account_tier(user_id))
     )

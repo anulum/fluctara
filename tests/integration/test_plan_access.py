@@ -21,7 +21,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -29,6 +29,7 @@ from fluctara.api.v1.commerce_unavailable import MEMBERSHIP_UNAVAILABLE
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.platform.membership import FEATURE_GATES, PLAN_FEATURES, Tier
 from fluctara.platform.paid_routes import PAID_ROUTES, paid_feature
+from fluctara.ws.auth import authenticate_paid_ws
 from tests.paid_membership import join_plan, own_billing
 
 HTTP_ROUTES = [(*route, feature) for route, feature in PAID_ROUTES.items() if route[0] != "WS"]
@@ -170,6 +171,24 @@ def test_a_paid_socket_names_the_plan_before_it_closes(member: TestClient, path:
     with member.websocket_connect(address) as socket:
         socket.send_json({"action": "no-such-action"})
         assert socket.receive_json().get("code") != "membership_required"
+
+
+def test_a_paid_socket_missing_from_the_table_opens_for_nobody(tmp_path: Path) -> None:
+    """A forgotten table entry is an error, and never a feature that is free by mistake."""
+    forgetful = FastAPI()
+
+    @forgetful.websocket("/ws/forgotten")
+    async def stream(ws: WebSocket) -> None:
+        await authenticate_paid_ws(ws)
+
+    address = f"/ws/forgotten?token={create_token(MEMBER, get_auth_secret())}"
+    client = TestClient(forgetful)
+    with (
+        own_billing(tmp_path),
+        pytest.raises(LookupError, match="/ws/forgotten is not in the table"),
+        client.websocket_connect(address) as socket,
+    ):
+        socket.receive_json()
 
 
 def test_the_demonstration_loop_is_open_and_the_own_loop_is_paid(member: TestClient) -> None:
