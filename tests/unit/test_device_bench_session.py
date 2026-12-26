@@ -14,15 +14,17 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from types import CodeType
 from typing import Any, cast
 
 import pytest
-from brainflow.board_shim import BoardShim
-from brainflow.exit_codes import BrainFlowError
+from brainflow.board_shim import BoardShim, BrainFlowInputParams
+from brainflow.exit_codes import BrainFlowError, BrainFlowExitCodes
 from pydantic import ValidationError
 
 from fluctara.contracts.device_bench import (
     ZERO_DIGEST,
+    CaptureAuthority,
     DeviceSessionCapture,
     EvidenceTier,
     UnitAcquisition,
@@ -42,6 +44,7 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+from tests.unit._device_events import at_entry
 
 FIXTURES = Path(__file__).parents[2] / "tests/fixtures"
 INVENTORY_DIGEST = "sha256:582647238df0117f97a61d0aa13397cf59e098aa94ec39bc775545f3ea18c375"
@@ -168,26 +171,41 @@ def test_a_unit_that_cannot_be_opened_is_reported_without_a_capture() -> None:
         _session(synthetic=False, serial_port="/dev/fluctara-bench-no-such-port")
 
 
-def test_a_stream_that_fails_to_start_is_reported_and_the_board_released(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A stream that fails to start is reported and the board released."""
-    releases: list[bool] = []
-    disconnect = BrainFlowAdapter.disconnect
+def test_a_stream_that_fails_to_start_is_reported_and_the_board_released() -> None:
+    """A competing stream wins the start race. The same session must then be reusable."""
+    board = BoardShim(-1, BrainFlowInputParams())
+    assert not board.is_prepared()
+    start = BrainFlowAdapter.start_stream.__code__
+    disconnect = BrainFlowAdapter.disconnect.__code__
+    release = BoardShim.release_session.__code__
+    calls: list[CodeType] = []
 
-    def fail(self: BrainFlowAdapter, *_: Any, **__: Any) -> None:
-        raise BrainFlowError("stream refused", 7)
+    def compete(code: CodeType) -> None:
+        calls.append(code)
+        if code == start:
+            # Both handles address the same prepared synthetic session in BrainFlow.
+            assert board.is_prepared()
+            board.start_stream()
 
-    def record_release(self: BrainFlowAdapter) -> None:
-        releases.append(True)
-        disconnect(self)
+    try:
+        with (
+            at_entry(compete, start, disconnect, release),
+            pytest.raises(RuntimeError, match="board transport failed") as caught,
+        ):
+            _session()
+        cause = caught.value.__cause__
+        assert isinstance(cause, BrainFlowError)
+        assert cause.exit_code == BrainFlowExitCodes.STREAM_ALREADY_RUN_ERROR.value
+        assert calls == [start, disconnect, release]
+        assert not board.is_prepared()
 
-    monkeypatch.setattr(BrainFlowAdapter, "start_stream", fail)
-    monkeypatch.setattr(BrainFlowAdapter, "disconnect", record_release)
-    BoardShim.disable_board_logger()
-    with pytest.raises(RuntimeError, match="board transport failed"):
-        _session()
-    assert releases == [True]
+        capture = _session()
+        assert capture.authority == CaptureAuthority.SYNTHETIC_FIXTURE
+        assert capture.packets and capture.decoded_frame_sha256
+        assert not board.is_prepared()
+    finally:
+        if board.is_prepared():
+            board.release_session()
 
 
 def test_a_board_without_a_package_counter_records_no_device_counters() -> None:

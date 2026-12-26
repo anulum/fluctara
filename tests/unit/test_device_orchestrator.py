@@ -10,12 +10,10 @@
 from __future__ import annotations
 
 import os
-import sys
 import time
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Iterator
+from contextlib import ExitStack
 from queue import Queue
-from threading import get_ident
 from types import CodeType
 from typing import Any, cast
 
@@ -38,30 +36,9 @@ from fluctara.devices.orchestrator import (
     DeviceOrchestrator,
 )
 from fluctara.evs.scorer import EVSScorer
+from tests.unit._device_events import at_entry
 from tests.unit._optional import must
 from tests.unit.sensory_contracts import contract
-
-
-@contextmanager
-def _at_entry(observe: Callable[[CodeType], None], *methods: CodeType) -> Iterator[None]:
-    """Observe real method entries on the calling thread without replacing the methods."""
-    caller = get_ident()
-
-    def entered(code: CodeType, _offset: int) -> None:
-        if get_ident() == caller:
-            observe(code)
-
-    monitor = sys.monitoring
-    tool = next(number for number in (3, 4) if monitor.get_tool(number) is None)
-    monitor.use_tool_id(tool, "device lifecycle checks")
-    try:
-        monitor.register_callback(tool, monitor.events.PY_START, entered)
-        for method in methods:
-            monitor.set_local_events(tool, method, monitor.events.PY_START)
-        yield
-    finally:
-        monitor.clear_tool_id(tool)
-        monitor.free_tool_id(tool)
 
 
 def _connect_hr(mgr: DeviceOrchestrator, owner: str | None) -> str:
@@ -141,7 +118,7 @@ def test_physical_devices_without_an_adapter_never_open_a_board(device_type: Dev
     mgr = DeviceOrchestrator()
     calls: list[CodeType] = []
     with (
-        _at_entry(calls.append, BrainFlowAdapter.__init__.__code__, LslAdapter.__init__.__code__),
+        at_entry(calls.append, BrainFlowAdapter.__init__.__code__, LslAdapter.__init__.__code__),
         pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"),
     ):
         mgr.connect(device_type, owner="alice", capability_device_id="device_alpha")
@@ -505,7 +482,7 @@ def test_a_loss_reported_after_a_deliberate_disconnect_records_nothing(
     key = result["device_id"]
     releases: list[CodeType] = []
     disconnect = BrainFlowAdapter.disconnect.__code__
-    with _at_entry(releases.append, disconnect):
+    with at_entry(releases.append, disconnect):
         mgr.disconnect(key, owner="alice")
         assert releases == [disconnect]
         assert not board.is_prepared()
@@ -569,7 +546,7 @@ def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:
         # Drain the full queue just before the producer tries to evict its oldest item.
         drained.append(full.get(block=False))
 
-    with _at_entry(consume, Queue.get_nowait.__code__):
+    with at_entry(consume, Queue.get_nowait.__code__):
         mgr._on_device_data(key, {"hr_rr_ms": 800.0})
     assert drained == [{"hr_rr_ms": 900.0}]
     assert full.empty()

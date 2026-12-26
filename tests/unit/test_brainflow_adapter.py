@@ -19,16 +19,18 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from importlib.resources.abc import Traversable
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import CodeType, ModuleType, SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
+from brainflow.board_shim import BoardShim, BrainFlowInputParams
 
+from fluctara.devices.bench.session import synthetic_board_stand_in
 from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
     DeviceCategory,
     DeviceInfo,
     DevicePath,
@@ -37,6 +39,7 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.neuro import brainflow_adapter
+from tests.unit._device_events import at_entry
 from tests.unit._module_copy import fresh_copy
 
 #: A local BrainFlow path, which is what the adapter requires before it opens a board.
@@ -47,48 +50,28 @@ _LOCAL_PATH = DevicePath(
 )
 
 
-@dataclass
-class _StubInputParams:
-    """Typed parameter container matching BrainFlowInputParams fields used by the adapter."""
-
-    serial_port: str = ""
-    mac_address: str = ""
-    file: str = ""
-    file_aux: str = ""
-    file_anc: str = ""
-    master_board: int = -1
-
-
 class _StubBoardShim:
     """Deterministic board-shim double recording lifecycle calls and serving fixed blocks."""
 
     def __init__(
         self,
-        board_id: int = 0,
-        params: _StubInputParams | None = None,
         *,
         data_block: np.ndarray | None = None,
         prepare_error: BaseException | None = None,
     ) -> None:
         """Initialise board counters and optional fault/data configuration."""
-        self.board_id = board_id
-        self.params = params
         self._data_block = data_block if data_block is not None else np.empty((0,), dtype=float)
         self._prepare_error = prepare_error
-        self.prepare_calls = 0
-        self.release_calls = 0
         self.start_calls = 0
         self.stop_calls = 0
 
     def prepare_session(self) -> None:
-        """Record session preparation or raise the configured import/transport error."""
-        self.prepare_calls += 1
+        """Raise the configured import error during session preparation."""
         if self._prepare_error is not None:
             raise self._prepare_error
 
     def release_session(self) -> None:
-        """Record session release."""
-        self.release_calls += 1
+        """The fixed data block owns no native session."""
 
     def start_stream(self) -> None:
         """Record stream start."""
@@ -139,7 +122,7 @@ def _connect_stub_adapter(
 ) -> brainflow_adapter.BrainFlowAdapter:
     """Connect a BrainFlowAdapter through the public ``connect()`` lifecycle with a stub board."""
 
-    def _board_factory(_board_id: int, _params: _StubInputParams) -> _StubBoardShim:
+    def _board_factory(_board_id: int, _params: BrainFlowInputParams) -> _StubBoardShim:
         """Return the caller-supplied stub board instance."""
         return board
 
@@ -147,16 +130,39 @@ def _connect_stub_adapter(
     with _swap_attrs(
         brainflow_adapter,
         HAS_BRAINFLOW=True,
-        BrainFlowInputParams=_StubInputParams,
         BoardShim=_board_factory,
     ):
         adapter.connect(serial_port="COM7")
     return adapter
 
 
-# ===================================================================
-# 1. BrainFlowAdapter
-# ===================================================================
+@pytest.fixture
+def native_session() -> Iterator[tuple[brainflow_adapter.BrainFlowAdapter, BoardShim]]:
+    """Open a synthetic rehearsal and observe its session using both connection selectors."""
+    info = DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION]
+    params = BrainFlowInputParams()
+    params.serial_port = "ganglion-bench"
+    params.mac_address = "AA:BB:CC:DD:EE:FF"
+    # Check the actual dongle's selector rules before rehearsing on board -1.
+    assert brainflow_adapter.BrainFlowAdapter(info).connection_layouts(
+        params.serial_port, params.mac_address
+    )
+    rehearsal = synthetic_board_stand_in(info)
+    adapter = brainflow_adapter.BrainFlowAdapter(rehearsal)
+    board = BoardShim(rehearsal.board_id, params)
+    assert not board.is_prepared()
+    prepared: list[CodeType] = []
+    prepare = BoardShim.prepare_session.__code__
+    try:
+        with at_entry(prepared.append, prepare):
+            adapter.connect(serial_port=params.serial_port, mac_address=params.mac_address)
+        assert prepared == [prepare]
+        assert board.is_prepared()
+        yield adapter, board
+    finally:
+        adapter.disconnect()
+        if board.is_prepared():
+            board.release_session()
 
 
 class TestBrainFlowAdapter:
@@ -193,7 +199,7 @@ class TestBrainFlowAdapter:
                     "BoardIds": SimpleNamespace(PLAYBACK_FILE_BOARD=SimpleNamespace(value=-3)),
                     "BoardShim": _StubBoardShim,
                     "BrainFlowError": RuntimeError,
-                    "BrainFlowInputParams": _StubInputParams,
+                    "BrainFlowInputParams": BrainFlowInputParams,
                 }
             )
             fake_filter = ModuleType("brainflow.data_filter")
@@ -224,16 +230,17 @@ class TestBrainFlowAdapter:
 
         crash = ModuleNotFoundError("No module named 'pkg_resources'")
 
-        def _crashing_board_factory(board_id: int, params: _StubInputParams) -> _StubBoardShim:
+        def _crashing_board_factory(
+            _board_id: int, _params: BrainFlowInputParams
+        ) -> _StubBoardShim:
             """Raise the simulated DLL import crash at the requested site."""
             if crash_site == "construction":
                 raise crash
-            return _StubBoardShim(board_id, params, prepare_error=crash)
+            return _StubBoardShim(prepare_error=crash)
 
         with _swap_attrs(
             brainflow_adapter,
             HAS_BRAINFLOW=True,
-            BrainFlowInputParams=_StubInputParams,
             BoardShim=_crashing_board_factory,
         ):
             adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
@@ -256,18 +263,23 @@ class TestBrainFlowAdapter:
         assert adapter.is_connected is False
         assert adapter._board is None
 
-    def test_disconnect_stops_stream_and_releases(self) -> None:
-        """Disconnecting an active session stops streaming and releases the board handle."""
-        board = _StubBoardShim()
-        adapter = _connect_stub_adapter(board)
+    def test_disconnect_stops_stream_and_releases(
+        self, native_session: tuple[brainflow_adapter.BrainFlowAdapter, BoardShim]
+    ) -> None:
+        """An active disconnect stops the native stream before releasing its session."""
+        adapter, board = native_session
         adapter.start_stream(lambda _frame: None)
-
-        adapter.disconnect()
+        assert adapter.is_streaming
+        calls: list[CodeType] = []
+        stop = BoardShim.stop_stream.__code__
+        release = BoardShim.release_session.__code__
+        with at_entry(calls.append, stop, release):
+            adapter.disconnect()
+        assert calls == [stop, release]
+        assert not board.is_prepared()
         assert adapter.is_connected is False
         assert adapter.is_streaming is False
         assert adapter._board is None
-        assert board.stop_calls == 1
-        assert board.release_calls == 1
 
     def test_stop_stream_when_not_streaming(self) -> None:
         """Stopping an idle adapter succeeds without raising."""
@@ -275,20 +287,26 @@ class TestBrainFlowAdapter:
         adapter.stop_stream()
         assert adapter.is_streaming is False
 
-    def test_stop_stream_with_board_and_thread(self) -> None:
-        """Stopping an active stream joins the real poll thread and stops the board stream."""
-        board = _StubBoardShim()
-        adapter = _connect_stub_adapter(board)
+    def test_stop_stream_with_board_and_thread(
+        self, native_session: tuple[brainflow_adapter.BrainFlowAdapter, BoardShim]
+    ) -> None:
+        """Stopping joins the poll worker and keeps the prepared session usable."""
+        adapter, board = native_session
         adapter.start_stream(lambda _frame: None)
         poll_thread = adapter._thread
-        assert poll_thread is not None
-
-        adapter.stop_stream()
+        assert poll_thread is not None and poll_thread.is_alive()
+        stopped: list[CodeType] = []
+        stop = BoardShim.stop_stream.__code__
+        with at_entry(stopped.append, stop):
+            adapter.stop_stream()
         assert not poll_thread.is_alive()
-        assert board.stop_calls == 1
+        assert stopped == [stop]
         assert adapter._thread is None
         assert adapter.is_streaming is False
-        adapter.disconnect()
+        assert board.is_prepared()
+        received = threading.Event()
+        adapter.start_stream(lambda _frame: received.set())
+        assert received.wait(timeout=10)
 
     def test_start_stream_raises_when_not_connected(self) -> None:
         """Starting a stream prior to connect() raises RuntimeError."""
@@ -296,41 +314,15 @@ class TestBrainFlowAdapter:
         with pytest.raises(RuntimeError, match="Not connected"):
             adapter.start_stream(lambda _frame: None)
 
-    def test_connect_with_stub_brainflow(self) -> None:
-        """Connecting forwards serial port and MAC address parameters and prepares the session."""
-        created_params: list[_StubInputParams] = []
-        created_boards: list[_StubBoardShim] = []
-
-        def _params_factory() -> _StubInputParams:
-            """Create and record a parameter container."""
-            params = _StubInputParams()
-            created_params.append(params)
-            return params
-
-        def _board_factory(board_id: int, params: _StubInputParams) -> _StubBoardShim:
-            """Create and record a stub board instance."""
-            board = _StubBoardShim(board_id, params)
-            created_boards.append(board)
-            return board
-
-        with _swap_attrs(
-            brainflow_adapter,
-            HAS_BRAINFLOW=True,
-            BrainFlowInputParams=_params_factory,
-            BoardShim=_board_factory,
-        ):
-            adapter = brainflow_adapter.BrainFlowAdapter(
-                _make_info(DeviceType.OPENBCI_GANGLION, board_id=1)
-            )
-            adapter.connect(serial_port="/dev/ttyUSB0", mac_address="AA:BB:CC:DD:EE:FF")
-
-        assert adapter.is_connected is True
-        assert len(created_params) == 1
-        assert created_params[0].serial_port == "/dev/ttyUSB0"
-        assert created_params[0].mac_address == "AA:BB:CC:DD:EE:FF"
-        assert len(created_boards) == 1
-        assert created_boards[0].prepare_calls == 1
+    def test_connect_with_both_selectors(
+        self, native_session: tuple[brainflow_adapter.BrainFlowAdapter, BoardShim]
+    ) -> None:
+        """BrainFlow keys the prepared session by the serial port and MAC address together."""
+        adapter, board = native_session
+        assert adapter.is_connected
+        assert board.is_prepared()
         adapter.disconnect()
+        assert not board.is_prepared()
 
     def test_start_stream_and_poll_loop(self) -> None:
         """Starting a stream launches the poll loop and emits canonical signal frames."""
