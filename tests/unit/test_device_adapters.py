@@ -161,24 +161,6 @@ class TestBrainFlowCatalogueGuard:
             adapter.connect()
         assert adapter.is_connected is False
 
-    def test_a_catalogued_local_board_passes_the_guard(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A local board passes the catalogue guard but stops before transport without its SDK."""
-        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-        from fluctara.devices.errors import DeviceNotIntegratedError
-        from fluctara.devices.neuro import brainflow_adapter
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        info = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
-        assert info.server_connectable is True
-        adapter = BrainFlowAdapter(info)
-        monkeypatch.setattr(brainflow_adapter, "HAS_BRAINFLOW", False)
-        with pytest.raises(RuntimeError) as failure:
-            adapter.connect(serial_port="/dev/null")
-        assert not isinstance(failure.value, DeviceNotIntegratedError)
-        assert "brainflow" in str(failure.value)
-
 
 # ---------------------------------------------------------------------------
 # EmotiBitAdapter

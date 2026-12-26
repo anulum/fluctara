@@ -24,7 +24,6 @@ import pytest
 
 from fluctara.contracts.device_bench import DeviceSessionCapture
 from fluctara.contracts.frames import SignalFrame
-from fluctara.devices.bench import replay as replay_module
 from fluctara.devices.bench.replay import (
     ReplayResult,
     decoded_content_digest,
@@ -140,14 +139,6 @@ def test_replay_refuses_an_unknown_preset_channel() -> None:
     payload["packets"][0]["channel"] = "brainflow:not_a_preset"
     with pytest.raises(ValueError, match="no BrainFlow preset"):
         replay_brainflow_capture(_sealed(payload), DEVICE_CATALOG[DeviceType.OPENBCI_CYTON])
-
-
-def test_replay_without_brainflow_installed_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Replay without BrainFlow installed fails closed."""
-    monkeypatch.setattr(replay_module, "HAS_BRAINFLOW", False)
-    capture = DeviceSessionCapture.model_validate(_payload())
-    with pytest.raises(RuntimeError, match="brainflow is required"):
-        replay_brainflow_capture(capture, DEVICE_CATALOG[DeviceType.OPENBCI_CYTON])
 
 
 def test_recorded_frames_without_a_rebuilt_counterpart_are_mismatches() -> None:

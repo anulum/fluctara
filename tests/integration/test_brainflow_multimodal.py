@@ -270,13 +270,6 @@ def test_dynamic_preset_discovery_and_adaptive_poll_intervals() -> None:
     emotibit_adapter = BrainFlowAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
     assert emotibit_adapter.stream_ids == ("brainflow:emotibit",)
 
-    old_has = brainflow_adapter.HAS_BRAINFLOW
-    try:
-        brainflow_adapter.HAS_BRAINFLOW = False
-        assert describe_brainflow_presets(BoardIds.SYNTHETIC_BOARD.value) == []
-    finally:
-        brainflow_adapter.HAS_BRAINFLOW = old_has
-
     adapter = BrainFlowAdapter(_synthetic_multimodal_device(), poll_interval_s=0.005)
     adapter.connect()
     try:

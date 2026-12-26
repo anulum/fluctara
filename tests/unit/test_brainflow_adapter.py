@@ -7,9 +7,8 @@
 # Fluctara — Test BrainFlow Neuro Adapter
 """Unit tests for the BrainFlow EEG adapter (devices/neuro/brainflow_adapter).
 
-The BrainFlow SDK and board hardware are unavailable in CI, so the adapter's
-board interaction is exercised by swapping the module-level HAS_BRAINFLOW flag
-and BoardShim/BrainFlowInputParams symbols for deterministic typed board stubs.
+Transport fault tests use typed boards to select failures during construction
+and polling. SDK absence is exercised in test_brainflow_unavailable.
 """
 
 from __future__ import annotations
@@ -162,25 +161,6 @@ def _connect_stub_adapter(
 
 class TestBrainFlowAdapter:
     """Lifecycle, import-fallback, and polling tests for BrainFlowAdapter."""
-
-    def test_connect_raises_without_brainflow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Absent brainflow degrades HAS_BRAINFLOW to False at import and refuses connect()."""
-        copy = fresh_copy(
-            brainflow_adapter,
-            monkeypatch,
-            modules={"brainflow": None, "brainflow.board_shim": None},
-        )
-        assert copy.HAS_BRAINFLOW is False
-        transport_errors = copy._TRANSPORT_ERRORS
-        assert transport_errors == (OSError,)
-        assert copy.describe_brainflow_presets(0) == []
-        with pytest.raises(RuntimeError, match="brainflow not installed"):
-            copy.BrainFlowAdapter(_make_info()).connect()
-
-        with _swap_attrs(brainflow_adapter, HAS_BRAINFLOW=False):
-            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
-            with pytest.raises(RuntimeError, match="brainflow not installed"):
-                adapter.connect()
 
     @pytest.mark.parametrize("crash_site", ["construction", "prepare_session"])
     def test_connect_degrades_import_crash_inside_brainflow(

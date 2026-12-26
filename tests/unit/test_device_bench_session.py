@@ -205,10 +205,3 @@ def test_host_version_strings_are_reduced_to_the_contract_alphabet() -> None:
     assert session._version_label("10.0 (build 22631)") == "10.0--build-22631-"
     assert session._version_label("+++") == "unknown"
     assert len(session._version_label("9" * 80)) == 64
-
-
-def test_a_missing_brainflow_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A missing BrainFlow is refused."""
-    monkeypatch.setattr(session, "HAS_BRAINFLOW", False)
-    with pytest.raises(RuntimeError, match="brainflow"):
-        synthetic_board_stand_in(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON])
