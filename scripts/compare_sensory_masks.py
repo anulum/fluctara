@@ -49,16 +49,30 @@ def pack_surface(indices: np.ndarray, nearest: np.ndarray) -> str:
     return base64.b64encode(packed.tobytes()).decode("ascii")
 
 
-def write_map(path: Path, data: dict[str, Any]) -> None:
+class MapSizeError(ValueError):
+    """The encoded HTML exceeds the requested byte budget."""
+
+
+def write_map(path: Path, data: dict[str, Any], *, max_bytes: int | None = None) -> None:
     """Atomically create a private self-contained review with no patient metadata."""
     template = Path(__file__).with_name("sensory_surface_map.html").read_text(encoding="utf-8")
-    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    encoder = json.JSONEncoder(allow_nan=False, separators=(",", ":"))
     marker = "<!--SURFACE_DATA-->"
     if template.count(marker) != 1:
         raise ValueError("Invalid surface map template")
+    before, after = template.split(marker)
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         temporary = Path(folder) / "map.html"
-        temporary.write_text(template.replace(marker, payload), encoding="utf-8")
+        with temporary.open("wb") as stream:
+            stream.write(before.encode("utf-8"))
+            # Keep only one encoded surface in memory alongside the source data.
+            for part in encoder.iterencode(data):
+                stream.write(part.replace("<", r"\u003c").encode("ascii"))
+                if max_bytes is not None and stream.tell() > max_bytes:
+                    raise MapSizeError
+            stream.write(after.encode("utf-8"))
+            if max_bytes is not None and stream.tell() > max_bytes:
+                raise MapSizeError
         temporary.chmod(0o600)
         os.link(temporary, path)
 
@@ -123,11 +137,18 @@ def main() -> None:
         help="Private offline 3D map with both surfaces and grid indices. Keep local.",
     )
     parser.add_argument(
+        "--check-viewer-limits",
+        action="store_true",
+        help="Require --surface-map to meet the atlas geometry and 48 MiB import limits",
+    )
+    parser.add_argument(
         "--require-distinct-masks",
         action="store_true",
         help="Reject matching selected organ voxels instead of warning",
     )
     args = parser.parse_args()
+    if args.check_viewer_limits and not args.surface_map:
+        parser.error("--check-viewer-limits requires --surface-map")
     from nibabel.filebasedimages import ImageFileError
     from nibabel.spatialimages import HeaderDataError
 
@@ -150,6 +171,13 @@ def main() -> None:
         parser.error("Invalid mask input. Check integer labels, units and grid transforms")
     if ref.shape != pred.shape or not np.allclose(affine, grid, rtol=0, atol=1e-5):
         parser.error("Mask grids differ")
+    basis = affine[:3, :3].tolist()
+    if args.check_viewer_limits:
+        # Match readReport's operation order near the determinant threshold.
+        (a, b, c), (d, e, f), (g, h, i) = basis
+        det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+        if abs(det) <= 1e-12 or np.any(np.abs(affine[:3, :3]) >= 10000):
+            parser.error("Grid basis outside atlas import limits")
     report = {}
     organs = {}
     for name in dict.fromkeys(args.organ):
@@ -174,6 +202,8 @@ def main() -> None:
             parser.error(f"Cannot compare {name}. Check surface size and geometry")
         del reference, candidate
         if path:
+            if args.check_viewer_limits and report[name]["hausdorff_mm"] > 10000:
+                parser.error(f"{name} Hausdorff distance exceeds the atlas limit of 10000 mm")
             organs[name] = {"metrics": report[name], **surfaces}
     try:
         result = json.dumps(report, allow_nan=False, indent=2)
@@ -181,7 +211,13 @@ def main() -> None:
         parser.error("Invalid mask metrics. Check the grid geometry")
     if path:
         try:
-            write_map(path, {"basis": affine[:3, :3].tolist(), "organs": organs})
+            write_map(
+                path,
+                {"basis": basis, "organs": organs},
+                max_bytes=48 * 1024 * 1024 if args.check_viewer_limits else None,
+            )
+        except MapSizeError:
+            parser.error("Surface map exceeds the atlas limit of 48 MiB. Select fewer organs")
         except OSError:
             parser.error("Cannot create surface map. Check the destination directory")
         except ValueError:

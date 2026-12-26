@@ -84,7 +84,20 @@ Open `human-holonomic-atlas/review.html` to import the complete HTML
 file. The viewer accepts up to 48 MiB, requires absolute basis entries
 below 10,000 and absolute determinant above 1e-12, and limits Hausdorff
 distance to 10,000 mm. These import limits are separate from the export
-schema. For a large file, export fewer organs per comparison.
+schema. Use the following command to check those limits before creating
+the private map.
+
+```sh
+python scripts/compare_sensory_masks.py reference.nii.gz candidate.nii.gz \
+  --organ Heart --organ Liver --surface-map review.html --check-viewer-limits
+```
+
+The 48 MiB budget covers the complete UTF-8 file, including the viewer
+and all selected organs. If the check fails, the command exits with
+status 2 without creating the requested map or printing metrics. For a
+large file, select fewer organs per comparison. Omit the flag for a
+standalone export outside these import limits. This check cannot verify
+anatomical orientation or establish that both scans belong to one person.
 
 ## Check a registered scan before opening Sensory
 

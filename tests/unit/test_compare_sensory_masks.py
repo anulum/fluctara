@@ -130,3 +130,72 @@ def test_damaged_surface_template(scans: tuple[Path, Path, Path]) -> None:
     assert result.returncode == 2
     assert "Invalid surface map template" in result.stderr
     assert not result.stdout and not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("step", "offset", "error"),
+    [(5000, 2, ""), (5001, 2, "Hausdorff"), (10000, 1, "basis"), (0.00001, 1, "basis")],
+)
+def test_viewer_limits(
+    scans: tuple[Path, Path, Path], step: float, offset: int, error: str
+) -> None:
+    """Keep standalone exports available when the atlas would refuse the geometry."""
+    nib = pytest.importorskip("nibabel")
+    ref, pred, out = scans
+    for i, path in enumerate((ref, pred)):
+        mask = np.zeros((8, 8, 8), dtype=np.uint8)
+        mask[1, 1, 1] = 5
+        mask[3 + i * offset, 4, 4] = 51
+        image = nib.Nifti1Image(mask, np.diag([step, step, step, 1]))
+        image.header.set_xyzt_units("mm")
+        nib.save(image, path)
+    result = review(ref, pred, out, "--check-viewer-limits")
+    if error:
+        assert result.returncode == 2 and error in result.stderr
+        assert not out.exists() and not result.stdout
+        result = review(ref, pred, out)
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["Heart"]["hausdorff_mm"] == pytest.approx(step * offset)
+    assert out.is_file()
+    assert set(out.parent.iterdir()) == {ref, pred, out}
+
+
+def test_map_byte_budget(tmp_path: Path) -> None:
+    """Include UTF-8 markup, escaped data and the closing tags in the cap."""
+    from scripts.compare_sensory_masks import MapSizeError, write_map
+
+    data = {"note": "µ</script>"}
+    template = SCRIPT.with_name("sensory_surface_map.html").read_text(encoding="utf-8")
+    payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")
+    expected = template.replace("<!--SURFACE_DATA-->", payload).encode()
+    out = tmp_path / "map.html"
+    for limit in (1, len(expected) - 1):
+        with pytest.raises(MapSizeError):
+            write_map(out, data, max_bytes=limit)
+        assert not list(tmp_path.iterdir())
+    write_map(out, data, max_bytes=len(expected))
+    assert out.read_bytes() == expected
+    assert out.stat().st_mode & 0o777 == 0o600
+
+
+def test_viewer_limits_require_map() -> None:
+    """A metrics-only call must not silently accept the viewer option."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(SCRIPT),
+            "ref.nii",
+            "pred.nii",
+            "--organ",
+            "Heart",
+            "--check-viewer-limits",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "--check-viewer-limits requires --surface-map" in result.stderr
+    assert not result.stdout
