@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -279,3 +280,93 @@ def test_series_byte_limit(series: list[str], capsys: pytest.CaptureFixture[str]
     with pytest.raises(SystemExit, match="2"):
         main(series[1:])
     assert not capsys.readouterr().out
+
+
+def test_private_phase_replay(series: list[str], tmp_path: Path) -> None:
+    """Bind measured voxels even when two masks have exactly the same visible interface."""
+    script = Path(__file__).resolve().parents[2] / "scripts/validate_sensory_motion.py"
+
+    def run(*args: str, reject: bool = False) -> bytes:
+        result = subprocess.run(
+            [sys.executable, "-B", str(script), *series[1:], *args],
+            capture_output=True,
+            check=False,
+            timeout=45,
+        )
+        assert str(tmp_path).encode() not in result.stdout + result.stderr
+        assert result.returncode == (2 if reject else 0)
+        if reject:
+            assert not result.stdout
+            assert b"recorded run" in result.stderr
+        return result.stdout
+
+    report = run()
+    receipt = run("--record-run")
+    record = json.loads(receipt)
+    validate_report("motion.validation-receipt", record)
+    canonical = json.dumps(json.loads(report), sort_keys=True, separators=(",", ":")).encode(
+        "ascii"
+    )
+    assert record["report_sha256"] == hashlib.sha256(canonical).hexdigest()
+    path = tmp_path / "receipt.json"
+    path.write_bytes(receipt)
+    verify = ("--verify-run", str(path))
+    assert run(*verify) == report
+    # Re-encoding and labels outside the selected structure do not change the measurement.
+    import nibabel as nib
+
+    target = nib.load(tmp_path / "target.nii")
+    assert isinstance(target, nib.Nifti1Image) and target.affine is not None
+    mask = np.asarray(target.dataobj).astype(np.uint16)
+    mask[mask == 0] = 3
+    copy = tmp_path / "renamed.nii.gz"
+    save_mask(copy, mask, target.affine)
+    series[series.index("--target") + 1] = f"50={copy}"
+    assert run(*verify) == report
+    save_mask(copy, np.where(mask == 2, 3, 2).astype(np.uint8), target.affine)
+    assert run() == report
+    run(*verify, reject=True)
+
+
+@pytest.mark.parametrize(
+    "change", ["fit", "held", "policy", "grid", "result", "extra", "duplicate", "oversize"]
+)
+def test_phase_receipt_mismatch(
+    series: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str], change: str
+) -> None:
+    """Never release a report on input drift or an invalid receipt."""
+    main([*series[1:], "--record-run"])
+    receipt = json.loads(capsys.readouterr().out)
+    if change in ("fit", "held"):
+        path = Path(series[1])
+        data = json.loads(path.read_bytes())
+        data["phases"]["50"][0 if change == "fit" else -1][0] += 0.01
+        path.write_text(json.dumps(data))
+    elif change == "policy":
+        series.append("--require-distinct-masks")
+    elif change == "grid":
+        import nibabel as nib
+
+        for name in ("ref.nii", "target.nii"):
+            image = nib.load(tmp_path / name)
+            assert isinstance(image, nib.Nifti1Image) and image.affine is not None
+            affine = image.affine.copy()
+            affine[0, 3] += 0.25
+            save_mask(tmp_path / name, np.asarray(image.dataobj).copy(), affine)
+    elif change == "result":
+        receipt["report_sha256"] = "0" * 64
+    elif change == "extra":
+        receipt["patient"] = "unexpected"
+    raw = json.dumps(receipt)
+    if change == "duplicate":
+        raw = '{"schema":"other",' + raw[1:]
+    if change == "oversize":
+        raw = raw.ljust(1025)
+    frozen = tmp_path / "private.json"
+    frozen.write_text(raw)
+    with pytest.raises(SystemExit, match="2"):
+        main([*series[1:], "--verify-run", str(frozen)])
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert str(tmp_path) not in streams.err
+    assert "Traceback" not in streams.err

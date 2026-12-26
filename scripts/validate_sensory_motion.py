@@ -44,6 +44,7 @@ if TYPE_CHECKING or __package__:
     from scripts.register_sensory_scan import (
         MotionField,
         fit_motion_field,
+        landmark_document,
         motion_series_landmarks,
         nifti_grid,
     )
@@ -51,6 +52,7 @@ else:  # run as a file from scripts/
     from register_sensory_scan import (
         MotionField,
         fit_motion_field,
+        landmark_document,
         motion_series_landmarks,
         nifti_grid,
     )
@@ -194,6 +196,12 @@ def validation_report(
     }
 
 
+def _digest(value: object) -> str:
+    """Hash compact, sorted JSON with non-finite values rejected."""
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
 def main(arguments: Sequence[str] | None = None) -> None:
     """Keep target masks out of training and retain poor fits in the report."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -208,6 +216,18 @@ def main(arguments: Sequence[str] | None = None) -> None:
         action="store_true",
         help="Reject identical selected-label voxels across phases instead of warning",
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--record-run",
+        action="store_true",
+        help="Emit a private replay receipt instead of the phase report",
+    )
+    mode.add_argument(
+        "--verify-run",
+        type=Path,
+        metavar="RECEIPT",
+        help="Emit the phase report only when inputs and results match a previous run",
+    )
     args = parser.parse_args(arguments)
     if args.label <= 0 or not 0 < args.margin_mm < float("inf"):
         parser.error("Specify a positive label and a finite positive edge margin")
@@ -219,9 +239,9 @@ def main(arguments: Sequence[str] | None = None) -> None:
     try:
         _evaluate(parser, args)
     except OSError:
-        parser.error("Cannot read motion input. Check the series and mask files")
+        parser.error("Cannot read motion input. Check the series, masks and receipt")
     except invalid:
-        parser.error("Invalid motion input. Check landmarks, mask geometry and labels")
+        parser.error("Invalid motion input. Check landmarks, mask geometry, labels and receipt")
 
 
 def _evaluate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -233,11 +253,15 @@ def _evaluate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None
     if len({(p.stat().st_dev, p.stat().st_ino) for _, p in inputs}) != len(inputs):
         parser.error("Use separate mask files for every phase")
     seen: dict[bytes, str] = {}
+    masks: dict[str, object] = {}
+    track = args.record_run or args.verify_run is not None
 
     def observe(phase: str, mask: np.ndarray, grid: np.ndarray) -> Boundary:
         # Compare only the selected label on the common grid. File encoding,
         # storage layout and other labels do not identify a new observation.
         digest = hashlib.sha256(np.ascontiguousarray(mask.T)).digest()
+        if track:
+            masks[phase] = [mask.shape, grid.tolist(), digest.hex()]
         if digest in seen:
             message = f"Identical selected mask in phases {seen[digest]} and {phase}"
             if args.require_distinct_masks:
@@ -274,12 +298,35 @@ def _evaluate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None
         observed = observe(phase, data == args.label, transform)
         del data
         phases[phase] = compare_phase(ref, observed, field, check)
-    print(
-        json.dumps(
-            validation_report(key, args.label, args.margin_mm, args.hold_out, ref, phases),
-            allow_nan=False,
-        )
-    )
+    report = validation_report(key, args.label, args.margin_mm, args.hold_out, ref, phases)
+    if track:
+        # Bind the evaluated arrays, without reopening inputs or retaining volumes.
+        receipt = {
+            "schema": "fluctara.motion.validation-receipt.v1",
+            "inputs_sha256": _digest(
+                {
+                    "reference": key,
+                    "label": args.label,
+                    "margin_mm": args.margin_mm,
+                    "held_out": args.hold_out,
+                    "require_distinct_masks": args.require_distinct_masks,
+                    "masks": masks,
+                    "landmarks": {
+                        phase: [fit.tolist(), check.tolist()]
+                        for phase, (fit, check) in splits.items()
+                    },
+                }
+            ),
+            "report_sha256": _digest(report),
+        }
+        if args.record_run:
+            print(json.dumps(receipt))
+            return
+        with args.verify_run.open("rb") as stream:
+            raw = stream.read(1025)
+        if len(raw) > 1024 or landmark_document(raw.decode("utf-8")) != receipt:
+            parser.error("Motion inputs or report differ from the recorded run")
+    print(json.dumps(report, allow_nan=False))
 
 
 if __name__ == "__main__":

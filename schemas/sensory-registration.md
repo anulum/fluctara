@@ -146,6 +146,43 @@ the weights or the acceptance threshold. The surface report gives the
 accepted bound. Comparisons should record the software revision because
 newly resolved cases can change the set of paired scores.
 
+## Repeating a phase mask comparison
+
+Use a [private run receipt](fluctara.motion.validation-receipt.v1.schema.json)
+to check an exact replay of the evaluated inputs and the phase report.
+Run the first command with the measured masks already available. Retain
+the receipt separately with the software revision and numerical environment.
+Use a new output file for each command and check its exit status.
+
+```sh
+umask 077
+set -C
+: "${STUDY:?Set STUDY to a private directory outside the repository}"
+set -- "$STUDY/series.json" --label 2 --hold-out 9 10 --margin-mm 3 \
+  --reference "10=$STUDY/ref.nii" --target "50=$STUDY/target.nii"
+python scripts/validate_sensory_motion.py "$@" --record-run > "$STUDY/run.json"
+python scripts/validate_sensory_motion.py "$@" --verify-run "$STUDY/run.json" > "$STUDY/report.json"
+```
+
+Only the second command emits a viewer report. A mismatch or malformed
+receipt stops output. Redirection can still create an empty file. Receipts
+are UTF-8 JSON up to 1024 bytes. Keep them private because matching digests
+can link repeated observations. This check does not establish study timing,
+subject identity, independence of masks or prior selection of landmarks.
+Use the separate cohort plan below for reference-only landmark planning.
+
+Both SHA-256 values cover compact ASCII JSON with sorted object keys,
+no extra whitespace, finite numbers and Python float rendering. The
+report digest covers the standard validation object. The input digest
+covers `reference`, `label`, `margin_mm`, `held_out` in supplied order,
+`require_distinct_masks`, `masks` and `landmarks`. Each phase in `masks`
+maps to its shape, decoded affine and lowercase SHA-256 of selected-label
+voxels as a three-item array. Hash one byte per voxel (0 or 1), first
+axis fastest. Each target in `landmarks` maps to the fit and held-out
+arrays of reference/target XYZ pairs in source row order. Paths, compression,
+other label values and unrequested phases are excluded. Different numerical
+libraries may change the last digits of a score and prevent an exact replay.
+
 ## Participant separation and held-out landmarks
 
 Use v2 for a study with one acquisition pair per declared participant.

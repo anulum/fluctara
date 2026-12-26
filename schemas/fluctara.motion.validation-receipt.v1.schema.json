@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "inputs_sha256",
+    "report_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.motion.validation-receipt.v1"
+    },
+    "inputs_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "report_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "description": "Private comparison of the evaluated phase inputs and report. Does not establish identity, independent acquisition or timing.",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.validation-receipt.v1.schema.json",
+  "title": "FLUCTARA — Phase mask validation receipt v1"
+}
