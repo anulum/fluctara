@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import base64
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -24,7 +25,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.api.v1.purchase_page_shell import RECOVERY_PATH, WITHDRAWAL_PATH
-from fluctara.commerce.purchase_custody import PurchaseCustody
+from fluctara.commerce.purchase_custody import PurchaseCustody, PurchaseCustodyError
 from fluctara.commerce.withdrawal import (
     MAX_STATEMENTS_PER_WINDOW,
     WithdrawalLimitReached,
@@ -90,6 +91,7 @@ def empty_shop(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def desk(empty_shop: Path, tmp_path: Path) -> Iterator[Desk]:
+    """Open a copy of the empty shop with a mail queue of its own."""
     engine = create_engine(sqlite_url_for_path(copy(empty_shop, tmp_path)))
     mail = SQLiteMailStore(str(tmp_path / "mail.db"))
     with sessionmaker(bind=engine, expire_on_commit=False)() as db:
@@ -147,6 +149,21 @@ def test_a_statement_is_sealed_and_confirmed_with_its_content_and_time(desk: Des
         FORM["email"],
         "support@fluctara.com",
     ]
+
+
+@pytest.mark.parametrize("size", [0, 5, 12, 13, 40])
+def test_a_damaged_sealed_value_is_refused(size: int) -> None:
+    """A value that was cut, also to less than a nonce, opens nothing."""
+    custody = PurchaseCustody(KEY)
+    sealed = custody.seal("Jana Příkladová, Instant Calm")
+    prefix, _, body = sealed.rpartition(":")
+    raw = base64.urlsafe_b64decode(body)
+    assert len(raw) > size
+    cut = f"{prefix}:{base64.urlsafe_b64encode(raw[:size]).decode()}"
+    with pytest.raises(PurchaseCustodyError, match="failed authentication"):
+        custody.unseal(cut)
+    with pytest.raises(PurchaseCustodyError, match="format is unsupported"):
+        custody.unseal(body)
 
 
 def test_the_support_address_learns_what_decides_about_the_right(desk: Desk) -> None:

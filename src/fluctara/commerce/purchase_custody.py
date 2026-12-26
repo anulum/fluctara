@@ -72,7 +72,7 @@ class PurchaseCustody:
         try:
             raw = base64.urlsafe_b64decode(value.removeprefix(_SEAL_PREFIX).encode())
             if len(raw) <= 12:
-                raise ValueError("sealed value is too short")
+                raise PurchaseCustodyError("purchase custody failed authentication")
             return self._cipher.decrypt(raw[:12], raw[12:], _SEAL_AAD).decode()
         except (InvalidTag, UnicodeDecodeError, ValueError) as exc:
             raise PurchaseCustodyError("purchase custody failed authentication") from exc
