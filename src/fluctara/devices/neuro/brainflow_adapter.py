@@ -101,6 +101,14 @@ from fluctara.devices.neuro.brainflow_neurosity import (
 from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.neuro.brainflow_synchroni import matches_recording, recording_quality
 from fluctara.devices.neuro.brainflow_transport import validate_live_selector
+from fluctara.devices.neuro.brainflow_wifi_recordings import (
+    CYTON_WIFI,
+    DAISY_WIFI,
+    NTL_WIFI,
+    SHIELD_RECORDINGS,
+    matches_shield_recording,
+    shield_recording_quality,
+)
 
 if TYPE_CHECKING:
     import brainflow.board_shim as board_shim
@@ -979,6 +987,38 @@ _RECORDING_ROWS: Mapping[tuple[int, int], Mapping[str, UnitCitation]] = MappingP
                 "marker_channel": _MARKER,
             }
         ),
+        (CYTON_WIFI, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV", LIBRARY_CODE, f"{_BF}openbci/cyton_wifi.cpp:106-110 (per-channel gain)"
+                ),
+                "accel_channels": UnitCitation(
+                    "g", LIBRARY_CODE, f"{_BF}openbci/cyton_wifi.cpp:70,131-138 (0.002 / 16)"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        (DAISY_WIFI, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV", LIBRARY_CODE, f"{_BF}openbci/cyton_daisy_wifi.cpp:118-137 (both banks)"
+                ),
+                "accel_channels": UnitCitation(
+                    "g", LIBRARY_CODE, f"{_BF}openbci/cyton_daisy_wifi.cpp:69,156-194 (0.002 / 16)"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        (NTL_WIFI, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}ntl/inc/ntl_wifi.h:7-12 (fixed gain 24), ntl/ntl_wifi.cpp:90-93",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
         (BIOLISTENER, 0): MappingProxyType(
             {
                 "eeg_channels": UnitCitation(
@@ -1028,6 +1068,12 @@ def _descriptor_rate(
     installed_version: str | None,
 ) -> float | None:
     """Resolve a rate only for descriptors whose board version permits streaming."""
+    if (
+        board_id is not None
+        and board_id in SHIELD_RECORDINGS
+        and not matches_shield_recording(board_id, preset, descr)
+    ):
+        return None
     if board_id == CROWN and not matches_crown(preset, descr):
         return None
     if board_id == BIOLISTENER and not matches_biolistener(preset, descr):
@@ -1156,6 +1202,13 @@ def parse_brainflow_descriptor(
             unit_ucum = cited.unit_ucum
             placeholder = cited.not_reported
         take(rows, modality, measure_id, unit_ucum, placeholder)
+    if board_id in SHIELD_RECORDINGS:
+        # Analog mode stores ADC counts without an engineering unit.
+        refused.append(
+            RefusedRows(
+                preset, "analog_channels", tuple(descr["analog_channels"]), RAW_COUNTS_UNCALIBRATED
+            )
+        )
     for descr_key in _BOARD_SPECIFIC_KEYS:
         rows = unseen(descr_key)
         if not rows:
@@ -1767,6 +1820,8 @@ class BrainFlowAdapter:
         quality.extend(not_reported_quality(state.layout, channels))
         if self._info.board_id == KNIGHT_IMU:
             quality.extend(knight_motion_quality(state.layout.channels, channels))
+        if self._info.board_id in SHIELD_RECORDINGS:
+            quality.append(shield_recording_quality(self._info.board_id))
         if self._info.board_id == CROWN:
             quality.append(
                 QualityAnnotation(

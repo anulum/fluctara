@@ -59,6 +59,7 @@ from fluctara.devices.frames import (
     signal_frame_to_device_data,
 )
 from fluctara.devices.neuro.brainflow_adapter import (
+    RAW_COUNTS_UNCALIBRATED,
     UNIT_NOT_CITED,
     BrainFlowAdapter,
     BrainFlowPlayback,
@@ -822,6 +823,86 @@ def test_biolistener_replays_native_sensor_events_and_marks_sentinel(tmp_path: P
         ("device.battery_voltage", "V"): {999, 3.75},
         ("event.marker", "1"): {13, -41},
     }
+
+
+_WIFI_SHIELDS = (
+    BoardIds.CYTON_WIFI_BOARD,
+    BoardIds.CYTON_DAISY_WIFI_BOARD,
+    BoardIds.NTL_WIFI_BOARD,
+)
+
+
+@pytest.mark.parametrize("board", _WIFI_SHIELDS)
+def test_wifi_shield_layout_requires_the_actual_recording_model(board: BoardIds) -> None:
+    """Preserve shared ExG inputs and refuse foreign, moved and unsupported rows."""
+    descr = BoardShim.get_board_descr(board.value)
+    for other in _WIFI_SHIELDS:
+        if other != board:
+            assert parse_brainflow_descriptor(0, descr, board_id=other.value) is None
+    for change in (
+        {"eeg_channels": descr["eeg_channels"][::-1]},
+        {"sampling_rate": 0},
+        {"timestamp_channel": descr["marker_channel"]},
+        {"analog_channels": [1, 2, 3]},
+    ):
+        assert parse_brainflow_descriptor(0, descr | change, board_id=board.value) is None
+    assert parse_brainflow_descriptor(1, descr, board_id=board.value) is None
+    layout = parse_brainflow_descriptor(
+        0, descr, board_id=board.value, exg_montage={1: "ecg", 2: "emg", 3: "eog"}
+    )
+    assert layout is not None
+    for row, measure in enumerate(("ecg.potential", "emg.potential", "eog.potential"), 1):
+        assert _rows(layout, measure) == (row,)
+        assert _units(layout, measure) == {"uV"}
+    assert _rows(layout, "eeg.potential") == tuple(descr["eeg_channels"][3:])
+    assert len(set(layout.row_indices)) == len(layout.row_indices)
+    assert layout.timestamp_channel == descr["timestamp_channel"]
+    expected = {("analog_channels", tuple(descr["analog_channels"]), RAW_COUNTS_UNCALIBRATED)}
+    if board == BoardIds.NTL_WIFI_BOARD:
+        expected.update(
+            {
+                ("accel_channels", (9, 10, 11), RAW_COUNTS_UNCALIBRATED),
+                ("battery_channel", (22,), UNIT_NOT_CITED),
+            }
+        )
+    assert {(r.descriptor_key, r.rows, r.reason) for r in layout.refused} == expected
+
+
+@pytest.mark.parametrize("board", _WIFI_SHIELDS)
+def test_wifi_shield_recordings_replay_signed_values_without_live_access(
+    tmp_path: Path, board: BoardIds
+) -> None:
+    """Exercise the native playback board and verify every channel against its source row."""
+    descr = BoardShim.get_board_descr(board.value)
+    info = _local_board(board, descr["name"])
+    assert BrainFlowAdapter(info).connection_layouts() == []
+    with pytest.raises(DeviceHasNoStreamError):
+        BrainFlowAdapter(info).connect()
+
+    def fill(data: np.ndarray, descriptor: dict[str, Any]) -> None:
+        for row in range(1, descriptor["timestamp_channel"]):
+            data[row] = (-1) ** row * row / 8
+        data[descriptor["marker_channel"]] = 17
+
+    path = _recording(tmp_path / "shield.csv", board, 0, 1.0, fill)
+    _replay(info, BrainFlowPlayback({0: path}), until=lambda: _samples_of("eeg.potential") >= 100)
+    expected = [
+        (f"eeg.channel.{row}", "uV", (-1) ** row * row / 8) for row in descr["eeg_channels"]
+    ]
+    if board != BoardIds.NTL_WIFI_BOARD:
+        expected.extend(
+            (f"accel.channel.{row}", "g", (-1) ** row * row / 8) for row in descr["accel_channels"]
+        )
+    expected.append((f"marker.channel.{descr['marker_channel']}", "1", 17.0))
+    for frame in _FRAMES:
+        assert [(ch.channel_id, ch.unit_ucum) for ch in frame.channels] == [
+            (name, unit) for name, unit, _ in expected
+        ]
+        for values, (_, _, value) in zip(signal_frame_channels(frame), expected, strict=True):
+            assert set(values) == {value}
+        assert all(channel.body_site is None for channel in frame.channels)
+        code = "gain_assumed" if board == BoardIds.NTL_WIFI_BOARD else "accel_freshness_unverified"
+        assert any(note.code == code for note in frame.quality)
 
 
 def test_file_events_and_source_clock_reach_capture_and_frames(tmp_path: Path) -> None:

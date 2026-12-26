@@ -377,6 +377,33 @@ It does not open a live connection to those boards. Ganglion WiFi uses
 [an experimental acceleration factor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/inc/ganglion_wifi.h#L12)
 in BrainFlow (checked 2026-12-26).
 
+**WiFi shield recordings** (sources checked 2026-12-26)
+
+The offline adapter reads the default presets of Cyton WiFi (5), Cyton
+Daisy WiFi (6) and NTL WiFi (50). These boards have no live connection
+or catalogue entry. Each shared electrical input appears once, as EEG
+unless a montage assigns it to ECG, EMG or EOG. Analog channels hold
+uncalibrated counts and appear in `refused`.
+
+- [Cyton WiFi](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/cyton_wifi.cpp#L106-L138)
+  and [Daisy WiFi](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/cyton_daisy_wifi.cpp#L112-L194)
+  apply each channel's gain and store microvolts. The adapter preserves
+  both banks of eight Daisy inputs. Acceleration uses the
+  [OpenBCI scale](https://docs.openbci.com/Cyton/CytonDataFormat/) in g.
+  Frames carry `accel_freshness_unverified` because values can persist
+  between motion updates.
+- [NTL WiFi](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/ntl/inc/ntl_wifi.h#L7-L13)
+  uses a fixed 4.5 V reference and gain of 24 in its microvolt conversion.
+  Frames carry `gain_assumed`. Check the settings in the acquisition log.
+  The [driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/ntl/ntl_wifi.cpp#L87-L130)
+  uses byte 28 for both motion and battery. Neither has a verified unit
+  here, so the adapter excludes both.
+
+**BrainAlive** (checked 2026-12-26). The [handshake](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainalive/brainalive.cpp#L25-L31)
+supplies two gains and a reference voltage. The [EEG conversion](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainalive/brainalive.cpp#L405-L427)
+multiplies the reference by 1000 without specifying its input unit.
+The adapter declines this preset until the reference unit is documented.
+
 **Neurosity headset identification** (sources checked 2026-12-26)
 
 The [OSC raw feed](https://docs.neurosity.co/docs/api/osc/) uses 250 Hz for
