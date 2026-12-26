@@ -459,6 +459,13 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/billing/portal",
+      "sources": [
+        "src/lib/api-client/membership.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/billing/subscription",
       "sources": [
@@ -1719,6 +1726,13 @@
       "path": "/api/v1/protocols/vagus/generate",
       "sources": [
         "src/components/VagalPlayer.tsx"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public-purchases/withdraw",
+      "sources": [
+        "src/app/membership/page.tsx"
       ]
     },
     {
