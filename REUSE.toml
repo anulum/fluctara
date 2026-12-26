@@ -94,6 +94,7 @@ path = [
     ".devcontainer/requirements-build-py3.14.txt",
     "deploy/requirements-uv.txt",
     "requirements/ci/requirements-ci-browser-py3.14.txt",
+    "requirements/ci/requirements-ci-imaging-py3.12.txt",
     "requirements/ci/requirements-ci-docs-py3.14.txt",
     "requirements/ci/requirements-ci-hdf5-py3.14.txt",
     "requirements/ci/requirements-ci-hdf5-py3.15.txt",

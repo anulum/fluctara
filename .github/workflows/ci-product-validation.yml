@@ -126,3 +126,23 @@ jobs:
             exit 1
           fi
         timeout-minutes: 20
+
+      # The offline registration command supports Python 3.12 without the server.
+      # Its marching-cubes dependency needs NumPy <2.5. Keep the browser stack intact.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Verify offline DICOM and NIfTI registration without skips
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          python -m pip install --require-hashes --only-binary=:all: \
+            -r requirements/ci/requirements-ci-imaging-py3.12.txt
+          # The repository-wide conftest starts the Python 3.14 application.
+          python -m pytest --confcutdir=tests/unit tests/unit/test_sensory_registration.py \
+            tests/unit/test_sensory_motion.py -q -rs --timeout=300 2>&1 | tee "$RUNNER_TEMP/registration.log"
+          if grep -q 'skipped' "$RUNNER_TEMP/registration.log"; then
+            echo "::error::Registration tests skipped. Check the imaging environment."
+            exit 1
+          fi
