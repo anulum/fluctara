@@ -521,8 +521,18 @@ class DeviceOrchestrator:
             conn = self._connections.get(device_id)
             if conn is None or (owner is not None and conn.owner != owner):
                 raise KeyError(f"No device with id: {device_id}")
-            del self._connections[device_id]
-            self._forget_latest_locked(device_id, conn)
+            self._detach_locked(device_id)
+        self._stop_connection(conn)
+
+    def _detach_locked(self, device_id: str) -> DeviceConnection:
+        """Remove the connection and its latest frame while holding the registry lock."""
+        conn = self._connections.pop(device_id)
+        self._forget_latest_locked(device_id, conn)
+        return conn
+
+    @staticmethod
+    def _stop_connection(conn: DeviceConnection) -> None:
+        """Stop workers outside the registry lock so pending callbacks can finish."""
         if conn.synthetic is not None:
             conn.synthetic.stop()
         if conn.adapter is not None:
@@ -599,14 +609,13 @@ class DeviceOrchestrator:
             if owner is None or loss["owner"] == owner
         ]
 
-    def _physical_ids(self, owner: str) -> list[str]:
-        """Name the open connections of ``owner`` that no synthetic source feeds."""
-        with self._lock:
-            return [
-                device_id
-                for device_id, connection in self._connections.items()
-                if connection.owner == owner and connection.synthetic is None
-            ]
+    def _physical_ids_locked(self, owner: str) -> list[str]:
+        """Select the account's physical and recording connections under the registry lock."""
+        return [
+            device_id
+            for device_id, connection in self._connections.items()
+            if connection.owner == owner and connection.synthetic is None
+        ]
 
     def physical_count(self, owner: str) -> int:
         """Count the physical devices of one account that are open now.
@@ -621,14 +630,20 @@ class DeviceOrchestrator:
         int
             Open connections without the synthetic sources.
         """
-        return len(self._physical_ids(owner))
+        with self._lock:
+            return len(self._physical_ids_locked(owner))
 
     def disconnect_physical(self, owner: str) -> int:
-        """Disconnect every physical device owned by one account."""
-        device_ids = self._physical_ids(owner)
-        for device_id in device_ids:
-            self.disconnect(device_id, owner=owner)
-        return len(device_ids)
+        """Detach all physical and recording sources before waiting for any worker."""
+        with self._lock:
+            connections = [
+                self._detach_locked(device_id) for device_id in self._physical_ids_locked(owner)
+            ]
+        # A driver failure must not prevent the remaining sessions from closing.
+        with contextlib.ExitStack() as cleanup:
+            for conn in reversed(connections):
+                cleanup.callback(self._stop_connection, conn)
+        return len(connections)
 
     def forget_biometrics(self, owner: str) -> int:
         """Stop physical biometric streams and clear cached frames for ``owner``.

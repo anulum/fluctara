@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, suppress
 from dataclasses import replace
 from pathlib import Path
 from queue import Queue
@@ -346,6 +348,57 @@ def test_every_advertised_preset_delivers_an_owned_simulated_frame(
     finally:
         manager.remove_listener(events)
         manager.disconnect(result["device_id"], owner="alice")
+
+
+def test_withdrawal_detaches_all_recordings_before_waiting_for_a_worker(tmp_path: Path) -> None:
+    """A concurrent close must not interrupt withdrawal or strand the third recording."""
+    checking = threading.Event()
+    resume = threading.Event()
+    caller = threading.current_thread()
+
+    def granted(owner: str) -> bool:
+        """Hold the first playback callback inside the consent query until withdrawal."""
+        if owner == "alice" and threading.current_thread() is not caller and not checking.is_set():
+            checking.set()
+            return resume.wait(30)
+        return True
+
+    manager = DeviceOrchestrator(biometric_consent_checker=granted)
+
+    def start(board: int, owner: str) -> str:
+        """Give each native playback session a distinct file."""
+        playback = BrainFlowPlayback({0: _file(tmp_path, board)})
+        return str(manager.connect_recording(board, playback, owner=owner)["device_id"])
+
+    try:
+        first = start(3, "alice")
+        assert checking.wait(10)
+        second = start(0, "alice")
+        third = start(64, "alice")
+        other = start(7, "bob")
+        _wait_for(lambda: manager.latest_data(owner="bob") is not None)
+        _wait_for(lambda: manager.latest_data(owner="alice") is not None)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            withdrawal = pool.submit(manager.forget_biometrics, "alice")
+            try:
+                _wait_for(lambda: manager.owner_of(first) is None)
+                with suppress(KeyError):
+                    manager.disconnect(second, owner="alice")
+                remaining = manager.owner_of(third)
+                latest = manager.latest_data(owner="alice")
+            finally:
+                resume.set()
+            assert withdrawal.result(timeout=10) == 3
+        assert remaining is None and latest is None
+        assert manager.physical_count("alice") == 0
+        assert manager.latest_data(owner="alice") is None
+        assert manager.forget_biometrics("alice") == 0
+        assert manager.owner_of(other) == "bob"
+        assert manager.latest_data(owner="bob") is not None
+    finally:
+        resume.set()
+        manager.forget_biometrics("alice")
+        manager.forget_biometrics("bob")
 
 
 def test_scoped_listener_does_not_evict_another_accounts_recording(tmp_path: Path) -> None:
