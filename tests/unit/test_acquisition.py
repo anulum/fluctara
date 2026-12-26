@@ -158,5 +158,17 @@ def test_bounds_and_invalid_inputs_fail_closed() -> None:
             _observe(monitor, _frame(epoch=f"epoch-{index}"), stream="a").state
             is AcquisitionState.NEW_EPOCH
         )
-    with pytest.raises(ValueError, match="epoch capacity"):
-        _observe(monitor, _frame(epoch="epoch-16"), stream="a")
+
+
+def test_a_device_can_be_paired_more_often_than_epochs_are_remembered() -> None:
+    """The oldest epoch makes room, and every remembered one still cannot return."""
+    monitor = AcquisitionMonitor()
+    assert _observe(monitor, _frame(epoch="epoch-0")).state is AcquisitionState.CONTIGUOUS
+    for index in range(1, 40):
+        started = _observe(monitor, _frame(epoch=f"epoch-{index}"))
+        assert started.state is AcquisitionState.NEW_EPOCH
+        following = _observe(monitor, _frame(sequence=2, ticks=200, epoch=f"epoch-{index}"))
+        assert following.state is AcquisitionState.CONTIGUOUS
+    for index in range(24, 39):
+        returned = _observe(monitor, _frame(sequence=3, ticks=300, epoch=f"epoch-{index}"))
+        assert returned.state is AcquisitionState.OUT_OF_ORDER

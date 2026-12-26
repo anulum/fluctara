@@ -106,6 +106,9 @@ class AcquisitionMonitor:
     def __init__(self, *, max_streams: int = 128) -> None:
         """Track up to ``max_streams`` streams (1–1024, else ``ValueError``), 16 epochs each.
 
+        A device starts a new epoch each time it is paired. The seventeenth epoch of a stream
+        replaces the oldest one, so a device can be paired as often as a person wants.
+
         Parameters
         ----------
         max_streams : int
@@ -122,7 +125,7 @@ class AcquisitionMonitor:
         self._max_streams = max_streams
         self._max_epochs_per_stream = 16
         self._cursors: dict[str, _Cursor] = {}
-        self._seen_epochs: dict[str, set[str]] = {}
+        self._seen_epochs: dict[str, dict[str, None]] = {}
 
     def observe(
         self,
@@ -166,7 +169,7 @@ class AcquisitionMonitor:
         cursor = self._cursors.get(stream_key)
         sequence = parsed.time.sequence
         digest = hashlib.sha256(parsed.model_dump_json(by_alias=True).encode("utf-8")).hexdigest()
-        state = self._classify(parsed, cursor, self._seen_epochs.get(stream_key, set()), digest)
+        state = self._classify(parsed, cursor, self._seen_epochs.get(stream_key, {}), digest)
         if (
             state
             in {
@@ -178,16 +181,16 @@ class AcquisitionMonitor:
             }
             and sequence is not None
         ):
-            seen_epochs = self._seen_epochs.setdefault(stream_key, set())
+            seen_epochs = self._seen_epochs.setdefault(stream_key, {})
             if (
                 parsed.time.epoch_id not in seen_epochs
                 and len(seen_epochs) >= self._max_epochs_per_stream
             ):
-                raise ValueError("acquisition monitor epoch capacity exhausted")
+                del seen_epochs[next(iter(seen_epochs))]
             self._cursors[stream_key] = _Cursor(
                 parsed.time.epoch_id, sequence, parsed.time.ticks, digest
             )
-            seen_epochs.add(parsed.time.epoch_id)
+            seen_epochs[parsed.time.epoch_id] = None
         return self._observation(
             state=state,
             frame=parsed,
@@ -199,7 +202,7 @@ class AcquisitionMonitor:
     def _classify(
         frame: SignalFrame,
         cursor: _Cursor | None,
-        seen_epochs: set[str],
+        seen_epochs: dict[str, None],
         digest: str,
     ) -> AcquisitionState:
         """Classify frame continuity against the cursor and previously observed epochs."""

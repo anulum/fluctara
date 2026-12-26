@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Mapping
+import uuid
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
@@ -229,6 +231,7 @@ def _live_ble_rr_frame_payload(
     den: int = 1,
     *,
     simulated: bool = True,
+    epoch: str = "ep-ble",
 ) -> dict[str, object]:
     from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
@@ -238,7 +241,7 @@ def _live_ble_rr_frame_payload(
         source_kind="wearable.ble",
         channels=[SignalChannel("rr", "cardiac.rr", "ms")],
         sample_rate_hz=1,
-        epoch_id="ep-ble",
+        epoch_id=epoch,
         simulated=simulated,
     ).build([[840.0, 860.0]], ticks=sequence * 1_000_000_000, sequence=sequence)
     payload: dict[str, object] = frame.model_dump(mode="json", by_alias=True)
@@ -310,6 +313,25 @@ def test_ws_devices_sensor_bus_configure_ingest_summary_and_unplug(
     finally:
         reset_rights_store()
         reset_coordinators()
+
+
+def test_a_sensor_shows_its_readings_after_every_pairing(
+    app: FastAPI, grant_biometrics: Callable[[str], None]
+) -> None:
+    """The socket stays open and admits the second frame, also at the twentieth pairing."""
+    owner = uuid.uuid4().hex
+    grant_biometrics(owner)
+    address = f"/ws/devices?token={create_token(owner, _AUTH_SECRET)}"
+    with TestClient(app).websocket_connect(address) as ws:
+        for pairing in range(20):
+            admitted = []
+            for sequence in (1, 2):
+                frame = _live_ble_rr_frame_payload(sequence, epoch=f"pairing-{pairing}")
+                ws.send_json({"action": "ingest_frame", "frame": frame})
+                admitted.append(ws.receive_json()["admitted"])
+            assert admitted == [pairing == 0, True]
+            ws.send_json({"action": "unplug_sensor_stream", "stream_id": "ble.hr"})
+            assert ws.receive_json()["type"] == "sensor_stream_unplugged"
 
 
 def test_ws_devices_sensor_bus_validation_and_engine_fault_refusals(
