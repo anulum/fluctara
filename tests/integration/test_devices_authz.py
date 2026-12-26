@@ -18,12 +18,15 @@ and the owner is never affected by another account."""
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Iterator
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from brainflow.board_shim import BoardShim, BrainFlowInputParams
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -469,6 +472,20 @@ def _known_descriptor(catalogue_type: str = "muse_2") -> dict[str, Any]:
     return descriptor
 
 
+@pytest.fixture
+def serial_endpoint() -> Iterator[tuple[str, BoardShim]]:
+    """Observe the native FreeEEG32 session on a private serial endpoint."""
+    with ExitStack() as cleanup:
+        master, slave = os.openpty()
+        cleanup.callback(os.close, master)
+        cleanup.callback(os.close, slave)
+        params = BrainFlowInputParams()
+        params.serial_port = os.ttyname(slave)
+        board = BoardShim(DEVICE_CATALOG[DeviceType.FREEEEG32].board_id, params)
+        assert not board.is_prepared()
+        yield params.serial_port, board
+
+
 class TestPhysicalConnectThroughDescriptor:
     """The REST and WebSocket paths the app uses for a physical device, end to end."""
 
@@ -481,75 +498,72 @@ class TestPhysicalConnectThroughDescriptor:
         )
         assert response.status_code == 200, response.text
 
+    def _register(self, client: TestClient) -> None:
+        """Publish a serial capability to the test account through discovery."""
+        descriptor = _known_descriptor("freeeeg32")
+        descriptor["permissions"][0]["scope"] = "serial sensor input"
+        reply = client.post(
+            "/api/v1/capabilities/devices", json=descriptor, headers=_auth(client, _ALICE)
+        )
+        assert reply.status_code == 200, reply.text
+
     def test_rest_connects_a_discovered_device_with_an_unqualified_adapter(
-        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self, app_client: TestClient, serial_endpoint: tuple[str, BoardShim]
     ) -> None:
-        """A recorded descriptor lets REST connect a physical device as unqualified."""
-        from unittest.mock import MagicMock
-
-        adapter = MagicMock()
-        monkeypatch.setattr(
-            "fluctara.devices.orchestrator.BrainFlowAdapter", MagicMock(return_value=adapter)
-        )
+        """A matching descriptor lets REST open and release a native unqualified board."""
         client = app_client
-        recorded = client.post(
-            "/api/v1/capabilities/devices", json=_known_descriptor(), headers=_auth(client, _ALICE)
-        )
-        assert recorded.status_code == 200, recorded.text
+        port, board = serial_endpoint
+        self._register(client)
         self._grant_devices(client, _ALICE)
-
-        missing = client.post(
-            "/api/v1/devices/connect", json={"device_type": "muse_2"}, headers=_auth(client, _ALICE)
-        )
+        request = {"device_type": "freeeeg32", "serial_port": port}
+        headers = _auth(client, _ALICE)
+        route = "/api/v1/devices/connect"
+        missing = client.post(route, json=request, headers=headers)
         assert missing.status_code == 409
         assert "discovered capability descriptor" in missing.json()["detail"]
         unknown = client.post(
-            "/api/v1/devices/connect",
-            json={"device_type": "muse_2", "discovery_device_id": "device_missing"},
-            headers=_auth(client, _ALICE),
+            route, json={**request, "discovery_device_id": "device_missing"}, headers=headers
         )
         assert unknown.status_code == 404
         mismatch = client.post(
-            "/api/v1/devices/connect",
+            route,
             json={"device_type": "muse_s", "discovery_device_id": "device_alpha"},
-            headers=_auth(client, _ALICE),
+            headers=headers,
         )
         assert mismatch.status_code == 409
         assert "does not match" in mismatch.json()["detail"]
+        assert not board.is_prepared()
 
         connected = client.post(
-            "/api/v1/devices/connect",
-            json={"device_type": "muse_2", "discovery_device_id": "device_alpha"},
-            headers=_auth(client, _ALICE),
+            route, json={**request, "discovery_device_id": "device_alpha"}, headers=headers
         )
         assert connected.status_code == 200, connected.text
         body = connected.json()
         assert body["qualification"] == "adapter_implemented_unqualified"
         assert body["capability_device_id"] == "device_alpha"
-        adapter.connect.assert_called_once()
+        assert board.is_prepared()
+        stopped = client.post(
+            "/api/v1/devices/disconnect", json={"device_id": body["device_id"]}, headers=headers
+        )
+        assert stopped.status_code == 200
+        assert not board.is_prepared()
 
     def test_rest_reports_an_adapter_failure_without_a_connection(
-        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self, app_client: TestClient, tmp_path: Path
     ) -> None:
-        """An adapter failure is reported and leaves no connection."""
-        from unittest.mock import MagicMock
-
-        adapter = MagicMock()
-        adapter.connect.side_effect = RuntimeError("brainflow not installed")
-        monkeypatch.setattr(
-            "fluctara.devices.orchestrator.BrainFlowAdapter", MagicMock(return_value=adapter)
-        )
+        """A missing serial endpoint produces a fixed 503 without creating a connection."""
         client = app_client
-        client.post(
-            "/api/v1/capabilities/devices", json=_known_descriptor(), headers=_auth(client, _ALICE)
-        )
+        self._register(client)
         self._grant_devices(client, _ALICE)
         failed = client.post(
             "/api/v1/devices/connect",
-            json={"device_type": "muse_2", "discovery_device_id": "device_alpha"},
+            json={
+                "device_type": "freeeeg32",
+                "discovery_device_id": "device_alpha",
+                "serial_port": str(tmp_path / "missing"),
+            },
             headers=_auth(client, _ALICE),
         )
-        # The driver fault is server setup: logged, never shown to the caller.
         assert (failed.status_code, failed.json()) == (
             503,
             {"detail": "The device could not be connected right now. Please try again later."},
@@ -563,6 +577,7 @@ class TestPhysicalConnectThroughDescriptor:
         app_client: TestClient,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
+        serial_endpoint: tuple[str, BoardShim],
     ) -> None:
         """WebSocket physical connect requires PUR-DEVICE and stops on withdrawal."""
         from fluctara.api.v1.privacy import reset_rights_store
@@ -571,57 +586,28 @@ class TestPhysicalConnectThroughDescriptor:
         monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
         reset_rights_store()
 
-        class _StubAdapter:
-            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
-                self.disconnected = False
-
-            def connect(self, *_args: Any, **_kwargs: Any) -> None:
-                return None
-
-            def disconnect(self) -> None:
-                self.disconnected = True
-
-            def start_stream(self, *_args: Any, **_kwargs: Any) -> None:
-                return None
-
-            def stop_stream(self) -> None:
-                return None
-
-        adapters: list[_StubAdapter] = []
-
-        def _make_adapter(*args: Any, **kwargs: Any) -> _StubAdapter:
-            inst = _StubAdapter(*args, **kwargs)
-            adapters.append(inst)
-            return inst
-
-        monkeypatch.setattr("fluctara.devices.orchestrator.BrainFlowAdapter", _make_adapter)
         client = app_client
+        port, board = serial_endpoint
+        request = {
+            "action": "connect",
+            "device_type": "freeeeg32",
+            "discovery_device_id": "device_alpha",
+            "serial_port": port,
+        }
         try:
-            client.post(
-                "/api/v1/capabilities/devices",
-                json=_known_descriptor(),
-                headers=_auth(client, _ALICE),
-            )
+            self._register(client)
             with client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
                 # Without PUR-DEVICE, physical connect is refused with privacy_choice_required.
-                ws.send_json(
-                    {
-                        "action": "connect",
-                        "device_type": "muse_2",
-                        "discovery_device_id": "device_alpha",
-                    }
-                )
+                ws.send_json(request)
                 assert ws.receive_json() == DEVICE_CHOICE_REQUIRED
-                assert adapters == []
+                assert not board.is_prepared()
 
                 # Grant PUR-DEVICE and verify unknown descriptor refusal + valid connect.
                 self._grant_devices(client, _ALICE)
                 # A text flag must never open a discovered device, even with consent.
                 ws.send_json(
                     {
-                        "action": "connect",
-                        "device_type": "muse_2",
-                        "discovery_device_id": "device_alpha",
+                        **request,
                         "allow_unqualified_device": "false",
                     }
                 )
@@ -629,25 +615,23 @@ class TestPhysicalConnectThroughDescriptor:
                     "type": "error",
                     "msg": "Invalid connection field: allow_unqualified_device",
                 }
-                assert adapters == []
-                ws.send_json(
-                    {
-                        "action": "connect",
-                        "device_type": "muse_2",
-                        "discovery_device_id": "device_nope",
-                    }
-                )
+                assert not board.is_prepared()
+                ws.send_json({**request, "discovery_device_id": "device_nope"})
                 assert ws.receive_json()["type"] == "error"
-                ws.send_json(
-                    {
-                        "action": "connect",
-                        "device_type": "muse_2",
-                        "discovery_device_id": "device_alpha",
-                    }
-                )
+                ws.send_json({**request, "serial_port": str(tmp_path / "missing")})
+                assert ws.receive_json() == {
+                    "type": "error",
+                    "msg": "The device could not be connected right now. Please try again later.",
+                }
+                ws.send_json({"action": "status"})
+                assert ws.receive_json()["connections"] == {}
+                assert not board.is_prepared()
+                ws.send_json(request)
                 reply = ws.receive_json()
                 assert reply["type"] == "connected"
                 assert reply["qualification"] == "adapter_implemented_unqualified"
+                assert reply["capability_device_id"] == "device_alpha"
+                assert board.is_prepared()
                 physical_id = reply["device_id"]
 
                 # Connect a synthetic device on the same socket so withdrawal must spare it.
@@ -664,7 +648,7 @@ class TestPhysicalConnectThroughDescriptor:
                 )
                 assert withdrawn.status_code == 200
                 assert withdrawn.json() == {"withdrawn": True}
-                assert len(adapters) == 1 and adapters[0].disconnected is True
+                assert not board.is_prepared()
 
                 ws.send_json({"action": "status"})
                 status_reply = ws.receive_json()
@@ -674,17 +658,12 @@ class TestPhysicalConnectThroughDescriptor:
                 assert synthetic_id in status_reply["connections"]
 
                 # Re-connecting a physical device after withdrawal reports the withdrawn reason.
-                ws.send_json(
-                    {
-                        "action": "connect",
-                        "device_type": "muse_2",
-                        "discovery_device_id": "device_alpha",
-                    }
-                )
+                ws.send_json(request)
                 refused_after = ws.receive_json()
                 while refused_after["type"] == "eeg_data":
                     refused_after = ws.receive_json()
                 assert refused_after == device_choice_required_frame("withdrawn")
                 assert refused_after["reason"] == "withdrawn"
+                assert not board.is_prepared()
         finally:
             reset_rights_store()

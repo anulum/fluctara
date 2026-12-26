@@ -167,6 +167,7 @@ def connect_device(
         DeviceNotIntegratedError,
         LocalHardwareRuntimeRequiredError,
     )
+    from fluctara.devices.neuro.brainflow_adapter import DEVICE_CONNECT_ERRORS
 
     try:
         dt = DeviceType(req.device_type)
@@ -207,7 +208,7 @@ def connect_device(
         raise HTTPException(400, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(400, refusal_detail(exc, "Unable to connect this device")) from None
-    except RuntimeError as exc:
+    except DEVICE_CONNECT_ERRORS as exc:
         # A missing driver or an unusable board names server setup; log it instead.
         logger.warning("device connect unavailable: %s", exc)
         raise HTTPException(503, DEVICE_CONNECT_UNAVAILABLE) from None

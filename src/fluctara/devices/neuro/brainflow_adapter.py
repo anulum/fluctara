@@ -156,6 +156,11 @@ _TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
     (BrainFlowError, OSError) if HAS_BRAINFLOW else (OSError,)
 )
 
+#: Connection failures whose driver diagnostics must stay out of client responses.
+DEVICE_CONNECT_ERRORS: tuple[type[Exception], ...] = (
+    (RuntimeError, BrainFlowError) if HAS_BRAINFLOW else (RuntimeError,)
+)
+
 #: Minimum permitted adaptive poll interval (4 ms) to bound CPU wakeups.
 MIN_POLL_INTERVAL_S = 0.004
 #: Maximum permitted poll interval (250 ms).

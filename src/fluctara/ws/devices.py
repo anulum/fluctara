@@ -335,6 +335,7 @@ def _connect_device(
         DeviceNotIntegratedError,
         LocalHardwareRuntimeRequiredError,
     )
+    from fluctara.devices.neuro.brainflow_adapter import DEVICE_CONNECT_ERRORS
 
     try:
         request = ConnectRequest.model_validate(msg)
@@ -375,7 +376,7 @@ def _connect_device(
         return [biometric_choice_required_frame(reason)], False
     except (DeviceNotIntegratedError, LocalHardwareRuntimeRequiredError, ValueError) as exc:
         return [{"type": "error", "msg": str(exc)}], False
-    except RuntimeError as exc:
+    except DEVICE_CONNECT_ERRORS as exc:
         # A missing driver or an unusable board names server setup; log it instead.
         logger.warning("device connect unavailable: %s", exc)
         return [{"type": "error", "msg": DEVICE_CONNECT_UNAVAILABLE}], False
