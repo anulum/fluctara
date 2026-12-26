@@ -7,7 +7,8 @@
 # Fluctara — Sale terms and statutory rights notice tests
 """That unfinished legal pages cannot publish and released terms stay exact.
 
-The owner supplied the seller facts and approved the self-release on 2026-09-04.
+The owner supplied the supplier facts and approved the self-release on 2026-09-04, and
+decided the refund rules and the names of supplier and seller on 2026-12-25.
 These tests keep the unresolved-placeholder holding mechanism while pinning the
 released versions and the parts of the text that are load-bearing rather than
 editorial.
@@ -17,6 +18,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from bs4 import BeautifulSoup
+from tools.public_purchase_controls import CONSENT_CONTROLS
 from tools.public_topic_content import (
     OWNER_PLACEHOLDER,
     STATUTORY_RIGHTS,
@@ -29,6 +32,11 @@ from tools.public_topic_content import (
     TopicPage,
 )
 from tools.public_topic_site import held_as_draft, render
+
+from fluctara.commerce.purchase_policy import (
+    PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
+    PURCHASE_TERMS_VERSION,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "docs/site"
@@ -119,18 +127,46 @@ def test_the_notice_says_what_is_not_given_up() -> None:
     assert "remedy" in body
 
 
-def test_the_notice_admits_the_waiver_is_unavoidable_and_says_what_replaces_it() -> None:
-    """Every purchase is delivered at once, so the waiver is part of every purchase.
+def test_the_notice_admits_that_both_boxes_are_part_of_every_purchase() -> None:
+    """Every purchase is delivered at once, so both boxes are part of every purchase.
 
     The page says that rather than implying a choice the checkout does not offer,
-    and then states the thing offered in its place — a refund conditioned on a
-    fact we can check rather than on how convincing the buyer is.
+    and then says that only a download ends the right, not the ticking.
     """
 
     body = text_of(STATUTORY_RIGHTS).lower()
     assert "no way to buy here without accepting immediate delivery" in body
-    assert "thirty days" in body
-    assert "not downloaded" in body or "have not downloaded" in body
+    assert "ticking them does not end the right by itself" in body
+    assert "full refund within fourteen days of the purchase" in body
+
+
+def test_both_pages_name_one_period_and_the_same_end_of_it() -> None:
+    """Fourteen days, and only until a file is downloaded in any format."""
+
+    terms, notice = text_of(TERMS).lower(), text_of(STATUTORY_RIGHTS).lower()
+    for body in (terms, notice):
+        assert "fourteen days" in body
+        assert "thirty days" not in body
+        assert "in any format" in body
+
+
+def test_the_terms_list_every_reason_for_a_refund() -> None:
+    """Five reasons, and the statement that nothing else is one."""
+
+    section = next(
+        part for part in TERMS.sections if part.heading == "When you get your money back"
+    )
+    assert [row.term for row in section.rows] == [
+        "You changed your mind",
+        "Faulty or wrong file",
+        "Never delivered",
+        "Paid twice",
+        "Required by law",
+    ]
+    words = " ".join(section.paragraphs)
+    assert "These are all the reasons for a refund" in words
+    assert "In every other case a completed purchase is not refunded" in words
+    assert "Polar can also refund a payment by its own decision" in words
 
 
 def test_the_refund_condition_is_checkable_rather_than_a_judgement() -> None:
@@ -142,15 +178,18 @@ def test_the_refund_condition_is_checkable_rather_than_a_judgement() -> None:
     )
 
 
-def test_the_seller_and_the_seller_of_record_are_distinguished() -> None:
-    """Polar answers for the money, we answer for the files. Both are named."""
+def test_the_supplier_and_the_seller_are_distinguished() -> None:
+    """Polar answers for the money, we answer for the files. Each has one name."""
 
     terms = text_of(TERMS)
-    assert "Miroslav Šotek, trading as Sotek Schafft" in terms
-    assert "Swiss sole proprietor (Einzelunternehmer)" in terms
+    assert (
+        "Supplier and licensor: Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio" in terms
+    )
+    assert "Seller: Polar Software, Inc." in terms
+    assert "seller of record" not in (terms + text_of(STATUTORY_RIGHTS)).lower()
+    assert "Swiss sole proprietor (Einzelunternehmer) trading as Sotek Schafft" in terms
     assert "Obergasse 8" in terms
     assert "CH-9437 Marbach SG" in terms
-    assert "Seller of record" in terms
     assert "not registered for value-added tax" in terms
 
 
@@ -169,6 +208,52 @@ def test_the_terms_name_the_seller_the_provider_and_the_delivery() -> None:
     assert "protoscience@anulum.li" in body
 
 
+def test_every_purchase_form_says_what_the_terms_say() -> None:
+    """A buyer accepts the rule of the terms, not another one, and can read it first."""
+    pages = sorted((SITE / "programmes").glob("*/index.html"))
+    forms = [
+        form
+        for page in pages
+        for form in BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser").select(
+            "form.purchase-form"
+        )
+    ]
+    assert forms
+    consent = BeautifulSoup(CONSENT_CONTROLS, "html.parser")
+    accepted = [" ".join(label.get_text().split()) for label in consent.find_all("label")]
+    assert accepted[1].endswith(
+        "my right to withdraw within fourteen days ends when I download a file."
+    )
+    for form in forms:
+        labels = [" ".join(label.get_text().split()) for label in form.find_all("label")]
+        assert labels[-2:] == accepted
+        assert {"/statutory-rights/", "/terms-of-sale/", "/licence/"} <= {
+            link["href"] for link in form.find_all("a")
+        }
+        sent = {field["name"]: field["value"] for field in form.select("input[type=hidden]")}
+        assert sent["terms_version"] == TERMS_VERSION
+        assert sent["statutory_rights_notice_version"] == STATUTORY_RIGHTS_NOTICE_VERSION
+
+
+def test_the_terms_of_service_keep_a_paid_period_and_name_the_seller() -> None:
+    """A membership runs to its paid end, and the reasons for a refund stand in one place."""
+    page = BeautifulSoup((SITE / "terms.html").read_text(encoding="utf-8"), "html.parser")
+    text = " ".join(page.get_text().split())
+    assert "sold by Polar Software, Inc." in text
+    assert "stays active until the end of the period you have paid for" in text
+    assert "A period that has started is not refunded, except where the law requires it" in text
+    assert "Anulum Institute / ANULUM / Fortis Studio" in text
+    assert "the English text decides" in text
+    links = {link["href"]: link.get_text() for link in page.select("article a")}
+    assert links["/terms-of-sale/"] == "every reason for a refund"
+
+
+def test_the_english_text_decides() -> None:
+    """The other languages are a help for the reader, not a second contract."""
+
+    assert "the English text decides" in text_of(TERMS)
+
+
 def test_the_terms_do_not_claim_to_reduce_statutory_rights() -> None:
     body = text_of(TERMS).lower() + TERMS.boundary.lower()
     assert "do not reduce any right the law gives you" in body
@@ -178,8 +263,9 @@ def test_the_terms_do_not_claim_to_reduce_statutory_rights() -> None:
 def test_both_versions_are_declared_and_released() -> None:
     """The checkout and rendered notices must bind the owner-approved release."""
 
-    assert TERMS_VERSION == "2026-09-04"
-    assert STATUTORY_RIGHTS_NOTICE_VERSION == "2026-09-04"
+    assert TERMS_VERSION == PURCHASE_TERMS_VERSION == "2026-12-26"
+    assert STATUTORY_RIGHTS_NOTICE_VERSION == PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION
+    assert STATUTORY_RIGHTS_NOTICE_VERSION == "2026-12-26"
     assert TERMS_VERSION in text_of(TERMS)
     assert STATUTORY_RIGHTS_NOTICE_VERSION in text_of(STATUTORY_RIGHTS)
 

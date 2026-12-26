@@ -88,8 +88,8 @@ order total, the payment and order become ``refunded`` and access ends. When it
 is smaller, the refund is recorded and processed: the order's audit chain gains
 ``payment.partial_refund`` (reason ``provider.order_partially_refunded``) under
 the provider's event ID, the journal row keeps the amount, and the order,
-payment attempt and entitlement stay as they are, because whether a partial
-refund ends access has not been decided. A refund of zero or above the total,
+payment attempt and entitlement stay as they are, because only a full
+refund ends access. A refund of zero or above the total,
 or one for an order that was never captured, is refused and retried like any
 other inconsistent event. Until 2026-11-25 every partial refund was refused
 and, after five retries, dead-lettered.

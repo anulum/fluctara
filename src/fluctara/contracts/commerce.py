@@ -190,7 +190,7 @@ class PartialRefundRecord(CommerceModel):
     """One verified provider refund smaller than the order total.
 
     The refund is recorded in the order's audit chain and changes no order, payment or
-    entitlement state: whether a partial refund also ends access has not been decided.
+    entitlement state: only a full refund ends access (decided on 2026-12-25).
     """
 
     event_id: Identifier

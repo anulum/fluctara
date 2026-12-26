@@ -1576,8 +1576,8 @@ OWNER_PLACEHOLDER = "[[OWNER:"
 
 #: Versions the purchase form posts. The checkout requires all three and matches
 #: its field set exactly, so a version here must name a document that exists.
-TERMS_VERSION = "2026-09-04"
-STATUTORY_RIGHTS_NOTICE_VERSION = "2026-09-04"
+TERMS_VERSION = "2026-12-26"
+STATUTORY_RIGHTS_NOTICE_VERSION = "2026-12-26"
 
 TERMS = TopicPage(
     slug="terms-of-sale",
@@ -1597,26 +1597,33 @@ TERMS = TopicPage(
         Section(
             heading="Who you are buying from",
             paragraphs=(
-                "Fluctara is developed within the Anulum Institute; the seller is the "
+                "Two parties stand behind a purchase, and each answers for its own part. "
+                "Miroslav Šotek makes the sessions and licenses them to you. Polar Software, "
+                "Inc. sells them: it takes your payment, charges the tax and issues the "
+                "invoice. On this page the seller always means Polar, and we always means "
+                "the supplier.",
+                "Fluctara is developed within the Anulum Institute; the supplier is the "
                 "person, not the institute. That is stated plainly because a project name "
                 "is not a party to a contract, and you are entitled to know who is. The "
                 "contact address reaches a human for anything on this page.",
             ),
             rows=(
                 Row(
-                    "Seller",
-                    "Miroslav Šotek, trading as Sotek Schafft, operating Fluctara as a "
-                    "Swiss sole proprietor (Einzelunternehmer).",
+                    "Supplier and licensor",
+                    "Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio, operating "
+                    "Fluctara as a Swiss sole proprietor (Einzelunternehmer) trading as "
+                    "Sotek Schafft.",
                 ),
+                Row("Seller", "Polar Software, Inc."),
                 Row("Pseudonym", "anulum"),
                 Row(
-                    "Business address",
+                    "Address of the supplier",
                     "Obergasse 8, CH-9437 Marbach SG, Canton St. Gallen, Switzerland",
                 ),
                 Row(
                     "VAT",
-                    "The seller is not registered for value-added tax. Tax on your "
-                    "purchase is handled by the seller of record — see the next section.",
+                    "The supplier is not registered for value-added tax. The seller handles "
+                    "the tax on your purchase — see the section on price and tax.",
                 ),
                 Row("Contact", "protoscience@anulum.li"),
             ),
@@ -1650,29 +1657,28 @@ TERMS = TopicPage(
                 "Value-added tax is calculated at checkout against the country you are "
                 "buying from, so the amount you pay may differ from the amount shown on the "
                 "pricing page. The total is shown before you confirm, and the invoice comes "
-                "from whoever is the seller of record for the transaction.",
+                "from the seller.",
             ),
             rows=(
                 Row("Currency", "Euro"),
                 Row(
-                    "Seller of record",
-                    "Polar. They take the payment, calculate and remit the tax due in your "
-                    "country, and issue the invoice, so your payment contract for the "
-                    "transaction is with them.",
+                    "Seller",
+                    "Polar Software, Inc. takes the payment, calculates and remits the tax "
+                    "due in your country, and issues the invoice, so your contract of sale "
+                    "is with Polar.",
                 ),
                 Row(
                     "What that means for you",
-                    "One party answers for the money and one for the files. Polar is the "
-                    "first. Everything about the session itself — what it is, whether it "
-                    "works, and what you may do with it — is ours, and this page is where "
-                    "we say so.",
+                    "Polar answers for the money. Everything about the session itself — what "
+                    "it is, whether it works, and what you may do with it — is ours, and this "
+                    "page is where we say so.",
                 ),
             ),
         ),
         Section(
             heading="Payment",
             paragraphs=(
-                "Payment is taken by our payment provider on a page they host. We never see "
+                "Polar takes the payment on a page it hosts. We never see "
                 "your card details and never hold them; what reaches us is that a payment "
                 "succeeded, for which session, and an email address to deliver it to.",
                 "If a payment fails, nothing is charged and nothing is delivered. You can "
@@ -1725,12 +1731,12 @@ TERMS = TopicPage(
         Section(
             heading="Your right to change your mind",
             paragraphs=(
-                "For most things bought at a distance you have fourteen days to withdraw "
-                "without giving a reason. Digital content delivered immediately is the "
-                "exception, and buying here asks you to accept that exception before you "
-                "pay. The statutory rights notice explains exactly what you are giving up "
-                "and what you keep, and it is worth reading before you buy rather than "
-                "after.",
+                "You have fourteen days from the purchase to change your mind without giving "
+                "a reason, and you get your money back. That right ends early when you "
+                "download a file, in any format, because a downloaded file cannot be given "
+                "back. Buying here asks you to accept that before you pay. The statutory "
+                "rights notice explains exactly what you are giving up and what you keep, "
+                "and it is worth reading before you buy rather than after.",
                 "Everything you keep — the right to a file that works, matches its "
                 "description, and is what was advertised — is unaffected by anything on this "
                 "page.",
@@ -1741,18 +1747,41 @@ TERMS = TopicPage(
             paragraphs=(
                 "Write to the contact address and say what happened. A file that will not "
                 "play, does not match what the page described, or never arrived is our "
-                "problem to fix, and the fix is a working file or your money back.",
+                "problem to fix, and the fix is a working file. If we cannot provide one, "
+                "you get your money back.",
                 "We would rather hear about it than have you assume it is not worth "
                 "mentioning. There is no form to fill in.",
             ),
+        ),
+        Section(
+            heading="When you get your money back",
+            paragraphs=(
+                "These are all the reasons for a refund. The server records when a file of a "
+                "purchase is first downloaded, so the answer does not depend on how "
+                "convincing anyone is.",
+                "In every other case a completed purchase is not refunded, above all once a "
+                "file has been downloaded in any format. The same holds when the ninety days "
+                "for downloading have passed, and when access ended because the file licence "
+                "was broken.",
+                "Polar can also refund a payment by its own decision under its own terms. "
+                "When a purchase is refunded in full, for whatever reason, access to its files "
+                "on this site ends.",
+            ),
             rows=(
-                Row("Wrong or faulty file", "Replaced, or refunded if it cannot be put right"),
-                Row("Never delivered", "Delivered, or refunded"),
                 Row(
-                    "Bought the wrong session",
-                    "If you have not downloaded it, say so within thirty days and you get "
-                    "your money back. No reason needed and nothing to explain: we can see "
-                    "whether a file was ever fetched, so you do not have to argue for it.",
+                    "You changed your mind",
+                    "Within fourteen days of the purchase, as long as no file of it has been "
+                    "downloaded. No reason needed.",
+                ),
+                Row(
+                    "Faulty or wrong file",
+                    "Repaired or replaced. Refunded if neither is possible.",
+                ),
+                Row("Never delivered", "Delivered. Refunded if that is not possible."),
+                Row("Paid twice", "The second payment for the same purchase is refunded."),
+                Row(
+                    "Required by law",
+                    "Refunded wherever the law gives you that right, whatever else this page says.",
                 ),
             ),
         ),
@@ -1760,12 +1789,12 @@ TERMS = TopicPage(
             heading="When access can end",
             paragraphs=(
                 "A file already downloaded stays yours; nothing here reaches onto your "
-                "machine. What can end is the download link and any further purchase, and "
-                "that happens only where the file licence has been broken — uploading a "
-                "purchased session, passing it on, or reselling it.",
-                "That ends a permission you were given. It does not entitle anyone to a "
-                "refund of a purchase already completed, and it is the only circumstance in "
-                "which we would do it.",
+                "machine. We end the download link and any further purchase only where the "
+                "file licence has been broken — uploading a purchased session, passing it "
+                "on, or reselling it. That ends a permission you were given, and it is no "
+                "reason for a refund.",
+                "Access also ends when the ninety days have passed or when the purchase has "
+                "been refunded in full.",
             ),
         ),
         Section(
@@ -1781,10 +1810,15 @@ TERMS = TopicPage(
             rows=(
                 Row(
                     "Governing law",
-                    "Swiss law, where the seller is established. If you live in the "
+                    "Swiss law, where the supplier is established. If you live in the "
                     "European Union, the European Economic Area or the United Kingdom, the "
                     "mandatory consumer protections of your own country apply as well, and "
                     "this clause does not take them from you.",
+                ),
+                Row(
+                    "Language",
+                    "These terms are written in English, and the English text decides. A "
+                    "translation is there to help you read them.",
                 ),
                 Row("Version", TERMS_VERSION),
             ),
@@ -1833,10 +1867,10 @@ STATUTORY_RIGHTS = TopicPage(
                 "That right ends early for digital content that you asked to receive "
                 "straight away. Once the download begins, the thing you would be returning "
                 "is already in your hands and cannot be taken back — so the law lets a "
-                "trader deliver immediately only if you have first asked for it and been "
-                "told, in these words, that doing so ends the fourteen days.",
-                "That is what the two tick boxes at checkout are. They are not "
-                "administrative: ticking them is the act that ends the right.",
+                "trader deliver immediately only if you have first asked for it and "
+                "confirmed that you know what it ends.",
+                "That is what the two tick boxes in the purchase form are. They are not "
+                "administrative: with both ticked, your first download ends the right.",
             ),
             rows=(
                 Row(
@@ -1877,34 +1911,29 @@ STATUTORY_RIGHTS = TopicPage(
             ),
         ),
         Section(
-            heading="What you get instead",
+            heading="Until you download, nothing is lost",
             paragraphs=(
                 "There is no way to buy here without accepting immediate delivery — every "
-                "purchase is delivered at once, so the waiver is part of every purchase. "
-                "Rather than leave it there, we give you something in its place, and it is "
-                "written into the terms rather than offered case by case.",
-                "If you have not downloaded the files, you can have your money back within "
-                "thirty days of buying. You do not need a reason and you do not need to "
-                "argue: whether a file was fetched is a fact we can check, so the answer "
-                "does not depend on how convincing you are.",
-                "That is deliberately longer than the fourteen days you gave up, and the "
-                "condition is the honest part — once the files are on your machine they "
-                "cannot be given back, which is the whole reason the statutory right ends "
-                "there in the first place.",
+                "purchase is delivered at once, so both boxes are part of every purchase. "
+                "Ticking them does not end the right by itself. Only a download does.",
+                "If you have not downloaded any file, you can withdraw within fourteen days "
+                "of buying and have your money back. You do not need a reason and you do not "
+                "need to argue: whether a file was fetched is a fact we can check, so the "
+                "answer does not depend on how convincing you are.",
             ),
             rows=(
                 Row(
                     "If you have not downloaded",
-                    "Full refund within thirty days, no reason required",
+                    "Full refund within fourteen days of the purchase, no reason required",
                 ),
                 Row(
-                    "If you have downloaded",
-                    "The statutory right has ended, and a fault is still a fault — see below",
+                    "If you have downloaded a file, in any format",
+                    "The right to withdraw has ended, and a fault is still a fault — see above",
                 ),
                 Row(
                     "Who to ask",
                     (
-                        "Write to us. The payment sits with Polar as seller of record, and "
+                        "Write to us. The payment sits with Polar as the seller, and "
                         "we deal with them so you do not have to"
                     ),
                 ),

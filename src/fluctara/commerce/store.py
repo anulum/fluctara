@@ -312,7 +312,7 @@ class CommerceStore(CommerceGrantStore):
 
         The refund joins the order's audit chain as ``payment.partial_refund`` under the
         provider's event id; the order, its payment attempt and its entitlement stay as
-        they are, because whether a partial refund ends access has not been decided. The
+        they are, because only a full refund ends access (decided on 2026-12-25). The
         same provider event recorded again returns the same view.
 
         Parameters

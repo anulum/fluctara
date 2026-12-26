@@ -42,6 +42,7 @@ from tools.public_offer_skus import (
     require_sale_preconditions as _require_sale_preconditions,
 )
 from tools.public_purchase_controls import (
+    CONSENT_CONTROLS,
     PUBLIC_PURCHASE_ENDPOINT,
     render_featured_downloads,
     render_preview_button,
@@ -1030,7 +1031,8 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
             f" &middot; Territory {escape(price['territory'])} &middot; valid until "
             f"{escape(price['valid_until'])}</p>\n"
             "  <h2>Buy the file directly</h2>\n"
-            "  <p>Polar handles the secure payment. Fluctara sends a one-use access link to "
+            "  <p>Polar Software, Inc. is the seller and takes the secure payment. Fluctara "
+            "sends a one-use access link to "
             "the purchase email and authorises only the complete purchased format set from "
             "protected storage. No app account is required; an account can be linked "
             "later.</p>\n"
@@ -1047,15 +1049,7 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
             f"""{escape(price["statutory_rights_notice_version"], quote=True)}">\n"""
             '    <label>Purchase email<input type="email" name="email" autocomplete="email" '
             'maxlength="320" required></label>\n'
-            '    <label><input type="checkbox" name="immediate_digital_delivery_requested" '
-            'value="true" required> I request immediate delivery of the digital file after '
-            "payment.</label>\n"
-            '    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" '
-            'value="true" required> I acknowledge the digital-delivery and statutory-rights '
-            "notice.</label>\n"
-            "    <p>The file is licensed under the reviewed Fluctara proprietary media "
-            "licence. Statutory consumer rights remain unaffected. <a "
-            'href="../../terms.html">Review the purchase terms</a>.</p>\n'
+            f"{CONSENT_CONTROLS}"
             '    <button class="btn btn-primary" type="submit" '
             'data-conversion="purchase-programme">Continue to secure Polar checkout</button>\n'
             "  </form>\n"

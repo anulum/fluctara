@@ -16,6 +16,18 @@ from typing import Any
 from tools.public_topic_content import PRICE_TAX_NOTE
 
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
+#: What a buyer accepts before paying. Every purchase form carries this one text.
+CONSENT_CONTROLS = """\
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" \
+required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" \
+required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and \
+understand that my right to withdraw within fourteen days ends when I download a \
+file.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the \
+<a href="/licence/">personal use licence</a>. Your statutory rights are otherwise \
+unaffected.</p>
+"""
 
 
 def render_preview_button(
@@ -104,8 +116,8 @@ itemscope itemtype="https://schema.org/Offer">
   <p class="programme-price">{escape(str(sku["price_label"]))}</p>
   <p class="price-tax-note">{escape(PRICE_TAX_NOTE)}</p>
   <p>{contents}. The files are rendered in advance to the plan above, so they are \
-available immediately; Polar takes the payment and Fluctara sends a \
-one-use download link to the purchase email. No account is required.</p>
+available immediately; Polar Software, Inc. is the seller and takes the payment, and Fluctara \
+sends a one-use download link to the purchase email. No account is required.</p>
   <form class="purchase-form" action="{escape(PUBLIC_PURCHASE_ENDPOINT, quote=True)}" \
 method="post">
     <input type="hidden" name="sku_id" value="{escape(str(sku["sku_id"]), quote=True)}">
@@ -117,16 +129,8 @@ value="{escape(media_licence_version, quote=True)}">
 value="{escape(statutory_rights_notice_version, quote=True)}">
     <label>Purchase email<input type="email" name="email" autocomplete="email" \
 maxlength="320" required></label>
-    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" \
-required><span>I request delivery of the file immediately after payment.</span></label>
-    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" \
-required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and \
-understand that asking for immediate delivery ends my right to withdraw.</span></label>
-    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the \
-<a href="/licence/">personal use licence</a>. Your statutory rights are otherwise \
-unaffected.</p>
-    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">\
-Continue to secure checkout</button>
+{CONSENT_CONTROLS}    <button class="btn btn-primary" type="submit" \
+data-conversion="purchase-programme">Continue to secure checkout</button>
   </form>
 </div>
 """

@@ -382,7 +382,7 @@ class CommerceFulfilment:
                         "provider refund is outside the immutable order total"
                     )
                 if refunded < expected_total:
-                    # A partial refund is recorded; whether it ends access is undecided,
+                    # A partial refund is recorded and keeps the access (decided on 2026-12-25),
                     # so the order, the payment and the entitlement stay as they are.
                     self._store.record_partial_refund(
                         row.merchant_id,
