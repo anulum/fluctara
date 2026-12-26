@@ -477,6 +477,15 @@ The Devices page offers the same optional assignments during local BrainFlow con
 - **What it does.** `BrainFlowPlayback` replays a recording of a catalogued board through BrainFlow's playback board, with the recorded board as `master_board`.
   - It maps each preset (0 default, 1 auxiliary, 2 ancillary) to a file `DataFilter.write_file` wrote; preset 0 is required.
   - `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it in-process; no route exposes it.
+- **Recorded events and time.** Keep each file unchanged until replay ends.
+  By default BrainFlow [replaces timestamps](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/playback_file_board.cpp#L354-L360)
+  and [writes zero when its event queue is empty](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/board.cpp#L170-L179)
+  (checked 2026-12-26). The adapter requests `old_timestamps` and reads each
+  preset file alongside the native player. It compares every field except
+  the marker before restoring the file's events to capture blocks and frames.
+  A mismatch ends the stream with `transport_error` before the affected
+  block reaches either consumer. This check covers blocks the player returns.
+  It cannot detect a missing tail when the player stops returning samples.
 - **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
 - **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The connection reports `qualification: simulated` and `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
 - **Never commanded.** The closed loop admits and projects a replay's frames, but they never reach its adaptation rules.

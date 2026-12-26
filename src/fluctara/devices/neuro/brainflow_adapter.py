@@ -98,6 +98,7 @@ from fluctara.devices.neuro.brainflow_neurosity import (
     OSC_ROWS,
     matches_crown,
 )
+from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.neuro.brainflow_synchroni import matches_recording, recording_quality
 from fluctara.devices.neuro.brainflow_transport import validate_live_selector
 
@@ -1645,6 +1646,8 @@ class BrainFlowAdapter:
         if not self._connected or self._board is None:
             raise RuntimeError("Not connected")
         try:
+            if self._playback is not None:
+                self._board.config_board("old_timestamps")
             self._board.start_stream()
         except _TRANSPORT_ERRORS:
             self._lost_reason = STREAM_LOST_TRANSPORT_ERROR
@@ -1818,18 +1821,21 @@ class BrainFlowAdapter:
             except _TRANSPORT_ERRORS:
                 self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
                 return
-        self._poll_loop(callback, on_lost, on_chunk)
+        with contextlib.ExitStack() as stack:
+            self._poll_loop(callback, on_lost, on_chunk, PlaybackMarkers(stack))
 
     def _poll_loop(
         self,
         callback: FrameSink,
         on_lost: LossSink | None,
-        on_chunk: ChunkSink | None = None,
+        on_chunk: ChunkSink | None,
+        markers: PlaybackMarkers,
     ) -> None:
         """Poll board presets and forward arriving samples until the stop event is set."""
         board = self._board
         assert board is not None
         streams = list(self._preset_streams)
+        marker_rows: dict[int, int] = {}
         poll_s = self._active_poll_interval_s
         while not self._stop_event.is_set():
             for state in streams:
@@ -1839,6 +1845,15 @@ class BrainFlowAdapter:
                         if state.layout.preset == 0
                         else board.get_board_data(preset=state.layout.preset)
                     )
+                    if self._playback is not None and data.size:
+                        preset = state.layout.preset
+                        if preset not in marker_rows:
+                            marker_rows[preset] = BoardShim.get_marker_channel(
+                                self._info.board_id, preset
+                            )
+                        markers.restore(
+                            preset, self._playback.files[preset], marker_rows[preset], data
+                        )
                 except _TRANSPORT_ERRORS:
                     self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
                     return

@@ -781,9 +781,11 @@ def test_biolistener_replays_native_sensor_events_and_marks_sentinel(tmp_path: P
     def signals(data: np.ndarray, descr: dict[str, Any]) -> None:
         for row in descr["eeg_channels"]:
             data[row] = -row * 0.25
+        data[descr["marker_channel"]] = 13
 
     def sensors(data: np.ndarray, descr: dict[str, Any]) -> None:
         data[1:8] = np.array([9.81, -2, 3, 0.5, -1.5, 2.5, 33.25])[:, None]
+        data[descr["marker_channel"]] = -41
         data[descr["battery_channel"]] = 3.75
         data[8, : data.shape[1] // 2] = 999
 
@@ -804,6 +806,10 @@ def test_biolistener_replays_native_sensor_events_and_marks_sentinel(tmp_path: P
         for index, (channel, values) in enumerate(
             zip(frame.channels, signal_frame_channels(frame), strict=True)
         ):
+            if channel.measure_id == "event.marker":
+                assert set(values) == (
+                    {13} if frame.channels[0].measure_id == "eeg.potential" else {-41}
+                )
             seen.setdefault((channel.measure_id, channel.unit_ucum), set()).update(values)
             assert (index in marked) == (
                 channel.measure_id == "device.battery_voltage" and 999.0 in values
@@ -814,5 +820,64 @@ def test_biolistener_replays_native_sensor_events_and_marks_sentinel(tmp_path: P
         ("imu.angular_velocity", "rad/s"): {0.5, -1.5, 2.5},
         ("device.temperature", "Cel"): {33.25},
         ("device.battery_voltage", "V"): {999, 3.75},
-        ("event.marker", "1"): {0},
+        ("event.marker", "1"): {13, -41},
     }
+
+
+def test_file_events_and_source_clock_reach_capture_and_frames(tmp_path: Path) -> None:
+    """A sparse sequence survives the playback board's marker queue across block boundaries."""
+    board = BoardIds.CYTON_BOARD
+    descr = BoardShim.get_board_descr(board.value)
+    clock, marker = descr["timestamp_channel"], descr["marker_channel"]
+    samples = np.zeros((descr["num_rows"], 150))
+    samples[clock] = 1234 + np.arange(150) / 250
+    samples[marker, [0, 17, 91, 149]] = [-2, 3.5, 9, -7]
+    path = tmp_path / "events.csv"
+    np.savetxt(path, samples.T, delimiter=",", fmt="%.6f")
+    chunks: list[np.ndarray] = []
+    adapter = BrainFlowAdapter(
+        DEVICE_CATALOG[DeviceType.OPENBCI_CYTON], playback=BrainFlowPlayback({0: path})
+    )
+    adapter.connect()
+    try:
+        adapter.start_stream(
+            _FRAMES.append, on_chunk=lambda _, block, _ns: chunks.append(block.copy())
+        )
+        assert _eventually(lambda: _samples_of("event.marker") >= 150)
+    finally:
+        adapter.disconnect()
+    assert len(chunks) > 1
+    np.testing.assert_array_equal(np.concatenate(chunks, axis=1), samples)
+    for block, frame in zip(chunks, _FRAMES, strict=True):
+        assert frame.source_timestamp_ns == round(block[clock, -1] * 1e9)
+        index = next(i for i, ch in enumerate(frame.channels) if ch.measure_id == "event.marker")
+        np.testing.assert_array_equal(signal_frame_channels(frame)[index], block[marker])
+
+
+@pytest.mark.parametrize("bad", ["width", "numeric", "alignment"])
+def test_damaged_file_cannot_shift_events_onto_other_samples(tmp_path: Path, bad: str) -> None:
+    """A native skip, bad number or divergent numeric parse ends playback before delivery."""
+    descr = BoardShim.get_board_descr(BoardIds.CYTON_BOARD.value)
+    line = ["0"] * descr["num_rows"]
+    line[descr["timestamp_channel"]] = "1"
+    line[descr["marker_channel"]] = "17"
+    valid = ",".join(line)
+    if bad == "width":
+        line.pop()
+    else:
+        # std::stod consumes the leading number. Python rejects the suffix or reads 10.
+        line[1] = "1x" if bad == "numeric" else "1_0"
+    path = tmp_path / "damaged.csv"
+    path.write_text(",".join(line) + "\n" + valid + "\n")
+    adapter = BrainFlowAdapter(
+        DEVICE_CATALOG[DeviceType.OPENBCI_CYTON], playback=BrainFlowPlayback({0: path})
+    )
+    lost: list[str] = []
+    adapter.connect()
+    try:
+        adapter.start_stream(_FRAMES.append, on_lost=lost.append)
+        assert _eventually(lambda: bool(lost))
+        assert lost == ["transport_error"]
+        assert not _FRAMES
+    finally:
+        adapter.disconnect()
