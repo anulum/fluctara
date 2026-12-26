@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import logging
 import time
 import uuid
 from collections.abc import Callable, Mapping
@@ -22,8 +21,7 @@ from starlette.testclient import WebSocketTestSession
 
 import fluctara.ws.devices as ws_devices_mod
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
-from fluctara.devices.orchestrator import DeviceOrchestrator
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -41,7 +39,7 @@ def _ws_url(path: str) -> str:
 
 def _fresh_client() -> TestClient:
     global _token
-    ws_devices_mod._manager = DeviceOrchestrator()
+    ws_devices_mod._manager = None
     c = TestClient(create_app())
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)
@@ -178,30 +176,6 @@ def test_ws_unknown_action() -> None:
         assert resp["type"] == "error"
 
 
-class _FaultingManager(DeviceOrchestrator):
-    def connect(self, *args: object, **kwargs: object) -> dict[str, object]:
-        raise RuntimeError("brainflow not installed. Install with: pip install -e '.[devices]'")
-
-
-def test_ws_connect_driver_fault_sends_a_fixed_frame(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A driver fault reads as a fixed sentence on the socket; the cause is logged."""
-    client = _fresh_client()
-    ws_devices_mod._manager = _FaultingManager()
-    # create_app() reconfigures the root handlers, so capture on the socket's own logger.
-    socket_logger = logging.getLogger("fluctara.ws.devices")
-    monkeypatch.setattr(socket_logger, "handlers", [*socket_logger.handlers, caplog.handler])
-    with (
-        caplog.at_level(logging.WARNING, logger="fluctara.ws.devices"),
-        client.websocket_connect(_ws_url("/ws/devices")) as ws,
-    ):
-        ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
-        resp = ws.receive_json()
-    assert resp == {"type": "error", "msg": DEVICE_CONNECT_UNAVAILABLE}
-    assert "brainflow not installed" in caplog.text
-
-
 def test_ws_connect_unknown_device_names_it() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/devices")) as ws:
@@ -210,19 +184,16 @@ def test_ws_connect_unknown_device_names_it() -> None:
     assert resp == {"type": "error", "msg": "Unknown device: nonexistent"}
 
 
-class _UnconnectableManager(DeviceOrchestrator):
-    def connect(self, *args: object, **kwargs: object) -> dict[str, object]:
-        raise DeviceNotIntegratedError(DEVICE_CATALOG[DeviceType("oura_ring")])
-
-
 def test_ws_connect_unconnectable_device_keeps_the_catalogue_sentence() -> None:
+    """An Oura import must never open a device stream on the socket."""
     client = _fresh_client()
-    ws_devices_mod._manager = _UnconnectableManager()
+    info = DEVICE_CATALOG[DeviceType.OURA_RING]
+    assert not info.server_connectable
     with client.websocket_connect(_ws_url("/ws/devices")) as ws:
-        ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
-        resp = ws.receive_json()
-    expected = str(DeviceNotIntegratedError(DEVICE_CATALOG[DeviceType("oura_ring")]))
-    assert resp == {"type": "error", "msg": expected}
+        ws.send_json({"action": "connect", "device_type": "oura_ring"})
+        assert ws.receive_json() == {"type": "error", "msg": str(DeviceNotIntegratedError(info))}
+        ws.send_json({"action": "status"})
+        assert ws.receive_json() == {"type": "status", "connections": {}}
 
 
 def _live_ble_rr_frame_payload(
@@ -428,7 +399,7 @@ def test_ws_devices_ingest_frame_requires_biometric_choice_even_when_marked_simu
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
     reset_coordinators()
-    ws_devices_mod._manager = DeviceOrchestrator()
+    ws_devices_mod._manager = None
     client = TestClient(create_app())
     uid = "ws-devices-biometric-gate-user"
     tok = create_token(uid, _AUTH_SECRET)

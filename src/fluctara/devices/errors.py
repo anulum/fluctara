@@ -82,7 +82,7 @@ class DeviceHasNoStreamError(DeviceNotIntegratedError):
 
 
 class BrainFlowVersionUnauditedError(DeviceHasNoStreamError):
-    """The installed BrainFlow is not the release this board's units were audited against.
+    """The installed BrainFlow release could not be matched to this board's unit audit.
 
     A driver can change its scaling between releases, so units proved for one release say
     nothing about another: no row of the board streams and it is never opened.
@@ -92,8 +92,12 @@ class BrainFlowVersionUnauditedError(DeviceHasNoStreamError):
     reason = "brainflow_version_unaudited"
 
     def __init__(self, info: DeviceInfo, installed: str | None, audited: str) -> None:
-        """Name the device and both releases."""
-        found = f"BrainFlow {installed} is installed" if installed else "no BrainFlow is installed"
+        """Name the device, the audited release and the installed version when known."""
+        found = (
+            f"BrainFlow {installed} is installed"
+            if installed
+            else "the installed BrainFlow version is unknown"
+        )
         RuntimeError.__init__(
             self,
             f"{info.display_name} was not opened: its units were audited against BrainFlow "

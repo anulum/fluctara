@@ -8,12 +8,11 @@
 from __future__ import annotations
 
 import json
-import logging
 import time
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
-from typing import Any, NoReturn
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,7 +22,6 @@ import fluctara.api.v1.devices as devices_mod
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
-from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
@@ -57,7 +55,7 @@ class _HoldTrackingRLock:
 
 
 def _fresh_client() -> TestClient:
-    devices_mod._manager = DeviceOrchestrator()
+    devices_mod._manager = None
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {_tok}"
@@ -130,44 +128,17 @@ def test_connect_unknown_device_returns_400() -> None:
     assert (r.status_code, r.json()) == (400, {"detail": "Unknown device type: nonexistent"})
 
 
-class _BrokenManager:
-    def __init__(self, error: Exception) -> None:
-        self._error = error
-
-    def connect(self, **kwargs: object) -> dict[str, object]:
-        raise self._error
-
-
-def test_connect_driver_fault_is_logged_behind_a_fixed_503(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A missing driver names server setup; the caller reads a fixed sentence."""
+def test_connect_unconnectable_device_keeps_the_catalogue_sentence() -> None:
+    """A cloud import has no live adapter and is refused before device discovery."""
     client = _fresh_client()
-    fault = RuntimeError("brainflow not installed. Install with: pip install -e '.[devices]'")
-    monkeypatch.setattr(devices_mod, "_lazy_manager", lambda: _BrokenManager(fault))
-    # create_app() reconfigures the root handlers, so capture on the route's own logger.
-    route_logger = logging.getLogger("fluctara.api.v1.devices")
-    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
-    with caplog.at_level(logging.WARNING, logger="fluctara.api.v1.devices"):
-        r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
-    assert (r.status_code, r.json()) == (
-        503,
-        {"detail": "The device could not be connected right now. Please try again later."},
+    info = DEVICE_CATALOG[DeviceType.OURA_RING]
+    assert not info.server_connectable
+    response = client.post("/api/v1/devices/connect", json={"device_type": "oura_ring"})
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": str(DeviceNotIntegratedError(info))},
     )
-    assert "brainflow not installed" in caplog.text
-
-
-def test_connect_unconnectable_device_keeps_the_catalogue_sentence(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A device this server cannot reach answers its catalogue sentence as before."""
-    client = _fresh_client()
-    info = DEVICE_CATALOG[DeviceType("oura_ring")]
-    monkeypatch.setattr(
-        devices_mod, "_lazy_manager", lambda: _BrokenManager(DeviceNotIntegratedError(info))
-    )
-    r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
-    assert (r.status_code, r.json()) == (400, {"detail": str(DeviceNotIntegratedError(info))})
+    assert client.get("/api/v1/devices/status").json() == {"connections": {}}
 
 
 def test_connect_physical_requires_consent_then_discovered_descriptor(
@@ -178,14 +149,6 @@ def test_connect_physical_requires_consent_then_discovered_descriptor(
     monkeypatch.setenv("FLUCTARA_LOCAL_HARDWARE_ENABLED", "0")
     reset_rights_store()
     client = _fresh_client()
-    # Non-server-connectable catalogue entries fail fast with 409 before consent/discovery.
-    unconnectable = client.post("/api/v1/devices/connect", json={"device_type": "oura_ring"})
-    assert unconnectable.status_code == 409
-    assert (
-        "oura_ring" in unconnectable.json()["detail"].lower()
-        or "oura" in unconnectable.json()["detail"].lower()
-    )
-
     r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
     assert r.status_code == 403
     assert r.json()["detail"]["reason"] == "missing_grant"
@@ -303,12 +266,18 @@ def test_connect_synthetic_hr_with_bpm() -> None:
     mgr.disconnect(r.json()["device_id"])
 
 
-def test_connect_manager_error_returns_400(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_connect_manager_error_returns_400() -> None:
+    """A generator has no BrainFlow rows. Reject the montage without starting it."""
     client = _fresh_client()
-
-    def _boom(*args: object, **kwargs: object) -> NoReturn:
-        raise ValueError("bad device config")
-
-    monkeypatch.setattr(devices_mod._manager, "connect", _boom)
-    r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
-    assert r.status_code == 400
+    response = client.post(
+        "/api/v1/devices/connect",
+        json={
+            "device_type": "synthetic_eeg",
+            "brainflow_exg_montage": [{"row": 1, "modality": "ecg"}],
+        },
+    )
+    assert (response.status_code, response.json()) == (
+        400,
+        {"detail": "Unable to connect this device"},
+    )
+    assert client.get("/api/v1/devices/status").json() == {"connections": {}}

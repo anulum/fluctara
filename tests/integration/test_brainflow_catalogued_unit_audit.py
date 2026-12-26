@@ -537,11 +537,13 @@ def test_an_uncited_board_cannot_replay_a_file(tmp_path: Path) -> None:
     assert not adapter.is_connected
 
 
-def test_a_missing_brainflow_is_named_in_the_refusal() -> None:
-    """With no BrainFlow distribution at all the refusal says so."""
+def test_an_unknown_brainflow_version_is_named_in_the_refusal() -> None:
+    """The native library can load even when the package version is unknown."""
     adapter = BrainFlowAdapter(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON], installed_version=None)
 
-    with pytest.raises(BrainFlowVersionUnauditedError, match="no BrainFlow is installed"):
+    with pytest.raises(
+        BrainFlowVersionUnauditedError, match="the installed BrainFlow version is unknown"
+    ):
         adapter.connect()
 
 

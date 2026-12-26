@@ -94,15 +94,19 @@ def test_inventory_matches_every_pinned_hardware_descriptor() -> None:
 
 @pytest.mark.parametrize("version", [None, "5.23.0"])
 def test_inventory_distinguishes_sdk_requirements_from_board_limits(version: str | None) -> None:
-    """A missing or incompatible SDK blocks playback without masking board-specific limits."""
+    """An unknown or incompatible release blocks playback without masking board-specific limits."""
     current = DeviceOrchestrator().list_brainflow_recordings()
     blocked = recording_inventory(DEVICE_CATALOG, installed_version=version)
     for baseline, row in zip(current, blocked, strict=True):
         if baseline["presets"]:
             assert row["board_id"] == baseline["board_id"]
             assert row["presets"] == []
-            assert "Playback requires 5.24.0" in row["reason"]
-            assert ("unavailable" if version is None else version) in row["reason"]
+            reason = (
+                "The installed BrainFlow version is unknown."
+                if version is None
+                else f"BrainFlow {version} is installed."
+            )
+            assert row["reason"] == f"{reason} Playback requires 5.24.0."
         else:
             assert row == baseline
 

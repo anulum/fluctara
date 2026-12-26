@@ -11,64 +11,18 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import os
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
-import coverage
 import pytest
 
-
-def _search_path(folder: Path, installation: str) -> str:
-    """Build an isolated dependency path without modifying the installed SDK."""
-    paths = []
-    for index, entry in enumerate(sys.path):
-        root = Path(entry).resolve()
-        if (root / "brainflow").is_dir() or any(root.glob("brainflow-*.dist-info")):
-            view = folder / str(index)
-            view.mkdir()
-            for item in root.iterdir():
-                if item.name == "brainflow" and installation != "unversioned":
-                    if installation == "missing-library":
-                        # Keep the installed Python loader, withholding only its native libraries.
-                        package = view / item.name
-                        package.mkdir()
-                        for source in item.glob("*.py"):
-                            shutil.copyfile(source, package / source.name)
-                    continue
-                if installation in {"absent", "unversioned"} and item.match(
-                    "brainflow-*.dist-info"
-                ):
-                    continue
-                (view / item.name).symlink_to(item, target_is_directory=item.is_dir())
-            root = view
-        paths.append(str(root))
-    return os.pathsep.join(paths)
+from tests.brainflow_installation import INSTALLATIONS, check_installation
 
 
-@pytest.mark.parametrize(
-    "installation", ["absent", "metadata-only", "missing-library", "unversioned"]
-)
+@pytest.mark.parametrize("installation", INSTALLATIONS)
 def test_brainflow_unavailable(tmp_path: Path, installation: str) -> None:
     """An absent or incomplete installation must never enable hardware or replay."""
-    env = {**os.environ, "PYTHONPATH": _search_path(tmp_path, installation)}
-    command = [sys.executable, "-B", "-P", "-S"]
-    measured = coverage.Coverage.current()
-    if measured is not None:
-        env["COVERAGE_FILE"] = str(measured.get_option("run:data_file"))
-        command.extend(["-m", "coverage", "run", "--parallel-mode"])
-    result = subprocess.run(
-        [*command, __file__, installation],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr
-    assert "Exception ignored" not in result.stderr
-    assert str(tmp_path) not in result.stderr
+    check_installation(tmp_path, installation, __file__, timeout=30)
     if installation != "absent":
         # The parent still has a working SDK and can resolve the same board.
         from fluctara.devices.neuro.brainflow_adapter import describe_brainflow_presets
@@ -106,7 +60,12 @@ def _check_devices(installation: str) -> None:
     info = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
     assert info.server_connectable
     cyton = next(row for row in entries if row["board_id"] == info.board_id)
-    assert "BrainFlow is unavailable" in cyton["reason"]
+    reason = (
+        "The installed BrainFlow version is unknown."
+        if unversioned
+        else "BrainFlow is unavailable."
+    )
+    assert cyton["reason"] == f"{reason} Playback requires {sdk.AUDITED_BRAINFLOW_VERSION}."
 
     def message(absent: str) -> str:
         return "brainflow unusable" if missing_library else absent

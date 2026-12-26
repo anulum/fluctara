@@ -46,6 +46,20 @@ def recording_sources(
     }
 
 
+def _playback_refusal(installed_version: str | None) -> str | None:
+    """Identify the common driver requirement once, without loading an unaudited release."""
+    requirement = f"Playback requires {AUDITED_BRAINFLOW_VERSION}."
+    if HAS_BRAINFLOW and installed_version != AUDITED_BRAINFLOW_VERSION:
+        if not installed_version:
+            return f"The installed BrainFlow version is unknown. {requirement}"
+        return f"BrainFlow {installed_version} is installed. {requirement}"
+    try:
+        require_brainflow_runtime("BrainFlow is unavailable.")
+    except RuntimeError:
+        return f"BrainFlow is unavailable. {requirement}"
+    return None
+
+
 def recording_inventory(
     catalog: Mapping[DeviceType, DeviceInfo],
     *,
@@ -53,12 +67,7 @@ def recording_inventory(
 ) -> list[dict[str, Any]]:
     """Report each pinned hardware ID once, with the usable file presets or a refusal."""
     sources = recording_sources(catalog)
-    available = HAS_BRAINFLOW and installed_version is not None
-    if available and installed_version == AUDITED_BRAINFLOW_VERSION:
-        try:
-            require_brainflow_runtime("BrainFlow is unavailable.")
-        except RuntimeError:
-            available = False
+    refusal = _playback_refusal(installed_version)
     entries = []
     for board in sorted(PINNED_HARDWARE_IDS):
         info = sources.get(board)
@@ -72,13 +81,8 @@ def recording_inventory(
             name = info.display_name
             if isinstance(info, DeviceInfo) and not info.brainflow_replayable:
                 reason = " ".join(path.requirement for path in info.paths)
-            elif not available:
-                reason = f"BrainFlow is unavailable. Playback requires {AUDITED_BRAINFLOW_VERSION}."
-            elif installed_version != AUDITED_BRAINFLOW_VERSION:
-                reason = (
-                    f"BrainFlow {installed_version} is installed. "
-                    f"Playback requires {AUDITED_BRAINFLOW_VERSION}."
-                )
+            elif refusal is not None:
+                reason = refusal
             else:
                 presets = [layout.preset for layout in describe_brainflow_presets(board)]
                 if 0 not in presets:

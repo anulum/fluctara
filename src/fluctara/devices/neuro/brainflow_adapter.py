@@ -221,7 +221,7 @@ BRAINFLOW_VERSION_UNAUDITED = BrainFlowVersionUnauditedError.reason
 
 
 def read_installed_brainflow_version() -> str | None:
-    """Return the installed BrainFlow distribution's version, or ``None`` if none is installed."""
+    """Read the BrainFlow release from package metadata, or return ``None`` if unavailable."""
     try:
         return importlib.metadata.version("brainflow")
     except importlib.metadata.PackageNotFoundError:
