@@ -1067,3 +1067,70 @@ def test_aavaa_shared_recording_preserves_units_and_warns_about_gain(tmp_path: P
             {(-1) ** i * i * 0.125} for i in range(1, 9)
         ] + [{-3}]
         assert any(q.code == "gain_assumed" and "12" in (q.detail or "") for q in frame.quality)
+
+
+def test_galea_rejects_changed_voltage_and_optical_row_order() -> None:
+    """The EDA rows have different dimensions and the PPG rows use different LEDs."""
+    board = BoardIds.GALEA_BOARD.value
+    default = BoardShim.get_board_descr(board, 0)
+    aux = BoardShim.get_board_descr(board, 1)
+    for preset, descr in (
+        (0, aux),
+        (1, default),
+        (0, default | {"emg_channels": [5, 6]}),
+        (1, aux | {"eda_channels": [2, 1]}),
+        (1, aux | {"ppg_channels": [4, 3]}),
+        (1, aux | {"sampling_rate": 250}),
+        (1, aux | {"timestamp_channel": 17}),
+    ):
+        assert parse_brainflow_descriptor(preset, descr, board_id=board) is None
+
+    layout = _layout(BoardIds.GALEA_BOARD, 1)
+    assert layout.sample_rate_hz == 50
+    assert _rows(layout, "electrodermal.voltage") == (1,)
+    assert _units(layout, "electrodermal.voltage") == {"V"}
+    assert _rows(layout, "ppg.optical") == (3, 4)
+    assert _units(layout, "ppg.optical") == {"1"}
+    assert _rows(layout, "event.marker") == (19,)
+    assert {item.descriptor_key: item.rows for item in layout.refused} == {
+        "eda_channels": (2,),
+        "temperature_channels": (5,),
+        "battery_channel": (6,),
+        "accel_channels": (7, 8, 9),
+        "gyro_channels": (10, 11, 12),
+        "magnetometer_channels": (13, 14, 15),
+    }
+    assert all(item.reason == UNIT_NOT_CITED for item in layout.refused)
+
+
+def test_galea_auxiliary_preserves_voltage_and_optical_counts(tmp_path: Path) -> None:
+    """Read two real playback files and keep voltage out of conductance processing."""
+    board = BoardIds.GALEA_BOARD
+
+    def sensors(data: np.ndarray, descr: dict[str, Any]) -> None:
+        data[1:7] = np.array([0.625, 99, 123456, -654321, 33.5, 91])[:, None]
+        data[descr["marker_channel"]] = 18
+
+    primary = _recording(tmp_path / "exg.csv", board, 0, 2.0, lambda data, descr: None)
+    auxiliary = _recording(tmp_path / "aux.csv", board, 1, 2.0, sensors)
+    streams = _replay(
+        board.value,
+        BrainFlowPlayback({0: primary, 1: auxiliary}),
+        until=lambda: (
+            _samples_of("electrodermal.voltage") >= 20 and _samples_of("eeg.potential") >= 75
+        ),
+    )
+    assert len(streams) == 2
+    frames = [frame for frame in _FRAMES if frame.stream_id.endswith(":auxiliary")]
+    assert frames
+    for frame in frames:
+        assert frame.source.simulated and frame.source.model == "Galea"
+        assert frame.sampling_rate.numerator_hz == 50 * frame.sampling_rate.denominator
+        projected = signal_frame_to_device_data(frame)
+        assert not projected["eeg_channels"] and "eda_channels" not in projected
+        assert projected["eda_voltage_channels"] == [[0.625] * frame.sample_count]
+        assert projected["ppg_channels"] == [
+            [123456] * frame.sample_count,
+            [-654321] * frame.sample_count,
+        ]
+        assert projected["marker_channels"] == [[18] * frame.sample_count]

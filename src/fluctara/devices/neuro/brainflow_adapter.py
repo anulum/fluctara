@@ -106,9 +106,12 @@ from fluctara.devices.neuro.brainflow_neurosity import (
 from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.neuro.brainflow_recordings import (
     AAVAA_V3,
+    GALEA,
+    GALEA_AUXILIARY,
     RECORDING_BOARDS,
     RecordedBoard,
     matches_aavaa,
+    matches_galea,
 )
 from fluctara.devices.neuro.brainflow_synchroni import matches_recording, recording_quality
 from fluctara.devices.neuro.brainflow_transport import validate_live_selector
@@ -974,11 +977,22 @@ _GALEA_EXG = UnitCitation(
 )
 _RECORDING_ROWS: Mapping[tuple[int, int], Mapping[str, UnitCitation]] = MappingProxyType(
     {
-        (3, 0): MappingProxyType(
+        (GALEA, 0): MappingProxyType(
             {
                 "eeg_channels": _GALEA_EXG,
                 "emg_channels": _GALEA_EXG,
                 "eog_channels": _GALEA_EXG,
+                "marker_channel": _MARKER,
+            }
+        ),
+        (GALEA, 1): MappingProxyType(
+            {
+                "eda_voltage": UnitCitation(
+                    "V", LIBRARY_CODE, f"{_BF}openbci/galea.cpp:481-493 (eda_volts)"
+                ),
+                "ppg_channels": UnitCitation(
+                    "1", LIBRARY_CODE, f"{_BF}openbci/galea.cpp:479-490 (red and IR counts)"
+                ),
                 "marker_channel": _MARKER,
             }
         ),
@@ -1095,6 +1109,8 @@ def _descriptor_rate(
         and not matches_shield_recording(board_id, preset, descr)
     ):
         return None
+    if board_id == GALEA and not matches_galea(preset, descr):
+        return None
     if board_id == AAVAA_V3 and not matches_aavaa(preset, descr):
         return None
     if board_id == CROWN and not matches_crown(preset, descr):
@@ -1137,6 +1153,11 @@ def _preset_rows(
     board_id: int | None, preset: int, descr: Mapping[str, Any]
 ) -> tuple[Mapping[str, Any], tuple[tuple[str, str, str, str], ...]]:
     """Choose a descriptor vocabulary before interpreting overloaded row keys."""
+    if board_id == GALEA and preset == 1:
+        return {**descr, "eda_voltage": descr["eda_channels"][0]}, (
+            *GALEA_AUXILIARY,
+            _MARKER_MODALITY,
+        )
     if board_id == BIOLISTENER and preset == 1:
         return descr, (*BIOLISTENER_AUXILIARY, _MARKER_MODALITY)
     if board_id in EXPLORE_BOARDS:
@@ -1225,6 +1246,17 @@ def parse_brainflow_descriptor(
             unit_ucum = cited.unit_ucum
             placeholder = cited.not_reported
         take(rows, modality, measure_id, unit_ucum, placeholder)
+    if board_id == GALEA and preset == 1:
+        # Row 1 is already taken as volts. The driver scales the other rows
+        # without naming their output units. Battery follows the general rule.
+        for key in (
+            "eda_channels",
+            "temperature_channels",
+            "accel_channels",
+            "gyro_channels",
+            "magnetometer_channels",
+        ):
+            refused.append(RefusedRows(preset, key, tuple(unseen(key)), UNIT_NOT_CITED))
     if board_id in SHIELD_RECORDINGS:
         # Analog mode stores ADC counts without an engineering unit.
         refused.append(

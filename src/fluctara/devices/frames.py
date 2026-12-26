@@ -276,6 +276,8 @@ def _auxiliary_modality_key(measure_id: str) -> str | None:
         return "impedance_channels"
     if "ppg" in m:
         return "ppg_channels"
+    if m == "electrodermal.voltage":
+        return "eda_voltage_channels"
     if "eda" in m or "conductance" in m:
         return "eda_channels"
     if m in _ENVIRONMENT_KEYS:

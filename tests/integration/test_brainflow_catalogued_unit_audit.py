@@ -271,7 +271,7 @@ def _contributing_keys(descr: Mapping[str, Any]) -> list[str]:
 def test_hardware_without_catalogue_replay_cannot_inherit_generic_units(board: BoardIds) -> None:
     """Exercise every real preset and the offline catalogue fallback without opening hardware."""
     expected = {
-        3: {0: {"eeg", "emg", "eog", "marker"}},
+        3: {0: {"eeg", "emg", "eog", "marker"}, 1: {"eda_voltage", "ppg", "marker"}},
         4: {0: {"eeg", "accel", "impedance", "marker"}},
         5: {0: {"eeg", "accel", "marker"}},
         6: {0: {"eeg", "accel", "marker"}},

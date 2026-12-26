@@ -385,7 +385,7 @@ the board. Different devices can have files of the same width.
 
 | Board ID | Model | File presets |
 | --- | --- | --- |
-| 3 | Galea | 0 |
+| 3 | Galea | 0 and optional 1 (EDA voltage and optical counts) |
 | 4 | Ganglion WiFi | 0 |
 | 5 | Cyton WiFi | 0 |
 | 6 | Cyton Daisy WiFi | 0 |
@@ -412,6 +412,17 @@ preset without an audit, even when the default file alone would work.
 The model comes from the selected board. For example, AAVAA frames carry
 `source_id` equal to `brainflow:recording:53` and `simulated` equal to
 `true`. These IDs add no server connection or catalogue alias.
+
+**Galea auxiliary file.** Supply preset 1 alongside preset 0. The
+[BrainFlow 5.24.0 driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/galea.cpp#L470-L537)
+writes two different quantities under the same EDA key (checked 2026-12-26).
+At 50 Hz the auxiliary stream carries row 1 as `electrodermal.voltage` in
+volts, rows 3 and 4 as red and infrared optical counts in that order, and
+row 19 as the event marker. Read the voltage from `eda_voltage_channels`.
+It never enters `eda_channels`, which expects conductance in microsiemens.
+The driver computes conductance in row 2 without naming its output unit.
+The adapter lists that row, temperature, battery and motion in
+`refused_rows` until their units are verified.
 
 Ganglion WiFi uses
 [an experimental acceleration factor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/inc/ganglion_wifi.h#L12)
