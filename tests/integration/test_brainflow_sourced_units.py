@@ -39,6 +39,7 @@ from fluctara.contracts.device_bench import (
     LifecycleKind,
     PayloadEncoding,
 )
+from fluctara.contracts.exg_montage import BrainFlowExgMontage
 from fluctara.contracts.frames import QualitySeverity, SignalFrame, TimeRole
 from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink
 from fluctara.devices.bench.replay import replay_brainflow_capture
@@ -150,7 +151,7 @@ def _recording(
 
 
 def _replay(
-    info: DeviceInfo, playback: BrainFlowPlayback, until: Callable[[], bool]
+    info: DeviceInfo | int, playback: BrainFlowPlayback, until: Callable[[], bool]
 ) -> tuple[str, ...]:
     """Replay a recording through the real adapter until ``until`` holds.
 
@@ -165,6 +166,14 @@ def _replay(
         assert _eventually(until), "the replay delivered too little"
     finally:
         adapter.disconnect()
+    if isinstance(info, int):
+        model = BoardShim.get_board_descr(info)["name"]
+        assert stream_ids[0] == f"brainflow:recording:{info}"
+        for frame in _FRAMES:
+            assert frame.source.source_id == stream_ids[0]
+            assert frame.source.model == model
+            assert frame.source.simulated
+            assert frame.source.source_kind.startswith("brainflow.playback.")
     return stream_ids
 
 
@@ -451,13 +460,13 @@ def test_bench_recorded_frames_and_their_replay_carry_not_reported(tmp_path: Pat
 @pytest.mark.parametrize(
     ("info", "board"),
     [
-        (_local_board(BoardIds.MUSE_S_ATHENA_BOARD, "Muse S Athena"), BoardIds.MUSE_S_ATHENA_BOARD),
+        (BoardIds.MUSE_S_ATHENA_BOARD.value, BoardIds.MUSE_S_ATHENA_BOARD),
         (DEVICE_CATALOG[DeviceType.EMOTIBIT], BoardIds.EMOTIBIT_BOARD),
     ],
     ids=["athena", "emotibit"],
 )
 def test_a_battery_of_zero_before_the_first_report_is_marked_not_reported(
-    tmp_path: Path, info: DeviceInfo, board: BoardIds
+    tmp_path: Path, info: DeviceInfo | int, board: BoardIds
 ) -> None:
     """The driver holds the battery at 0 until the device first reports it."""
 
@@ -643,6 +652,8 @@ def test_a_replay_is_refused_on_the_hosted_production_profile(
         orchestrator.connect(DeviceType.OPENBCI_GANGLION, brainflow_playback=playback)
     with pytest.raises(LocalHardwareRuntimeRequiredError):
         BrainFlowAdapter(DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION], playback=playback).connect()
+    with pytest.raises(LocalHardwareRuntimeRequiredError):
+        BrainFlowAdapter(53, playback=playback).connect()
 
 
 def test_a_replay_needs_a_catalogued_brainflow_path(tmp_path: Path) -> None:
@@ -793,7 +804,7 @@ def test_biolistener_replays_native_sensor_events_and_marks_sentinel(tmp_path: P
     default = _recording(tmp_path / "exg.csv", board, 0, 2.0, signals)
     aux = _recording(tmp_path / "imu.csv", board, 1, 2.0, sensors)
     streams = _replay(
-        _local_board(board, "BioListener"),
+        board.value,
         BrainFlowPlayback({0: default, 1: aux}),
         until=lambda: (
             _samples_of("device.battery_voltage") >= 100 and _samples_of("eeg.potential") >= 500
@@ -885,7 +896,9 @@ def test_wifi_shield_recordings_replay_signed_values_without_live_access(
         data[descriptor["marker_channel"]] = 17
 
     path = _recording(tmp_path / "shield.csv", board, 0, 1.0, fill)
-    _replay(info, BrainFlowPlayback({0: path}), until=lambda: _samples_of("eeg.potential") >= 100)
+    _replay(
+        board.value, BrainFlowPlayback({0: path}), until=lambda: _samples_of("eeg.potential") >= 100
+    )
     expected = [
         (f"eeg.channel.{row}", "uV", (-1) ** row * row / 8) for row in descr["eeg_channels"]
     ]
@@ -962,3 +975,77 @@ def test_damaged_file_cannot_shift_events_onto_other_samples(tmp_path: Path, bad
         assert not _FRAMES
     finally:
         adapter.disconnect()
+
+
+@pytest.mark.parametrize("board", [BoardIds.GALEA_BOARD, BoardIds.GANGLION_WIFI_BOARD])
+def test_file_only_models_replay_under_their_own_identity(tmp_path: Path, board: BoardIds) -> None:
+    """Exercise both original offline ExG models without inventing a live catalogue entry."""
+    path = _recording(tmp_path / "offline.csv", board, 0, 0.5, lambda data, descr: None)
+    _replay(
+        board.value, BrainFlowPlayback({0: path}), until=lambda: _samples_of("eeg.potential") >= 20
+    )
+
+
+def test_recording_id_requires_a_complete_audited_file_set(tmp_path: Path) -> None:
+    """No numeric ID grants access to live hardware, catalogue paths or an unaudited preset."""
+    path = tmp_path / "missing.csv"
+    files = BrainFlowPlayback({0: path})
+    with pytest.raises(ValueError, match="playback"):
+        BrainFlowAdapter(53)
+    for board in (0, 40, -1, 999, True):
+        with pytest.raises(ValueError, match="recording"):
+            BrainFlowAdapter(board, playback=files)
+    with pytest.raises(ValueError, match="preset"):
+        BrainFlowAdapter(67, playback=BrainFlowPlayback({0: path, 1: path}))
+    with pytest.raises(ValueError, match="audited"):
+        BrainFlowAdapter(53, playback=files, installed_version="5.23.0").connect()
+
+
+def test_aavaa_shared_recording_preserves_units_and_warns_about_gain(tmp_path: Path) -> None:
+    """Keep physical inputs once each and never treat the rotation as angular velocity."""
+    board = BoardIds.AAVAA_V3_BOARD
+    descr = BoardShim.get_board_descr(board.value)
+    for change in (
+        {"sampling_rate": 250},
+        {"timestamp_channel": 14},
+        {"rotation_channels": [11, 10, 9]},
+        {"eeg_names": "R1,R2,R3,R4,L1,L2,L3,L4"},
+    ):
+        assert parse_brainflow_descriptor(0, descr | change, board_id=board.value) is None
+    assert parse_brainflow_descriptor(1, descr, board_id=board.value) is None
+
+    def fill(data: np.ndarray, descriptor: dict[str, Any]) -> None:
+        for row in descriptor["eeg_channels"]:
+            data[row] = (-1) ** row * row * 0.125
+        data[9:15] = 42
+        data[descriptor["marker_channel"]] = -3
+
+    path = _recording(tmp_path / "aavaa.tsv", board, 0, 1.0, fill)
+    montage = BrainFlowExgMontage.model_validate(
+        [{"row": 1, "modality": "ecg"}, {"row": 8, "modality": "emg"}]
+    )
+    adapter = BrainFlowAdapter(
+        board.value, playback=BrainFlowPlayback({0: path}), exg_montage=montage
+    )
+    adapter.connect()
+    try:
+        assert {(r.descriptor_key, r.rows, r.reason) for r in adapter.refused_rows} == {
+            ("rotation_channels", (9, 10, 11), UNIT_NOT_CITED),
+            ("battery_channel", (12,), UNIT_NOT_CITED),
+        }
+        adapter.start_stream(_FRAMES.append)
+        assert _eventually(lambda: _samples_of("eeg.potential") >= 25)
+    finally:
+        adapter.disconnect()
+    for frame in _FRAMES:
+        assert frame.source.simulated and frame.source.model == "AAVAA V3"
+        assert frame.source.source_id == "brainflow:recording:53"
+        assert [c.measure_id for c in frame.channels] == ["ecg.potential"] + [
+            "eeg.potential"
+        ] * 6 + ["emg.potential", "event.marker"]
+        assert [c.unit_ucum for c in frame.channels] == ["uV"] * 8 + ["1"]
+        assert all(c.body_site is None for c in frame.channels)
+        assert [set(row) for row in signal_frame_channels(frame)] == [
+            {(-1) ** i * i * 0.125} for i in range(1, 9)
+        ] + [{-3}]
+        assert any(q.code == "gain_assumed" and "12" in (q.detail or "") for q in frame.quality)

@@ -99,6 +99,12 @@ from fluctara.devices.neuro.brainflow_neurosity import (
     matches_crown,
 )
 from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
+from fluctara.devices.neuro.brainflow_recordings import (
+    AAVAA_V3,
+    RECORDING_BOARDS,
+    RecordedBoard,
+    matches_aavaa,
+)
 from fluctara.devices.neuro.brainflow_synchroni import matches_recording, recording_quality
 from fluctara.devices.neuro.brainflow_transport import validate_live_selector
 from fluctara.devices.neuro.brainflow_wifi_recordings import (
@@ -805,7 +811,7 @@ _PLAYBACK_FILE_PARAMS: Mapping[int, str] = MappingProxyType(
 
 @dataclass(frozen=True)
 class BrainFlowPlayback:
-    """A recording of a catalogued board, replayed through BrainFlow's playback board.
+    """A recording of an audited board, replayed through BrainFlow's playback board.
 
     ``files`` maps a BrainFlow preset (``0`` default, ``1`` auxiliary, ``2`` ancillary) to a
     file ``DataFilter.write_file`` wrote in that preset's row layout of the recorded board.
@@ -1019,6 +1025,16 @@ _RECORDING_ROWS: Mapping[tuple[int, int], Mapping[str, UnitCitation]] = MappingP
                 "marker_channel": _MARKER,
             }
         ),
+        (AAVAA_V3, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}aavaa/inc/aavaa_v3.h:39-41 (assumes 12), aavaa/aavaa_v3.cpp:541-548",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
         (BIOLISTENER, 0): MappingProxyType(
             {
                 "eeg_channels": UnitCitation(
@@ -1073,6 +1089,8 @@ def _descriptor_rate(
         and board_id in SHIELD_RECORDINGS
         and not matches_shield_recording(board_id, preset, descr)
     ):
+        return None
+    if board_id == AAVAA_V3 and not matches_aavaa(preset, descr):
         return None
     if board_id == CROWN and not matches_crown(preset, descr):
         return None
@@ -1207,6 +1225,13 @@ def parse_brainflow_descriptor(
         refused.append(
             RefusedRows(
                 preset, "analog_channels", tuple(descr["analog_channels"]), RAW_COUNTS_UNCALIBRATED
+            )
+        )
+    if board_id == AAVAA_V3:
+        # The driver divides rotation by 100 without stating a physical unit.
+        refused.append(
+            RefusedRows(
+                preset, "rotation_channels", tuple(descr["rotation_channels"]), UNIT_NOT_CITED
             )
         )
     for descr_key in _BOARD_SPECIFIC_KEYS:
@@ -1392,11 +1417,11 @@ def describe_brainflow_presets(
 
 
 class BrainFlowAdapter:
-    """A catalogued BrainFlow board delivered as multi-modal canonical frames."""
+    """Deliver canonical frames from a catalogue entry or an audited local recording."""
 
     def __init__(
         self,
-        device_info: DeviceInfo,
+        device_info: DeviceInfo | int,
         *,
         poll_interval_s: float | None = None,
         playback: BrainFlowPlayback | None = None,
@@ -1407,8 +1432,9 @@ class BrainFlowAdapter:
 
         Parameters
         ----------
-        device_info : DeviceInfo
-            Catalogue entry describing the BrainFlow board.
+        device_info : DeviceInfo | int
+            Catalogue entry or a recording-only BrainFlow board ID. An ID requires
+            playback files for audited presets and never opens hardware.
         poll_interval_s : float | None
             Optional explicit poll interval in seconds within
             ``[MIN_POLL_INTERVAL_S, MAX_POLL_INTERVAL_S]`` (``4–250 ms``). When
@@ -1426,7 +1452,7 @@ class BrainFlowAdapter:
         Raises
         ------
         ValueError
-            If ``poll_interval_s`` is non-finite or outside ``[0.004, 0.250]`` seconds.
+            If the poll interval is invalid, or an ID lacks an audited recording.
         """
         if poll_interval_s is not None and (
             isinstance(poll_interval_s, bool)
@@ -1437,7 +1463,17 @@ class BrainFlowAdapter:
                 f"poll_interval_s must be finite and within "
                 f"[{MIN_POLL_INTERVAL_S}, {MAX_POLL_INTERVAL_S}] seconds"
             )
-        self._info = device_info
+        self._info: DeviceInfo | RecordedBoard
+        if isinstance(device_info, int):
+            if playback is None:
+                raise ValueError("A numeric BrainFlow ID requires playback files")
+            if device_info not in RECORDING_BOARDS:
+                raise ValueError("No recording-only profile for this BrainFlow ID")
+            if any((device_info, preset) not in _RECORDING_ROWS for preset in playback.files):
+                raise ValueError("The recording includes an unaudited preset")
+            self._info = RECORDING_BOARDS[device_info]
+        else:
+            self._info = device_info
         self._playback = playback
         self._exg_montage = exg_montage
         self._installed_version = installed_version
@@ -1445,7 +1481,7 @@ class BrainFlowAdapter:
         self._active_poll_interval_s = (
             poll_interval_s
             if poll_interval_s is not None
-            else default_poll_interval_s(float(device_info.sample_rate))
+            else default_poll_interval_s(float(self._info.sample_rate))
         )
         self._board: BoardShim | None = None
         self._params: BrainFlowInputParams | None = None
@@ -1502,6 +1538,8 @@ class BrainFlowAdapter:
     @property
     def stream_id(self) -> str:
         """The primary ``stream_id`` every default-preset frame of this adapter carries."""
+        if isinstance(self._info, RecordedBoard) or self._info.board_id in RECORDING_BOARDS:
+            return f"brainflow:recording:{self._info.board_id}"
         return f"brainflow:{self._info.device_type.value}"
 
     @property
@@ -1550,7 +1588,7 @@ class BrainFlowAdapter:
         return layouts
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
-        """Open the catalogued BrainFlow board for this device on a user-local runtime.
+        """Open the selected board or local recording on a user-local runtime.
 
         A replay (``playback``) opens BrainFlow's playback board with this board as its
         ``master_board`` instead, under the same guards.
@@ -1585,19 +1623,20 @@ class BrainFlowAdapter:
         """
         # A recording opens only PLAYBACK_FILE_BOARD. Never use that permission
         # for the original transport, even when its channel units remain audited.
-        allowed = (
-            self._info.brainflow_connectable
-            if self._playback is None
-            else self._info.brainflow_replayable
-        )
-        if not allowed:
-            raise DeviceNotIntegratedError(self._info)
+        if not isinstance(self._info, RecordedBoard):
+            allowed = (
+                self._info.brainflow_connectable
+                if self._playback is None
+                else self._info.brainflow_replayable
+            )
+            if not allowed:
+                raise DeviceNotIntegratedError(self._info)
         if not local_hardware_transports_enabled():
             raise LocalHardwareRuntimeRequiredError()
         if not HAS_BRAINFLOW:
             raise RuntimeError(f"brainflow not installed. {INSTALL_DEVICE_PACKAGES}")
         layouts = self.connection_layouts(serial_port, mac_address)
-        if not layouts:
+        if not layouts and isinstance(self._info, DeviceInfo):
             raise DeviceHasNoStreamError(self._info)
         self._params = BrainFlowInputParams()
         if serial_port:
@@ -1820,6 +1859,14 @@ class BrainFlowAdapter:
         quality.extend(not_reported_quality(state.layout, channels))
         if self._info.board_id == KNIGHT_IMU:
             quality.extend(knight_motion_quality(state.layout.channels, channels))
+        if self._info.board_id == AAVAA_V3:
+            quality.append(
+                QualityAnnotation(
+                    code="gain_assumed",
+                    severity=QualitySeverity.WARNING,
+                    detail="BrainFlow assumes gain 12 for AAVAA V3. Check acquisition settings.",
+                )
+            )
         if self._info.board_id in SHIELD_RECORDINGS:
             quality.append(shield_recording_quality(self._info.board_id))
         if self._info.board_id == CROWN:
@@ -1940,6 +1987,8 @@ class BrainFlowAdapter:
     def _fallback_layout(self) -> BrainFlowPresetLayout | None:
         """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
         # A generic eight-row layout cannot distinguish Notion from Crown.
+        if isinstance(self._info, RecordedBoard):
+            return None
         if self._info.board_id == CROWN or self._info.board_id in _NO_GENERIC_FALLBACK:
             return None
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
@@ -1988,7 +2037,7 @@ class BrainFlowAdapter:
             If the board's units were audited against another BrainFlow release. This is
             checked before the catalogue fallback, which would otherwise stream its EEG rows.
         """
-        if self._info.board_id in CATALOGUED_ROW_CITATIONS:
+        if isinstance(self._info, DeviceInfo) and self._info.board_id in CATALOGUED_ROW_CITATIONS:
             installed = self._installed_version
             if installed != AUDITED_BRAINFLOW_VERSION:
                 raise BrainFlowVersionUnauditedError(
@@ -2002,6 +2051,12 @@ class BrainFlowAdapter:
             exg_montage=self._exg_montage,
             live=live,
         )
+        if isinstance(self._info, RecordedBoard):
+            if self._playback is None or {item.preset for item in layouts} != set(
+                self._playback.files
+            ):
+                raise ValueError("Every recording file needs an audited BrainFlow preset")
+            return layouts
         if layouts:
             return layouts
         fallback = self._fallback_layout()
@@ -2018,12 +2073,12 @@ class BrainFlowAdapter:
         source_kind = f"brainflow.playback.{content}" if replay else f"brainflow.{content}"
         factory = SignalFrameFactory(
             stream_id=stream_id,
-            source_id=f"brainflow:{self._info.device_type.value}",
+            source_id=self.stream_id,
             source_kind=source_kind,
             channels=layout.channels,
             sample_rate_hz=layout.sample_rate_hz,
             epoch_id=f"brainflow-session-{self._session}-{layout.preset_label}-{uuid4().hex}",
             simulated=replay,
-            model=self._info.display_name,
+            model=RECORDING_BOARDS.get(self._info.board_id, self._info).display_name,
         )
         return _PresetStreamState(layout=layout, stream_id=stream_id, factory=factory)

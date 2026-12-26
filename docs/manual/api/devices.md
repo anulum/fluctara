@@ -370,10 +370,44 @@ The rate describes the preset and does not establish the timing of a recording.
 | 64 | BioListener | 500 | 1–8 | 1–8 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1118-L1131) |
 | 67 | MuseAthena | 256 | 1–4 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1169-L1180) |
 
-For offline analysis the adapter can still read the default presets of
-Galea, Ganglion WiFi, BioListener and MuseAthena. It also reads the
-BioListener auxiliary preset and the MuseAthena battery preset.
-It does not open a live connection to those boards. Ganglion WiFi uses
+#### Local playback by board ID
+
+For the following eight boards outside the catalogue, pass the numeric
+BrainFlow ID and the recorded files directly to `BrainFlowAdapter`.
+No live connection is available by ID. Use the recording log to identify
+the board. Different devices can have files of the same width.
+
+| Board ID | Model | File presets |
+| --- | --- | --- |
+| 3 | Galea | 0 |
+| 4 | Ganglion WiFi | 0 |
+| 5 | Cyton WiFi | 0 |
+| 6 | Cyton Daisy WiFi | 0 |
+| 50 | NTL WiFi | 0 |
+| 53 | AAVAA V3 | 0 |
+| 64 | BioListener | 0 and optional 1 (motion and battery) |
+| 67 | MuseAthena | 0 and optional 2 (battery) |
+
+```python
+from pathlib import Path
+
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
+
+reader = BrainFlowAdapter(53, playback=BrainFlowPlayback({0: Path("aavaa.tsv")}))
+reader.connect()
+try:
+    print(reader.stream_ids, reader.refused_rows)
+finally:
+    reader.disconnect()
+```
+
+Each ID requires a default file. The adapter rejects any additional
+preset without an audit, even when the default file alone would work.
+The model comes from the selected board. For example, AAVAA frames carry
+`source_id` equal to `brainflow:recording:53` and `simulated` equal to
+`true`. These IDs add no server connection or catalogue alias.
+
+Ganglion WiFi uses
 [an experimental acceleration factor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/inc/ganglion_wifi.h#L12)
 in BrainFlow (checked 2026-12-26).
 
@@ -446,8 +480,18 @@ which preset produced them. Each frame carries `recording_provenance_unverified`
   as `not_reported`. BrainFlow [copies these values](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/biolistener/biolistener.cpp#L387-L395)
   without scaling them.
 
-For AAVAA V3, [BrainFlow assumes a gain of 12](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/aavaa/inc/aavaa_v3.h#L39-L41)
-(checked 2026-12-26). We have no manufacturer confirmation for that value.
+**AAVAA V3** (sources checked 2026-12-26)
+
+[BrainFlow assumes a gain of 12](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/aavaa/inc/aavaa_v3.h#L39-L41)
+when converting the eight shared inputs to microvolts. We have no
+manufacturer confirmation for that value. Every frame carries
+`gain_assumed`. Check the acquisition settings before interpreting amplitudes.
+The [driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/aavaa/aavaa_v3.cpp#L541-L576)
+uses host receipt time in row 15. It divides rotation values by 100 and
+copies a battery byte without specifying units. The adapter reports
+rows 9–12 in `refused_rows` with reason `unit_not_cited`.
+The labels L1 through R4 describe input order without assigning scalp sites.
+
 For ID 61, the [Python enumeration uses Pento](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/python_package/brainflow/board_shim.py#L78)
 while the descriptor uses Sync-Neo (checked 2026-12-26). Match files by ID.
 
@@ -501,7 +545,7 @@ The Devices page offers the same optional assignments during local BrainFlow con
 
 ### Replaying a recording
 
-- **What it does.** `BrainFlowPlayback` replays a recording of a catalogued board through BrainFlow's playback board, with the recorded board as `master_board`.
+- **What it does.** `BrainFlowPlayback` replays a catalogue or recording-only model through BrainFlow's playback board, with the recorded board as `master_board`.
   - It maps each preset (0 default, 1 auxiliary, 2 ancillary) to a file `DataFilter.write_file` wrote; preset 0 is required.
   - `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it in-process; no route exposes it.
 - **Recorded events and time.** Keep each file unchanged until replay ends.
