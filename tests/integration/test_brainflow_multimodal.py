@@ -256,7 +256,6 @@ def test_dynamic_preset_discovery_and_adaptive_poll_intervals() -> None:
         "battery",
         "marker",
     }
-    assert describe_brainflow_presets(999_999) == []
     assert describe_brainflow_presets(BoardIds.PLAYBACK_FILE_BOARD.value) == []
     assert parse_brainflow_descriptor(0, {"sampling_rate": 0, "eeg_channels": [1]}) is None
     assert parse_brainflow_descriptor(0, {"sampling_rate": 250}) is None
@@ -504,34 +503,38 @@ def test_production_vps_profile_refuses_local_hardware_transports(
         reset_rights_store()
 
 
-def test_hardware_timestamp_anomaly_annotations_and_projection_edges() -> None:
-    """Non-finite and regressed hardware timestamps record warnings without dropping samples."""
+def test_timestamp_anomalies_preserve_the_samples_and_clock_anchor() -> None:
+    """A bad timestamp is omitted and a regression is measured from the first valid block."""
     adapter = BrainFlowAdapter(_synthetic_multimodal_device())
-    adapter.connect()
-    try:
-        state = adapter._preset_streams[0]
-        rows = max(state.layout.row_indices) + 3
-        bad_nan = np.zeros((rows, 4), dtype=np.float64)
-        bad_nan[state.layout.timestamp_channel, :] = [100.0, 100.01, 100.02, float("nan")]
-        ext_nan, qual_nan = adapter._build_timestamp_extensions(state, bad_nan, 1_000_000)
-        assert ext_nan == {}
-        assert [q.code for q in qual_nan] == ["source_timestamp_invalid"]
+    (state,) = adapter.replay_streams()
+    timestamp = state.layout.timestamp_channel
+    assert timestamp is not None
+    block = np.zeros((BoardShim.get_num_rows(SYNTHETIC_BOARD), 4), dtype=np.float64)
+    block[state.layout.row_indices[0]] = [1.0, 2.0, 3.0, 4.0]
+    block[timestamp] = [100.0, 100.01, 100.02, float("nan")]
+    invalid = adapter.build_frame(state, block, 1_000_000)
+    assert invalid.source_timestamp_ns is None
+    assert invalid.clock_drift_ns is None
+    assert [q.code for q in invalid.quality] == ["source_timestamp_invalid"]
 
-        good = np.zeros((rows, 4), dtype=np.float64)
-        good[state.layout.timestamp_channel, :] = [200.0, 200.004, 200.008, 200.012]
-        ext_ok, qual_ok = adapter._build_timestamp_extensions(state, good, 2_000_000)
-        assert qual_ok == []
-        assert ext_ok["clock_drift_ns"] == 0
+    block[timestamp] = [200.0, 200.004, 200.008, 200.012]
+    anchor = adapter.build_frame(state, block, 2_000_000)
+    assert anchor.quality == []
+    assert anchor.source_timestamp_ns == 200_012_000_000
+    assert anchor.clock_drift_ns == 0
 
-        regressed = np.zeros((rows, 4), dtype=np.float64)
-        regressed[state.layout.timestamp_channel, :] = [199.0, 199.004, 199.008, 199.012]
-        ext_reg, qual_reg = adapter._build_timestamp_extensions(state, regressed, 3_000_000)
-        assert [q.code for q in qual_reg] == ["source_timestamp_non_monotonic"]
-        assert ext_reg["clock_drift_ns"] < 0
-    finally:
-        adapter.disconnect()
+    block[timestamp] = [199.0, 199.004, 199.008, 199.012]
+    regressed = adapter.build_frame(state, block, 3_000_000)
+    assert [q.code for q in regressed.quality] == ["source_timestamp_non_monotonic"]
+    assert regressed.clock_drift_ns == -1_001_000_000
+    for sequence, frame in enumerate((invalid, anchor, regressed), start=1):
+        assert frame.time.sequence == sequence
+        assert frame.sample_count == 4
+        assert frame.samples.values[:4] == [1.0, 2.0, 3.0, 4.0]
 
-    # Non-auxiliary custom channel stays untouched in signal_frame_to_device_data.
+
+def test_custom_channel_projection_omits_absent_hardware_timing() -> None:
+    """A custom signal has no implicit source time or drift."""
     custom = SignalFrameFactory(
         stream_id="custom:stream",
         source_id="custom:source",
@@ -548,11 +551,8 @@ def test_hardware_timestamp_anomaly_annotations_and_projection_edges() -> None:
     assert "clock_drift_ns" not in projected
 
 
-def test_consent_check_runs_outside_lock_and_preset_short_frame_diagnostics(
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Consent check does not hold orchestrator lock; preset errors and short frames are logged."""
+def test_consent_check_allows_disconnect_without_caching_stale_data() -> None:
+    """A consent check can disconnect a device without holding the registry lock."""
     holder: dict[str, Any] = {}
     trigger = threading.Event()
 
@@ -588,39 +588,89 @@ def test_consent_check_runs_outside_lock_and_preset_short_frame_diagnostics(
     assert orchestrator.latest_data(owner="race-owner") is None
     assert orchestrator.status(owner="race-owner") == {"connections": {}}
 
-    # Preset discovery and descriptor errors are logged with warnings rather than silenced.
-    with caplog.at_level("WARNING", logger=brainflow_adapter.__name__):
-        monkeypatch.setattr(
-            BoardShim,
-            "get_board_presets",
-            staticmethod(lambda _bid: (_ for _ in ()).throw(RuntimeError("preset boom"))),
-        )
-        monkeypatch.setattr(
-            BoardShim,
-            "get_board_descr",
-            staticmethod(lambda _bid, _p: (_ for _ in ()).throw(RuntimeError("descr boom"))),
-        )
-        assert describe_brainflow_presets(SYNTHETIC_BOARD) == []
-    assert any("preset discovery failed" in rec.message.lower() for rec in caplog.records)
-    assert any("descriptor lookup failed" in rec.message.lower() for rec in caplog.records)
 
-    # Short board frames (fewer rows than the active preset layout) are counted and logged.
-    monkeypatch.undo()
-    adapter = BrainFlowAdapter(_synthetic_multimodal_device(), poll_interval_s=0.006)
+def test_unavailable_board_logs_both_discovery_failures(caplog: pytest.LogCaptureFixture) -> None:
+    """An unknown board cannot acquire a usable layout on a repeated lookup."""
+    # BrainFlow 5.24 remembers a failed descriptor lookup and can then list
+    # preset zero. Keep this ID separate from the SDK's NO_BOARD sentinel.
+    board = 999_999
+    with caplog.at_level("WARNING", logger=brainflow_adapter.__name__):
+        assert describe_brainflow_presets(board) == []
+        assert describe_brainflow_presets(board) == []
+    assert any(f"preset discovery failed for board_id={board}" in r.message for r in caplog.records)
+    assert (
+        sum(
+            f"descriptor lookup failed for board_id={board} preset=0" in r.message
+            for r in caplog.records
+        )
+        == 2
+    )
+
+
+def test_raw_recorder_cannot_rewrite_live_samples_or_timing() -> None:
+    """A recorder reusing the native array must not change the corresponding frame."""
+    adapter = BrainFlowAdapter(_synthetic_multimodal_device())
+    (layout,) = adapter.connection_layouts()
+    originals: Queue[tuple[int, Any]] = Queue()
+    frames: Queue[SignalFrame] = Queue()
+
+    def consume(_label: str, data: Any, arrival: int) -> None:
+        originals.put((arrival, data.copy()))
+        data.fill(-1.0)
+
     adapter.connect()
     try:
-        assert adapter._board is not None
-        monkeypatch.setattr(
-            adapter._board,
-            "get_board_data",
-            lambda *_args, **_kwargs: np.zeros((1, 4), dtype=np.float64),
-        )
-        received: list[SignalFrame] = []
-        with caplog.at_level("WARNING", logger=brainflow_adapter.__name__):
-            adapter.start_stream(received.append)
-            assert _eventually(lambda: adapter.short_frame_drops > 0)
-            adapter.stop_stream()
-        assert received == []
-        assert any("short brainflow frame" in rec.message.lower() for rec in caplog.records)
+        adapter.start_stream(frames.put, on_chunk=consume)
+        frame = frames.get(timeout=WAIT_S)
+        arrival, block = originals.get(timeout=WAIT_S)
+        assert frame.time.ticks == arrival
+        assert frame.samples.values == block[list(layout.row_indices)].ravel().tolist()
+        assert layout.timestamp_channel is not None
+        assert frame.source_timestamp_ns == round(block[layout.timestamp_channel, -1] * 1e9)
     finally:
         adapter.disconnect()
+
+
+def test_truncated_block_reaches_neither_consumer_and_next_block_is_intact(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A short block consumes neither a sequence number nor any recorded samples."""
+    source = BrainFlowAdapter(_synthetic_multimodal_device())
+    blocks: Queue[Any] = Queue()
+    source.connect()
+    try:
+        source.start_stream(
+            lambda _frame: None, on_chunk=lambda _label, data, _arrival: blocks.put(data)
+        )
+        block = blocks.get(timeout=WAIT_S)
+    finally:
+        source.disconnect()
+
+    adapter = BrainFlowAdapter(_synthetic_multimodal_device())
+    (state,) = adapter.replay_streams()
+    received: list[SignalFrame] = []
+    recorded: list[tuple[str, int]] = []
+
+    def record(label: str, _data: Any, arrival: int) -> None:
+        recorded.append((label, arrival))
+
+    last_row = max(state.layout.row_indices)
+    with caplog.at_level("WARNING", logger=brainflow_adapter.__name__):
+        adapter.deliver_block(state, block[:, :0], received.append, on_chunk=record)
+        assert adapter.short_frame_drops == 0
+        adapter.deliver_block(state, block[:last_row], received.append, on_chunk=record)
+    assert recorded == []
+    assert received == []
+    assert adapter.short_frame_drops == 1
+    assert adapter.samples_received == 0
+    assert any(
+        "Dropped short BrainFlow frame" in r.message
+        and f"rows={last_row} required>{last_row}" in r.message
+        for r in caplog.records
+    )
+    adapter.deliver_block(state, block, received.append, on_chunk=record)
+    (frame,) = received
+    assert recorded == [(state.layout.preset_label, frame.time.ticks)]
+    assert frame.time.sequence == 1
+    assert frame.sample_count == adapter.samples_received == block.shape[1]
+    assert adapter.short_frame_drops == 1

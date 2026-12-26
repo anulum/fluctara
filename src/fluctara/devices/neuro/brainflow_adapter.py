@@ -2083,25 +2083,53 @@ class BrainFlowAdapter:
                 except _TRANSPORT_ERRORS:
                     self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
                     return
-                n_samples = data.shape[1] if data.ndim == 2 else 0
-                if n_samples <= 0:
-                    continue
-                if data.shape[0] <= max(state.layout.row_indices):
-                    self._short_frame_drops += 1
-                    logger.warning(
-                        "Dropped short BrainFlow frame on %s preset=%s: rows=%s required>%s",
-                        state.stream_id,
-                        state.layout.preset,
-                        data.shape[0],
-                        max(state.layout.row_indices),
-                    )
-                    continue
-                self._samples_received += n_samples
-                arrival_ns = time.monotonic_ns()
-                if on_chunk is not None:
-                    on_chunk(state.layout.preset_label, data, arrival_ns)
-                callback(self.build_frame(state, data, arrival_ns))
+                self.deliver_block(state, data, callback, on_chunk=on_chunk)
             self._stop_event.wait(poll_s)
+
+    def deliver_block(
+        self,
+        state: _PresetStreamState,
+        data: Any,
+        callback: FrameSink,
+        *,
+        on_chunk: ChunkSink | None = None,
+    ) -> None:
+        """Deliver one board block to the raw recorder and the frame consumer.
+
+        Empty polls have no effect. A block missing a required row is counted
+        and dropped before either consumer sees it. Decode before handing off
+        the mutable array so its reuse cannot change the frame or its timing.
+
+        Parameters
+        ----------
+        state : _PresetStreamState
+            Stream for the block's preset, processed serially in arrival order.
+        data : Any
+            BrainFlow rows by samples, after playback marker restoration.
+        callback : FrameSink
+            Receives the decoded frame after the optional recorder returns.
+        on_chunk : ChunkSink | None
+            Receives the preset label, raw array and host arrival time.
+        """
+        if data.ndim != 2 or data.shape[1] == 0:
+            return
+        last_row = max(state.layout.row_indices)
+        if data.shape[0] <= last_row:
+            self._short_frame_drops += 1
+            logger.warning(
+                "Dropped short BrainFlow frame on %s preset=%s: rows=%s required>%s",
+                state.stream_id,
+                state.layout.preset_label,
+                data.shape[0],
+                last_row,
+            )
+            return
+        self._samples_received += data.shape[1]
+        arrival_ns = time.monotonic_ns()
+        frame = self.build_frame(state, data, arrival_ns)
+        if on_chunk is not None:
+            on_chunk(state.layout.preset_label, data, arrival_ns)
+        callback(frame)
 
     def _fallback_preset_streams(self) -> list[_PresetStreamState]:
         """Build a default EEG-only preset stream from catalogue metadata before connect()."""
