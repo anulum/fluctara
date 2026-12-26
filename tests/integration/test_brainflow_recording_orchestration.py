@@ -348,6 +348,46 @@ def test_every_advertised_preset_delivers_an_owned_simulated_frame(
         manager.disconnect(result["device_id"], owner="alice")
 
 
+def test_scoped_listener_does_not_evict_another_accounts_recording(tmp_path: Path) -> None:
+    """A full one-slot queue retains its owner's sample while another recording plays."""
+    manager = DeviceOrchestrator(biometric_consent_checker={"alice", "bob"}.__contains__)
+    alice: Queue[dict[str, Any]] = Queue(maxsize=1)
+    second: Queue[dict[str, Any]] = Queue(maxsize=1)
+    bob: Queue[dict[str, Any]] = Queue(maxsize=1)
+    trusted: Queue[dict[str, Any]] = Queue(maxsize=1)
+    manager.add_listener(alice, owner="alice")
+    manager.add_listener(second, owner="alice")
+    manager.add_listener(bob, owner="bob")
+    manager.add_listener(trusted)
+    with pytest.raises(ValueError, match="owner"):
+        manager.add_listener(alice, owner="bob")
+    with pytest.raises(ValueError, match="owner"):
+        manager.add_listener(alice)
+    files = BrainFlowPlayback({0: _file(tmp_path, 3)})
+    first = manager.connect_recording(3, files, owner="alice")
+    try:
+        _wait_for(lambda: not alice.empty() and not second.empty() and not trusted.empty())
+        assert bob.empty()
+    finally:
+        manager.disconnect(first["device_id"], owner="alice")
+    assert trusted.get_nowait()["device_id"] == first["device_id"]
+    assert second.get_nowait()["device_id"] == first["device_id"]
+    manager.remove_listener(second)
+    manager.add_listener(second, owner="bob")
+    other = manager.connect_recording(3, files, owner="bob")
+    try:
+        _wait_for(lambda: not bob.empty() and not trusted.empty() and not second.empty())
+    finally:
+        manager.disconnect(other["device_id"], owner="bob")
+    assert alice.get_nowait()["device_id"] == first["device_id"]
+    for listener in (trusted, bob, second):
+        sample = listener.get_nowait()
+        assert sample["device_id"] == other["device_id"]
+        assert "owner" not in sample
+        manager.remove_listener(listener)
+    manager.remove_listener(alice)
+
+
 def test_galea_replay_cannot_command_the_closed_loop(tmp_path: Path) -> None:
     """Check a real Galea file at the coordinator and stop processing after withdrawal."""
     grants = {"alice"}

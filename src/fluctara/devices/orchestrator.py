@@ -179,7 +179,8 @@ class DeviceOrchestrator:
         self._losses: deque[dict[str, Any]] = deque(maxlen=MAX_RECORDED_LOSSES)
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
-        self._listeners: list[Queue[Any]] = []
+        self._listeners: dict[Queue[Any], str | None] = {}
+        self._listener_groups: dict[str | None, dict[Queue[Any], None]] = {}
         self._evs_engine: Any = None
         self._coordinator: Any = None
         self._latest_data: dict[str, Any] | None = None
@@ -196,15 +197,37 @@ class DeviceOrchestrator:
         """Attach the closed-loop coordinator that receives every frame."""
         self._coordinator = coordinator
 
-    def add_listener(self, queue: Queue[Any]) -> None:
-        """Register a bounded queue that receives projected samples."""
+    def add_listener(self, queue: Queue[Any], *, owner: str | None = None) -> None:
+        """Subscribe a queue to one account or to all samples for trusted local consumers.
+
+        Parameters
+        ----------
+        queue : Queue
+            Destination for projected samples. Registering it twice is idempotent.
+        owner : str | None
+            Receive only this account's connections. Omit for trusted in-process use.
+
+        Raises
+        ------
+        ValueError
+            The queue already belongs to a different subscription.
+        """
         with self._lock:
-            self._listeners.append(queue)
+            if queue in self._listeners and self._listeners[queue] != owner:
+                raise ValueError("Remove the listener before changing its owner")
+            self._listeners[queue] = owner
+            self._listener_groups.setdefault(owner, {})[queue] = None
 
     def remove_listener(self, queue: Queue[Any]) -> None:
-        """Unregister a listener queue; an unknown queue is ignored."""
-        with self._lock, contextlib.suppress(ValueError):
-            self._listeners.remove(queue)
+        """Unregister a listener queue. Ignore an unknown queue."""
+        with self._lock:
+            if queue not in self._listeners:
+                return
+            owner = self._listeners.pop(queue)
+            group = self._listener_groups[owner]
+            del group[queue]
+            if not group:
+                del self._listener_groups[owner]
 
     def list_catalog(self) -> list[dict[str, Any]]:
         """Project the catalogue with each device's paths, status and server reachability."""
@@ -808,7 +831,9 @@ class DeviceOrchestrator:
             self._coordinator.on_data(canonical if canonical is not None else projected)
 
         with self._lock:
-            listeners = list(self._listeners)
+            listeners = list(self._listener_groups.get(None, {}))
+            if conn.owner is not None:
+                listeners.extend(self._listener_groups.get(conn.owner, {}))
         for q in listeners:
             try:
                 q.put_nowait(projected)

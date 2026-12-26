@@ -741,7 +741,15 @@ After a successful `connect`, the server pushes data frames at the device's nati
 }
 ```
 
-The stream is managed by an internal listener queue (capacity 100). Disconnecting the WebSocket automatically removes the listener and cancels the drain task.
+Each socket has a queue for up to 100 samples from its account. Samples
+from other accounts cannot displace them. Before sending each sample,
+the socket checks that the account still owns the connection. Disconnecting
+the socket removes the listener and cancels its drain task.
+
+In Python, use `manager.add_listener(queue, owner=user_id)` for account
+data. Omitting `owner` subscribes a trusted local consumer to all accounts.
+Use a fresh queue for each account. Removing a listener stops future
+delivery and leaves previously delivered samples with the consumer.
 
 ## Source Files
 

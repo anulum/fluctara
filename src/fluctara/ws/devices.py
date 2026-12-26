@@ -488,13 +488,13 @@ async def devices_stream(ws: WebSocket) -> None:
         return
     mgr = await asyncio.to_thread(_lazy_manager)
     queue: Queue[dict[str, Any]] = Queue(maxsize=100)
-    mgr.add_listener(queue)
+    mgr.add_listener(queue, owner=user_id)
     loop = asyncio.get_running_loop()
     owned_device_ids: set[str] = set()
     sources = SensorSources(user_id)
 
     async def _drain_queue() -> None:
-        """Forward shared queue samples only while the account owns the device."""
+        """Recheck ownership because a device can disconnect while its samples wait."""
         while True:
             try:
                 data = await asyncio.wait_for(
