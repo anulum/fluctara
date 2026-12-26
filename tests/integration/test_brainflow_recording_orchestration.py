@@ -352,3 +352,59 @@ def test_native_line_limit_is_checked_before_parsing_fields(tmp_path: Path) -> N
     path.write_bytes(line.rjust(8192, b" "))
     with ExitStack() as stack, pytest.raises(OSError, match="native line limit"):
         PlaybackMarkers(stack).restore(0, path, marker, sample)
+
+
+@pytest.mark.parametrize("owner", [None, "", "alice"])
+def test_catalogue_requires_grant_before_opening_any_file(
+    tmp_path: Path, owner: str | None
+) -> None:
+    """Refuse absent accounts and missing consent services before touching a recording."""
+    playback = BrainFlowPlayback({0: tmp_path / "missing.tsv"})
+    for manager in (
+        DeviceOrchestrator(),
+        DeviceOrchestrator(biometric_consent_checker=lambda account: account != "alice"),
+    ):
+        with pytest.raises(BiometricChoiceRequiredError):
+            manager.connect(DeviceType.OPENBCI_CYTON, owner=owner, brainflow_playback=playback)
+        assert manager.status()["connections"] == {}
+        assert manager.latest_data() is None
+
+
+def test_catalogue_rechecks_consent_before_stream_start(tmp_path: Path) -> None:
+    """A grant withdrawn while opening must release the board before the next replay."""
+    decisions = iter([True, False])
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: next(decisions, True))
+    playback = BrainFlowPlayback({0: _file(tmp_path, 0)})
+    with pytest.raises(BiometricChoiceRequiredError):
+        manager.connect(DeviceType.OPENBCI_CYTON, owner="alice", brainflow_playback=playback)
+    assert manager.status()["connections"] == {}
+    assert manager.latest_data(owner="alice") is None
+    result = manager.connect(DeviceType.OPENBCI_CYTON, owner="alice", brainflow_playback=playback)
+    try:
+        _wait_for(lambda: manager.latest_data(owner="alice") is not None)
+    finally:
+        manager.disconnect(result["device_id"], owner="alice")
+
+
+def test_catalogue_recording_takes_precedence_over_live_lsl(tmp_path: Path) -> None:
+    """A second live transport must never change the origin of a requested recording."""
+    cyton = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
+    combined = replace(cyton, paths=cyton.paths + DEVICE_CATALOG[DeviceType.LSL_STREAM].paths)
+    assert combined.lsl_connectable and combined.brainflow_replayable
+    manager = DeviceOrchestrator(
+        catalog={DeviceType.OPENBCI_CYTON: combined},
+        biometric_consent_checker=lambda owner: owner == "alice",
+    )
+    result = manager.connect(
+        DeviceType.OPENBCI_CYTON,
+        owner="alice",
+        brainflow_playback=BrainFlowPlayback({0: _file(tmp_path, 0)}),
+    )
+    try:
+        _wait_for(lambda: manager.latest_data(owner="alice") is not None)
+        sample = manager.latest_data(owner="alice")
+        assert sample is not None
+        frame = SignalFrame.model_validate(sample["frame"])
+        assert frame.source.simulated and frame.source.source_kind.startswith("brainflow.playback.")
+    finally:
+        manager.disconnect(result["device_id"], owner="alice")

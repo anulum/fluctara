@@ -28,6 +28,7 @@ import pytest
 from brainflow.board_shim import BoardIds, BoardShim
 from brainflow.data_filter import DataFilter
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 from fluctara.closedloop.coordinator import REPLAY_NOT_COMMANDABLE, ClosedLoopCoordinator
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -161,6 +162,7 @@ def _eventually(condition: Callable[[], bool], timeout_s: float = WAIT_S) -> boo
 
 def test_a_brainflow_replay_through_the_orchestrator_never_adapts_a_running_loop(
     tmp_path: Path,
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """A Ganglion recording of 5 Hz theta, replayed into a running loop, commands nothing.
 
@@ -180,11 +182,17 @@ def test_a_brainflow_replay_through_the_orchestrator_never_adapts_a_running_loop
     DataFilter.write_file(data, str(recording), "w")
 
     info = DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION]
-    orchestrator = DeviceOrchestrator(catalog={DeviceType.OPENBCI_GANGLION: info})
+    grant_biometrics("replay-owner")
+    orchestrator = DeviceOrchestrator(
+        catalog={DeviceType.OPENBCI_GANGLION: info},
+        biometric_consent_checker=biometric_choice_given,
+    )
     coordinator = _running_loop()
     orchestrator.set_coordinator(coordinator)
     conn = orchestrator.connect(
-        DeviceType.OPENBCI_GANGLION, brainflow_playback=BrainFlowPlayback({0: recording})
+        DeviceType.OPENBCI_GANGLION,
+        owner="replay-owner",
+        brainflow_playback=BrainFlowPlayback({0: recording}),
     )
     try:
         assert _eventually(

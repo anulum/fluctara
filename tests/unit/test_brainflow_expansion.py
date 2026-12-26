@@ -518,13 +518,12 @@ def test_board_playback_respects_consent_and_withdrawal(
     manager = devices._lazy_manager()
     events: Queue[dict[str, Any]] = Queue(maxsize=256)
     manager.add_listener(events)
-    before = manager.biometric_refusals
     try:
-        denied = manager.connect(device, owner=owner, brainflow_playback=playback)
-        _await_sample(lambda: manager.biometric_refusals > before)
+        with pytest.raises(BiometricChoiceRequiredError):
+            manager.connect(device, owner=owner, brainflow_playback=playback)
+        assert manager.status(owner=owner)["connections"] == {}
         assert manager.latest_data(owner=owner) is None
         assert events.empty()
-        manager.disconnect(denied["device_id"], owner=owner)
         montage = None
         if device in SHARED_INPUTS:
             count, _ = SHARED_INPUTS[device]

@@ -52,7 +52,11 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
-from fluctara.devices.errors import DeviceHasNoStreamError, LocalHardwareRuntimeRequiredError
+from fluctara.devices.errors import (
+    BiometricChoiceRequiredError,
+    DeviceHasNoStreamError,
+    LocalHardwareRuntimeRequiredError,
+)
 from fluctara.devices.frames import (
     SignalChannel,
     SignalFrameFactory,
@@ -493,14 +497,22 @@ def test_a_battery_of_zero_before_the_first_report_is_marked_not_reported(
 # --- An unmeasured row never holds the measured channels of its frame ----------------------
 
 
-def _closed_loop_receipts(info: DeviceInfo, playback: BrainFlowPlayback, frames: int) -> Any:
+def _closed_loop_receipts(
+    info: DeviceInfo,
+    playback: BrainFlowPlayback,
+    frames: int,
+    grant_biometrics: Callable[[str], None],
+) -> Any:
     """Stream a replay into a running closed loop with its real engines; return the coordinator."""
-    orchestrator = DeviceOrchestrator(catalog={info.device_type: info})
+    grant_biometrics("loop-owner")
+    orchestrator = DeviceOrchestrator(
+        catalog={info.device_type: info}, biometric_consent_checker=biometric_choice_given
+    )
     coordinator = ClosedLoopCoordinator()
     coordinator.configure(loop_engine=ClosedLoopController(), bio=BiometricsAnalyzer())
     orchestrator.set_coordinator(coordinator)
     coordinator.start()
-    conn = orchestrator.connect(info.device_type, brainflow_playback=playback)
+    conn = orchestrator.connect(info.device_type, owner="loop-owner", brainflow_playback=playback)
     try:
         assert _eventually(lambda: len(coordinator.trust_receipts(500)) >= frames)
     finally:
@@ -517,6 +529,7 @@ def _assert_every_frame_admitted(coordinator: Any) -> None:
 
 def test_ganglion_eeg_still_reaches_the_closed_loop_while_impedance_is_unmeasured(
     tmp_path: Path,
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """Outside an impedance check every impedance row is 0; the EEG beside it stays admitted."""
 
@@ -527,7 +540,10 @@ def test_ganglion_eeg_still_reaches_the_closed_loop_while_impedance_is_unmeasure
     recording = _recording(tmp_path / "ganglion.csv", BoardIds.GANGLION_BOARD, 0, 3.0, fill)
 
     coordinator = _closed_loop_receipts(
-        DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION], BrainFlowPlayback({0: recording}), 20
+        DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION],
+        BrainFlowPlayback({0: recording}),
+        20,
+        grant_biometrics,
     )
 
     _assert_every_frame_admitted(coordinator)
@@ -535,6 +551,7 @@ def test_ganglion_eeg_still_reaches_the_closed_loop_while_impedance_is_unmeasure
 
 def test_emotibit_eda_still_reaches_the_closed_loop_before_its_battery_reports(
     tmp_path: Path,
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """EDA and temperature share the ancillary preset with the battery row that is still 0."""
 
@@ -550,6 +567,7 @@ def test_emotibit_eda_still_reaches_the_closed_loop_before_its_battery_reports(
         DEVICE_CATALOG[DeviceType.EMOTIBIT],
         BrainFlowPlayback({0: default, 2: battery_unreported}),
         20,
+        grant_biometrics,
     )
 
     _assert_every_frame_admitted(coordinator)
@@ -582,13 +600,13 @@ def test_a_replayed_recording_is_simulated_on_every_path(
         listener: Queue[dict[str, Any]] = Queue(maxsize=256)
         orchestrator.add_listener(listener)
 
-        refused = orchestrator.connect(
-            DeviceType.OPENBCI_GANGLION, owner=user_id, brainflow_playback=playback
-        )
-        assert _eventually(lambda: orchestrator.biometric_refusals > 0)
+        with pytest.raises(BiometricChoiceRequiredError):
+            orchestrator.connect(
+                DeviceType.OPENBCI_GANGLION, owner=user_id, brainflow_playback=playback
+            )
+        assert orchestrator.status(owner=user_id)["connections"] == {}
         assert orchestrator.latest_data(owner=user_id) is None
         assert listener.empty()
-        orchestrator.disconnect(refused["device_id"], owner=user_id)
 
         client = TestClient(create_app())
         token = create_token(user_id, get_auth_secret())

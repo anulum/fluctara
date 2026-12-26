@@ -594,7 +594,10 @@ accepts a file path.
   or a line longer than 8,191 bytes including the line ending triggers
   `transport_error`, even on the last row. A pause or a clean end of file
   is normal. The check cannot identify whole rows missing from the file.
-- **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
+- **Guards.** Hosted production refuses playback. Both `connect_recording`
+  and `connect(..., brainflow_playback=...)` require an owner and a consent
+  checker. They check the owner's `PUR-BIOMETRIC` grant before opening files,
+  before starting the stream and on each frame.
 - **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The receipt reports `qualification: simulated_unqualified`. Connection status reports `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
 - **Never commanded.** The closed loop admits and projects a replay's frames, but they never reach its adaptation rules.
   - Each admitted replay frame names `replay_not_commandable` in its outcome and increments the

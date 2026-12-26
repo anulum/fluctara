@@ -231,6 +231,17 @@ class DeviceOrchestrator:
             for info in self._catalog.values()
         ]
 
+    def _require_recording_access(self, owner: str | None) -> None:
+        """Check the runtime and account grant before opening any recording."""
+        if not local_hardware_transports_enabled():
+            raise LocalHardwareRuntimeRequiredError()
+        if (
+            not owner
+            or self._biometric_consent_checker is None
+            or self._is_biometric_refused(owner, is_physical=True)
+        ):
+            raise BiometricChoiceRequiredError()
+
     def _validate_brainflow_options(
         self,
         info: DeviceInfo,
@@ -245,14 +256,16 @@ class DeviceOrchestrator:
         configuring_inputs = brainflow_exg_montage is not None or (
             brainflow_playback is None and info.board_id in KNIGHT_BOARDS
         )
+        if configuring_inputs and not info.brainflow_connectable:
+            raise ValueError("BrainFlow ExG montage requires a local BrainFlow device")
+        if brainflow_playback is not None:
+            self._require_recording_access(owner)
+            return True
         if configuring_inputs:
-            if not info.brainflow_connectable:
-                raise ValueError("BrainFlow ExG montage requires a local BrainFlow device")
             if owner is None or self._biometric_consent_checker is None:
                 raise BiometricChoiceRequiredError()
             if self._is_biometric_refused(owner, is_physical=True):
                 raise BiometricChoiceRequiredError()
-
         return configuring_inputs
 
     @staticmethod
@@ -300,7 +313,8 @@ class DeviceOrchestrator:
         another's device.
 
         ``brainflow_playback`` replays a recording of the catalogued BrainFlow board instead
-        of opening it, under the same production-profile and ``PUR-BIOMETRIC`` rules. The
+        of opening it. Playback always requires a local runtime and an owner with an
+        active ``PUR-BIOMETRIC`` grant before opening and again before streaming. The
         connection then reports itself simulated, as does every frame it delivers.
         ``brainflow_exg_montage`` is bound to this connection and requires an owner
         with an active biometric grant before opening the board.
@@ -308,7 +322,7 @@ class DeviceOrchestrator:
         info = self._catalog.get(device_type)
         if info is None:
             raise RequestRefusal(f"Unknown device type: {device_type}")
-        configuring_inputs = self._validate_brainflow_options(
+        recheck_consent = self._validate_brainflow_options(
             info, owner, brainflow_playback, brainflow_exg_montage
         )
         synthetic_type = device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
@@ -339,7 +353,11 @@ class DeviceOrchestrator:
             if not local_hardware_transports_enabled():
                 raise LocalHardwareRuntimeRequiredError()
             adapter: BrainFlowAdapter | LslAdapter
-            if info.lsl_connectable and brainflow_exg_montage is None:
+            if (
+                info.lsl_connectable
+                and brainflow_exg_montage is None
+                and brainflow_playback is None
+            ):
                 adapter = LslAdapter(
                     stream_type=lsl_stream_type,
                     name=lsl_stream_name,
@@ -354,7 +372,7 @@ class DeviceOrchestrator:
                 )
                 adapter = BrainFlowAdapter(info, **options)
                 adapter.connect(serial_port=serial_port, mac_address=mac_address)
-            self._start_adapter(conn, adapter, configuring_inputs)
+            self._start_adapter(conn, adapter, recheck_consent)
         return self._connection_result(conn)
 
     def list_brainflow_recordings(self) -> list[dict[str, Any]]:
@@ -403,14 +421,7 @@ class DeviceOrchestrator:
         ValueError
             The board, preset or recording request is unsupported.
         """
-        if (
-            not owner
-            or self._biometric_consent_checker is None
-            or self._is_biometric_refused(owner, is_physical=True)
-        ):
-            raise BiometricChoiceRequiredError()
-        if not local_hardware_transports_enabled():
-            raise LocalHardwareRuntimeRequiredError()
+        self._require_recording_access(owner)
         if type(board_id) is not int or not isinstance(playback, BrainFlowPlayback):
             raise RequestRefusal("A recording requires a hardware ID and playback files")
         info = recording_sources(self._catalog).get(board_id)
