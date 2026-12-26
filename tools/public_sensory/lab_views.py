@@ -86,7 +86,7 @@ def build_cranial_views_payload() -> dict[str, object]:
         "fnirs_optodes": {
             "title": "Prefrontal fNIRS Optode Geometry",
             "status": "planned",
-            "status_label": "Planned · not integrated yet (Mendi fNIRS; Muse S Athena untested)",
+            "status_label": "Planned · no live fNIRS input from Mendi or Muse S Athena",
             "wavelengths_nm": [730, 850],
             "long_separation_mm": 30,
             "short_separation_mm": 8,

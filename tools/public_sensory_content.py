@@ -309,7 +309,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         allowed_host="choosemuse.com",
         checked_date="2026-12-03",
         page_kind="product",
-        model_note="Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara.",
+        model_note="Muse S (Gen 2). Muse S Athena (board 67) supports file playback only.",
     ),
     DeviceType.MUSE_2016: ManufacturerLink(
         manufacturer="Muse (Interaxon)",
@@ -325,7 +325,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         allowed_host="ca.choosemuse.com",
         checked_date="2026-12-24",
         page_kind="product",
-        model_note="Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested.",
+        model_note="Muse S (Gen 2) with BLED112. Athena supports file playback only.",
     ),
     DeviceType.MUSE_2_BLED: ManufacturerLink(
         manufacturer="Muse (Interaxon)",

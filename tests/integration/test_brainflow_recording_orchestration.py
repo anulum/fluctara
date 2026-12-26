@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from collections.abc import Callable
@@ -84,6 +85,37 @@ def test_inventory_matches_every_pinned_hardware_descriptor() -> None:
             assert row["presets"] == [] and row["reason"]
     assert "polarity" in next(row["reason"] for row in rows if row["board_id"] == 56)
     assert manager.status()["connections"] == {}
+
+
+def test_public_directory_distinguishes_replay_from_live_hardware() -> None:
+    """Compare the published directory to every hardware ID on the installed SDK."""
+    asset = Path(__file__).resolve().parents[2] / "docs/site/js/sensory-data.js"
+    snapshot, _ = json.JSONDecoder().raw_decode(asset.read_text().split("Object.freeze(", 1)[1])
+    cards = {card["device_type"]: card for card in snapshot["guide"]["device_directory"]}
+    vendors = {row["id"]: row for row in snapshot["ecosystem"]["manufacturers"]}
+    inventory = DeviceOrchestrator().list_brainflow_recordings()
+    hardware = {board.value for board in BoardIds if board.value >= 0}
+    assert {row["board_id"] for row in inventory} == hardware
+    live = {info.board_id for info in DEVICE_CATALOG.values() if info.brainflow_connectable}
+    files = {row["board_id"] for row in inventory if row["presets"]}
+    assert live <= files
+    assert files - live == {3, 4, 5, 6, 47, 50, 53, 58, 59, 60, 61, 62, 63, 64, 67}
+    assert hardware - files == {13, 14, 16, 19, *range(24, 37), 40, 51, 56}
+    assert sum(len(row["presets"]) for row in inventory) == 67
+    for row in inventory:
+        board = row["board_id"]
+        if row["device_type"] is None:
+            assert board not in live
+            continue
+        card = cards[row["device_type"]]
+        assert (card["public_status"] == "works_today") == (board in live)
+        assert card["qualification"]["record_url"] is None
+        if board not in live:
+            assert card["public_status"] == "planned"
+            assert card["loops"] == []
+    for vendor, model, board in (("openbci", "Galea", 3), ("interaxon-muse", "Athena", 67)):
+        note = vendors[vendor]["qualification_note"]
+        assert model in note and f"board {board}" in note and "file playback only" in note
 
 
 @pytest.mark.parametrize("board", [0, 3, 4, 5, 6, 50, 53, 64, 67])

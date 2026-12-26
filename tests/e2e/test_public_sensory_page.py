@@ -440,7 +440,7 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
         )
 
         # The inspector and directory must both retain the explicit Muse S Athena caveat.
-        muse_s_note = "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        muse_s_note = "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
         muse_s_card = page.locator('#insp-devices li[data-device-type="muse_s"]')
         assert muse_s_note in (muse_s_card.text_content() or "")
 
@@ -1717,6 +1717,19 @@ def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url:
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:
         mob_page.context.close()
+
+
+def test_search_distinguishes_recordings_from_live_headsets(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Manufacturer search identifies the offline board without granting a live connection."""
+    public_page.goto(public_site_url + "/sensory/")
+    for model, vendor, board in (("Galea", "openbci", 3), ("Athena", "interaxon-muse", 67)):
+        public_page.locator("#eco-search").fill(model)
+        card = public_page.locator(f'#eco-cards [data-eco-mfr="{vendor}"]')
+        note = card.locator(".eco-qual").inner_text()
+        assert f"board {board}" in note and "file playback only" in note
+        assert "live" in note.lower()
 
 
 def test_notion_search_explains_why_only_crown_has_a_connection(

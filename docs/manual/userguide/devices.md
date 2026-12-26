@@ -10,7 +10,7 @@
 | Adapter implemented, unqualified | Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, generic Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion, Muse 2/S | Browser Chromium Web Bluetooth: Polar H10 PMD (`130 Hz` ECG, Pan-Tompkins RR, causal `4 Hz` ECG-derived respiration surrogate per Moody et al. 1985 [not validated against a respiration reference], and `25/50/100/200 Hz` ACC), Polar Verity Sense PMD (`55/135 Hz` 4-channel optical PPG, quality-gated optical PPI with `[250, 2,000] ms` artefact bounds, and `52 Hz` ACC), Movesense open GATT SensorData Protocol (`125–500 Hz` ECG, HR/RR, 9-axis IMU, temperature; Movesense MD medical firmware not integrated), standard Bluetooth SIG `0x180D`/`0x1822`/`0x1809`, WebSerial or WebUSB; Safari, iOS WebKit and Firefox need a local host. |
 | Simulated | Synthetic EEG, Synthetic Heart Rate | Generated in the server for testing; never a physical signal. |
 | Not integrated | Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000 | [Replay a local BrainFlow file](../api/devices.md#replaying-synchroni-and-ob-recordings) using its original board ID. Live connections are disabled. |
-| Not integrated | EmotiBit | Local connections are disabled because the BrainFlow 5.24.0 driver does not limit the size of an EmotiBit packet. They require a fixed BrainFlow release. |
+| Not integrated | EmotiBit | You can replay saved files. Live connections require a fixed BrainFlow release. |
 | Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
 | Not integrated | PiEEG | The current BrainFlow driver loses the [polarity of the EEG voltages](../api/devices.md#pieeg-voltage-polarity). |
 | Not integrated | ANT Neuro eego (14 amplifiers) | Voltage and impedance share rows. BrainFlow 5.24.0 also repeats [impedance row 55](../api/devices.md#ant-neuro-eego-recordings) for EE-215 and EE-225. |
@@ -30,6 +30,33 @@ token cannot enable requests. Sign-in, refresh and reads raise
 `ProviderIntegrationUnavailable` locally.
 
 The catalogue response is the authority: its `paths` carry the exact requirement for every device.
+
+## BrainFlow recording availability
+
+Of the 63 hardware IDs in BrainFlow 5.24.0, 28 have a local adapter and
+also accept files. Another 15 accept files only. The remaining 20 have
+neither path. These counts distinguish transports even when two IDs
+refer to the same physical model. No adapter has hardware qualification.
+
+Use the board ID in the acquisition log. The following IDs support
+[local file playback](../api/devices.md#replaying-a-recording) only.
+
+| Original device | Board ID |
+| --- | --- |
+| OpenBCI Galea | 3 |
+| Ganglion WiFi, Cyton WiFi, Cyton Daisy WiFi | 4, 5, 6 respectively |
+| EmotiBit | 47 |
+| NTL WiFi | 50 |
+| AAVAA V3 | 53 |
+| Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000 | 58 through 63 respectively |
+| BioListener | 64 |
+| Muse S Athena | 67 |
+
+Playback requires an active biometric grant on a local runtime. Frames
+are marked as simulated. Use `DeviceOrchestrator.list_brainflow_recordings()`
+to check which files the installed SDK can read and why an ID is unavailable.
+Notion 1 and 2 and BrainAlive lack verified units. The other unavailable
+IDs are the 14 eego models, both gForce models and PiEEG.
 
 ## Connecting a Device
 

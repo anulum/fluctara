@@ -529,8 +529,8 @@ _FIXED_EEG_MONTAGES: Final[tuple[EegMontageSpec, ...]] = (
                 "(TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com)."
             ),
             note=(
-                "Muse S (Gen 2) montage. The current Muse S Athena has not been tested "
-                "with Fluctara."
+                "Muse S (Gen 2) montage. Muse S Athena has not been tested on hardware. "
+                "Athena supports local file playback only (board 67)."
             ),
         )
         for device, label in (

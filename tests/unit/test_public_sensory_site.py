@@ -409,7 +409,7 @@ def test_manufacturer_links_contract_and_refusals() -> None:
         assert "/us/" not in parsed.path.lower(), dt.value
         assert "/en-us/" not in parsed.path.lower(), dt.value
 
-    muse_s_note = "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+    muse_s_note = "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
     assert MANUFACTURER_LINKS[DeviceType.MUSE_S].model_note == muse_s_note
     assert MANUFACTURER_LINKS[DeviceType.GARMIN].url.startswith("https://www.garmin.com/en-GB/")
     assert MANUFACTURER_LINKS[DeviceType.SAMSUNG_HEALTH].url.startswith(

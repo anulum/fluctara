@@ -358,7 +358,7 @@
         "manufacturer": "Muse (Interaxon)",
         "url": "https://choosemuse.com/products/muse-s-athena",
         "hint": "opens the manufacturer's site",
-        "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
       }
     },
     "muse_s_bled": {
@@ -380,7 +380,7 @@
         "manufacturer": "Muse (Interaxon)",
         "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
         "hint": "opens the manufacturer's site",
-        "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+        "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
       }
     },
     "muse_2_bled": {
@@ -2005,7 +2005,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+            "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           }
         },
         {
@@ -2065,7 +2065,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+            "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
           }
         },
         {
@@ -3108,7 +3108,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+            "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           },
           "secondary_modality": true
         }
@@ -3227,7 +3227,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+            "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           },
           "secondary_modality": true
         },
@@ -3290,7 +3290,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+            "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
           },
           "secondary_modality": true
         },
@@ -14649,7 +14649,7 @@
           "manufacturer": "Muse (Interaxon)",
           "url": "https://choosemuse.com/products/muse-s-athena",
           "hint": "opens the manufacturer's site",
-          "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
         }
       },
       {
@@ -14715,7 +14715,7 @@
           "manufacturer": "Muse (Interaxon)",
           "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
           "hint": "opens the manufacturer's site",
-          "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+          "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
         }
       },
       {
@@ -18880,7 +18880,7 @@
         "reference_label": "Ref: Fpz (forehead centre)",
         "configurable": false,
         "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
-        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+        "note": "Muse S (Gen 2) montage. Muse S Athena has not been tested on hardware. Athena supports local file playback only (board 67)."
       },
       {
         "device_type": "muse_s_bled",
@@ -18900,7 +18900,7 @@
         "reference_label": "Ref: Fpz (forehead centre)",
         "configurable": false,
         "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
-        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+        "note": "Muse S (Gen 2) montage. Muse S Athena has not been tested on hardware. Athena supports local file playback only (board 67)."
       },
       {
         "device_type": "brainbit",
@@ -21046,7 +21046,7 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Ganglion also supports native BLE with firmware 3. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
+        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Ganglion also supports native BLE with firmware 3. Hardware qualification is pending. Galea (board 3) supports local file playback only. Live Galea input and optical eye tracking are unavailable.",
         "catalog_device_types": [
           "openbci_cyton",
           "openbci_cyton_daisy",
@@ -21613,7 +21613,7 @@
         "name": "Interaxon (Muse)",
         "region": "Canada",
         "segment": "consumer-sleep-eeg",
-        "models": "Muse 2016, Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
+        "models": "Muse 2016, Muse 2, Muse S (Gen 2), Muse S Athena (file playback only)",
         "modalities": [
           "Scalp EEG",
           "Frontal PPG (Muse 2 and Muse S Gen 2)",
@@ -21632,7 +21632,7 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Athena remains untested.",
+        "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Muse S Athena (board 67) supports local file playback only. Live Athena input is unavailable.",
         "catalog_device_types": [
           "muse_2",
           "muse_s",
@@ -21658,7 +21658,7 @@
         "transports": [
           "BrainFlow"
         ],
-        "qualification_note": "The Crown adapter awaits hardware testing. Notion 1 and Notion 2 are unavailable because the app cannot reliably select the intended headset on a shared network.",
+        "qualification_note": "The Crown adapter awaits hardware testing. The app cannot reliably select the intended headset on a shared network. Notion 1 and Notion 2 remain unavailable for live input and playback because their OSC amplitude units are unverified.",
         "catalog_device_types": [
           "neurosity_crown"
         ]
@@ -24927,7 +24927,7 @@
       "fnirs_optodes": {
         "title": "Prefrontal fNIRS Optode Geometry",
         "status": "planned",
-        "status_label": "Planned · not integrated yet (Mendi fNIRS; Muse S Athena untested)",
+        "status_label": "Planned · no live fNIRS input from Mendi or Muse S Athena",
         "wavelengths_nm": [
           730,
           850
