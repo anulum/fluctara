@@ -423,18 +423,36 @@
         {
           "properties": {
             "verified": {"const": false},
-            "measured": {"const": null},
-            "rung": {"type": "integer", "minimum": 0, "maximum": 3},
-            "bench_state": {
-              "enum": [
-                "synthetic_reference",
-                "awaiting_physical_unit",
-                "adapter_not_built",
-                "saved_import",
-                "connection_disabled"
-              ]
+            "measured": {"const": null}
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "rung": {"const": 0},
+                "bench_state": {
+                  "enum": ["synthetic_reference", "adapter_not_built", "connection_disabled"]
+                }
+              }
+            },
+            {
+              "properties": {
+                "rung": {"const": 1},
+                "bench_state": {"enum": ["awaiting_physical_unit", "saved_import"]}
+              }
+            },
+            {
+              "properties": {
+                "rung": {"const": 2},
+                "bench_state": {"enum": ["unit_received", "saved_import"]}
+              }
+            },
+            {
+              "properties": {
+                "rung": {"const": 3},
+                "bench_state": {"const": "record_published"}
+              }
             }
-          }
+          ]
         }
       ]
     },

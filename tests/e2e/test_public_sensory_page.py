@@ -13,7 +13,10 @@ import gzip
 import json
 import re
 import struct
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from typing import TYPE_CHECKING, Any, Literal
 
 import pytest
@@ -24,7 +27,9 @@ from tools.public_sensory_content import (
     MANUFACTURER_LINK_HINT,
     MANUFACTURER_LINKS,
     NON_PRODUCT_CATALOG_DEVICES,
+    QualificationRecord,
 )
+from tools.public_sensory_site import build
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from tests.e2e.test_public_site_layout import public_page as public_page
@@ -678,6 +683,85 @@ def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
         assert nojs_page.evaluate("document.documentElement.scrollWidth") <= 390
     finally:
         nojs_ctx.close()
+
+
+def _assert_generated_dossier(page: Page, device: str) -> None:
+    """Check the visible stage, public reference and metrics for this adapter."""
+    row = page.locator(f'#device-cards [data-dossier-device="{device}"]')
+    row.locator("summary").click()
+    text = row.inner_text()
+    assert "Pending physical bench unit" not in text
+    assert "null" not in text and "undefined" not in text
+    link = row.locator("a")
+    if device == "polar_h10":
+        assert "jitter 0 ms" in text and "loss 0%" in text
+        assert "p50 Not reported" in text and "p99 Not reported" in text
+        assert link.get_attribute("href") == "/reliability/#sample"
+    elif device == "muse_s":
+        assert "Record published" in text
+        assert link.get_attribute("href") == "https://example.invalid/bench"
+    else:
+        assert link.count() == 0
+        if device == "muse_2":
+            assert "2026-12-02" in text
+        elif device == "fitbit":
+            assert "Not applicable to saved records" in text
+
+
+def test_receipts_and_bench_values_in_the_generated_site(public_page: Page, tmp_path: Path) -> None:
+    """Render four evidence states through the publisher, HTTP and the real card scripts."""
+    site = Path(__file__).resolve().parents[2] / "docs/site"
+    records = {
+        DeviceType.MUSE_2: QualificationRecord(unit_received_date="2026-12-02"),
+        DeviceType.MUSE_S: QualificationRecord(record_url="https://example.invalid/bench"),
+        DeviceType.POLAR_H10: QualificationRecord(
+            unit_received_date="2026-12-04",
+            record_url="/reliability/#sample",
+            qualified=True,
+            evidence_sha256="a" * 64,
+            jitter_ms=0,
+            packet_loss_pct=0.0,
+        ),
+        DeviceType.FITBIT: QualificationRecord(
+            unit_received_date="2026-12-04",
+            record_url="/reliability/#ignored",
+            qualified=True,
+            evidence_sha256="b" * 64,
+        ),
+    }
+    build(tmp_path, records=records)
+    for folder in ("assets", "css"):
+        (tmp_path / folder).symlink_to(site / folder, target_is_directory=True)
+    for script in (site / "js").iterdir():
+        if script.name != "sensory-data.js":
+            (tmp_path / "js" / script.name).symlink_to(script, target_is_directory=script.is_dir())
+
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        page, console, errors, external = _open_audited_page(
+            _browser_from_page(public_page),
+            f"http://127.0.0.1:{server.server_port}",
+            reduced_motion="reduce",
+        )
+        try:
+            for _ in range((len(DEVICE_CATALOG) - 1) // 24):
+                page.locator("#dir-more-btn").click()
+            dossiers = page.locator("#device-cards details.qual-dossier")
+            assert dossiers.count() == len(DEVICE_CATALOG)
+            for device in ("muse_2", "muse_s", "polar_h10", "fitbit", "synthetic_eeg"):
+                _assert_generated_dossier(page, device)
+            _assert_clean_audit(page, console, errors, external)
+        finally:
+            page.context.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
 
 
 def test_device_guide_compatibility_facets_research_role_and_deep_links(

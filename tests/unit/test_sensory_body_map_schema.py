@@ -192,3 +192,32 @@ def test_lab_summary_requires_the_corresponding_record(
     assert not validator.is_valid(lab)
     polar["measured"] = None
     assert not validator.is_valid(lab)
+
+
+def test_bench_status_follows_the_evidence_stage(published: dict[str, Any]) -> None:
+    """An offline consumer can reject a stage that contradicts the published bench status."""
+    lab = build_lab_payload(
+        DEVICE_CATALOG,
+        published["interfaces"],
+        published["loops"],
+        records={
+            DeviceType.MUSE_2: QualificationRecord(unit_received_date="2026-12-04"),
+            DeviceType.POLAR_H10: QualificationRecord(record_url="/reliability/#report"),
+            DeviceType.FITBIT: QualificationRecord(unit_received_date="2026-12-04"),
+        },
+    )
+    validator = contract("sensory-lab")
+    validator.validate(lab)
+    dossiers = lab["qualification_dossiers"]
+    assert isinstance(dossiers, dict)
+    for device, state in (
+        ("muse_2", "awaiting_physical_unit"),
+        ("polar_h10", "unit_received"),
+        ("fitbit", "record_published"),
+        ("synthetic_eeg", "saved_import"),
+    ):
+        dossier = dossiers[device]
+        previous = dossier["bench_state"]
+        dossier["bench_state"] = state
+        assert not validator.is_valid(lab), device
+        dossier["bench_state"] = previous

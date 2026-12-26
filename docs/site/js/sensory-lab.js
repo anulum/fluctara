@@ -653,6 +653,32 @@
   /* ── Feature 3: Expandable Qualification Dossiers ── */
   var dossiersByType = lab.qualification_dossiers || {};
 
+  var qualifications = Object.create(null);
+  if (snapshot.guide && Array.isArray(snapshot.guide.device_directory)) {
+    snapshot.guide.device_directory.forEach(function (device) {
+      qualifications[device.device_type] = device.qualification;
+    });
+  }
+
+  function displayMetric(value, unit) {
+    return Number.isFinite(value) ? value + unit : 'Not reported';
+  }
+
+  function appendRecord(dl, device, qualification) {
+    var url = qualification.record_url;
+    if (typeof url !== 'string' || !/^(?:https:\/\/|\/(?![\/\\]))/.test(url)) {
+      return;
+    }
+    var link = el('a', '', 'View qualification record');
+    link.href = url;
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', 'View qualification record for ' + device.display_name);
+    var value = el('dd');
+    value.appendChild(link);
+    dl.appendChild(el('dt', '', 'Published record'));
+    dl.appendChild(value);
+  }
+
   function buildDossierEl(deviceType) {
     var d = dossiersByType[deviceType];
     if (!d) {
@@ -674,6 +700,15 @@
     }
     addRow('Bench status', d.bench_status_label);
     addRow('V3 stage', d.v3_stage);
+    var qualification = qualifications[deviceType];
+    if (qualification && qualification.rung === d.rung) {
+      if (qualification.unit_received_date) {
+        addRow('Unit received', qualification.unit_received_date);
+      }
+      if (d.rung >= 3) {
+        appendRecord(dl, d, qualification);
+      }
+    }
     if (d.bench_state === 'saved_import') {
       addRow('Signal timing', 'Not applicable to saved records.');
     } else {
@@ -698,23 +733,24 @@
       addRow(
         'Measured bench',
         'p50 ' +
-          m.latency_p50_ms +
-          ' ms · p99 ' +
-          m.latency_p99_ms +
-          ' ms · jitter ' +
-          m.jitter_ms +
-          ' ms · loss ' +
-          m.packet_loss_pct +
-          '%'
+          displayMetric(m.latency_p50_ms, ' ms') +
+          ' · p99 ' +
+          displayMetric(m.latency_p99_ms, ' ms') +
+          ' · jitter ' +
+          displayMetric(m.jitter_ms, ' ms') +
+          ' · loss ' +
+          displayMetric(m.packet_loss_pct, '%')
       );
       addRow(
         'Environment / FW',
         (m.tested_environment || '—') + ' · ' + (m.firmware_version || '—')
       );
       addRow('Evidence SHA-256', m.evidence_sha256 || '—');
-    } else if (d.bench_state !== 'saved_import') {
+    } else if (d.bench_state === 'awaiting_physical_unit') {
       addRow('Measured bench', 'Pending physical bench unit (no synthetic bench numbers claimed)');
       addRow('Evidence SHA-256', 'Pending bench replay receipt (' + d.schema + ')');
+    } else if (d.rung >= 2 && d.bench_state !== 'saved_import') {
+      addRow('Measured bench', 'No verified measurements published');
     }
     det.appendChild(dl);
     det.appendChild(el('cite', 'cite-src', d.v3_citation));

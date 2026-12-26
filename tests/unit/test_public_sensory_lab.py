@@ -139,9 +139,10 @@ def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> 
     assert up_muse["verified"] is False
     assert up_muse["rung"] == 2
 
-    # Non-int rung guard branch in build_qualification_dossiers stays safe.
-    fake_dossiers = build_qualification_dossiers(DEVICE_CATALOG, records=records)
-    assert fake_dossiers[DeviceType.POLAR_H10.value]["verified"] is True
+    assert up_muse["bench_state"] == "unit_received"
+
+    direct = build_qualification_dossiers(DEVICE_CATALOG, records=records)
+    assert direct == up_dossiers
 
 
 def test_rig_builder_handles_malformed_interface_rows_and_all_categories() -> None:
@@ -496,3 +497,17 @@ def test_dossier_cannot_bypass_record_checks_with_partial_status(field: str, val
     lab["qualification_dossiers"]["polar_h10"][field] = value
     with pytest.raises(ValueError, match="must match"):
         validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+
+
+def test_dossiers_distinguish_receipts_from_published_records() -> None:
+    """After receipt, a pending dossier should describe the next evidence step."""
+    records = {
+        DeviceType.MUSE_2: QualificationRecord(unit_received_date="2026-12-04"),
+        DeviceType.POLAR_H10: QualificationRecord(record_url="/reliability/#test"),
+    }
+    dossiers = build_qualification_dossiers(DEVICE_CATALOG, records)
+    for name, state in (("muse_2", "unit_received"), ("polar_h10", "record_published")):
+        row = dossiers[name]
+        assert row["bench_state"] == state
+        assert "Pending physical bench unit" not in str(row["bench_status_label"])
+        assert row["verified"] is False and row["measured"] is None

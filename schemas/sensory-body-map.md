@@ -46,6 +46,28 @@ adapter. Check the qualification entry separately for hardware evidence.
 The laboratory dossier is a public summary. Its `schema` field identifies
 the measure qualification contract it refers to. The summary cannot
 substitute for a [qualification record](fluctara.measure-qualification.v1.schema.json).
+
+For a physical adapter, read the stage and the dossier together.
+
+| Stage | Bench state | What the page can show |
+| --- | --- | --- |
+| 1 | `awaiting_physical_unit` | Adapter available |
+| 2 | `unit_received` | Receipt date |
+| 3 | `record_published` | Published record awaiting qualification |
+| 4 | `verified` | Record link, digest and reported bench values |
+
+A saved import stays at stage 1 or 2. Simulated signals, disabled connections
+and planned adapters remain at stage 0. Only a verified dossier can carry
+measured values. A missing metric is distinct from zero. Compare any supplied
+values with the limits for the device category. The receipt date and the
+record URL come from the guide entry with the same device identifier.
+
+The publisher uses one record mapping for the guide, the laboratory and the
+page notice. Use the same `records` argument for `build` and `check` when
+rendering a separate catalogue. The default is the project's published
+record registry. Validation checks the local metadata and the format of
+the evidence digest. It does not fetch or authenticate an external report.
+
 The scenarios and pulse timings illustrate the display. They contain no
 live measurements or device commands.
 

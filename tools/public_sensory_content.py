@@ -164,16 +164,26 @@ PAGE_DESCRIPTION = (
     "Anatomical map of Fluctara sensory measurements, outputs, five closed-loop "
     "pathways, and honest device catalogue status."
 )
-HARDWARE_EVIDENCE_NOTICE = (
-    "Hardware qualification requires independent evidence."
-    if any(record.qualifies(DEVICE_CATALOG[dt]) for dt, record in QUALIFICATION_RECORDS.items())
-    else "No physical device has been verified yet."
-)
-BOUNDARY_TEXT = (
-    f"Adapter ready means the software exists. {HARDWARE_EVIDENCE_NOTICE} "
-    "Simulations use test signals. Planned features are unavailable. "
-    "Fluctara is not a medical device and does not diagnose, treat, cure, or prevent disease."
-)
+
+
+def hardware_evidence_notice(records: Mapping[DeviceType, QualificationRecord]) -> str:
+    """Describe the qualification evidence used for this catalogue render."""
+    if any(record.qualifies(DEVICE_CATALOG[dt]) for dt, record in records.items()):
+        return "Hardware qualification requires independent evidence."
+    return "No physical device has been verified yet."
+
+
+def hardware_boundary_text(records: Mapping[DeviceType, QualificationRecord]) -> str:
+    """Distinguish software support, hardware evidence and the non-medical boundary."""
+    return (
+        f"Adapter ready means the software exists. {hardware_evidence_notice(records)} "
+        "Simulations use test signals. Planned features are unavailable. "
+        "Fluctara is not a medical device and does not diagnose, treat, cure, or prevent disease."
+    )
+
+
+HARDWARE_EVIDENCE_NOTICE = hardware_evidence_notice(QUALIFICATION_RECORDS)
+BOUNDARY_TEXT = hardware_boundary_text(QUALIFICATION_RECORDS)
 MANUFACTURER_DISCLAIMER = (
     "Manufacturer names and links identify the devices. No affiliation or endorsement is implied."
 )

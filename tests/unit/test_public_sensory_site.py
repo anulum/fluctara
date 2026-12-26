@@ -34,6 +34,7 @@ from tools.public_sensory_content import (
     QUALIFICATION_RECORDS,
     SYNTHETIC_CATALOG_DEVICES,
     MarkerPlacement,
+    QualificationRecord,
     RuntimeDeviceEntry,
 )
 from tools.public_sensory_site import (
@@ -43,6 +44,7 @@ from tools.public_sensory_site import (
     _assert_refused,
     _project_interface,
     _resolve_interface_status,
+    build,
     build_snapshot,
     check,
     main,
@@ -1131,3 +1133,26 @@ def test_cloud_imports_share_one_wrist_destination() -> None:
             assert page.count(f'id="{kind}"') == 1
     with pytest.raises(ValueError, match="duplicate ids: .*site-wrist-wearables"):
         render_inventory({**snapshot, "interfaces": [*interfaces, wrist]}, HTML_BYTE_BUDGET)
+
+
+def test_site_build_and_check_use_the_same_qualification_records(tmp_path: Path) -> None:
+    """Render custom evidence end to end and detect a change of the source catalogue."""
+    records = {
+        DeviceType.MUSE_2: QualificationRecord(unit_received_date="2026-12-04"),
+        DeviceType.POLAR_H10: QualificationRecord(
+            record_url="/reliability/#example", qualified=True, evidence_sha256="f" * 64
+        ),
+    }
+    build(tmp_path, records=records)
+    assert check(tmp_path, records=records) == []
+    html = (tmp_path / "sensory/index.html").read_text(encoding="utf-8")
+    assert "Hardware qualification requires independent evidence." in html
+    assert "No physical device has been verified yet." not in html
+    assert "Every implemented adapter sits at rung 1" not in html
+    assert "not a medical device" in html
+    drift = check(tmp_path)
+    assert any("js/sensory-data.js" in line for line in drift)
+    assert any("sensory/index.html" in line for line in drift)
+    with pytest.raises(SensorySiteError, match="qualification"):
+        render_data_js(build_snapshot(records=records))
+    assert check(SITE) == []

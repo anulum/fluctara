@@ -9,7 +9,7 @@
 
 from dataclasses import replace
 
-from tools.public_sensory_content import QualificationRecord
+from tools.public_sensory_content import QualificationRecord, hardware_boundary_text
 from tools.public_sensory_guide import resolve_qualification
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
@@ -34,3 +34,19 @@ def test_only_implemented_physical_adapters_can_use_a_bench_record() -> None:
         assert not replace(fixture, qualified=False).qualifies(info)
         assert not replace(fixture, record_url=None).qualifies(info)
         assert not replace(fixture, evidence_sha256=None).qualifies(info)
+
+
+def test_the_boundary_notice_changes_only_for_qualified_hardware() -> None:
+    """Keep the non-medical boundary independent of the hardware record."""
+    record = QualificationRecord(
+        record_url="/reliability/#fixture", qualified=True, evidence_sha256="5" * 64
+    )
+    for records in (
+        {},
+        {DeviceType.FITBIT: record},
+        {DeviceType.POLAR_H10: replace(record, qualified=False)},
+    ):
+        assert "No physical device has been verified yet." in hardware_boundary_text(records)
+    notice = hardware_boundary_text({DeviceType.POLAR_H10: record})
+    assert "No physical device has been verified yet." not in notice
+    assert "not a medical device" in notice

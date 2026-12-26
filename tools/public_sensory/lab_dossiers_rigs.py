@@ -90,13 +90,17 @@ def build_qualification_dossiers(
                 bench_state = "adapter_not_built"
                 bench_label = "Adapter not built yet (Rung 0/4 — planned)"
                 v3_stage = "Not evaluated (adapter precedes bench harness)"
+        elif qual["rung"] == 3:
+            bench_state = "record_published"
+            bench_label = "Record published (Rung 3/4)"
+            v3_stage = "Hardware qualification pending"
+        elif qual["rung"] == 2:
+            bench_state = "unit_received"
+            bench_label = "Physical unit received (Rung 2/4)"
+            v3_stage = "Awaiting a published bench record"
         else:
-            rung_num = int(qual["rung"]) if isinstance(qual["rung"], int) else 1
             bench_state = "awaiting_physical_unit"
-            bench_label = (
-                f"Pending physical bench unit (Rung {rung_num}/4 — "
-                f"{str(qual['label']).split(' · ', 1)[-1]})"
-            )
+            bench_label = "Pending physical bench unit (Rung 1/4 — Adapter implemented)"
             v3_stage = "V3 Verification pending physical hardware replay"
 
         dossiers[dt.value] = {

@@ -62,8 +62,8 @@ from tools.public_sensory_anatomy import (
     render_figure_selector_html,
     validate_anatomy_payload,
 )
+from tools.public_sensory_content import BOUNDARY_TEXT as BOUNDARY_TEXT
 from tools.public_sensory_content import (
-    BOUNDARY_TEXT,
     INTERFACE_SPECS,
     LIVE_SCENARIOS,
     LOOP_SPECS,
@@ -75,6 +75,7 @@ from tools.public_sensory_content import (
     PAGE_DESCRIPTION,
     PAGE_TITLE,
     PLAIN_STATUS_LABELS,
+    QUALIFICATION_RECORDS,
     STATUS_LABELS,
     TRANSPORT_LABELS,
     BodyView,
@@ -83,6 +84,8 @@ from tools.public_sensory_content import (
     ManufacturerLink,
     MarkerPlacement,
     PublicStatus,
+    QualificationRecord,
+    hardware_boundary_text,
 )
 from tools.public_sensory_figure import FigureVariantId
 from tools.public_sensory_guide import (
@@ -345,6 +348,8 @@ def build_snapshot(
     figure_overrides: Mapping[
         str, Mapping[FigureVariantId, Mapping[BodyView, MarkerPlacement]]
     ] = MARKER_OVERRIDES_BY_FIGURE,
+    *,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> dict[str, object]:
     """Build the complete ``fluctara.body-map.v1`` data snapshot from live code sources."""
 
@@ -354,13 +359,13 @@ def build_snapshot(
     }
     interfaces = [_project_interface(spec, catalog, links, figure_overrides) for spec in specs]
     loop_dicts = [loop.to_dict() for loop in loops]
-    guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
+    guide = build_guide_payload(catalog, interfaces, loop_dicts, links, records=records)
     anatomy = build_anatomy_payload(catalog)
     layers = build_layers_payload()
     insets = build_insets_payload(specs)
     ecosystem = build_ecosystem_payload(catalog=catalog, links=links)
     loop_choreography = build_loop_choreography(interfaces=specs, loops=loops)
-    lab = build_lab_payload(catalog, interfaces, loop_dicts)
+    lab = build_lab_payload(catalog, interfaces, loop_dicts, records=records)
     snapshot: dict[str, object] = {
         "schema": SCHEMA_VERSION,
         "generated_from": "fluctara.devices.catalog",
@@ -382,7 +387,7 @@ def build_snapshot(
         "lab": lab,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
-    validate_snapshot(snapshot, catalog=catalog, links=links)
+    validate_snapshot(snapshot, catalog=catalog, links=links, records=records)
     return snapshot
 
 
@@ -604,6 +609,7 @@ def validate_snapshot(
     *,
     catalog: Mapping[DeviceType, DeviceInfo] = DEVICE_CATALOG,
     links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> None:
     """Refuse a snapshot that drops a device, inflates a status, or alters vendor links."""
 
@@ -631,13 +637,13 @@ def validate_snapshot(
     _validate_feedback(snapshot.get("loops"), directions)
 
     try:
-        validate_guide_payload(_section(snapshot, "guide"), catalog)
+        validate_guide_payload(_section(snapshot, "guide"), catalog, records=records)
         validate_anatomy_payload(_section(snapshot, "anatomy"), catalog)
         validate_layers_payload(_section(snapshot, "layers"))
         validate_insets_payload(_section(snapshot, "insets"))
         validate_ecosystem_payload(_section(snapshot, "ecosystem"), catalog=catalog, links=links)
         validate_loop_choreography(_section(snapshot, "loop_choreography"), loops=LOOP_SPECS)
-        validate_lab_payload(_section(snapshot, "lab"), catalog=catalog)
+        validate_lab_payload(_section(snapshot, "lab"), catalog=catalog, records=records)
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
@@ -648,11 +654,15 @@ def validate_snapshot(
 
 
 def render_data_js(
-    snapshot: Mapping[str, object], *, target: Path | None = None, today: date | None = None
+    snapshot: Mapping[str, object],
+    *,
+    target: Path | None = None,
+    today: date | None = None,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> str:
     """Serialise the validated body-map snapshot as a strict-CSP static JS file."""
 
-    validate_snapshot(snapshot)
+    validate_snapshot(snapshot, records=records)
     encoded = json.dumps(snapshot, indent=2, ensure_ascii=False).replace("</", r"<\/")
     return dated_output(target, today, lambda year: _snapshot_script(encoded, year))
 
@@ -950,14 +960,17 @@ def _render_right_rail_and_footer_sections(
 def render_html(
     snapshot: Mapping[str, object],
     *,
-    boundary_text: str = BOUNDARY_TEXT,
+    boundary_text: str | None = None,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
     inventory: Inventory | None = None,
 ) -> str:
     """Render ``docs/site/sensory/index.html`` through the shared public site shell."""
 
+    if boundary_text is None:
+        boundary_text = hardware_boundary_text(records)
     if not boundary_text.strip() or "not a medical device" not in boundary_text.lower():
         raise SensorySiteError("boundary_text must state the non-medical limit explicitly")
-    validate_snapshot(snapshot)
+    validate_snapshot(snapshot, records=records)
 
     interfaces = snapshot["interfaces"]
     loops = snapshot["loops"]
@@ -1074,21 +1087,28 @@ def validate_rendered_html(html: str) -> None:
             raise SensorySiteError(f"forbidden public copy detected in rendered HTML: {phrase!r}")
 
 
-def _generated_files(site_root: Path, today: date | None) -> dict[str, str]:
-    snapshot = build_snapshot()
+def _generated_files(
+    site_root: Path, today: date | None, records: Mapping[DeviceType, QualificationRecord]
+) -> dict[str, str]:
+    snapshot = build_snapshot(records=records)
     inventory = render_inventory(snapshot, HTML_BYTE_BUDGET, site_root=site_root, today=today)
     script = "js/sensory-data.js"
     return {
-        "sensory/index.html": render_html(snapshot, inventory=inventory),
-        script: render_data_js(snapshot, target=site_root / script, today=today),
+        "sensory/index.html": render_html(snapshot, inventory=inventory, records=records),
+        script: render_data_js(snapshot, target=site_root / script, today=today, records=records),
         **inventory.pages,
     }
 
 
-def build(site_root: Path, *, today: date | None = None) -> list[Path]:
+def build(
+    site_root: Path,
+    *,
+    today: date | None = None,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> list[Path]:
     """Write the body map, inventory and shared catalogue snapshot."""
     written = []
-    for relative, content in _generated_files(site_root, today).items():
+    for relative, content in _generated_files(site_root, today, records).items():
         path = site_root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content.encode("utf-8"))
@@ -1096,9 +1116,14 @@ def build(site_root: Path, *, today: date | None = None) -> list[Path]:
     return written
 
 
-def check(site_root: Path, *, today: date | None = None) -> list[str]:
+def check(
+    site_root: Path,
+    *,
+    today: date | None = None,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> list[str]:
     """Report missing, altered and obsolete inventory pages."""
-    expected = _generated_files(site_root, today)
+    expected = _generated_files(site_root, today, records)
     drift: list[str] = []
     for rel, content in expected.items():
         path = site_root / rel
