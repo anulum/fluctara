@@ -89,6 +89,7 @@ import json
 import os
 import sys
 import tempfile
+import warnings
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
@@ -1415,7 +1416,11 @@ def _cli() -> int:
     invalid = (ValueError, ArithmeticError, RecursionError, np.linalg.LinAlgError)
     output = StringIO()
     try:
-        with redirect_stdout(output):
+        # A decoder warning can quote an invalid UID before the normal
+        # validation exception. Stop before export and never echo that value.
+        with redirect_stdout(output), warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            warnings.simplefilter("error", RuntimeWarning)
             main()
     except SystemExit as exc:
         if exc.code == 0:  # --help
@@ -1427,6 +1432,8 @@ def _cli() -> int:
         message = "Cannot read scan inputs or write the output file"
     except ImportError:
         message = "Missing registration dependency. Check the script requirements"
+    except Warning:
+        message = "Registration stopped on a warning. Check scan metadata and numeric values"
     except invalid:
         message = "Invalid registration data. Check geometry, landmarks and tolerances"
     except Exception:

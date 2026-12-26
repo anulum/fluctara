@@ -1092,3 +1092,38 @@ def test_registration_process_output(tmp_path: Path) -> None:
     assert b"o FLUCTARA-Heart" in saved
     rejected("already exists")
     assert output.read_bytes() == saved
+
+
+def test_private_dicom_warning(seg_case: SegCase) -> None:
+    """A malformed UID in either the MR series or SEG must stay off the console."""
+    ds, _, mask, output = seg_case
+    ds.save_as(mask, enforce_file_format=True)
+    script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
+
+    def register() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-B", str(script), *sys.argv[1:]],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+    valid = register()
+    assert valid.returncode == 0
+    assert not valid.stderr
+    assert "o FLUCTARA-Heart" in output.read_text()
+    output.unlink()
+    for path in (mask, mask.parent / "series" / "10.dcm"):
+        original = path.read_bytes()
+        # Corrupt only the study UID after encoding a real Part 10 file.
+        study = b"UI\x06\x002.25.1"
+        assert original.count(study) == 1
+        path.write_bytes(original.replace(study, b"UI\x06\x00BROKEN"))
+        result = register()
+        assert result.returncode == 2
+        assert not result.stdout
+        assert "BROKEN" not in result.stderr
+        assert "Registration stopped on a warning" in result.stderr
+        assert not output.exists()
+        path.write_bytes(original)
