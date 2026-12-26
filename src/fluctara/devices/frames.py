@@ -262,7 +262,8 @@ def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
     return "eeg" in m or "potential" in m or u in {"uv", "µv"}
 
 
-_ENVIRONMENT_KEYS = {
+_EXACT_AUXILIARY_KEYS = {
+    "electrodermal.voltage": "eda_voltage_channels",
     "optical.count": "optical_channels",
     "device.temperature": "device_temperature_channels",
     "ambient.illuminance": "light_channels",
@@ -273,17 +274,15 @@ _ENVIRONMENT_KEYS = {
 def _auxiliary_modality_key(measure_id: str) -> str | None:
     """Map an auxiliary canonical measure identifier to its projected payload key."""
     m = measure_id.lower()
+    if m in _EXACT_AUXILIARY_KEYS:
+        return _EXACT_AUXILIARY_KEYS[m]
     # Before the EDA test: "impedance" contains "eda".
     if "impedance" in m:
         return "impedance_channels"
     if "ppg" in m:
         return "ppg_channels"
-    if m == "electrodermal.voltage":
-        return "eda_voltage_channels"
     if "eda" in m or "conductance" in m:
         return "eda_channels"
-    if m in _ENVIRONMENT_KEYS:
-        return _ENVIRONMENT_KEYS[m]
     if "temperature" in m:
         return "temperature_channels"
     if "acceleration" in m or "accel" in m:

@@ -50,16 +50,21 @@ def validate_live_selector(board: int, serial_port: str | None, mac_address: str
     elif board == 46:
         _validate_native_ganglion(serial_port, mac_address)
     elif board in _MUSE_DONGLES:
-        # muse/muse_bled.cpp:98-119 and muse_bglib_helper.cpp:689-708
-        if not serial_port or not serial_port.strip():
-            raise RequestRefusal("Muse BLED112 requires the dongle serial port")
-        if mac_address:
-            raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
+        _validate_muse_dongle(serial_port, mac_address)
     elif board in _SERIAL_ONLY or board in _SERIAL_WITH_MAC:
         if not serial_port or not serial_port.strip():
             raise RequestRefusal("This device requires a serial port")
         if mac_address and board in _SERIAL_ONLY:
             raise RequestRefusal("This device uses a serial port and cannot select a MAC address")
+
+
+def _validate_muse_dongle(serial_port: str | None, mac_address: str | None) -> None:
+    """Require the BLED112 port and reject unsupported headset selection."""
+    # muse/muse_bled.cpp:98-119 and muse_bglib_helper.cpp:689-708
+    if not serial_port or not serial_port.strip():
+        raise RequestRefusal("Muse BLED112 requires the dongle serial port")
+    if mac_address:
+        raise RequestRefusal("Muse BLED112 does not select a headset by MAC address")
 
 
 def _validate_native_ganglion(serial_port: str | None, mac_address: str | None) -> None:

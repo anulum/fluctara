@@ -1205,6 +1205,49 @@ def _preset_rows(
     return descr, _BRAINFLOW_MODALITIES
 
 
+def _unclaimed_rows(descr: Mapping[str, Any], key: str, seen_rows: set[int]) -> list[int]:
+    """List unclaimed board rows once each in descriptor order."""
+    rows = (row for row in _extract_channel_rows(descr.get(key)) if row not in seen_rows)
+    return list(dict.fromkeys(rows))
+
+
+def _preset_refusals(
+    board_id: int | None, preset: int, descr: Mapping[str, Any], seen_rows: set[int]
+) -> list[RefusedRows]:
+    """Explain device-specific rows excluded from the calibrated preset."""
+    refused: list[RefusedRows] = []
+    if board_id == GALEA and preset == 1:
+        # Row 1 is already taken as volts. The driver scales the other rows
+        # without naming their output units. Battery follows the general rule.
+        for key in (
+            "eda_channels",
+            "temperature_channels",
+            "accel_channels",
+            "gyro_channels",
+            "magnetometer_channels",
+        ):
+            refused.append(
+                RefusedRows(
+                    preset, key, tuple(_unclaimed_rows(descr, key, seen_rows)), UNIT_NOT_CITED
+                )
+            )
+    if board_id in SHIELD_RECORDINGS:
+        # Analog mode stores ADC counts without an engineering unit.
+        refused.append(
+            RefusedRows(
+                preset, "analog_channels", tuple(descr["analog_channels"]), RAW_COUNTS_UNCALIBRATED
+            )
+        )
+    if board_id == AAVAA_V3:
+        # The driver divides rotation by 100 without stating a physical unit.
+        refused.append(
+            RefusedRows(
+                preset, "rotation_channels", tuple(descr["rotation_channels"]), UNIT_NOT_CITED
+            )
+        )
+    return refused
+
+
 def parse_brainflow_descriptor(
     preset: int,
     descr: Mapping[str, Any],
@@ -1262,14 +1305,9 @@ def parse_brainflow_descriptor(
         if rows and modality not in modalities:
             modalities.append(modality)
 
-    def unseen(descr_key: str) -> list[int]:
-        """List unclaimed board rows once each in descriptor order."""
-        rows = [row for row in _extract_channel_rows(descr.get(descr_key)) if row not in seen_rows]
-        return list(dict.fromkeys(rows))
-
     audited = _audited_rows(board_id, preset)
     for descr_key, modality, measure_id, unit_ucum in preset_rows:
-        rows = unseen(descr_key)
+        rows = _unclaimed_rows(descr, descr_key, seen_rows)
         placeholder: float | None = None
         if audited is not None:
             # An audited board streams a row only in the unit its citation proves.
@@ -1283,33 +1321,9 @@ def parse_brainflow_descriptor(
             unit_ucum = cited.unit_ucum
             placeholder = cited.not_reported
         take(rows, modality, measure_id, unit_ucum, placeholder)
-    if board_id == GALEA and preset == 1:
-        # Row 1 is already taken as volts. The driver scales the other rows
-        # without naming their output units. Battery follows the general rule.
-        for key in (
-            "eda_channels",
-            "temperature_channels",
-            "accel_channels",
-            "gyro_channels",
-            "magnetometer_channels",
-        ):
-            refused.append(RefusedRows(preset, key, tuple(unseen(key)), UNIT_NOT_CITED))
-    if board_id in SHIELD_RECORDINGS:
-        # Analog mode stores ADC counts without an engineering unit.
-        refused.append(
-            RefusedRows(
-                preset, "analog_channels", tuple(descr["analog_channels"]), RAW_COUNTS_UNCALIBRATED
-            )
-        )
-    if board_id == AAVAA_V3:
-        # The driver divides rotation by 100 without stating a physical unit.
-        refused.append(
-            RefusedRows(
-                preset, "rotation_channels", tuple(descr["rotation_channels"]), UNIT_NOT_CITED
-            )
-        )
+    refused.extend(_preset_refusals(board_id, preset, descr, seen_rows))
     for descr_key in _BOARD_SPECIFIC_KEYS:
-        rows = unseen(descr_key)
+        rows = _unclaimed_rows(descr, descr_key, seen_rows)
         if not rows:
             continue
         sourced = SOURCED_ROW_UNITS.get((board_id, descr_key)) if board_id is not None else None
@@ -1664,6 +1678,15 @@ class BrainFlowAdapter:
         validate_live_selector(board, serial_port, mac_address)
         return layouts
 
+    def _session_board(self, params: BrainFlowInputParams) -> int:
+        """Select the native board and bind recording files only to the playback board."""
+        if self._playback is None:
+            return self._info.board_id
+        for preset, path in self._playback.files.items():
+            setattr(params, _PLAYBACK_FILE_PARAMS[preset], str(path))
+        params.master_board = self._info.board_id
+        return int(BoardIds.PLAYBACK_FILE_BOARD.value)
+
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
         """Open the selected board or local recording on a user-local runtime.
 
@@ -1720,12 +1743,7 @@ class BrainFlowAdapter:
             self._params.serial_port = serial_port
         if mac_address:
             self._params.mac_address = mac_address
-        board_id = self._info.board_id
-        if self._playback is not None:
-            for preset, path in self._playback.files.items():
-                setattr(self._params, _PLAYBACK_FILE_PARAMS[preset], str(path))
-            self._params.master_board = board_id
-            board_id = BoardIds.PLAYBACK_FILE_BOARD.value
+        board_id = self._session_board(self._params)
 
         try:
             self._board = BoardShim(board_id, self._params)
