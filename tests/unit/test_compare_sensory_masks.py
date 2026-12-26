@@ -8,6 +8,7 @@
 """Check report provenance and private diagnostics at the process boundary."""
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -38,13 +39,15 @@ def scans(tmp_path: Path) -> tuple[Path, Path, Path]:
     return ref, pred, root / "surface.html"
 
 
-def review(ref: Path, pred: Path, out: Path, *options: str) -> subprocess.CompletedProcess[str]:
+def review(
+    ref: Path, pred: Path, out: Path, *options: str, script: Path = SCRIPT
+) -> subprocess.CompletedProcess[str]:
     """Run the installed interpreter on the actual script, requesting both organs."""
     result = subprocess.run(
         [
             sys.executable,
             "-B",
-            str(SCRIPT),
+            str(script),
             str(ref),
             str(pred),
             "--organ",
@@ -104,3 +107,24 @@ def test_equal_labels_do_not_prove_independence(scans: tuple[Path, Path, Path]) 
     contract("sensory-mask-comparison").validate(report)
     assert report["Liver"]["dice"] == 1
     assert report["Heart"]["hausdorff_mm"] == 1
+
+
+def test_absent_organ_after_valid_comparisons(scans: tuple[Path, Path, Path]) -> None:
+    """Discard earlier metrics when the last requested organ is missing."""
+    ref, pred, out = scans
+    result = review(ref, pred, out, "--organ", "Spleen")
+    assert result.returncode == 2
+    assert "Spleen absent" in result.stderr
+    assert not result.stdout and not out.exists()
+
+
+def test_damaged_surface_template(scans: tuple[Path, Path, Path]) -> None:
+    """Run an isolated copy with a damaged HTML template and real NIfTI input."""
+    ref, pred, out = scans
+    for name in (SCRIPT.name, "register_sensory_scan.py", "segment_sensory_ct.py"):
+        shutil.copyfile(SCRIPT.with_name(name), out.parent / name)
+    (out.parent / "sensory_surface_map.html").write_text("missing payload marker")
+    result = review(ref, pred, out, script=out.parent / SCRIPT.name)
+    assert result.returncode == 2
+    assert "Invalid surface map template" in result.stderr
+    assert not result.stdout and not out.exists()

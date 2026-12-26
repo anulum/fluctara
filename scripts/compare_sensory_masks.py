@@ -35,6 +35,10 @@ else:  # run as a file from scripts/
     from segment_sensory_ct import ORGANS
 
 
+class AbsentOrganError(ValueError):
+    """The selected label has no voxels in at least one volume."""
+
+
 def pack_surface(indices: np.ndarray, nearest: np.ndarray) -> str:
     """Encode voxel indices and links, without image intensities or world origin."""
     if indices.max() > 65535:
@@ -73,7 +77,7 @@ def compare(
     def geometry(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, np.ndarray]:
         spans = [np.flatnonzero(mask.any(axis=axes)) for axes in ((1, 2), (0, 2), (0, 1))]
         if any(not len(axis) for axis in spans):
-            raise ValueError("Selected organ absent in one or both maps")
+            raise AbsentOrganError("Selected organ absent in one or both maps")
         start = np.asarray([axis[0] for axis in spans])
         crop = mask[tuple(slice(axis[0], axis[-1] + 1) for axis in spans)]
         boundary = crop & ~nd.binary_erosion(crop)
@@ -157,21 +161,32 @@ def main() -> None:
             if args.require_distinct_masks:
                 parser.error(message)
             print(f"Warning: {message}", file=sys.stderr)
-        report[name] = compare(
-            reference,
-            candidate,
-            affine,
-            surfaces=surfaces if path else None,
-        )
+        try:
+            report[name] = compare(
+                reference,
+                candidate,
+                affine,
+                surfaces=surfaces if path else None,
+            )
+        except AbsentOrganError:
+            parser.error(f"{name} absent in one or both masks. Check the selected label")
+        except ValueError:
+            parser.error(f"Cannot compare {name}. Check surface size and geometry")
         del reference, candidate
         if path:
             organs[name] = {"metrics": report[name], **surfaces}
+    try:
+        result = json.dumps(report, allow_nan=False, indent=2)
+    except ValueError:
+        parser.error("Invalid mask metrics. Check the grid geometry")
     if path:
         try:
             write_map(path, {"basis": affine[:3, :3].tolist(), "organs": organs})
         except OSError:
             parser.error("Cannot create surface map. Check the destination directory")
-    print(json.dumps(report, allow_nan=False, indent=2))
+        except ValueError:
+            parser.error("Invalid surface map template or data")
+    print(result)
 
 
 if __name__ == "__main__":

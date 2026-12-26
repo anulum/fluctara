@@ -100,8 +100,10 @@ def test_compare_geometry(
     review()
     assert json.loads(capsys.readouterr().out)["Liver"]["candidate_components"] == 2
     nib.save(nib.Nifti1Image(np.zeros_like(b), grid), pred)
-    with pytest.raises(ValueError, match="absent"):
+    with pytest.raises(SystemExit, match="2"):
         review()
+    failure = capsys.readouterr()
+    assert not failure.out and "absent" in failure.err
     nib.save(nib.Nifti1Image(b, np.eye(4)), pred)
     with pytest.raises(SystemExit):
         review()
@@ -158,8 +160,10 @@ def test_surface_map(
     assert out.read_text(encoding="utf-8") == text
     args[-1] = str(tmp_path / "invalid.html")
     args.extend(["--organ", "Heart"])
-    with pytest.raises(ValueError, match="absent"):
+    with pytest.raises(SystemExit, match="2"):
         review()
+    failure = capsys.readouterr()
+    assert not failure.out and "absent" in failure.err
     assert not Path(args[-3]).exists()
 
 
