@@ -15,6 +15,1034 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-26
+
+A release about memberships, purchases and measuring devices. One table decides which tools belong to a
+plan, and the server checks it. A consumer can withdraw from a contract on the website, and the terms of
+sale list every reason for a refund. Accounts of Google Health, Oura, WHOOP, Withings and Polar can be
+linked where the operator has registered the application. More EEG, EMG and ECG devices have a local
+adapter; none of them has been verified on a physical device yet.
+
+### Before you upgrade
+
+- Two migrations run: `c8d9e0f1a2b3` adds the time of the first download, `d9e0f1a2b3c4` the statements of
+  withdrawal.
+- Install the server and the website together. The purchase form sends a new version of the contract, which
+  an older server refuses, and the footer links to the withdrawal form of this server.
+- Tools of a plan answer 402 with `membership_required`, and a fourth device on Premium with
+  `device_limit_reached`. Sockets send the same reason in a frame. Until now some of these tools were open
+  on every plan.
+- The membership webhook at Polar has to receive `order.refunded` and `subscription.uncanceled`.
+  `POLAR_ACCESS_TOKEN` needs the scopes `checkouts:write`, `customers:read`, `customer_sessions:write` and
+  `subscriptions:write`.
+- The address in `FLUCTARA_MAIL_SUPPORT` receives every statement of withdrawal. Somebody has to read it.
+- Behind a proxy, start the service with `--timeout-keep-alive 130`. An existing unit file is not changed by
+  the update.
+- `FLUCTARA_MOVE_PYTHON=1` moves the host to CPython 3.14.11, which closes vulnerabilities.
+- Local connections of an EmotiBit are refused until BrainFlow limits the size of its packets. Sign-in and
+  data of the Fitbit Web API have ended, because Google has retired it.
+- Eight public Python names of the membership code are gone, among them `API_GATES` and `expert_mode`.
+  `tools/python_api_removals.toml` names each with its reason.
+
+### Added (2026-12-26 — Atlas import limits)
+
+- Use `--check-viewer-limits` with `compare_sensory_masks.py --surface-map`
+  to check the grid, Hausdorff distance and complete HTML file size before
+  saving a map for the atlas. Standalone exports still work without the flag.
+
+### Fixed (2026-12-26 — BrainFlow hardware units)
+
+- Preset discovery and offline replay now require audited units for
+  hardware presets in BrainFlow 5.24.0. This prevents raw
+  motion counts from appearing as calibrated acceleration.
+
+### Fixed (2026-12-26 — Landmark cohort validation)
+
+- The offline cohort validator keeps file paths and parser diagnostics
+  out of error messages for landmark pairs and frozen plan receipts.
+  It still identifies invalid fields and repeated acquisitions.
+
+### Added (2026-12-26 — Landmark cohort replay)
+
+- After verifying a frozen landmark plan, use `--record-run` to keep
+  a private receipt for the completed pairs file and its results.
+  Use `--verify-run` to reproduce the report before opening it in Atlas.
+
+### Fixed (2026-12-26 — CT surface review)
+
+- The atlas viewer rejects noncanonical Base64 surfaces and missing or
+  impossible component counts before showing the map. Each count must be
+  a positive integer within the number of boundary voxels on that surface.
+
+### Changed (2026-12-26 — device allowance of the plans)
+
+- The number of connected devices follows the plan: none on Free, three at a
+  time on Premium, any number on Pro. Health services, devices opened by the
+  server and browser sensors count; simulated sources do not.
+- Existing connections stay when a plan ends. Disconnecting and stored
+  measurements stay open on every plan.
+
+### Changed (2026-12-26 — shown history of the plans)
+
+- The lists of past sessions, those of analytics included, show the window of
+  the plan: seven days on Free, ninety on Premium, everything on Pro. The
+  session history says how many older entries it keeps.
+- Nothing is deleted. The export, single entries and deletion cover the
+  complete history on every plan.
+
+### Changed (2026-12-26 — Interface language)
+
+- The language selector on published editions explains when English
+  takes precedence and which translations require review.
+
+### Added (2026-12-26 — CT mask comparison)
+
+- Two standalone schemas describe the organ metrics and private surface
+  map produced by `compare_sensory_masks.py`. The registration guide
+  explains the ten-byte records and the atlas viewer's import limits.
+
+### Fixed (2026-12-26 — CT mask comparison)
+
+- The offline comparison command rejects two paths to the same mask file
+  and warns when an organ has identical voxels in separate files. Use
+  `--require-distinct-masks` to reject exact matches.
+- Mask read failures and surface map creation errors no longer print
+  filesystem exception messages containing participant paths.
+
+### Fixed (2026-12-26 — Bio Monitor)
+
+- Start and stop manual monitoring from the signed-in account. The panel
+  displays server averages and alerts, sends SDNN in milliseconds and
+  calculates a baseline from accepted readings. If a stop request fails,
+  the session stays available for a retry.
+
+### Fixed (2026-12-26 — Motion validation)
+
+- The offline motion validator reports missing or damaged masks and
+  landmark series without printing participant paths in tracebacks.
+
+### Added (2026-12-26 — Motion validation)
+
+- Use `--record-run` to save a private comparison receipt. With
+  `--verify-run`, the validator releases the phase report only when
+  the measured inputs and results match the recorded run.
+
+### Fixed (2026-12-26 — Multi-phase motion validation)
+
+- The offline validator reads the landmark series once per report. All
+  targets use the same reference points and held-out indices even if a
+  later acquisition replaces the series file during mask comparison.
+  The 256 KiB limit applies to the bytes read.
+
+### Fixed (2026-12-26 — Readings after pairing a sensor again)
+
+- A sensor that is unplugged and paired again shows its readings again also
+  when more than two seconds lie between. Until now the server refused every
+  later reading until a closed-loop session was started. During a session a
+  gap of that length still stops its commands until the next start.
+
+### Changed (2026-12-26 — plan check of the paid features)
+
+- One table decides which routes belong to a paid plan, and the service
+  checks it. Cymatics, biofeedback on own readings and analytics need
+  Premium. The SCPN and SSGF workspaces and research export need Pro.
+  Without the plan a route answers 402 with the feature and its plan.
+- Reading, exporting and deleting own entries, the demonstration loop and
+  stopping a tool stay open on every plan.
+
+### Changed (2026-12-26 — items of the membership plans)
+
+- The plans name only what the application has: "expert mode" and planned
+  items without working code are gone from the catalogue, the pricing page
+  and the answers. Enterprise shows a contact address instead of figures.
+
+### Changed (2026-12-26 — privacy policy)
+
+- The privacy policy names the health services that can be linked, the
+  readings they send, what they receive, and what stays after a link ends.
+- It states which records the application encrypts, and covers purchases
+  without an account and the withdrawal form.
+
+### Security (2026-12-26 — python-dotenv 1.2.5)
+
+- python-dotenv 1.2.5 repairs CVE-2026-142609 (GHSA-3f4c-pq79-c39p). The
+  command `dotenv list --format=shell` printed names of variables without
+  escaping them. Fluctara does not call that command.
+
+### Fixed (2026-12-26 — Recording directory)
+
+- Keep Cyton in the first six mobile comparison cards. Show the file
+  replay restriction on Synchroni and OB cards before opening the map.
+
+### Fixed (2026-12-26 — Repeated pairing of a sensor)
+
+- A sensor can be paired any number of times. Until now the server remembered
+  16 pairings of each sensor and closed the connection at the seventeenth.
+
+### Fixed (2026-12-26 — CT review builder)
+
+- Building the CT review page with `--app` preserves the app startup
+  script and creates a separate offline download. The `--check` option
+  reports either stale copy without changing the files.
+
+### Fixed (2026-12-26 — Scan registration)
+
+- The standalone registration command withholds measurements until export
+  succeeds and stops on user or runtime warnings. Diagnostics omit private
+  paths and malformed DICOM identifiers from these errors.
+- Registered OBJ files appear at their final path only after a complete
+  write. Use a private directory on a filesystem with hard links. On POSIX
+  the new file grants access only to its owner.
+- NIfTI imports reject invalid original transform codes and malformed
+  spacing or handedness in coded quaternion transforms.
+- Offline CT mask comparisons report absent organs and invalid surface
+  map templates without printing tracebacks or incomplete results.
+- The shared `.nii.gz` reader checks the gzip checksum and size before
+  releasing a volume. It accepts a single volume split across gzip members
+  and rejects extra decompressed bytes after the last voxel.
+- Offline CT segmentation validates the input before unpacking weights.
+  Failures identify the processing stage without printing exception traces
+  or participant paths. Organ options appear only after a verified export.
+- Before reading the scan, the CT command checks whether a local model
+  worker can create its Unix socket. If the temporary path is too long,
+  choose a shorter private directory with `TMPDIR`.
+- Registration now derives skin bounds from visible triangles and checks
+  them again at OBJ precision. Unused vertices and collapsed faces cannot
+  extend the frame used to accept an organ or a motion fit.
+- Add `--check-viewer-frame` to check Sensory dimensions and coverage
+  before exporting a registered OBJ for the browser.
+
+### Fixed (2026-12-26 — Scan surface extraction)
+
+- The offline registration script uses NumPy below 2.5 with scikit-image
+  0.26 so that extracting a surface from a labelled scan works when
+  deprecation warnings are treated as errors.
+
+### Changed (2026-12-26 — supplier name)
+
+- The footer of every website page and the updates feed name the supplier
+  of the Terms of Service: Miroslav Šotek, Anulum Institute / ANULUM /
+  Fortis Studio.
+
+### Added (2026-12-26 — Synchroni and OB recordings)
+
+- Replay local BrainFlow recordings from Sync-Trio, Sync-Octo, OB5000MAX,
+  Sync-Neo, Sync-Uno and OB3000. Frames report missing sample loss flags
+  and warn when ECG alignment cannot be verified. Live connections stay off.
+
+### Added (2026-12-26 — Geometry, symbolic atlas and simulation)
+
+- Read the projected palette and carrier frequencies for each geometry
+  preset and the evidence category of each atlas entry. Coherence updates
+  distinguish manual inputs from sensor-free steps on both transports.
+
+### Changed (2026-12-26 — terms of sale and refunds)
+
+- The terms of sale list every reason for a refund: a change of mind within
+  fourteen days and before any download, a faulty or wrong file that cannot
+  be repaired or replaced, a file never delivered, a purchase paid twice, and
+  whatever the law requires. Until now the change of mind had thirty days.
+- The pages name Miroslav Šotek as supplier and licensor and Polar Software,
+  Inc. as seller. "Seller" no longer stands for both.
+- The purchase form says that the right to withdraw ends with the first
+  download, as the terms do. It named the request for delivery before.
+- The Terms of Service say that a cancelled membership stays active until the
+  end of the paid period, and that a started period is not refunded.
+- The English text decides where a translation differs.
+
+### Added (2026-12-26 — withdrawal from a contract)
+
+- Every website page and every purchase page links to "Withdraw from contract
+  here". The form needs no account and no reason. The sender gets the content
+  of the statement with its date and time by email at once, and the support
+  address gets the stored payment and first download that decide the case.
+- The access message of a purchase confirms what the buyer accepted and the
+  version of the terms of sale.
+
+### Changed (2026-12-25 — Shading of the body volume)
+
+- In the 3D view of the body the skin on its own is drawn more opaque.
+  With inner layers shown it is more transparent, and the outline of
+  the body stays visible in both cases. The light on the skin has more
+  contrast.
+
+### Fixed (2026-12-25 — depth inspection on small screens)
+
+- Inspect depth on the body map keeps the crosshair on the screen when the list of layers wraps to several lines.
+
+### Added (2026-12-25 — Recent device signals)
+
+- Device status includes channel counts, simulation flags and remaining
+  display time per signal on each connection. A faster stream can no longer
+  hide a slower one. The latest data endpoint keeps its existing format.
+
+### Added (2026-12-25 — time of the first download)
+
+- **Purchases.** The time at which each purchased file is first downloaded is
+  stored once and shown to the buyer beside the file. The terms of sale
+  already said that this can be seen, but nothing recorded it. An opened
+  purchase page, a prepared address and a refused range do not count. With an
+  object store, which reports no transfer, the first prepared address counts.
+- **Database.** The update runs the new migration `c8d9e0f1a2b3`. Files that
+  were downloaded before it keep an empty time.
+
+### Fixed (2026-12-25 — Electrode positions on fixed headsets)
+
+- Keep valid EEG signals without assigning electrode positions when a
+  BrainFlow description disagrees with the headset's wiring or lists
+  invalid channel numbers.
+
+### Added (2026-12-25 — OpenBCI Ganglion over native BLE)
+
+- Use a firmware 3 Ganglion with the host Bluetooth adapter and the
+  board's exact MAC address. Assign four inputs to EEG, ECG, EMG or
+  EOG at 200 Hz. The live stream starts without motion. Replay keeps
+  the recorded accelerometer rows. Hardware verification is pending.
+
+### Fixed (2026-12-25 — Heart rate sample counts)
+
+- Synthetic heart rate now counts each emitted R–R interval once. Empty
+  generator ticks no longer advance the last sample time. Combined EEG
+  and heart rate batches keep the original EEG sample count.
+
+### Fixed (2026-12-25 — units of LSL motion)
+
+- The compact device view shows the acceleration of an LSL source in g and
+  its rotation in degrees per second. A source that declares m/s2 or rad/s
+  showed its own numbers before. The recorded samples keep their unit.
+
+### Changed (2026-12-25 — cancellation of a membership)
+
+- **Membership.** A cancelled membership keeps its access until the paid
+  period ends. With Polar the server ended it at once, although the Terms of
+  Service promise the end of the billing period. Cancelling a second time
+  changes nothing.
+- **Membership.** The Polar checkout of a membership no longer accepts
+  discount codes. The shop did not accept them before.
+
+### Changed (2026-12-25 — change of a membership plan)
+
+- **Membership.** A higher plan replaces the present one. An account with a
+  paid Polar membership gets `409` instead of a second checkout, which would
+  have charged for both plans.
+- **Membership.** `POST /api/v1/billing/portal` returns the member's own page
+  at Polar, where the plan is changed and the exact amount is shown first.
+
+### Fixed (2026-12-25 — refund of a membership)
+
+- **Membership.** A full refund of the running period ends a Polar membership
+  at once. Polar returned the money and kept the subscription, and the server
+  ignored the event. A partial refund, a refund of an earlier period and a
+  refund of an upgrade keep access. The webhook endpoint at Polar has to
+  receive `order.refunded` for this.
+
+### Added (2026-12-25 — Mentalab Explore and Explore+)
+
+- Connect a paired Explore (4 or 8 inputs) or Explore+ (8 or 32 inputs)
+  locally over classic Bluetooth. The legacy driver requires all inputs
+  enabled at 250 Hz. Physical qualification is pending.
+- Assign EEG, EMG or ECG per input. Replay the electrical, motion and
+  environment recordings at their own rates. The temperature reading
+  belongs to the recorder.
+
+### Added (2026-12-25 — NeuroPawn Knight and Knight IMU)
+
+- Connect the 125 Hz firmware over USB serial. After consent, startup
+  enables all eight EEG inputs at gain 12. Hardware verification is pending.
+- Keep raw IMU samples in the frame and flag unavailable readings. The
+  compact view omits motion for affected blocks.
+
+### Fixed (2026-12-25 — Neurosity models in the sensor catalogue)
+
+- Show Crown as the only Neurosity model with an adapter. Searching
+  for Notion 1 or Notion 2 now explains why neither can be selected.
+
+### Changed (2026-12-25 — newest releases of libraries and tools)
+
+- Every Python lock was resolved again without a date limit. The runtime moves
+  to FastAPI 0.168.5, Uvicorn 0.58.0, WebAuthn 3.1.0, boto3 1.45.8,
+  Prometheus client 0.27.0, OpenTelemetry 1.46.2 and psycopg 3.3.11. The checks
+  move to mypy 2.5.0, Ruff 0.17.8, ShellCheck 0.12.0 and PyMarkdown 0.9.43, the
+  engine build to maturin 1.17.1.
+- Registration with a passkey now offers ES384 before the algorithms offered
+  until now. Keys that are already registered stay valid.
+- Both Cargo locks moved to the newest compatible crates, and the browser engine
+  was built again with wasm-bindgen 0.2.131 and wasm-pack 0.15.2. Both builds
+  leave out reference types, so the engine of the audio thread still needs no
+  import.
+- Semgrep 1.190.0, Kani 0.69.0, Lean 4.37.1, the Codecov action 7.2.0 and three
+  rebuilt base images replace their predecessors in the workflows.
+- `stripe` stays at 15.6.1 in the typing lock: release 16 removed the parameter
+  `payment_method_types` that the checkout call sends.
+
+### Changed (2026-12-25 — Folded device lists on phones)
+
+- On a phone, the panel of a body site shows its first five devices and
+  opens the others on request. A device chosen from the directory is
+  always shown. Wider windows list every device as before.
+
+### Added (2026-12-25 — Polar AccessLink)
+
+- Import saved exercise sessions, sleep intervals, time asleep and sleep
+  scores from Polar Flow with consent. The operator must configure an
+  AccessLink v3 client. The live Bluetooth paths for H10 and Verity Sense
+  remain separate.
+
+### Fixed (2026-12-25 — scheduled Rust coverage run)
+
+- The scheduled Rust coverage run is above its floor again. Test modules had
+  moved into files of their own, which the tool leaves out of its sum, so the
+  share fell although the tests still run. The browser bindings for sensor
+  cleaning, harmony, the oscillator solver, tactile output, convolution and the
+  loopback measurement now have tests of their own.
+- The run prints the measured share and the floor before it compares them.
+
+### Fixed (2026-12-25 — Serial ports for local sensors)
+
+- Check the port before opening a FreeEEG, IronBCI, OpenBCI, Shimmer3
+  or BLED112 device. A blank port now returns a request error.
+- Reject a Bluetooth address when the serial driver would ignore it.
+  Ganglion and BrainBit dongles still accept an optional address.
+  Playing a recording requires no port.
+
+### Fixed (2026-12-25 — statements about stored data)
+
+- `PRIVACY.md` and `README.md` no longer say that the disk of the server is
+  encrypted or that readings are pseudonymised before storage. They name what
+  the application does: stores with health data encrypt their records with
+  AES-256-GCM.
+- `PRIVACY.md` no longer lists counted page visits and hashed device
+  addresses, which the application does not collect.
+
+### Fixed (2026-12-24 — Adaptive session status)
+
+- `GET /api/v2/adaptive/status` now counts only the signed-in account's
+  unfinished sessions. Calling `status_payload()` in Python without an owner
+  counts only sessions created without an owner.
+
+### Fixed (2026-12-24 — Adaptive session stop)
+
+- Stopping an adaptive session preserves its first summary and duration.
+  Later starts, baseline changes, samples and simulator adjustments return
+  HTTP 409. Create a new session to resume.
+
+### Fixed (2026-12-24 — Advanced AI status)
+
+- Advanced AI status now reports whether the signed-in account has a stored
+  birth date and learned patterns. Activity on other accounts no longer
+  changes those counts.
+
+### Fixed (2026-12-24 — Analytics status)
+
+- Only operators can read totals across all accounts at
+  `GET /api/v3/analytics/status`. Personal session history remains available
+  to its owner.
+
+### Added (2026-12-24 — ANT Neuro eego signal modes)
+
+- The catalogue identifies 14 ANT Neuro eego models. Recording and playback
+  remain disabled. The driver can use the same rows for voltages in volts and
+  impedance in ohms. Reading those rows as microvolts would give incorrect
+  measurements.
+
+### Fixed (2026-12-24 — ARSIS and Predictor status)
+
+- ARSIS v1 and v2 and Predictor v2 now report only the signed-in
+  account's loaded profile and session counts. Opening status leaves
+  stored profiles untouched.
+
+### Changed (2026-12-24 — 3D anatomy)
+
+- Wide views of the 3D anatomy use smaller graphics buffers. The viewer
+  skips empty columns on both sides and keeps the original sampling
+  density for the body and the full width for sensor labels.
+
+### Fixed (2026-12-24 — Atlas links)
+
+- Check links to Sensory 3D structures and Human Holonomic Atlas sections
+  against the selected reference. Flag encoded addresses that the viewer
+  cannot open, while preserving ordinary links to HTML elements.
+
+### Fixed (2026-12-24 — Atlas cross sections)
+
+- Shade only closed outlines of the selected structure in the Human
+  Holonomic Atlas. Open contours remain visible without an artificial
+  fill across their endpoints, including in saved sections.
+
+### Changed (2026-12-24 — Audio documentation)
+
+- CI checks the entire Python audio package for missing docstrings, including
+  loudness measurement, synthesis, routing analysis and release checks.
+
+### Fixed (2026-12-24 — Bluetooth heart rate measurements)
+
+- Reject a truncated heart rate, energy field or RR interval before sending
+  any beat from that notification to a wearable stream.
+
+### Added (2026-12-24 — Sensory device routes)
+
+- Added surface EMG to the body map and calibration profiles. The device guide covers Muse 2016, Callibri Yellow, FreeEEG32, FreeEEG128, IronBCI32 and Enophone. Physical verification is pending.
+
+### Added (2026-12-24 — Local BrainBit and Callibri recordings)
+
+- BrainBit recordings preserve the four electrode positions with either
+  the native BrainFlow driver or the legacy BLED112 dongle. Only the native
+  driver reports electrode resistance and battery charge in verified units.
+- Callibri Yellow supports one mode at a time with standard electrodes.
+  Choose EEG at 250 Hz, EMG at 1,000 Hz or ECG at 125 Hz.
+- Both families require a local runtime and biometric consent. Playback is
+  labelled as simulated. Physical testing is still pending for each mode.
+
+### Fixed (2026-12-24 — Raw audio capture)
+
+- The routing probe now preserves another writer’s recording if both choose
+  the same path. It refuses symbolic links at the destination and publishes
+  only complete recordings. Optional raw capture requires a filesystem that
+  supports hard links.
+
+### Fixed (2026-12-24 — Coach status)
+
+- Coach status now reports only the signed-in account's profile and
+  retained sessions across v2 and v3.
+
+### Changed (2026-12-24 — Commerce documentation)
+
+- CI now requires docstrings throughout the Python commerce package, including
+  checkout, payment events, purchase access and file delivery.
+
+### Fixed (2026-12-24 — Community sessions)
+
+- Ended community sessions stay closed to restarts, joins and new messages.
+  Host retries preserve the original end time. Participants can still read
+  the chat history and leave.
+
+### Fixed (2026-12-24 — concurrent session sockets)
+
+- Session commands run in worker threads so a device connection or weather
+  request can finish without holding up other WebSockets. Each socket keeps
+  its reply order. A second start for the same account is refused while
+  the first is in progress.
+
+### Fixed (2026-12-24 — Connector consent)
+
+- Imported readings now identify the consent used by the connection.
+  Withdrawing it stops further imports even if another grant covers the
+  same measurements.
+
+### Fixed (2026-12-24 — import of the consent recovery)
+
+- The routers load without the mail and storage modules again. The recovery of
+  interrupted erasures brought them in although only the running service needs
+  them.
+
+### Fixed (2026-12-24 — Consent recovery)
+
+- Retry interrupted removal of readings, cognitive results and device
+  connections after restart and before accepting a new grant. Protect
+  affected reads and exports while removal is incomplete.
+
+### Changed (2026-12-24 — numerical imports at service startup)
+
+- The service can answer its health check before loading SciPy. The first
+  request that uses a signal filter, a statistical test or a Bessel function
+  now pays the cost of loading that part of SciPy.
+
+### Added (2026-12-24 — Device inventory)
+
+- Browse Sensory devices and manufacturer links by body site with or without JavaScript. The map links to each site and retains existing device shortcuts.
+
+### Changed (2026-12-24 — device transport loading)
+
+- Reading the device catalogue at service startup no longer loads the
+  BrainFlow and LSL adapters. Device and session WebSockets initialise
+  their managers in worker threads on first use.
+
+### Changed (2026-12-24 — Device documentation)
+
+- CI now requires docstrings throughout the Python devices package, including
+  sensor acquisition, device compatibility and bench procedures.
+
+### Security (2026-12-24 — EmotiBit connections)
+
+- Disabled local EmotiBit connections. The BrainFlow 5.24.0 driver does
+  not limit the size of an incoming EmotiBit packet. REST and WebSocket
+  requests now explain why the device is unavailable. Connections will
+  remain disabled until Fluctara uses a fixed release.
+
+### Added (2026-12-24 — Local Enophone recordings)
+
+- Connect paired Enophone headphones through local BrainFlow with biometric
+  consent. On Linux, supply the Bluetooth address. EEG samples retain the
+  driver's A2, A1, C4, C3 order at 250 Hz.
+- The bench checks packet loss across counter wraparound. Playback is
+  labelled as simulated. Physical testing is still pending.
+
+### Changed (2026-12-24 — Fitbit cloud import)
+
+- The device catalogue now directs Fitbit users to Google Health for
+  saved readings. Direct connections remain unavailable and the cloud
+  adapter still awaits hardware qualification.
+
+### Fixed (2026-12-24 — Fitbit Web API retirement)
+
+- Fitbit sign-in, data reads and connector binding now stop locally.
+  [Google retired the Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about).
+  The device catalogue and sensory map mark Google Health access as pending.
+  The Python client retains its public names without loading credentials.
+
+### Fixed (2026-12-24 — fNIRS calculations)
+
+- The fNIRS activation and laterality endpoints now check the account's
+  biometric consent before analysing submitted readings. Withdrawing consent
+  blocks further submissions. The fixed examples remain available.
+
+### Changed (2026-12-24 — Forehead inventory links)
+
+- The device inventory distinguishes forehead fNIRS from headband PPG in both the single page and the grouped directory.
+
+### Added (2026-12-24 — Local FreeEEG and IronBCI recordings)
+
+- Connect FreeEEG32, FreeEEG128 or IronBCI32 through a local serial port
+  with biometric consent. Inputs default to EEG. Assign an input to EMG
+  or ECG for one connection without duplicating its samples.
+- Playback remains labelled as simulated. Physical testing of the three
+  boards is still pending.
+
+### Fixed (2026-12-24 — Gamification status)
+
+- Only operators can read the process totals at `GET /api/v3/gamification/status`.
+  Signed-in accounts retain access to their own progress and the shared leaderboard.
+
+### Fixed (2026-12-24 — UTC ownership dates)
+
+- Choose the UTC year for new or changed public files across build hosts.
+  Keep the original ownership year when the file is identical.
+
+### Fixed (2026-12-24 — Ownership years for generated files)
+
+- Preserve both ownership years when a public file is unchanged.
+  New and updated files use the year of generation. The website and
+  application check their own copies of the atlas sections separately.
+
+### Added (2026-12-24 — gForce EMG units)
+
+- The catalogue identifies OYMotion gForcePro and gForceDual. Their Windows
+  drivers return raw EMG counts. Recording and playback stay disabled until
+  channel mapping and conversion to microvolts can be verified.
+
+### Added (2026-12-24 — Google Health)
+
+- The wellness tracker API can link a Google Health account, import seven
+  types of readings under a source consent and disconnect the account.
+  Operators need an approved Google web client and encrypted storage.
+  Signed change notifications flag late readings for the next sync.
+  Heart rate uses complete UTC hours. Sync preserves local deletions,
+  counts skipped readings and limits Google imports to 40,000 entries.
+  Late uploads can correct an hourly mean, a weight reading or the times
+  of a sleep session in place under the original permission.
+
+### Security (2026-12-24 — guards read the address that the router matches)
+
+- The checks for sign-in, request rate, quota, upload size and purchase pages
+  now read the same address as the router. They used a form of it from which
+  tabs and line breaks had been removed. No protected route was open.
+
+### Fixed (2026-12-24 — Hardware evidence)
+
+- Sensory now states that no physical device has been verified yet.
+
+### Fixed (2026-12-24 — idle connections behind a proxy)
+
+- The start commands of the service and the container keep idle connections for
+  130 seconds. The former limit of five seconds was shorter than the two minutes
+  of the Caddy proxy, so a POST could meet a connection that was just closing and
+  end with status 502.
+
+### Changed (2026-12-24 — Feedback loop routing)
+
+- The Sensory map reuses matching feedback paths during generation while keeping each rhythm and path independently editable.
+
+### Security (2026-12-24 — packages that build the manual)
+
+- The manual is built with pymdown-extensions 14.0.1 and mkdocs-material
+  9.8.3. Both releases repair published vulnerabilities.
+
+### Added (2026-12-24 — Sensory status labels)
+
+- Shortened adapter labels on the body map. Planned and simulated badges now show each status once.
+
+### Changed (2026-12-24 — maturin 1.17.0)
+
+- The native engine is built with maturin 1.17.0. No other locked package
+  changes.
+
+### Fixed (2026-12-24 — Bio Monitor panel)
+
+- Bio Monitor now fetches the signed-in account's active session count
+  when opened and clears old counts if the service cannot be reached.
+
+### Fixed (2026-12-24 — Continuous monitor status)
+
+- `GET /api/v2/monitor/status` now counts only the signed-in account's
+  active sessions, retained sessions and stored baseline.
+
+### Added (2026-12-24 — Muse 2016 EEG and motion)
+
+- Connect Muse 2016 locally over Bluetooth Low Energy or through the
+  legacy BLED112 dongle with biometric consent. The bench checks the
+  256 Hz EEG and 52 Hz motion streams independently of their arrival order.
+- Playback remains labelled as simulated. Both transports await physical
+  testing.
+
+### Added (2026-12-24 — Muse S and Muse 2 via BLED112)
+
+- Connect one discoverable Muse S or Muse 2 locally with biometric consent
+  and the serial port of a BLED112 dongle. The legacy driver cannot select a
+  headset by MAC address. Physical verification is pending.
+- The default BrainFlow connection over native Bluetooth or BLED112 uses
+  four EEG channels at 256 Hz and motion at 52 Hz. Optical counts remain
+  available in recordings that include them.
+
+### Fixed (2026-12-24 — Individual atlas tools saved from the application)
+
+- Save the six comparison and review tools as standalone files. They
+  open with their bundled examples, without asking for the application's
+  startup script. Menu links open the other tools online.
+
+### Fixed (2026-12-24 — ONNX processor compatibility)
+
+- On x86-64 processors without AVX2, loading a model could stop the service.
+  Fluctara now checks processor support before starting ONNX Runtime.
+  Generative audio returns HTTP 503 and releases the reservation.
+
+### Fixed (2026-12-24 — OpenBCI inputs)
+
+- Cyton, Cyton+Daisy and Ganglion use the local dongle serial port.
+  Ganglion also accepts an optional Bluetooth address.
+- Assign shared inputs to ECG, EMG or EOG. The sensory map follows
+  channels present in the latest frame from that board. EOG shows
+  electrical measurements around the eyes. Optical gaze tracking
+  and pupil measurements remain planned.
+
+### Changed (2026-12-24 — Operations documentation)
+
+- CI now requires docstrings throughout the Python operations package, including
+  backup and recovery, mail readiness, monitoring and audio routing checks.
+
+### Added (2026-12-24 — Oura tracker)
+
+- Link Oura in Settings to import heart rate, steps, sleep and breathing
+  rate. Operators can register signed change notifications. Oura and
+  Google Health now share the cloud limit to keep space for manual entries.
+  The connector requires operator credentials and awaits live qualification.
+
+### Added (2026-12-24 — PiEEG signal limits)
+
+- The catalogue lists PiEEG with recording and playback disabled. BrainFlow
+  5.24.0 loses the sign of negative EEG samples. For a count of −1 (0xFFFFFF),
+  unsigned subtraction wraps to 4294967295 before the driver scales the value.
+
+### Changed (2026-12-24 — Device price evidence)
+
+- Callibri, IronBCI32 and PiEEG have no price estimate until a dated listing is available.
+
+### Changed (2026-12-24 — Privacy documentation)
+
+- CI now requires docstrings throughout the Python privacy package, including
+  the callbacks that remove readings while preserving other room members’ data.
+
+### Changed (2026-12-24 — Whole-body projection between two sections)
+
+- Draw the shaded whole-body projection of the Human Holonomic Atlas
+  with even edges between two neighbouring sections instead of steps. The
+  page says that these intermediate shapes are not measured. Parts that
+  split or lie apart keep the shape of their own section.
+
+### Changed (2026-12-24 — Rotation of the whole-body projection)
+
+- Reuse the drawing buffers when rotating the shaded body in the
+  Human Holonomic Atlas. Each section now finds its visible intervals
+  once per view, including when two neighbouring sections share them.
+
+### Security (2026-12-24 — Python 3.14.11 and 3.15.3)
+
+- The container images, the interpreter that the deployment installs, the dev
+  container and every check use CPython 3.14.11. Its release of 8 December 2026
+  closes vulnerabilities, among them in `socket.getaddrinfo()`, the TLS support
+  of `asyncio` and `http.cookies`. The tests on the next Python version run on
+  3.15.3.
+
+### Fixed (2026-12-24 — patch releases of Python on the host)
+
+- `FLUCTARA_MOVE_PYTHON=1` moves the production host to a newer patch release of
+  Python too. The update compared only the version series, so a host on 3.14.10
+  stayed there and missed the security fixes of 3.14.11.
+- A release that installs on an older patch release than the one it names says so
+  at its end.
+
+### Fixed (2026-12-24 — Scores in a room after a withdrawal)
+
+- Hide a member's score and the averages that cover it from the other
+  members of a group room while the removal after that member's
+  withdrawal has not finished.
+
+### Fixed (2026-12-24 — Rust component lists)
+
+- Seven of the twenty published component lists of the Rust workspace missed a
+  dependency that a later manifest change had added. The lists are generated
+  again, and the check now compares them with every crate's manifest.
+
+### Security (2026-12-24 — rustix 1.1.7)
+
+- The Rust workspace uses rustix 1.1.7, which repairs three advisories of low
+  severity. It needs libc 0.2.192.
+
+### Fixed (2026-12-24 — Saved body sections)
+
+- Offer the offline file in the application once both references load.
+  When the saved page opens on its own, links to other atlas tools and
+  the 3D body now lead back to the application. The full offline archive
+  keeps its local navigation.
+
+### Fixed (2026-12-24 — Sensory volume animation)
+
+- Stop redrawing the 3D overlay when the section hides every moving
+  source. Keep active feedback paths running and resume the animation
+  when a source comes into view.
+
+### Changed (2026-12-24 — 3D density generation)
+
+- Reduce temporary storage for smoothing the 3D skin from three volume
+  allocations to one 72 KiB plane. Keep all four texture channels intact.
+
+### Fixed (2026-12-24 — 3D rotation)
+
+- Rotate the Sensory model through the final pointer position, including
+  quick drags where only the release carries the movement.
+
+### Fixed (2026-12-24 — Sensory feedback motion)
+
+- Move each 3D feedback signal at a steadier speed along its curve.
+  Keep the same path, direction and travel time when the view changes.
+
+### Fixed (2026-12-24 — Mobile feedback captions)
+
+- Label visible 3D feedback connections on narrow screens where space
+  permits. Wrap device names and keep sensor markers available for selection.
+
+### Fixed (2026-12-24 — Sensory anatomy contours)
+
+- Smooth the edges of still 3D anatomy on supported graphics devices.
+  Keep the lighter rendering path while the camera moves.
+
+### Fixed (2026-12-24 — 3D motion under load)
+
+- Keep the first frame of a rotation or depth change lightweight even if
+  rendering was delayed. Restore full detail once the motion stops.
+
+### Fixed (2026-12-24 — 3D keyboard recovery)
+
+- Return keyboard focus to the 3D volume button when graphics context loss
+  closes the focused viewer. Leave focus alone if the reader has moved on.
+
+### Changed (2026-12-24 — Sensory route search)
+
+- Skip redundant turns when calculating sensory feedback paths.
+  Keep the original routes, including the order of equally short paths.
+
+### Fixed (2026-12-24 — 3D skin visibility)
+
+- Keep hidden sensor markers and their labels marked behind the skin while
+  rotating the 3D reference or adjusting a section.
+
+### Fixed (2026-12-24 — Device status)
+
+- Sensory distinguishes available adapters from hardware that has passed verification.
+
+### Fixed (2026-12-24 — session start during withdrawal)
+
+- A session that loses its account registration while starting can no
+  longer reopen a device after biometric consent has been withdrawn.
+  The caller receives a conflict and can request the current session state.
+
+### Changed (2026-12-24 — route registration)
+
+- Shared account, operator, privacy and database dependencies now expose
+  their Python types directly. Registering routes no longer requires
+  evaluating those type annotations from strings for each use.
+
+### Fixed (2026-12-24 — Single atlas downloads)
+
+- A viewer downloaded from the Human Holonomic Atlas website now links
+  to the other tools online. The complete archive still opens them
+  locally without a network connection.
+
+### Security (2026-12-24 — Starlette 1.11.2)
+
+- Starlette 1.11.2 no longer accepts an address with a trailing line break.
+  A signed-in caller could use one to run a purchase request or an audio
+  operation past the rate limit or the policy that compares the complete
+  address. The release also closes two denial-of-service flaws in form
+  parsing and in addresses with several parameters in one segment. The
+  service has neither forms nor such addresses.
+- `urllib3` 2.8.1 and `httpx2` 2.18.2 close flaws in reading compressed and
+  chunked replies and in forwarding proxy headers.
+
+### Fixed (2026-12-24 — Terra connection ownership)
+
+- Terra now discards readings received before an account is linked.
+  Changing the linked account clears earlier events and checks the new
+  owner's biometric consent. An in-flight reading cannot follow the
+  connection to another account.
+
+### Fixed (2026-12-24 — Therapy status)
+
+- Therapy status now counts only the signed-in account's open sessions
+  and profile. It no longer opens sessions belonging to other accounts.
+  Existing Python calls without a user ID report zero visible records.
+
+### Changed (2026-12-24 — Wearable imports)
+
+- The device catalogue and wrist guide now show how to import saved
+  Oura, WHOOP and Withings readings. Each requires operator setup and
+  OAuth consent. None provides a live stream or qualified hardware.
+
+### Fixed (2026-12-24 — Tracker refresh)
+
+- Preserve renewed tracker credentials when a provider identity lookup
+  fails. The next sync checks identity before importing. A changed
+  identity disconnects the account without deleting earlier readings.
+- When disconnecting Oura, WHOOP or Withings, try to renew an expired
+  access token once for remote cleanup after removing local access.
+
+### Changed (2026-12-24 — uv 0.14.0)
+
+- The lock files, the workflows and the production host use uv 0.14.0.
+
+### Changed (2026-12-24 — first audio stream after startup)
+
+- After sending the first successful readiness response, the service loads
+  SciPy in a worker thread. A stream that arrives before the worker finishes
+  can still wait for the import.
+
+### Fixed (2026-12-24 — Apple Watch simulation)
+
+- Connecting a simulated Apple Watch now leaves companion devices unchanged
+  in the device list and account export. Reconnecting reuses the same simulated
+  watch. A companion registration with its ID returns 409.
+
+### Fixed (2026-12-24 — Apple Watch erasure)
+
+- Apple Watch status, HealthKit sync and session stop now withhold
+  retained counts and heart measurements while the account's biometric
+  data awaits erasure. Device registration remains available.
+
+### Fixed (2026-12-24 — HealthKit sample batches)
+
+- A rejected heart rate or RR batch no longer leaves earlier samples
+  in the daily summary or live session. Correcting and resending the
+  batch therefore counts each reading once. Both views now use the same
+  field when a sample contains several values, including zero.
+
+### Fixed (2026-12-24 — HealthKit time windows)
+
+- Apple Watch sync now counts samples within the requested interval.
+  Daily summaries use the UTC day of each reading, including those
+  recorded across midnight in another time zone. Invalid heart rate
+  and RR timestamps are refused before any sample in the batch is stored.
+
+### Fixed (2026-12-24 — Wearable status counts)
+
+- Apple Watch, Garmin, WHOOP and Terra status counts now include only
+  the signed-in account's devices, sessions and connections. Field names
+  and types are unchanged.
+
+### Fixed (2026-12-24 — WebXR sessions)
+
+- Stopping a WebXR session now freezes its counters and duration. A restart
+  or a late sample returns HTTP 409. Retrying a start before stop or repeating
+  a stop preserves the original timestamps.
+
+### Added (2026-12-24 — WHOOP tracker)
+
+- Connect WHOOP in Settings to import selected sleep, recovery and
+  workout readings. Signed notifications queue corrections for the next
+  sync. The connector requires operator credentials and awaits live
+  qualification.
+
+### Added (2026-12-24 — Withings tracker)
+
+- Connect Withings in Settings to import selected weight, heart rate,
+  activity and sleep readings. Notifications queue a fresh read on sync.
+  Unlink the app in Withings to revoke access. Operator credentials and
+  live device qualification remain necessary.
+
+### Fixed (2026-12-24 — XR fixation durations)
+
+- Invalid gaze durations or a session total that would overflow now return
+  HTTP 400 before any fixation in the batch is saved. Earlier measurements
+  remain readable.
+
+### Fixed (2026-12-24 — XR sessions)
+
+- Ending an XR session now preserves the first end time and duration and
+  removes it from the active count. Later gaze recordings and audio changes
+  return HTTP 409.
+
+### Fixed (2026-12-23 — erasure after a withdrawal covers requests already admitted)
+
+- A request that had passed the check of a privacy choice could store its
+  reading after the withdrawal had erased the account's data, and the
+  reading stayed. The withdrawal now erases at once, waits for the requests
+  and socket messages that were already admitted, and erases what they have
+  stored meanwhile. This holds for every store of biometric and cognitive
+  data and for device connections, within one server process.
+- No reading is admitted while the erasure runs. A request in that moment is
+  answered with `403` and the reason `choice_changed`.
+- When an admitted request runs for more than ten seconds, the withdrawal is
+  recorded, the stored data is erased and the answer is `503`. Repeating the
+  request clears what was stored late.
+
+### Fixed (2026-12-23 — choice checked again before outcomes, analytics and clinical sessions)
+
+- Readings of a study outcome, of a session recorded for analytics and of a
+  clinical session check the biometric choice again just before they are
+  stored. A withdrawal in between could leave the reading in the database,
+  also when the choice was given again meanwhile. The server now answers
+  `403` with the reason `withdrawn` or `choice_changed`.
+- The erasure after a withdrawal waits for an outcome or a session that is
+  being stored, and clears it too.
+
+### Changed (2026-12-23 — whole-body sections drawn as outlines)
+
+- The sections come from the two original HuBMAP models, every 10 mm instead
+  of every 15 mm, as outlines in whole millimetres instead of 4.5 mm cells.
+  A link to a section height made before this change opens the nearest new
+  section.
+- The website and the application load the sections as a file of their own.
+  A saved copy of the page and the offline archive still carry them inside.
+
+### Fixed (2026-12-23 — default day of the watch summary and the cycle forecast)
+
+- `GET /api/v2/apple-watch/daily-summary` without a `date` took the day from
+  the time zone of the server, while the samples carry UTC. On a server in
+  another zone it returned an empty summary around midnight. It now takes the
+  current UTC day.
+- The cycle values and their forecast start on the current day in the
+  account's time zone, or in UTC when the account has none.
+
+### Added (2026-12-23 — 21 more structures in the Human Holonomic Atlas)
+
+- The whole-body sections show 39 structures instead of 18. New are the
+  larynx, the mouth, the salivary glands, the tonsils, the thymus, the
+  liver, the gallbladder, the bile and pancreatic ducts, the pancreas, the
+  spleen, the small and the large intestine, the ureters, the urethra
+  (male), the vagina, the breasts and the sternum (female), the vessels of
+  the abdomen and pelvis, the leg bones, a thigh muscle and samples of
+  abdominal fat. The page names the organs that the source does not hold.
+- The card of an organ without a measurement of its own links to the nearest
+  tissue that was measured, and names the species.
+
 ## [0.4.2] — 2026-12-23
 
 A privacy and atlas release. Up to 0.4.1 a reading could be stored after the biometric choice had been
