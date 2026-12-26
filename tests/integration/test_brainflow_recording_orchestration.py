@@ -276,6 +276,55 @@ def test_custom_catalogue_cannot_promote_unaudited_voltage(tmp_path: Path) -> No
         )
 
 
+@pytest.mark.parametrize("entry", ["numeric", "catalogue"])
+def test_stale_grant_cannot_start_a_detached_recording(tmp_path: Path, entry: str) -> None:
+    """Withdrawal takes precedence over an earlier grant returned after disconnection."""
+    checking = threading.Event()
+    resume = threading.Event()
+    grants = {"alice"}
+
+    def consent(owner: str) -> bool:
+        """Delay the response to the first post-registration consent query."""
+        granted = owner in grants
+        if not checking.is_set() and manager.physical_count(owner):
+            checking.set()
+            assert resume.wait(20)
+        return granted
+
+    manager = DeviceOrchestrator(biometric_consent_checker=consent)
+    events: Queue[dict[str, Any]] = Queue()
+    manager.add_listener(events, owner="alice")
+    playback = BrainFlowPlayback({0: _file(tmp_path, 0)})
+
+    def connect() -> dict[str, Any]:
+        """Open the same native Cyton file through either public entry point."""
+        if entry == "numeric":
+            return manager.connect_recording(0, playback, owner="alice")
+        return manager.connect(DeviceType.OPENBCI_CYTON, owner="alice", brainflow_playback=playback)
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            opening = pool.submit(connect)
+            try:
+                assert checking.wait(10)
+                grants.clear()
+                assert manager.forget_biometrics("alice") == 1
+            finally:
+                resume.set()
+            with pytest.raises(RequestRefusal, match="disconnected"):
+                opening.result(timeout=10)
+        assert manager.status()["connections"] == {}
+        assert manager.latest_data(owner="alice") is None
+        assert manager.lost_devices(owner="alice") == []
+        assert events.empty()
+        grants.add("alice")
+        result = connect()
+        assert events.get(timeout=10)["device_id"] == result["device_id"]
+    finally:
+        manager.remove_listener(events)
+        manager.forget_biometrics("alice")
+
+
 def test_grant_lost_during_open_releases_the_native_session(tmp_path: Path) -> None:
     """Withdrawal before the first poll closes the session so a new grant can replay it."""
     decisions = iter([True, False])

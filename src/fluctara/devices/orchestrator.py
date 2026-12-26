@@ -128,6 +128,9 @@ class DeviceConnection:
     capability_device_id: str | None = None
     simulated: bool = False
     recent_signals: dict[str, _RecentSignal] = field(default_factory=dict, repr=False)
+    startup_lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False, compare=False
+    )
 
     @property
     def source_type(self) -> str:
@@ -482,10 +485,16 @@ class DeviceOrchestrator:
         try:
             if recheck_consent and self._is_biometric_refused(conn.owner, is_physical=True):
                 raise BiometricChoiceRequiredError()
-            adapter.start_stream(
-                partial(self._on_device_data, stream_did),
-                on_lost=partial(self._on_device_lost, stream_did),
-            )
+            # A consent query can outlive the connection. Serialise native startup
+            # with deliberate shutdown, without blocking callbacks on the registry.
+            with conn.startup_lock:
+                with self._lock:
+                    if self._connections.get(stream_did) is not conn:
+                        raise RequestRefusal("The device disconnected before streaming began")
+                adapter.start_stream(
+                    partial(self._on_device_data, stream_did),
+                    on_lost=partial(self._on_device_lost, stream_did),
+                )
         except BaseException:
             # A stream that did not start is dropped and its board released; a
             # concurrent disconnect may already have done both.
@@ -536,7 +545,8 @@ class DeviceOrchestrator:
         if conn.synthetic is not None:
             conn.synthetic.stop()
         if conn.adapter is not None:
-            conn.adapter.disconnect()
+            with conn.startup_lock:
+                conn.adapter.disconnect()
 
     def _forget_latest_locked(self, device_id: str, conn: DeviceConnection) -> None:
         """Drop the latest sample of ``device_id`` wherever it is held (caller holds the lock)."""
