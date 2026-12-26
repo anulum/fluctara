@@ -1425,7 +1425,8 @@ class BrainFlowAdapter:
 
         Layout resolution raises ``BrainFlowVersionUnauditedError`` if the installed
         BrainFlow version differs from the audited release. Before a live Explore
-        session, ``validate_explore_transport`` requires a paired Bluetooth address.
+        session, ``validate_explore_transport`` requires a paired Bluetooth address. A
+        transport that needs another port or address raises ``RequestRefusal``.
 
         Parameters
         ----------
@@ -1438,11 +1439,6 @@ class BrainFlowAdapter:
         -------
         list[BrainFlowPresetLayout]
             Enabled streams for the default startup command or the supplied playback files.
-
-        Raises
-        ------
-        RequestRefusal
-            The live transport needs a different port or address selection.
         """
         board = self._info.board_id
         if self._playback is not None:

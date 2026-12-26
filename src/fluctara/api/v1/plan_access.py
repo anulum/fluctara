@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Any
 
 from fastapi import Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -34,28 +34,13 @@ from fluctara.platform.paid_routes import paid_feature
 
 
 def account_tier(user_id: str) -> Tier:
-    """Return the tier an account has now.
-
-    Parameters
-    ----------
-    user_id : str
-        Authenticated account.
-
-    Returns
-    -------
-    Tier
-        Highest tier of the paid period, the grant and the Enterprise allowlist.
-
-    Raises
-    ------
-    HTTPException
-        Status 503 when the payment provider cannot say; an unknown answer is not Free.
-    """
+    """Return the highest tier of the paid period, the grant and the Enterprise allowlist."""
     try:
         policy = listening_policy(
             _get_engine(), user_id, enterprise_allowlisted=enterprise_allowlisted(user_id)
         )
     except BillingProviderError as exc:
+        # An unknown answer is not Free.
         raise unavailable(MEMBERSHIP_UNAVAILABLE, exc, surface="plan check") from exc
     return Tier[policy.tier]
 
@@ -114,7 +99,7 @@ async def require_plan(connection: HTTPConnection) -> None:
         raise HTTPException(402, detail=refusal, headers={"Cache-Control": "no-store"})
 
 
-def visible_since(user_id: Annotated[str, Depends(get_current_user_id)]) -> datetime | None:
+def visible_since(user_id: str = Depends(get_current_user_id)) -> datetime | None:
     """Return the start of the history that the plan of an account shows.
 
     The window hides older entries of a list. It never deletes them, and exports, single

@@ -16,7 +16,6 @@ plan. A connection that exists stays when a plan ends; the next one asks again.
 from __future__ import annotations
 
 import time
-from typing import Annotated
 
 from fastapi import Depends, HTTPException
 
@@ -60,6 +59,8 @@ def connected_devices(user_id: str, db: Session) -> int:
 def device_refusal(user_id: str, db: Session, *, sensors: int = 0) -> dict[str, str] | None:
     """Describe why an account may not connect one more device, or return None.
 
+    When the plan cannot be confirmed, :func:`account_tier` answers with status 503.
+
     Parameters
     ----------
     user_id : str
@@ -74,11 +75,6 @@ def device_refusal(user_id: str, db: Session, *, sensors: int = 0) -> dict[str, 
     dict[str, str] | None
         ``membership_required`` without the item, ``device_limit_reached`` when every
         included connection is in use.
-
-    Raises
-    ------
-    HTTPException
-        Status 503 when the plan cannot be confirmed.
     """
     tier = account_tier(user_id)
     refusal = plan_refusal(_FEATURE, tier)
@@ -100,7 +96,7 @@ def device_refusal(user_id: str, db: Session, *, sensors: int = 0) -> dict[str, 
 
 
 def require_device_slot(
-    user_id: Annotated[str, Depends(get_current_user_id)], db: Annotated[Session, Depends(get_db)]
+    user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)
 ) -> None:
     """Answer 402 when the plan has no room for one more device.
 
