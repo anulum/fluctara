@@ -744,7 +744,12 @@ def nifti_grid(path: Path, *, assume_mm: bool, labels: bool) -> tuple[np.ndarray
     damaged = (EOFError, zlib.error, gzip.BadGzipFile)
     try:
         with gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb") as stream:
-            return _read_nifti(stream, assume_mm=assume_mm, labels=labels)
+            grid = _read_nifti(stream, assume_mm=assume_mm, labels=labels)
+            # NiBabel stops at the last voxel. Gzip checks CRC and size only
+            # when reading through EOF. Never drain an unexpected second volume.
+            if isinstance(stream, gzip.GzipFile) and stream.read(1):
+                raise ValueError("Unexpected data after compressed NIfTI volume")
+            return grid
     except damaged as exc:
         raise ValueError("Damaged NIfTI compression") from exc
 

@@ -228,3 +228,37 @@ def test_incomplete_nifti_header(tmp_path: Path, suffix: str, content: bytes) ->
     with pytest.raises(ValueError, match="NIfTI") as error:
         nifti_grid(path, assume_mm=False, labels=True)
     assert "private" not in str(error.value)
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("labels", [False, True])
+def test_compressed_volume_end(tmp_path: Path, version: int, labels: bool) -> None:
+    """Complete voxels alone cannot establish that a gzip stream is intact."""
+    import gzip
+
+    from scripts.register_sensory_scan import nifti_grid
+
+    nib = pytest.importorskip("nibabel")
+    cls = nib.Nifti1Image if version == 1 else nib.Nifti2Image
+    path = tmp_path / "scan.nii.gz"
+    data = np.arange(30 * 40 * 50, dtype=np.uint16).reshape(30, 40, 50)
+    image = cls(data, np.eye(4))
+    image.header.set_xyzt_units("mm")
+    raw = image.to_bytes()
+    # A single volume can span multiple gzip members with trailing file padding.
+    packed = gzip.compress(raw[:4000]) + gzip.compress(raw[4000:])
+    path.write_bytes(packed + bytes(16))
+    values, _ = nifti_grid(path, assume_mm=False, labels=labels)
+    np.testing.assert_array_equal(values, data)
+    for offset in (-8, -4):  # CRC32 and ISIZE of the last member
+        damaged = bytearray(packed)
+        damaged[offset] ^= 1
+        path.write_bytes(damaged)
+        with pytest.raises(ValueError, match="Damaged NIfTI compression"):
+            nifti_grid(path, assume_mm=False, labels=labels)
+    path.write_bytes(packed[:-8])
+    with pytest.raises(ValueError, match="Damaged NIfTI compression"):
+        nifti_grid(path, assume_mm=False, labels=labels)
+    path.write_bytes(packed + gzip.compress(raw))
+    with pytest.raises(ValueError, match="Unexpected data"):
+        nifti_grid(path, assume_mm=False, labels=labels)

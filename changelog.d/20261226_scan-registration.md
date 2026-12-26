@@ -20,3 +20,6 @@ Fluctara — Scan registration
   spacing or handedness in coded quaternion transforms.
 - Offline CT mask comparisons report absent organs and invalid surface
   map templates without printing tracebacks or incomplete results.
+- The shared `.nii.gz` reader checks the gzip checksum and size before
+  releasing a volume. It accepts a single volume split across gzip members
+  and rejects extra decompressed bytes after the last voxel.

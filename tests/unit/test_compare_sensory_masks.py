@@ -68,7 +68,7 @@ def review(
     return result
 
 
-@pytest.mark.parametrize("case", ["missing", "damaged", "output", "same", "link"])
+@pytest.mark.parametrize("case", ["missing", "damaged", "trailer", "output", "same", "link"])
 def test_refuse_incomplete_or_reused_files(scans: tuple[Path, Path, Path], case: str) -> None:
     """No report or surface map should survive an input or output failure."""
     ref, pred, out = scans
@@ -76,6 +76,8 @@ def test_refuse_incomplete_or_reused_files(scans: tuple[Path, Path, Path], case:
         ref.unlink()
     elif case == "damaged":
         pred.write_bytes(b"not a compressed volume")
+    elif case == "trailer":
+        pred.write_bytes(pred.read_bytes()[:-8])
     elif case == "output":
         out = out.parent / "absent" / out.name
     elif case == "same":
