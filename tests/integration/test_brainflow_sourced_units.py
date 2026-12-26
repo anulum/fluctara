@@ -64,6 +64,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     BrainFlowPlayback,
     BrainFlowPresetLayout,
     describe_brainflow_presets,
+    parse_brainflow_descriptor,
 )
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -747,3 +748,71 @@ def test_theta_on_a_non_eeg_exg_row_drives_no_band_power_rule(measure_id: str) -
     """The same theta packets fire the focus rule on an EEG row and nothing on other ExG rows."""
     assert _focus_rule_fires("eeg.potential"), "positive control: the chain computes band powers"
     assert not _focus_rule_fires(measure_id)
+
+
+def test_biolistener_equal_width_presets_are_not_interchangeable() -> None:
+    """Reject swapped descriptors, shifted axes and unknown clocks despite matching widths."""
+    board = BoardIds.BIOLISTENER_BOARD
+    for preset in (0, 1):
+        descriptor = BoardShim.get_board_descr(board.value, preset)
+        assert descriptor["num_rows"] == 13
+        for wrong in (1 - preset, 2):
+            assert parse_brainflow_descriptor(wrong, descriptor, board_id=board.value) is None
+        for change in ({"sampling_rate": 0}, {"marker_channel": 11}, {"accel_channels": [3, 2, 1]}):
+            assert (
+                parse_brainflow_descriptor(preset, descriptor | change, board_id=board.value)
+                is None
+            )
+    default = _layout(board, 0)
+    assert _rows(default, "eeg.potential") == tuple(range(1, 9))
+    assert _units(default, "eeg.potential") == {"uV"}
+    assert default.row_indices == (*range(1, 9), 12)
+    aux = _layout(board, 1)
+    assert _rows(aux, "imu.acceleration") == (1, 2, 3)
+    assert _rows(aux, "imu.angular_velocity") == (4, 5, 6)
+    assert _rows(aux, "device.temperature") == (7,)
+    assert _rows(aux, "device.battery_voltage") == (8,)
+
+
+def test_biolistener_replays_native_sensor_events_and_marks_sentinel(tmp_path: Path) -> None:
+    """Play both files and check the native units and channel-local startup warning."""
+    board = BoardIds.BIOLISTENER_BOARD
+
+    def signals(data: np.ndarray, descr: dict[str, Any]) -> None:
+        for row in descr["eeg_channels"]:
+            data[row] = -row * 0.25
+
+    def sensors(data: np.ndarray, descr: dict[str, Any]) -> None:
+        data[1:8] = np.array([9.81, -2, 3, 0.5, -1.5, 2.5, 33.25])[:, None]
+        data[descr["battery_channel"]] = 3.75
+        data[8, : data.shape[1] // 2] = 999
+
+    default = _recording(tmp_path / "exg.csv", board, 0, 2.0, signals)
+    aux = _recording(tmp_path / "imu.csv", board, 1, 2.0, sensors)
+    streams = _replay(
+        _local_board(board, "BioListener"),
+        BrainFlowPlayback({0: default, 1: aux}),
+        until=lambda: (
+            _samples_of("device.battery_voltage") >= 100 and _samples_of("eeg.potential") >= 500
+        ),
+    )
+    assert len(streams) == 2
+    seen: dict[tuple[str, str], set[float]] = {}
+    for frame in _FRAMES:
+        assert any(note.code == "recording_provenance_unverified" for note in frame.quality)
+        marked = {note.channel_index for note in frame.quality if note.code == "not_reported"}
+        for index, (channel, values) in enumerate(
+            zip(frame.channels, signal_frame_channels(frame), strict=True)
+        ):
+            seen.setdefault((channel.measure_id, channel.unit_ucum), set()).update(values)
+            assert (index in marked) == (
+                channel.measure_id == "device.battery_voltage" and 999.0 in values
+            )
+    assert seen == {
+        ("eeg.potential", "uV"): {-row * 0.25 for row in range(1, 9)},
+        ("imu.acceleration", "m/s2"): {9.81, -2, 3},
+        ("imu.angular_velocity", "rad/s"): {0.5, -1.5, 2.5},
+        ("device.temperature", "Cel"): {33.25},
+        ("device.battery_voltage", "V"): {999, 3.75},
+        ("event.marker", "1"): {0},
+    }

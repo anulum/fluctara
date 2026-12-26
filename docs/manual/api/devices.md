@@ -371,10 +371,31 @@ The rate describes the preset and does not establish the timing of a recording.
 | 67 | MuseAthena | 256 | 1–4 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1169-L1180) |
 
 For offline analysis the adapter can still read the default presets of
-Galea, Ganglion WiFi and MuseAthena, plus the MuseAthena battery preset.
+Galea, Ganglion WiFi, BioListener and MuseAthena. It also reads the
+BioListener auxiliary preset and the MuseAthena battery preset.
 It does not open a live connection to those boards. Ganglion WiFi uses
 [an experimental acceleration factor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/inc/ganglion_wifi.h#L12)
 in BrainFlow (checked 2026-12-26).
+
+**BioListener recording checks** (sources checked 2026-12-26)
+
+Both files have 13 rows. Confirm the preset in the acquisition log before
+analysis. The adapter checks the descriptor, but the files cannot prove
+which preset produced them. Each frame carries `recording_provenance_unverified`.
+
+- The default preset (500 Hz) stores eight shared electrical channels once.
+  BrainFlow labels them EEG by default. Its
+  [driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/biolistener/biolistener.cpp#L335-L360)
+  already applies the channel gain and converts both ADC types to microvolts.
+  Check that the gain used for conversion matches the hardware setting.
+- Use the auxiliary preset (50 Hz) only for recordings with the
+  [motion sensor enabled](https://github.com/serhii-matsyshyn/biolistener_firmware/blob/564c534d69f7e49e0b172bb5e5d0800ebca54ca9/platformio.ini).
+  The [firmware](https://github.com/serhii-matsyshyn/biolistener_firmware/blob/564c534d69f7e49e0b172bb5e5d0800ebca54ca9/src/main.cpp#L188-L215)
+  sends the [MPU6050 readings](https://github.com/adafruit/Adafruit_MPU6050/blob/2.2.6/Adafruit_MPU6050.cpp#L727-L751)
+  in m/s², rad/s and °C. Temperature belongs to the sensor. The battery row
+  holds volts. Frames mark the [initial 999](https://github.com/serhii-matsyshyn/biolistener_firmware/blob/564c534d69f7e49e0b172bb5e5d0800ebca54ca9/src/main.cpp#L30)
+  as `not_reported`. BrainFlow [copies these values](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/biolistener/biolistener.cpp#L387-L395)
+  without scaling them.
 
 For AAVAA V3, [BrainFlow assumes a gain of 12](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/aavaa/inc/aavaa_v3.h#L39-L41)
 (checked 2026-12-26). We have no manufacturer confirmation for that value.

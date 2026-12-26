@@ -273,6 +273,7 @@ def test_hardware_without_catalogue_replay_cannot_inherit_generic_units(board: B
     expected = {
         3: {0: {"eeg", "emg", "eog", "marker"}},
         4: {0: {"eeg", "accel", "impedance", "marker"}},
+        64: {0: {"eeg", "marker"}, 1: {"accel", "gyro", "device_temperature", "battery", "marker"}},
         67: {0: {"eeg", "marker"}, 2: {"battery", "marker"}},
     }.get(board.value, {})
     presets = BoardShim.get_board_presets(board.value)

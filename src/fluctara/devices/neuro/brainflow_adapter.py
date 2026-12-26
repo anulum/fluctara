@@ -72,6 +72,12 @@ from fluctara.devices.exg_montage import (
 )
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.brainflow_biolistener import AUXILIARY_ROWS as BIOLISTENER_AUXILIARY
+from fluctara.devices.neuro.brainflow_biolistener import (
+    BIOLISTENER,
+    matches_biolistener,
+)
+from fluctara.devices.neuro.brainflow_biolistener import IMU_SOURCE as BIOLISTENER_IMU
 from fluctara.devices.neuro.brainflow_explore import (
     EXPLORE_BOARDS,
     EXPLORE_MODALITIES,
@@ -315,6 +321,13 @@ SOURCED_ROW_UNITS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
             "battery-percent tag B% (emotibit/inc/emotibit_defines.h:24); :210-213 starts it at 0.0"
         ),
         # MUSE_S_ATHENA_BOARD
+        (BIOLISTENER, "battery_channel"): SourcedRowUnit(
+            "battery",
+            "device.battery_voltage",
+            "V",
+            999.0,
+            f"{BIOLISTENER_IMU} src/main.cpp:30,192 initialises and scales the battery voltage.",
+        ),
         (67, "battery_channel"): _battery_percent(
             "BrainFlow 5.24.0 (915009af) muse/muse_athena.cpp:752-754 scales the battery by "
             "MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR (muse/inc/muse_athena_constants.h:17); "
@@ -957,6 +970,23 @@ _RECORDING_ROWS: Mapping[tuple[int, int], Mapping[str, UnitCitation]] = MappingP
                 "marker_channel": _MARKER,
             }
         ),
+        (BIOLISTENER, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV", LIBRARY_CODE, f"{_BF}biolistener/biolistener.cpp:220-234,335-360"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        (BIOLISTENER, 1): MappingProxyType(
+            {
+                **{
+                    key: UnitCitation(unit, LIBRARY_CODE, BIOLISTENER_IMU)
+                    for key, _, _, unit in BIOLISTENER_AUXILIARY
+                },
+                "marker_channel": _MARKER,
+            }
+        ),
         (67, 0): MappingProxyType(
             {
                 "eeg_channels": UnitCitation(
@@ -989,6 +1019,8 @@ def _descriptor_rate(
     installed_version: str | None,
 ) -> float | None:
     """Resolve a rate only for descriptors whose board version permits streaming."""
+    if board_id == BIOLISTENER and not matches_biolistener(preset, descr):
+        return None
     model = SYNCHRONI_RECORDINGS.get(board_id) if board_id is not None else None
     if model is not None and not matches_recording(model, preset, descr):
         return None
@@ -1025,6 +1057,8 @@ def _preset_rows(
     board_id: int | None, preset: int, descr: Mapping[str, Any]
 ) -> tuple[Mapping[str, Any], tuple[tuple[str, str, str, str], ...]]:
     """Choose a descriptor vocabulary before interpreting overloaded row keys."""
+    if board_id == BIOLISTENER and preset == 1:
+        return descr, (*BIOLISTENER_AUXILIARY, _MARKER_MODALITY)
     if board_id in EXPLORE_BOARDS:
         return descr, (*EXPLORE_MODALITIES.get(preset, ()), _MARKER_MODALITY)
     if board_id == KNIGHT_IMU:
@@ -1720,6 +1754,15 @@ class BrainFlowAdapter:
         quality.extend(not_reported_quality(state.layout, channels))
         if self._info.board_id == KNIGHT_IMU:
             quality.extend(knight_motion_quality(state.layout.channels, channels))
+        if self._info.board_id == BIOLISTENER:
+            quality.append(
+                QualityAnnotation(
+                    code="recording_provenance_unverified",
+                    severity=QualitySeverity.WARNING,
+                    detail="Both presets have 13 rows. Verify the file assignment, ADC gain "
+                    "and enabled IMU against the recording log.",
+                )
+            )
         if self._info.board_id in SYNCHRONI_RECORDINGS:
             quality.extend(recording_quality(self._info.board_id))
         state.sequence += 1
