@@ -56,7 +56,7 @@ from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
-from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceTransport
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo
 from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
     BrainFlowVersionUnauditedError,
@@ -881,27 +881,87 @@ def _extract_channel_rows(raw: object) -> list[int]:
     return []
 
 
-# A known unusable BrainFlow path must not inherit generic ExG units from
-# the descriptor or from the catalogue fallback used during offline replay.
-_UNAVAILABLE_BRAINFLOW_BOARDS = frozenset(
+# BrainFlow 5.24.0 hardware IDs, excluding gaps in BoardIds. Offline replay
+# and descriptor parsing must work even when the optional SDK is absent.
+# https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/python_package/brainflow/board_shim.py#L16-L85
+PINNED_HARDWARE_IDS = frozenset(range(69)).difference({12, 15, 20, 43, 48, 49})
+
+# Catalogue fallback requires both a replay path and audited units. In particular,
+# generic accelerometer units would label BrainAlive's raw counts as g.
+_NO_CATALOGUE_REPLAY = PINNED_HARDWARE_IDS.difference(
     info.board_id
     for info in DEVICE_CATALOG.values()
-    if info.board_id >= 0
-    and not info.brainflow_replayable
-    and any(path.transport is DeviceTransport.BRAINFLOW_LOCAL for path in info.paths)
+    if info.brainflow_replayable and info.board_id in CATALOGUED_ROW_CITATIONS
 )
 
 
+# Offline descriptor evidence does not authorise opening these devices.
+# The catalogue has no connection path for them. Never use the fallback
+# EEG rows when a recording lacks a supported descriptor.
+_GALEA_EXG = UnitCitation(
+    "uV", LIBRARY_CODE, f"{_BF}openbci/galea.cpp:448-451 (per-channel gain and 1e6)"
+)
+_RECORDING_ROWS: Mapping[tuple[int, int], Mapping[str, UnitCitation]] = MappingProxyType(
+    {
+        (3, 0): MappingProxyType(
+            {
+                "eeg_channels": _GALEA_EXG,
+                "emg_channels": _GALEA_EXG,
+                "eog_channels": _GALEA_EXG,
+                "marker_channel": _MARKER,
+            }
+        ),
+        (4, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}openbci/inc/ganglion_wifi.h:13, ganglion_wifi.cpp:192",
+                ),
+                "accel_channels": UnitCitation(
+                    "g",
+                    LIBRARY_CODE,
+                    f"{_BF}openbci/inc/ganglion_wifi.h:12 (experimental factor), "
+                    "ganglion_wifi.cpp:203-213",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        (67, 0): MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}muse/inc/muse_athena_constants.h:14 (1450 / 16383), "
+                    "muse/muse_athena.cpp:782-785, docs/DataFormatDesc.rst:9",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # Battery charge is independently cited in SOURCED_ROW_UNITS.
+        (67, 2): MappingProxyType({"marker_channel": _MARKER}),
+    }
+)
+
+
+def _audited_rows(board_id: int | None, preset: int) -> Mapping[str, UnitCitation] | None:
+    """Resolve citations for a catalogued board or a specific recording preset."""
+    if board_id is None:
+        return None
+    return CATALOGUED_ROW_CITATIONS.get(board_id, _RECORDING_ROWS.get((board_id, preset)))
+
+
 def _descriptor_rate(
+    preset: int,
     descr: Mapping[str, Any],
     fallback_rate_hz: float,
     board_id: int | None,
     installed_version: str | None,
 ) -> float | None:
     """Resolve a rate only for descriptors whose board version permits streaming."""
-    if board_id in _UNAVAILABLE_BRAINFLOW_BOARDS:
+    if board_id in _NO_CATALOGUE_REPLAY and (board_id, preset) not in _RECORDING_ROWS:
         return None
-    if board_id in CATALOGUED_ROW_CITATIONS and installed_version != AUDITED_BRAINFLOW_VERSION:
+    if board_id in PINNED_HARDWARE_IDS and installed_version != AUDITED_BRAINFLOW_VERSION:
         # Units proved for one release say nothing about another.
         return None
     raw_rate = descr.get("sampling_rate", fallback_rate_hz)
@@ -954,6 +1014,7 @@ def parse_brainflow_descriptor(
 ) -> BrainFlowPresetLayout | None:
     """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`.
 
+    Physical presets in the pinned SDK need a unit audit to produce a layout.
     Impedance and battery rows stream only when ``board_id`` has a cited unit for them. A
     catalogued board (one in :data:`CATALOGUED_ROW_CITATIONS`) streams each generic row in its
     cited unit, and only with a citation. Rows that do not stream are listed in
@@ -963,7 +1024,7 @@ def parse_brainflow_descriptor(
     ``exg_montage`` assigns an advertised ExG modality to a shared physical row
     after the version and unit checks. It preserves the row's samples and unit.
     """
-    rate_hz = _descriptor_rate(descr, fallback_rate_hz, board_id, installed_version)
+    rate_hz = _descriptor_rate(preset, descr, fallback_rate_hz, board_id, installed_version)
     if rate_hz is None:
         return None
 
@@ -1001,7 +1062,7 @@ def parse_brainflow_descriptor(
         rows = [row for row in _extract_channel_rows(descr.get(descr_key)) if row not in seen_rows]
         return list(dict.fromkeys(rows))
 
-    audited = CATALOGUED_ROW_CITATIONS.get(board_id) if board_id is not None else None
+    audited = _audited_rows(board_id, preset)
     for descr_key, modality, measure_id, unit_ucum in preset_rows:
         rows = unseen(descr_key)
         placeholder: float | None = None
@@ -1116,7 +1177,7 @@ def describe_brainflow_presets(
 ) -> list[BrainFlowPresetLayout]:
     """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
 
-    Boards with an unavailable local BrainFlow path return no layouts.
+    A recording-only descriptor never supplies a live layout.
     For usable boards, the default preset is retained when present. Additional presets
     (auxiliary / ancillary) are included whenever they introduce at least one
     modality not already covered by an earlier preset, so boards such as Muse 2/S
@@ -1151,7 +1212,7 @@ def describe_brainflow_presets(
     ValueError
         The montage names an unavailable preset or an unsupported row assignment.
     """
-    if not HAS_BRAINFLOW:
+    if not HAS_BRAINFLOW or (live and board_id in _NO_CATALOGUE_REPLAY):
         return []
     raw_presets = _board_presets(board_id, presets)
     layouts: list[BrainFlowPresetLayout] = []
@@ -1718,7 +1779,7 @@ class BrainFlowAdapter:
 
     def _fallback_layout(self) -> BrainFlowPresetLayout | None:
         """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
-        if self._info.board_id in _UNAVAILABLE_BRAINFLOW_BOARDS:
+        if self._info.board_id in _NO_CATALOGUE_REPLAY:
             return None
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
             return None

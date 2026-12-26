@@ -19,6 +19,7 @@ import re
 import time
 import tomllib
 from collections.abc import Callable, Iterator, Mapping
+from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -41,6 +42,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     INSTALLED_BRAINFLOW_VERSION,
     LIBRARY_CODE,
     NOT_REPORTED,
+    PINNED_HARDWARE_IDS,
     RAW_COUNTS_UNCALIBRATED,
     SOURCED_ROW_UNITS,
     UNIT_NOT_CITED,
@@ -249,8 +251,47 @@ def _contributing_keys(descr: Mapping[str, Any]) -> list[str]:
 # --- The table covers the catalogue ---------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "board",
+    [
+        board
+        for board in BoardIds
+        if board.value >= 0 and board.value not in {info.board_id for info in CATALOGUED}
+    ],
+    ids=lambda board: board.name,
+)
+def test_hardware_without_catalogue_replay_cannot_inherit_generic_units(board: BoardIds) -> None:
+    """Exercise every real preset and the offline catalogue fallback without opening hardware."""
+    expected = {
+        3: {0: {"eeg", "emg", "eog", "marker"}},
+        4: {0: {"eeg", "accel", "impedance", "marker"}},
+        67: {0: {"eeg", "marker"}, 2: {"battery", "marker"}},
+    }.get(board.value, {})
+    presets = BoardShim.get_board_presets(board.value)
+    assert len(presets) > 0
+    for preset in presets:
+        descriptor = BoardShim.get_board_descr(board.value, preset)
+        assert descriptor["num_rows"] > 0
+        layout = parse_brainflow_descriptor(preset, descriptor, board_id=board.value)
+        if preset in expected:
+            assert layout is not None
+            assert set(layout.modalities) == expected[preset]
+        else:
+            assert layout is None
+
+    assert describe_brainflow_presets(board.value, installed_version="5.23.0") == []
+    assert describe_brainflow_presets(board.value, live=True) == []
+    # A custom registry can supply plausible fallback EEG rows even for an unlisted board.
+    info = replace(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON], board_id=board.value)
+    adapter = BrainFlowAdapter(info)
+    assert adapter.active_modalities == ()
+    assert {stream.layout.preset for stream in adapter.replay_streams()} == set(expected)
+    assert adapter.connection_layouts() == []
+
+
 def test_every_catalogued_brainflow_board_has_an_audited_table() -> None:
     """A board added to the catalogue without an audit fails here before it can stream."""
+    assert {board.value for board in BoardIds if board.value >= 0} == PINNED_HARDWARE_IDS
     assert {info.board_id for info in CATALOGUED} == set(CATALOGUED_ROW_CITATIONS)
     assert {info.device_type for info in CATALOGUED} == set(EXPECTED_STREAMS)
 
@@ -482,8 +523,8 @@ def test_a_missing_brainflow_is_named_in_the_refusal() -> None:
         adapter.connect()
 
 
-def test_an_unaudited_brainflow_leaves_unlisted_boards_on_the_generic_table() -> None:
-    """Only the audited boards depend on the audited release."""
+def test_an_unaudited_brainflow_leaves_the_synthetic_board_on_the_generic_table() -> None:
+    """The synthetic source has no hardware units to audit."""
     assert describe_brainflow_presets(BoardIds.SYNTHETIC_BOARD.value, installed_version="5.23.0")
 
 
@@ -509,9 +550,10 @@ def test_an_uncited_generic_row_of_a_catalogued_board_is_refused_as_raw_counts()
     ]
     assert RAW_COUNTS_UNCALIBRATED == "raw_counts_uncalibrated"
     assert (audited.row_indices, audited.channels) == (before.row_indices, before.channels)
-    # A board the catalogue does not list keeps the generic table.
+    # A descriptor without a board identifier keeps the generic table.
     assert spare in unaudited.row_indices
     assert unaudited.refused == ()
+    assert parse_brainflow_descriptor(0, descr, board_id=999_999) == unaudited
 
 
 def test_a_cited_row_streams_in_the_unit_its_citation_proves(

@@ -333,7 +333,8 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 - **A new catalogued board needs its own audit.** The test suite fails if a catalogued board has no audited table.
 - **Version gate (intentional).** The audit holds for one BrainFlow release, `AUDITED_BRAINFLOW_VERSION` (5.24.0), because a driver can change its scaling between releases. Three things hold it there:
   - **Install.** The `devices` extra pins `brainflow==5.24.0`, so a normal install gets the audited release.
-  - **Runtime.** If another release is installed, no catalogued board opens. Each one is refused with `BrainFlowVersionUnauditedError` (a `DeviceHasNoStreamError`; reason `brainflow_version_unaudited`), whose message names the installed and the audited release. Boards the catalogue does not list keep the generic table. The installed version is read once, when the adapter module is imported (`INSTALLED_BRAINFLOW_VERSION`); the checks take it as the default of an explicit `installed_version` argument.
+  - **Hardware units.** Every hardware preset in the pinned SDK needs audited units, even for offline recordings. Without them, descriptor parsing returns `None` and preset discovery skips that preset. For example, [BrainAlive writes accelerometer counts](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainalive/brainalive.cpp#L414-L427) without converting them to g. The synthetic board, anonymous descriptors and custom IDs outside the pinned set retain the generic table.
+  - **Runtime.** If another release is installed, no catalogued board opens. Each one is refused with `BrainFlowVersionUnauditedError` (a `DeviceHasNoStreamError`; reason `brainflow_version_unaudited`), whose message names the installed and the audited release. The installed version is read once, when the adapter module is imported (`INSTALLED_BRAINFLOW_VERSION`); the checks take it as the default of an explicit `installed_version` argument.
   - **Tests.** A test fails if the installed BrainFlow, or the pin in any lock file, differs from the audited release. The lock files are found by their content.
 
   A BrainFlow upgrade is therefore a deliberate re-audit of the table.
@@ -341,6 +342,44 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 > Automatic phase projection excludes electrode impedance, battery charge or level, and event markers.
 > The original frame retains those channels. Explicit channel configuration can still request projection
 > for a channel at its existing index.
+
+### Identifying recordings from other BrainFlow boards
+
+Use this table to identify a file by the default preset of its source board.
+These IDs have no connection in the device catalogue. Row numbers are indices
+in the BrainFlow matrix. A shared ECG row uses the same physical input as EEG.
+The rate describes the preset and does not establish the timing of a recording.
+
+| ID | BrainFlow name | Hz | EEG rows | ECG rows | Descriptor checked |
+|----|----------------|----|----------|----------|--------------------|
+| 3 | Galea | 250 | 9–24 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L187-L200) |
+| 4 | GanglionWifi | 1600 | 1–4 | 1–4 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L218-L234) |
+| 5 | CytonWifi | 1000 | 1–8 | 1–8 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L235-L250) |
+| 6 | CytonDaisyWifi | 1000 | 1–16 | 1–16 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L251-L266) |
+| 13 | NotionOSC1 | 250 | 1–8 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L325-L336) |
+| 14 | NotionOSC2 | 250 | 1–8 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L337-L348) |
+| 40 | BrainAlive | 250 | 1–8 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L724-L736) |
+| 50 | NtlWifi | 250 | 1–8 | 1–8 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L906-L923) |
+| 53 | AAVAA V3 | 50 | 1–8 | 1–8 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L949-L965) |
+| 58 | Sync-Trio | 250 | 1–2 | 3 | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1061-L1070) |
+| 59 | Sync-Octo | 250 | 1–7 | 8 | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1071-L1080) |
+| 60 | OB5000MAX | 250 | 1–8 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1081-L1089) |
+| 61 | Sync-Neo | 250 | 1–8 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1090-L1098) |
+| 62 | Sync-Uno | 250 | 1 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1099-L1107) |
+| 63 | OB3000 | 500 | 1–23 | 24 | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1108-L1117) |
+| 64 | BioListener | 500 | 1–8 | 1–8 (shared) | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1118-L1131) |
+| 67 | MuseAthena | 256 | 1–4 | — | [2026-12-26](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L1169-L1180) |
+
+For offline analysis the adapter can still read the default presets of
+Galea, Ganglion WiFi and MuseAthena, plus the MuseAthena battery preset.
+It does not open a live connection to those boards. Ganglion WiFi uses
+[an experimental acceleration factor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/inc/ganglion_wifi.h#L12)
+in BrainFlow (checked 2026-12-26).
+
+For AAVAA V3, [BrainFlow assumes a gain of 12](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/aavaa/inc/aavaa_v3.h#L39-L41)
+(checked 2026-12-26). We have no manufacturer confirmation for that value.
+For ID 61, the [Python enumeration uses Pento](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/python_package/brainflow/board_shim.py#L78)
+while the descriptor uses Sync-Neo (checked 2026-12-26). Match files by ID.
 
 ### Assigning shared ExG rows
 
