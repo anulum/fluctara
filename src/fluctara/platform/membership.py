@@ -5,16 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Membership
-"""Membership tiers and feature gating.
+"""Membership tiers, their limits and the features each plan adds.
 
-Four tiers: FREE → PREMIUM (CHF 9.99/mo) → PRO (CHF 19.99/mo) → ENTERPRISE (custom).
-Feature gates control tab access, API paths, and capabilities.
+Four tiers: FREE → PREMIUM (CHF 9.99/mo) → PRO (CHF 19.99/mo) → ENTERPRISE (by agreement).
+:data:`PLAN_FEATURES` holds exactly what the published table of plans names, so a plan
+cannot promise a feature that does not exist.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum
+from types import MappingProxyType
 from typing import Any
 
 
@@ -33,22 +36,26 @@ class TierLimits:
 
     ``None`` means no commercial cap, not an exemption from safety checks.
     ``history_days`` describes the visible history window, not data deletion.
+    The Enterprise duration is the longest start the listening admission takes; the plan
+    itself is agreed case by case and :func:`get_tier_info` lists no figure for it.
     """
 
     sessions_per_week: int | None
     max_duration_min: int
     device_integrations: int | None
     history_days: int | None
-    expert_mode: bool
     api_requests_per_hour: int
 
 
 LIMITS: dict[Tier, TierLimits] = {
-    Tier.FREE: TierLimits(3, 20, 0, 7, False, 60),
-    Tier.PREMIUM: TierLimits(None, 60, 3, 90, True, 200),
-    Tier.PRO: TierLimits(None, 120, None, None, True, 500),
-    Tier.ENTERPRISE: TierLimits(999, 999, 999, 9999, True, 2000),
+    Tier.FREE: TierLimits(3, 20, 0, 7, 60),
+    Tier.PREMIUM: TierLimits(None, 60, 3, 90, 200),
+    Tier.PRO: TierLimits(None, 120, None, None, 500),
+    Tier.ENTERPRISE: TierLimits(None, 999, None, None, 2000),
 }
+
+#: Where the terms of a plan without a listed price are agreed.
+AGREEMENT_CONTACT = "protoscience@anulum.li"
 
 #: ISO 4217 currency of the membership catalogue; amounts are major units.
 PRICING_CURRENCY = "chf"
@@ -60,39 +67,43 @@ PRICING: dict[Tier, tuple[float, float]] = {
     Tier.ENTERPRISE: (0, 0),
 }
 
-# Feature → minimum tier required
-FEATURE_GATES: dict[str, Tier] = {
-    # Free tabs
-    "tab:frequencies": Tier.FREE,
-    "tab:modulation": Tier.FREE,
-    "tab:safety": Tier.FREE,
-    "tab:profile": Tier.FREE,
-    "tab:evs": Tier.FREE,
-    "tab:account": Tier.FREE,
-    # Premium tabs
-    "tab:brain-health": Tier.PREMIUM,
-    "tab:ai-coach": Tier.PREMIUM,
-    "tab:layers": Tier.PREMIUM,
-    "tab:biofeedback": Tier.PREMIUM,
-    "tab:analytics": Tier.PREMIUM,
-    "tab:workflows": Tier.PREMIUM,
-    # Pro tabs
-    "tab:clinical": Tier.PRO,
-    "tab:developer": Tier.PRO,
-    "tab:webxr": Tier.PRO,
-    # Features
-    "expert_mode": Tier.PREMIUM,
-    "device_integration": Tier.PREMIUM,
-    "evs_streaming": Tier.PREMIUM,
-    "evs_export": Tier.PRO,
-    "clinical_protocols": Tier.PRO,
-    "scpn_live_bridge": Tier.PRO,
-    "voice_commands": Tier.PRO,
-    "research_export": Tier.PRO,
-    "white_label_sdk": Tier.ENTERPRISE,
-    "hipaa_compliance": Tier.ENTERPRISE,
-    "multi_tenant": Tier.ENTERPRISE,
-}
+
+@dataclass(frozen=True)
+class PlanFeature:
+    """One item of the published table of plans.
+
+    Attributes
+    ----------
+    title : str
+        Name a person reads, at the start of a sentence.
+    minimum : Tier
+        Lowest plan that includes the item.
+    """
+
+    title: str
+    minimum: Tier
+
+
+#: Every item the published table of plans names, by its stable identifier. An idea without
+#: working code does not belong here: the table is a promise to people who pay for it.
+PLAN_FEATURES: Mapping[str, PlanFeature] = MappingProxyType(
+    {
+        "tab:frequencies": PlanFeature("Core frequency control", Tier.FREE),
+        "tab:modulation": PlanFeature("Modulation control", Tier.FREE),
+        "tab:safety": PlanFeature("Safety control", Tier.FREE),
+        "tab:evs": PlanFeature("Lab EVS control", Tier.FREE),
+        "device_integration": PlanFeature("Device integration", Tier.PREMIUM),
+        "tab:analytics": PlanFeature("Analytics", Tier.PREMIUM),
+        "tab:biofeedback": PlanFeature("Biofeedback", Tier.PREMIUM),
+        "tab:cymatics": PlanFeature("Cymatics", Tier.PREMIUM),
+        "scpn_live_bridge": PlanFeature("The SCPN workspace", Tier.PRO),
+        "tab:ssgf": PlanFeature("The SSGF workspace", Tier.PRO),
+        "research_export": PlanFeature("Research export", Tier.PRO),
+    }
+)
+
+#: Feature identifier → lowest plan, read from :data:`PLAN_FEATURES`.
+FEATURE_GATES: dict[str, Tier] = {key: item.minimum for key, item in PLAN_FEATURES.items()}
 
 # API path prefix → minimum tier (longest-prefix match)
 API_GATES: dict[str, Tier] = {
@@ -156,6 +167,29 @@ def get_limits(tier: Tier) -> TierLimits:
     return LIMITS[tier]
 
 
+def get_public_limits(tier: Tier) -> dict[str, int | None]:
+    """Return the limits a plan is offered with, which Enterprise has none of.
+
+    Parameters
+    ----------
+    tier : Tier
+        Canonical membership tier.
+
+    Returns
+    -------
+    dict[str, int | None]
+        Sessions a week, minutes a session, device integrations and days of visible
+        history; None denotes no commercial cap.
+    """
+    limits = LIMITS[tier]
+    return {
+        "sessions_per_week": limits.sessions_per_week,
+        "max_duration_min": None if tier is Tier.ENTERPRISE else limits.max_duration_min,
+        "device_integrations": limits.device_integrations,
+        "history_days": limits.history_days,
+    }
+
+
 def get_frontend_gates() -> dict[str, str]:
     """Return each gated feature's required tier as a lower-case name."""
     return {fid: tier.name.lower() for fid, tier in FEATURE_GATES.items()}
@@ -167,9 +201,11 @@ def get_tier_info() -> list[dict[str, Any]]:
     Returns
     -------
     list[dict[str, Any]]
-        Ordered tiers with monthly/yearly major-unit prices, ISO 4217 currency
-        and declared limits, where None denotes no commercial cap. Catalogue
-        presence does not enable checkout or demonstrate runtime enforcement.
+        Ordered tiers with monthly/yearly major-unit prices, ISO 4217 currency,
+        declared limits and the features each tier adds to the one below it. None
+        denotes no commercial cap. A tier with ``contact`` has no listed price or
+        limits: they are agreed at that address. Catalogue presence does not enable
+        checkout.
     """
     return [
         {
@@ -178,13 +214,13 @@ def get_tier_info() -> list[dict[str, Any]]:
             "monthly": PRICING[t][0],
             "yearly": PRICING[t][1],
             "currency": PRICING_CURRENCY,
-            "limits": {
-                "sessions_per_week": LIMITS[t].sessions_per_week,
-                "max_duration_min": LIMITS[t].max_duration_min,
-                "device_integrations": LIMITS[t].device_integrations,
-                "history_days": LIMITS[t].history_days,
-                "expert_mode": LIMITS[t].expert_mode,
-            },
+            "limits": get_public_limits(t),
+            "features": [
+                {"feature": key, "title": item.title}
+                for key, item in PLAN_FEATURES.items()
+                if item.minimum == t
+            ],
+            "contact": AGREEMENT_CONTACT if t is Tier.ENTERPRISE else None,
         }
         for t in Tier
     ]

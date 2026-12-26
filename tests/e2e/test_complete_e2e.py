@@ -264,13 +264,13 @@ class TestMembership:
 
     def test_feature_check_free_tier(self, client: TestClient) -> None:
         """A feature check answers a boolean."""
-        r = client.get("/api/v1/membership/check/feature/expert_mode?tier=FREE")
+        r = client.get("/api/v1/membership/check/feature/device_integration?tier=FREE")
         _assert_json_dict(r, required_keys=("allowed",))
         assert isinstance(r.json()["allowed"], bool)
 
     def test_feature_check_bogus_tier_denied(self, client: TestClient) -> None:
         """An unknown tier is denied."""
-        r = client.get("/api/v1/membership/check/feature/expert_mode?tier=BOGUS")
+        r = client.get("/api/v1/membership/check/feature/device_integration?tier=BOGUS")
         assert r.status_code == 200
         assert r.json()["allowed"] is False
 

@@ -22,7 +22,7 @@ from fluctara.platform.membership import (
     check_api_path,
     check_feature,
     get_frontend_gates,
-    get_limits,
+    get_public_limits,
     get_tier_info,
 )
 
@@ -33,18 +33,27 @@ router.include_router(capability_router)
 
 
 class PlanLimits(BaseModel):
-    """Public plan caps. Null means no commercial cap, including for visible history."""
+    """Public plan caps. Null means no commercial cap, and for Enterprise none is listed."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
     sessions_per_week: int | None
-    max_duration_min: int
+    max_duration_min: int | None
     device_integrations: int | None
     history_days: int | None
-    expert_mode: bool
+
+
+class IncludedFeature(BaseModel):
+    """One item a plan adds to the plan below it."""
+
+    feature: str
+    title: str
 
 
 class CataloguePlan(BaseModel):
-    """A named tier with prices in major currency units and declared allowances."""
+    """A named tier with prices in major currency units and declared allowances.
+
+    ``contact`` is set for a plan whose price and limits are agreed at that address.
+    """
 
     tier: str
     level: int
@@ -52,6 +61,8 @@ class CataloguePlan(BaseModel):
     yearly: int | float
     currency: str
     limits: PlanLimits
+    features: list[IncludedFeature]
+    contact: str | None
 
 
 class PlanCatalogue(BaseModel):
@@ -114,15 +125,7 @@ def tier_limits(tier_name: str) -> NamedLimits | UnknownPlan:
         tier = Tier[tier_name.upper()]
     except KeyError:
         return UnknownPlan(error=f"Unknown tier: {tier_name}")
-    limits = get_limits(tier)
-    return NamedLimits(
-        tier=tier_name,
-        sessions_per_week=limits.sessions_per_week,
-        max_duration_min=limits.max_duration_min,
-        device_integrations=limits.device_integrations,
-        history_days=limits.history_days,
-        expert_mode=limits.expert_mode,
-    )
+    return NamedLimits.model_validate({"tier": tier_name, **get_public_limits(tier)})
 
 
 @router.get("/check/feature/{feature}")

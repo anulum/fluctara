@@ -52,8 +52,8 @@ def test_caller_projection_tracks_real_checkout(client: TestClient, tier: str) -
     assert result["listening"] == client.get("/api/v1/membership/listening").json()["policy"]
     for feature, decision in result["features"].items():
         assert client.get(BASE + "/features/" + feature).json() == decision
-    assert result["features"]["expert_mode"]["eligible"] == (tier != "FREE")
-    assert result["features"]["evs_export"]["eligible"] == (tier == "PRO")
+    assert result["features"]["device_integration"]["eligible"] == (tier != "FREE")
+    assert result["features"]["research_export"]["eligible"] == (tier == "PRO")
     client.headers["Authorization"] = f"Bearer {create_token('other', _AUTH_SECRET)}"
     assert client.get(BASE).json()["tier"] == "FREE"
 
@@ -63,7 +63,7 @@ def test_unknown_feature_and_guest_refused(client: TestClient) -> None:
     assert client.get(BASE + "/features/unknown").status_code == 404
     client.headers.pop("Authorization")
     assert client.get(BASE).status_code == 401
-    assert client.get(BASE + "/features/expert_mode").status_code == 401
+    assert client.get(BASE + "/features/device_integration").status_code == 401
 
 
 def test_cancellation_preserves_paid_period(client: TestClient) -> None:
@@ -99,7 +99,7 @@ def test_expired_or_ambiguous_persistence(
         )
     finally:
         store.close()
-    for path in [BASE, BASE + "/features/expert_mode"]:
+    for path in [BASE, BASE + "/features/device_integration"]:
         response = client.get(path)
         if expected is None:
             assert response.status_code == 503
@@ -117,7 +117,7 @@ def test_enterprise_allowlist_uses_existing_server_owner(
 
     monkeypatch.setattr(auth, "_ENTERPRISE_IDS", frozenset({"listener"}))
     assert client.get(BASE).json()["tier"] == "ENTERPRISE"
-    assert client.get(BASE + "/features/white_label_sdk").json()["eligible"] is True
+    assert client.get(BASE + "/features/research_export").json()["eligible"] is True
 
 
 def test_independent_grant_survives_provider_failure(

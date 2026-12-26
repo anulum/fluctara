@@ -42,8 +42,8 @@ def test_unknown_capability_denies_and_legacy_alias_shares_caller_decision(
     assert unknown.status_code == 200
     assert unknown.json()["effect"] == "deny"
     assert unknown.json()["reason"] == "unknown_capability"
-    canonical = client.get(base + "catalogue.expert-mode?tier=ENTERPRISE")
-    legacy = client.get(base + "expert_mode?tier=ENTERPRISE")
+    canonical = client.get(base + "catalogue.device-integration?tier=ENTERPRISE")
+    legacy = client.get(base + "device_integration?tier=ENTERPRISE")
     assert canonical.status_code == legacy.status_code == 200
     assert canonical.json() == legacy.json()
     assert canonical.json()["effect"] == "deny"
@@ -90,8 +90,8 @@ def test_projection_matches_real_checkout_and_existing_access(
         decision = value["decisions"][canonical]
         assert (decision["effect"] == "allow") == existing["features"][legacy]["eligible"]
     assert (
-        client.get("/api/v1/membership/capabilities/expert_mode").json()
-        == value["decisions"]["catalogue.expert-mode"]
+        client.get("/api/v1/membership/capabilities/device_integration").json()
+        == value["decisions"]["catalogue.device-integration"]
     )
     client.headers["Authorization"] = f"Bearer {create_token('different-account', _AUTH_SECRET)}"
     assert client.get("/api/v1/membership/capabilities").json()["listening"]["tier"] == "FREE"
@@ -126,7 +126,7 @@ def test_projection_rollout_and_bad_configuration(
     response = client.get(base)
     assert response.status_code == 503
     assert response.headers["cache-control"] == "no-store"
-    for capability in ("expert_mode", "studio.generator.render"):
+    for capability in ("device_integration", "studio.generator.render"):
         decision = client.get(base + "/" + capability)
         assert decision.json()["effect"] == "unavailable"
         assert decision.json()["reason"] == "policy_unavailable"
@@ -139,7 +139,10 @@ def test_guests_and_asset_independent_rights(client: TestClient) -> None:
     assert response.json()["reason"] == "asset_context_required"
     client.headers.pop("Authorization")
     assert client.get("/api/v1/membership/capabilities").status_code == 401
-    assert client.get("/api/v1/membership/capabilities/catalogue.expert-mode").status_code == 401
+    assert (
+        client.get("/api/v1/membership/capabilities/catalogue.device-integration").status_code
+        == 401
+    )
 
 
 @pytest.mark.parametrize(
@@ -168,7 +171,7 @@ def test_expired_and_unresolved_membership_are_distinct(
     finally:
         store.close()
     base = "/api/v1/membership/capabilities"
-    result = client.get(base + "/expert_mode")
+    result = client.get(base + "/device_integration")
     assert result.json()["effect"] == expected
     assert result.headers["cache-control"] == "no-store"
     projection = client.get(base)
@@ -198,7 +201,7 @@ def test_lifetime_grant_and_enterprise_are_not_asset_authority(
         assert response.status_code == 200
         result = response.json()
         assert result["listening"]["tier"] == "ENTERPRISE"
-        assert result["decisions"]["catalogue.white-label-sdk"]["effect"] == "allow"
+        assert result["decisions"]["catalogue.research-export"]["effect"] == "allow"
         assert result["decisions"]["purchase.programme.download"]["effect"] == "unavailable"
         assert result["decisions"]["studio.generator.render"]["requirements"]
     finally:

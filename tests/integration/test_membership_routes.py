@@ -64,7 +64,7 @@ class TestTiersCatalogue:
         assert [t["level"] for t in tiers] == [0, 1, 2, 3]
 
     def test_tiers_pricing_and_limits_shape(self) -> None:
-        """Verify currency, billing intervals and the five public limits."""
+        """Verify currency, billing intervals and the four public limits."""
         rows = {
             t["tier"]: t for t in _anon_client().get("/api/v1/membership/tiers").json()["tiers"]
         }
@@ -73,16 +73,16 @@ class TestTiersCatalogue:
         assert (rows["pro"]["monthly"], rows["pro"]["yearly"]) == (19.99, 199.99)
         assert all(row["currency"] == "chf" for row in rows.values())
         assert (rows["enterprise"]["monthly"], rows["enterprise"]["yearly"]) == (0, 0)
-        # The catalogue limits view exposes five fields and hides api_requests_per_hour.
+        # The catalogue limits view exposes four fields and hides api_requests_per_hour.
         assert set(rows["free"]["limits"]) == {
             "sessions_per_week",
             "max_duration_min",
             "device_integrations",
             "history_days",
-            "expert_mode",
         }
-        assert rows["free"]["limits"]["expert_mode"] is False
-        assert rows["pro"]["limits"]["expert_mode"] is True
+        assert {"feature": "tab:cymatics", "title": "Cymatics"} in rows["premium"]["features"]
+        assert rows["pro"]["contact"] is None
+        assert rows["enterprise"]["contact"] == "protoscience@anulum.li"
 
 
 class TestTierLimits:
@@ -102,7 +102,6 @@ class TestTierLimits:
             "max_duration_min": 120,
             "device_integrations": None,
             "history_days": None,
-            "expert_mode": True,
         }
 
     def test_free_limits_exact_values(self) -> None:
@@ -115,7 +114,6 @@ class TestTierLimits:
             "max_duration_min": 20,
             "device_integrations": 0,
             "history_days": 7,
-            "expert_mode": False,
         }
 
     def test_premium_limits_exact_values(self) -> None:
@@ -126,7 +124,6 @@ class TestTierLimits:
             "max_duration_min": 60,
             "device_integrations": 3,
             "history_days": 90,
-            "expert_mode": True,
         }
 
     def test_tier_name_is_case_insensitive(self) -> None:
@@ -157,37 +154,23 @@ class TestFeatureCheck:
 
     def test_gated_feature_allowed_at_or_above_required_tier(self) -> None:
         """Include lower-tier features when evaluating Pro."""
-        r = _client().get("/api/v1/membership/check/feature/expert_mode?tier=PRO")
+        r = _client().get("/api/v1/membership/check/feature/research_export?tier=PRO")
         assert r.status_code == 200
-        assert r.json() == {"feature": "expert_mode", "tier": "PRO", "allowed": True}
+        assert r.json() == {"feature": "research_export", "tier": "PRO", "allowed": True}
 
     def test_gated_feature_denied_below_required_tier(self) -> None:
-        """Keep expert mode outside the Free catalogue."""
+        """Keep research export outside the Free catalogue."""
         assert (
             _client()
-            .get("/api/v1/membership/check/feature/expert_mode?tier=FREE")
+            .get("/api/v1/membership/check/feature/research_export?tier=FREE")
             .json()["allowed"]
             is False
         )
 
     def test_feature_tier_defaults_to_free(self) -> None:
         """Use Free when the comparison omits its tier."""
-        r = _client().get("/api/v1/membership/check/feature/expert_mode")
-        assert r.json() == {"feature": "expert_mode", "tier": "FREE", "allowed": False}
-
-    def test_enterprise_only_feature(self) -> None:
-        """Separate the SDK allowance from the Pro feature set."""
-        c = _client()
-        assert (
-            c.get("/api/v1/membership/check/feature/white_label_sdk?tier=PRO").json()["allowed"]
-            is False
-        )
-        assert (
-            c.get("/api/v1/membership/check/feature/white_label_sdk?tier=ENTERPRISE").json()[
-                "allowed"
-            ]
-            is True
-        )
+        r = _client().get("/api/v1/membership/check/feature/research_export")
+        assert r.json() == {"feature": "research_export", "tier": "FREE", "allowed": False}
 
     def test_ungated_feature_is_open_to_free(self) -> None:
         """Apply the documented open default to unlisted features."""
@@ -200,13 +183,13 @@ class TestFeatureCheck:
 
     def test_unknown_tier_denies_with_reason(self) -> None:
         """Keep an invalid tier distinct from an ordinary feature denial."""
-        r = _client().get("/api/v1/membership/check/feature/expert_mode?tier=BOGUS")
+        r = _client().get("/api/v1/membership/check/feature/research_export?tier=BOGUS")
         assert r.status_code == 200
         assert r.json() == {"allowed": False, "reason": "Unknown tier: BOGUS"}
 
     def test_feature_check_requires_authentication(self) -> None:
         """Reject anonymous comparisons before reading feature rules."""
-        r = _anon_client().get("/api/v1/membership/check/feature/expert_mode?tier=PRO")
+        r = _anon_client().get("/api/v1/membership/check/feature/research_export?tier=PRO")
         assert r.status_code == 401
 
 
@@ -283,11 +266,10 @@ class TestFrontendGates:
         assert r.status_code == 200
         gates = r.json()["gates"]
         assert len(gates) == len(FEATURE_GATES)
-        assert set(gates.values()) <= {"free", "premium", "pro", "enterprise"}
+        assert set(gates.values()) == {"free", "premium", "pro"}
         assert gates["tab:frequencies"] == "free"
-        assert gates["expert_mode"] == "premium"
-        assert gates["tab:clinical"] == "pro"
-        assert gates["white_label_sdk"] == "enterprise"
+        assert gates["tab:analytics"] == "premium"
+        assert gates["tab:ssgf"] == "pro"
 
     def test_gates_requires_authentication(self) -> None:
         """Keep the gate map behind the authentication boundary."""

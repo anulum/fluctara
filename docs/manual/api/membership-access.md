@@ -67,7 +67,8 @@ expiry or a scheduled activation boundary. Unknown versions, stale replies and
 cross-account responses cannot supply displayed eligibility.
 
 `GET /api/v1/membership/capabilities/{capability}` returns one decision. For example,
-`expert_mode` and `catalogue.expert-mode` share the same canonical result.
+`device_integration` and `catalogue.device-integration` share the same canonical
+result.
 Unknown identifiers return `deny` with `unknown_capability`; they never inherit
 legacy default-allow behaviour. A known catalogue decision reports
 `catalogue_eligible`, `membership_required` or `membership_unavailable`.

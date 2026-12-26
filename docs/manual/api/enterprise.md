@@ -220,13 +220,15 @@ is open in the catalogue.
 
 Tier names are case-insensitive. An unknown tier returns HTTP 200 with
 `error` for a limits lookup or `allowed=false` and `reason` for a check.
-All five limit fields are required. A null allowance means no commercial
+All four limit fields are required. A null allowance means no commercial
 cap. The history window describes visibility, independently of retention.
+Each tier lists the features it adds to the tier below. Enterprise lists
+no figures: its `contact` address says where price and limits are agreed.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/tiers` | List tier names, levels, monthly and yearly prices in major currency units, currency codes and limits. |
-| GET | `/limits/{tier_name}` | Return the requested tier spelling and its five declared limits. |
+| GET | `/tiers` | List tier names, levels, monthly and yearly prices in major currency units, currency codes, limits, added features and the contact for agreed terms. |
+| GET | `/limits/{tier_name}` | Return the requested tier spelling and its four declared limits. |
 | GET | `/check/feature/{feature}` | Return the feature, tier and comparison result. Unlisted features are open for known tiers. |
 | GET | `/check/path` | Return the path, tier and comparison result using the longest matching catalogue prefix. |
 | GET | `/gates` | Map feature identifiers to lower-case minimum tier names under the gates key. |
@@ -239,7 +241,6 @@ cap. The history window describes visibility, independently of retention.
   "sessions_per_week": null,
   "max_duration_min": 120,
   "device_integrations": null,
-  "history_days": null,
-  "expert_mode": true
+  "history_days": null
 }
 ```

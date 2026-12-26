@@ -1140,7 +1140,7 @@ FAQ = TopicPage(
                 f"required. Premium (9.99 CHF a month or 99.99 CHF a year, {PRICE_TAX_NOTE}) "
                 f"and Pro (19.99 CHF a month or 199.99 CHF a year, {PRICE_TAX_NOTE}) are the "
                 "paid tiers the application carries today, adding longer unlimited sessions, "
-                "expert mode, experimental Lab cymatics, biofeedback, device integrations, and "
+                "experimental Lab cymatics, biofeedback, device integrations, and "
                 "research export; check the application's membership page for live billing "
                 "availability. Ready-made downloads are separate one-off purchases in euro "
                 f"(4 to 18 EUR, {PRICE_TAX_NOTE}) with guest checkout and no account required.",
@@ -1365,13 +1365,13 @@ PRICING = TopicPage(
                 Row(
                     f"Premium — 9.99 CHF a month, or 99.99 CHF a year ({PRICE_TAX_NOTE})",
                     "Unlimited sessions up to 60 minutes, three device integrations (Lab), "
-                    "ninety days of history, expert mode, analytics, and experimental Lab "
+                    "ninety days of history, analytics, and experimental Lab "
                     "workspaces for cymatics and biofeedback.",
                 ),
                 Row(
                     f"Pro — 19.99 CHF a month, or 199.99 CHF a year ({PRICE_TAX_NOTE})",
                     "Unlimited sessions up to 120 minutes, unlimited device integrations (Lab), "
-                    "unlimited history, expert mode, experimental Lab workspaces for SCPN and "
+                    "unlimited history, experimental Lab workspaces for SCPN and "
                     "SSGF, and research export.",
                 ),
                 Row(

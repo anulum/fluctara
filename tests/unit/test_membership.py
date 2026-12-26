@@ -19,6 +19,8 @@ from __future__ import annotations
 import pytest
 
 from fluctara.platform.membership import (
+    FEATURE_GATES,
+    PLAN_FEATURES,
     Tier,
     can_access,
     check_api_path,
@@ -42,12 +44,28 @@ class TestFeatureGates:
         assert check_feature(Tier.FREE, "tab:frequencies") is True
 
     def test_premium_feature_gated(self) -> None:
-        assert check_feature(Tier.FREE, "expert_mode") is False
-        assert check_feature(Tier.PREMIUM, "expert_mode") is True
+        assert check_feature(Tier.FREE, "tab:cymatics") is False
+        assert check_feature(Tier.PREMIUM, "tab:cymatics") is True
 
-    def test_enterprise_feature(self) -> None:
-        assert check_feature(Tier.PRO, "white_label_sdk") is False
-        assert check_feature(Tier.ENTERPRISE, "white_label_sdk") is True
+    def test_pro_feature_gated(self) -> None:
+        assert check_feature(Tier.PREMIUM, "research_export") is False
+        assert check_feature(Tier.PRO, "research_export") is True
+
+    def test_only_published_items_are_offered(self) -> None:
+        """Every plan item is a finished feature; Enterprise is agreed, not listed."""
+        assert FEATURE_GATES == {
+            "tab:frequencies": Tier.FREE,
+            "tab:modulation": Tier.FREE,
+            "tab:safety": Tier.FREE,
+            "tab:evs": Tier.FREE,
+            "device_integration": Tier.PREMIUM,
+            "tab:analytics": Tier.PREMIUM,
+            "tab:biofeedback": Tier.PREMIUM,
+            "tab:cymatics": Tier.PREMIUM,
+            "scpn_live_bridge": Tier.PRO,
+            "tab:ssgf": Tier.PRO,
+            "research_export": Tier.PRO,
+        }
 
     def test_unknown_feature_is_open(self) -> None:
         assert check_feature(Tier.FREE, "no_such_feature") is True
@@ -90,12 +108,13 @@ class TestTierInfo:
 
     def test_limits_per_tier(self) -> None:
         assert get_limits(Tier.FREE).sessions_per_week == 3
-        assert get_limits(Tier.PRO).expert_mode is True
+        assert get_limits(Tier.ENTERPRISE).sessions_per_week is None
+        assert get_limits(Tier.ENTERPRISE).max_duration_min == 999
 
     def test_frontend_gates(self) -> None:
         gates = get_frontend_gates()
         assert gates["tab:frequencies"] == "free"
-        assert gates["tab:clinical"] == "pro"
+        assert gates["scpn_live_bridge"] == "pro"
 
     def test_tier_info_table(self) -> None:
         info = get_tier_info()
@@ -103,7 +122,22 @@ class TestTierInfo:
         premium = next(row for row in info if row["tier"] == "premium")
         assert premium["monthly"] == 9.99
         assert all(row["currency"] == "chf" for row in info)
-        assert premium["limits"]["expert_mode"] is True
+        assert [item["feature"] for item in premium["features"]] == [
+            "device_integration",
+            "tab:analytics",
+            "tab:biofeedback",
+            "tab:cymatics",
+        ]
+        listed = [item for row in info for item in row["features"]]
+        assert {item["feature"]: item["title"] for item in listed} == {
+            key: feature.title for key, feature in PLAN_FEATURES.items()
+        }
+
+    def test_enterprise_has_a_contact_and_no_figures(self) -> None:
+        rows = {row["tier"]: row for row in get_tier_info()}
+        assert rows["enterprise"]["contact"] == "protoscience@anulum.li"
+        assert set(rows["enterprise"]["limits"].values()) == {None}
+        assert [rows[name]["contact"] for name in ("free", "premium", "pro")] == [None] * 3
 
 
 class TestParseTier:
