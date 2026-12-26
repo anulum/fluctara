@@ -376,7 +376,9 @@ Environment Variables
      - Required for the unauthenticated Stripe webhook endpoint. Requests
        without a valid ``Stripe-Signature`` fail closed.
    * - ``POLAR_ACCESS_TOKEN``
-     - Enables Polar checkout when matching product IDs are configured.
+     - Enables Polar checkout when matching product IDs are configured. The token
+       needs the scopes ``checkouts:write``, ``customers:read``,
+       ``customer_sessions:write`` and ``subscriptions:write``.
    * - ``POLAR_PRODUCT_PREMIUM_MONTHLY`` / ``POLAR_PRODUCT_PREMIUM_YEARLY``
      - Polar product IDs for Premium monthly and yearly checkout.
    * - ``POLAR_PRODUCT_PRO_MONTHLY`` / ``POLAR_PRODUCT_PRO_YEARLY``

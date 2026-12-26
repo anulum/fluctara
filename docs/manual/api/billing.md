@@ -174,7 +174,7 @@ empty list when no key is set).
 |------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
 | `STRIPE_SECRET_KEY`                                              | Stripe secret key (`sk_live_...` or `sk_test_...`). When set, enables Stripe checkout when Polar is not configured.                  |
 | `STRIPE_WEBHOOK_SECRET`                                          | Required for the unauthenticated Stripe webhook endpoint. Requests without a valid `Stripe-Signature` fail closed.                   |
-| `POLAR_ACCESS_TOKEN`                                             | Enables Polar checkout when matching product IDs are configured.                                                                     |
+| `POLAR_ACCESS_TOKEN` | Enables Polar checkout when matching product IDs are configured. The token needs the scopes `checkouts:write`, `customers:read`, `customer_sessions:write` and `subscriptions:write`. |
 | `POLAR_PRODUCT_PREMIUM_MONTHLY` / `POLAR_PRODUCT_PREMIUM_YEARLY` | Polar product IDs for Premium monthly and yearly checkout.                                                                           |
 | `POLAR_PRODUCT_PRO_MONTHLY` / `POLAR_PRODUCT_PRO_YEARLY`         | Polar product IDs for Pro monthly and yearly checkout.                                                                               |
 | `FLUCTARA_BILLING_DB_PATH`                                       | Dedicated SQLite path for checkout sessions, subscriptions, invoices, granted-access entitlements, and webhook ledgers.              |
