@@ -352,7 +352,6 @@ def _ant_neuro(
 
 
 DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
-    **{model.device: _synchroni(board, model) for board, model in SYNCHRONI_RECORDINGS.items()},
     DeviceType.SYNTHETIC_EEG: DeviceInfo(
         device_type=DeviceType.SYNTHETIC_EEG,
         category=DeviceCategory.EEG,
@@ -1389,4 +1388,5 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
         ),
     ),
+    **{model.device: _synchroni(board, model) for board, model in SYNCHRONI_RECORDINGS.items()},
 }

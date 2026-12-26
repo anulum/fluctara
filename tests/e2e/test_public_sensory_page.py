@@ -1747,7 +1747,18 @@ def _verify_universal_ecosystem_descriptive_explorer(
         oy = page.locator('#eco-cards [data-eco-mfr="oymotion"]')
         assert oy.get_attribute("data-eco-tier") == "planned_sdk_oauth"
         assert oy.locator("[data-eco-locate]").get_attribute("data-eco-locate") == "surface-emg"
-        assert oy.locator("a.eco-cat-link").count() == 2
+        links = oy.locator("a.eco-cat-link")
+        assert links.count() == 8
+        assert set(links.evaluate_all("items => items.map(a => a.getAttribute('href'))")) == {
+            "#gforce_pro",
+            "#gforce_dual",
+            "#synchroni_trio",
+            "#synchroni_octo",
+            "#ob5000max",
+            "#synchroni_neo",
+            "#synchroni_uno",
+            "#ob3000",
+        }
         assert all("Planned" in label for label in oy.locator("a.eco-cat-link").all_text_contents())
         page.locator("#eco-search").fill("PiEEG")
         vendor = page.locator('#eco-cards [data-eco-mfr="pieeg"]')

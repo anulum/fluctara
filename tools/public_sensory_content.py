@@ -448,8 +448,8 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
             checked_date="2026-12-26",
             page_kind="project",
             model_note=(
-                "Recorded files only. Identify the model by its BrainFlow ID. "
-                "The file omits sample loss flags."
+                "Local file replay only. Live connection disabled. "
+                "Check the original board ID. The file omits sample loss flags."
                 + (" ECG timing relative to EEG is unverified." if model in SYNCHRONI_ECG else "")
             ),
         )
