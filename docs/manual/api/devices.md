@@ -587,8 +587,13 @@ accepts a file path.
   preset file alongside the native player. It compares every field except
   the marker before restoring the file's events to capture blocks and frames.
   A mismatch ends the stream with `transport_error` before the affected
-  block reaches either consumer. This check covers blocks the player returns.
-  It cannot detect a missing tail when the player stops returning samples.
+  block reaches either consumer. BrainFlow can [skip a row with the wrong number of fields](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/playback_file_board.cpp#L276-L325)
+  and keep polling at the end of the file (checked 2026-12-26).
+  When a poll returns no samples, the adapter checks the next row once per
+  preset. It keeps a valid row until its sample arrives. A malformed row
+  or a line longer than 8,191 bytes including the line ending triggers
+  `transport_error`, even on the last row. A pause or a clean end of file
+  is normal. The check cannot identify whole rows missing from the file.
 - **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
 - **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The receipt reports `qualification: simulated_unqualified`. Connection status reports `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
 - **Never commanded.** The closed loop admits and projects a replay's frames, but they never reach its adaptation rules.

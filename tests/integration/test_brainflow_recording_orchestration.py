@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 from queue import Queue
@@ -29,7 +30,9 @@ from fluctara.contracts.frames import SignalFrame, TimeRole
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import BiometricChoiceRequiredError, LocalHardwareRuntimeRequiredError
 from fluctara.devices.exg_montage import BrainFlowExgMontage
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowPlayback, describe_brainflow_presets
+from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 
@@ -270,3 +273,82 @@ def test_galea_replay_cannot_command_the_closed_loop(tmp_path: Path) -> None:
     finally:
         manager.forget_biometrics("alice")
     assert manager.latest_data(owner="alice") is None
+
+
+@pytest.mark.parametrize("damage", ["only", "last", "auxiliary"])
+def test_native_skipped_rows_end_playback_as_lost(tmp_path: Path, damage: str) -> None:
+    """An invalid row is still a loss when the native board has no later sample."""
+    primary = _file(tmp_path, 64)
+    files = {0: primary}
+    if damage == "auxiliary":
+        files[1] = _file(tmp_path, 64, 1)
+    target = files[max(files)]
+    valid = target.read_bytes().splitlines(keepends=True)[:8]
+    target.write_bytes((b"" if damage == "only" else b"".join(valid)) + b"1,2\n")
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
+    receipt = manager.connect_recording(64, BrainFlowPlayback(files), owner="alice")
+    try:
+        _wait_for(lambda: bool(manager.lost_devices(owner="alice")))
+        (loss,) = manager.lost_devices(owner="alice")
+        assert loss["reason"] == "transport_error"
+        assert loss["device_id"] == receipt["device_id"]
+        assert manager.status(owner="alice")["connections"] == {}
+        assert manager.latest_data(owner="alice") is None
+    finally:
+        manager.forget_biometrics("alice")
+
+
+def test_playback_survives_idle_polls_and_clean_end_without_final_newline(tmp_path: Path) -> None:
+    """A gap and clean EOF do not duplicate markers or signal loss."""
+    descriptor = BoardShim.get_board_descr(3)
+    data = np.zeros((2, descriptor["num_rows"]))
+    data[:, descriptor["timestamp_channel"]] = [100, 100.35]
+    data[:, descriptor["marker_channel"]] = [5, -9]
+    path = tmp_path / "gapped.csv"
+    np.savetxt(path, data, delimiter=",", fmt="%.6f")
+    path.write_bytes(path.read_bytes().rstrip(b"\n"))
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
+    events: Queue[dict[str, Any]] = Queue()
+    manager.add_listener(events)
+    result = manager.connect_recording(3, BrainFlowPlayback({0: path}), owner="alice")
+    try:
+        did = result["device_id"]
+        _wait_for(lambda: manager.status()["connections"][did]["samples_received"] == 2)
+        markers: list[float] = []
+        while len(markers) < 2:
+            frame = SignalFrame.model_validate(events.get(timeout=10)["frame"])
+            index = next(
+                i for i, ch in enumerate(frame.channels) if ch.measure_id == "event.marker"
+            )
+            markers.extend(signal_frame_channels(frame)[index])
+        assert markers == [5, -9]
+        assert manager.lost_devices() == []
+    finally:
+        manager.remove_listener(events)
+        manager.forget_biometrics("alice")
+
+
+def test_recording_cannot_supply_events_past_its_end(tmp_path: Path) -> None:
+    """A shorter source file invalidates the entire block before marker restoration."""
+    path = _file(tmp_path, 3)
+    block = DataFilter.read_file(str(path))
+    marker = BoardShim.get_marker_channel(3)
+    block[marker] = 0
+    path.write_bytes(b"".join(path.read_bytes().splitlines(keepends=True)[:-1]))
+    with ExitStack() as stack, pytest.raises(OSError, match="ended before"):
+        PlaybackMarkers(stack).restore(0, path, marker, block)
+    assert np.count_nonzero(block[marker]) == 0
+
+
+def test_native_line_limit_is_checked_before_parsing_fields(tmp_path: Path) -> None:
+    """An otherwise numeric sample split by the native line buffer must be refused."""
+    path = _file(tmp_path, 3)
+    sample = DataFilter.read_file(str(path))[:, :1]
+    marker = BoardShim.get_marker_channel(3)
+    line = path.read_bytes().splitlines(keepends=True)[0]
+    path.write_bytes(line.rjust(8191, b" "))
+    with ExitStack() as stack:
+        PlaybackMarkers(stack).restore(0, path, marker, sample)
+    path.write_bytes(line.rjust(8192, b" "))
+    with ExitStack() as stack, pytest.raises(OSError, match="native line limit"):
+        PlaybackMarkers(stack).restore(0, path, marker, sample)

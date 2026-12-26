@@ -1947,7 +1947,7 @@ class BrainFlowAdapter:
                         if state.layout.preset == 0
                         else board.get_board_data(preset=state.layout.preset)
                     )
-                    if self._playback is not None and data.size:
+                    if self._playback is not None:
                         preset = state.layout.preset
                         if preset not in marker_rows:
                             marker_rows[preset] = BoardShim.get_marker_channel(
