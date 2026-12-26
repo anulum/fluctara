@@ -10,12 +10,14 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
-from collections.abc import Iterator
-from contextlib import ExitStack
-from queue import Full, Queue
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
+from queue import Queue
+from threading import get_ident
+from types import CodeType
 from typing import Any, cast
-from unittest.mock import MagicMock
 
 import pytest
 from brainflow.board_shim import BoardShim, BrainFlowInputParams
@@ -29,9 +31,10 @@ from fluctara.devices.catalog import (
 )
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+from fluctara.devices.neuro.lsl_adapter import LslAdapter
 from fluctara.devices.neuro.synthetic import SyntheticHRConfig
 from fluctara.devices.orchestrator import (
-    DeviceConnection,
     DeviceOrchestrator,
 )
 from fluctara.evs.scorer import EVSScorer
@@ -39,12 +42,49 @@ from tests.unit._optional import must
 from tests.unit.sensory_contracts import contract
 
 
-def _insert(mgr: DeviceOrchestrator, device_id: str, owner: str | None) -> None:
-    """Insert a thread-free connection so owner scoping is deterministic."""
-    info = DEVICE_CATALOG[DeviceType.SYNTHETIC_HR]
-    mgr._connections[device_id] = DeviceConnection(
-        device_info=info, device_id=device_id, owner=owner
-    )
+@contextmanager
+def _at_entry(observe: Callable[[CodeType], None], *methods: CodeType) -> Iterator[None]:
+    """Observe real method entries on the calling thread without replacing the methods."""
+    caller = get_ident()
+
+    def entered(code: CodeType, _offset: int) -> None:
+        if get_ident() == caller:
+            observe(code)
+
+    monitor = sys.monitoring
+    tool = next(number for number in (3, 4) if monitor.get_tool(number) is None)
+    monitor.use_tool_id(tool, "device lifecycle checks")
+    try:
+        monitor.register_callback(tool, monitor.events.PY_START, entered)
+        for method in methods:
+            monitor.set_local_events(tool, method, monitor.events.PY_START)
+        yield
+    finally:
+        monitor.clear_tool_id(tool)
+        monitor.free_tool_id(tool)
+
+
+def _connect_hr(mgr: DeviceOrchestrator, owner: str | None) -> str:
+    """Keep a real connection but stop timer ticks before testing ordered frame delivery."""
+    key: str = mgr.connect(DeviceType.SYNTHETIC_HR, owner=owner)["device_id"]
+    generator = must(mgr._connections[key].synthetic)
+    generator.stop()
+    assert not generator.is_running
+    return key
+
+
+def _interval(mgr: DeviceOrchestrator, key: str, owner: str | None, ms: float) -> None:
+    """Supply one known interval without racing the generator's next tick."""
+    frame = SignalFrameFactory(
+        stream_id=f"heart.{key}",
+        source_id=key,
+        source_kind="synthetic.hr",
+        channels=[SignalChannel("rr", "heart.rr", "ms")],
+        sample_rate_hz=1,
+        epoch_id="heart-epoch",
+        simulated=True,
+    ).build([[ms]], ticks=0, sequence=1)
+    mgr.ingest_frame(key, frame, owner=owner)
 
 
 def test_list_catalog_returns_all() -> None:
@@ -96,16 +136,16 @@ def test_a_device_without_paths_reports_not_integrated() -> None:
         and info.device_type not in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
     ],
 )
-def test_physical_devices_without_an_adapter_never_open_a_board(
-    device_type: DeviceType, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_physical_devices_without_an_adapter_never_open_a_board(device_type: DeviceType) -> None:
     """A physical type without an implemented path fails closed, never streaming synthetic EEG."""
-    adapter = MagicMock()
-    monkeypatch.setattr("fluctara.devices.orchestrator.BrainFlowAdapter", adapter)
     mgr = DeviceOrchestrator()
-    with pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"):
+    calls: list[CodeType] = []
+    with (
+        _at_entry(calls.append, BrainFlowAdapter.__init__.__code__, LslAdapter.__init__.__code__),
+        pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"),
+    ):
         mgr.connect(device_type, owner="alice", capability_device_id="device_alpha")
-    adapter.assert_not_called()
+    assert calls == []
     assert mgr.status()["connections"] == {}
 
 
@@ -263,48 +303,48 @@ def test_data_routing_to_evs_engine() -> None:
 def test_disconnect_foreign_owner_raises_like_missing() -> None:
     """Another owner's disconnect raises like a missing id and removes nothing."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
+    alice = _connect_hr(mgr, "alice")
     with pytest.raises(KeyError):
-        mgr.disconnect("dev_alice", owner="mallory")
+        mgr.disconnect(alice, owner="mallory")
     # untouched — mallory's refused disconnect did not remove alice's device
-    assert "dev_alice" in mgr.status()["connections"]
+    assert alice in mgr.status()["connections"]
 
 
 def test_disconnect_owner_match_removes() -> None:
     """The owner's disconnect removes the device."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
-    mgr.disconnect("dev_alice", owner="alice")
-    assert "dev_alice" not in mgr.status()["connections"]
+    alice = _connect_hr(mgr, "alice")
+    mgr.disconnect(alice, owner="alice")
+    assert alice not in mgr.status()["connections"]
 
 
 def test_disconnect_none_owner_is_trusted() -> None:
     """The trusted in-process disconnect ignores the owner."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
+    alice = _connect_hr(mgr, "alice")
     # the trusted in-process path disconnects regardless of owner
-    mgr.disconnect("dev_alice")
-    assert "dev_alice" not in mgr.status()["connections"]
+    mgr.disconnect(alice)
+    assert alice not in mgr.status()["connections"]
 
 
 def test_status_scoped_by_owner() -> None:
     """Status lists only the given owner's devices, or all for a trusted caller."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
-    _insert(mgr, "dev_bob", owner="bob")
-    assert set(mgr.status(owner="alice")["connections"]) == {"dev_alice"}
-    assert set(mgr.status(owner="bob")["connections"]) == {"dev_bob"}
+    alice = _connect_hr(mgr, "alice")
+    bob = _connect_hr(mgr, "bob")
+    assert set(mgr.status(owner="alice")["connections"]) == {alice}
+    assert set(mgr.status(owner="bob")["connections"]) == {bob}
     # trusted caller sees both
-    assert set(mgr.status()["connections"]) == {"dev_alice", "dev_bob"}
+    assert set(mgr.status()["connections"]) == {alice, bob}
 
 
 def test_latest_data_scoped_by_owner() -> None:
     """Latest data is kept per owner."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
-    _insert(mgr, "dev_bob", owner="bob")
-    mgr._on_device_data("dev_alice", {"hr_rr_ms": 800.0})
-    mgr._on_device_data("dev_bob", {"hr_rr_ms": 900.0})
+    alice = _connect_hr(mgr, "alice")
+    bob = _connect_hr(mgr, "bob")
+    _interval(mgr, alice, "alice", 800.0)
+    _interval(mgr, bob, "bob", 900.0)
     assert must(mgr.latest_data(owner="alice"))["hr_rr_ms"] == 800.0
     assert must(mgr.latest_data(owner="bob"))["hr_rr_ms"] == 900.0
     # a caller with no device of their own sees nothing
@@ -316,16 +356,16 @@ def test_latest_data_scoped_by_owner() -> None:
 def test_owner_of() -> None:
     """The owner of a device is reported, or None for an unknown id."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
-    assert mgr.owner_of("dev_alice") == "alice"
+    alice = _connect_hr(mgr, "alice")
+    assert mgr.owner_of(alice) == "alice"
     assert mgr.owner_of("nonexistent") is None
 
 
 def test_on_device_data_unowned_skips_owner_map() -> None:
     """Data from an unowned device updates only the global sample."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_trusted", owner=None)
-    mgr._on_device_data("dev_trusted", {"hr_rr_ms": 750.0})
+    trusted = _connect_hr(mgr, None)
+    _interval(mgr, trusted, None, 750.0)
     # global blob is updated; no per-owner entry accrues for an unowned device
     assert must(mgr.latest_data())["hr_rr_ms"] == 750.0
     assert mgr._owner_latest == {}
@@ -439,41 +479,47 @@ def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
 def test_forget_biometrics_clears_the_owners_cached_frames_from_a_synthetic_stream() -> None:
     """Withdrawal clears the owner's latest frames even when no physical stream remains."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_alice", owner="alice")
-    mgr._connections["dev_alice"].synthetic = MagicMock()
-    _insert(mgr, "dev_bob", owner="bob")
-    mgr._on_device_data("dev_bob", {"hr_rr_ms": 900.0})
-    mgr._on_device_data("dev_alice", {"hr_rr_ms": 800.0})
+    alice = _connect_hr(mgr, "alice")
+    bob = _connect_hr(mgr, "bob")
+    _interval(mgr, bob, "bob", 900.0)
+    _interval(mgr, alice, "alice", 800.0)
 
-    # Nothing physical to stop; the owner's sample and the global sample are both cleared.
+    assert must(mgr.latest_data())["device_id"] == alice
+    assert must(mgr.latest_data(owner="alice"))["hr_rr_ms"] == 800.0
+    assert "rr" in mgr.status()["connections"][alice]["recent_signals"]
     assert mgr.forget_biometrics("alice") == 1
     assert mgr.latest_data(owner="alice") is None
     assert mgr.latest_data() is None
     assert must(mgr.latest_data(owner="bob"))["hr_rr_ms"] == 900.0
-    assert set(mgr.status()["connections"]) == {"dev_alice", "dev_bob"}
+    assert set(mgr.status()["connections"]) == {alice, bob}
+    assert mgr.status()["connections"][alice]["recent_signals"] == {}
     # A second withdrawal finds nothing left to clear.
     assert mgr.forget_biometrics("alice") == 0
 
 
-def test_a_loss_reported_after_a_deliberate_disconnect_records_nothing() -> None:
-    """A stream loss that loses the race to ``disconnect`` stops and records nothing more."""
-    mgr = DeviceOrchestrator()
-    adapter = MagicMock()
-    _insert(mgr, "dev_alice", owner="alice")
-    mgr._connections["dev_alice"].adapter = adapter
-    mgr.disconnect("dev_alice", owner="alice")
-    adapter.disconnect.assert_called_once()
-
-    mgr._on_device_lost("dev_alice", "transport_error")
-
-    adapter.disconnect.assert_called_once()
+def test_a_loss_reported_after_a_deliberate_disconnect_records_nothing(
+    serial_connection: tuple[DeviceOrchestrator, dict[str, Any], BoardShim],
+) -> None:
+    """A late loss must neither release the serial adapter twice nor record a failure."""
+    mgr, result, board = serial_connection
+    key = result["device_id"]
+    releases: list[CodeType] = []
+    disconnect = BrainFlowAdapter.disconnect.__code__
+    with _at_entry(releases.append, disconnect):
+        mgr.disconnect(key, owner="alice")
+        assert releases == [disconnect]
+        assert not board.is_prepared()
+        mgr._on_device_lost(key, "transport_error")
+    assert releases == [disconnect]
+    assert not board.is_prepared()
+    assert mgr.latest_data(owner="alice") is None
     assert mgr.lost_devices() == []
 
 
 def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
     """A canonical frame is projected to the legacy channel fields."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_frame", owner="alice")
+    key = _connect_hr(mgr, "alice")
     coordinator = ClosedLoopCoordinator()
     coordinator.configure(evs=EVSScorer())
     mgr.set_coordinator(coordinator)
@@ -490,7 +536,7 @@ def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
 
     coordinator.start()
     try:
-        mgr._on_device_data("dev_frame", frame)
+        mgr._on_device_data(key, frame)
         (receipt,) = coordinator.trust_receipts()
         (stream,) = coordinator.evs_streams()
     finally:
@@ -499,7 +545,7 @@ def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
     latest = must(mgr.latest_data(owner="alice"))
     assert latest["frame"]["schema"] == "fluctara.frame.v1"
     assert latest["eeg_channels"] == [[1.0, 2.0]]
-    assert latest["device_id"] == "dev_frame"
+    assert latest["device_id"] == key
     assert receipt["source_kind"] == "replay.fixture"
     assert receipt["source_simulated"] is True
     assert receipt["admission"] == "admit"
@@ -508,22 +554,26 @@ def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
 
 
 def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:
-    """A listener that stays full and then fails is counted as a drop."""
+    """A consumer wins the eviction race without disrupting the next listener."""
     mgr = DeviceOrchestrator()
-    _insert(mgr, "dev_x", owner=None)
+    key = _connect_hr(mgr, None)
 
-    class _BadQueue:
-        def put_nowait(self, item: object) -> None:
-            """Always report a full queue."""
-            raise Full
+    full: Queue[dict[str, Any]] = Queue(maxsize=1)
+    full.put_nowait({"hr_rr_ms": 900.0})
+    following: Queue[dict[str, Any]] = Queue()
+    mgr.add_listener(full)
+    mgr.add_listener(following)
+    drained: list[dict[str, Any]] = []
 
-        def get_nowait(self) -> object:
-            """Fail when the orchestrator tries to make room."""
-            raise RuntimeError("boom")
+    def consume(_code: CodeType) -> None:
+        # Drain the full queue just before the producer tries to evict its oldest item.
+        drained.append(full.get(block=False))
 
-    mgr.add_listener(cast("Queue[Any]", _BadQueue()))
-    # a misbehaving listener must not break the fan-out, and the lost sample is counted
-    mgr._on_device_data("dev_x", {"hr_rr_ms": 800.0})
+    with _at_entry(consume, Queue.get_nowait.__code__):
+        mgr._on_device_data(key, {"hr_rr_ms": 800.0})
+    assert drained == [{"hr_rr_ms": 900.0}]
+    assert full.empty()
+    assert following.get_nowait()["hr_rr_ms"] == 800.0
     assert must(mgr.latest_data())["hr_rr_ms"] == 800.0
     assert mgr.listener_drops == 1
 
