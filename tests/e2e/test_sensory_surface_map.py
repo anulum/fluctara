@@ -40,25 +40,27 @@ def test_local_surface_review(tmp_path: Path, public_page: Page, width: int) -> 
         organs[name] = {"metrics": metrics, **surfaces}
     path = tmp_path / "review.html"
     write_map(path, {"basis": basis[:3, :3].tolist(), "organs": organs})
-    page = public_page
-    page.context.set_offline(True)
-    page.set_viewport_size({"width": width, "height": 850})
-    page.goto(path.as_uri())
-    expect(page.locator("#title")).to_have_text("Pečeň")
-    expect(page.locator("#distance")).to_have_text("6,00 mm")
-    expect(page.locator("#coordinates")).to_contain_text("5 · 8 · 5")
-    page.locator("#cutoff").fill("3")
-    expect(page.locator("#count")).to_have_text("1 z 57 bodov")
-    page.locator("#in").click()
-    expect(page.locator("#ratio")).to_have_text("1,5×")
-    page.locator("#direction").select_option("reference")
-    expect(page.locator("#distance")).to_have_text("0,00 mm")
-    expect(page.locator("#maximum")).to_have_text("6,00 mm")
-    expect(page.locator("#count")).to_have_text("0 z 56 bodov")
-    page.get_by_role("button", name="Srdce").click()
-    expect(page.locator("#maximum")).to_have_text("0,00 mm")
-    expect(page.locator("#count")).to_have_text("56 z 56 bodov")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    browser = public_page.context.browser
+    assert browser
+    with browser.new_context(reduced_motion="reduce", offline=True) as context:
+        page = context.new_page()
+        page.set_viewport_size({"width": width, "height": 850})
+        page.goto(path.as_uri())
+        expect(page.locator("#title")).to_have_text("Pečeň")
+        expect(page.locator("#distance")).to_have_text("6,00 mm")
+        expect(page.locator("#coordinates")).to_contain_text("5 · 8 · 5")
+        page.locator("#cutoff").fill("3")
+        expect(page.locator("#count")).to_have_text("1 z 57 bodov")
+        page.locator("#in").click()
+        expect(page.locator("#ratio")).to_have_text("1,5×")
+        page.locator("#direction").select_option("reference")
+        expect(page.locator("#distance")).to_have_text("0,00 mm")
+        expect(page.locator("#maximum")).to_have_text("6,00 mm")
+        expect(page.locator("#count")).to_have_text("0 z 56 bodov")
+        page.get_by_role("button", name="Srdce").click()
+        expect(page.locator("#maximum")).to_have_text("0,00 mm")
+        expect(page.locator("#count")).to_have_text("56 z 56 bodov")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_url: str) -> None:
@@ -245,3 +247,121 @@ def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_ur
         assert not requests
     finally:
         page.context.close()
+
+
+def test_registered_scan_calibration(
+    tmp_path: Path, public_page: Page, public_site_url: str
+) -> None:
+    """A change inside the same skin must invalidate the old registered profile."""
+    import gzip
+    import hashlib
+    import json
+    import struct
+    import subprocess
+    import sys
+
+    from playwright.sync_api import expect
+
+    from fluctara.sensory_atlas import reference_pack
+    from tests.unit.sensory_contracts import validate_report
+
+    header, payload = reference_pack("body").split(b"\n", 1)
+    skin = json.loads(header)["layers"][-1]
+    assert skin["title"] == "Skin"
+    packed = gzip.decompress(payload)
+    end = len(packed) - 2 * skin["indices"]
+    vertices = packed[end - 6 * skin["vertices"] : end]
+    surface = tmp_path / "skin.obj"
+    with surface.open("w", encoding="ascii") as stream:
+        for x, y, z in struct.iter_unpack("<hhh", vertices):
+            stream.write(f"v {x / 16} {-y / 16} {z / 16}\n")
+        for a, b, c in struct.iter_unpack("<HHH", packed[end:]):
+            stream.write(f"f {a + 1} {b + 1} {c + 1}\n")
+
+    script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
+    organ = tmp_path / "heart.obj"
+    scans = []
+    for x in (11, 12):
+        path = tmp_path / str(x) / "body.obj"
+        path.parent.mkdir()
+        organ.write_text(f"v {x} 0 0\nv 20 0 0\nv 10 20 0\nf 1 2 3\n")
+        subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script),
+                str(surface),
+                str(path),
+                "--aligned",
+                "--organ",
+                f"Heart={organ}",
+            ],
+            check=True,
+            timeout=60,
+        )
+        scans.append(path)
+    first, second = scans
+    assert first.read_bytes() != second.read_bytes()
+    assert first.stat().st_size == second.stat().st_size
+    assert (
+        first.read_bytes().replace(b"v 11.00000 0.00000 0.00000\n", b"v 12.00000 0.00000 0.00000\n")
+        == second.read_bytes()
+    )
+
+    browser = public_page.context.browser
+    assert browser
+    with browser.new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(public_site_url + "/sensory/")
+        page.locator(".volume-toggle").click()
+        scan = page.get_by_label("Body scan OBJ")
+        profile = page.get_by_label("Calibration file")
+        save = page.get_by_role("button", name="Save calibration")
+        scan.set_input_files(first)
+        page.get_by_text("1719 mm tall · OBJ units mm", exact=False).wait_for()
+        page.context.set_offline(True)
+
+        def export(path: Path) -> Path:
+            with page.expect_download() as download:
+                save.click()
+            result = download.value.path()
+            report = json.loads(result.read_bytes())
+            validate_report("sensory-calibration", report)
+            assert report["identity"] == ".".join(
+                map(str, hashlib.sha256(path.read_bytes()).digest())
+            )
+            assert list(report["sites"]) == ["chest-ecg"]
+            return result
+
+        def switch(path: Path) -> None:
+            previous = profile.element_handle()
+            assert previous
+            scan.set_input_files(path)
+            page.wait_for_function("input => !input.isConnected", arg=previous)
+            inspect_site()
+            expect(page.get_by_role("button", name="Reset site")).to_be_disabled()
+            save.click()
+            page.get_by_text("Place a sensor first").wait_for()
+
+        def inspect_site() -> None:
+            page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+            page.get_by_role("button", name="Inspect depth").click()
+
+        def place(key: str) -> None:
+            page.locator(".volume-scene canvas").last.press(key)
+            page.get_by_role("button", name="Place on skin").click()
+
+        inspect_site()
+        place("Shift+ArrowRight")
+        original = export(first)
+        switch(second)
+        place("Shift+ArrowLeft")
+        other = export(second)
+        assert json.loads(original.read_bytes())["sites"] != json.loads(other.read_bytes())["sites"]
+        profile.set_input_files(original)
+        page.get_by_text("No changes", exact=False).wait_for()
+        assert export(second).read_bytes() == other.read_bytes()
+        switch(first)
+        profile.set_input_files(original)
+        page.get_by_text("Restored sites", exact=False).wait_for()
+        assert export(first).read_bytes() == original.read_bytes()
