@@ -115,11 +115,14 @@ jobs:
             tests/e2e/test_holonomic_atlas.py tests/e2e/test_sensory_atlas_bundle_offline.py \
             tests/e2e/test_atlas_projection.py tests/e2e/test_sensory_surface_map.py \
             tests/e2e/test_public_sensory_page.py tests/e2e/test_public_share.py tests/e2e/test_purchase_recovery.py \
-            tests/e2e/test_public_journey_gate.py tests/e2e/qualify_sleep_observation_panel.py -q -rs --timeout=300 \
+            tests/e2e/test_public_journey_gate.py tests/e2e/qualify_sleep_observation_panel.py \
+            tests/unit/test_compare_sensory_masks.py tests/unit/test_sensory_ct.py \
+            tests/unit/test_sensory_mask_comparison_schema.py tests/unit/test_sensory_motion_validation.py \
+            -q -rs --timeout=300 \
             2>&1 | tee smoke_out.txt
           test "${PIPESTATUS[0]}" -eq 0
           if grep -qE "skipped" smoke_out.txt; then
-            echo "::error::panel smoke skipped — chromium/e2e provisioning failed in CI"
+            echo "::error::browser or NIfTI checks skipped — verify browser test dependencies"
             exit 1
           fi
         timeout-minutes: 20

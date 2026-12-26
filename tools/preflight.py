@@ -272,6 +272,14 @@ BROWSER_TEST_FILES: tuple[str, ...] = (
 #: Browser qualifications the browser-smoke job also runs; pytest never collects them
 #: from ``tests/`` because their names do not start with ``test_``.
 BROWSER_QUALIFICATION_FILES: tuple[str, ...] = ("tests/e2e/qualify_sleep_observation_panel.py",)
+#: The browser lock includes NiBabel. Also run these modules there with skips
+#: forbidden, while keeping them in the normal unit and coverage suites.
+NIFTI_TEST_FILES: tuple[str, ...] = (
+    "tests/unit/test_compare_sensory_masks.py",
+    "tests/unit/test_sensory_ct.py",
+    "tests/unit/test_sensory_mask_comparison_schema.py",
+    "tests/unit/test_sensory_motion_validation.py",
+)
 _WITHOUT_BROWSER_TESTS = [f"--ignore={path}" for path in BROWSER_TEST_FILES]
 
 PYTEST_GATE: tuple[str, list[str], Path] = (
@@ -320,6 +328,7 @@ BROWSER_GATE: tuple[str, list[str], Path] = (
         "pytest",
         *BROWSER_TEST_FILES,
         *BROWSER_QUALIFICATION_FILES,
+        *NIFTI_TEST_FILES,
         "-q",
         "-rs",
         "--timeout=300",

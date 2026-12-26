@@ -129,8 +129,12 @@ class TestGateRoster:
         # Join backslash continuations first, as the shell (and the command-parity audit) does.
         joined = re.sub(r"\\\n\s*", " ", workflow)
         command = next(line for line in joined.splitlines() if "pytest tests/e2e/" in line)
-        files = [*preflight.BROWSER_TEST_FILES, *preflight.BROWSER_QUALIFICATION_FILES]
-        assert re.findall(r"tests/e2e/\w+\.py", command) == files
+        files = [
+            *preflight.BROWSER_TEST_FILES,
+            *preflight.BROWSER_QUALIFICATION_FILES,
+            *preflight.NIFTI_TEST_FILES,
+        ]
+        assert re.findall(r"tests/(?:e2e|unit)/\w+\.py", command) == files
         _, cmd, _ = preflight.BROWSER_GATE
         assert cmd[3:] == [*files, "-q", "-rs", "--timeout=300"]
         assert "--timeout=300" in command and "-rs" in command
