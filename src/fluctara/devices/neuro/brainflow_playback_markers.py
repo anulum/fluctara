@@ -53,6 +53,17 @@ class PlaybackMarkers:
     def restore(self, preset: int, path: Path, marker: int, data: Any) -> None:
         """Restore a block in place only when all non-marker rows match the file.
 
+        Parameters
+        ----------
+        preset : int
+            BrainFlow preset whose reader tracks the current file position.
+        path : Path
+            Original recording for this preset.
+        marker : int
+            Row index of the events to restore from the recording.
+        data : Any
+            Writable native block with channels in rows and samples in columns.
+
         Raises
         ------
         OSError

@@ -205,7 +205,7 @@ class DeviceOrchestrator:
 
         Parameters
         ----------
-        queue : Queue
+        queue : Queue[Any]
             Destination for projected samples. Registering it twice is idempotent.
         owner : str | None
             Receive only this account's connections. Omit for trusted in-process use.
@@ -425,6 +425,11 @@ class DeviceOrchestrator:
     ) -> dict[str, Any]:
         """Replay a local recording under its owner's active biometric grant.
 
+        The access check raises ``BiometricChoiceRequiredError`` without an
+        active grant and ``LocalHardwareRuntimeRequiredError`` on a hosted
+        runtime. The adapter can reject an unsupported preset or montage
+        with ``ValueError`` before starting the stream.
+
         Parameters
         ----------
         board_id : int
@@ -445,12 +450,8 @@ class DeviceOrchestrator:
 
         Raises
         ------
-        BiometricChoiceRequiredError
-            The owner or active grant is missing.
-        LocalHardwareRuntimeRequiredError
-            File playback is disabled on this runtime.
-        ValueError
-            The board, preset or recording request is unsupported.
+        RequestRefusal
+            The recording request is malformed or the board has no audited playback path.
         """
         self._require_recording_access(owner)
         if type(board_id) is not int or not isinstance(playback, BrainFlowPlayback):
@@ -779,6 +780,8 @@ class DeviceOrchestrator:
         BiometricChoiceRequiredError
             If ``device_id`` is a physical connection and its owner lacks an
             active ``PUR-BIOMETRIC`` grant.
+        RequestRefusal
+            The connection is playing a recording and cannot accept external frames.
         """
         projected = signal_frame_to_device_data(frame)
         with self._lock:
