@@ -125,15 +125,24 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
             upload.set_input_files(path)
             expect(review.locator("#message")).to_contain_text("Could not load")
             expect(review.locator("#review")).to_be_hidden()
-        invalid = copy.deepcopy(metrics)
-        invalid["hausdorff_mm"] = 12
-        for bad in [{**organ, "metrics": invalid}, {**organ, "reference": "/////////////w=="}]:
+        missing = copy.deepcopy(metrics)
+        del missing["candidate_components"]
+        for bad in [
+            {**organ, "metrics": {**metrics, "hausdorff_mm": 12}},
+            {**organ, "metrics": missing},
+            {**organ, "metrics": {**metrics, "candidate_components": -1}},
+            {**organ, "metrics": {**metrics, "reference_components": 1.5}},
+            {**organ, "metrics": {**metrics, "reference_components": 57}},
+            {**organ, "reference": " " + surfaces["reference"]},
+            {**organ, "reference": "/////////////w=="},
+        ]:
             block = json.dumps({**data, "organs": {"Heart": bad}})
             path.write_text(
                 f'<script id="data" type="application/json">{block}</script>', encoding="utf-8"
             )
             upload.set_input_files(path)
             expect(review.locator("#message")).to_contain_text("Could not load")
+            expect(review.locator("#review")).to_be_hidden()
         path.write_text(original, encoding="utf-8")
         upload.set_input_files(path)
         expect(review.locator("#distance")).to_have_text("3.00 mm")
