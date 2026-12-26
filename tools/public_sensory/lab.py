@@ -15,7 +15,6 @@ from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import DeviceInfo, DeviceType, IntegrationStatus
 from tools.public_sensory.lab_catalog import (
     LAB_SCHEMA_VERSION,
-    SHA256_RE,
     TIER1_MAX_LATENCY_MS,
 )
 from tools.public_sensory.lab_dossiers_rigs import (
@@ -23,7 +22,6 @@ from tools.public_sensory.lab_dossiers_rigs import (
     build_qualification_dossiers,
     build_rig_builder_payload,
     build_rig_loop_rules,
-    is_safe_record_url,
 )
 from tools.public_sensory.lab_views import (
     build_cranial_views_payload,
@@ -62,43 +60,46 @@ def _validate_dossiers_section(
 
     if not isinstance(dossiers, Mapping):
         raise ValueError("lab.qualification_dossiers must be a mapping")
-    expected = {dt.value for dt in catalog}
-    if set(dossiers.keys()) != expected:
+    expected = build_qualification_dossiers(catalog, records)
+    if dossiers.keys() != expected.keys():
         raise ValueError("lab.qualification_dossiers must cover every DEVICE_CATALOG entry")
 
-    for dt, info in catalog.items():
-        entry = dossiers[dt.value]
+    for key, source in expected.items():
+        entry = dossiers[key]
         if not isinstance(entry, Mapping):
-            raise ValueError(f"lab.qualification_dossiers[{dt.value!r}] must be a mapping")
-        verified = entry.get("verified") is True
-        measured = entry.get("measured")
-        if verified:
-            rec = records.get(dt)
-            if (
-                info.integration is not IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
-                or rec is None
-                or not rec.qualified
-            ):
-                raise ValueError(
-                    f"lab dossier {dt.value!r} cannot claim verified hardware qualification "
-                    "without a qualified QualificationRecord"
-                )
-            if not isinstance(measured, Mapping):
-                raise ValueError(f"lab dossier {dt.value!r} verified record missing measured data")
-            digest = str(measured.get("evidence_sha256", ""))
-            url = str(measured.get("record_url", ""))
-            if not SHA256_RE.match(digest) or not is_safe_record_url(url):
-                raise ValueError(
-                    f"lab dossier {dt.value!r} requires a 64-hex SHA-256 digest and safe record_url"
-                )
-        elif measured is not None:
+            raise ValueError(f"lab.qualification_dossiers[{key!r}] must be a mapping")
+        _validate_bench_measurements(key, entry, source)
+        if not _same_fields(entry, source):
+            raise ValueError(f"lab dossier {key!r} must match its evidence")
+
+
+def _validate_bench_measurements(
+    key: str, entry: Mapping[str, object], source: Mapping[str, object]
+) -> None:
+    """Reject benchmarks copied from another record or claimed before qualification."""
+    measured = entry.get("measured")
+    if entry.get("verified") is True:
+        if source["verified"] is not True:
             raise ValueError(
-                f"lab dossier {dt.value!r} must not fabricate measured bench metrics before rung 4"
+                f"lab dossier {key!r} cannot claim verified hardware qualification "
+                "without a qualified QualificationRecord"
             )
+        if not isinstance(measured, Mapping):
+            raise ValueError(f"lab dossier {key!r} verified record missing measured data")
+        original = source["measured"]
+        if not isinstance(original, Mapping) or not _same_fields(measured, original):
+            raise ValueError(
+                f"lab dossier {key!r} must match the record's 64-hex SHA-256 digest, "
+                "record_url and measurements"
+            )
+    elif measured is not None:
+        raise ValueError(
+            f"lab dossier {key!r} must not fabricate measured bench metrics before rung 4"
+        )
 
 
-def _same_route(actual: object, expected: Mapping[str, object]) -> bool:
-    """Compare flat JSON records without equating a boolean to an integer."""
+def _same_fields(actual: object, expected: Mapping[str, object]) -> bool:
+    """Compare JSON fields and distinguish a boolean from an integer of equal value."""
     return (
         isinstance(actual, Mapping)
         and actual == expected
@@ -116,7 +117,7 @@ def _validate_rig_routes(rules: object, loops: Sequence[Mapping[str, object]]) -
         if (
             not isinstance(key, str)
             or key not in expected
-            or not _same_route(rule, expected.pop(key))
+            or not _same_fields(rule, expected.pop(key))
         ):
             raise ValueError(f"lab.rig_builder.loop_rules drifted for {key!r}")
 
@@ -127,7 +128,7 @@ def _validate_simulator_routes(routes: object, loops: Sequence[Mapping[str, obje
     if not isinstance(routes, Mapping) or routes.keys() != expected.keys():
         raise ValueError("lab.loop_simulator.loops must contain all published loop IDs")
     for key, route in expected.items():
-        if not _same_route(routes[key], route):
+        if not _same_fields(routes[key], route):
             raise ValueError(f"lab.loop_simulator.loops drifted for {key!r}")
 
 

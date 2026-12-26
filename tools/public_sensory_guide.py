@@ -44,6 +44,7 @@ from tools.public_sensory_content import (
     PriceClass,
     QualificationRecord,
 )
+from tools.public_sensory_qualification import CLOUD_IMPORTS as CLOUD_IMPORTS
 
 #: Confirmed public contact address for "Missing your device?" (reuses site-wide contact).
 DEVICE_REQUEST_MAILTO: Final[str] = "protoscience@anulum.li"
@@ -173,14 +174,6 @@ class GoalSpec:
     excluded_devices: tuple[DeviceType, ...] = ()
 
 
-CLOUD_IMPORTS = {
-    DeviceType.FITBIT: "Google Health",
-    DeviceType.OURA_RING: "Oura",
-    DeviceType.WHOOP_BAND: "WHOOP",
-    DeviceType.WITHINGS: "Withings",
-}
-
-
 GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
     GoalSpec(
         id="hrv-breath",
@@ -298,12 +291,12 @@ def resolve_qualification(
         }
     rec = records.get(info.device_type)
     # A hardware receipt can document possession. Signal captures cannot qualify a cloud import.
-    url = rec.record_url if rec is not None and info.device_type not in CLOUD_IMPORTS else None
-    if rec is not None and rec.qualified and url:
+    url = rec.published_url if rec is not None and info.device_type not in CLOUD_IMPORTS else None
+    if rec is not None and rec.qualifies(info):
         rung = 4
     elif url:
         rung = 3
-    elif rec is not None and rec.unit_received_date:
+    elif rec is not None and rec.receipt_date:
         rung = 2
     else:
         rung = 1
@@ -313,7 +306,7 @@ def resolve_qualification(
         "total_rungs": 4,
         "stage_id": stage_id,
         "label": f"{rung}/4 · {stage_label}",
-        "unit_received_date": rec.unit_received_date if rec is not None else None,
+        "unit_received_date": rec.receipt_date if rec is not None else None,
         "record_url": url,
     }
 
@@ -582,12 +575,12 @@ def build_guide_payload(
     }
 
 
-def validate_guide_payload(
+def _validated_directory(
     guide: Mapping[str, object],
     catalog: Mapping[DeviceType, DeviceInfo],
-) -> None:
-    """Refuse guide payloads that recommend non-working devices or drop catalogue entries."""
-
+    records: Mapping[DeviceType, QualificationRecord],
+) -> dict[str, Mapping[str, object]]:
+    """Index each device once and bind its displayed ladder to the underlying record."""
     raw_dir = guide.get("device_directory")
     if not isinstance(raw_dir, Sequence) or isinstance(raw_dir, str):
         raise ValueError("guide.device_directory must be a sequence")
@@ -595,11 +588,30 @@ def validate_guide_payload(
     for entry in raw_dir:
         if not isinstance(entry, Mapping):
             raise ValueError("every guide.device_directory entry must be a mapping")
-        by_dt[str(entry["device_type"])] = entry
+        by_dt[str(entry.get("device_type", ""))] = entry
     expected_keys = {dt.value for dt in catalog}
-    if set(by_dt) != expected_keys:
+    if len(raw_dir) != len(expected_keys) or set(by_dt) != expected_keys:
         raise ValueError("guide.device_directory does not match DEVICE_CATALOG exactly")
 
+    for dt, info in catalog.items():
+        qualification = by_dt[dt.value].get("qualification")
+        if (
+            not isinstance(qualification, Mapping)
+            or type(qualification.get("rung")) is not int
+            or qualification != resolve_qualification(info, records)
+        ):
+            raise ValueError(f"guide qualification for {dt.value!r} must match its evidence")
+    return by_dt
+
+
+def validate_guide_payload(
+    guide: Mapping[str, object],
+    catalog: Mapping[DeviceType, DeviceInfo],
+    *,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> None:
+    """Refuse unsupported recommendations, qualification claims and catalogue drift."""
+    by_dt = _validated_directory(guide, catalog, records)
     raw_goals = guide.get("goals")
     if not isinstance(raw_goals, Sequence) or isinstance(raw_goals, str) or not raw_goals:
         raise ValueError("guide.goals must be a non-empty sequence")
@@ -709,6 +721,17 @@ def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> 
     directory = guide["device_directory"]
     assert isinstance(directory, Sequence)
     total_devices = len(directory)
+    advanced = any(
+        item["qualification"]["rung"] > 1 for item in directory if isinstance(item, Mapping)
+    )
+    ladder_note = (
+        "Implemented adapters start at rung 1. Each device shows the evidence available for it."
+        if advanced
+        else (
+            "Every implemented adapter sits at rung 1 today; published qualification records "
+            "advance the ladder automatically."
+        )
+    )
     ladder_items = "".join(
         f'<li class="rung-key"><span>{idx}</span> {escape(label, quote=False)}</li>'
         for idx, (_, label) in enumerate(QUALIFICATION_RUNGS, start=1)
@@ -723,8 +746,7 @@ def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> 
         f'<span class="count-status" id="dir-count" aria-live="polite">'
         f"Showing {total_devices} of {total_devices} catalogued devices</span></div>",
         f'<ol class="ladder-key" aria-label="Qualification ladder">{ladder_items}</ol>',
-        '<p class="guide-lede">Every implemented adapter sits at rung 1 today; published'
-        " qualification records advance the ladder automatically.</p>",
+        f'<p class="guide-lede">{ladder_note}</p>',
         '<div class="facet-bar" id="catalogue-controls">',
         '<label class="facet-search-wrap" for="guide-search"><span class="sr-only">Search'
         '</span><input type="search" id="guide-search" class="facet-search" '

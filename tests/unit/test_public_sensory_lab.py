@@ -449,3 +449,50 @@ def test_lab_route_sets_must_be_complete_and_order_independent() -> None:
     sim["loops"] = []
     with pytest.raises(ValueError, match="loop_simulator.loops"):
         validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("evidence_sha256", "b" * 64),
+        ("record_url", "/reliability/#different-record"),
+        ("latency_p99_ms", 12.0),
+        ("packet_loss_pct", False),
+        ("firmware_version", "new"),
+    ],
+)
+def test_verified_lab_measurements_must_match_the_source(field: str, value: object) -> None:
+    """Well-formed but unrelated evidence must not appear in a verified summary."""
+    snap = build_snapshot()
+    sites = snap["interfaces"]
+    loops = snap["loops"]
+    assert isinstance(sites, list) and isinstance(loops, list)
+    records = {
+        DeviceType.POLAR_H10: QualificationRecord(
+            unit_received_date="2026-12-04",
+            record_url="/reliability/#test-record",
+            qualified=True,
+            evidence_sha256=_VALID_SHA256,
+            latency_p99_ms=34.8,
+            packet_loss_pct=0.0,
+            firmware_version="fixture",
+        )
+    }
+    lab = build_lab_payload(DEVICE_CATALOG, sites, loops, records=records)
+    dossiers = lab["qualification_dossiers"]
+    assert isinstance(dossiers, dict)
+    dossiers["polar_h10"]["measured"][field] = value
+    with pytest.raises(ValueError, match="must match"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG, records=records)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("rung", 4), ("rung", True), ("verified", 0), ("bench_state", "verified")],
+)
+def test_dossier_cannot_bypass_record_checks_with_partial_status(field: str, value: object) -> None:
+    """The displayed ladder, verification flag and bench state come from the same record."""
+    lab = _fresh_lab()
+    lab["qualification_dossiers"]["polar_h10"][field] = value
+    with pytest.raises(ValueError, match="must match"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)

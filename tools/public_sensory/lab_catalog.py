@@ -9,22 +9,22 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
-from fluctara.devices.catalog import DeviceCategory, DeviceType
+from fluctara.devices.catalog import DeviceType
 from tools.public_sensory_content import (
     EEGO_MODELS,
     EXPLORE_MODELS,
     KNIGHT_MODELS,
     SYNCHRONI_MODELS,
 )
+from tools.public_sensory_qualification import BENCH_GATES_BY_CATEGORY as BENCH_GATES_BY_CATEGORY
+from tools.public_sensory_qualification import SHA256_RE as SHA256_RE
 
 LAB_SCHEMA_VERSION: Final[str] = "fluctara.sensory-lab.v1"
-SHA256_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
 
 QUALITY_ADMIT_THRESHOLD: Final[float] = 0.55
 TIER1_MAX_LATENCY_MS: Final[int] = 40
@@ -35,59 +35,6 @@ SIMULATOR_DISCLAIMER: Final[str] = (
     "Synthetic browser model — illustrates SensorProjector and ControlTrustGate "
     "behaviour; not live physiological measurement."
 )
-
-#: Prespecified hardware bench acceptance targets by device category.
-BENCH_GATES_BY_CATEGORY: Final[Mapping[str, Mapping[str, object]]] = {
-    DeviceCategory.EEG.value: {
-        "latency_p99_max_ms": 40.0,
-        "jitter_max_ms": 2.0,
-        "packet_loss_max_pct": 0.1,
-        "sample_rate_drift_max_ppm": 250,
-        "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)",
-    },
-    DeviceCategory.HR.value: {
-        "latency_p99_max_ms": 150.0,
-        "jitter_max_ms": 5.0,
-        "packet_loss_max_pct": 0.5,
-        "sample_rate_drift_max_ppm": 500,
-        "target_tier": "Tier 1 RSA / Tier 2 macro control",
-    },
-    DeviceCategory.BIOFEEDBACK.value: {
-        "latency_p99_max_ms": 150.0,
-        "jitter_max_ms": 8.0,
-        "packet_loss_max_pct": 0.5,
-        "sample_rate_drift_max_ppm": 500,
-        "target_tier": "Tier 2 autonomic & breath pacing",
-    },
-    DeviceCategory.FNIRS.value: {
-        "latency_p99_max_ms": 250.0,
-        "jitter_max_ms": 15.0,
-        "packet_loss_max_pct": 1.0,
-        "sample_rate_drift_max_ppm": 1000,
-        "target_tier": "Tier 2 slow haemodynamic context",
-    },
-    DeviceCategory.WEARABLE.value: {
-        "latency_p99_max_ms": 500.0,
-        "jitter_max_ms": 25.0,
-        "packet_loss_max_pct": 1.0,
-        "sample_rate_drift_max_ppm": 1000,
-        "target_tier": "Tier 2 recovery & session context",
-    },
-    DeviceCategory.METABOLIC.value: {
-        "latency_p99_max_ms": 5000.0,
-        "jitter_max_ms": 100.0,
-        "packet_loss_max_pct": 2.0,
-        "sample_rate_drift_max_ppm": 2000,
-        "target_tier": "Slow session metadata only",
-    },
-    DeviceCategory.HAPTIC.value: {
-        "latency_p99_max_ms": 40.0,
-        "jitter_max_ms": 3.0,
-        "packet_loss_max_pct": 0.1,
-        "sample_rate_drift_max_ppm": 250,
-        "target_tier": "Tier 1 somatic actuation (<40 ms)",
-    },
-}
 
 RIG_CATALOG_DEVICES: Final[tuple[DeviceType, ...]] = (
     DeviceType.POLAR_H10,

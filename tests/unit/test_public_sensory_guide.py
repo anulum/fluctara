@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
+from tools.public_sensory import build_lab_payload
 from tools.public_sensory_content import (
     LOOP_SPECS,
     QualificationRecord,
@@ -88,11 +89,74 @@ def test_qualification_ladder_advances_data_driven_across_all_four_rungs() -> No
             DeviceType.POLAR_H10: QualificationRecord(
                 unit_received_date="2026-12-10",
                 record_url="/evidence/polar-h10/",
+                evidence_sha256="a" * 64,
                 qualified=True,
             )
         },
     )
     assert r4["rung"] == 4 and r4["stage_id"] == "hardware_qualified"
+
+
+@pytest.mark.parametrize(
+    ("url", "digest", "expected"),
+    [
+        ("/reliability/#fixture", None, 3),
+        ("/reliability/#fixture", "a" * 63, 3),
+        ("/reliability/#fixture", "a" * 64 + "\n", 3),
+        ("/reliability/#fixture", "a" * 64, 4),
+        ("https://fluctara.com/reliability/#fixture", "1" * 64, 4),
+        ("http://example.invalid/record", "1" * 64, 2),
+        ("//example.invalid/record", "1" * 64, 2),
+        ("https://", "1" * 64, 2),
+        ("https://[invalid", "1" * 64, 2),
+        (" /reliability/", "1" * 64, 2),
+    ],
+)
+def test_guide_and_lab_require_the_same_evidence(
+    url: str, digest: str | None, expected: int
+) -> None:
+    """A qualification flag alone cannot turn a published link into a verified record."""
+    snapshot = build_snapshot()
+    sites = snapshot["interfaces"]
+    loops = snapshot["loops"]
+    assert isinstance(sites, list) and isinstance(loops, list)
+    records = {
+        DeviceType.POLAR_H10: QualificationRecord(
+            unit_received_date="2026-12-10",
+            record_url=url,
+            qualified=True,
+            evidence_sha256=digest,
+        )
+    }
+    guide = build_guide_payload(DEVICE_CATALOG, sites, loops, records=records)
+    lab = build_lab_payload(DEVICE_CATALOG, sites, loops, records=records)
+    directory = guide["device_directory"]
+    dossiers = lab["qualification_dossiers"]
+    assert isinstance(directory, list) and isinstance(dossiers, dict)
+    row = next(item for item in directory if item["device_type"] == "polar_h10")
+    qualification = row["qualification"]
+    dossier = dossiers["polar_h10"]
+    assert qualification["rung"] == dossier["rung"] == expected
+    assert qualification["record_url"] == (url if expected >= 3 else None)
+    assert dossier["verified"] is (expected == 4)
+    assert (dossier["measured"] is not None) is (expected == 4)
+    validate_guide_payload(guide, DEVICE_CATALOG, records=records)
+    assert (
+        "Every implemented adapter sits at rung 1"
+        not in render_catalogue_controls_and_research_html(guide)
+    )
+
+
+def test_export_refuses_a_guide_promotion_without_a_record() -> None:
+    """An edited directory row cannot upgrade a physical claim in the public map."""
+    snapshot = build_snapshot()
+    guide = snapshot["guide"]
+    assert isinstance(guide, dict)
+    directory = guide["device_directory"]
+    row = next(item for item in directory if item["device_type"] == "synthetic_eeg")
+    row["qualification"].update(rung=4, stage_id="hardware_qualified")
+    with pytest.raises(SensorySiteError, match="qualification"):
+        validate_snapshot(snapshot)
 
 
 def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None:

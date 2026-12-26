@@ -19,8 +19,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
-from fluctara.devices.catalog import SYNCHRONI_RECORDINGS, DeviceType, IntegrationStatus
+from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
+    SYNCHRONI_RECORDINGS,
+    DeviceType,
+    IntegrationStatus,
+)
 from fluctara.visualization.vocabulary import FIGURE_NAMES
+from tools.public_sensory_qualification import QualificationRecord as QualificationRecord
 
 PublicStatus = Literal["works_today", "simulated", "planned"]
 Direction = Literal["measures", "acts"]
@@ -35,27 +41,6 @@ PRICE_CLASS_LABELS: Mapping[PriceClass, str] = {
     "software": "Software / open protocol",
     "unknown": "Price unavailable",
 }
-
-
-@dataclass(frozen=True)
-class QualificationRecord:
-    """Published hardware-qualification state for one catalogued device.
-
-    Adding a record here automatically upgrades a device on the public
-    qualification ladder and populates its bench qualification dossier without
-    touching any template or generator logic.
-    """
-
-    unit_received_date: str | None = None
-    record_url: str | None = None
-    qualified: bool = False
-    latency_p50_ms: float | None = None
-    latency_p99_ms: float | None = None
-    jitter_ms: float | None = None
-    packet_loss_pct: float | None = None
-    tested_environment: str | None = None
-    firmware_version: str | None = None
-    evidence_sha256: str | None = None
 
 
 #: Data-driven hardware qualification records. Empty today: every implemented
@@ -181,7 +166,7 @@ PAGE_DESCRIPTION = (
 )
 HARDWARE_EVIDENCE_NOTICE = (
     "Hardware qualification requires independent evidence."
-    if any(record.qualified and record.record_url for record in QUALIFICATION_RECORDS.values())
+    if any(record.qualifies(DEVICE_CATALOG[dt]) for dt, record in QUALIFICATION_RECORDS.items())
     else "No physical device has been verified yet."
 )
 BOUNDARY_TEXT = (

@@ -26,7 +26,6 @@ from tools.public_sensory.lab_catalog import (
     RIG_PRESETS,
     RUNTIME_RIG_COMPONENTS,
     SAFETY_BOUNDARIES,
-    SHA256_RE,
 )
 from tools.public_sensory_content import (
     QUALIFICATION_RECORDS,
@@ -35,17 +34,12 @@ from tools.public_sensory_content import (
     QualificationRecord,
 )
 from tools.public_sensory_guide import (
-    CLOUD_IMPORTS,
     device_platforms,
     loop_source_sites,
     resolve_qualification,
 )
-
-
-def is_safe_record_url(url: str) -> bool:
-    """Return whether a qualification record URL is root-relative or HTTPS."""
-
-    return url.startswith("https://") or (url.startswith("/") and not url.startswith("//"))
+from tools.public_sensory_qualification import CLOUD_IMPORTS
+from tools.public_sensory_qualification import is_safe_record_url as is_safe_record_url
 
 
 def build_qualification_dossiers(
@@ -59,15 +53,7 @@ def build_qualification_dossiers(
         qual = resolve_qualification(info, records)
         rec = records.get(dt) if dt not in CLOUD_IMPORTS else None
         gates = dict(BENCH_GATES_BY_CATEGORY[info.category.value])
-        is_verified = (
-            info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
-            and rec is not None
-            and rec.qualified
-            and rec.record_url is not None
-            and rec.evidence_sha256 is not None
-            and bool(SHA256_RE.match(rec.evidence_sha256))
-            and is_safe_record_url(rec.record_url)
-        )
+        is_verified = qual["rung"] == 4
         measured: dict[str, object] | None = None
         if is_verified and rec is not None:
             measured = {
