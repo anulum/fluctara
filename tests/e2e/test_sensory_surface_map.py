@@ -20,6 +20,8 @@ from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from playwright.sync_api import Page
 
 
@@ -425,16 +427,53 @@ def test_phase_replay_viewers(tmp_path: Path, public_page: Page, public_site_url
     report.write_bytes(run("--verify-run", str(receipt)))
     validate_report("motion.validation", json.loads(report.read_bytes()))
 
+    def check(page: Page) -> None:
+        page.set_input_files("#file", report)
+        expect(page.locator("#source")).to_contain_text("Local comparison · reference 10")
+        expect(page.locator("#phase option")).to_have_text(["50", "70"])
+        expect(page.locator("#edge")).to_contain_text("reaches the image edge")
+        for phase, distance in (("50", "2.000 mm"), ("70", "4.000 mm")):
+            page.select_option("#phase", phase)
+            for metric in ("mean_mm", "hd95_mm"):
+                page.select_option("#metric", metric)
+                expect(page.locator("#chart strong")).to_have_text(
+                    [distance, "0.000 mm", "0.000 mm"]
+                )
+            page.select_option("#metric", "held_out_mean_mm")
+            expect(page.locator("#chart strong").last).to_have_text("2.000 mm")
+            expect(page.locator("#sample")).to_contain_text("2 check points")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_input_files("#file", receipt)
+        expect(page.locator("#message")).to_contain_text("Invalid comparison")
+        expect(page.locator("#review")).to_be_hidden()
+        expect(page.locator("#rows tr")).to_have_count(0)
+        expect(page.locator("#chart strong")).to_have_count(0)
+        page.set_input_files("#file", report)
+        expect(page.locator("#phase")).to_have_value("50")
+        expect(page.locator("#metric")).to_have_value("mean_mm")
+        expect(page.locator("#review")).to_be_visible()
+
+    _check_viewers(tmp_path, public_page, public_site_url, "validation", check)
+
+
+def _check_viewers(
+    tmp_path: Path,
+    public_page: Page,
+    public_site_url: str,
+    name: str,
+    check: Callable[[Page], None],
+) -> None:
+    """Disconnect before selecting any files, then repeat from the downloaded page."""
     browser = public_page.context.browser
     assert browser
     with browser.new_context(
         reduced_motion="reduce", viewport={"width": 375, "height": 820}
     ) as context:
         page = context.new_page()
-        page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
+        page.goto(public_site_url + f"/human-holonomic-atlas/{name}.html")
         with page.expect_download() as download:
             page.get_by_role("link", name="Save viewer offline").click()
-        local = tmp_path / "validation.html"
+        local = tmp_path / f"{name}.html"
         download.value.save_as(local)
         context.set_offline(True)
         requests: list[str] = []
@@ -449,28 +488,85 @@ def test_phase_replay_viewers(tmp_path: Path, public_page: Page, public_site_url
         for offline in (False, True):
             if offline:
                 page.goto(local.as_uri())
-            page.set_input_files("#file", report)
-            expect(page.locator("#source")).to_contain_text("Local comparison · reference 10")
-            expect(page.locator("#phase option")).to_have_text(["50", "70"])
-            expect(page.locator("#edge")).to_contain_text("reaches the image edge")
-            for phase, distance in (("50", "2.000 mm"), ("70", "4.000 mm")):
-                page.select_option("#phase", phase)
-                for metric in ("mean_mm", "hd95_mm"):
-                    page.select_option("#metric", metric)
-                    expect(page.locator("#chart strong")).to_have_text(
-                        [distance, "0.000 mm", "0.000 mm"]
-                    )
-                page.select_option("#metric", "held_out_mean_mm")
-                expect(page.locator("#chart strong").last).to_have_text("2.000 mm")
-                expect(page.locator("#sample")).to_contain_text("2 check points")
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            page.set_input_files("#file", receipt)
-            expect(page.locator("#message")).to_contain_text("Invalid comparison")
-            expect(page.locator("#review")).to_be_hidden()
-            expect(page.locator("#rows tr")).to_have_count(0)
-            expect(page.locator("#chart strong")).to_have_count(0)
-            page.set_input_files("#file", report)
-            expect(page.locator("#phase")).to_have_value("50")
-            expect(page.locator("#metric")).to_have_value("mean_mm")
-            expect(page.locator("#review")).to_be_visible()
+            check(page)
         assert not requests
+
+
+def test_frozen_cohort_viewers(tmp_path: Path, public_page: Page, public_site_url: str) -> None:
+    """Keep equal weight per optical/MRI pair even with different numbers of checks."""
+    import json
+    import subprocess
+    import sys
+    from typing import Any
+
+    from playwright.sync_api import expect
+
+    from tests.unit.sensory_contracts import contract, validate_report
+
+    root = Path(__file__).resolve().parents[2]
+    path = tmp_path / "batch.json"
+    receipt = tmp_path / "receipt.json"
+    report = tmp_path / "report.json"
+    cli = [sys.executable, "-B", str(root / "scripts/validate_sensory_cohort.py"), str(path)]
+    rng = np.random.default_rng(73)
+    cases: list[dict[str, Any]] = []
+    for subject in (1, 2):
+        fit = rng.uniform(-100, 100, (32, 3)).tolist()
+        checks = [[0, 0, 500], [0, 0, -500]][:subject]
+        cases.append(
+            dict(
+                reference=dict(subject=subject, acquisition=2 * subject, points=fit + checks),
+                target=dict(subject=subject, acquisition=2 * subject + 1),
+                fit_indices=list(range(32)),
+            )
+        )
+    batch = dict(
+        schema="fluctara.motion.plan.v1",
+        unit="mm",
+        reference_modality="optical",
+        target_modality="mri",
+        cases=cases,
+    )
+    contract("motion.plan").validate(batch)
+    path.write_text(json.dumps(batch), encoding="utf-8")
+    frozen = subprocess.run([*cli, "--freeze-plan"], capture_output=True, check=True, timeout=60)
+    validate_report("motion.plan-receipt", json.loads(frozen.stdout))
+    receipt.write_bytes(frozen.stdout)
+
+    for case in cases:
+        target = np.asarray(case["reference"]["points"]) + [5, -3, 8]
+        target[-1, 1] += 2 if len(target) == 33 else 8
+        case["target"]["points"] = target.tolist()
+    batch["schema"] = "fluctara.motion.pairs.v2"
+    contract("motion.pairs", version=2).validate(batch)
+    path.write_text(json.dumps(batch), encoding="utf-8")
+    verify = [*cli, "--require-plan", str(receipt)]
+    checked = subprocess.run(verify, capture_output=True, check=True, timeout=60)
+    contract("motion.cohort", version=2).validate(json.loads(checked.stdout))
+    report.write_bytes(checked.stdout)
+    cases[1]["reference"]["points"][-1][0] += 1
+    path.write_text(json.dumps(batch), encoding="utf-8")
+    drift = subprocess.run(verify, capture_output=True, check=False, timeout=60)
+    assert drift.returncode == 2 and not drift.stdout
+    assert b"does not match the frozen plan" in drift.stderr
+
+    def check(page: Page) -> None:
+        page.set_input_files("#file", report)
+        expect(page.locator("#protocol")).to_contain_text("Optical → MRI")
+        expect(page.locator("#protocol")).to_contain_text("Identity unverified")
+        expect(page.locator("#matches")).to_have_text("3")
+        expect(page.locator("#rows td:nth-child(2)")).to_have_text(["1", "2"])
+        # Pair means (2, 4) and maxima (2, 8) for both registration methods.
+        expect(page.locator("#chart strong")).to_have_text(["3.000 mm"] * 2)
+        page.select_option("#metric", "max")
+        expect(page.locator("#chart strong")).to_have_text(["5.000 mm"] * 2)
+        page.set_input_files("#file", receipt)
+        expect(page.locator("#message")).to_contain_text("Invalid cohort")
+        expect(page.locator("#review")).to_be_hidden()
+        expect(page.locator("#rows tr")).to_have_count(0)
+        expect(page.locator("#chart strong")).to_have_count(0)
+        page.set_input_files("#file", report)
+        expect(page.locator("#metric")).to_have_value("mean")
+        expect(page.locator("#chart strong")).to_have_text(["3.000 mm"] * 2)
+
+    _check_viewers(tmp_path, public_page, public_site_url, "cohort", check)

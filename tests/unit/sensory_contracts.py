@@ -16,9 +16,11 @@ from jsonschema import Draft202012Validator
 
 
 @cache
-def contract(name: str) -> Draft202012Validator:
+def contract(name: str, *, version: int = 1) -> Draft202012Validator:
     """Check each contract once and resolve only local definitions."""
-    file = Path(__file__).resolve().parents[2] / "schemas" / f"fluctara.{name}.v1.schema.json"
+    file = (
+        Path(__file__).resolve().parents[2] / "schemas" / f"fluctara.{name}.v{version}.schema.json"
+    )
     schema = json.loads(file.read_bytes())
     assert schema["$id"] == f"https://fluctara.com/schemas/{file.name}"
     Draft202012Validator.check_schema(schema)
