@@ -13,6 +13,9 @@
 # scikit-image 0.26 assigns array.shape in marching cubes, deprecated by NumPy 2.5.
 """Register segmented organs to one person's skin, in millimetres.
 
+Use a new output path in a private folder on a filesystem supporting hard
+links. The final name appears only after the complete OBJ has been written.
+
 Supply triangulated OBJ files with positive vertex indices. Both frames use
 X anatomical left, Y superior and Z anterior. Use --aligned only for a common
 physical frame. Otherwise --pairs takes JSON arrays "fit" and "check" of
@@ -83,7 +86,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
@@ -1391,14 +1396,23 @@ def main() -> None:
     if offset > 250000 or len(output) > 24 * 1024 * 1024:
         parser.error("Scan exceeds viewer limits")
     summary = json.dumps(report, allow_nan=False) if report is not None else None
-    with args.output.open("x", encoding="ascii", newline="\n") as out:
-        out.write(output)
+    # A truncated OBJ may still parse. Publish the closed file in a single
+    # no-replace operation on the destination filesystem, like write_map.
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as folder:
+        pending = Path(folder) / "scan.obj"
+        with pending.open("x", encoding="ascii", newline="\n") as out:
+            out.write(output)
+            out.flush()
+            os.fsync(out.fileno())
+        pending.chmod(0o600)
+        os.link(pending, args.output)
     if summary is not None:
         print(summary)
 
 
 def _cli() -> int:
     """Publish residuals only after export. Keep file and decoder errors local."""
+    invalid = (ValueError, ArithmeticError, RecursionError, np.linalg.LinAlgError)
     output = StringIO()
     try:
         with redirect_stdout(output):
@@ -1413,7 +1427,7 @@ def _cli() -> int:
         message = "Cannot read scan inputs or write the output file"
     except ImportError:
         message = "Missing registration dependency. Check the script requirements"
-    except ValueError, ArithmeticError, RecursionError, np.linalg.LinAlgError:
+    except invalid:
         message = "Invalid registration data. Check geometry, landmarks and tolerances"
     except Exception:
         # Optional image decoders have their own exception hierarchies.

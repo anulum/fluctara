@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -1002,6 +1004,12 @@ def test_swapped_pair_cannot_be_hidden_by_rotation(
     assert not out.exists()
 
 
+def test_registration_script_syntax() -> None:
+    """The standalone script advertises 3.12 even when the server formatter targets 3.14."""
+    script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
+    ast.parse(script.read_bytes(), feature_version=(3, 12))
+
+
 def test_registration_process_output(tmp_path: Path) -> None:
     """Keep private paths, invalid values and incomplete results off the console."""
     script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
@@ -1052,9 +1060,34 @@ def test_registration_process_output(tmp_path: Path) -> None:
     rejected("outside the skin bounds")
     assert not output.exists()
     organ.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    if os.name == "posix":
+        # Force a partial write in the child without changing the test worker's limits.
+        before = set(tmp_path.iterdir())
+        limited = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                "import resource, runpy, sys; sys.argv.pop(0); "
+                "resource.setrlimit(resource.RLIMIT_FSIZE, (32, 32)); "
+                "runpy.run_path(sys.argv[0], run_name='__main__')",
+                str(script),
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert limited.returncode == 2
+        assert not limited.stdout
+        assert limited.stderr.strip() == "Cannot read scan inputs or write the output file"
+        assert set(tmp_path.iterdir()) == before
     success = invoke(*args)
     assert success.returncode == 0
     assert "check maximum error" in success.stdout
+    if os.name == "posix":
+        assert output.stat().st_mode & 0o777 == 0o600
     saved = output.read_bytes()
     assert b"o FLUCTARA-Heart" in saved
     rejected("already exists")
