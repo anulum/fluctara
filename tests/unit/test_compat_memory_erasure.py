@@ -37,6 +37,7 @@ import ast
 import sys
 import types
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -890,7 +891,7 @@ def test_cloud_collab_gamification_marketplace_compat_erasure_via_public_routes(
 
 
 def _analytics_history(client: TestClient, user_id: str) -> list[dict[str, Any]]:
-    """Read the fixed historical session even after the default month has elapsed."""
+    """Read every session that the history window of the account's plan shows."""
     reply = client.get(
         f"/api/v3/analytics/sessions/history/{user_id}", params={"time_range": "all_time"}
     )
@@ -946,6 +947,8 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
     Base.metadata.create_all(engine)
 
     ids: dict[str, dict[str, str]] = {alice_id: {}, bob_id: {}}
+    # The free plan shows the sessions of the last days, so the session is one of today.
+    started = datetime.now(UTC) - timedelta(hours=1)
     try:
         # Seed all 8 overlapping stores strictly via public HTTP routes for Alice and Bob
         for c, uid in ((alice, alice_id), (bob, bob_id)):
@@ -1076,8 +1079,8 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
                     json={
                         "user_id": uid,
                         "protocol_type": "alpha",
-                        "started_at": "2026-11-24T10:00:00Z",
-                        "ended_at": "2026-11-24T10:20:00Z",
+                        "started_at": started.isoformat(),
+                        "ended_at": (started + timedelta(minutes=20)).isoformat(),
                         "duration_seconds": 1200,
                         "biometrics": {"hrv": 50.0},
                     },
