@@ -18,15 +18,13 @@ and the owner is never affected by another account."""
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Iterator
-from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from brainflow.board_shim import BoardShim, BrainFlowInputParams
+from brainflow.board_shim import BoardShim
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -36,6 +34,7 @@ from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit._freeeeg32 import freeeeg32_port
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -475,15 +474,8 @@ def _known_descriptor(catalogue_type: str = "muse_2") -> dict[str, Any]:
 @pytest.fixture
 def serial_endpoint() -> Iterator[tuple[str, BoardShim]]:
     """Observe the native FreeEEG32 session on a private serial endpoint."""
-    with ExitStack() as cleanup:
-        master, slave = os.openpty()
-        cleanup.callback(os.close, master)
-        cleanup.callback(os.close, slave)
-        params = BrainFlowInputParams()
-        params.serial_port = os.ttyname(slave)
-        board = BoardShim(DEVICE_CATALOG[DeviceType.FREEEEG32].board_id, params)
-        assert not board.is_prepared()
-        yield params.serial_port, board
+    with freeeeg32_port() as port:
+        yield port.path, port.board
 
 
 class TestPhysicalConnectThroughDescriptor:

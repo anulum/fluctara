@@ -13,11 +13,9 @@ are exercised in isolated interpreters in test_brainflow_unavailable.
 
 from __future__ import annotations
 
-import os
 import sys
 import threading
 from collections.abc import Iterator
-from contextlib import ExitStack
 from queue import Queue
 from types import CodeType
 from typing import Any
@@ -41,6 +39,7 @@ from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import brainflow_adapter
 from tests.unit._device_events import at_entry
+from tests.unit._freeeeg32 import FreeEEG32Port, freeeeg32_port
 
 #: A local BrainFlow path, which is what the adapter requires before it opens a board.
 _LOCAL_PATH = DevicePath(
@@ -66,20 +65,15 @@ def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> De
 
 
 @pytest.fixture
-def serial_board() -> Iterator[tuple[brainflow_adapter.BrainFlowAdapter, int, BoardShim]]:
+def serial_board() -> Iterator[tuple[brainflow_adapter.BrainFlowAdapter, FreeEEG32Port]]:
     """Attach the native FreeEEG32 driver to a local serial endpoint."""
-    with ExitStack() as cleanup:
-        master, slave = os.openpty()
-        cleanup.callback(os.close, master)
-        cleanup.callback(os.close, slave)
-        info = DEVICE_CATALOG[DeviceType.FREEEEG32]
-        params = BrainFlowInputParams()
-        params.serial_port = os.ttyname(slave)
-        board = BoardShim(info.board_id, params)
-        adapter = brainflow_adapter.BrainFlowAdapter(info)
-        adapter.connect(serial_port=params.serial_port)
-        cleanup.callback(adapter.disconnect)
-        yield adapter, master, board
+    with freeeeg32_port() as port:
+        adapter = brainflow_adapter.BrainFlowAdapter(DEVICE_CATALOG[DeviceType.FREEEEG32])
+        adapter.connect(serial_port=port.path)
+        try:
+            yield adapter, port
+        finally:
+            adapter.disconnect()
 
 
 @pytest.fixture
@@ -190,25 +184,21 @@ class TestBrainFlowAdapter:
         assert not board.is_prepared()
 
     def test_start_stream_and_poll_loop(
-        self, serial_board: tuple[brainflow_adapter.BrainFlowAdapter, int, BoardShim]
+        self, serial_board: tuple[brainflow_adapter.BrainFlowAdapter, FreeEEG32Port]
     ) -> None:
         """Decode ten signed samples per electrode, independently of poll boundaries."""
-        adapter, master, board = serial_board
+        adapter, port = serial_board
+        board = port.board
         frames: Queue[SignalFrame] = Queue()
-        # The first packet aligns the decoder. A new header terminates each packet.
-        packets = bytearray(b"\xa0\x00" + bytes(96) + b"\xc0\xa0")
-        for sample in range(1, 11):
-            packets.append(sample)
-            for electrode in range(-16, 16):
-                packets.extend((electrode * 100 + sample).to_bytes(3, "big", signed=True))
-            packets.extend(b"\xc0\xa0")
-
         calls: list[CodeType] = []
         start, stop = BoardShim.start_stream.__code__, BoardShim.stop_stream.__code__
         with at_entry(calls.append, start, stop):
             adapter.start_stream(frames.put)
             board.insert_marker(42.0)
-            assert os.write(master, packets) == len(packets)
+            port.send(
+                [electrode * 100 + sample for electrode in range(-16, 16)]
+                for sample in range(1, 11)
+            )
             blocks = []
             count = 0
             while count < 10:
@@ -242,10 +232,10 @@ class TestBrainFlowAdapter:
         np.testing.assert_allclose(signal_frame_channels(projected), expected[:2], rtol=1e-6)
 
     def test_poll_loop_no_samples(
-        self, serial_board: tuple[brainflow_adapter.BrainFlowAdapter, int, BoardShim]
+        self, serial_board: tuple[brainflow_adapter.BrainFlowAdapter, FreeEEG32Port]
     ) -> None:
         """Two completed empty reads must leave the stream live and emit no frame."""
-        adapter, _, _ = serial_board
+        adapter, _ = serial_board
         frames: list[SignalFrame] = []
         empty_reads = threading.Event()
         count = 0

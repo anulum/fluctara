@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Iterator
 from contextlib import ExitStack
@@ -18,7 +17,7 @@ from types import CodeType
 from typing import Any, cast
 
 import pytest
-from brainflow.board_shim import BoardShim, BrainFlowInputParams
+from brainflow.board_shim import BoardShim
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.devices.catalog import (
@@ -37,6 +36,7 @@ from fluctara.devices.orchestrator import (
 )
 from fluctara.evs.scorer import EVSScorer
 from tests.unit._device_events import at_entry
+from tests.unit._freeeeg32 import freeeeg32_port
 from tests.unit._optional import must
 from tests.unit.sensory_contracts import contract
 
@@ -363,31 +363,18 @@ def serial_connection() -> Iterator[tuple[DeviceOrchestrator, dict[str, Any], Bo
     """Feed generated packets through the native FreeEEG32 driver and the public manager."""
     manager = DeviceOrchestrator()
     events: Queue[dict[str, Any]] = Queue()
-    with ExitStack() as cleanup:
-        master, slave = os.openpty()
-        cleanup.callback(os.close, master)
-        cleanup.callback(os.close, slave)
-        params = BrainFlowInputParams()
-        params.serial_port = os.ttyname(slave)
-        device = DeviceType.FREEEEG32
-        # A second handle observes session ownership for this port without opening it.
-        board = BoardShim(DEVICE_CATALOG[device].board_id, params)
-        assert not board.is_prepared()
+    with freeeeg32_port() as port, ExitStack() as cleanup:
         manager.add_listener(events, owner="alice")
         cleanup.callback(manager.remove_listener, events)
         cleanup.callback(manager.disconnect_physical, "alice")
         result = manager.connect(
-            device,
-            serial_port=params.serial_port,
+            DeviceType.FREEEEG32,
+            serial_port=port.path,
             owner="alice",
             capability_device_id="device_alpha",
         )
-        assert board.is_prepared()
-        # The decoder uses the first packet for alignment. Send one signed sample
-        # per electrode in the second, terminated by the next packet header.
-        payload = b"".join(value.to_bytes(3, "big", signed=True) for value in range(-16, 16))
-        packets = b"\xa0\x00" + bytes(len(payload)) + b"\xc0\xa0\x01" + payload + b"\xc0\xa0"
-        assert os.write(master, packets) == len(packets)
+        assert port.board.is_prepared()
+        port.send([range(-16, 16)])
         event = events.get(timeout=10)
         assert event["device_id"] == result["device_id"]
         scale = 2.5 / 8 * 1e6 / (2**23 - 1)
@@ -395,7 +382,7 @@ def serial_connection() -> Iterator[tuple[DeviceOrchestrator, dict[str, Any], Bo
             [value * scale for value in range(-16, 16)]
         )
         assert must(manager.latest_data(owner="alice"))["device_id"] == result["device_id"]
-        yield manager, result, board
+        yield manager, result, port.board
 
 
 @pytest.mark.parametrize("by_owner", [False, True], ids=["by-id", "by-owner"])
