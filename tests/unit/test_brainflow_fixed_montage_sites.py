@@ -19,14 +19,17 @@ import time
 import pytest
 from brainflow.board_shim import BoardIds, BoardShim
 
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.frames import FIXED_MONTAGE_PLACEMENT, SignalChannel, SignalFrameFactory
 from fluctara.devices.neuro.brainflow_adapter import (
     AUDITED_BRAINFLOW_VERSION,
     FIXED_MONTAGE_EEG_SITES,
     INSTALLED_BRAINFLOW_VERSION,
+    BrainFlowAdapter,
     fixed_montage_sites,
     parse_brainflow_descriptor,
 )
+from fluctara.refusals import RequestRefusal
 
 FIXED = (
     BoardIds.BRAINBIT_BOARD,
@@ -43,11 +46,14 @@ FIXED = (
 )
 
 
+NOTIONS = (BoardIds.NOTION_1_BOARD, BoardIds.NOTION_2_BOARD)
+
+
 def test_the_cited_sites_are_the_audited_brainflow_board_descriptions() -> None:
     """Every cited board's sites equal BrainFlow 5.24.0's own ``eeg_names``, in order."""
     assert INSTALLED_BRAINFLOW_VERSION == AUDITED_BRAINFLOW_VERSION
-    assert set(FIXED_MONTAGE_EEG_SITES) == {board.value for board in FIXED}
-    for board in FIXED:
+    assert set(FIXED_MONTAGE_EEG_SITES) == {board.value for board in (*FIXED, *NOTIONS)}
+    for board in (*FIXED, *NOTIONS):
         assert list(FIXED_MONTAGE_EEG_SITES[board.value]) == BoardShim.get_eeg_names(board.value)
         assert len(FIXED_MONTAGE_EEG_SITES[board.value]) == len(
             BoardShim.get_eeg_channels(board.value)
@@ -133,3 +139,38 @@ def test_a_frame_carries_the_site_as_a_fixed_montage_body_site() -> None:
     assert first.body_site is not None
     assert (first.body_site.site_id, first.body_site.placement) == ("TP9", FIXED_MONTAGE_PLACEMENT)
     assert second.body_site is None
+
+
+@pytest.mark.parametrize("board", NOTIONS)
+def test_notion_rows_are_identifiable_but_do_not_inherit_crown_units(board: BoardIds) -> None:
+    """Equal row counts across three headsets must not imply common positions or units."""
+    descriptor = BoardShim.get_board_descr(board.value)
+    rows = descriptor["eeg_channels"]
+    sites = fixed_montage_sites(board.value, rows)
+    assert sites == dict(zip(rows, BoardShim.get_eeg_names(board.value), strict=True))
+    assert fixed_montage_sites(board.value, rows[::-1]) == {}
+    assert parse_brainflow_descriptor(0, descriptor, board_id=board.value) is None
+    assert parse_brainflow_descriptor(0, descriptor, board_id=BoardIds.CROWN_BOARD.value) is None
+
+
+def test_crown_requires_its_own_clock_and_montage() -> None:
+    """A Notion rate or montage must not leak into a nominal Crown descriptor."""
+    crown = BoardIds.CROWN_BOARD.value
+    descriptor = BoardShim.get_board_descr(crown)
+    notion = BoardShim.get_board_descr(BoardIds.NOTION_1_BOARD.value)
+    for key in ("name", "sampling_rate", "eeg_names"):
+        changed = descriptor | {key: notion[key]}
+        assert parse_brainflow_descriptor(0, changed, board_id=crown) is None
+    assert parse_brainflow_descriptor(1, descriptor, board_id=crown) is None
+
+
+def test_crown_does_not_accept_ignored_selectors() -> None:
+    """Check the real connection plan without opening the OSC listener."""
+    adapter = BrainFlowAdapter(DEVICE_CATALOG[DeviceType.NEUROSITY_CROWN])
+    (layout,) = adapter.connection_layouts()
+    assert layout.sample_rate_hz == 256
+    assert layout.row_indices == (*range(1, 9), 11)
+    with pytest.raises(RequestRefusal, match="Crown"):
+        adapter.connection_layouts(serial_port="COM7")
+    with pytest.raises(RequestRefusal, match="Crown"):
+        adapter.connection_layouts(mac_address="00:11:22:33:44:55")

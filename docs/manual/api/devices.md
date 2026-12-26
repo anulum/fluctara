@@ -377,6 +377,28 @@ It does not open a live connection to those boards. Ganglion WiFi uses
 [an experimental acceleration factor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/inc/ganglion_wifi.h#L12)
 in BrainFlow (checked 2026-12-26).
 
+**Neurosity headset identification** (sources checked 2026-12-26)
+
+The [OSC raw feed](https://docs.neurosity.co/docs/api/osc/) uses 250 Hz for
+Notion 1 and 2 and 256 Hz for Crown. All three BrainFlow descriptors assign
+EEG to rows 1–8. For a known model, `fixed_montage_sites` maps these rows
+in the [order recorded by BrainFlow](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L327-L347).
+
+| Model | Electrode sites in row order |
+| --- | --- |
+| Notion 1 (13) | CP6, F6, C4, CP4, CP3, F5, C3, CP5 |
+| Notion 2 (14) | CP5, F5, C3, CP3, CP6, F6, C4, CP4 |
+
+The OSC guide describes amplitude values without specifying a unit for
+either Notion model. Both remain unavailable for streaming and playback.
+
+For Crown, check that only the intended headset is broadcasting. The
+[BrainFlow receiver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/neurosity/notion_osc.cpp#L195-L219)
+ignores serial ports and Bluetooth addresses, so the live adapter rejects
+both selectors. It requires the [Crown descriptor](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp#L463-L473).
+A matching layout cannot identify a sender. Both live and recorded frames
+carry `osc_sender_unverified`. Check the recording log before using a file.
+
 **BioListener recording checks** (sources checked 2026-12-26)
 
 Both files have 13 rows. Confirm the preset in the acquisition log before

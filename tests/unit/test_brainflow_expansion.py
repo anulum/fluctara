@@ -51,7 +51,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     parse_brainflow_descriptor,
 )
 from fluctara.devices.orchestrator import DeviceOrchestrator
-from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.platform.auth import ACCESS_COOKIE, create_token, get_auth_secret
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -269,6 +269,7 @@ def test_ganglion_native_uses_the_ble_address_and_four_shared_inputs() -> None:
         *PORT_ONLY,
         *PORT_AND_OPTIONAL_MAC,
         DeviceType.OPENBCI_GANGLION_NATIVE,
+        DeviceType.NEUROSITY_CROWN,
     ],
 )
 def test_brainflow_connection_reports_selection_errors(
@@ -301,6 +302,12 @@ def test_brainflow_connection_reports_selection_errors(
                 "Muse BLED112 does not select a headset by MAC address",
             ),
         )
+    elif headset is DeviceType.NEUROSITY_CROWN:
+        message = "Crown OSC cannot select a headset by serial port or MAC address"
+        failures = (
+            ({"serial_port": "COM7"}, message),
+            ({"mac_address": "02:1B:2C:3D:4E:5F"}, message),
+        )
     elif headset is DeviceType.OPENBCI_GANGLION_NATIVE:
         required = "Ganglion native BLE requires the exact Bluetooth MAC address"
         failures = (
@@ -331,6 +338,13 @@ def test_brainflow_connection_reports_selection_errors(
         )
         assert response.status_code == 400, response.text
         assert response.json()["detail"] == detail
+        if headset is DeviceType.NEUROSITY_CROWN:
+            token = create_token(owner, get_auth_secret())
+            with client.websocket_connect(
+                "/ws/devices", headers={"cookie": f"{ACCESS_COOKIE}={token}"}
+            ) as socket:
+                socket.send_json({"action": "connect", **request, **selectors})
+                assert socket.receive_json() == {"type": "error", "msg": detail}
     status = client.get("/api/v1/devices/status", headers=headers)
     assert status.json()["connections"] == {}
 

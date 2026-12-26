@@ -646,6 +646,10 @@ def test_a_replay_of_each_catalogued_board_streams_only_cited_units(
     adapter, frames = _replay(info, tmp_path, lambda seen: _streamed(seen) >= expected)
 
     assert _streamed(frames) == expected
+    for frame in frames:
+        assert any(note.code == "osc_sender_unverified" for note in frame.quality) == (
+            info.device_type == DeviceType.NEUROSITY_CROWN
+        )
     assert {
         (r.preset, r.descriptor_key, r.reason) for r in adapter.refused_rows
     } == EXPECTED_REFUSED.get(info.device_type, frozenset())

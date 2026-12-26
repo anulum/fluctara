@@ -11,6 +11,7 @@ import re
 
 from fluctara.devices.neuro.brainflow_explore import EXPLORE_BOARDS, validate_explore_transport
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS, validate_knight_transport
+from fluctara.devices.neuro.brainflow_neurosity import CROWN
 from fluctara.refusals import RequestRefusal
 
 # BrainFlow 5.24.0 (915009af), src/board_controller: freeeeg/freeeeg.cpp:47,
@@ -39,6 +40,9 @@ def validate_live_selector(board: int, serial_port: str | None, mac_address: str
     RequestRefusal
         A required selector is absent or the driver would ignore a supplied selector.
     """
+    # neurosity/notion_osc.cpp:197-209 only checks a serial_number substring.
+    if board == CROWN and (serial_port or mac_address):
+        raise RequestRefusal("Crown OSC cannot select a headset by serial port or MAC address")
     if board in EXPLORE_BOARDS:
         validate_explore_transport(serial_port, mac_address)
     elif board in KNIGHT_BOARDS:

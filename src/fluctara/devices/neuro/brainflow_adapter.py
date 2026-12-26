@@ -91,6 +91,13 @@ from fluctara.devices.neuro.brainflow_knight import (
     knight_motion_quality,
     knight_motion_rows,
 )
+from fluctara.devices.neuro.brainflow_neurosity import (
+    CROWN,
+    CROWN_SITES,
+    NOTION_SITES,
+    OSC_ROWS,
+    matches_crown,
+)
 from fluctara.devices.neuro.brainflow_synchroni import matches_recording, recording_quality
 from fluctara.devices.neuro.brainflow_transport import validate_live_selector
 
@@ -480,7 +487,8 @@ FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
         8: ("Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"),  # Unicorn, :289
         21: ("TP9", "AF7", "AF8", "TP10"),  # Muse S over BLED, :402
         22: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2 over BLED, :436
-        23: ("CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4"),  # Crown, :470
+        **NOTION_SITES,
+        CROWN: CROWN_SITES,
         37: ("A2", "A1", "C4", "C3"),  # Enophone, :654
         38: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2, :665
         39: ("TP9", "AF7", "AF8", "TP10"),  # Muse S, :699
@@ -494,13 +502,13 @@ _FIXED_MONTAGE_ROWS = {
     info.board_id: info.eeg_channels
     for info in DEVICE_CATALOG.values()
     if info.board_id in FIXED_MONTAGE_EEG_SITES
-}
+} | dict.fromkeys(NOTION_SITES, OSC_ROWS)
 
 
 def fixed_montage_sites(board_id: int | None, eeg_rows: Sequence[int]) -> dict[int, str]:
     """Return each EEG row's electrode site for a fixed-montage board, else an empty mapping.
 
-    Require the catalogue's exact row order. A permutation keeps the channel count
+    Require the audited row order. A permutation keeps the channel count
     but would attach a different electrode to each moved row.
     """
     if board_id is None:
@@ -1019,6 +1027,8 @@ def _descriptor_rate(
     installed_version: str | None,
 ) -> float | None:
     """Resolve a rate only for descriptors whose board version permits streaming."""
+    if board_id == CROWN and not matches_crown(preset, descr):
+        return None
     if board_id == BIOLISTENER and not matches_biolistener(preset, descr):
         return None
     model = SYNCHRONI_RECORDINGS.get(board_id) if board_id is not None else None
@@ -1754,6 +1764,14 @@ class BrainFlowAdapter:
         quality.extend(not_reported_quality(state.layout, channels))
         if self._info.board_id == KNIGHT_IMU:
             quality.extend(knight_motion_quality(state.layout.channels, channels))
+        if self._info.board_id == CROWN:
+            quality.append(
+                QualityAnnotation(
+                    code="osc_sender_unverified",
+                    severity=QualitySeverity.WARNING,
+                    detail="The Crown layout does not establish which headset sent the OSC data.",
+                )
+            )
         if self._info.board_id == BIOLISTENER:
             quality.append(
                 QualityAnnotation(
@@ -1851,7 +1869,8 @@ class BrainFlowAdapter:
 
     def _fallback_layout(self) -> BrainFlowPresetLayout | None:
         """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
-        if self._info.board_id in _NO_GENERIC_FALLBACK:
+        # A generic eight-row layout cannot distinguish Notion from Crown.
+        if self._info.board_id == CROWN or self._info.board_id in _NO_GENERIC_FALLBACK:
             return None
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
             return None
