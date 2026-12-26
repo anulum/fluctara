@@ -248,6 +248,7 @@ def _is_ibi_channel(measure_id: str, unit_ucum: str) -> bool:
 #: are matched before :func:`_is_eeg_channel`, which reads any potential or microvolt channel as
 #: EEG; otherwise EMG, ECG and EOG rows would feed EEG band powers.
 _NON_EEG_EXG_KEYS: dict[str, str] = {
+    "exg.auxiliary": "exg_aux_channels",
     "emg.potential": "emg_channels",
     "ecg.potential": "ecg_channels",
     "eog.potential": "eog_channels",
@@ -262,6 +263,7 @@ def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
 
 
 _ENVIRONMENT_KEYS = {
+    "optical.count": "optical_channels",
     "device.temperature": "device_temperature_channels",
     "ambient.illuminance": "light_channels",
     "imu.magnetic_flux_density": "magnetometer_channels",

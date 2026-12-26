@@ -1014,7 +1014,7 @@ def test_recording_id_requires_a_complete_audited_file_set(tmp_path: Path) -> No
         with pytest.raises(ValueError, match="recording"):
             BrainFlowAdapter(board, playback=files)
     with pytest.raises(ValueError, match="preset"):
-        BrainFlowAdapter(67, playback=BrainFlowPlayback({0: path, 1: path}))
+        BrainFlowAdapter(53, playback=BrainFlowPlayback({0: path, 1: path}))
     with pytest.raises(ValueError, match="audited"):
         BrainFlowAdapter(53, playback=files, installed_version="5.23.0").connect()
 
@@ -1134,3 +1134,85 @@ def test_galea_auxiliary_preserves_voltage_and_optical_counts(tmp_path: Path) ->
             [-654321] * frame.sample_count,
         ]
         assert projected["marker_channels"] == [[18] * frame.sample_count]
+
+
+def test_athena_requires_the_recorded_preset_and_channel_order() -> None:
+    """Reject swapped rows and rates before labelling the recorded sensors."""
+    board = BoardIds.MUSE_S_ATHENA_BOARD.value
+    for preset, change in enumerate(
+        ({"eeg_names": "AF7,TP9,AF8,TP10"}, {"gyro_channels": [6, 5, 4]}, {"battery_channel": 16})
+    ):
+        descriptor = BoardShim.get_board_descr(board, preset)
+        for bad in (change, {"sampling_rate": 1}, {"marker_channel": 0}):
+            assert parse_brainflow_descriptor(preset, descriptor | bad, board_id=board) is None
+        assert parse_brainflow_descriptor((preset + 1) % 3, descriptor, board_id=board) is None
+    assert parse_brainflow_descriptor(3, descriptor, board_id=board) is None
+
+
+def test_athena_native_files_keep_motion_signs_and_separate_unassigned_rows(tmp_path: Path) -> None:
+    """Exercise all three playback streams without assigning sensors to padded optical rows."""
+    board = BoardIds.MUSE_S_ATHENA_BOARD
+
+    def electrical(data: np.ndarray, descr: dict[str, Any]) -> None:
+        data[1:9] = np.array([-12, 13, 14, -15, 26, 27, 0, 0])[:, None]
+        data[descr["marker_channel"]] = 51
+
+    def motion(data: np.ndarray, descr: dict[str, Any]) -> None:
+        data[1:7] = np.array([-1.5, 0.25, 1, 122.5, -61.25, -30.625])[:, None]
+        data[descr["marker_channel"]] = -52
+
+    def optics(data: np.ndarray, descr: dict[str, Any]) -> None:
+        data[1:5] = np.array([1048575, 11, 222, 3333])[:, None]
+        data[descr["battery_channel"]] = 80
+        data[descr["marker_channel"]] = 53
+
+    files = {
+        preset: _recording(tmp_path / f"{preset}.tsv", board, preset, 1.5, fill)
+        for preset, fill in enumerate((electrical, motion, optics))
+    }
+    streams = _replay(
+        board.value,
+        BrainFlowPlayback(files),
+        until=lambda: all(
+            _samples_of(name) >= 20
+            for name in ("eeg.potential", "imu.angular_velocity", "optical.count")
+        ),
+    )
+    assert len(streams) == 3
+    for frame in _FRAMES:
+        data = signal_frame_to_device_data(frame)
+        units = {channel.measure_id: channel.unit_ucum for channel in frame.channels}
+        rate = data["sample_rate"]
+        codes = {note.code for note in frame.quality}
+        assert data["marker_channels"][0][0] == {256: 51, 52: -52, 64: 53}[rate]
+        if rate == 256:
+            assert [r[0] for r in data["eeg_channels"]] == [-12, 13, 14, -15]
+            assert [r[0] for r in data["exg_aux_channels"]] == [26, 27, 0, 0]
+            assert units["exg.auxiliary"] == "uV"
+            assert [c.body_site.site_id for c in frame.channels if c.body_site] == [
+                "TP9",
+                "AF7",
+                "AF8",
+                "TP10",
+            ]
+            assert "auxiliary_width_unknown" in codes
+            assert {
+                note.channel_index
+                for note in frame.quality
+                if note.code == "auxiliary_width_unknown"
+            } == set(range(4, 8))
+        elif rate == 52:
+            assert units["imu.acceleration"] == "g"
+            assert units["imu.angular_velocity"] == "deg/s"
+            assert [r[0] for r in data["accel_channels"]] == [-1.5, 0.25, 1]
+            assert [r[0] for r in data["gyro_channels"]] == [122.5, -61.25, -30.625]
+            assert not data["eeg_channels"]
+        else:
+            assert units["optical.count"] == "1"
+            assert [r[0] for r in data["optical_channels"]] == [1048575, 11, 222, 3333] + [0] * 12
+            assert data["battery_channels"][0][0] == 80
+            assert "ppg_channels" not in data and not data["eeg_channels"]
+            assert "optical_width_unknown" in codes
+            assert {
+                note.channel_index for note in frame.quality if note.code == "optical_width_unknown"
+            } == set(range(4, 16))

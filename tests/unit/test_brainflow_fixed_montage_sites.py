@@ -43,6 +43,7 @@ FIXED = (
     BoardIds.ENOPHONE_BOARD,
     BoardIds.MUSE_2_BOARD,
     BoardIds.MUSE_S_BOARD,
+    BoardIds.MUSE_S_ATHENA_BOARD,
 )
 
 

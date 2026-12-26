@@ -77,6 +77,14 @@ from fluctara.devices.exg_montage import (
 )
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.brainflow_athena import (
+    ATHENA,
+    ATHENA_EEG_ROWS,
+    ATHENA_ROWS,
+    ATHENA_SITES,
+    athena_quality,
+    matches_athena,
+)
 from fluctara.devices.neuro.brainflow_biolistener import AUXILIARY_ROWS as BIOLISTENER_AUXILIARY
 from fluctara.devices.neuro.brainflow_biolistener import (
     BIOLISTENER,
@@ -350,7 +358,6 @@ SOURCED_ROW_UNITS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
             "BrainFlow 5.24.0 (915009af) emotibit/emotibit.cpp:364-366 fills the row from the "
             "battery-percent tag B% (emotibit/inc/emotibit_defines.h:24); :210-213 starts it at 0.0"
         ),
-        # MUSE_S_ATHENA_BOARD
         (BIOLISTENER, "battery_channel"): SourcedRowUnit(
             "battery",
             "device.battery_voltage",
@@ -358,7 +365,7 @@ SOURCED_ROW_UNITS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
             999.0,
             f"{BIOLISTENER_IMU} src/main.cpp:30,192 initialises and scales the battery voltage.",
         ),
-        (67, "battery_channel"): _battery_percent(
+        (ATHENA, "battery_channel"): _battery_percent(
             "BrainFlow 5.24.0 (915009af) muse/muse_athena.cpp:752-754 scales the battery by "
             "MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR (muse/inc/muse_athena_constants.h:17); "
             ":162 and :408 start it at 0.0"
@@ -510,6 +517,7 @@ FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
         8: ("Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"),  # Unicorn, :289
         21: ("TP9", "AF7", "AF8", "TP10"),  # Muse S over BLED, :402
         22: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2 over BLED, :436
+        ATHENA: ATHENA_SITES,  # Muse S Athena, :1178
         **NOTION_SITES,
         CROWN: CROWN_SITES,
         37: ("A2", "A1", "C4", "C3"),  # Enophone, :654
@@ -521,11 +529,15 @@ FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
 )
 
 
-_FIXED_MONTAGE_ROWS = {
-    info.board_id: info.eeg_channels
-    for info in DEVICE_CATALOG.values()
-    if info.board_id in FIXED_MONTAGE_EEG_SITES
-} | dict.fromkeys(NOTION_SITES, OSC_ROWS)
+_FIXED_MONTAGE_ROWS = (
+    {
+        info.board_id: info.eeg_channels
+        for info in DEVICE_CATALOG.values()
+        if info.board_id in FIXED_MONTAGE_EEG_SITES
+    }
+    | dict.fromkeys(NOTION_SITES, OSC_ROWS)
+    | {ATHENA: ATHENA_EEG_ROWS}
+)
 
 
 def fixed_montage_sites(board_id: int | None, eeg_rows: Sequence[int]) -> dict[int, str]:
@@ -972,6 +984,16 @@ _NO_GENERIC_FALLBACK = _NO_CATALOGUE_REPLAY.union(SYNCHRONI_RECORDINGS)
 # Offline descriptor evidence does not authorise opening these devices.
 # The catalogue has no connection path for them. Never use the fallback
 # EEG rows when a recording lacks a supported descriptor.
+_ATHENA_EXG = UnitCitation(
+    "uV",
+    LIBRARY_CODE,
+    f"{_BF}muse/inc/muse_athena_constants.h:14 (1450 / 16383), "
+    "muse/muse_athena.cpp:782-793, docs/DataFormatDesc.rst:9",
+)
+_ATHENA_MOTION = (
+    f"{_BF}muse/muse_athena.cpp:805-839, muse/inc/muse_athena_constants.h:12-13. "
+    "https://choosemuse.com/products/muse-s-athena (52 Hz, g and degrees/s, 2026-12-26)"
+)
 _GALEA_EXG = UnitCitation(
     "uV", LIBRARY_CODE, f"{_BF}openbci/galea.cpp:448-451 (per-channel gain and 1e6)"
 )
@@ -1071,19 +1093,27 @@ _RECORDING_ROWS: Mapping[tuple[int, int], Mapping[str, UnitCitation]] = MappingP
                 "marker_channel": _MARKER,
             }
         ),
-        (67, 0): MappingProxyType(
+        (ATHENA, 0): MappingProxyType(
+            {"eeg_channels": _ATHENA_EXG, "other_channels": _ATHENA_EXG, "marker_channel": _MARKER}
+        ),
+        (ATHENA, 1): MappingProxyType(
             {
-                "eeg_channels": UnitCitation(
-                    "uV",
+                "accel_channels": UnitCitation("g", LIBRARY_CODE, _ATHENA_MOTION),
+                "gyro_channels": UnitCitation("deg/s", LIBRARY_CODE, _ATHENA_MOTION),
+                "marker_channel": _MARKER,
+            }
+        ),
+        (ATHENA, 2): MappingProxyType(
+            {
+                "optical_channels": UnitCitation(
+                    "1",
                     LIBRARY_CODE,
-                    f"{_BF}muse/inc/muse_athena_constants.h:14 (1450 / 16383), "
-                    "muse/muse_athena.cpp:782-785, docs/DataFormatDesc.rst:9",
+                    f"{_BF}muse/muse_athena.cpp:853-870 (20-bit counts), "
+                    "muse/inc/muse_athena_constants.h:16 (factor 1)",
                 ),
                 "marker_channel": _MARKER,
             }
         ),
-        # Battery charge is independently cited in SOURCED_ROW_UNITS.
-        (67, 2): MappingProxyType({"marker_channel": _MARKER}),
     }
 )
 
@@ -1108,6 +1138,8 @@ def _descriptor_rate(
         and board_id in SHIELD_RECORDINGS
         and not matches_shield_recording(board_id, preset, descr)
     ):
+        return None
+    if board_id == ATHENA and not matches_athena(preset, descr):
         return None
     if board_id == GALEA and not matches_galea(preset, descr):
         return None
@@ -1153,6 +1185,8 @@ def _preset_rows(
     board_id: int | None, preset: int, descr: Mapping[str, Any]
 ) -> tuple[Mapping[str, Any], tuple[tuple[str, str, str, str], ...]]:
     """Choose a descriptor vocabulary before interpreting overloaded row keys."""
+    if board_id == ATHENA:
+        return descr, (*ATHENA_ROWS[preset], _MARKER_MODALITY)
     if board_id == GALEA and preset == 1:
         return {**descr, "eda_voltage": descr["eda_channels"][0]}, (
             *GALEA_AUXILIARY,
@@ -1894,6 +1928,8 @@ class BrainFlowAdapter:
         # Every path that builds frames (the live stream, its chunk consumers and the bench
         # recorder, and recorded-session replay) marks the driver's placeholders the same way.
         quality.extend(not_reported_quality(state.layout, channels))
+        if self._info.board_id == ATHENA:
+            quality.extend(athena_quality(state.layout.channels))
         if self._info.board_id == KNIGHT_IMU:
             quality.extend(knight_motion_quality(state.layout.channels, channels))
         if self._info.board_id == AAVAA_V3:

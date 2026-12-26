@@ -189,6 +189,8 @@ def test_router_keeps_unconfigured_ancillary_channels_out_of_phase_projection(
         ("marker", "event.marker", "1"),
         ("level", "device.battery_level", "%"),
         ("custom", "anulum.custom_field_sensor", "1"),
+        ("aux", "exg.auxiliary", "uV"),
+        ("optics", "optical.count", "1"),
     ]
     channels = [
         ChannelDescriptor(index=index, channel_id=name, measure_id=measure, unit_ucum=unit)
@@ -204,6 +206,8 @@ def test_router_keeps_unconfigured_ancillary_channels_out_of_phase_projection(
             1.0,
             80.0,
             20.0 * math.cos(math.tau * 10.0 * index / 250 + 0.4),
+            33.0,
+            400.0,
         )
     ]
     frame = _frame(channels=channels, values=values, layout=SampleLayout.SAMPLE_MAJOR)
@@ -220,7 +224,7 @@ def test_router_keeps_unconfigured_ancillary_channels_out_of_phase_projection(
 
     before = projector.empirical_shrinkage_pairs()
     assert before
-    channels[-1] = ChannelDescriptor(
+    channels[5] = ChannelDescriptor(
         index=5, channel_id="extra-marker", measure_id="event.marker", unit_ucum="1"
     )
     updated = _frame(seq=2, channels=channels, values=values, layout=SampleLayout.SAMPLE_MAJOR)

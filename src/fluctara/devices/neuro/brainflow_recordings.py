@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from fluctara.devices.neuro.brainflow_athena import ATHENA
 from fluctara.devices.neuro.brainflow_biolistener import BIOLISTENER
 from fluctara.devices.neuro.brainflow_wifi_recordings import SHIELD_RECORDINGS
 
@@ -41,7 +42,7 @@ RECORDING_BOARDS = MappingProxyType(
         },
         AAVAA_V3: RecordedBoard(AAVAA_V3, "AAVAA V3", 50),
         BIOLISTENER: RecordedBoard(BIOLISTENER, "BioListener", 500),
-        67: RecordedBoard(67, "MuseAthena", 256),
+        ATHENA: RecordedBoard(ATHENA, "MuseAthena", 256),
     }
 )
 

@@ -823,6 +823,8 @@ impl SensorProjector {
                 && matches!(
                     descriptor.measure_id.as_str(),
                     "electrode.impedance"
+                        | "exg.auxiliary"
+                        | "optical.count"
                         | "device.battery_charge"
                         | "device.battery_level"
                         | "event.marker"

@@ -268,7 +268,7 @@ The routes above refuse operations on devices the catalogue records as unreachab
 **Electrode sites of fixed-montage boards** (since 2026-12-06). The EEG channels of the boards whose montage the hardware
 fixes carry their electrode site as the frame's `body_site` (`placement: device_fixed_montage`), in row order:
 
-- Muse 2 and Muse S, also over BLED: `TP9, AF7, AF8, TP10`;
+- Muse 2 and Muse S, also over BLED, and Muse S Athena recordings: `TP9, AF7, AF8, TP10`;
 - Crown: `CP3, C3, F5, PO3, PO4, F6, C4, CP4`;
 - Unicorn: `Fz, C3, Cz, C4, Pz, PO7, Oz, PO8`.
 
@@ -345,7 +345,8 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 
   A BrainFlow upgrade is therefore a deliberate re-audit of the table.
 
-> Automatic phase projection excludes electrode impedance, battery charge or level, and event markers.
+> Automatic phase projection excludes electrode impedance, battery charge or level, event markers,
+> unassigned auxiliary ExG inputs and raw optical counts labelled `optical.count`.
 > The original frame retains those channels. Explicit channel configuration can still request projection
 > for a channel at its existing index.
 
@@ -392,7 +393,7 @@ the board. Different devices can have files of the same width.
 | 50 | NTL WiFi | 0 |
 | 53 | AAVAA V3 | 0 |
 | 64 | BioListener | 0 and optional 1 (motion and battery) |
-| 67 | MuseAthena | 0 and optional 2 (battery) |
+| 67 | MuseAthena | 0 and optional 1 (motion) and 2 (optical counts and battery) |
 
 ```python
 from pathlib import Path
@@ -412,6 +413,30 @@ preset without an audit, even when the default file alone would work.
 The model comes from the selected board. For example, AAVAA frames carry
 `source_id` equal to `brainflow:recording:53` and `simulated` equal to
 `true`. These IDs add no server connection or catalogue alias.
+
+**Muse S Athena recordings.** Board 67 accepts files only. The
+[manufacturer's specifications](https://choosemuse.com/products/muse-s-athena)
+and the [BrainFlow 5.24.0 decoder](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/muse/muse_athena.cpp#L766-L876)
+identify three streams (checked 2026-12-26).
+
+- At 256 Hz the first four EEG rows carry TP9, AF7, AF8 and TP10.
+  Rows 5–8 carry auxiliary inputs in microvolts under `exg_aux_channels`.
+  Four-input packets leave these rows at zero.
+- At 52 Hz rows 1–3 carry acceleration in g and rows 4–6 carry angular
+  velocity in degrees per second. Keep the signs and values in the file.
+  The [driver factors](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/muse/inc/muse_athena_constants.h#L12-L17)
+  are 1/16384 and −0.007476806640625 respectively. The gyro factor gives
+  245 degrees per second at −32768. The nominal range of ±250 degrees per
+  second on the product page is not a conversion factor.
+- At 64 Hz rows 1–16 carry raw optical counts under `optical_channels`.
+  The file preserves neither the active wavelength mapping nor the
+  [packet width](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/muse/muse_athena.cpp#L38-L58)
+  of 4, 8 or 16 counts. No PPG or haemoglobin measurement is inferred.
+  Row 17 carries battery charge in percent.
+
+Check the acquisition log before using a row marked
+`auxiliary_width_unknown` or `optical_width_unknown`. A zero in that
+position can be padding. These warnings apply only to the affected rows.
 
 **Galea auxiliary file.** Supply preset 1 alongside preset 0. The
 [BrainFlow 5.24.0 driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/openbci/galea.cpp#L470-L537)

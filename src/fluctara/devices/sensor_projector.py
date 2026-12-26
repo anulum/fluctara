@@ -56,7 +56,14 @@ MAX_KURAMOTO_OBS_CHANNELS: Final = 64
 _MAX_SHRINKAGE_PAIRS: Final = 512
 _SQRT_2: Final = math.sqrt(2.0)
 _ANCILLARY_MEASURES: Final = frozenset(
-    {"electrode.impedance", "device.battery_charge", "device.battery_level", "event.marker"}
+    {
+        "exg.auxiliary",
+        "optical.count",
+        "electrode.impedance",
+        "device.battery_charge",
+        "device.battery_level",
+        "event.marker",
+    }
 )
 
 EstimatorModeLiteral = Literal["auto", "causal_quadrature_pll", "interval_beat_to_phase"]
