@@ -2,11 +2,11 @@
   "schema_version": 1,
   "profile": "Linux x86-64 with AVX2, workspace default features, library and integration tests",
   "lines": {
-    "count": 59977,
-    "covered": 50498
+    "count": 60887,
+    "covered": 51674
   },
   "branches": {
-    "count": 9342,
-    "covered": 6287
+    "count": 9590,
+    "covered": 6511
   }
 }
