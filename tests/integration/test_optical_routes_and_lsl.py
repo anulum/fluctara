@@ -37,6 +37,7 @@ from fluctara.devices.optical import (
 )
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import create_app
+from tests.paid_membership import join_plan
 
 _OWNER = "test_user"
 
@@ -54,10 +55,11 @@ def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def optical_client(
     render_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
-    """Authenticated TestClient with isolated billing and rights stores."""
+    """Authenticated Pro member with isolated billing and rights stores."""
     monkeypatch.setenv("FLUCTARA_ENV", "development")
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
+    join_plan(_OWNER)
     yield render_client
     reset_rights_store()
 
