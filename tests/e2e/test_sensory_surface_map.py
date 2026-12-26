@@ -365,3 +365,112 @@ def test_registered_scan_calibration(
         profile.set_input_files(original)
         page.get_by_text("Restored sites", exact=False).wait_for()
         assert export(first).read_bytes() == original.read_bytes()
+
+
+def test_phase_replay_viewers(tmp_path: Path, public_page: Page, public_site_url: str) -> None:
+    """Carry two synthetic target phases through replay to both Atlas viewers."""
+    import json
+    import subprocess
+    import sys
+    from itertools import product
+
+    from playwright.sync_api import expect
+
+    from tests.unit.sensory_contracts import validate_report
+
+    nib = pytest.importorskip("nibabel")
+    series = tmp_path / "series.json"
+    reference = list(product([-10, 10], repeat=3)) + [(0, 0, 0), (0, 1, 2)]
+    phases = {}
+    grid = np.diag([-2.0, 3.0, 4.0, 1.0])
+    grid[:3, 3] = [10, -12, -12]
+    script = Path(__file__).resolve().parents[2] / "scripts/validate_sensory_motion.py"
+    args = [
+        sys.executable,
+        "-B",
+        str(script),
+        str(series),
+        "--label",
+        "2",
+        "--margin-mm",
+        "3",
+        "--hold-out",
+        "9",
+        "10",
+        "--require-distinct-masks",
+    ]
+    for key, shift in (("10", 0), ("70", -2), ("50", 1)):
+        points = [[x + 2 * shift, y, z] for x, y, z in reference]
+        if shift:
+            points[-1][1] += 4
+        phases[key] = points
+        voxels = np.zeros((10, 8, 6), dtype=np.uint8)
+        voxels[: 4 + shift] = 2
+        image = nib.Nifti1Image(voxels, grid)
+        image.header.set_xyzt_units("mm")
+        path = tmp_path / f"{key}.nii.gz"
+        nib.save(image, path)
+        args.extend(["--target" if shift else "--reference", f"{key}={path}"])
+    series.write_text(
+        json.dumps(dict(unit="mm", frame="common-xyz", reference="10", phases=phases))
+    )
+
+    def run(*options: str) -> bytes:
+        return subprocess.run([*args, *options], capture_output=True, check=True, timeout=60).stdout
+
+    receipt = tmp_path / "receipt.json"
+    receipt.write_bytes(run("--record-run"))
+    validate_report("motion.validation-receipt", json.loads(receipt.read_bytes()))
+    report = tmp_path / "comparison.json"
+    report.write_bytes(run("--verify-run", str(receipt)))
+    validate_report("motion.validation", json.loads(report.read_bytes()))
+
+    browser = public_page.context.browser
+    assert browser
+    with browser.new_context(
+        reduced_motion="reduce", viewport={"width": 375, "height": 820}
+    ) as context:
+        page = context.new_page()
+        page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
+        with page.expect_download() as download:
+            page.get_by_role("link", name="Save viewer offline").click()
+        local = tmp_path / "validation.html"
+        download.value.save_as(local)
+        context.set_offline(True)
+        requests: list[str] = []
+        context.on(
+            "request",
+            lambda request: (
+                requests.append(request.url)
+                if request.url.startswith(("http:", "https:"))
+                else None
+            ),
+        )
+        for offline in (False, True):
+            if offline:
+                page.goto(local.as_uri())
+            page.set_input_files("#file", report)
+            expect(page.locator("#source")).to_contain_text("Local comparison · reference 10")
+            expect(page.locator("#phase option")).to_have_text(["50", "70"])
+            expect(page.locator("#edge")).to_contain_text("reaches the image edge")
+            for phase, distance in (("50", "2.000 mm"), ("70", "4.000 mm")):
+                page.select_option("#phase", phase)
+                for metric in ("mean_mm", "hd95_mm"):
+                    page.select_option("#metric", metric)
+                    expect(page.locator("#chart strong")).to_have_text(
+                        [distance, "0.000 mm", "0.000 mm"]
+                    )
+                page.select_option("#metric", "held_out_mean_mm")
+                expect(page.locator("#chart strong").last).to_have_text("2.000 mm")
+                expect(page.locator("#sample")).to_contain_text("2 check points")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.set_input_files("#file", receipt)
+            expect(page.locator("#message")).to_contain_text("Invalid comparison")
+            expect(page.locator("#review")).to_be_hidden()
+            expect(page.locator("#rows tr")).to_have_count(0)
+            expect(page.locator("#chart strong")).to_have_count(0)
+            page.set_input_files("#file", report)
+            expect(page.locator("#phase")).to_have_value("50")
+            expect(page.locator("#metric")).to_have_value("mean_mm")
+            expect(page.locator("#review")).to_be_visible()
+        assert not requests
