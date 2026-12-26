@@ -1193,13 +1193,17 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
 
         for loop in LOOP_SPECS:
             page.locator(f"#loop-{loop.id}").click()
-            page.wait_for_timeout(180)
-            metrics = page.evaluate(
-                """() => {
-                    const dots = [...document.querySelectorAll('#loop-layer .pk-dot')];
+            # A beat can be between packets. A trailing dot starts transparent
+            # and becomes visible only when the animation advances.
+            metrics = page.wait_for_function(
+                """loopId => {
+                    const active = document.getElementById('loop-' + loopId);
+                    if (active?.getAttribute('aria-pressed') !== 'true') return false;
+                    const dots = [...document.querySelectorAll('#loop-layer .pk-dot:not(.pk-0)')];
                     const maxOp = dots.reduce(
                         (m, d) => Math.max(m, parseFloat(getComputedStyle(d).opacity) || 0), 0
                     );
+                    if (maxOp <= 0.05) return false;
                     const tr = document.getElementById('loop-tracks-layer');
                     const mk = document.getElementById('markers-layer');
                     return {
@@ -1211,8 +1215,10 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
                             tr && mk && (tr.compareDocumentPosition(mk) & 4)
                         ),
                     };
-                }"""
-            )
+                }""",
+                arg=loop.id,
+                timeout=4000,
+            ).json_value()
             assert metrics["tracks"] >= 2, f"{loop.id}: {metrics}"
             assert metrics["nodes"] == 1, f"{loop.id}: {metrics}"
             assert metrics["maxOp"] > 0.05, f"{loop.id}: {metrics}"
@@ -2093,7 +2099,12 @@ def test_feedback_controller_text(
         for pathway in [loop.id for loop in LOOP_SPECS] + ["blocked"]:
             if pathway == "blocked":
                 selector.select_option("sws-plas")
-                page.locator("#sim-a2dp-btn").click()
+                # Keep the real click clear of the sticky section navigation.
+                route = page.locator("#sim-a2dp-btn")
+                route.evaluate(
+                    "el => scrollBy(0, el.getBoundingClientRect().top - innerHeight / 2)"
+                )
+                route.click()
                 assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
             else:
                 selector.select_option(pathway)
