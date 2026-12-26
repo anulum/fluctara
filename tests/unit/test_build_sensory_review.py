@@ -30,17 +30,29 @@ def test_review_build_and_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     target.parent.mkdir(parents=True)
     review.main()
     expected = (source / "atlas/review.html").read_bytes()
-    assert target.read_bytes() == expected
+    download = target.with_suffix(".html.txt")
+    hosted = target.read_bytes()
+    assert b'<script src="/ui-init.js"></script>' in hosted
+    assert b'href="./review.html.txt" download="review.html"' in hosted
+    offline = download.read_bytes()
+    assert b"/ui-init.js" not in offline
+    assert b"This viewer works offline" in offline
+    assert b"https://app.fluctara.com/human-holonomic-atlas/" in offline
+    assert b"/ui-init.js" not in expected
     argv.append("--check")
     review.main()
-    target.write_bytes(b"stale")
-    with pytest.raises(SystemExit) as status:
+    for damaged in (target, download):
+        damaged.write_bytes(b"stale")
+        with pytest.raises(SystemExit) as status:
+            review.main()
+        assert status.value.code == 2
+        assert damaged.read_bytes() == b"stale"
+        argv.remove("--check")
         review.main()
-    assert status.value.code == 2
-    assert target.read_bytes() == b"stale"
-    argv.remove("--check")
-    review.main()
-    assert target.read_bytes() == expected
+        assert target.read_bytes() == hosted
+        assert download.read_bytes() == offline
+        argv.append("--check")
+        review.main()
     monkeypatch.setattr(sys, "argv", ["build_sensory_review"])
     review.main()
     theme = source / "atlas/atlas.css"

@@ -211,6 +211,17 @@ def app_copy(page: str) -> str:
     return replace_one(page, "script-src 'sha256-", "script-src 'self' 'sha256-")
 
 
+def app_downloads(pages: dict[str, str]) -> dict[str, str]:
+    """Render single-file downloads before adding the hosted app policy."""
+    copies: dict[str, str] = {}
+    for name, source in pages.items():
+        if 'class="atlas-save"' in source and SECTIONS not in source:
+            copies[name + ".txt"] = standalone_download(
+                source, "https://app.fluctara.com/human-holonomic-atlas"
+            )
+    return copies
+
+
 def app_files(
     pages: dict[str, str], pack: str, *, directory: Path | None = None, today: date | None = None
 ) -> dict[str, str]:
@@ -218,11 +229,7 @@ def app_files(
     copies = {name: app_copy(text) for name, text in pages.items()}
     target = directory / APP_SECTIONS if directory is not None else None
     copies[APP_SECTIONS] = sections_script(pack, target=target, today=today)
-    for name, source in pages.items():
-        if 'class="atlas-save"' in source and SECTIONS not in source:
-            copies[name + ".txt"] = standalone_download(
-                source, "https://app.fluctara.com/human-holonomic-atlas"
-            )
+    copies.update(app_downloads(pages))
     return copies
 
 

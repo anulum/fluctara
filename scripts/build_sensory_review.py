@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Build the public, empty surface viewer
-"""Build the two static review pages from the same renderer as local exports."""
+"""Build the standalone viewer and optional hosted and downloadable app copies."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
-    from scripts.build_sensory_atlas import apply_menu
+    from scripts.build_sensory_atlas import app_copy, app_downloads, apply_menu
 else:
-    from build_sensory_atlas import apply_menu
+    from build_sensory_atlas import app_copy, app_downloads, apply_menu
 
 HERE = Path(__file__).resolve().parent
 ROUTE = Path("human-holonomic-atlas/review.html")
@@ -73,11 +73,14 @@ def main() -> None:
     parser.add_argument("--app", type=Path, help="Path to the fluctara-app checkout")
     parser.add_argument("--check", action="store_true", help="Report stale viewers without writing")
     args = parser.parse_args()
-    targets = [HERE / "atlas" / ROUTE.name]
+    source = viewer()
+    targets = {HERE / "atlas" / ROUTE.name: source}
     if args.app:
-        targets.append(args.app / "public" / ROUTE)
-    html = viewer()
-    for target in targets:
+        target = args.app / "public" / ROUTE
+        targets[target] = app_copy(source)
+        for name, download in app_downloads({ROUTE.name: source}).items():
+            targets[target.parent / name] = download
+    for target, html in targets.items():
         if args.check:
             if not target.is_file() or target.read_bytes() != html.encode("utf-8"):
                 parser.error(f"Stale review page {target}")
