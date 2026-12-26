@@ -1648,12 +1648,12 @@ class BrainFlowAdapter:
     ) -> list[BrainFlowPresetLayout]:
         """Resolve the streams a connection will open without starting hardware.
 
-        A recording needs an audited layout for every file. A missing
-        preset causes layout resolution to raise ``RequestRefusal``.
+        Each recording file needs an audited layout. A missing preset raises
+        ``RequestRefusal``, as does a version mismatch on a file-only board.
 
-        On a version mismatch, layout resolution raises ``RequestRefusal`` for a
-        file-only board and ``BrainFlowVersionUnauditedError`` for an audited
-        catalogue board. Before a live Explore
+        Catalogue boards distinguish version errors from transport errors.
+        Layout resolution raises ``BrainFlowVersionUnauditedError`` if the installed
+        BrainFlow version differs from the audited release. Before a live Explore
         session, ``validate_explore_transport`` requires a paired Bluetooth address. A
         transport that needs another port or address raises ``RequestRefusal``.
 
