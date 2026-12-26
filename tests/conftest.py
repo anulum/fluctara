@@ -317,6 +317,8 @@ def render_client(
         assert app.state.render_queue_lifespan is True
         value.headers["Authorization"] = f"Bearer {_test_token()}"
         yield value
+    assert app.state.render_queue_lifespan is False
+    assert not hasattr(app.state, "resource_stores")
 
 
 @pytest.fixture
@@ -324,5 +326,3 @@ def enterprise_client(render_client: TestClient) -> TestClient:
     """Sign the render client in as the account on the operator's Enterprise list."""
     render_client.headers["Authorization"] = f"Bearer {_test_token(ENTERPRISE_ACCOUNT)}"
     return render_client
-    assert app.state.render_queue_lifespan is False
-    assert not hasattr(app.state, "resource_stores")
