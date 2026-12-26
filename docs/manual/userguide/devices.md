@@ -55,7 +55,9 @@ Use the board ID in the acquisition log. The following IDs support
 Playback requires an active biometric grant on a local runtime. Frames
 are marked as simulated. Use `DeviceOrchestrator.list_brainflow_recordings()`
 to check which files the installed SDK can read and why an ID is unavailable.
-Notion 1 and 2 and BrainAlive lack verified units. The other unavailable
+When BrainFlow is missing or its version differs from 5.24.0, the inventory
+shows the required release for supported boards. Other boards retain their
+individual restrictions. Notion 1 and 2 and BrainAlive lack verified units. The other unavailable
 IDs are the 14 eego models, both gForce models and PiEEG.
 
 ## Connecting a Device

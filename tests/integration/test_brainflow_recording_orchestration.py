@@ -39,6 +39,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     BrainFlowPlayback,
     describe_brainflow_presets,
 )
+from fluctara.devices.neuro.brainflow_inventory import recording_inventory
 from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -87,6 +88,21 @@ def test_inventory_matches_every_pinned_hardware_descriptor() -> None:
             assert row["presets"] == [] and row["reason"]
     assert "polarity" in next(row["reason"] for row in rows if row["board_id"] == 56)
     assert manager.status()["connections"] == {}
+
+
+@pytest.mark.parametrize("version", [None, "5.23.0"])
+def test_inventory_distinguishes_sdk_requirements_from_board_limits(version: str | None) -> None:
+    """A missing or incompatible SDK blocks playback without masking board-specific limits."""
+    current = DeviceOrchestrator().list_brainflow_recordings()
+    blocked = recording_inventory(DEVICE_CATALOG, installed_version=version)
+    for baseline, row in zip(current, blocked, strict=True):
+        if baseline["presets"]:
+            assert row["board_id"] == baseline["board_id"]
+            assert row["presets"] == []
+            assert "Playback requires 5.24.0" in row["reason"]
+            assert ("unavailable" if version is None else version) in row["reason"]
+        else:
+            assert row == baseline
 
 
 def test_public_directory_distinguishes_replay_from_live_hardware() -> None:
