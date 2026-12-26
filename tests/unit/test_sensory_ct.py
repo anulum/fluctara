@@ -262,3 +262,64 @@ def test_compressed_volume_end(tmp_path: Path, version: int, labels: bool) -> No
     path.write_bytes(packed + gzip.compress(raw))
     with pytest.raises(ValueError, match="Unexpected data"):
         nifti_grid(path, assume_mm=False, labels=labels)
+
+
+@pytest.mark.parametrize("missing_parent", [True, False])
+def test_segment_command_refusal(tmp_path: Path, missing_parent: bool) -> None:
+    """No scan paths, model logs or partial masks on a failed standalone run."""
+    import subprocess
+
+    script = Path(__file__).resolve().parents[2] / "scripts/segment_sensory_ct.py"
+    private = tmp_path / "synthetic-participant"
+    private.mkdir()
+    source = private / "scan.nii.gz"
+    source.write_bytes(b"broken")
+    parent = private / "missing" if missing_parent else private
+    output = parent / "candidate.nii.gz"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(script),
+            "--ct-hu",
+            str(source),
+            "--weights",
+            str(private / "weights.zip"),
+            "--output",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert result.returncode == 2 and not result.stdout
+    assert "Traceback" not in result.stderr and "synthetic-participant" not in result.stderr
+    if missing_parent:
+        assert "existing directory" in result.stderr
+    else:
+        # Both ordinary and socket-restricted test runners must fail closed.
+        assert "Internet sockets disabled" in result.stderr or "Cannot read CT" in result.stderr
+    assert list(private.iterdir()) == [source]
+    assert source.read_bytes() == b"broken"
+
+
+def test_ct_model_precision(tmp_path: Path) -> None:
+    """Check real NIfTI conversion before allocating a model or extracting weights."""
+    from scripts.segment_sensory_ct import read_ct
+
+    nib = pytest.importorskip("nibabel")
+    path = tmp_path / "source.nii.gz"
+    data = np.linspace(-1024, 3071, 24).reshape(2, 3, 4)
+    affine = np.diag([-1.5, 1.5, 3.0, 1.0])
+    image = nib.Nifti1Image(data, affine)
+    image.header.set_xyzt_units("mm")
+    nib.save(image, path)
+    values, grid = read_ct(path, assume_mm=False)
+    assert values.dtype == np.float32
+    np.testing.assert_array_equal(values, data.astype(np.float32))
+    np.testing.assert_array_equal(grid, affine)
+    data[0, 0, 0] = 1e200
+    nib.save(image, path)
+    with np.errstate(over="ignore"), pytest.raises(FloatingPointError):
+        read_ct(path, assume_mm=False)

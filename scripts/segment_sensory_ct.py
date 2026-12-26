@@ -30,8 +30,10 @@ import hashlib
 import os
 import socket
 import tempfile
+import warnings
 import zipfile
 from collections.abc import Callable
+from contextlib import redirect_stderr, redirect_stdout
 from importlib import import_module
 from importlib.metadata import version
 from pathlib import Path
@@ -77,6 +79,16 @@ def prepare_model(archive: Path, folder: Path) -> None:
         with zipfile.ZipFile(stream) as bundle:
             for member in ("plans.json", "dataset.json", "fold_0/checkpoint_final.pth"):
                 bundle.extract(f"{MODEL}/{TRAINER}/{member}", folder)
+
+
+def read_ct(path: Path, *, assume_mm: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Validate the source grid and the representation consumed by the CPU model."""
+    with warnings.catch_warnings(), np.errstate(over="raise", invalid="raise"):
+        warnings.simplefilter("error", UserWarning)
+        warnings.simplefilter("error", RuntimeWarning)
+        volume, affine = nifti_grid(path, assume_mm=assume_mm, labels=False)
+        # Finite float64 voxels may still overflow the float32 model input.
+        return volume.astype(np.float32, copy=False), affine
 
 
 def infer(volume: np.ndarray, affine: np.ndarray, folder: Path) -> np.ndarray:
@@ -145,17 +157,43 @@ def main() -> None:
     )
     args = parser.parse_args()
     output = args.output
-    if not output.name.endswith(".nii.gz") or output.exists() or output.is_symlink():
-        parser.error("Expected a new .nii.gz output")
-    require_offline()
-    if version("TotalSegmentator") != "2.18.0":
-        parser.error("Expected TotalSegmentator 2.18.0")
-    with tempfile.TemporaryDirectory(dir=output.parent.resolve()) as directory:
-        folder = Path(directory)
-        prepare_model(args.weights, folder / "models")
-        volume, affine = nifti_grid(args.ct_hu, assume_mm=args.assume_mm, labels=False)
-        labels = infer(volume, affine, folder)
-        write_candidate(labels, affine, folder, output)
+    # Keep decoder, filesystem and model exceptions out of terminal logs.
+    # Only report the failed stage, never a participant path or header value.
+    failure = "Expected a new .nii.gz output in an existing directory"
+    try:
+        if (
+            not output.name.endswith(".nii.gz")
+            or output.exists()
+            or output.is_symlink()
+            or not output.parent.is_dir()
+        ):
+            parser.error(failure)
+        failure = "Run with Internet sockets disabled. See --help."
+        require_offline()
+        failure = "Cannot read CT. Check NIfTI data, units and geometry"
+        volume, affine = read_ct(args.ct_hu, assume_mm=args.assume_mm)
+        failure = "Expected TotalSegmentator 2.18.0"
+        if version("TotalSegmentator") != "2.18.0":
+            parser.error(failure)
+        failure = "Cannot create private working directory next to output"
+        with tempfile.TemporaryDirectory(dir=output.parent.resolve()) as directory:
+            folder = Path(directory)
+            failure = "Cannot prepare model. Check the official Dataset297 archive and free space"
+            prepare_model(args.weights, folder / "models")
+            failure = "CT segmentation failed. Check model dependencies and scan data"
+            # Discard Python progress output without buffering it in memory.
+            with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+                try:
+                    labels = infer(volume, affine, folder)
+                except SystemExit:
+                    # A library exit cannot signal a successful export.
+                    raise RuntimeError(failure) from None
+            failure = "Cannot verify or save candidate. Check free space and hard link support"
+            write_candidate(labels, affine, folder, output)
+            failure = "Candidate saved but private working directory cleanup failed"
+    except Exception:
+        # Optional image and model packages use separate exception hierarchies.
+        parser.error(failure)
     print("Review candidate masks against the CT before registration.")
     for name, number in ORGANS.items():
         if (labels == number).any():

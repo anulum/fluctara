@@ -23,3 +23,6 @@ Fluctara — Scan registration
 - The shared `.nii.gz` reader checks the gzip checksum and size before
   releasing a volume. It accepts a single volume split across gzip members
   and rejects extra decompressed bytes after the last voxel.
+- Offline CT segmentation validates the input before unpacking weights.
+  Failures identify the processing stage without printing exception traces
+  or participant paths. Organ options appear only after a verified export.
