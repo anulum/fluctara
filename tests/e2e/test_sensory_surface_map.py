@@ -213,6 +213,7 @@ def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_ur
             "--surface-map",
             str(output),
             "--require-distinct-masks",
+            "--check-viewer-limits",
         ],
         check=True,
         capture_output=True,
@@ -238,7 +239,8 @@ def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_ur
         requests: list[str] = []
         page.on("request", lambda request: requests.append(request.url))
         page.context.set_offline(True)
-        page.get_by_label("Surface map HTML").set_input_files(output)
+        upload = page.get_by_label("Surface map HTML")
+        upload.set_input_files(output)
         expect(page.locator("#message")).to_be_empty()
         expect(page.locator("#title")).to_have_text("Liver")
         expect(page.locator("#distance")).to_have_text("3.16 mm")
@@ -246,6 +248,28 @@ def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_ur
         expect(page.locator("#distance")).to_have_text("2.00 mm")
         expect(page.locator("#maximum")).to_have_text("2.00 mm")
         expect(page.locator("#dice")).to_have_text("0.000")
+
+        # Vary only trailing HTML whitespace so a failed import isolates the byte limit.
+        boundary = tmp_path / "boundary.html"
+        limit = 48 * 1024 * 1024
+        with boundary.open("wb") as stream:
+            stream.write(output.read_bytes())
+            block = b" " * 65536
+            while stream.tell() < limit:
+                stream.write(block[: limit - stream.tell()])
+        assert boundary.stat().st_size == limit
+        upload.set_input_files(boundary)
+        expect(page.locator("#title")).to_have_text("Liver", timeout=20000)
+        expect(page.locator("#distance")).to_have_text("3.16 mm")
+        with boundary.open("ab") as stream:
+            stream.write(b" ")
+        upload.set_input_files(boundary)
+        expect(page.locator("#message")).to_contain_text("48 MiB")
+        expect(page.locator("#review")).to_be_hidden()
+        upload.set_input_files(output)
+        expect(page.locator("#message")).to_be_empty()
+        expect(page.locator("#review")).to_be_visible()
+        expect(page.locator("#distance")).to_have_text("3.16 mm")
         assert not requests
     finally:
         page.context.close()
