@@ -135,3 +135,33 @@ the move to the new major becomes its own reviewed change. `sentry-sdk` was held
 below 3 until the migration to Sentry 3's explicit zero-PII `data_collection`
 profile and allowlisted error envelope (`src/fluctara/telemetry/errors.py`), and
 is now bounded to `>=3.0.2,<4`.
+
+### Reproduce the standalone registration check
+
+The offline registration CLI supports Python 3.12. Its marching-cubes
+dependency requires NumPy below 2.5 to run with warnings treated as errors.
+The server preflight collects the same test files on Python 3.14, where
+optional image decoders may be absent. CI repeats them in a separate
+environment and rejects any skipped tests. The imaging lock is a test
+dependency and stays outside the production SBOM.
+
+Run from the repository root with Python 3.12.16 and Bash. The test
+directory boundary keeps the server fixtures out of the standalone run.
+
+```bash
+(
+  set -euo pipefail
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  python3.12 -m venv "$work/env"
+  source "$work/env/bin/activate"
+  python -m pip install --require-hashes --only-binary=:all: \
+    -r requirements/ci/requirements-ci-imaging-py3.12.txt
+  python -m pip check
+  python -m pytest --confcutdir=tests/unit tests/unit/test_sensory_registration.py \
+    tests/unit/test_sensory_motion.py -q -rs --timeout=300 2>&1 | tee "$work/registration.log"
+  if grep -q 'skipped' "$work/registration.log"; then
+    exit 1
+  fi
+)
+```
