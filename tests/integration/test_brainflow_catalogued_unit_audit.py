@@ -54,6 +54,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     parse_brainflow_descriptor,
     read_installed_brainflow_version,
 )
+from fluctara.devices.neuro.brainflow_identity import matches_identity
 
 WAIT_S = 120.0
 REPO = Path(__file__).parents[2]
@@ -557,6 +558,28 @@ def test_an_unaudited_brainflow_leaves_the_synthetic_board_on_the_generic_table(
 # --- An uncited row is refused --------------------------------------------------------------
 
 
+def test_descriptor_identity_precedes_unit_selection() -> None:
+    """Named hardware must never borrow units from generic or unrelated profiles."""
+    for board in sorted(PINNED_HARDWARE_IDS):
+        for preset in BoardShim.get_board_presets(board):
+            descriptor = BoardShim.get_board_descr(board, preset)
+            assert matches_identity(board, preset, descriptor)
+            assert parse_brainflow_descriptor(preset, descriptor) is None
+            for wrong in (-1, 999_999, 0 if board else 7):
+                assert parse_brainflow_descriptor(preset, descriptor, board_id=wrong) is None
+            assert parse_brainflow_descriptor(preset + 1, descriptor, board_id=board) is None
+
+
+def test_descriptor_identity_rejects_ambiguous_ids_and_altered_layout() -> None:
+    """Boolean selectors and mismatched timing or dimensions do not qualify a board."""
+    cyton = BoardShim.get_board_descr(0)
+    assert parse_brainflow_descriptor(False, cyton, board_id=0) is None
+    assert parse_brainflow_descriptor(0, cyton, board_id=False) is None
+    for change in ({"name": "Custom"}, {"num_rows": 1}, {"sampling_rate": 0}):
+        assert parse_brainflow_descriptor(0, cyton | change, 250, board_id=0) is None
+    assert parse_brainflow_descriptor(0, cyton | {"name": " cyton "}) is None
+
+
 def test_an_uncited_generic_row_of_a_catalogued_board_is_refused_as_raw_counts() -> None:
     """A generic key the audit never cited does not stream on a catalogued board."""
     cyton = BoardIds.CYTON_BOARD.value
@@ -565,7 +588,8 @@ def test_an_uncited_generic_row_of_a_catalogued_board_is_refused_as_raw_counts()
     descr = {**real, "eda_channels": [spare]}
 
     audited = parse_brainflow_descriptor(0, descr, board_id=cyton)
-    unaudited = parse_brainflow_descriptor(0, descr, board_id=None)
+    anonymous = {key: value for key, value in descr.items() if key != "name"}
+    unaudited = parse_brainflow_descriptor(0, anonymous, board_id=None)
     before = parse_brainflow_descriptor(0, real, board_id=cyton)
 
     assert audited is not None
@@ -576,10 +600,13 @@ def test_an_uncited_generic_row_of_a_catalogued_board_is_refused_as_raw_counts()
     ]
     assert RAW_COUNTS_UNCALIBRATED == "raw_counts_uncalibrated"
     assert (audited.row_indices, audited.channels) == (before.row_indices, before.channels)
-    # A descriptor without a board identifier keeps the generic table.
+    # Only an anonymous descriptor or an independent custom model keeps the generic table.
     assert spare in unaudited.row_indices
     assert unaudited.refused == ()
-    assert parse_brainflow_descriptor(0, descr, board_id=999_999) == unaudited
+    custom = descr | {"name": "Custom recorder"}
+    assert parse_brainflow_descriptor(0, custom, board_id=999_999) == unaudited
+    assert parse_brainflow_descriptor(0, descr, board_id=None) is None
+    assert parse_brainflow_descriptor(0, descr, board_id=999_999) is None
 
 
 def test_a_cited_row_streams_in_the_unit_its_citation_proves(

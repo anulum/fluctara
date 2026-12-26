@@ -96,6 +96,8 @@ from fluctara.devices.neuro.brainflow_explore import (
     EXPLORE_MODALITIES,
     EXPLORE_SOURCES,
 )
+from fluctara.devices.neuro.brainflow_identity import PINNED_HARDWARE_IDS as PINNED_HARDWARE_IDS
+from fluctara.devices.neuro.brainflow_identity import matches_identity
 from fluctara.devices.neuro.brainflow_knight import (
     KNIGHT_AXES,
     KNIGHT_BOARDS,
@@ -967,11 +969,6 @@ def _extract_channel_rows(raw: object) -> list[int]:
     return []
 
 
-# BrainFlow 5.24.0 hardware IDs, excluding gaps in BoardIds. Offline replay
-# and descriptor parsing must work even when the optional SDK is absent.
-# https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/python_package/brainflow/board_shim.py#L16-L85
-PINNED_HARDWARE_IDS = frozenset(range(69)).difference({12, 15, 20, 43, 48, 49})
-
 # Catalogue fallback requires both a replay path and audited units. In particular,
 # generic accelerometer units would label BrainAlive's raw counts as g.
 _NO_CATALOGUE_REPLAY = PINNED_HARDWARE_IDS.difference(
@@ -1219,7 +1216,8 @@ def parse_brainflow_descriptor(
 ) -> BrainFlowPresetLayout | None:
     """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`.
 
-    Physical presets in the pinned SDK need a unit audit to produce a layout.
+    Named hardware descriptors require their original board ID, preset, row
+    count and rate. A matching identity still requires a unit audit.
     Impedance and battery rows stream only when ``board_id`` has a cited unit for them. A
     catalogued board (one in :data:`CATALOGUED_ROW_CITATIONS`) streams each generic row in its
     cited unit, and only with a citation. Rows that do not stream are listed in
@@ -1229,6 +1227,8 @@ def parse_brainflow_descriptor(
     ``exg_montage`` assigns an advertised ExG modality to a shared physical row
     after the version and unit checks. It preserves the row's samples and unit.
     """
+    if not matches_identity(board_id, preset, descr):
+        return None
     rate_hz = _descriptor_rate(preset, descr, fallback_rate_hz, board_id, installed_version)
     if rate_hz is None:
         return None
