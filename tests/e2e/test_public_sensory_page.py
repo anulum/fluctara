@@ -786,6 +786,11 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         assert cards.count() == 2
         assert cards.locator(".loop-chip").count() == 0
         assert all("raw EMG counts" in text for text in cards.all_text_contents())
+        for card in cards.all():
+            detail = card.locator(".dev-card-detail").text_content() or ""
+            assert ("32-byte" in detail) == (
+                card.get_attribute("data-device-type") == "gforce_dual"
+            )
         page.locator("#facet-status").select_option("works_today")
         assert cards.count() == 0
         page.locator("#facet-reset").click()

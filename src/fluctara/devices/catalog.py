@@ -1261,6 +1261,8 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
         ),
     ),
+    # BrainFlow 5.24.0 requests 32 bytes but iterates 32 // 12 times.
+    # https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/gForceSDKCXX/src/inc/gforce_handle.h#L49-L54
     DeviceType.GFORCE_DUAL: DeviceInfo(
         device_type=DeviceType.GFORCE_DUAL,
         category=DeviceCategory.BIOFEEDBACK,
@@ -1273,7 +1275,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.BRAINFLOW_LOCAL,
                 IntegrationStatus.NOT_INTEGRATED,
                 "The Windows driver supplies raw EMG counts. Recording and playback "
-                "require verified channel mapping and calibration to microvolts.",
+                "require verified channel mapping and calibration to microvolts. "
+                "The BrainFlow 5.24.0 source reads only two of eight sample pairs "
+                "from a full 32-byte payload.",
             ),
         ),
     ),

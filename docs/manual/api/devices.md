@@ -368,6 +368,32 @@ after acquisition cannot restore an overwritten sample. Verify the
 mode and channel sequence against the acquisition log before interpreting
 a file.
 
+### OYMotion gForce recordings
+
+BrainFlow 5.24.0 lists both [Windows drivers](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/docs/SupportedBoards.rst#L644-L691)
+at the raw ADC stage. Neither model has a verified conversion to microvolts
+in Fluctara. Recording and playback remain unavailable.
+
+The [OYMotion SDK manual](https://developer.oymotion.com/SDK/gForceSDK/)
+specifies two bytes per channel at 12 bits. The [gForceDual configuration](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/gForceSDKCXX/src/inc/gforce_handle.h#L49-L54)
+requests 32 bytes for two channels. A full payload therefore holds eight
+sample pairs. The wrapper divides 32 by the [ADC resolution](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/gForceSDKCXX/src/inc/gforce_handle.h#L245)
+using integer division. The [read loop](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/gForceSDKCXX/src/inc/gforce_handle.h#L211-L230) consumes two
+pairs, or eight bytes. It also advances the sample counter once before
+the loop and once per pair. A gap in this counter alone cannot establish
+radio packet loss. The [gForcePro loop](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/third_party/gForceSDKCXX/src/inc/gforce_handle.h#L189-L205) reads eight
+sets of eight channels from 128 bytes. These are source checks from
+2026-12-26. Actual packet lengths and timing still need hardware checks.
+
+### PiEEG voltage polarity
+
+The [PiEEG driver](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/pieeg/pieeg_board.cpp#L258-L269)
+in BrainFlow 5.24.0 maps distinct inputs to the same value. For example,
+the 24-bit codes `0x000001` and `0xFFFFFD` represent +1 and −3. The driver
+subtracts the second code from 16,777,214 and leaves the first unchanged.
+Both yield 1 before scaling. A saved value alone cannot recover the sign.
+Recording and playback remain unavailable for board 56.
+
 ### Identifying recordings from other BrainFlow boards
 
 Use this table to identify a file by the default preset of its source board.

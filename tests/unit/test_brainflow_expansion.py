@@ -776,6 +776,29 @@ def test_unavailable_board_refuses_voltage_and_replay(
     assert manager.status()["connections"] == {}
 
 
+def test_gforce_packet_limits_match_the_recording_inventory() -> None:
+    """The two Windows profiles share raw units but differ in packet accounting."""
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda owner: owner == "alice")
+    inventory = {row["board_id"]: row for row in manager.list_brainflow_recordings()}
+    for model, board, channels in ((DeviceType.GFORCE_PRO, 16, 8), (DeviceType.GFORCE_DUAL, 19, 2)):
+        info = DEVICE_CATALOG[model]
+        assert info.board_id == board
+        desc = BoardShim.get_board_descr(board)
+        assert desc["emg_channels"] == list(range(1, channels + 1))
+        assert desc["timestamp_channel"] == channels + 1
+        assert desc["sampling_rate"] == info.sample_rate == 500
+        row = inventory[board]
+        assert row["presets"] == []
+        reason = row["reason"]
+        assert reason == info.paths[0].requirement
+        assert "raw EMG counts" in reason and "microvolts" in reason
+        assert ("32-byte" in reason) == (model is DeviceType.GFORCE_DUAL)
+        with pytest.raises(ValueError, match="No audited recording"):
+            manager.connect_recording(
+                board, BrainFlowPlayback({0: Path("unused.tsv")}), owner="alice"
+            )
+
+
 def test_eego_impedance_positions_match_the_catalogue_refusals() -> None:
     """Check all amplifier layouts and the two repeated resistance positions in the SDK."""
     manager = DeviceOrchestrator()

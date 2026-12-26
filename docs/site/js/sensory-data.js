@@ -1530,7 +1530,7 @@
         {
           "transport": "brainflow_local",
           "status": "not_integrated",
-          "requirement": "The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts."
+          "requirement": "The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts. The BrainFlow 5.24.0 source reads only two of eight sample pairs from a full 32-byte payload."
         }
       ],
       "manufacturer": {
@@ -5046,7 +5046,7 @@
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+          "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts. The BrainFlow 5.24.0 source reads only two of eight sample pairs from a full 32-byte payload.",
           "technical_detail": "device_type=gforce_dual · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "OYMotion",
@@ -17639,7 +17639,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+        "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts. The BrainFlow 5.24.0 source reads only two of eight sample pairs from a full 32-byte payload.",
         "technical_detail": "device_type=gforce_dual · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "OYMotion",
