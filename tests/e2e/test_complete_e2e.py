@@ -32,6 +32,9 @@ except ImportError:
     _HAS_RUST = False
 
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
+
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
     """Return a fresh application."""

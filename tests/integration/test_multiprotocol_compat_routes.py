@@ -26,6 +26,8 @@ from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _BIOFEEDBACK = "/api/v2/phase14/biofeedback"
 _STATUS = "/api/v2/phase14/session/status"
 

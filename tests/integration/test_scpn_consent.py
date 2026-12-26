@@ -25,6 +25,8 @@ from fluctara.scpn.kuramoto_compiler import register_calibration_passport_loader
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.overtaking_support import renew_elsewhere, withdraw_beside
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _COMPILE = "/api/v1/scpn/compile"
 _CONSENT = "/api/v1/privacy/consent"
 _WITHDRAW = _CONSENT + "/withdraw/PUR-BIOMETRIC"

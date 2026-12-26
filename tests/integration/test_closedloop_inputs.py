@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _LOOP = "/api/v2/closedloop"
 
 

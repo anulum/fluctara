@@ -27,6 +27,8 @@ import fluctara.api.v1.researchcompat as rc_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 def _as(user_id: str) -> TestClient:
     c = TestClient(create_app())

@@ -38,6 +38,8 @@ from fluctara.sessions.registry import forget_orchestrator
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _WITHDRAW = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
 
 

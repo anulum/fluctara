@@ -23,6 +23,8 @@ from fluctara.scpn.knowledge import KnowledgeStore
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._perf_budget import perf_budget
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 def _client() -> TestClient:
     c = TestClient(create_app())

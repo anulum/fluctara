@@ -31,6 +31,8 @@ from fluctara.closedloop.provider import reset_coordinators
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 SAMPLE_RATE_HZ = 256
 PACKET_SAMPLES = 25
 #: Packets 1 to 10 hold 250 samples; the 11th completes the first 256-sample window.

@@ -40,7 +40,7 @@ from fluctara.scpn.kuramoto_compiler import (
     resolve_account_calibration,
     resolve_seed_value,
 )
-from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.auth import authenticate_paid_ws, biometric_choice_required_frame
 
 router = APIRouter()
 
@@ -199,7 +199,7 @@ def _snapshot_payload(bridge: SCPNBridge | CompiledKuramotoBridge, n_steps: int)
 @router.websocket("/ws/scpn")
 async def scpn_stream(ws: WebSocket) -> None:
     """Stream UPDE or compiled Kuramoto-Sakaguchi-PRC dynamics over an authenticated socket."""
-    user_id = await authenticate_ws(ws)
+    user_id = await authenticate_paid_ws(ws)
     if user_id is None:
         return
     with track_programme(user_id) as state:

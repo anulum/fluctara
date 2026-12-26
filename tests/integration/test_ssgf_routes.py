@@ -19,6 +19,12 @@ from tests.integration.ssgf_runtime_support import runtime as runtime
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
+
+@pytest.fixture(autouse=True, scope="module")
+def _paying_account(pro_members: None) -> None:
+    """Every test of this module uses a tool of the Pro plan."""
+
+
 _test_token = create_token("test", _AUTH_SECRET)
 
 _app = None

@@ -22,6 +22,8 @@ from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.fixture
 def isolated_rights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:

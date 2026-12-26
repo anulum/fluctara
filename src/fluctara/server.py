@@ -624,8 +624,12 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Dispatch probes before scanning or building unrelated application routers.
     app.include_router(probe_router(redis_configured=bool(cfg.redis_url)))
 
+    from fluctara.api.v1.plan_access import require_plan
+
+    # Every route asks the table of paid routes; a route outside it runs on every plan.
+    plan_check = [Depends(require_plan)]
     for lazy in ROUTERS + WS_ROUTERS:
-        app.include_router(lazy.load())
+        app.include_router(lazy.load(), dependencies=plan_check)
 
     if metrics is not None:
         from fluctara.telemetry import refresh_runtime_metrics

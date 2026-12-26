@@ -53,6 +53,8 @@ from fluctara.devices.neuro.brainflow_adapter import (
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 SERIAL_BOARDS = {
     DeviceType.FREEEEG32: (32, 512),
     DeviceType.FREEEEG128: (128, 256),

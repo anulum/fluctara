@@ -25,6 +25,8 @@ from fluctara.platform.account_state import AccountState
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.fixture(autouse=True)
 def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:

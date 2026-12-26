@@ -18,6 +18,8 @@ from fastapi.testclient import TestClient
 from fluctara.closedloop import compat as clc
 from fluctara.intelligence import arsis_closedloop_compat as arc
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.fixture(autouse=True)
 def _bridge_owner(grant_biometrics: Callable[[str], None]) -> Iterator[None]:

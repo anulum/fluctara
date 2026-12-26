@@ -22,6 +22,8 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
 from tests.closedloop_clock_support import PacedClock
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _HAS_RUST = find_spec("fluctara_engine") is not None
 
 

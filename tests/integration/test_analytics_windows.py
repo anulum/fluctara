@@ -26,6 +26,8 @@ from fluctara.db.orm.base import Base
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.fixture
 def database(tmp_path: Path) -> Iterator[Session]:

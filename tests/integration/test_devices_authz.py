@@ -34,6 +34,8 @@ from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _ALICE = create_token("alice", _AUTH_SECRET)
 _MALLORY = create_token("mallory", _AUTH_SECRET)
 

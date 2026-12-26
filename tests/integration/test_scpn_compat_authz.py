@@ -29,6 +29,8 @@ import fluctara.api.v1.scpncompat as scpn_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _E = "/api/v3/scpn"
 
 

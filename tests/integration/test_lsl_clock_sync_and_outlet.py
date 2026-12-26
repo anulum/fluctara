@@ -57,6 +57,8 @@ from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 from fluctara.ws import devices as ws_devices
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 WAIT_S = 10.0
 
 

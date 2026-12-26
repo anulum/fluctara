@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -24,6 +25,8 @@ from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.orm.base import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+pytestmark = pytest.mark.usefixtures("pro_members")
 
 
 def _session_payload(user_id: str = "dash_user") -> dict[str, Any]:

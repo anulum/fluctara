@@ -11,10 +11,13 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
+
+pytestmark = pytest.mark.usefixtures("pro_members")
 
 
 def test_record_session(client: TestClient) -> None:

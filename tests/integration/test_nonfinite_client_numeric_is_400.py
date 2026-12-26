@@ -44,6 +44,8 @@ from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 NAN = float("nan")
 INF = float("inf")
 NEG_INF = float("-inf")

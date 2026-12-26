@@ -24,7 +24,7 @@ from fluctara.scpn.ssgf_contract import (
     SSGFStepCommand,
     SSGFUnavailable,
 )
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import authenticate_paid_ws
 
 router = APIRouter()
 
@@ -91,7 +91,7 @@ async def ssgf_stream(ws: WebSocket) -> None:
     Disconnect/reconnect discards it. Unexpected exceptions reach the framework's
     generic failed-connection handling; they are never formatted into a frame.
     """
-    if await authenticate_ws(ws) is None:
+    if await authenticate_paid_ws(ws) is None:
         return
     bridge: SSGFBridge | None = None
     try:

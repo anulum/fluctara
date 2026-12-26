@@ -28,6 +28,8 @@ from fluctara.server import _AUTH_SECRET, create_app
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 USER = "closedloop-demo-owner"
 NO_DB = cast("Session", None)
 """The forgetter keeps its state in memory and does not use a database session."""

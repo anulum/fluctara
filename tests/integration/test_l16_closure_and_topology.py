@@ -28,6 +28,8 @@ from fluctara.scpn.ssgf import SSGFBridge
 from fluctara.scpn.ssgf_contract import SSGFRefusal
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 def _circle_cloud(n_points: int, radius: float = 1.0) -> list[list[float]]:
     return [

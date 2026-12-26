@@ -26,6 +26,8 @@ from fluctara.research import (
     write_brainvision_eeg,
 )
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 def recording(directory: Path) -> tuple[Path, Path, Path]:
     """Write two distinct signals so a channel swap is observable."""

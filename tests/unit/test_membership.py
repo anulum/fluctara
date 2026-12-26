@@ -8,7 +8,7 @@
 """Tests for membership tiers and feature gating.
 
 Covers tier ordering and access checks, feature gates including the
-ungated-feature pass, the longest-prefix API path matching with the
+ungated-feature pass, the paths of the paid routes with the
 unmatched-path default, per-tier limits, the frontend gate map, the tier
 info table, and tier parsing across valid, lower-case and invalid inputs.
 The module is pure logic with no Rust path.
@@ -23,13 +23,13 @@ from fluctara.platform.membership import (
     PLAN_FEATURES,
     Tier,
     can_access,
-    check_api_path,
     check_feature,
     get_frontend_gates,
     get_limits,
     get_tier_info,
     parse_tier,
 )
+from fluctara.platform.paid_routes import check_api_path
 
 
 class TestAccess:
@@ -71,16 +71,28 @@ class TestFeatureGates:
         assert check_feature(Tier.FREE, "no_such_feature") is True
 
 
-class TestApiGates:
-    def test_longest_prefix_match(self) -> None:
-        assert check_api_path(Tier.FREE, "/api/v1/data") is True
-        assert check_api_path(Tier.FREE, "/api/v3/coach/chat") is False
-        assert check_api_path(Tier.PREMIUM, "/api/v3/coach/chat") is True
-        assert check_api_path(Tier.PREMIUM, "/api/v3/scpn/live") is False
-        assert check_api_path(Tier.PRO, "/api/v3/scpn/live") is True
+class TestPaidPaths:
+    """Compare concrete paths with the table of paid routes."""
 
-    def test_unmatched_path_defaults_to_free(self) -> None:
-        assert check_api_path(Tier.FREE, "/unknown/path") is True
+    def test_a_paid_path_needs_the_plan_of_its_feature(self) -> None:
+        """Premium and Pro routes refuse the tier below and admit their own."""
+        assert check_api_path(Tier.FREE, "/api/v1/cymatics/chladni") is False
+        assert check_api_path(Tier.PREMIUM, "/api/v1/cymatics/chladni") is True
+        assert check_api_path(Tier.PREMIUM, "/api/v3/scpn/state") is False
+        assert check_api_path(Tier.PRO, "/api/v3/scpn/state") is True
+
+    def test_a_named_method_is_compared_alone(self) -> None:
+        """Saving a workspace is paid; reading or deleting the saved one is not."""
+        path = "/api/v1/ssgf/workspace"
+        assert check_api_path(Tier.FREE, path) is False
+        assert check_api_path(Tier.FREE, path, "PUT") is False
+        assert check_api_path(Tier.FREE, path, "GET") is True
+        assert check_api_path(Tier.FREE, path, "DELETE") is True
+
+    def test_every_other_path_is_open(self) -> None:
+        """A path outside the table, also one below a paid route, has no plan."""
+        for path in ("/unknown/path", "/api/v1/data", "/api/v3/scpn/state/more"):
+            assert check_api_path(Tier.FREE, path) is True
 
 
 class TestTierInfo:

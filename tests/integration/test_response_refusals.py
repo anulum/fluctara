@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "tools/check_response_refusals.py"
 API = ROOT / "src/fluctara/api/v1"

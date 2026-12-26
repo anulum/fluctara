@@ -1797,6 +1797,7 @@ def test_two_processes_post_publish_stop_blocks_local_command_application(tmp_pa
     assert w1_res["target_frequency"] == pytest.approx(10.0)
 
 
+@pytest.mark.usefixtures("pro_members")
 def test_ws_remote_stop_before_dispatch_suppresses_frequency_update(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1924,6 +1925,7 @@ def test_ws_remote_stop_before_dispatch_suppresses_frequency_update(
         reset_rights_store()
 
 
+@pytest.mark.usefixtures("pro_members")
 def test_ws_remote_stop_during_frequency_send_revokes_and_rejects_stale_ack(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2073,6 +2075,7 @@ def test_ws_remote_stop_during_frequency_send_revokes_and_rejects_stale_ack(
         reset_rights_store()
 
 
+@pytest.mark.usefixtures("pro_members")
 def test_closedloop_ws_command_ack_echoes_distinct_command_ids_and_validates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

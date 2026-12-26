@@ -19,6 +19,8 @@ from fluctara.api.v1.analyticscompat.state import erase_user_data
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _ROOT = "/api/v3/analytics"
 
 

@@ -9,3 +9,15 @@
 # One [[removed]] table for each public name that was removed on purpose: its full "name" and
 # the "reason" with the date of the decision. tools/check_python_api.py refuses every other
 # removal. The release that ships the removals empties the list.
+
+[[removed]]
+name = "fluctara.platform.membership.API_GATES"
+reason = "Approved on 2026-12-25: one table of paid features. The prefixes named routes that no plan sells; fluctara.platform.paid_routes.PAID_ROUTES names the routes that are checked."
+
+[[removed]]
+name = "fluctara.platform.membership.check_api_path"
+reason = "Approved on 2026-12-25: moved with the table of paid routes to fluctara.platform.paid_routes."
+
+[[removed]]
+name = "fluctara.platform.check_api_path"
+reason = "Approved on 2026-12-25 with the one table of paid features: import it from fluctara.platform.paid_routes, so that a starting server does not load the table."

@@ -37,13 +37,14 @@ class PolarState:
     outage: bool = False
     subscription_id: str = "sub-1"
     portal: str = PORTAL
+    product: str = "test-premium"
     changes: list[dict[str, object]] = field(default_factory=list)
 
     def subscription(self) -> dict[str, object]:
-        """Return the premium subscription as the provider shows it."""
+        """Return the running subscription as the provider shows it."""
         return {
             "id": self.subscription_id,
-            "product_id": "test-premium",
+            "product_id": self.product,
             "status": "active",
             "current_period_start": "2026-12-01T00:00:00Z",
             "current_period_end": PERIOD_END.isoformat(),

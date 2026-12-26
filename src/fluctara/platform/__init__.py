@@ -9,7 +9,7 @@
 """Accounts and access: users, tokens, MFA, passkeys, tiers, presets, onboarding."""
 
 from fluctara.platform.auth import create_token, verify_token
-from fluctara.platform.membership import Tier, check_api_path, check_feature
+from fluctara.platform.membership import Tier, check_feature
 from fluctara.platform.models import User, UserSession
 from fluctara.platform.store import UserStore
 
@@ -18,7 +18,6 @@ __all__ = [
     "User",
     "UserSession",
     "UserStore",
-    "check_api_path",
     "check_feature",
     "create_token",
     "verify_token",

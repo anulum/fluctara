@@ -36,6 +36,16 @@ All endpoints return `{"type": "error", "msg": "..."}` for unknown actions.
 | `/ws/group`         | `group_session.py` | Group session synchronisation       |
 | `/ws/cymatics`      | `cymatics.py`      | Cymatics pattern streaming          |
 
+## Sockets of a paid plan
+
+`/ws/cymatics` needs Premium, `/ws/ssgf` and `/ws/scpn` need Pro. Without
+the plan the socket accepts, sends an `error` frame with the code
+`membership_required`, the `feature` and its `minimum_tier`, and closes
+with 1008; do not reconnect. `/ws/closedloop` refuses only `start` of the own
+loop. `start` with `demo: true` is open. A frame `membership_unavailable`
+with close code 1013 means that the plan could not be confirmed; try again
+later.
+
 ## Compatibility sockets
 
 The compatibility sockets retain settings by signed-in account and

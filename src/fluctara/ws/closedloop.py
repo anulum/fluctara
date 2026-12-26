@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.api.v1.plan_access import plan_frame
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
@@ -297,6 +298,31 @@ def _carries_reading(msg: dict[str, Any]) -> bool:
     return bool(data)
 
 
+async def _start_choice(
+    ws: WebSocket, user_id: str, msg: dict[str, Any]
+) -> tuple[bool, bool] | None:
+    """Read a ``start`` message: the demonstration loop or the own one, and the protocol.
+
+    Returns ``(demo, command_generation)``, or None after an error frame. The own loop is
+    the paid feature, so it asks for the plan; the demonstration is open to everybody.
+    """
+    demo = msg.get("demo", False)
+    if not isinstance(demo, bool):
+        await ws.send_json({"type": "error", "msg": "start.demo must be true or false"})
+        return None
+    generation = msg.get("command_generation", False)
+    if not isinstance(generation, bool):
+        await ws.send_json(
+            {"type": "error", "msg": "start.command_generation must be true or false"}
+        )
+        return None
+    refusal = None if demo else await plan_frame(ws, user_id)
+    if refusal is not None:
+        await ws.send_json(refusal)
+        return None
+    return demo, generation
+
+
 @router.websocket("/ws/closedloop")
 async def closedloop_stream(ws: WebSocket) -> None:
     """Drive the caller's own closed loop, or a demonstration loop; the account owns both.
@@ -320,21 +346,10 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 continue
             action = msg.get("action")
             if action == "start":
-                requested = msg.get("demo", False)
-                if not isinstance(requested, bool):
-                    await ws.send_json({"type": "error", "msg": "start.demo must be true or false"})
+                choice = await _start_choice(ws, user_id, msg)
+                if choice is None:
                     continue
-                req_gen = msg.get("command_generation", False)
-                if not isinstance(req_gen, bool):
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": "start.command_generation must be true or false",
-                        }
-                    )
-                    continue
-                demo = requested
-                generation_protocol = req_gen
+                demo, generation_protocol = choice
             coord = await _offload(get_demo_coordinator if demo else get_coordinator, user_id)
 
             if action == "start":

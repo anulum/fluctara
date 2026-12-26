@@ -65,6 +65,27 @@ _ENTERPRISE_IDS: frozenset[str] = frozenset(
     uid.strip() for uid in os.environ.get("FLUCTARA_ENTERPRISE_USERS", "").split(",") if uid.strip()
 )
 
+
+def enterprise_allowlisted(user_id: str) -> bool:
+    """Whether the operator's allowlist gives an account the Enterprise tier.
+
+    Parameters
+    ----------
+    user_id : str
+        Authenticated account.
+
+    Returns
+    -------
+    bool
+        True for a listed account whose product grants are not suspended.
+    """
+    if user_id not in _ENTERPRISE_IDS:
+        return False
+    from fluctara.platform.user_store_provider import get_user_store
+
+    return not get_user_store().has_grant_suspension(user_id)
+
+
 EXEMPT_PREFIXES = (
     "/health",
     "/api/v1/auth/",
@@ -188,11 +209,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         uid = result["user_id"]
         request.state.user_id = uid
         request.state.auth_via = via
-        request.state.tier = (
-            "enterprise"
-            if uid in _ENTERPRISE_IDS and not store.has_grant_suspension(uid)
-            else "free"
-        )
+        request.state.tier = "enterprise" if enterprise_allowlisted(uid) else "free"
         # Operator role for function-level authorisation on operator-shaped
         # routes (monitoring telemetry, tenant-global operator config). Read
         # by the require_operator dependency.

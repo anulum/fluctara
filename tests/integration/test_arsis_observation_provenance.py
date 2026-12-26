@@ -42,6 +42,8 @@ from fluctara.intelligence.arsis_observations import ScoreSource
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.fixture(scope="module")
 def observation_server() -> Iterator[TestClient]:

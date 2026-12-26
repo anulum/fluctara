@@ -25,6 +25,8 @@ from fluctara.privacy.adapters import GenericStoreRightsAdapter
 from fluctara.privacy.rights import RightsOperation
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 ROUTE = "/api/v1/ssgf/workspace"
 
 

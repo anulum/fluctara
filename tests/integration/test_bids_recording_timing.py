@@ -26,6 +26,8 @@ from fluctara.clinicalvalidation.research_export_bids import (
 from fluctara.clinicalvalidation.research_export_compat import erase_user_data
 from fluctara.platform.auth import create_token, get_auth_secret
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 BASE = "/api/v2/research-export"
 
 

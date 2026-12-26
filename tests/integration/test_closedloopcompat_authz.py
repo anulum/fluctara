@@ -31,6 +31,8 @@ from fluctara.intelligence import arsis_closedloop_compat as arc
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _CL = "/api/v2/closedloop"
 _AR = "/api/v2/arsis-closedloop"
 

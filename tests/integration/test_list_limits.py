@@ -21,6 +21,8 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 #: ``(path, parameter)`` of every list route bounded by ``ListLimit``.
 LIST_ROUTES: tuple[tuple[str, str], ...] = (
     ("/api/v1/sessions", "limit"),

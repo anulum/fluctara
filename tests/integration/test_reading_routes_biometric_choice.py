@@ -37,6 +37,8 @@ from fluctara.voiceai.suite import forget_voice_biomarkers
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _EEG = [20.0 * math.sin(2 * math.pi * 10.0 * k / 256.0) for k in range(512)]
 _GLUCOSE = {
     "readings": [

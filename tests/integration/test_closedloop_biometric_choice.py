@@ -31,6 +31,8 @@ from fluctara.server import _AUTH_SECRET, create_app
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _CL = "/api/v2/closedloop"
 _AR = "/api/v2/arsis-closedloop"
 _SAMPLE = {"heart_rate": 72.0, "hrv_rmssd": 41.0, "hrv_sdnn": 49.0, "coherence": 0.52}

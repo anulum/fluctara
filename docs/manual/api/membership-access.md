@@ -37,8 +37,9 @@ return 401 without authentication and 503 when membership cannot be verified.
 A `tier` query parameter does not change the caller's rights.
 
 Catalogue eligibility is distinct from runtime readiness and execution admission.
-This projection adds no new pricing, administrative role, paid restriction or
-hardware qualification. Existing execution endpoints retain their own checks.
+This projection adds no new pricing, administrative role or hardware
+qualification. The routes of a paid item check the plan themselves; see
+[Paid routes](enterprise.md#paid-routes).
 The older `/check/feature` and `/check/path` endpoints compare supplied catalogue
 tiers; they are not authenticated-caller entitlement projections.
 
@@ -82,8 +83,8 @@ an independently acquired asset entitlement.
 
 Only exact POST bindings for stream activation, local listening admission and
 the six Studio generators participate in the policy middleware. Other legacy
-routes retain their existing owners; arbitrary prefix matches do not add paid
-restrictions. Responses from mapped operation handlers carry `X-Capability-Policy` and `X-Capability-Id`.
+routes retain their existing owners. The table of
+[paid routes](enterprise.md#paid-routes) names complete routes, never prefixes. Responses from mapped operation handlers carry `X-Capability-Policy` and `X-Capability-Id`.
 These headers describe the commercial policy, not a safety or delivery receipt.
 
 Set `FLUCTARA_CAPABILITY_POLICY_MODE=current` together with an explicitly

@@ -29,6 +29,8 @@ from fluctara.platform.auth import ACCESS_COOKIE, create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _HOLD_GUARD_SCRIPT = """
 import sys, time
 from fluctara.closedloop.state_mirror import ClosedLoopStateMirror

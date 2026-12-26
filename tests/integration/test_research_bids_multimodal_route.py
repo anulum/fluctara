@@ -34,8 +34,10 @@ from fluctara.research import (
 )
 from fluctara.server import create_app
 
+pytestmark = pytest.mark.usefixtures("enterprise_client")
+
 _ROUTE = "/api/v1/research/bids-export"
-_OWNER = "test_user"
+_OWNER = "test_enterprise_user"
 
 
 @pytest.fixture

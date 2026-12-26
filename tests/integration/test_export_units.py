@@ -37,9 +37,12 @@ from fluctara.api.v1.export_accounting import (
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.config import billing_db_path
+from fluctara.middleware.quota_manager import RESOURCE_QUOTAS
 from fluctara.privacy.registry import notice_version_for
 
-OWNER = "test_user"
+pytestmark = pytest.mark.usefixtures("enterprise_client")
+
+OWNER = "test_enterprise_user"
 
 
 @pytest.fixture(autouse=True)
@@ -186,21 +189,22 @@ def test_an_exhausted_allowance_is_refused_before_the_export_runs(client: TestCl
     try:
         now = int(time.time())
         start, end = ledger.technical_window(OWNER, now=now)
-        for index in range(50):
-            ledger.reserve(
-                ResourceIntent(
-                    OWNER,
-                    f"earlier-export-{index}",
-                    EXPORT_RESOURCE,
-                    f"{index:064x}",
-                    "export-units.v1",
-                    "FREE",
-                    start,
-                    end,
-                    50,
-                ),
-                now=now,
-            )
+        allowance = RESOURCE_QUOTAS["enterprise"][EXPORT_RESOURCE]
+        ledger.reserve(
+            ResourceIntent(
+                OWNER,
+                "earlier-exports",
+                EXPORT_RESOURCE,
+                f"{0:064x}",
+                "export-units.v1",
+                "ENTERPRISE",
+                start,
+                end,
+                allowance,
+                units=allowance,
+            ),
+            now=now,
+        )
     finally:
         ledger.close()
     before = client.get("/api/v2/research-export/formats").json()

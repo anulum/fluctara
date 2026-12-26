@@ -202,35 +202,33 @@ class TestApiPathCheck:
         assert r.status_code == 200
         assert r.json() == {"path": "/api/v1/data", "tier": "FREE", "allowed": True}
 
-    def test_pro_gated_path_denied_to_free_allowed_to_pro(self) -> None:
-        """Check both sides of the clinical tier threshold."""
-        c = _client()
-        assert (
-            c.get("/api/v1/membership/check/path?path=/api/v3/clinical/x&tier=FREE").json()[
-                "allowed"
-            ]
-            is False
-        )
-        assert (
-            c.get("/api/v1/membership/check/path?path=/api/v3/clinical/x&tier=PRO").json()[
-                "allowed"
-            ]
-            is True
-        )
+    @pytest.mark.parametrize(
+        ("path", "below", "minimum"),
+        [
+            ("/api/v3/cymatics/generate", "FREE", "PREMIUM"),
+            ("/api/v3/scpn/state", "PREMIUM", "PRO"),
+        ],
+    )
+    def test_a_paid_path_compares_adjacent_plans(self, path: str, below: str, minimum: str) -> None:
+        """Check both sides of the lowest plan of a paid route."""
+        answers = [
+            _client()
+            .get("/api/v1/membership/check/path", params={"path": path, "tier": tier})
+            .json()["allowed"]
+            for tier in (below, minimum)
+        ]
+        assert answers == [False, True]
 
-    def test_scpn_path_requires_pro(self) -> None:
-        """Check the SCPN prefix with adjacent plan levels."""
-        c = _client()
-        assert (
-            c.get("/api/v1/membership/check/path?path=/api/v3/scpn/live&tier=PREMIUM").json()[
-                "allowed"
-            ]
-            is False
-        )
-        assert (
-            c.get("/api/v1/membership/check/path?path=/api/v3/scpn/live&tier=PRO").json()["allowed"]
-            is True
-        )
+    def test_a_named_method_is_compared_alone(self) -> None:
+        """Without a method the strictest one of the path decides."""
+        query = {"path": "/api/v1/cymatics/workspace"}
+        answers = [
+            _client()
+            .get("/api/v1/membership/check/path", params={**query, **method})
+            .json()["allowed"]
+            for method in ({}, {"method": "PUT"}, {"method": "GET"})
+        ]
+        assert answers == [False, False, True]
 
     def test_unmatched_path_defaults_to_free_access(self) -> None:
         """Leave well-formed paths outside the catalogue open."""
@@ -243,8 +241,8 @@ class TestApiPathCheck:
 
     def test_path_tier_defaults_to_free(self) -> None:
         """Compare paths against Free unless a tier is explicit."""
-        r = _client().get("/api/v1/membership/check/path?path=/api/v3/scpn/live")
-        assert r.json() == {"path": "/api/v3/scpn/live", "tier": "FREE", "allowed": False}
+        r = _client().get("/api/v1/membership/check/path?path=/api/v3/scpn/state")
+        assert r.json() == {"path": "/api/v3/scpn/state", "tier": "FREE", "allowed": False}
 
     def test_unknown_tier_denies_with_reason(self) -> None:
         """Deny an unknown tier even on a normally open path."""

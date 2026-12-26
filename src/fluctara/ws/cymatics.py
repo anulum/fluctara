@@ -27,7 +27,7 @@ from fluctara.cymatics.contracts import (
 )
 from fluctara.cymatics.generator import CymaticsGenerator
 from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import authenticate_paid_ws
 
 router = APIRouter()
 _logger = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
     return fixed errors without reflecting user content; unexpected faults are
     logged and return a fixed generation-failure message.
     """
-    user_id = await authenticate_ws(ws)
+    user_id = await authenticate_paid_ws(ws)
     if user_id is None:
         return
     token = ws.cookies.get(ACCESS_COOKIE) or ws.query_params.get("token", "").strip()

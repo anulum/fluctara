@@ -27,6 +27,8 @@ from fluctara.platform.auth import create_token
 from fluctara.scpn.solver_adapter import SCPNSolverAdapter
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 LAYERS = 16
 
 

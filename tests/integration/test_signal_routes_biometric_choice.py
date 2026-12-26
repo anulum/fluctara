@@ -27,6 +27,8 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _EEG = [float((i % 16) - 8) for i in range(256)]
 READING_ROUTES: tuple[tuple[str, dict[str, Any]], ...] = (
     ("/api/v1/biometrics/hrv/add", {"rr_ms": 812.0}),

@@ -19,6 +19,8 @@ from starlette.websockets import WebSocketDisconnect
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _app = None
 _client = None
 _token = None

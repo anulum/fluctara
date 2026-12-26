@@ -27,6 +27,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _paying_account(pro_members: None) -> None:
+    """Every test of this module uses a tool of the Pro plan."""
+
+
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
     with TestClient(create_app()) as connected:

@@ -30,6 +30,8 @@ from fluctara.scpn.refusals import SCPNParameterRefusal
 from fluctara.scpn.solver_adapter import SCPNSolverAdapter
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 LAYERS = 16
 ACCOUNT = "scpn-engine-text"
 INTERNAL = "engine internals at /opt/scpn-codebase/upde.py line 88"

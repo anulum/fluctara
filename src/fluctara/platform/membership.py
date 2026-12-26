@@ -9,7 +9,8 @@
 
 Four tiers: FREE → PREMIUM (CHF 9.99/mo) → PRO (CHF 19.99/mo) → ENTERPRISE (by agreement).
 :data:`PLAN_FEATURES` holds exactly what the published table of plans names, so a plan
-cannot promise a feature that does not exist.
+cannot promise a feature that does not exist. ``platform.paid_routes`` binds the paid ones
+to the routes that run them.
 """
 
 from __future__ import annotations
@@ -105,27 +106,6 @@ PLAN_FEATURES: Mapping[str, PlanFeature] = MappingProxyType(
 #: Feature identifier → lowest plan, read from :data:`PLAN_FEATURES`.
 FEATURE_GATES: dict[str, Tier] = {key: item.minimum for key, item in PLAN_FEATURES.items()}
 
-# API path prefix → minimum tier (longest-prefix match)
-API_GATES: dict[str, Tier] = {
-    "/api/v1": Tier.FREE,
-    "/api/v2": Tier.FREE,
-    "/api/v3/evs": Tier.FREE,
-    "/api/v3/onboarding": Tier.FREE,
-    "/api/v3/coach": Tier.PREMIUM,
-    "/api/v3/community": Tier.PREMIUM,
-    "/api/v3/analytics": Tier.PREMIUM,
-    "/api/v3/cymatics": Tier.PREMIUM,
-    "/api/v3/scpn": Tier.PRO,
-    "/api/v3/ssgf": Tier.PRO,
-    "/api/v3/clinical": Tier.PRO,
-    "/api/v3/webxr": Tier.PRO,
-    "/api/v3/research": Tier.PRO,
-    "/api/v3/voice": Tier.PRO,
-    "/api/v3/ai-voice": Tier.PRO,
-    "/api/v3/sdk": Tier.ENTERPRISE,
-    "/api/v3/enterprise": Tier.ENTERPRISE,
-}
-
 
 def can_access(user_tier: Tier, required: Tier) -> bool:
     """Whether ``user_tier`` reaches ``required``."""
@@ -138,17 +118,6 @@ def check_feature(user_tier: Tier, feature_id: str) -> bool:
     if required is None:
         return True
     return user_tier >= required
-
-
-def check_api_path(user_tier: Tier, path: str) -> bool:
-    """Longest-prefix match against API gates."""
-    best_match = ""
-    best_tier = Tier.FREE
-    for prefix, tier in API_GATES.items():
-        if path.startswith(prefix) and len(prefix) > len(best_match):
-            best_match = prefix
-            best_tier = tier
-    return user_tier >= best_tier
 
 
 def get_limits(tier: Tier) -> TierLimits:

@@ -33,6 +33,8 @@ from fluctara.parity.harness import (
 )
 from fluctara.parity.scpn_slice import build_scpn_cases, main, run_scpn_slice, write_report
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 def test_importing_parity_primitives_does_not_load_the_test_client() -> None:
     """Import the parity API and CLI in a fresh process without loading the transport."""

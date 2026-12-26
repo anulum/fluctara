@@ -19,12 +19,12 @@ from fluctara.api.v1.listening import router as listening_router
 from fluctara.api.v1.membership_access import router as access_router
 from fluctara.platform.membership import (
     Tier,
-    check_api_path,
     check_feature,
     get_frontend_gates,
     get_public_limits,
     get_tier_info,
 )
+from fluctara.platform.paid_routes import check_api_path
 
 router = APIRouter(prefix="/api/v1/membership", tags=["membership"])
 router.include_router(listening_router)
@@ -148,15 +148,19 @@ def check_path_access(
         ),
     ],
     tier: str = "FREE",
+    method: Annotated[
+        Literal["GET", "POST", "PUT", "PATCH", "DELETE", "WS"] | None,
+        Query(description="Method to compare. Omit it to ask for every method of the path."),
+    ] = None,
 ) -> PathDecision | UnknownTierDecision:
-    """Compare the longest catalogue prefix. Use /access for the signed-in account."""
+    """Compare a path with the paid routes. Use /access for the signed-in account."""
     if {".", ".."}.intersection(path.split("/")):
         raise HTTPException(status_code=422, detail="Path contains a dot segment")
     try:
         t = Tier[tier.upper()]
     except KeyError:
         return UnknownTierDecision(allowed=False, reason=f"Unknown tier: {tier}")
-    return PathDecision(path=path, tier=tier, allowed=check_api_path(t, path))
+    return PathDecision(path=path, tier=tier, allowed=check_api_path(t, path, method))
 
 
 @router.get("/gates")

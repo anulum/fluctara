@@ -22,6 +22,8 @@ import fluctara.ws.devices as ws_devices
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.ws.devices import _handle_action
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 class _StubManager:
     """Records the owner-scoped calls `_handle_action` makes."""

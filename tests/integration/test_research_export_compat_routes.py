@@ -26,6 +26,8 @@ from fluctara.clinicalvalidation.research_export_compat import (
     _default_hmac_key,
 )
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.fixture(autouse=True)
 def _reset_export_services() -> None:

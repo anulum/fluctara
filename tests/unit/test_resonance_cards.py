@@ -79,6 +79,8 @@ from fluctara.cymatics.studies import (
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 def _b64u(raw: bytes) -> str:
     """Encode raw bytes as unpadded URL-safe base64."""

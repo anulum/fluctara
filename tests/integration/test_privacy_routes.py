@@ -59,6 +59,8 @@ from fluctara.ws import breath_pacer as ws_breath_pacer
 from fluctara.ws import notifications as ws_notifications
 from tests.evidence_rights_support import seed_evidence
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 EVIDENCE_STORE_FILES = ("delivery.db", "evidence-graph.db", "claim-lifecycle.db")
 
 

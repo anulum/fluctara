@@ -212,11 +212,11 @@ tier, which defaults to `FREE`. Use `/access` for the signed-in account.
 A catalogue comparison grants no permissions.
 
 Pass a decoded absolute path to `/check/path`, for example
-`/api/v3/clinical/x`. Relative paths, full URLs, repeated slashes, dot
+`/api/v1/ssgf/workspace`. Relative paths, full URLs, repeated slashes, dot
 segments, backslashes, whitespace, ASCII control characters, percent signs,
 query strings and fragments return 422. Encode the query parameter once
-when building the request. A well-formed path without a matching prefix
-is open in the catalogue.
+when building the request. Without `method`, the strictest method of the
+path decides. A well-formed path outside the table of paid routes is open.
 
 Tier names are case-insensitive. An unknown tier returns HTTP 200 with
 `error` for a limits lookup or `allowed=false` and `reason` for a check.
@@ -230,8 +230,46 @@ no figures: its `contact` address says where price and limits are agreed.
 | GET | `/tiers` | List tier names, levels, monthly and yearly prices in major currency units, currency codes, limits, added features and the contact for agreed terms. |
 | GET | `/limits/{tier_name}` | Return the requested tier spelling and its four declared limits. |
 | GET | `/check/feature/{feature}` | Return the feature, tier and comparison result. Unlisted features are open for known tiers. |
-| GET | `/check/path` | Return the path, tier and comparison result using the longest matching catalogue prefix. |
+| GET | `/check/path` | Return the path, tier and comparison result with the table of paid routes. The optional `method` names one method, or `WS`. |
 | GET | `/gates` | Map feature identifiers to lower-case minimum tier names under the gates key. |
+
+### Paid routes
+
+The service checks the plan of the signed-in account before a paid route
+runs. `src/fluctara/platform/paid_routes.py` holds the only table, and
+`/check/path` compares with the same one.
+
+| Item | Feature | Plan | What asks for it |
+|------|---------|------|------------------|
+| Cymatics | `tab:cymatics` | Premium | Pattern, spectrum, card and image requests, saving the workspace, `/ws/cymatics` |
+| Biofeedback | `tab:biofeedback` | Premium | Starting a closed loop on own readings, also over `/ws/closedloop`; adapting one |
+| Analytics | `tab:analytics` | Premium | Metrics, trends, insights, statistics, frequency distribution and charts |
+| SCPN workspace | `scpn_live_bridge` | Pro | Initialising, stepping, compiling and reading a run, `/ws/scpn` |
+| SSGF workspace | `tab:ssgf` | Pro | Initialising, stepping and reading a run, saving the workspace, `/ws/ssgf` |
+| Research export | `research_export` | Pro | Study exports, BIDS and BIDS-NIRS |
+
+A person's own entries never ask for a plan: reading, exporting and
+deleting them stays open, as do stopping or resetting a tool, the
+demonstration loop, goals, recorded sessions and reference lists.
+
+Without the plan a route answers 402:
+
+``` json
+{
+  "detail": {
+    "code": "membership_required",
+    "feature": "tab:cymatics",
+    "minimum_tier": "PREMIUM",
+    "message": "Cymatics is part of the Premium plan. What you have stored stays yours to read, export and delete."
+  }
+}
+```
+
+A socket accepts, sends the same fields in an `error` frame and closes with
+code 1008. `/ws/closedloop` refuses the start of the own loop and stays
+open. When the payment provider cannot confirm the plan, a route answers
+503 and a socket sends `membership_unavailable` and closes with 1013. An
+unknown plan is never treated as Free.
 
 ### Tier Limits Response
 

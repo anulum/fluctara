@@ -26,6 +26,8 @@ import fluctara.api.v1.ssgfcompat as ssgf_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _E = "/api/v3/ssgf"
 
 

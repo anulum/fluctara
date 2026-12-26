@@ -23,6 +23,7 @@ from typing import cast
 import anyio
 from fastapi import WebSocket, status
 
+from fluctara.api.v1.plan_access import plan_frame
 from fluctara.config import load_config
 from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
 from fluctara.platform.user_store_provider import get_user_store
@@ -141,3 +142,33 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
     ws.state.token_exp = float(result["exp"])
     await ws.accept()
     return cast(str, result["user_id"])
+
+
+async def authenticate_paid_ws(ws: WebSocket) -> str | None:
+    """Authenticate the socket of a paid feature and check the plan of its account.
+
+    Parameters
+    ----------
+    ws : WebSocket
+        Socket whose route is in :data:`fluctara.platform.paid_routes.PAID_ROUTES`.
+
+    Returns
+    -------
+    str | None
+        Account of the socket, or None after the socket was closed. An account without the
+        plan first receives a ``membership_required`` frame naming the feature. When the
+        plan is unknown, the frame is ``membership_unavailable`` and the code 1013.
+    """
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return None
+    refusal = await plan_frame(ws, user_id)
+    if refusal is None:
+        return user_id
+    await ws.send_json(refusal)
+    unknown = refusal["code"] == "membership_unavailable"
+    await ws.close(
+        code=status.WS_1013_TRY_AGAIN_LATER if unknown else status.WS_1008_POLICY_VIOLATION,
+        reason=refusal["code"],
+    )
+    return None

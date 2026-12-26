@@ -30,6 +30,8 @@ from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import ACCESS_COOKIE, create_token, get_auth_secret
 from fluctara.ws import devices as socket_devices
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 CYTON = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
 BOARD = BoardIds.SYNTHETIC_BOARD.value
 CONNECT = "/api/v1/devices/connect"

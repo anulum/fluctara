@@ -20,6 +20,8 @@ from fluctara.platform.auth import create_token
 from fluctara.scpn.solver_adapter import SCPN_ENGINE_UNAVAILABLE
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 class FakePythonLiveEngine:
     def __init__(self) -> None:

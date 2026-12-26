@@ -27,6 +27,8 @@ from fluctara.clinicalvalidation.research_export_compat import erase_user_data
 from fluctara.config import billing_db_path
 from fluctara.platform.auth import create_token, get_auth_secret
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 BASE = "/api/v2/research-export"
 DATA = {"sessions": [{"participant_id": name} for name in ("included", "withdrawn", "outside")]}
 

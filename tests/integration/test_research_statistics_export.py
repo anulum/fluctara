@@ -30,6 +30,8 @@ from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.research.orm_store import EXPORT_FIELDS, ORMResearchStore
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _BASE = "/api/v1/research"
 
 

@@ -161,6 +161,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from tests.e2e.disposable_runtime import disposable_runtime
     from tests.e2e.serve_account_lifecycle_runtime import validate_app_origin
+    from tests.paid_membership import join_plan
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, required=True)
@@ -230,6 +231,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 _drop_forgetter(args.drop_forgetter)
             get_engine()
             accounts = _seed_accounts(auth_secret)
+            join_plan(accounts["subject"]["user"]["id"])
             payload = {
                 "api_url": f"http://127.0.0.1:{bound_port}",
                 "app_origin": app_origin,

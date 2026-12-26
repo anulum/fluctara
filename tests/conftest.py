@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import weakref
+from collections import defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from secrets import token_urlsafe
@@ -51,6 +52,10 @@ _record_sqlite_origins(_SQLITE_ORIGINS)
 _TEST_AUTH_ENV = pytest.MonkeyPatch()
 if not os.environ.get("FLUCTARA_AUTH_SECRET"):
     _TEST_AUTH_ENV.setenv("FLUCTARA_AUTH_SECRET", token_urlsafe(32))
+
+#: Account on the operator's Enterprise list, which the service reads once at its import.
+ENTERPRISE_ACCOUNT = "test_enterprise_user"
+os.environ.setdefault("FLUCTARA_ENTERPRISE_USERS", ENTERPRISE_ACCOUNT)
 
 import fluctara.audio.synthesizer as _audio_engine  # noqa: E402
 from fluctara.platform.auth import create_token, get_auth_secret  # noqa: E402
@@ -114,8 +119,8 @@ def pytest_configure(config: pytest.Config) -> None:
     environment.setenv("FLUCTARA_DB_URL", _sqlite_database_url(database))
 
 
-def _test_token() -> str:
-    return create_token("test_user", get_auth_secret())
+def _test_token(user_id: str = "test_user") -> str:
+    return create_token(user_id, get_auth_secret())
 
 
 # Some legacy coverage tests swap fluctara.audio.synthesizer's module-level Rust
@@ -241,6 +246,29 @@ def client(app: FastAPI) -> TestClient:
     return c
 
 
+@pytest.fixture(scope="module")
+def pro_members(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Let the payment provider report a running Pro plan for every account of a test file.
+
+    The provider is a local server and the application asks it through its real client. A
+    file about a paid feature uses the fixture; the plans have tests of their own.
+    """
+    from tests.membership_provider import PolarState, membership_provider
+    from tests.paid_membership import own_billing
+
+    customers: defaultdict[str, PolarState] = defaultdict(lambda: PolarState(product="test-pro"))
+    with (
+        membership_provider(customers) as address,
+        own_billing(
+            tmp_path_factory.mktemp("billing"),
+            POLAR_ACCESS_TOKEN="local-provider-test",
+            POLAR_API_BASE=address,
+            POLAR_PRODUCT_PRO_MONTHLY="test-pro",
+        ),
+    ):
+        yield
+
+
 @pytest.fixture
 def grant_biometrics(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -289,5 +317,12 @@ def render_client(
         assert app.state.render_queue_lifespan is True
         value.headers["Authorization"] = f"Bearer {_test_token()}"
         yield value
+
+
+@pytest.fixture
+def enterprise_client(render_client: TestClient) -> TestClient:
+    """Sign the render client in as the account on the operator's Enterprise list."""
+    render_client.headers["Authorization"] = f"Bearer {_test_token(ENTERPRISE_ACCOUNT)}"
+    return render_client
     assert app.state.render_queue_lifespan is False
     assert not hasattr(app.state, "resource_stores")

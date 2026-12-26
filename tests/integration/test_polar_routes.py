@@ -25,6 +25,8 @@ from fluctara.db.orm.shared import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 _ROOT = "/api/v1/health-data/polar"
 _WEBHOOK = f"{_ROOT}/webhook"
 _PREFIX = "FLUCTARA_POLAR_"
