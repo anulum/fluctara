@@ -148,6 +148,8 @@ def test_a_recorded_live_session_replays_with_identical_decoded_content() -> Non
 
     assert result.matches, result.mismatched_indices
     assert len(result.frames) == len(frames)
+    assert all(frame.source.simulated for frame in frames)
+    assert all(frame.source.simulated for frame in result.frames)
     assert [frame.frame_id for frame in result.frames] == [frame.frame_id for frame in frames]
 
     receipt = replay_conformance_receipt(capture, result)

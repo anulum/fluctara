@@ -214,6 +214,8 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
     device_id = conn["device_id"]
     try:
         assert conn["device_type"] == "lsl_stream"
+        assert conn["qualification"] == "adapter_implemented_unqualified"
+        assert orchestrator.status()["connections"][device_id]["simulated"] is False
         assert conn["status"] == "connected"
 
         adapter = orchestrator._connections[device_id].adapter

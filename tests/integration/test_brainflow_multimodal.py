@@ -30,7 +30,7 @@ from fluctara.api.v1 import devices as api_devices
 from fluctara.api.v1.privacy import biometric_choice_given, reset_rights_store
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.config import local_hardware_transports_enabled
-from fluctara.contracts.frames import SignalFrame
+from fluctara.contracts.frames import SignalFrame, TimeOrigin, TimeRole
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceCategory,
@@ -113,12 +113,14 @@ def _known_descriptor(catalogue_type: str = "muse_2") -> dict[str, Any]:
     return descriptor
 
 
-def test_brainflow_synthetic_board_emits_multimodal_frames_with_hardware_timestamps() -> None:
+def test_brainflow_synthetic_board_preserves_timestamps_and_simulation_identity() -> None:
     """Real BrainFlow SYNTHETIC_BOARD streams EEG, PPG, EDA, temperature, IMU and timestamps."""
     orchestrator = DeviceOrchestrator(
         catalog={DeviceType.OPENBCI_CYTON: _synthetic_multimodal_device()}
     )
     queue: Queue[dict[str, Any]] = Queue(maxsize=64)
+    coordinator = ClosedLoopCoordinator()
+    orchestrator.set_coordinator(coordinator)
     orchestrator.add_listener(queue)
 
     conn = orchestrator.connect(DeviceType.OPENBCI_CYTON, owner="researcher-1")
@@ -160,10 +162,21 @@ def test_brainflow_synthetic_board_emits_multimodal_frames_with_hardware_timesta
         assert isinstance(latest["source_timestamp_ns"], int)
         assert isinstance(latest["clock_drift_ns"], int)
 
-        # Monotonic hardware timestamps and exact sample-count preservation across batches.
+        assert conn["qualification"] == IntegrationStatus.SIMULATED.value
+        status = orchestrator.status(owner="researcher-1")["connections"][device_id]
+        assert status["simulated"] is True
+        assert status["recent_signals"]["eeg"]["simulated"] is True
+        receipts = coordinator.trust_receipts(50)
+        assert receipts and all(row["source_simulated"] for row in receipts)
+
+        # Monotonic board timestamps and exact sample-count preservation across batches.
         prev_src_ts: int | None = None
         prev_arrival_ns: int | None = None
         for item, frame in zip(collected, parsed_frames, strict=True):
+            assert frame.source.simulated
+            assert frame.time.role is TimeRole.SYNTHETIC_SIMULATION
+            assert frame.time.origin is TimeOrigin.SYNTHETIC
+            assert frame.time.domain_id == f"simulation:{frame.stream_id}"
             assert frame.sample_count > 0
             assert len(item["eeg_channels"][0]) == frame.sample_count
             assert len(item["ppg_channels"][0]) == frame.sample_count

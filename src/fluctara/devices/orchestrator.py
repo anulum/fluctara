@@ -38,6 +38,7 @@ from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
+    SYNTHETIC_BOARD_ID,
     DeviceCategory,
     DeviceInfo,
     DeviceType,
@@ -330,7 +331,7 @@ class DeviceOrchestrator:
             device_info=info,
             owner=owner,
             capability_device_id=capability_device_id,
-            simulated=synthetic_type or brainflow_playback is not None,
+            simulated=synthetic_type,
         )
 
         if synthetic_type:
@@ -369,6 +370,10 @@ class DeviceOrchestrator:
             else:
                 options = self._brainflow_options(
                     poll_interval_s, brainflow_playback, brainflow_exg_montage
+                )
+                # Other transports also use -1 as a placeholder for an absent board.
+                conn.simulated = (
+                    brainflow_playback is not None or info.board_id == SYNTHETIC_BOARD_ID
                 )
                 adapter = BrainFlowAdapter(info, **options)
                 adapter.connect(serial_port=serial_port, mac_address=mac_address)
@@ -740,7 +745,7 @@ class DeviceOrchestrator:
             with self._lock:
                 self._biometric_refusals += 1
             raise BiometricChoiceRequiredError()
-        if conn.simulated and conn.synthetic is None:
+        if isinstance(conn.adapter, BrainFlowAdapter) and conn.adapter.is_playback:
             raise RequestRefusal("A recording only accepts frames from its playback adapter")
         self._store_and_dispatch(device_id, frame, projected)
         return projected

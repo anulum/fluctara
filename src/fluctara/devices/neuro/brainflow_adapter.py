@@ -56,7 +56,12 @@ from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
-from fluctara.devices.catalog import DEVICE_CATALOG, SYNCHRONI_RECORDINGS, DeviceInfo
+from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
+    SYNCHRONI_RECORDINGS,
+    SYNTHETIC_BOARD_ID,
+    DeviceInfo,
+)
 from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
     BrainFlowVersionUnauditedError,
@@ -2078,7 +2083,7 @@ class BrainFlowAdapter:
             channels=layout.channels,
             sample_rate_hz=layout.sample_rate_hz,
             epoch_id=f"brainflow-session-{self._session}-{layout.preset_label}-{uuid4().hex}",
-            simulated=replay,
+            simulated=replay or self._info.board_id == SYNTHETIC_BOARD_ID,
             model=RECORDING_BOARDS.get(self._info.board_id, self._info).display_name,
         )
         return _PresetStreamState(layout=layout, stream_id=stream_id, factory=factory)

@@ -50,6 +50,7 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.catalog import SYNTHETIC_BOARD_ID as SYNTHETIC_BOARD_ID
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS, KNIGHT_STARTUP_S
@@ -67,8 +68,6 @@ LSL_ADAPTER_ID = "fluctara.lsl"
 LSL_RUNTIME_ID = "pylsl"
 #: Runtime identifier of a session rehearsed on an in-process synthetic LSL outlet.
 LSL_SYNTHETIC_RUNTIME_ID = "pylsl.synthetic_outlet"
-#: BrainFlow's board identifier for its in-process synthetic board.
-SYNTHETIC_BOARD_ID = -1
 #: Longest session one capture may record, in seconds.
 MAX_SESSION_S = 3600.0
 

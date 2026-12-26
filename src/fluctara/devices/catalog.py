@@ -21,6 +21,9 @@ from types import MappingProxyType
 
 from fluctara.devices.provider_endpoints import requirement as provider_requirement
 
+#: BrainFlow's board identifier for its in-process synthetic board.
+SYNTHETIC_BOARD_ID = -1
+
 
 class DeviceType(Enum):
     """Catalogue identifier of a device type."""
