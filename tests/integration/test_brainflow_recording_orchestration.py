@@ -19,6 +19,7 @@ from contextlib import ExitStack, suppress
 from dataclasses import replace
 from pathlib import Path
 from queue import Queue
+from types import CodeType
 from typing import Any
 
 import numpy as np
@@ -44,6 +45,7 @@ from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.refusals import RequestRefusal
+from tests.unit._device_events import at_entry
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -378,16 +380,53 @@ def test_grant_lost_during_open_releases_the_native_session(tmp_path: Path) -> N
         manager.disconnect(result["device_id"], owner="alice")
 
 
-def test_recording_loss_reports_model_and_forgets_frames(tmp_path: Path) -> None:
+def _connect_before_first_read(
+    manager: DeviceOrchestrator, board: int, playback: BrainFlowPlayback
+) -> dict[str, Any]:
+    """Hold the polling thread until the caller has the recording receipt."""
+    replied = threading.Event()
+
+    def wait_for_receipt(_code: CodeType) -> None:
+        assert replied.wait(10.0)
+
+    with at_entry(wait_for_receipt, BoardShim.get_board_data.__code__, include_workers=True):
+        try:
+            return manager.connect_recording(board, playback, owner="alice")
+        finally:
+            replied.set()
+
+
+@pytest.mark.parametrize("early", [True, False], ids=["before-reply", "after-reply"])
+def test_recording_loss_reports_model_and_forgets_frames(tmp_path: Path, early: bool) -> None:
     """A malformed first row cannot transfer its event to the next native sample."""
     path = _file(tmp_path, 3)
     path.write_bytes(b"1,2\n" + path.read_bytes())
     manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
-    result = manager.connect_recording(3, BrainFlowPlayback({0: path}), owner="alice")
+    playback = BrainFlowPlayback({0: path})
+    poll = BoardShim.get_board_data.__code__
+    result = DeviceOrchestrator._connection_result.__code__
+    registered: list[str] = []
+
+    def wait_for_loss(code: CodeType) -> None:
+        if code is poll:
+            if not registered:
+                registered.extend(manager.status(owner="alice")["connections"])
+        else:
+            _wait_for(lambda: bool(manager.lost_devices(owner="alice")))
+
     try:
+        if early:
+            with (
+                at_entry(wait_for_loss, poll, result, include_workers=True),
+                pytest.raises(RuntimeError, match="disconnected during startup"),
+            ):
+                manager.connect_recording(3, playback, owner="alice")
+            (device_id,) = registered
+        else:
+            device_id = _connect_before_first_read(manager, 3, playback)["device_id"]
         _wait_for(lambda: bool(manager.lost_devices(owner="alice")))
         (loss,) = manager.lost_devices(owner="alice")
-        assert loss["device_id"] == result["device_id"]
+        assert loss["device_id"] == device_id
         assert loss["reason"] == "transport_error"
         assert loss["device_type"] == "brainflow:recording:3"
         assert manager.lost_devices(owner="other") == []
@@ -558,7 +597,7 @@ def test_native_skipped_rows_end_playback_as_lost(tmp_path: Path, damage: str) -
     valid = target.read_bytes().splitlines(keepends=True)[:8]
     target.write_bytes((b"" if damage == "only" else b"".join(valid)) + b"1,2\n")
     manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
-    receipt = manager.connect_recording(64, BrainFlowPlayback(files), owner="alice")
+    receipt = _connect_before_first_read(manager, 64, BrainFlowPlayback(files))
     try:
         _wait_for(lambda: bool(manager.lost_devices(owner="alice")))
         (loss,) = manager.lost_devices(owner="alice")

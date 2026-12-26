@@ -503,21 +503,23 @@ class DeviceOrchestrator:
                 self.disconnect(stream_did)
             raise
 
-    @staticmethod
-    def _connection_result(conn: DeviceConnection) -> dict[str, Any]:
-        """Report the adapter qualification independently of physical device discovery."""
-        return {
-            "device_id": conn.device_id,
-            "device_type": conn.source_type,
-            "status": "connected",
-            "capability_device_id": conn.capability_device_id,
-            # No catalogue device is hardware-qualified; a reached adapter is not a qualification.
-            "qualification": (
-                IntegrationStatus.SIMULATED.value
-                if conn.simulated
-                else IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value
-            ),
-        }
+    def _connection_result(self, conn: DeviceConnection) -> dict[str, Any]:
+        """Report a connection only if it survived startup and still owns its slot."""
+        with self._lock:
+            if self._connections.get(conn.device_id) is not conn:
+                raise RuntimeError("The device disconnected during startup")
+            return {
+                "device_id": conn.device_id,
+                "device_type": conn.source_type,
+                "status": "connected",
+                "capability_device_id": conn.capability_device_id,
+                # Opening a catalogue adapter does not qualify the hardware.
+                "qualification": (
+                    IntegrationStatus.SIMULATED.value
+                    if conn.simulated
+                    else IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value
+                ),
+            }
 
     def disconnect(self, device_id: str, owner: str | None = None) -> None:
         """Disconnect a device by id, scoped to ``owner`` when supplied.

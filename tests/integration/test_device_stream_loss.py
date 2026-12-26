@@ -22,10 +22,11 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from types import CodeType
 
 import pylsl
 import pytest
-from brainflow.board_shim import BoardIds, BoardShim, BrainFlowError
+from brainflow.board_shim import BoardIds, BoardShim, BrainFlowError, BrainFlowInputParams
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.contracts.frames import SignalFrame
@@ -38,9 +39,10 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.errors import STREAM_LOST_STALLED, STREAM_LOST_TRANSPORT_ERROR
-from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, FrameSink, LossSink
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 from fluctara.devices.neuro.lsl_adapter import LslAdapter
 from fluctara.devices.orchestrator import DeviceOrchestrator
+from tests.unit._device_events import at_entry
 
 SYNTHETIC_BOARD = BoardIds.SYNTHETIC_BOARD.value
 WAIT_S = 120.0
@@ -180,63 +182,66 @@ def test_the_orchestrator_drops_a_lost_board_and_records_it_for_its_owner(
         orchestrator.disconnect(device_id, owner="owner-a")
 
 
-def test_a_board_lost_on_its_first_poll_is_dropped_before_connect_returns(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A loss reported before ``connect`` returns still drops, unplugs and records the device.
-
-    The board is released as soon as its stream starts, and ``connect`` goes on only after
-    the orchestrator has handled the loss, so the loss always precedes the return.
-    """
-    start_stream = BrainFlowAdapter.start_stream
-
-    def start_then_lose(
-        adapter: BrainFlowAdapter, callback: FrameSink, on_lost: LossSink | None = None
-    ) -> None:
-        handled = threading.Event()
-
-        def report(reason: str) -> None:
-            assert on_lost is not None
-            on_lost(reason)
-            handled.set()
-
-        start_stream(adapter, callback, on_lost=report)
-        BoardShim.release_all_sessions()
-        assert handled.wait(WAIT_S)
-
-    monkeypatch.setattr(BrainFlowAdapter, "start_stream", start_then_lose)
+def test_a_board_lost_on_its_first_poll_is_dropped_before_connect_returns() -> None:
+    """A connection already removed by its first poll cannot report success."""
+    board = BoardShim(SYNTHETIC_BOARD, BrainFlowInputParams())
     orchestrator = DeviceOrchestrator(catalog={DeviceType.OPENBCI_CYTON: _synthetic_board_device()})
-    device_id = orchestrator.connect(DeviceType.OPENBCI_CYTON, owner="owner-a")["device_id"]
+    poll = BoardShim.get_board_data.__code__
+    result = DeviceOrchestrator._connection_result.__code__
+    registered: list[str] = []
 
-    assert orchestrator.status() == {"connections": {}}
-    (loss,) = orchestrator.lost_devices(owner="owner-a")
-    assert (loss["device_id"], loss["reason"]) == (device_id, STREAM_LOST_TRANSPORT_ERROR)
+    def lose_before_reply(code: CodeType) -> None:
+        if code is poll:
+            registered.extend(orchestrator.status(owner="owner-a")["connections"])
+            board.release_session()
+        else:
+            assert _eventually(lambda: bool(orchestrator.lost_devices(owner="owner-a")))
 
-
-def test_a_board_whose_stream_fails_to_start_is_released_and_not_kept(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A transport failure as the stream starts leaves no connection behind; connect raises."""
-    start_stream = BrainFlowAdapter.start_stream
-    adapters: list[BrainFlowAdapter] = []
-
-    def release_then_start(
-        adapter: BrainFlowAdapter, callback: FrameSink, on_lost: LossSink | None = None
-    ) -> None:
-        adapters.append(adapter)
-        BoardShim.release_all_sessions()
-        start_stream(adapter, callback, on_lost=on_lost)
-
-    monkeypatch.setattr(BrainFlowAdapter, "start_stream", release_then_start)
-    orchestrator = DeviceOrchestrator(catalog={DeviceType.OPENBCI_CYTON: _synthetic_board_device()})
-    with pytest.raises(BrainFlowError):
+    with (
+        at_entry(lose_before_reply, poll, result, include_workers=True),
+        pytest.raises(RuntimeError, match="disconnected during startup"),
+    ):
         orchestrator.connect(DeviceType.OPENBCI_CYTON, owner="owner-a")
 
     assert orchestrator.status() == {"connections": {}}
+    assert orchestrator.latest_data() is None
+    assert not board.is_prepared()
+    (device_id,) = registered
+    (loss,) = orchestrator.lost_devices(owner="owner-a")
+    assert (loss["device_id"], loss["reason"]) == (device_id, STREAM_LOST_TRANSPORT_ERROR)
+    assert orchestrator.lost_devices(owner="owner-b") == []
+
+
+def test_a_board_whose_stream_fails_to_start_is_released_and_not_kept() -> None:
+    """Releasing the session at native start must unwind registration without a loss callback."""
+    board = BoardShim(SYNTHETIC_BOARD, BrainFlowInputParams())
+    start = BoardShim.start_stream.__code__
+    disconnect = BrainFlowAdapter.disconnect.__code__
+    calls: list[CodeType] = []
+
+    def release_before_start(code: CodeType) -> None:
+        calls.append(code)
+        if code is start:
+            board.release_session()
+
+    orchestrator = DeviceOrchestrator(catalog={DeviceType.OPENBCI_CYTON: _synthetic_board_device()})
+    with at_entry(release_before_start, start, disconnect), pytest.raises(BrainFlowError):
+        orchestrator.connect(DeviceType.OPENBCI_CYTON, owner="owner-a")
+
+    assert calls == [start, disconnect]
+    assert not board.is_prepared()
+    assert orchestrator.status() == {"connections": {}}
     assert orchestrator.lost_devices() == []
-    (adapter,) = adapters
-    assert (adapter.is_connected, adapter.is_streaming) == (False, False)
-    assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
+
+    adapter = BrainFlowAdapter(_synthetic_board_device())
+    adapter.connect()
+    try:
+        with at_entry(release_before_start, start), pytest.raises(BrainFlowError):
+            adapter.start_stream(lambda _frame: None)
+        assert (adapter.is_connected, adapter.is_streaming) == (False, False)
+        assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
+    finally:
+        adapter.disconnect()
 
 
 def _lsl_outlet(rate_hz: float) -> tuple[pylsl.StreamOutlet, str]:

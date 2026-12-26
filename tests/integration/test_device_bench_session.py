@@ -10,13 +10,12 @@
 from __future__ import annotations
 
 import hashlib
-import threading
 import time
 from collections.abc import Iterator
-from typing import Any
+from types import CodeType
 
 import pytest
-from brainflow.board_shim import BoardShim
+from brainflow.board_shim import BoardShim, BrainFlowInputParams
 
 from fluctara.contracts.device_bench import (
     CaptureAuthority,
@@ -25,7 +24,7 @@ from fluctara.contracts.device_bench import (
     LifecycleKind,
     PayloadEncoding,
 )
-from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.bench.capture import CaptureRecorder
 from fluctara.devices.bench.replay import replay_brainflow_capture
 from fluctara.devices.bench.session import (
     BRAINFLOW_ADAPTER_ID,
@@ -34,7 +33,7 @@ from fluctara.devices.bench.session import (
     record_brainflow_session,
 )
 from fluctara.devices.catalog import DeviceType
-from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, FrameSink, LossSink
+from tests.unit._device_events import at_entry
 
 UNIT = "sha256:" + hashlib.sha256(b"session-integration-unit").hexdigest()
 
@@ -77,39 +76,26 @@ def test_a_synthetic_session_is_sealed_under_the_cyton_procedure_and_replays() -
     assert replay_brainflow_capture(capture, bench_device_info(capture)).matches
 
 
-def test_a_board_lost_mid_session_ends_the_recording_with_one_disconnection(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A board lost mid session ends the recording with one disconnection."""
-    start_stream = BrainFlowAdapter.start_stream
+def test_a_board_lost_mid_session_ends_the_recording_with_one_disconnection() -> None:
+    """Release the native session after the first packet reaches the recorder."""
+    board = BoardShim(-1, BrainFlowInputParams())
+    delivered: list[CodeType] = []
 
-    def start_then_lose(
-        self: BrainFlowAdapter,
-        callback: FrameSink,
-        on_lost: LossSink | None = None,
-        **kwargs: Any,
-    ) -> None:
-        first = threading.Event()
+    def release(_code: CodeType) -> None:
+        board.release_session()
+        delivered.append(_code)
 
-        def deliver(frame: SignalFrame) -> None:
-            callback(frame)
-            first.set()
-
-        start_stream(self, deliver, on_lost, **kwargs)
-        assert first.wait(120.0)
-        assert on_lost is not None
-        on_lost("transport_error")
-
-    monkeypatch.setattr(BrainFlowAdapter, "start_stream", start_then_lose)
-    planned_s = 300.0
     began = time.monotonic()
+    frame = CaptureRecorder.add_frame.__code__
+    with at_entry(release, frame, include_workers=True):
+        capture = _record(60.0)
 
-    capture = _record(planned_s)
-
-    # A recording that ignored the loss would last at least as long as planned.
-    assert time.monotonic() - began < planned_s
+    assert time.monotonic() - began < 30.0
+    assert delivered == [frame]
+    assert not board.is_prepared()
     assert [event.event for event in capture.lifecycle] == [
         LifecycleKind.CONNECTED,
         LifecycleKind.DISCONNECTED,
     ]
-    assert capture.packets
+    assert len(capture.packets) == len(capture.decoded_frame_sha256) == 1
+    assert replay_brainflow_capture(capture, bench_device_info(capture)).matches

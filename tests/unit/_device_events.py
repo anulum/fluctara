@@ -17,12 +17,14 @@ from types import CodeType
 
 
 @contextmanager
-def at_entry(observe: Callable[[CodeType], None], *methods: CodeType) -> Iterator[None]:
-    """Observe real method entries on the calling thread without replacing the methods."""
+def at_entry(
+    observe: Callable[[CodeType], None], *methods: CodeType, include_workers: bool = False
+) -> Iterator[None]:
+    """Observe real method entries on the caller and optionally its polling threads."""
     caller = get_ident()
 
     def entered(code: CodeType, _offset: int) -> None:
-        if get_ident() == caller:
+        if include_workers or get_ident() == caller:
             observe(code)
 
     monitor = sys.monitoring
