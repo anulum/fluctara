@@ -124,6 +124,12 @@ def test_demo_mode_by_default() -> None:
     assert not engine.is_live
 
 
+def test_the_demonstration_has_no_page_for_a_plan_change() -> None:
+    """Only a Polar membership has a member's page, so another provider names none."""
+    portal = SubscriptionBilling().membership_portal("u1", "https://app.example/membership")
+    assert portal is None
+
+
 def test_create_checkout_session() -> None:
     engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM", "monthly")
