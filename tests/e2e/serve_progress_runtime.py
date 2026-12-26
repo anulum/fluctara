@@ -29,6 +29,7 @@ def main() -> None:
     """
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from tests.e2e.disposable_runtime import disposable_runtime
+    from tests.paid_membership import join_plan
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, required=True)
@@ -48,6 +49,7 @@ def main() -> None:
                 "FLUCTARA_AUTH_SECRET": secret,
                 "FLUCTARA_PRODUCTION": "false",
                 "FLUCTARA_AUTH_DB_PATH": str(temp / "auth.db"),
+                "FLUCTARA_BILLING_DB_PATH": str(temp / "billing.db"),
                 "FLUCTARA_RIGHTS_DB_PATH": str(temp / "rights.db"),
                 "FLUCTARA_DB_PATH": str(temp / "runtime.db"),
                 "FLUCTARA_DB_URL": sqlite_url_for_path(temp / "runtime.db"),
@@ -76,6 +78,8 @@ def main() -> None:
             user = get_user_store().create_user(
                 f"progress-{name}@fluctara.test", f"Progress {name}", secrets.token_urlsafe(32)
             )
+            if name in {"alice", "bob"}:
+                join_plan(user.id)
             db = get_session()
             try:
                 if name == "alice":
