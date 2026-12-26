@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "inputs_sha256",
+    "report_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.motion.cohort-receipt.v1"
+    },
+    "inputs_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "report_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "description": "Private comparison of the exact v2 pairs file and its cohort report after frozen plan verification. Does not establish identity, independent acquisition or timing.",
+  "$id": "https://fluctara.com/schemas/fluctara.motion.cohort-receipt.v1.schema.json",
+  "title": "FLUCTARA — Completed landmark cohort receipt v1"
+}

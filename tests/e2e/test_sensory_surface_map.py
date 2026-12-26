@@ -541,9 +541,22 @@ def test_frozen_cohort_viewers(tmp_path: Path, public_page: Page, public_site_ur
     contract("motion.pairs", version=2).validate(batch)
     path.write_text(json.dumps(batch), encoding="utf-8")
     verify = [*cli, "--require-plan", str(receipt)]
+    run = tmp_path / "completed.json"
+    recorded = subprocess.run(
+        [*verify, "--record-run"], capture_output=True, check=True, timeout=60
+    )
+    validate_report("motion.cohort-receipt", json.loads(recorded.stdout))
+    run.write_bytes(recorded.stdout)
+    verify.extend(["--verify-run", str(run)])
     checked = subprocess.run(verify, capture_output=True, check=True, timeout=60)
     contract("motion.cohort", version=2).validate(json.loads(checked.stdout))
     report.write_bytes(checked.stdout)
+    cases[1]["target"]["points"][-1][0] += 1
+    path.write_text(json.dumps(batch), encoding="utf-8")
+    changed = subprocess.run(verify, capture_output=True, check=False, timeout=60)
+    assert changed.returncode == 2 and not changed.stdout
+    assert b"does not match the recorded run" in changed.stderr
+    cases[1]["target"]["points"][-1][0] -= 1
     cases[1]["reference"]["points"][-1][0] += 1
     path.write_text(json.dumps(batch), encoding="utf-8")
     drift = subprocess.run(verify, capture_output=True, check=False, timeout=60)
@@ -560,13 +573,14 @@ def test_frozen_cohort_viewers(tmp_path: Path, public_page: Page, public_site_ur
         expect(page.locator("#chart strong")).to_have_text(["3.000 mm"] * 2)
         page.select_option("#metric", "max")
         expect(page.locator("#chart strong")).to_have_text(["5.000 mm"] * 2)
-        page.set_input_files("#file", receipt)
-        expect(page.locator("#message")).to_contain_text("Invalid cohort")
-        expect(page.locator("#review")).to_be_hidden()
-        expect(page.locator("#rows tr")).to_have_count(0)
-        expect(page.locator("#chart strong")).to_have_count(0)
-        page.set_input_files("#file", report)
-        expect(page.locator("#metric")).to_have_value("mean")
-        expect(page.locator("#chart strong")).to_have_text(["3.000 mm"] * 2)
+        for invalid in (receipt, run):
+            page.set_input_files("#file", invalid)
+            expect(page.locator("#message")).to_contain_text("Invalid cohort")
+            expect(page.locator("#review")).to_be_hidden()
+            expect(page.locator("#rows tr")).to_have_count(0)
+            expect(page.locator("#chart strong")).to_have_count(0)
+            page.set_input_files("#file", report)
+            expect(page.locator("#metric")).to_have_value("mean")
+            expect(page.locator("#chart strong")).to_have_text(["3.000 mm"] * 2)
 
     _check_viewers(tmp_path, public_page, public_site_url, "cohort", check)

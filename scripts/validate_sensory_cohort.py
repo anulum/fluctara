@@ -26,6 +26,9 @@ Before observing target coordinates, use --freeze-plan with a reference-only
 fluctara.motion.plan.v1 document. Store the resulting receipt independently.
 Use --require-plan RECEIPT with the complete v2 pairs to verify the same study
 direction, batch order, reference geometry, scan codes and fit membership.
+Add --record-run to save a private receipt for the completed v2 input file
+and report. Use --verify-run RUN_RECEIPT with the same frozen plan to
+reproduce the report. Even formatting changes to the pairs file count.
 This cannot certify the date of selection or the origin of the observations.
 
 Legacy inputs select 32 fit points using only reference geometry. Start farthest from the
@@ -234,6 +237,14 @@ def evaluate(x: np.ndarray, y: np.ndarray, selected: np.ndarray) -> dict[str, An
     return result
 
 
+def check_receipt(path: Path, expected: dict[str, str], message: str) -> None:
+    """Compare a bounded private receipt without including its contents in errors."""
+    with path.open("rb") as stream:
+        raw = stream.read(1025)
+    if len(raw) > 1024 or landmark_document(raw) != expected:
+        raise LandmarkInputError(message)
+
+
 def main() -> None:
     """Validate the entire cohort before emitting a single report."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -248,7 +259,19 @@ def main() -> None:
         metavar="RECEIPT",
         help="Check a frozen receipt before fitting v2 pairs",
     )
+    replay = parser.add_mutually_exclusive_group()
+    replay.add_argument(
+        "--record-run", action="store_true", help="Emit a private receipt for the completed study"
+    )
+    replay.add_argument(
+        "--verify-run",
+        type=Path,
+        metavar="RUN_RECEIPT",
+        help="Release the report only if the completed input and results match",
+    )
     args = parser.parse_args()
+    if (args.record_run or args.verify_run) and not args.require_plan:
+        parser.error("Recording or verifying a study requires --require-plan")
     try:
         with args.pairs.open("rb") as src:
             data = src.read((64 << 20) + 1)
@@ -280,21 +303,30 @@ def main() -> None:
                 print(json.dumps(receipt))
                 return
             if args.require_plan:
-                with args.require_plan.open("rb") as frozen:
-                    raw = frozen.read(1025)
-                if len(raw) > 1024 or landmark_document(raw) != receipt:
-                    raise LandmarkInputError("Cohort does not match the frozen plan")
+                check_receipt(args.require_plan, receipt, "Cohort does not match the frozen plan")
             report["schema"] = "fluctara.motion.cohort.v2"
             report["reference_modality"] = document["reference_modality"]
             report["target_modality"] = document["target_modality"]
         report["cases"] = [evaluate(*pair) for pair in batch]
-        print(json.dumps(report, allow_nan=False))
+        output = json.dumps(report, allow_nan=False)
+        if args.record_run or args.verify_run:
+            # Bind the same bytes we parsed, including target rows from rejected fits.
+            run = {
+                "schema": "fluctara.motion.cohort-receipt.v1",
+                "inputs_sha256": hashlib.sha256(data).hexdigest(),
+                "report_sha256": hashlib.sha256(output.encode("ascii")).hexdigest(),
+            }
+            if args.record_run:
+                print(json.dumps(run))
+                return
+            check_receipt(args.verify_run, run, "Cohort does not match the recorded run")
+        print(output)
     except LandmarkInputError as exc:
         parser.error(exc.detail)
     except OSError:
-        parser.error("Cannot read the cohort input or plan receipt")
+        parser.error("Cannot read the cohort input or receipt")
     except _INVALID_DATA:
-        parser.error("Invalid landmark data or plan receipt")
+        parser.error("Invalid landmark data or receipt")
 
 
 if __name__ == "__main__":

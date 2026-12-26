@@ -196,21 +196,13 @@ def test_declared_holdout(
     """Run the script at its public entry point and validate both contracts."""
     import runpy
 
-    from jsonschema import Draft202012Validator
-
     root = Path(__file__).resolve().parents[2]
-
-    def validate(kind: str, value: object) -> None:
-        path = root / "schemas" / f"fluctara.motion.{kind}.v2.schema.json"
-        schema = json.loads(path.read_bytes())
-        Draft202012Validator.check_schema(schema)
-        Draft202012Validator(schema).validate(value)
 
     path = tmp_path / "batch.json"
     for error in (0, 5):
         if error:
             declared_batch["cases"][1]["target"]["points"][0] = [8, 1, 508]
-        validate("pairs", declared_batch)
+        contract("motion.pairs", version=2).validate(declared_batch)
         path.write_text(json.dumps(declared_batch))
         script = root / "scripts/validate_sensory_cohort.py"
         monkeypatch.syspath_prepend(str(script.parent))
@@ -219,7 +211,7 @@ def test_declared_holdout(
         streams = capsys.readouterr()
         assert not streams.err
         report = json.loads(streams.out)
-        validate("cohort", report)
+        contract("motion.cohort", version=2).validate(report)
         assert report["schema"] == "fluctara.motion.cohort.v2"
         assert report["reference_modality"] == "optical"
         assert report["target_modality"] == "mri"
@@ -550,3 +542,61 @@ def test_private_input_errors(
         assert "Expected a landmark document" in result.stderr
     else:
         assert "Invalid landmark data" in result.stderr
+
+
+def test_completed_cohort(
+    tmp_path: Path, plan_cli: PlanRunner, declared_batch: Document, receipt_file: str
+) -> None:
+    """An independently retained report digest cannot identify the target file alone."""
+    import hashlib
+
+    plan = ("--require-plan", receipt_file)
+    declared_batch["cases"][0]["target"]["points"][0][1] += 3
+    result = plan_cli(declared_batch, *plan)
+    run = plan_cli(declared_batch, *plan, "--record-run")
+    assert run is not None
+    validate_report("motion.cohort-receipt", run)
+    assert run == {
+        "schema": "fluctara.motion.cohort-receipt.v1",
+        "inputs_sha256": hashlib.sha256(json.dumps(declared_batch).encode()).hexdigest(),
+        "report_sha256": hashlib.sha256(json.dumps(result).encode()).hexdigest(),
+    }
+    path = tmp_path / "private-run.json"
+    path.write_text(json.dumps(run), encoding="utf-8")
+    verify = (*plan, "--verify-run", str(path))
+    assert plan_cli(declared_batch, *verify) == result
+    # The plan treats fit indices as a set. The final receipt binds the exact file.
+    declared_batch["cases"][0]["fit_indices"].reverse()
+    assert plan_cli(declared_batch, *plan) == result
+    plan_cli(declared_batch, *verify, error="does not match the recorded run")
+    declared_batch["cases"][0]["fit_indices"].reverse()
+    for key in ("inputs_sha256", "report_sha256"):
+        changed = dict(run, **{key: "0" * 64})
+        path.write_text(json.dumps(changed), encoding="utf-8")
+        plan_cli(declared_batch, *verify, error="does not match the recorded run")
+    path.write_bytes(b" " * 1025 + json.dumps(run).encode())
+    plan_cli(declared_batch, *verify, error="does not match the recorded run")
+    path.write_text('{"schema":"unexpected",' + json.dumps(run)[1:], encoding="utf-8")
+    plan_cli(declared_batch, *verify, error="Duplicate")
+    path.unlink()
+    plan_cli(declared_batch, *verify, error="Cannot read")
+    plan_cli(declared_batch, "--record-run", error="requires --require-plan")
+    plan_cli(declared_batch, "--verify-run", str(path), error="requires --require-plan")
+    plan_cli(declared_batch, *verify, "--record-run", error="not allowed")
+
+
+def test_rejected_target_replay(
+    tmp_path: Path, plan_cli: PlanRunner, declared_batch: Document, receipt_file: str
+) -> None:
+    """A changed check on a rejected pose leaves every visible score unchanged."""
+    rows = [[i, 0, 0] for i in range(33)]
+    declared_batch["cases"][1]["target"]["points"] = rows
+    plan = ("--require-plan", receipt_file)
+    original = plan_cli(declared_batch, *plan)
+    assert original is not None and original["cases"][1]["status"] == "pose"
+    run = plan_cli(declared_batch, *plan, "--record-run")
+    path = tmp_path / "completed.json"
+    path.write_text(json.dumps(run), encoding="utf-8")
+    rows[0][1] += 1
+    assert plan_cli(declared_batch, *plan) == original
+    plan_cli(declared_batch, *plan, "--verify-run", str(path), error="recorded run")

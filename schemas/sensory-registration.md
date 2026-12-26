@@ -273,6 +273,39 @@ held out. Changing the order of the fit index list alone has no effect.
 Encode the digest in lowercase hexadecimal. The fixed interoperability
 example is in `tests/unit/test_sensory_cohort.py`.
 
+### Reproduce a completed study
+
+The frozen plan intentionally leaves target measurements open. Once those
+measurements are complete, retain a separate [run receipt](fluctara.motion.cohort-receipt.v1.schema.json)
+for the exact pairs file and the resulting report. Both commands require
+the original plan receipt. Keep the receipts, inputs and reports private.
+Use the same private directory and shell settings as above.
+
+```sh
+python scripts/validate_sensory_cohort.py --require-plan "$STUDY/receipt.json" \
+  --record-run "$STUDY/pairs.json" > "$STUDY/run.json"
+# Retain run.json independently before reproducing the study.
+python scripts/validate_sensory_cohort.py --require-plan "$STUDY/receipt.json" \
+  --verify-run "$STUDY/run.json" "$STUDY/pairs.json" > "$STUDY/replayed.json"
+```
+
+Only open `replayed.json` in the cohort viewer after a successful exit.
+A failed verification emits no report. The run receipt is limited to 1024
+bytes. It contains two lowercase hexadecimal SHA-256 digests.
+
+- `inputs_sha256` covers the exact pairs file bytes read for evaluation,
+  including held-out targets and cases with rejected fits. A whitespace
+  change or reordered fit index list requires a new run receipt even when
+  the plan still matches.
+- `report_sha256` covers the ASCII JSON report in the producer's field
+  order, with Python's default JSON separators and no final newline.
+  Retain the software revision and numerical environment. Rounding
+  differences can change the digest.
+
+A matching replay cannot prove who collected the measurements, when they
+were collected or whether the two scans came from the same participant.
+Replacing both the files and the receipts defeats the comparison.
+
 ### Large residuals
 
 The per-axis limit of ±10000 mm applies to each coordinate before fitting.
