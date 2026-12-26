@@ -18,7 +18,9 @@ import argparse
 import base64
 import json
 import os
+import sys
 import tempfile
+import zlib
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -116,28 +118,59 @@ def main() -> None:
         metavar="NEW.html",
         help="Private offline 3D map with both surfaces and grid indices. Keep local.",
     )
+    parser.add_argument(
+        "--require-distinct-masks",
+        action="store_true",
+        help="Reject matching selected organ voxels instead of warning",
+    )
     args = parser.parse_args()
+    from nibabel.filebasedimages import ImageFileError
+    from nibabel.spatialimages import HeaderDataError
+
     path = args.surface_map
-    if path and (path.suffix.lower() != ".html" or path.exists() or path.is_symlink()):
-        parser.error("Expected a new .html output")
-    ref, affine = nifti_grid(args.reference, assume_mm=args.assume_mm, labels=True)
-    pred, grid = nifti_grid(args.candidate, assume_mm=args.assume_mm, labels=True)
+    try:
+        if path and (path.suffix.lower() != ".html" or path.exists() or path.is_symlink()):
+            parser.error("Expected a new .html output")
+    except OSError:
+        parser.error("Cannot inspect surface map destination")
+    # Never include decoder or filesystem messages containing participant paths.
+    invalid = (ValueError, ImageFileError, HeaderDataError, EOFError, zlib.error)
+    try:
+        if args.reference.samefile(args.candidate):
+            parser.error("Use separate mask files for reference and candidate")
+        ref, affine = nifti_grid(args.reference, assume_mm=args.assume_mm, labels=True)
+        pred, grid = nifti_grid(args.candidate, assume_mm=args.assume_mm, labels=True)
+    except OSError:
+        parser.error("Cannot read mask input. Check both NIfTI files")
+    except invalid:
+        parser.error("Invalid mask input. Check integer labels, units and grid transforms")
     if ref.shape != pred.shape or not np.allclose(affine, grid, rtol=0, atol=1e-5):
         parser.error("Mask grids differ")
     report = {}
     organs = {}
     for name in dict.fromkeys(args.organ):
         surfaces: dict[str, str] = {}
+        reference = ref == ORGANS[name]
+        candidate = pred == ORGANS[name]
+        if np.array_equal(reference, candidate) and reference.any():
+            message = f"Identical {name} voxels. Verify independent mask provenance"
+            if args.require_distinct_masks:
+                parser.error(message)
+            print(f"Warning: {message}", file=sys.stderr)
         report[name] = compare(
-            ref == ORGANS[name],
-            pred == ORGANS[name],
+            reference,
+            candidate,
             affine,
             surfaces=surfaces if path else None,
         )
+        del reference, candidate
         if path:
             organs[name] = {"metrics": report[name], **surfaces}
     if path:
-        write_map(path, {"basis": affine[:3, :3].tolist(), "organs": organs})
+        try:
+            write_map(path, {"basis": affine[:3, :3].tolist(), "organs": organs})
+        except OSError:
+            parser.error("Cannot create surface map. Check the destination directory")
     print(json.dumps(report, allow_nan=False, indent=2))
 
 

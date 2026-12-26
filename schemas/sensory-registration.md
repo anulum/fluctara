@@ -51,6 +51,15 @@ python scripts/compare_sensory_masks.py reference.nii.gz candidate.nii.gz \
   --organ Liver --organ Heart --surface-map review-local.html
 ```
 
+Supply separate files. Two paths to the same file, including hard links,
+are rejected. For separate files the command warns on standard error if
+the selected voxels of an organ match exactly. Other organs, storage
+types and compression may differ. A perfect match can be genuine.
+Confirm how both masks were obtained before interpreting the scores.
+Add `--require-distinct-masks` to reject such matches for any selected
+organ before writing either output. Distinct masks alone cannot
+establish independent annotation.
+
 Validate standard output against the organ metrics schema. For the map,
 validate the JSON inside the HTML script element with ID `data`. The
 two v1 contracts describe existing unversioned payloads. Select the
