@@ -21,7 +21,7 @@ import tomllib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
-from types import CodeType, MappingProxyType
+from types import CodeType
 from typing import Any
 
 import numpy as np
@@ -33,7 +33,6 @@ from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import BrainFlowVersionUnauditedError, DeviceNotIntegratedError
 from fluctara.devices.frames import signal_frame_channels
-from fluctara.devices.neuro import brainflow_adapter
 from fluctara.devices.neuro.brainflow_adapter import (
     AUDITED_BRAINFLOW_COMMIT,
     AUDITED_BRAINFLOW_VERSION,
@@ -49,7 +48,6 @@ from fluctara.devices.neuro.brainflow_adapter import (
     VENDOR_STATEMENT,
     BrainFlowAdapter,
     BrainFlowPlayback,
-    UnitCitation,
     describe_brainflow_presets,
     parse_brainflow_descriptor,
     read_installed_brainflow_version,
@@ -343,6 +341,11 @@ def test_every_row_a_catalogued_board_declares_is_cited_or_refused(info: Any) ->
                 assert (preset, key, RAW_COUNTS_UNCALIBRATED) in refused, (info.device_type, key)
     layouts = describe_brainflow_presets(info.board_id)
     assert layouts
+    for layout in layouts:
+        excluded = [row for refusal in layout.refused for row in refusal.rows]
+        assert len(excluded) == len(set(excluded))
+        assert set(layout.row_indices).isdisjoint(excluded)
+        assert len(layout.row_indices) == len(set(layout.row_indices))
     declared = {(r.preset, r.descriptor_key, r.reason) for lay in layouts for r in lay.refused}
     assert declared == refused
 
@@ -601,30 +604,61 @@ def test_an_uncited_generic_row_of_a_catalogued_board_is_refused_as_raw_counts()
     assert parse_brainflow_descriptor(0, descr, board_id=999_999) is None
 
 
-def test_a_cited_row_streams_in_the_unit_its_citation_proves(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The citation, not the generic table, sets a catalogued row's unit."""
-    cyton = BoardIds.CYTON_BOARD.value
-    cited = dict(CATALOGUED_ROW_CITATIONS)
-    cited[cyton] = MappingProxyType(
-        {
-            **CATALOGUED_ROW_CITATIONS[cyton],
-            "accel_channels": UnitCitation("m/s2", LIBRARY_CODE, "a driver scaling to m/s2"),
+def test_a_cited_row_streams_in_the_unit_its_citation_proves() -> None:
+    """Cyton and Knight share EEG units but their accelerometers use different scales."""
+    for device, expected in (
+        (DeviceType.OPENBCI_CYTON, "g"),
+        (DeviceType.NEUROPAWN_KNIGHT_IMU, "m/s2"),
+    ):
+        board = DEVICE_CATALOG[device].board_id
+        descr = BoardShim.get_board_descr(board, 0)
+        layout = parse_brainflow_descriptor(0, descr, board_id=board)
+        assert layout is not None
+        units = {
+            row: channel.unit_ucum
+            for row, channel in zip(layout.row_indices, layout.channels, strict=True)
         }
-    )
-    monkeypatch.setattr(brainflow_adapter, "CATALOGUED_ROW_CITATIONS", cited)
-    descr = BoardShim.get_board_descr(cyton, 0)
+        acceleration = (
+            descr["accel_channels"] if device is DeviceType.OPENBCI_CYTON else [11, 12, 13]
+        )
+        assert CATALOGUED_ROW_CITATIONS[board]["accel_channels"].unit_ucum == expected
+        assert {units[row] for row in acceleration} == {expected}
+        assert {units[row] for row in descr["eeg_channels"]} == {"uV"}
 
-    layout = parse_brainflow_descriptor(0, descr, board_id=cyton)
 
+def test_refused_rows_cannot_reenter_through_a_cited_alias() -> None:
+    """An earlier uncalibrated field takes precedence over a later angular velocity label."""
+    board = DEVICE_CATALOG[DeviceType.MUSE_2].board_id
+    descr = BoardShim.get_board_descr(board, 1)
+    gyro = tuple(descr["gyro_channels"])
+    conflict = {**descr, "temperature_channels": list(gyro)}
+    layout = parse_brainflow_descriptor(1, conflict, board_id=board)
     assert layout is not None
-    units = {
-        row: channel.unit_ucum
-        for row, channel in zip(layout.row_indices, layout.channels, strict=True)
-    }
-    assert {units[row] for row in descr["accel_channels"]} == {"m/s2"}
-    assert {units[row] for row in descr["eeg_channels"]} == {"uV"}
+    assert [(r.preset, r.descriptor_key, r.rows, r.reason) for r in layout.refused] == [
+        (1, "temperature_channels", gyro, RAW_COUNTS_UNCALIBRATED)
+    ]
+    assert layout.row_indices == (*descr["accel_channels"], descr["marker_channel"])
+    assert layout.modalities == ("accel", "marker")
+    # Resolving a conflicting descriptor must leave the installed layout intact.
+    original = parse_brainflow_descriptor(1, descr, board_id=board)
+    assert original is not None
+    assert original.row_indices == (*descr["accel_channels"], *gyro, descr["marker_channel"])
+
+
+def test_uncited_impedance_cannot_reappear_as_a_battery_reading() -> None:
+    """A board-specific unit cannot reinstate the same row after refusal."""
+    board = BoardIds.UNICORN_BOARD.value
+    descr = BoardShim.get_board_descr(board, 0)
+    battery = descr["battery_channel"]
+    original = parse_brainflow_descriptor(0, descr, board_id=board)
+    assert original is not None and battery in original.row_indices
+    conflict = {**descr, "resistance_channels": [battery, battery]}
+    layout = parse_brainflow_descriptor(0, conflict, board_id=board)
+    assert layout is not None
+    assert layout.row_indices == tuple(row for row in original.row_indices if row != battery)
+    assert [(r.descriptor_key, r.rows, r.reason) for r in layout.refused] == [
+        ("resistance_channels", (battery,), UNIT_NOT_CITED)
+    ]
 
 
 # --- Real replays ---------------------------------------------------------------------------
@@ -685,25 +719,35 @@ def test_a_replay_of_each_catalogued_board_streams_only_cited_units(
     } == EXPECTED_REFUSED.get(info.device_type, frozenset())
 
 
-def test_a_withdrawn_citation_keeps_its_rows_out_of_a_real_replay(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Without the gyro citation, a Muse 2 replay streams everything but the gyro rows."""
-    muse = DEVICE_CATALOG[DeviceType.MUSE_2]
-    withdrawn = dict(CATALOGUED_ROW_CITATIONS)
-    withdrawn[muse.board_id] = MappingProxyType(
-        {k: v for k, v in CATALOGUED_ROW_CITATIONS[muse.board_id].items() if k != "gyro_channels"}
-    )
-    monkeypatch.setattr(brainflow_adapter, "CATALOGUED_ROW_CITATIONS", withdrawn)
-    expected = EXPECTED_STREAMS[DeviceType.MUSE_2] - {("imu.angular_velocity", "deg/s")}
-    gyro = BoardShim.get_board_descr(muse.board_id, 1)["gyro_channels"]
-
-    adapter, frames = _replay(muse, tmp_path, lambda seen: _streamed(seen) >= expected)
-
-    assert _streamed(frames) == expected
-    assert [(r.preset, r.descriptor_key, r.rows, r.reason) for r in adapter.refused_rows] == [
-        (1, "gyro_channels", tuple(gyro), RAW_COUNTS_UNCALIBRATED)
-    ]
+def test_uncalibrated_motion_stays_out_of_a_real_shimmer_replay(tmp_path: Path) -> None:
+    """Gyro ADC counts cannot be delivered as angular velocity or leak into EDA."""
+    info = DEVICE_CATALOG[DeviceType.SHIMMER3_GSR_PLUS]
+    descr = BoardShim.get_board_descr(info.board_id, 0)
+    rows = tuple(descr["gyro_channels"])
+    assert rows and "gyro_channels" not in CATALOGUED_ROW_CITATIONS[info.board_id]
+    data = np.zeros((descr["num_rows"], 12))
+    data[descr["timestamp_channel"]] = 100 + np.arange(12) / descr["sampling_rate"]
+    data[list(rows)] = 12345.0
+    data[descr["eda_channels"][0]] = 4.25
+    data[descr["marker_channel"], -1] = 7.0
+    path = tmp_path / "shimmer-motion.csv"
+    DataFilter.write_file(data, str(path), "w")
+    frames: list[SignalFrame] = []
+    adapter = BrainFlowAdapter(info, playback=BrainFlowPlayback({0: path}))
+    adapter.connect()
+    try:
+        adapter.start_stream(frames.append)
+        assert _eventually(lambda: sum(f.sample_count for f in list(frames)) >= 12)
+    finally:
+        adapter.disconnect()
+    assert _streamed(frames) == EXPECTED_STREAMS[info.device_type]
+    assert [
+        (r.preset, r.rows, r.reason)
+        for r in adapter.refused_rows
+        if r.descriptor_key == "gyro_channels"
+    ] == [(0, rows, RAW_COUNTS_UNCALIBRATED)]
+    assert [v for f in frames for v in signal_frame_channels(f)[0]] == [4.25] * 12
+    assert [v for f in frames for v in signal_frame_channels(f)[1]] == [0.0] * 11 + [7.0]
 
 
 # --- Shimmer3 writes 0 uS when it has no conductance to report -------------------------------

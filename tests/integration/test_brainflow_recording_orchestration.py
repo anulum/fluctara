@@ -533,10 +533,12 @@ def test_scoped_listener_does_not_evict_another_accounts_recording(tmp_path: Pat
     second: Queue[dict[str, Any]] = Queue(maxsize=1)
     bob: Queue[dict[str, Any]] = Queue(maxsize=1)
     trusted: Queue[dict[str, Any]] = Queue(maxsize=1)
+    lagging: Queue[dict[str, Any]] = Queue(maxsize=1)
     manager.add_listener(alice, owner="alice")
     manager.add_listener(second, owner="alice")
     manager.add_listener(bob, owner="bob")
     manager.add_listener(trusted)
+    manager.add_listener(lagging)
     with pytest.raises(ValueError, match="owner"):
         manager.add_listener(alice, owner="bob")
     with pytest.raises(ValueError, match="owner"):
@@ -550,6 +552,9 @@ def test_scoped_listener_does_not_evict_another_accounts_recording(tmp_path: Pat
         manager.disconnect(first["device_id"], owner="alice")
     assert trusted.get_nowait()["device_id"] == first["device_id"]
     assert second.get_nowait()["device_id"] == first["device_id"]
+    # Leave one trusted subscription full across the switch. Unlike Alice's
+    # queue, it must replace her last sample with Bob's even on a single poll.
+    assert lagging.full()
     manager.remove_listener(second)
     manager.add_listener(second, owner="bob")
     other = manager.connect_recording(3, files, owner="bob")
@@ -558,7 +563,7 @@ def test_scoped_listener_does_not_evict_another_accounts_recording(tmp_path: Pat
     finally:
         manager.disconnect(other["device_id"], owner="bob")
     assert alice.get_nowait()["device_id"] == first["device_id"]
-    for listener in (trusted, bob, second):
+    for listener in (trusted, lagging, bob, second):
         sample = listener.get_nowait()
         assert sample["device_id"] == other["device_id"]
         assert "owner" not in sample

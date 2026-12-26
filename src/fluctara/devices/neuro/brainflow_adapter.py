@@ -1193,10 +1193,14 @@ def _preset_rows(
     return descr, _BRAINFLOW_MODALITIES
 
 
-def _unclaimed_rows(descr: Mapping[str, Any], key: str, seen_rows: set[int]) -> list[int]:
-    """List unclaimed board rows once each in descriptor order."""
-    rows = (row for row in _extract_channel_rows(descr.get(key)) if row not in seen_rows)
-    return list(dict.fromkeys(rows))
+def _claim_rows(descr: Mapping[str, Any], key: str, seen_rows: set[int]) -> list[int]:
+    """Reserve each physical row for its first key, even if its unit is refused."""
+    rows = []
+    for row in _extract_channel_rows(descr.get(key)):
+        if row not in seen_rows:
+            seen_rows.add(row)
+            rows.append(row)
+    return rows
 
 
 def _preset_refusals(
@@ -1215,22 +1219,26 @@ def _preset_refusals(
             "magnetometer_channels",
         ):
             refused.append(
-                RefusedRows(
-                    preset, key, tuple(_unclaimed_rows(descr, key, seen_rows)), UNIT_NOT_CITED
-                )
+                RefusedRows(preset, key, tuple(_claim_rows(descr, key, seen_rows)), UNIT_NOT_CITED)
             )
     if board_id in SHIELD_RECORDINGS:
         # Analog mode stores ADC counts without an engineering unit.
         refused.append(
             RefusedRows(
-                preset, "analog_channels", tuple(descr["analog_channels"]), RAW_COUNTS_UNCALIBRATED
+                preset,
+                "analog_channels",
+                tuple(_claim_rows(descr, "analog_channels", seen_rows)),
+                RAW_COUNTS_UNCALIBRATED,
             )
         )
     if board_id == AAVAA_V3:
         # The driver divides rotation by 100 without stating a physical unit.
         refused.append(
             RefusedRows(
-                preset, "rotation_channels", tuple(descr["rotation_channels"]), UNIT_NOT_CITED
+                preset,
+                "rotation_channels",
+                tuple(_claim_rows(descr, "rotation_channels", seen_rows)),
+                UNIT_NOT_CITED,
             )
         )
     return refused
@@ -1251,7 +1259,8 @@ def parse_brainflow_descriptor(
     count and rate. A matching identity still requires a unit audit.
     Impedance and battery rows stream only when ``board_id`` has a cited unit for them. A
     catalogued board (one in :data:`CATALOGUED_ROW_CITATIONS`) streams each generic row in its
-    cited unit, and only with a citation. Rows that do not stream are listed in
+    cited unit, and only with a citation. A refused row cannot reappear under
+    a later descriptor key. Rows that do not stream are listed in
     :attr:`BrainFlowPresetLayout.refused`. If ``installed_version`` (by default the installed
     BrainFlow) is not :data:`AUDITED_BRAINFLOW_VERSION`, a catalogued board has no layout at all.
 
@@ -1279,7 +1288,6 @@ def parse_brainflow_descriptor(
     ) -> None:
         """Register the selected board rows with their channel descriptors and modalities."""
         for row in rows:
-            seen_rows.add(row)
             row_indices.append(row)
             channels.append(
                 SignalChannel(
@@ -1295,7 +1303,7 @@ def parse_brainflow_descriptor(
 
     audited = _audited_rows(board_id, preset)
     for descr_key, modality, measure_id, unit_ucum in preset_rows:
-        rows = _unclaimed_rows(descr, descr_key, seen_rows)
+        rows = _claim_rows(descr, descr_key, seen_rows)
         placeholder: float | None = None
         if audited is not None:
             # An audited board streams a row only in the unit its citation proves.
@@ -1311,7 +1319,7 @@ def parse_brainflow_descriptor(
         take(rows, modality, measure_id, unit_ucum, placeholder)
     refused.extend(_preset_refusals(board_id, preset, descr, seen_rows))
     for descr_key in _BOARD_SPECIFIC_KEYS:
-        rows = _unclaimed_rows(descr, descr_key, seen_rows)
+        rows = _claim_rows(descr, descr_key, seen_rows)
         if not rows:
             continue
         sourced = SOURCED_ROW_UNITS.get((board_id, descr_key)) if board_id is not None else None
