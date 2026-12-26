@@ -21,6 +21,8 @@ Neither the scripts nor the viewers upload scans or fetch schema definitions.
 | --- | --- | --- | --- |
 | Whole body reference or local OBJ | Sensory or Devices, Save calibration | [Sensor placements](fluctara.sensory-calibration.v1.schema.json) | Load calibration on the same surface |
 | [Rigid pairs](fluctara.registration.pairs.v1.schema.json) | `register_sensory_scan.py --pairs … --stability-json` | [Omission sensitivity](fluctara.registration.stability.v1.schema.json) | Review the aggregate alongside the exported OBJ |
+| Paired CT label maps on one NIfTI grid | `compare_sensory_masks.py` | [Organ metrics](fluctara.sensory-mask-comparison.v1.schema.json) | Local JSON review |
+| Same pair with selected organs | `compare_sensory_masks.py --surface-map NEW.html` | [Embedded surface map](fluctara.sensory-surface-map.v1.schema.json) | Atlas CT surface review |
 | [Motion series](fluctara.motion.series.v1.schema.json) | `register_sensory_scan.py --motion-series …` | [Surface and optional volume](fluctara.motion.surface.v1.schema.json) | Atlas motion viewer for the series, interior viewer for reports with `interior` |
 | [Motion series](fluctara.motion.series.v1.schema.json) and independent masks | `validate_sensory_motion.py` | [Mask comparison](fluctara.motion.validation.v1.schema.json) | Atlas phase mask comparison |
 | [Cohort pairs](fluctara.motion.pairs.v1.schema.json) | `validate_sensory_cohort.py` | [Cohort report](fluctara.motion.cohort.v1.schema.json) | Atlas scan comparison with reference-based selection |
@@ -38,6 +40,43 @@ or restores the synthetic example in the motion viewer. A refused calibration
 leaves existing placements intact. For full structural validation use the
 corresponding schema.
 
+## CT mask review
+
+Run the comparison locally with independently matched labels. Both
+files must use the same grid and label convention. Repeat `--organ`
+to include more than one organ. Use a new output filename.
+
+```sh
+python scripts/compare_sensory_masks.py reference.nii.gz candidate.nii.gz \
+  --organ Liver --organ Heart --surface-map review-local.html
+```
+
+Validate standard output against the organ metrics schema. For the map,
+validate the JSON inside the HTML script element with ID `data`. The
+two v1 contracts describe existing unversioned payloads. Select the
+schema by output channel. Keep the HTML private because it contains
+surface geometry even though the grid origin and intensities are absent.
+
+The CT comparison scores centres of six-connected boundary voxels.
+It takes the larger of two linearly interpolated 95th percentiles.
+The motion comparison scores face midpoints and uses nearest ranks.
+Keep these measurements separate even when both are in millimetres.
+
+Each Base64 surface decodes to one through one million ten-byte records.
+Read three unsigned 16-bit voxel indices followed by an unsigned 32-bit
+zero-based index into the opposite surface, all little-endian. Multiply
+the difference of the voxel index vectors by `basis` to recover the
+physical displacement. The schema checks structure and encoding.
+Check links and geometry after decoding. The atlas viewer checks the
+linked distances against HD95 and Hausdorff values. It cannot prove
+the links are optimal or recover full-volume Dice from boundary points.
+
+Open `human-holonomic-atlas/review.html` to import the complete HTML
+file. The viewer accepts up to 48 MiB, requires absolute basis entries
+below 10,000 and absolute determinant above 1e-12, and limits Hausdorff
+distance to 10,000 mm. These import limits are separate from the export
+schema. For a large file, export fewer organs per comparison.
+
 ## Coordinates and independent checks
 
 - Keep every original scan, landmark and derived file private. Verify subject
@@ -54,7 +93,7 @@ corresponding schema.
   The reference phase must exist and differ from the target. Combined runs
   embed the earlier rigid summary in `reference_registration`. Only runs with
   `--stability-json` include full omission statistics there.
-- Mask comparison uses a shared NIfTI grid. Each scored face is a visible
+- Motion mask comparison uses a shared NIfTI grid. Each scored face is a visible
   label transition. The two directional means receive equal weight and
   HD95 takes the larger directional nearest-rank percentile. An image edge
   can truncate the observation. Report the excluded margin alongside results.

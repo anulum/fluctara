@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.sensory-mask-comparison.v1.schema.json",
+  "title": "FLUCTARA — CT mask comparison v1",
+  "description": "Per-organ measurements on a common physical grid from compare_sensory_masks.py. HD95 uses linear interpolation in each direction and retains the larger distance.",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {
+    "$ref": "#/$defs/organ"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/metrics"
+  },
+  "$defs": {
+    "organ": {
+      "enum": [
+        "Heart",
+        "Liver",
+        "LeftKidney",
+        "RightKidney",
+        "Spleen",
+        "Bladder",
+        "Brain"
+      ]
+    },
+    "distance": {
+      "type": "number",
+      "minimum": 0
+    },
+    "components": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dice",
+        "centroid_mm",
+        "hd95_mm",
+        "hausdorff_mm",
+        "reference_components",
+        "candidate_components"
+      ],
+      "properties": {
+        "dice": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "centroid_mm": {
+          "$ref": "#/$defs/distance"
+        },
+        "hd95_mm": {
+          "$ref": "#/$defs/distance"
+        },
+        "hausdorff_mm": {
+          "$ref": "#/$defs/distance"
+        },
+        "reference_components": {
+          "$ref": "#/$defs/components"
+        },
+        "candidate_components": {
+          "$ref": "#/$defs/components"
+        }
+      }
+    }
+  }
+}

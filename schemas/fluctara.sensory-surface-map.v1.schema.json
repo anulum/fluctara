@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.sensory-surface-map.v1.schema.json",
+  "title": "FLUCTARA — CT surface map v1",
+  "description": "Private JSON inside the offline surface map. The three rows of basis transform voxel offsets to millimetres. Validate the determinant, paired links and distances separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "basis",
+    "organs"
+  ],
+  "properties": {
+    "basis": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "organs": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/organ"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/pair"
+      }
+    }
+  },
+  "$defs": {
+    "organ": {
+      "enum": [
+        "Heart",
+        "Liver",
+        "LeftKidney",
+        "RightKidney",
+        "Spleen",
+        "Bladder",
+        "Brain"
+      ]
+    },
+    "distance": {
+      "type": "number",
+      "minimum": 0
+    },
+    "components": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dice",
+        "centroid_mm",
+        "hd95_mm",
+        "hausdorff_mm",
+        "reference_components",
+        "candidate_components"
+      ],
+      "properties": {
+        "dice": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "centroid_mm": {
+          "$ref": "#/$defs/distance"
+        },
+        "hd95_mm": {
+          "$ref": "#/$defs/distance"
+        },
+        "hausdorff_mm": {
+          "$ref": "#/$defs/distance"
+        },
+        "reference_components": {
+          "$ref": "#/$defs/components"
+        },
+        "candidate_components": {
+          "$ref": "#/$defs/components"
+        }
+      }
+    },
+    "pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metrics",
+        "reference",
+        "candidate"
+      ],
+      "properties": {
+        "metrics": {
+          "$ref": "#/$defs/metrics"
+        },
+        "reference": {
+          "$ref": "#/$defs/surface"
+        },
+        "candidate": {
+          "$ref": "#/$defs/surface"
+        }
+      }
+    },
+    "surface": {
+      "type": "string",
+      "description": "One to one million little-endian records. Each contains three uint16 voxel indices and a uint32 index into the opposite surface. Check link bounds after decoding.",
+      "contentEncoding": "base64",
+      "minLength": 16,
+      "maxLength": 13333336,
+      "pattern": "^(?:[A-Za-z0-9+/]{40})*(?:[A-Za-z0-9+/]{13}[AQgw]==|[A-Za-z0-9+/]{26}[AEIMQUYcgkosw048]=)?(?![\\s\\S])"
+    }
+  }
+}
