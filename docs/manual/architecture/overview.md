@@ -10,7 +10,7 @@ Fluctara is a dual-language system: **Rust** handles all numerical computation (
 | Rust crates     | <!-- metric:rust_crates -->20<!-- /metric --> (workspace in `fluctara-rs/`) |
 | API routers     | <!-- metric:rest_routers -->210+<!-- /metric --> REST (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket (<!-- metric:ws_endpoints -->24<!-- /metric --> endpoints) |
 | Engines         | <!-- metric:persistent_stores -->68<!-- /metric --> ORM-backed persistent stores |
-| Database models | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy tables |
+| Database models | <!-- metric:db_models -->77<!-- /metric --> SQLAlchemy tables |
 | Device catalogue | <!-- metric:device_types -->82<!-- /metric --> device types (EEG, HRV, fNIRS, CGM, wearables), <!-- metric:device_adapters_unqualified -->40<!-- /metric --> with an unqualified adapter |
 | Test files      | <!-- metric:python_test_files -->1,500+<!-- /metric --> (<!-- metric:python_tests -->18,000+<!-- /metric --> Python test definitions) |
 

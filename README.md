@@ -113,7 +113,7 @@ flowchart LR
 | **Devices** | Catalogue of <!-- metric:device_types -->82<!-- /metric --> device types with the status and requirement of every connection path; <!-- metric:device_adapters_unqualified -->40<!-- /metric --> have implemented adapters (BrainFlow, Web Bluetooth, WebSerial/WebUSB, LSL or the Google Health import), none hardware-qualified yet; the rest are not integrated |
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, DSP kernels, SCPN physics, signal processing, closed loop, EVS, SSGF, consciousness metrics, stochastic computing, WebAssembly, native host core, local ONNX inference |
 | **API Surface** | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
-| **ORM Layer** | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->68<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
+| **ORM Layer** | <!-- metric:db_models -->77<!-- /metric --> SQLAlchemy models behind <!-- metric:persistent_stores -->68<!-- /metric --> persistent domain stores, Alembic migrations, repository pattern |
 | **Test Coverage** | <!-- metric:total_tests -->19,000+<!-- /metric --> test functions (<!-- metric:python_tests -->18,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,200+<!-- /metric --> Rust), <!-- metric:coverage_floor -->100.00 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artefact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context — see the [feature reference](docs/manual/theory/feature-reference.md) |
 
@@ -223,7 +223,7 @@ graph TD
 | **Rust Crates** (<!-- metric:rust_crates -->20<!-- /metric -->) | Audio synthesis, DSP kernels, SCPN physics, signal processing, closed-loop control, EVS, SSGF, consciousness metrics, protocols, analytics, stochastic computing, WebAssembly, native host core, local ONNX inference | All computation. PyO3 bindings via `fluctara-python`. |
 | **Python Core** (<!-- metric:python_modules -->1,300+<!-- /metric --> modules across <!-- metric:python_packages -->120+<!-- /metric --> packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration; heavy numerics run in Rust. |
 | **API Layer** | <!-- metric:rest_routers -->210+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
-| **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | <!-- metric:db_models -->76<!-- /metric --> models, lazy imports, deferred startup. |
+| **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | <!-- metric:db_models -->77<!-- /metric --> models, lazy imports, deferred startup. |
 
 ### Rust Crates
 
@@ -379,8 +379,8 @@ A device that cannot be connected is refused with its requirement; nothing falls
 |-------|------:|-----------|
 | Rust (`#[test]` functions) | <!-- metric:rust_tests -->1,200+<!-- /metric --> | `cargo test` |
 | Python unit tests | <!-- metric:python_tests_unit -->10,000+<!-- /metric --> | pytest |
-| Python integration | <!-- metric:python_tests_integration -->7,900+<!-- /metric --> | pytest |
-| Python e2e | <!-- metric:python_tests_e2e -->290+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
+| Python integration | <!-- metric:python_tests_integration -->8,000+<!-- /metric --> | pytest |
+| Python e2e | <!-- metric:python_tests_e2e -->300+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->15<!-- /metric --> | pytest |
 | **Total** | **<!-- metric:total_tests -->19,000+<!-- /metric -->** | |
 
