@@ -639,6 +639,8 @@ accepts a file path.
 
 - **What it does.** `BrainFlowPlayback` replays a catalogue or recording-only model through BrainFlow's playback board, with the recorded board as `master_board`.
   - It maps each preset (0 default, 1 auxiliary, 2 ancillary) to a file `DataFilter.write_file` wrote; preset 0 is required.
+  - Use integer preset IDs. Both connection methods reject the entire recording before
+    opening files if any supplied preset lacks an audited layout for the model.
   - `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it in-process; no route exposes it.
 - **Recorded events and time.** Keep each file unchanged until replay ends.
   By default BrainFlow [replaces timestamps](https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/playback_file_board.cpp#L354-L360)

@@ -438,8 +438,6 @@ class DeviceOrchestrator:
             poll_interval_s=poll_interval_s,
             exg_montage=brainflow_exg_montage,
         )
-        if {layout.preset for layout in adapter.connection_layouts()} != set(playback.files):
-            raise RequestRefusal("The recording includes an unavailable preset")
         conn = DeviceConnection(device_info=info, owner=owner, simulated=True)
         adapter.connect()
         self._start_adapter(conn, adapter, True)

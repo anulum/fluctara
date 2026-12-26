@@ -31,10 +31,15 @@ from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import BiometricChoiceRequiredError, LocalHardwareRuntimeRequiredError
 from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_channels
-from fluctara.devices.neuro.brainflow_adapter import BrainFlowPlayback, describe_brainflow_presets
+from fluctara.devices.neuro.brainflow_adapter import (
+    BrainFlowAdapter,
+    BrainFlowPlayback,
+    describe_brainflow_presets,
+)
 from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.refusals import RequestRefusal
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -134,6 +139,30 @@ def test_recording_consent_withdrawal_and_real_frame_identity(
         assert manager.latest_data(owner=owner) is None
     finally:
         manager.forget_biometrics(owner)
+
+
+@pytest.mark.parametrize("preset", [False, True, 0.0, 1.0])
+def test_non_integer_playback_keys_are_not_preset_ids(tmp_path: Path, preset: Any) -> None:
+    """Numeric equality must not turn a boolean or float into a file selector."""
+    files = {preset: tmp_path / "input.tsv"}
+    files.setdefault(0, tmp_path / "default.tsv")
+    with pytest.raises(ValueError, match="preset"):
+        BrainFlowPlayback(files)
+
+
+def test_cyton_extra_file_refused_before_native_playback(tmp_path: Path) -> None:
+    """A valid default file cannot hide an unavailable auxiliary preset on either path."""
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
+    device = DeviceType.OPENBCI_CYTON
+    playback = BrainFlowPlayback({0: _file(tmp_path, 0), 1: tmp_path / "unused.tsv"})
+    with pytest.raises(RequestRefusal, match="unavailable preset"):
+        BrainFlowAdapter(DEVICE_CATALOG[device], playback=playback).connection_layouts()
+    with pytest.raises(RequestRefusal, match="unavailable preset"):
+        manager.connect(device, owner="alice", brainflow_playback=playback)
+    with pytest.raises(RequestRefusal, match="unavailable preset"):
+        manager.connect_recording(0, playback, owner="alice")
+    assert manager.status()["connections"] == {}
+    assert manager.latest_data(owner="alice") is None
 
 
 def test_invalid_recording_cannot_fall_back_to_hardware(tmp_path: Path) -> None:

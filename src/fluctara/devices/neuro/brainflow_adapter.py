@@ -131,6 +131,7 @@ from fluctara.devices.neuro.brainflow_wifi_recordings import (
     matches_shield_recording,
     shield_recording_quality,
 )
+from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
     import brainflow.board_shim as board_shim
@@ -836,7 +837,7 @@ class BrainFlowPlayback:
     ``files`` maps a BrainFlow preset (``0`` default, ``1`` auxiliary, ``2`` ancillary) to a
     file ``DataFilter.write_file`` wrote in that preset's row layout of the recorded board.
     BrainFlow replays the default preset from its ``file`` parameter, so preset ``0`` is
-    required. Only the presets given are streamed.
+    required. Every supplied preset must have an audited layout for this board.
 
     Attributes
     ----------
@@ -853,6 +854,8 @@ class BrainFlowPlayback:
 
     def __post_init__(self) -> None:
         """Validate the presets and freeze the mapping."""
+        if any(type(preset) is not int for preset in self.files):
+            raise ValueError("BrainFlow playback preset IDs must be integers")
         unknown = sorted(set(self.files) - set(_PLAYBACK_FILE_PARAMS))
         if unknown:
             raise ValueError(f"a BrainFlow playback replays presets 0, 1 and 2, not {unknown}")
@@ -1647,6 +1650,11 @@ class BrainFlowAdapter:
         -------
         list[BrainFlowPresetLayout]
             Enabled streams for the default startup command or the supplied playback files.
+
+        Raises
+        ------
+        RequestRefusal
+            A supplied recording preset is unavailable or a live selector is invalid.
         """
         board = self._info.board_id
         if self._playback is not None:
@@ -2090,7 +2098,7 @@ class BrainFlowAdapter:
     ) -> list[BrainFlowPresetLayout]:
         """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows.
 
-        A replay keeps only the presets it has recordings for.
+        A replay requires a matching layout for every supplied file.
 
         Parameters
         ----------
@@ -2106,6 +2114,8 @@ class BrainFlowAdapter:
 
         Raises
         ------
+        RequestRefusal
+            A recording includes a preset without an audited layout.
         BrainFlowVersionUnauditedError
             If the board's units were audited against another BrainFlow release. This is
             checked before the catalogue fallback, which would otherwise stream its EEG rows.
@@ -2124,11 +2134,9 @@ class BrainFlowAdapter:
             exg_montage=self._exg_montage,
             live=live,
         )
-        if isinstance(self._info, RecordedBoard):
-            if self._playback is None or {item.preset for item in layouts} != set(
-                self._playback.files
-            ):
-                raise ValueError("Every recording file needs an audited BrainFlow preset")
+        if self._playback is not None:
+            if {layout.preset for layout in layouts} != self._playback.files.keys():
+                raise RequestRefusal("The recording includes an unavailable preset")
             return layouts
         if layouts:
             return layouts
