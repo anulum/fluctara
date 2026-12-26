@@ -1816,6 +1816,10 @@ mypy-extensions==1.2.0 \
     # via
     #   librt
     #   mypy
+nibabel==5.5.0 \
+    --hash=sha256:2be7f9a33750a1af7983d5d067bac96cde4e954ea509a6a8ecd2a16d7a8f4c03 \
+    --hash=sha256:e45480281866dc2a804483d8a1434bfda3b43d2765c21531a0b9965a0dcbc985
+    # via fluctara (pyproject.toml)
 numpy==2.5.5 \
     --hash=sha256:08f1b9abf1707fa89c125aaa17e78389c063fb20ce37a141b47821e996f4a1db \
     --hash=sha256:095113ee2ceab6a9501b184eff5ea806973d3a63d74a8cbc15e4911e754da9c1 \
@@ -1887,6 +1891,7 @@ numpy==2.5.5 \
     #   fluctara (pyproject.toml)
     #   brainflow
     #   jplephem
+    #   nibabel
     #   pylsl
     #   scipy
     #   skyfield
@@ -1936,7 +1941,9 @@ opentelemetry-semantic-conventions==0.67b2 \
 packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
     --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
-    # via pytest
+    # via
+    #   nibabel
+    #   pytest
 pathspec==1.1.1 \
     --hash=sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a \
     --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189

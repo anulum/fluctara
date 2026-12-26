@@ -171,3 +171,77 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
         expect(selector).to_have_value("chest-ecg")
     finally:
         page.context.close()
+
+
+def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_url: str) -> None:
+    """Carry labelled NIfTI volumes through the offline command and the browser importer."""
+    import json
+    import subprocess
+    import sys
+
+    from playwright.sync_api import expect
+
+    from tests.unit.sensory_contracts import contract
+
+    nib = pytest.importorskip("nibabel")
+    paths = [tmp_path / "source.nii", tmp_path / "candidate.nii.gz"]
+    grid = np.array([[0, -2, 1, 420], [1, 0, 0, -20], [0, 0, 3, 5], [0, 0, 0, 1]])
+    for offset, path in enumerate(paths):
+        labels = np.zeros((10, 10, 10), dtype=np.uint8)
+        labels[2, 3 + offset, 4] = 51
+        labels[5, 6, 5 + offset] = 5
+        image = nib.Nifti1Image(labels, grid)
+        image.header.set_xyzt_units("mm")
+        nib.save(image, path)
+
+    script = Path(__file__).resolve().parents[2] / "scripts/compare_sensory_masks.py"
+    output = tmp_path / "comparison.html"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(script),
+            *map(str, paths),
+            "--organ",
+            "Heart",
+            "--organ",
+            "Liver",
+            "--surface-map",
+            str(output),
+            "--require-distinct-masks",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=45,
+    )
+    assert not result.stderr
+    report = json.loads(result.stdout)
+    contract("sensory-mask-comparison").validate(report)
+    html = output.read_text(encoding="utf-8")
+    payload = json.loads(html.split('id="data" type="application/json">')[1].split("</script>")[0])
+    contract("sensory-surface-map").validate(payload)
+    assert {name: entry["metrics"] for name, entry in payload["organs"].items()} == report
+    assert report["Liver"]["hausdorff_mm"] == pytest.approx(np.sqrt(10))
+    assert report["Heart"]["hausdorff_mm"] == 2
+
+    browser = public_page.context.browser
+    assert browser is not None
+    page = browser.new_page(reduced_motion="reduce")
+    try:
+        page.goto(public_site_url + "/human-holonomic-atlas/review.html")
+        expect(page.locator("#message")).to_contain_text("Synthetic example")
+        page.evaluate("() => document.fonts.ready.then(() => true)")
+        requests: list[str] = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.context.set_offline(True)
+        page.get_by_label("Surface map HTML").set_input_files(output)
+        expect(page.locator("#message")).to_be_empty()
+        expect(page.locator("#title")).to_have_text("Liver")
+        expect(page.locator("#distance")).to_have_text("3.16 mm")
+        page.get_by_role("button", name="Heart", exact=True).click()
+        expect(page.locator("#distance")).to_have_text("2.00 mm")
+        expect(page.locator("#maximum")).to_have_text("2.00 mm")
+        expect(page.locator("#dice")).to_have_text("0.000")
+        assert not requests
+    finally:
+        page.context.close()
