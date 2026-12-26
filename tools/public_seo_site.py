@@ -27,6 +27,7 @@ from xml.sax.saxutils import quoteattr as xml_quoteattr
 
 from scripts.generated_header import dated_output
 
+from tools.public_site_shell import SUPPLIER
 from tools.public_structured_data import page_graph
 
 BASE_URL = "https://fluctara.com"
@@ -557,11 +558,11 @@ def _feed(year: int, feed_updated: str, entries_block: str) -> str:
         f'  <link href="{BASE_URL}/feed.xml" rel="self" type="application/atom+xml"/>\n'
         f'  <link href="{BASE_URL}/" rel="alternate" type="text/html"/>\n'
         "  <author>\n"
-        "    <name>Anulum Institute</name>\n"
+        f"    <name>{SUPPLIER}</name>\n"
         "    <uri>https://www.anulum.li/</uri>\n"
         "  </author>\n"
         f"  <updated>{feed_updated}</updated>\n"
-        "  <rights>Published by Anulum Institute (fluctara.com); text and data mining "
+        f"  <rights>Published by {SUPPLIER} (fluctara.com); text and data mining "
         "reserved.</rights>"
         f"{entries_block}"
         "</feed>\n"

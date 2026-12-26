@@ -27,6 +27,8 @@ ATOM_FEED_URL = f"{BASE_URL}/feed.xml"
 APP_SESSION_URL = "https://app.fluctara.com/session"
 PURCHASE_RECOVERY_URL = "https://api.fluctara.com/api/v1/public-purchases/recover"
 WITHDRAWAL_URL = "https://api.fluctara.com/api/v1/public-purchases/withdraw"
+# The supplier named in the Terms of Service, decided by the owner on 2026-12-25.
+SUPPLIER = "Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio"
 SOCIAL_IMAGE = f"{BASE_URL}/assets/screenshot.png"
 SOCIAL_IMAGE_ALT = "Fluctara app-first session surface with a cyan sinusoidal signal"
 
@@ -394,7 +396,7 @@ def footer(depth: int, canonical: str = "https://fluctara.com/") -> str:
         'href="/statutory-rights/">Statutory rights</a><a '
         f'href="{WITHDRAWAL_URL}">Withdraw from contract here</a></div>\n'
         "    </div>\n"
-        '    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; '
+        f'    <div class="footer-bottom"><span>Fluctara &middot; {SUPPLIER} &middot; '
         "2026</span><span>English source &middot; German publication pending reviewed "
         "translation</span></div>\n"
         '    <p class="footer-signature"><span>Swiss technology</span> <svg '

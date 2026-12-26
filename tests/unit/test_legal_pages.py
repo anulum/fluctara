@@ -20,6 +20,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 from tools.public_purchase_controls import CONSENT_CONTROLS
+from tools.public_site_shell import SUPPLIER, WITHDRAWAL_URL
 from tools.public_topic_content import (
     OWNER_PLACEHOLDER,
     STATUTORY_RIGHTS,
@@ -316,3 +317,16 @@ def test_both_pages_render_without_a_marker_left_in_them() -> None:
         markup = render(page)
         assert markup.startswith("<!DOCTYPE html>")
         assert OWNER_PLACEHOLDER not in markup
+
+
+def test_every_page_names_the_supplier_and_the_way_to_withdraw() -> None:
+    """The footer names one supplier and leads to the withdrawal form on every page."""
+    pages = 0
+    for path in sorted(SITE.rglob("*.html")):
+        footer = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser").select_one("footer")
+        if footer is None or footer.select_one(".footer-bottom") is None:
+            continue
+        pages += 1
+        assert SUPPLIER in footer.get_text(), path
+        assert footer.select_one(f'a[href="{WITHDRAWAL_URL}"]') is not None, path
+    assert pages > 50
