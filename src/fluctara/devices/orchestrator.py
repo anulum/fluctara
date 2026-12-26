@@ -38,6 +38,7 @@ from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
+    DeviceCategory,
     DeviceInfo,
     DeviceType,
     IntegrationStatus,
@@ -50,7 +51,9 @@ from fluctara.devices.errors import (
 from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
+from fluctara.devices.neuro.brainflow_inventory import recording_inventory, recording_sources
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS
+from fluctara.devices.neuro.brainflow_recordings import RecordedBoard
 from fluctara.devices.neuro.lsl_adapter import (
     DEFAULT_TIME_CORRECTION_INTERVAL_S,
     LslAdapter,
@@ -113,7 +116,7 @@ def _signal_status(
 class DeviceConnection:
     """One live connection, its adapter or synthetic source, and its owner."""
 
-    device_info: DeviceInfo
+    device_info: DeviceInfo | RecordedBoard
     adapter: BrainFlowAdapter | LslAdapter | None = None
     synthetic: SyntheticDevice | None = None
     device_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
@@ -124,6 +127,13 @@ class DeviceConnection:
     capability_device_id: str | None = None
     simulated: bool = False
     recent_signals: dict[str, _RecentSignal] = field(default_factory=dict, repr=False)
+
+    @property
+    def source_type(self) -> str:
+        """Use the recorded ID when no catalogue device type represents the file."""
+        if isinstance(self.device_info, RecordedBoard):
+            return f"brainflow:recording:{self.device_info.board_id}"
+        return self.device_info.device_type.value
 
     def record_samples(self, samples: int, counts: Mapping[str, int], simulated: bool) -> None:
         """Update the sample counters and per-modality display window under the manager lock."""
@@ -344,31 +354,116 @@ class DeviceOrchestrator:
                 )
                 adapter = BrainFlowAdapter(info, **options)
                 adapter.connect(serial_port=serial_port, mac_address=mac_address)
-            conn.adapter = adapter
-            stream_did: str = conn.device_id
-            # Registered before the stream starts: a stream lost on its very first poll
-            # then finds its connection to drop, unplug and record.
-            with self._lock:
-                self._connections[stream_did] = conn
-            try:
-                if configuring_inputs and self._is_biometric_refused(owner, is_physical=True):
-                    raise BiometricChoiceRequiredError()
-                adapter.start_stream(
-                    partial(self._on_device_data, stream_did),
-                    on_lost=partial(self._on_device_lost, stream_did),
-                )
-            except BaseException:
-                # A stream that did not start is dropped and its board released; a
-                # concurrent disconnect may already have done both.
-                with contextlib.suppress(KeyError):
-                    self.disconnect(stream_did)
-                raise
+            self._start_adapter(conn, adapter, configuring_inputs)
+        return self._connection_result(conn)
 
+    def list_brainflow_recordings(self) -> list[dict[str, Any]]:
+        """List the audited local file presets or a reason for each pinned hardware ID.
+
+        This describes recording support without opening a file, granting consent,
+        probing hardware or changing live device discovery.
+        """
+        return recording_inventory(self._catalog)
+
+    def connect_recording(
+        self,
+        board_id: int,
+        playback: BrainFlowPlayback,
+        *,
+        owner: str,
+        poll_interval_s: float | None = None,
+        brainflow_exg_montage: BrainFlowExgMontage | None = None,
+    ) -> dict[str, Any]:
+        """Replay a local recording under its owner's active biometric grant.
+
+        Parameters
+        ----------
+        board_id : int
+            Recorded board from the local recording inventory.
+        playback : BrainFlowPlayback
+            Default preset and any audited additional files.
+        owner : str
+            Account checked before opening, before startup and on each frame.
+        poll_interval_s : float | None
+            Optional adapter polling interval.
+        brainflow_exg_montage : BrainFlowExgMontage | None
+            Explicit modality assignments for shared electrical inputs.
+
+        Returns
+        -------
+        dict[str, Any]
+            Owner-scoped connection receipt with simulated qualification.
+
+        Raises
+        ------
+        BiometricChoiceRequiredError
+            The owner or active grant is missing.
+        LocalHardwareRuntimeRequiredError
+            File playback is disabled on this runtime.
+        ValueError
+            The board, preset or recording request is unsupported.
+        """
+        if (
+            not owner
+            or self._biometric_consent_checker is None
+            or self._is_biometric_refused(owner, is_physical=True)
+        ):
+            raise BiometricChoiceRequiredError()
+        if not local_hardware_transports_enabled():
+            raise LocalHardwareRuntimeRequiredError()
+        if type(board_id) is not int or not isinstance(playback, BrainFlowPlayback):
+            raise RequestRefusal("A recording requires a hardware ID and playback files")
+        info = recording_sources(self._catalog).get(board_id)
+        if info is None or (isinstance(info, DeviceInfo) and not info.brainflow_replayable):
+            raise RequestRefusal("No audited recording path for this board")
+        adapter = BrainFlowAdapter(
+            board_id if isinstance(info, RecordedBoard) else info,
+            playback=playback,
+            poll_interval_s=poll_interval_s,
+            exg_montage=brainflow_exg_montage,
+        )
+        if {layout.preset for layout in adapter.connection_layouts()} != set(playback.files):
+            raise RequestRefusal("The recording includes an unavailable preset")
+        conn = DeviceConnection(device_info=info, owner=owner, simulated=True)
+        adapter.connect()
+        self._start_adapter(conn, adapter, True)
+        return self._connection_result(conn)
+
+    def _start_adapter(
+        self,
+        conn: DeviceConnection,
+        adapter: BrainFlowAdapter | LslAdapter,
+        recheck_consent: bool,
+    ) -> None:
+        """Register before the first callback and release the session if startup fails."""
+        conn.adapter = adapter
+        stream_did: str = conn.device_id
+        # Registered before the stream starts: a stream lost on its very first poll
+        # then finds its connection to drop, unplug and record.
+        with self._lock:
+            self._connections[stream_did] = conn
+        try:
+            if recheck_consent and self._is_biometric_refused(conn.owner, is_physical=True):
+                raise BiometricChoiceRequiredError()
+            adapter.start_stream(
+                partial(self._on_device_data, stream_did),
+                on_lost=partial(self._on_device_lost, stream_did),
+            )
+        except BaseException:
+            # A stream that did not start is dropped and its board released; a
+            # concurrent disconnect may already have done both.
+            with contextlib.suppress(KeyError):
+                self.disconnect(stream_did)
+            raise
+
+    @staticmethod
+    def _connection_result(conn: DeviceConnection) -> dict[str, Any]:
+        """Report the adapter qualification independently of physical device discovery."""
         return {
             "device_id": conn.device_id,
-            "device_type": device_type.value,
+            "device_type": conn.source_type,
             "status": "connected",
-            "capability_device_id": capability_device_id,
+            "capability_device_id": conn.capability_device_id,
             # No catalogue device is hardware-qualified; a reached adapter is not a qualification.
             "qualification": (
                 IntegrationStatus.SIMULATED.value
@@ -444,7 +539,7 @@ class DeviceOrchestrator:
             self._losses.append(
                 {
                     "device_id": device_id,
-                    "device_type": conn.device_info.device_type.value,
+                    "device_type": conn.source_type,
                     "reason": reason,
                     "lost_at": time.time(),
                     "owner": conn.owner,
@@ -532,8 +627,10 @@ class DeviceOrchestrator:
                 if owner is not None and conn.owner != owner:
                     continue
                 connections[did] = {
-                    "device_type": conn.device_info.device_type.value,
-                    "category": conn.device_info.category.value,
+                    "device_type": conn.source_type,
+                    "category": DeviceCategory.EEG.value
+                    if isinstance(conn.device_info, RecordedBoard)
+                    else conn.device_info.category.value,
                     "display_name": conn.device_info.display_name,
                     "samples_received": conn.samples_received,
                     "last_sample_time": conn.last_sample_time,
@@ -632,6 +729,8 @@ class DeviceOrchestrator:
             with self._lock:
                 self._biometric_refusals += 1
             raise BiometricChoiceRequiredError()
+        if conn.simulated and conn.synthetic is None:
+            raise RequestRefusal("A recording only accepts frames from its playback adapter")
         self._store_and_dispatch(device_id, frame, projected)
         return projected
 

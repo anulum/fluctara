@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — In-process BrainFlow recording connections
+"""Exercise discovery, ownership, file replay and withdrawal with the native player."""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from queue import Queue
+from typing import Any
+
+import numpy as np
+import pytest
+from brainflow.board_shim import BoardIds, BoardShim
+from brainflow.data_filter import DataFilter
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1 import devices
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.contracts.frames import SignalFrame, TimeRole
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.errors import BiometricChoiceRequiredError, LocalHardwareRuntimeRequiredError
+from fluctara.devices.exg_montage import BrainFlowExgMontage
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowPlayback, describe_brainflow_presets
+from fluctara.devices.orchestrator import DeviceOrchestrator
+from fluctara.platform.auth import create_token, get_auth_secret
+
+pytestmark = pytest.mark.usefixtures("pro_members")
+
+
+def _wait_for(check: Callable[[], bool]) -> None:
+    """Wait for a native playback callback."""
+    deadline = time.monotonic() + 10
+    while not check():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def _file(tmp_path: Path, board: int, preset: int = 0) -> Path:
+    """Write distinct signed values in the exact matrix shape for this model."""
+    desc = BoardShim.get_board_descr(board, preset)
+    rate = desc["sampling_rate"]
+    data = np.zeros((desc["num_rows"], 2 * rate))
+    for row in range(1, desc["num_rows"]):
+        data[row] = -row
+    data[desc["timestamp_channel"]] = 1234 + np.arange(2 * rate) / rate
+    path = tmp_path / f"{board}-{preset}.tsv"
+    DataFilter.write_file(data, str(path), "w")
+    return path
+
+
+def test_inventory_matches_every_pinned_hardware_descriptor() -> None:
+    """Every hardware ID has audited presets or an explanation of the missing path."""
+    manager = DeviceOrchestrator()
+    rows = manager.list_brainflow_recordings()
+    assert [row["board_id"] for row in rows] == sorted(b.value for b in BoardIds if b.value >= 0)
+    catalogued = {i.board_id: i for i in DEVICE_CATALOG.values() if i.board_id >= 0}
+    standalone = {3, 4, 5, 6, 50, 53, 64, 67}
+    for row in rows:
+        board = row["board_id"]
+        info = catalogued.get(board)
+        assert row["device_type"] == (info.device_type.value if info else None)
+        assert row["display_name"]
+        if board in standalone or (info and info.brainflow_replayable):
+            assert row["presets"] == [p.preset for p in describe_brainflow_presets(board)]
+            assert 0 in row["presets"] and row["reason"] is None
+        else:
+            assert row["presets"] == [] and row["reason"]
+    assert "polarity" in next(row["reason"] for row in rows if row["board_id"] == 56)
+    assert manager.status()["connections"] == {}
+
+
+@pytest.mark.parametrize("board", [0, 3, 4, 5, 6, 50, 53, 64, 67])
+def test_recording_consent_withdrawal_and_real_frame_identity(
+    board: int, tmp_path: Path, client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Both catalogue and recording-only models belong to one consenting account."""
+    manager = devices._lazy_manager()
+    owner = f"offline-board-{board}"
+    files = BrainFlowPlayback({0: _file(tmp_path, board)})
+    with pytest.raises(BiometricChoiceRequiredError):
+        manager.connect_recording(board, files, owner=owner)
+    grant_biometrics(owner)
+    assignments = (
+        BrainFlowExgMontage.model_validate([{"row": 1, "modality": "ecg"}]) if board == 53 else None
+    )
+    result = manager.connect_recording(board, files, owner=owner, brainflow_exg_montage=assignments)
+    did = result["device_id"]
+    try:
+        assert result["qualification"] == "simulated_unqualified"
+        assert result["capability_device_id"] is None
+        status = manager.status(owner=owner)["connections"][did]
+        assert status["simulated"] and status["device_type"] == result["device_type"]
+        assert did not in manager.status(owner="other")["connections"]
+        with pytest.raises(KeyError):
+            manager.disconnect(did, owner="other")
+        _wait_for(lambda: manager.latest_data(owner=owner) is not None)
+        sample = manager.latest_data(owner=owner)
+        assert sample is not None
+        frame = SignalFrame.model_validate(sample["frame"])
+        assert frame.source.simulated and frame.time.role is TimeRole.SYNTHETIC_SIMULATION
+        assert frame.source.model == status["display_name"]
+        assert frame.source.source_kind.startswith("brainflow.playback.")
+        if board:
+            assert frame.source.source_id == f"brainflow:recording:{board}"
+            assert status["device_type"] == frame.source.source_id
+        else:
+            assert status["device_type"] == DeviceType.OPENBCI_CYTON.value
+        if board == 3:
+            assert sample["eeg_channels"][0][0] == -9
+            assert len(sample["emg_channels"]) == 6 and len(sample["eog_channels"]) == 2
+        if board == 53:
+            assert sample["ecg_channels"][0][0] == -1 and len(sample["eeg_channels"]) == 7
+        with pytest.raises(ValueError, match="recording"):
+            manager.ingest_frame(did, frame, owner=owner)
+        response = client.post(
+            "/api/v1/privacy/consent",
+            headers={"Authorization": f"Bearer {create_token(owner, get_auth_secret())}"},
+            json={"purpose": "PUR-BIOMETRIC", "granted": False},
+        )
+        assert response.status_code == 200, response.text
+        assert manager.status(owner=owner)["connections"] == {}
+        assert manager.latest_data(owner=owner) is None
+    finally:
+        manager.forget_biometrics(owner)
+
+
+def test_invalid_recording_cannot_fall_back_to_hardware(tmp_path: Path) -> None:
+    """Reject unsupported IDs and presets, absent grants and the hosted profile before opening."""
+    playback = BrainFlowPlayback({0: tmp_path / "missing.tsv"})
+    with pytest.raises(BiometricChoiceRequiredError):
+        DeviceOrchestrator().connect_recording(3, playback, owner="alice")
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda owner: True)
+    with pytest.raises(BiometricChoiceRequiredError):
+        manager.connect_recording(3, playback, owner="")
+    for board in (-1, True, 13, 14, 40, 56, 999):
+        with pytest.raises(ValueError):
+            manager.connect_recording(board, playback, owner="alice")
+    with pytest.raises(ValueError, match="preset"):
+        manager.connect_recording(
+            0, BrainFlowPlayback({0: tmp_path / "a", 1: tmp_path / "b"}), owner="alice"
+        )
+    key = "FLUCTARA_LOCAL_HARDWARE_ENABLED"
+    previous = os.environ.get(key)
+    os.environ[key] = "false"
+    try:
+        with pytest.raises(LocalHardwareRuntimeRequiredError):
+            manager.connect_recording(3, playback, owner="alice")
+    finally:
+        if previous is None:
+            del os.environ[key]
+        else:
+            os.environ[key] = previous
+    assert manager.status()["connections"] == {}
+
+
+def test_custom_catalogue_cannot_promote_unaudited_voltage(tmp_path: Path) -> None:
+    """A registry that adds a local path for PiEEG still lacks a usable EEG preset."""
+    cyton = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
+    custom = replace(cyton, device_type=DeviceType.PIEEG, board_id=56, display_name="PiEEG")
+    manager = DeviceOrchestrator(
+        catalog={DeviceType.PIEEG: custom}, biometric_consent_checker=lambda _: True
+    )
+    rows = {row["board_id"]: row for row in manager.list_brainflow_recordings()}
+    assert not rows[56]["presets"] and "No audited default" in rows[56]["reason"]
+    assert "Absent" in rows[0]["reason"]
+    with pytest.raises(ValueError, match="preset"):
+        manager.connect_recording(
+            56, BrainFlowPlayback({0: tmp_path / "missing.csv"}), owner="alice"
+        )
+
+
+def test_grant_lost_during_open_releases_the_native_session(tmp_path: Path) -> None:
+    """Withdrawal before the first poll closes the session so a new grant can replay it."""
+    decisions = iter([True, False])
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: next(decisions, True))
+    playback = BrainFlowPlayback({0: _file(tmp_path, 3)})
+    with pytest.raises(BiometricChoiceRequiredError):
+        manager.connect_recording(3, playback, owner="alice")
+    assert manager.status()["connections"] == {}
+    assert manager.latest_data(owner="alice") is None
+    result = manager.connect_recording(3, playback, owner="alice")
+    try:
+        _wait_for(lambda: manager.latest_data(owner="alice") is not None)
+    finally:
+        manager.disconnect(result["device_id"], owner="alice")
+
+
+def test_recording_loss_reports_model_and_forgets_frames(tmp_path: Path) -> None:
+    """A malformed first row cannot transfer its event to the next native sample."""
+    path = _file(tmp_path, 3)
+    path.write_bytes(b"1,2\n" + path.read_bytes())
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda _: True)
+    result = manager.connect_recording(3, BrainFlowPlayback({0: path}), owner="alice")
+    try:
+        _wait_for(lambda: bool(manager.lost_devices(owner="alice")))
+        (loss,) = manager.lost_devices(owner="alice")
+        assert loss["device_id"] == result["device_id"]
+        assert loss["reason"] == "transport_error"
+        assert loss["device_type"] == "brainflow:recording:3"
+        assert manager.lost_devices(owner="other") == []
+        assert manager.latest_data(owner="alice") is None
+        assert manager.status()["connections"] == {}
+    finally:
+        manager.forget_biometrics("alice")
+
+
+@pytest.mark.parametrize(
+    "board",
+    sorted(
+        {i.board_id for i in DEVICE_CATALOG.values() if i.brainflow_replayable and i.board_id >= 0}
+        | {3, 4, 5, 6, 50, 53, 64, 67}
+    ),
+)
+def test_every_advertised_preset_delivers_an_owned_simulated_frame(
+    board: int, tmp_path: Path
+) -> None:
+    """Open all files for a model together and observe every preset at the listener."""
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda account: account == "alice")
+    entry = next(item for item in manager.list_brainflow_recordings() if item["board_id"] == board)
+    files = BrainFlowPlayback({p: _file(tmp_path, board, p) for p in entry["presets"]})
+    events: Queue[dict[str, Any]] = Queue()
+    manager.add_listener(events)
+    result = manager.connect_recording(board, files, owner="alice")
+    try:
+        expected = {layout.preset_label for layout in describe_brainflow_presets(board)}
+        seen: set[str] = set()
+        deadline = time.monotonic() + 10
+        while seen != expected:
+            assert time.monotonic() < deadline
+            event = events.get(timeout=10)
+            assert event["device_id"] == result["device_id"]
+            frame = SignalFrame.model_validate(event["frame"])
+            assert frame.source.simulated and frame.source.model == entry["display_name"]
+            assert frame.time.role is TimeRole.SYNTHETIC_SIMULATION
+            seen.add(
+                "default"
+                if frame.stream_id == frame.source.source_id
+                else frame.stream_id.rsplit(":", 1)[1]
+            )
+            assert seen <= expected
+    finally:
+        manager.remove_listener(events)
+        manager.disconnect(result["device_id"], owner="alice")
+
+
+def test_galea_replay_cannot_command_the_closed_loop(tmp_path: Path) -> None:
+    """Check a real Galea file at the coordinator and stop processing after withdrawal."""
+    grants = {"alice"}
+    manager = DeviceOrchestrator(biometric_consent_checker=grants.__contains__)
+    coordinator = ClosedLoopCoordinator()
+    manager.set_coordinator(coordinator)
+    playback = BrainFlowPlayback({0: _file(tmp_path, 3)})
+    manager.connect_recording(3, playback, owner="alice")
+    try:
+        _wait_for(lambda: coordinator.status()["replay_command_refusals"] > 0)
+        grants.clear()
+        _wait_for(lambda: manager.biometric_refusals > 0)
+        receipts = coordinator.trust_receipts(50)
+        assert receipts and all(row["source_simulated"] for row in receipts)
+        assert not coordinator.history()
+    finally:
+        manager.forget_biometrics("alice")
+    assert manager.latest_data(owner="alice") is None

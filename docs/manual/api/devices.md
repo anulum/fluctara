@@ -545,6 +545,38 @@ The Devices page offers the same optional assignments during local BrainFlow con
 
 ### Replaying a recording
 
+Use `DeviceOrchestrator.list_brainflow_recordings()` to inspect all 63
+hardware IDs in the pinned SDK. Each entry reports the board ID, display
+name, catalogue type if available, usable preset numbers and a reason
+when no preset is available. The lookup opens no transport. It describes
+local file support without granting permission to process a recording.
+
+Pass the board ID from the acquisition log to `connect_recording`.
+This in-process method covers both catalogue entries and the eight
+recording-only IDs. For example, given your configured `manager` and
+authenticated `owner`, open a Galea recording as follows.
+
+```python
+from pathlib import Path
+
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowPlayback
+
+files = BrainFlowPlayback({0: Path("galea.tsv")})
+receipt = manager.connect_recording(3, files, owner=owner)
+try:
+    print(manager.status(owner=owner)["connections"][receipt["device_id"]])
+finally:
+    manager.disconnect(receipt["device_id"], owner=owner)
+```
+
+The manager needs a biometric consent checker. It checks the account
+before opening files, before starting playback and on each frame.
+Withdrawal through the service stops the session and clears cached samples.
+A standalone manager should call `forget_biometrics(owner)` on withdrawal.
+A recording connection rejects external frames through `ingest_frame`.
+The hosted service refuses local playback. No HTTP or WebSocket request
+accepts a file path.
+
 - **What it does.** `BrainFlowPlayback` replays a catalogue or recording-only model through BrainFlow's playback board, with the recorded board as `master_board`.
   - It maps each preset (0 default, 1 auxiliary, 2 ancillary) to a file `DataFilter.write_file` wrote; preset 0 is required.
   - `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it in-process; no route exposes it.
@@ -558,7 +590,7 @@ The Devices page offers the same optional assignments during local BrainFlow con
   block reaches either consumer. This check covers blocks the player returns.
   It cannot detect a missing tail when the player stops returning samples.
 - **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
-- **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The connection reports `qualification: simulated` and `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
+- **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The receipt reports `qualification: simulated_unqualified`. Connection status reports `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
 - **Never commanded.** The closed loop admits and projects a replay's frames, but they never reach its adaptation rules.
   - Each admitted replay frame names `replay_not_commandable` in its outcome and increments the
     `replay_command_refusals` counter in `status()`, including during idle preview. The counter describes admitted
