@@ -209,7 +209,7 @@ RUNTIME_RIG_COMPONENTS: Final[tuple[RuntimeRigComponent, ...]] = (
     ),
     RuntimeRigComponent(
         id="screen_visual",
-        label="Screen Visual Pacer (<= 85% brightness)",
+        label=f"Screen Visual Pacer (<= {MAXIMUM_VISUAL_BRIGHTNESS * 100:g}% brightness)",
         role="visual_output",
         site_id="eyes-visual",
         site_label="Eyes (Visual Pacer)",
@@ -349,7 +349,10 @@ SAFETY_BOUNDARIES: Final[tuple[Mapping[str, object], ...]] = (
         "id": "visual_photosensitivity",
         "title": "Visual Photosensitivity & Brightness Gate",
         "site_id": "eyes-visual",
-        "limit": f"Max brightness {int(MAXIMUM_VISUAL_BRIGHTNESS * 100)}% (0.85) · <3 Hz flash cap",
+        "limit": (
+            f"Max brightness {MAXIMUM_VISUAL_BRIGHTNESS * 100:g}% "
+            f"({MAXIMUM_VISUAL_BRIGHTNESS:g}) · <3 Hz flash cap"
+        ),
         "mechanism": (
             "Visual pacing enforces MAXIMUM_VISUAL_BRIGHTNESS from build-to-order "
             "contracts, ITU-R BT.1702-3 / WCAG 2.3.1 flash ceilings, and full "

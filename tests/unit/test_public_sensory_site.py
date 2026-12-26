@@ -731,6 +731,33 @@ def test_sensory_visual_vocabulary_matches_canonical_figures_and_brightness_cap(
         assert figure_name in first_detail
 
 
+def test_published_visual_limits_agree_with_brightness_cap() -> None:
+    """Check the three labels a visitor reads, including the curated modality table."""
+    snapshot = _load_snapshot_from_js()
+    ecosystem = snapshot["ecosystem"]
+    lab = snapshot["lab"]
+    assert isinstance(ecosystem, Mapping)
+    assert isinstance(lab, Mapping)
+    modalities = ecosystem["actuation_modalities"]
+    items = lab["rig_builder"]["items"]
+    safety = lab["haptics_and_safety"]
+    assert safety["visual_max_brightness"] == MAXIMUM_VISUAL_BRIGHTNESS
+    rates = [row["rate_and_unit"] for row in modalities if row["id"] == "screen-visual-act"]
+    labels = [row["label"] for row in items if row["id"] == "screen_visual"]
+    limits = [
+        row["limit"]
+        for row in safety["safety_boundaries"]
+        if row["id"] == "visual_photosensitivity"
+    ]
+    cap = f"{MAXIMUM_VISUAL_BRIGHTNESS:g}"
+    percent = f"{MAXIMUM_VISUAL_BRIGHTNESS * 100:g}%"
+    assert (rates, labels, limits) == (
+        [f"<= {cap} brightness · < 3 Hz cap"],
+        [f"Screen Visual Pacer (<= {percent} brightness)"],
+        [f"Max brightness {percent} ({cap}) · <3 Hz flash cap"],
+    )
+
+
 def test_sensory_css_and_js_respect_prefers_reduced_motion() -> None:
     """CSS media query and JS controller both disable animations under reduced motion."""
 

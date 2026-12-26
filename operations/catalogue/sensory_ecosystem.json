@@ -3837,7 +3837,7 @@
       "biophysical_class": "Visual",
       "name": "On-Screen Signal Views, Isoluminant Cymatics & OpenXR 360° Dome",
       "site_id": "eyes-visual",
-      "rate_and_unit": "<= 0.85 brightness · < 3 Hz cap",
+      "rate_and_unit": "<= 0.8 brightness · < 3 Hz cap",
       "status": "works_today",
       "boundary_note": "Shipped ITU-R BT.1702-3 photosafety gate, reduced-motion static alternative."
     },

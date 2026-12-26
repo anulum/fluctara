@@ -24764,7 +24764,7 @@
         "biophysical_class": "Visual",
         "name": "On-Screen Signal Views, Isoluminant Cymatics & OpenXR 360° Dome",
         "site_id": "eyes-visual",
-        "rate_and_unit": "<= 0.85 brightness · < 3 Hz cap",
+        "rate_and_unit": "<= 0.8 brightness · < 3 Hz cap",
         "status": "works_today",
         "boundary_note": "Shipped ITU-R BT.1702-3 photosafety gate, reduced-motion static alternative."
       },
@@ -28208,7 +28208,7 @@
         },
         {
           "id": "screen_visual",
-          "label": "Screen Visual Pacer (<= 85% brightness)",
+          "label": "Screen Visual Pacer (<= 80% brightness)",
           "source": "runtime",
           "role": "visual_output",
           "site_ids": [
@@ -28379,7 +28379,7 @@
           "id": "visual_photosensitivity",
           "title": "Visual Photosensitivity & Brightness Gate",
           "site_id": "eyes-visual",
-          "limit": "Max brightness 80% (0.85) · <3 Hz flash cap",
+          "limit": "Max brightness 80% (0.8) · <3 Hz flash cap",
           "mechanism": "Visual pacing enforces MAXIMUM_VISUAL_BRIGHTNESS from build-to-order contracts, ITU-R BT.1702-3 / WCAG 2.3.1 flash ceilings, and full reduced-motion static mode."
         },
         {
