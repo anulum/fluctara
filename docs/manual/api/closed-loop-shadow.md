@@ -29,7 +29,7 @@ Receipts stay separate, deliberately:
 - `history(n)` holds command-side adaptation events only.
 - `trust_receipts(n)` holds measurement-side admission decisions only.
 
-They are never merged, because reading one as the other would let an admitted measurement be mistaken for an emitted command. Both are bounded by `MAX_HISTORY`. `status()` exposes `control_admission_off` and `trust_receipt_count`. `start()` resets the gate and clears its receipts, so a latched refusal never survives into a session the operator deliberately started.
+They are never merged, because reading one as the other would let an admitted measurement be mistaken for an emitted command. Both are bounded by `MAX_HISTORY`. `status()` exposes `control_admission_off` and `trust_receipt_count`. `start()` resets the gate and clears its receipts, so a latched refusal never survives into a session the operator deliberately started. While no session runs, there is no command to protect and nothing latches: each frame is judged by its own acquisition state, and a sensor that was paired again is projected from its next `contiguous` frame, however long the pairing took.
 
 ## Shadow qualification
 

@@ -1487,7 +1487,15 @@ class ClosedLoopCoordinator:
         return fallback if weight_sum == 0.0 else total / weight_sum
 
     def _judge_frame(self, frame: SignalFrame) -> tuple[bool, TrustDecision]:
-        """Judge one canonical frame and record the decision as a trust receipt."""
+        """Judge one canonical frame and record the decision as a trust receipt.
+
+        The latched refusal protects the commands of a session until a person starts the
+        next one. Without a session there is no command to protect, so a refusal ends with
+        its frame: a sensor that was paired again is shown from its next contiguous frame.
+        """
+        with self._lock:
+            if not self._running:
+                self._trust.reset()
         observation = self._acquisition.observe(
             frame,
             stream_key=frame.stream_id,

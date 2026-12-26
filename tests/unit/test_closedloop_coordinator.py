@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+import time
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -18,6 +19,7 @@ import pytest
 
 from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.trust import TrustPolicy
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from tests.closedloop_clock_support import PacedClock
@@ -403,6 +405,49 @@ def test_starting_a_session_clears_a_latched_refusal_and_its_receipts() -> None:
 
     assert coordinator.status()["control_admission_off"] is False
     assert coordinator.trust_receipts() == []
+
+
+def test_a_sensor_paired_again_is_shown_without_a_session_and_held_in_one() -> None:
+    """Pairing a strap takes longer than the staleness bound. Only a session latches on it."""
+    idle, running = ClosedLoopCoordinator(), ClosedLoopCoordinator()
+    running.start()
+    for coordinator in (idle, running):
+        assert _pair_and_send(coordinator, "epoch-a") == ["contiguous"] * 3
+        coordinator.unplug_sensor_stream("ble.hr")
+
+    time.sleep(TrustPolicy().max_stale_ns / 1e9 + 0.1)
+
+    assert _pair_and_send(idle, "epoch-b") == [
+        "untrusted:new_epoch",
+        "contiguous",
+        "contiguous",
+    ]
+    assert idle.status()["control_admission_off"] is False
+    assert _pair_and_send(running, "epoch-b") == [
+        "stale_beyond_bound",
+        "latched_off",
+        "latched_off",
+    ]
+    assert running.status()["control_admission_off"] is True
+
+
+def _pair_and_send(coordinator: ClosedLoopCoordinator, epoch: str) -> list[str]:
+    """Send three frames of a newly paired strap and return the reason of each admission."""
+    strap = SignalFrameFactory(
+        stream_id="ble.hr",
+        source_id="strap-1",
+        source_kind="wearable.ble",
+        channels=[SignalChannel("rr", "cardiac.rr_interval", "ms")],
+        sample_rate_hz=1,
+        epoch_id=epoch,
+        simulated=True,
+    )
+    return [
+        coordinator.ingest_sensor_frame(
+            strap.build([[810.0, 825.0]], ticks=number * 1_000_000_000, sequence=number)
+        )["reason"]
+        for number in range(1, 4)
+    ]
 
 
 def test_trust_receipts_are_capped_like_the_command_history() -> None:
