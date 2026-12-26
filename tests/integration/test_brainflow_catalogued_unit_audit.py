@@ -21,7 +21,7 @@ import tomllib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
-from types import MappingProxyType
+from types import CodeType, MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -55,6 +55,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     read_installed_brainflow_version,
 )
 from fluctara.devices.neuro.brainflow_identity import matches_identity
+from tests.unit._device_events import at_entry
 
 WAIT_S = 120.0
 REPO = Path(__file__).parents[2]
@@ -477,19 +478,10 @@ def test_the_devices_extras_install_the_audited_brainflow() -> None:
     assert set(requirements) == {f"brainflow=={AUDITED_BRAINFLOW_VERSION}"}
 
 
-def test_the_installed_version_is_read_from_the_distribution(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The reader reports the distribution's version, or None without BrainFlow."""
-
-    def missing(name: str) -> str:
-        raise importlib.metadata.PackageNotFoundError(name)
-
+def test_the_installed_version_is_read_from_the_distribution() -> None:
+    """The reader and the native controller must agree on the audited release."""
     assert read_installed_brainflow_version() == importlib.metadata.version("brainflow")
-    monkeypatch.setattr(importlib.metadata, "version", lambda name: "5.23.0")
-    assert read_installed_brainflow_version() == "5.23.0"
-    monkeypatch.setattr(importlib.metadata, "version", missing)
-    assert read_installed_brainflow_version() is None
+    assert BoardShim.get_version() == AUDITED_BRAINFLOW_VERSION
 
 
 @pytest.mark.parametrize("info", CATALOGUED, ids=lambda info: info.device_type.value)
@@ -734,12 +726,24 @@ def _shimmer_eda_marks(
     DataFilter.write_file(data, str(path), "w")
     frames: list[SignalFrame] = []
     adapter = BrainFlowAdapter(info, playback=BrainFlowPlayback({0: path}))
+    tail_polls = 0
+
+    def count_tail_polls(_code: CodeType) -> None:
+        nonlocal tail_polls
+        if adapter.samples_received >= samples:
+            tail_polls += 1
+
     adapter.connect()
     try:
-        adapter.start_stream(frames.append)
-        assert _eventually(lambda: sum(f.sample_count for f in list(frames)) >= samples)
+        # Entering the second poll after the last sample proves the first
+        # empty read completed without treating clean EOF as a transport loss.
+        with at_entry(count_tail_polls, BoardShim.get_board_data.__code__, include_workers=True):
+            adapter.start_stream(frames.append)
+            assert _eventually(lambda: tail_polls >= 2)
     finally:
         adapter.disconnect()
+    assert adapter.lost_reason is None
+    assert sum(f.sample_count for f in frames) == adapter.samples_received == samples
     seen: list[tuple[float, bool]] = []
     for frame in frames:
         index = next(i for i, c in enumerate(frame.channels) if c.measure_id == "eda.conductance")

@@ -52,7 +52,11 @@ from fluctara.devices.catalog import (
 )
 from fluctara.devices.catalog import SYNTHETIC_BOARD_ID as SYNTHETIC_BOARD_ID
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
-from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, require_brainflow_runtime
+from fluctara.devices.neuro.brainflow_adapter import (
+    BrainFlowAdapter,
+    read_installed_brainflow_version,
+    require_brainflow_runtime,
+)
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS, KNIGHT_STARTUP_S
 from fluctara.devices.neuro.lsl_adapter import HAS_PYLSL, LslAdapter
 
@@ -202,8 +206,8 @@ def record_brainflow_session(
     Raises
     ------
     RuntimeError
-        When BrainFlow is absent, the board cannot open under this runtime, or
-        its transport fails as the stream starts.
+        When BrainFlow or its distribution version is unavailable, the board
+        cannot open under this runtime, or its transport fails at startup.
     ValueError
         When the duration is out of range, or no procedure covers the path and
         tier; nothing is opened in that case.
@@ -219,6 +223,12 @@ def record_brainflow_session(
     _require_brainflow()
     from brainflow.exit_codes import BrainFlowError
 
+    runtime_version = read_installed_brainflow_version()
+    if not runtime_version:
+        raise RuntimeError(
+            "A BrainFlow distribution version is required to record a bench session. "
+            "Reinstall fluctara[devices]."
+        )
     info = catalog[device_type]
     if synthetic:
         info = synthetic_board_stand_in(info)
@@ -235,7 +245,7 @@ def record_brainflow_session(
         host_os=platform.system().lower() or "unknown",
         host_os_version=_version_label(platform.release()),
         runtime_id=SYNTHETIC_RUNTIME_ID if synthetic else BRAINFLOW_RUNTIME_ID,
-        runtime_version=_version_label(package_version("brainflow")),
+        runtime_version=_version_label(runtime_version),
         application_version=__version__,
         site_id=site_id,
     )
