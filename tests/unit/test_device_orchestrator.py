@@ -20,6 +20,7 @@ from unittest.mock import MagicMock
 import pytest
 from brainflow.board_shim import BoardShim, BrainFlowInputParams
 
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceTransport,
@@ -33,6 +34,7 @@ from fluctara.devices.orchestrator import (
     DeviceConnection,
     DeviceOrchestrator,
 )
+from fluctara.evs.scorer import EVSScorer
 from tests.unit._optional import must
 from tests.unit.sensory_contracts import contract
 
@@ -227,18 +229,32 @@ def test_status_empty_then_populated() -> None:
     mgr.disconnect(result["device_id"])
 
 
+def _collect_eeg(mgr: DeviceOrchestrator) -> tuple[str, float, int]:
+    """Count the first channel across every listener packet up to worker shutdown."""
+    events: Queue[dict[str, Any]] = Queue()
+    with ExitStack() as cleanup:
+        mgr.add_listener(events, owner="alice")
+        cleanup.callback(mgr.remove_listener, events)
+        device_id = mgr.connect(DeviceType.SYNTHETIC_EEG, owner="alice")["device_id"]
+        cleanup.callback(mgr.disconnect, device_id, owner="alice")
+        first = events.get(timeout=10)
+
+    assert first["device_id"] == device_id
+    assert len(first["eeg_channels"]) > 1
+    count = len(first["eeg_channels"][0])
+    assert count > 0
+    while not events.empty():
+        count += len(events.get_nowait()["eeg_channels"][0])
+    return device_id, first["sample_rate"], count
+
+
 def test_data_routing_to_evs_engine() -> None:
-    """Synthetic EEG samples reach the EVS engine."""
+    """The scorer receives exactly one channel of synthetic EEG."""
     mgr = DeviceOrchestrator()
-    mock_evs = MagicMock()
-    mock_evs.add_sample = MagicMock(return_value=None)
-    mgr.set_evs_engine(mock_evs)
-
-    result = mgr.connect(DeviceType.SYNTHETIC_EEG)
-    time.sleep(0.4)
-    mgr.disconnect(result["device_id"])
-
-    assert mock_evs.add_sample.call_count > 0
+    scorer = EVSScorer()
+    mgr.set_evs_engine(scorer)
+    _, _, count = _collect_eeg(mgr)
+    assert scorer.samples_added == count
 
 
 # --- Owner scoping (opt-in caller identity) -------------------------------
@@ -458,7 +474,8 @@ def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
     """A canonical frame is projected to the legacy channel fields."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_frame", owner="alice")
-    coordinator = MagicMock()
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(evs=EVSScorer())
     mgr.set_coordinator(coordinator)
     frame = SignalFrameFactory(
         stream_id="replay.stream",
@@ -471,13 +488,23 @@ def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
         uncertainty_ns=0,
     ).build([[1.0, 2.0]], ticks=0, sequence=1)
 
-    mgr._on_device_data("dev_frame", frame)
+    coordinator.start()
+    try:
+        mgr._on_device_data("dev_frame", frame)
+        (receipt,) = coordinator.trust_receipts()
+        (stream,) = coordinator.evs_streams()
+    finally:
+        coordinator.stop()
 
     latest = must(mgr.latest_data(owner="alice"))
     assert latest["frame"]["schema"] == "fluctara.frame.v1"
     assert latest["eeg_channels"] == [[1.0, 2.0]]
     assert latest["device_id"] == "dev_frame"
-    coordinator.on_data.assert_called_once_with(frame)
+    assert receipt["source_kind"] == "replay.fixture"
+    assert receipt["source_simulated"] is True
+    assert receipt["admission"] == "admit"
+    assert stream["stream"] == "stream:replay.stream"
+    assert stream["samples_added"] == 2
 
 
 def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:
@@ -510,22 +537,29 @@ class TestDeviceOrchestratorExtended:
     """Engine wiring, listeners and synthetic data routing."""
 
     def test_set_coordinator(self) -> None:
-        """The coordinator is stored."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
+        """Only the replacement coordinator receives new EEG packets."""
         mgr = DeviceOrchestrator()
-        mock_coord = MagicMock()
-        mgr.set_coordinator(mock_coord)
-        assert mgr._coordinator is mock_coord
+        previous, current = ClosedLoopCoordinator(), ClosedLoopCoordinator()
+        with ExitStack() as cleanup:
+            for coordinator in (previous, current):
+                coordinator.configure(evs=EVSScorer())
+                coordinator.start()
+                cleanup.callback(coordinator.stop)
+                mgr.set_coordinator(coordinator)
+            _, _, count = _collect_eeg(mgr)
+            assert previous.evs_streams() == []
+            (stream,) = current.evs_streams()
+            assert stream["samples_added"] == count
 
     def test_set_evs_engine(self) -> None:
-        """The EVS engine is stored."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
+        """Only the replacement scorer receives new EEG packets."""
         mgr = DeviceOrchestrator()
-        mock_evs = MagicMock()
-        mgr.set_evs_engine(mock_evs)
-        assert mgr._evs_engine is mock_evs
+        previous, current = EVSScorer(), EVSScorer()
+        mgr.set_evs_engine(previous)
+        mgr.set_evs_engine(current)
+        _, _, count = _collect_eeg(mgr)
+        assert previous.samples_added == 0
+        assert current.samples_added == count
 
     def test_add_remove_listener(self) -> None:
         """A listener can be added and removed."""
@@ -589,18 +623,21 @@ class TestDeviceOrchestratorExtended:
         assert not q.empty()
 
     def test_on_device_data_with_coordinator(self) -> None:
-        """Device data reaches the coordinator."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
+        """The coordinator scores the device stream at its advertised rate."""
         mgr = DeviceOrchestrator()
-        mock_coord = MagicMock()
-        mgr.set_coordinator(mock_coord)
-
-        result = mgr.connect(DeviceType.SYNTHETIC_EEG)
-        time.sleep(0.3)
-        mgr.disconnect(result["device_id"])
-
-        assert mock_coord.on_data.call_count > 0
+        coordinator = ClosedLoopCoordinator()
+        coordinator.configure(evs=EVSScorer())
+        mgr.set_coordinator(coordinator)
+        coordinator.start()
+        try:
+            device_id, rate, count = _collect_eeg(mgr)
+            (stream,) = coordinator.evs_streams()
+            assert stream["stream"] == f"device:{device_id}"
+            assert stream["role"] == "primary"
+            assert stream["sample_rate"] == rate
+            assert stream["samples_added"] == count
+        finally:
+            coordinator.stop()
 
     def test_on_device_data_unknown_id_returns_early(self) -> None:
         """Data for an unknown id changes nothing."""
