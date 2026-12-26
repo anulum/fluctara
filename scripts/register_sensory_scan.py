@@ -80,7 +80,10 @@ must already use those OBJ axes. Confirm subject, laterality, units and pose
 independently. For bilateral kidney and lung surfaces, the area-weighted
 centre of the left surface must be farther along +X than the right one.
 This consistency check cannot determine laterality for a single organ.
-Matching grids do not establish identity. Keep scans local.
+Unused vertices and zero-area triangles do not extend the skin bounds.
+The bounding box is checked again at export precision. It does not prove
+containment inside the skin. Matching grids do not establish identity.
+Keep scans local.
 This is a visualization tool. Never use the output to direct treatment.
 """
 
@@ -933,6 +936,20 @@ def triangle_areas(triangles: np.ndarray) -> np.ndarray:
     return np.asarray(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1))
 
 
+def surface_bounds(points: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Match the viewer's frame using only vertices of nonzero-area triangles."""
+    used = np.zeros(len(points), dtype=bool)
+    for start in range(0, len(faces), 4096):
+        indices = faces[start : start + 4096] - 1
+        a, b, c = points[indices].transpose(1, 0, 2)
+        visible = np.any(np.cross(b - a, c - a) != 0, axis=1)
+        used[indices[visible]] = True
+    if not used.any():
+        raise ValueError("No usable triangles in surface")
+    vertices = points if used.all() else points[used]
+    return vertices.min(0), vertices.max(0)
+
+
 def surface_center_x(points: np.ndarray, faces: np.ndarray) -> float:
     """Compute the X coordinate of the surface centroid from one-based faces."""
     area = moment = 0.0
@@ -949,8 +966,6 @@ def surface_center_x(points: np.ndarray, faces: np.ndarray) -> float:
 def check_laterality(
     parts: dict[str, tuple[np.ndarray, np.ndarray]],
     parser: argparse.ArgumentParser,
-    *,
-    serialized: bool = False,
 ) -> None:
     """Require a resolvable leftward separation in reference and exported OBJ frames."""
     for organ in ("Kidney", "Lung"):
@@ -960,9 +975,6 @@ def check_laterality(
         centers = []
         for key in (left, right):
             points, faces = parts[key]
-            if serialized:
-                # Mirror the exact OBJ decimal conversion, including half-way rounding.
-                points = np.asarray([[float(f"{v:.5f}") for v in row] for row in points])
             centers.append(surface_center_x(points, faces))
         # One OBJ step plus the viewer's floating-point margin in millimetres.
         if not centers[0] - centers[1] > 1e-5 + 1e-9:
@@ -1175,8 +1187,8 @@ def deform_surfaces(
         field.translation,
         field.weights,
     )
-    skin = parts["Region"][0]
-    if np.any(src.max(0) < skin.min(0)) or np.any(src.min(0) > skin.max(0)):
+    lower, upper = surface_bounds(*parts["Region"])
+    if np.any(src.max(0) < lower) or np.any(src.min(0) > upper):
         raise ValueError("Motion fit bounds do not overlap the reference surface")
     details: dict[str, Any] = {
         "schema": "fluctara.motion.surface.v1",
@@ -1229,10 +1241,10 @@ def deform_surfaces(
             keep[start : start + len(indices)] = original > 0
         if not keep.any():
             raise ValueError(f"No usable triangles in {name}")
-        if name != "Region":
-            skin = parts["Region"][0]
-            if np.any(moved < skin.min(0)) or np.any(moved > skin.max(0)):
-                raise ValueError(f"{name} outside moved skin bounds")
+        if name == "Region":
+            lower, upper = surface_bounds(moved, faces[keep])
+        elif np.any(moved < lower) or np.any(moved > upper):
+            raise ValueError(f"{name} outside moved skin bounds")
         parts[name] = (moved, faces[keep])
         layers[name] = {
             "vertices": len(points),
@@ -1377,6 +1389,7 @@ def main() -> None:
         if args.stability_json and report is not None:
             poses = omission_poses(fit, report)
     surface, tri = mesh(args.skin)
+    lower, upper = surface_bounds(surface, tri)
     parts = {"Region" if args.regional else "Skin": (surface, tri)}
     source_parts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for item in args.organ:
@@ -1399,7 +1412,7 @@ def main() -> None:
         if args.pairs and name.startswith(("Left", "Right")):
             source_parts[name] = (points, faces)
         aligned = points @ rotation + translation
-        if np.any(aligned < surface.min(0)) or np.any(aligned > surface.max(0)):
+        if np.any(aligned < lower) or np.any(aligned > upper):
             parser.error(f"{name} outside the skin bounds")
         parts[name] = (aligned, faces)
         if args.stability_json and report is not None:
@@ -1433,16 +1446,31 @@ def main() -> None:
         if report is not None:
             motion["reference_registration"] = report
         report = motion
-    check_laterality(parts, parser, serialized=True)
+    if sum(len(v) for v, _ in parts.values()) > 250000:
+        parser.error("Scan exceeds viewer limits")
     offset = 0
     for name, (v, f) in parts.items():
         group = f"Motion{args.phase}" if args.motion_series and name == "Region" else name
         lines.append("o FLUCTARA-" + group)
-        lines.extend("v {:.5f} {:.5f} {:.5f}".format(*p) for p in v)
+        # A narrow triangle can disappear at OBJ precision and shrink the
+        # visible frame. Check the exact decimal text, including halfway cases.
+        rows = ["{:.5f} {:.5f} {:.5f}".format(*p) for p in v]
+        encoded = np.fromstring("\n".join(rows), sep=" ").reshape(v.shape)
+        if not np.isfinite(encoded).all() or np.any(np.abs(encoded) > 1e6):
+            parser.error("Scan exceeds viewer coordinate limits")
+        if not offset:
+            lower, upper = surface_bounds(encoded, f)
+        else:
+            lo, hi = surface_bounds(encoded, f)
+            if np.any(lo < lower) or np.any(hi > upper):
+                parser.error(f"{name} outside the skin bounds after OBJ rounding")
+        parts[name] = (encoded, f)
+        lines.extend("v " + row for row in rows)
         lines.extend("f {} {} {}".format(*t) for t in f + offset)
         offset += len(v)
+    check_laterality(parts, parser)
     output = "\n".join(lines) + "\n"
-    if offset > 250000 or len(output) > 24 * 1024 * 1024:
+    if len(output) > 24 * 1024 * 1024:
         parser.error("Scan exceeds viewer limits")
     summary = json.dumps(report, allow_nan=False) if report is not None else None
     # A truncated OBJ may still parse. Publish the closed file in a single

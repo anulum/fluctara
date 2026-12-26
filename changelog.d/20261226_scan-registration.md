@@ -29,3 +29,6 @@ Fluctara — Scan registration
 - Before reading the scan, the CT command checks whether a local model
   worker can create its Unix socket. If the temporary path is too long,
   choose a shorter private directory with `TMPDIR`.
+- Registration now derives skin bounds from visible triangles and checks
+  them again at OBJ precision. Unused vertices and collapsed faces cannot
+  extend the frame used to accept an organ or a motion fit.

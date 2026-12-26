@@ -151,6 +151,9 @@ def test_unrelated_frame_and_rounded_triangle(motion: Motion) -> None:
     """A disjoint volume or a collapsed output face must not produce a preview."""
     data, series, out, argv = motion
     original = series.read_text()
+    # An invisible outlier must not connect the skin to a distant fit volume.
+    with Path(argv[1]).open("a") as stream:
+        stream.write("v 600 0 0\nf 4 4 1\n")
     for key, rows in data["phases"].items():
         data["phases"][key] = [[x + 500, y, z] for x, y, z in rows]
     series.write_text(json.dumps(data))

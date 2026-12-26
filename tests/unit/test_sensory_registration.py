@@ -1127,3 +1127,54 @@ def test_private_dicom_warning(seg_case: SegCase) -> None:
         assert "Registration stopped on a warning" in result.stderr
         assert not output.exists()
         path.write_bytes(original)
+
+
+def test_skin_extents_in_export(tmp_path: Path) -> None:
+    """Invisible skin points must not make an outlying organ appear in range."""
+    script = Path(__file__).resolve().parents[2] / "scripts/register_sensory_scan.py"
+    skin = tmp_path / "skin.obj"
+    organ = tmp_path / "heart.obj"
+    out = tmp_path / "result.obj"
+    triangle = "v -150 -150 -150\nv 150 150 -150\nv 0 150 150\nf 1 2 3\n"
+    organ.write_text("v 170 0 0\nv 170 1 0\nv 170 0 1\nf 1 2 3\n")
+
+    def invoke() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script),
+                str(skin),
+                str(out),
+                "--regional",
+                "--aligned",
+                "--organ",
+                f"Heart={organ}",
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=30,
+        )
+
+    for extra in (
+        "v 200 0 0\n",
+        "v 200 0 0\nf 1 4 4\n",
+        "v 200 0 0\nv 200 0.000001 0\nf 1 4 5\n",
+    ):
+        skin.write_text(triangle + extra)
+        result = invoke()
+        assert result.returncode == 2 and not result.stdout
+        assert "outside the skin bounds" in result.stderr
+        assert not out.exists()
+    skin.write_text(triangle + "v 200 0 0\nv 200 0.00001 0\nf 1 4 5\n")
+    assert invoke().returncode == 0
+    assert "o FLUCTARA-Heart" in out.read_text()
+    out.unlink()
+    organ.write_text("v 0 0 0\nv 0 0.000001 0\nv 0 0 1\nf 1 2 3\n")
+    assert invoke().returncode == 2
+    assert not out.exists()
+    organ.write_text("v 0 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\n")
+    skin.write_text(triangle + "v 1000001 0 0\n")
+    assert "coordinate limits" in invoke().stderr
+    assert not out.exists()
