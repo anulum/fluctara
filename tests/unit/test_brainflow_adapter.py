@@ -7,20 +7,21 @@
 # Fluctara — Test BrainFlow Neuro Adapter
 """Unit tests for the BrainFlow EEG adapter (devices/neuro/brainflow_adapter).
 
-Transport fault tests use typed boards to select failures during construction
-and polling. SDK absence is exercised in test_brainflow_unavailable.
+Polling uses native serial and synthetic boards. Only the loader fault tests
+substitute imports. SDK absence is exercised in test_brainflow_unavailable.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import threading
-import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from importlib.resources.abc import Traversable
 from pathlib import Path
+from queue import Queue
 from types import CodeType, ModuleType, SimpleNamespace
 from typing import Any
 
@@ -28,6 +29,7 @@ import numpy as np
 import pytest
 from brainflow.board_shim import BoardShim, BrainFlowInputParams
 
+from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.bench.session import synthetic_board_stand_in
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -38,6 +40,8 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import brainflow_adapter
 from tests.unit._device_events import at_entry
 from tests.unit._module_copy import fresh_copy
@@ -50,41 +54,15 @@ _LOCAL_PATH = DevicePath(
 )
 
 
-class _StubBoardShim:
-    """Deterministic board-shim double recording lifecycle calls and serving fixed blocks."""
+class _PreparationFailure:
+    """Expose the delayed import failure of a driver that loads at prepare time."""
 
-    def __init__(
-        self,
-        *,
-        data_block: np.ndarray | None = None,
-        prepare_error: BaseException | None = None,
-    ) -> None:
-        """Initialise board counters and optional fault/data configuration."""
-        self._data_block = data_block if data_block is not None else np.empty((0,), dtype=float)
-        self._prepare_error = prepare_error
-        self.start_calls = 0
-        self.stop_calls = 0
+    def __init__(self, error: ImportError) -> None:
+        self.error = error
 
     def prepare_session(self) -> None:
-        """Raise the configured import error during session preparation."""
-        if self._prepare_error is not None:
-            raise self._prepare_error
-
-    def release_session(self) -> None:
-        """The fixed data block owns no native session."""
-
-    def start_stream(self) -> None:
-        """Record stream start."""
-        self.start_calls += 1
-
-    def stop_stream(self) -> None:
-        """Record stream stop."""
-        self.stop_calls += 1
-
-    def get_board_data(self, preset: int | None = None) -> np.ndarray:
-        """Return the configured deterministic board block."""
-        _ = preset
-        return self._data_block
+        """Propagate the missing native dependency."""
+        raise self.error
 
 
 @contextmanager
@@ -115,25 +93,21 @@ def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> De
     return DeviceInfo(**defaults)
 
 
-def _connect_stub_adapter(
-    board: _StubBoardShim,
-    *,
-    info: DeviceInfo | None = None,
-) -> brainflow_adapter.BrainFlowAdapter:
-    """Connect a BrainFlowAdapter through the public ``connect()`` lifecycle with a stub board."""
-
-    def _board_factory(_board_id: int, _params: BrainFlowInputParams) -> _StubBoardShim:
-        """Return the caller-supplied stub board instance."""
-        return board
-
-    adapter = brainflow_adapter.BrainFlowAdapter(info or _make_info())
-    with _swap_attrs(
-        brainflow_adapter,
-        HAS_BRAINFLOW=True,
-        BoardShim=_board_factory,
-    ):
-        adapter.connect(serial_port="COM7")
-    return adapter
+@pytest.fixture
+def serial_board() -> Iterator[tuple[brainflow_adapter.BrainFlowAdapter, int, BoardShim]]:
+    """Attach the native FreeEEG32 driver to a local serial endpoint."""
+    with ExitStack() as cleanup:
+        master, slave = os.openpty()
+        cleanup.callback(os.close, master)
+        cleanup.callback(os.close, slave)
+        info = DEVICE_CATALOG[DeviceType.FREEEEG32]
+        params = BrainFlowInputParams()
+        params.serial_port = os.ttyname(slave)
+        board = BoardShim(info.board_id, params)
+        adapter = brainflow_adapter.BrainFlowAdapter(info)
+        adapter.connect(serial_port=params.serial_port)
+        cleanup.callback(adapter.disconnect)
+        yield adapter, master, board
 
 
 @pytest.fixture
@@ -197,7 +171,7 @@ class TestBrainFlowAdapter:
             fake_shim.__dict__.update(
                 {
                     "BoardIds": SimpleNamespace(PLAYBACK_FILE_BOARD=SimpleNamespace(value=-3)),
-                    "BoardShim": _StubBoardShim,
+                    "BoardShim": BoardShim,
                     "BrainFlowError": RuntimeError,
                     "BrainFlowInputParams": BrainFlowInputParams,
                 }
@@ -232,11 +206,11 @@ class TestBrainFlowAdapter:
 
         def _crashing_board_factory(
             _board_id: int, _params: BrainFlowInputParams
-        ) -> _StubBoardShim:
+        ) -> _PreparationFailure:
             """Raise the simulated DLL import crash at the requested site."""
             if crash_site == "construction":
                 raise crash
-            return _StubBoardShim(prepare_error=crash)
+            return _PreparationFailure(crash)
 
         with _swap_attrs(
             brainflow_adapter,
@@ -324,47 +298,114 @@ class TestBrainFlowAdapter:
         adapter.disconnect()
         assert not board.is_prepared()
 
-    def test_start_stream_and_poll_loop(self) -> None:
-        """Starting a stream launches the poll loop and emits canonical signal frames."""
-        info = _make_info(board_id=999, eeg_channels=(0, 1))
-        data_array = np.ones((4, 10), dtype=np.float64)
-        board = _StubBoardShim(data_block=data_array)
-        adapter = _connect_stub_adapter(board, info=info)
+    def test_start_stream_and_poll_loop(
+        self, serial_board: tuple[brainflow_adapter.BrainFlowAdapter, int, BoardShim]
+    ) -> None:
+        """Decode ten signed samples per electrode, independently of poll boundaries."""
+        adapter, master, board = serial_board
+        frames: Queue[SignalFrame] = Queue()
+        # The first packet aligns the decoder. A new header terminates each packet.
+        packets = bytearray(b"\xa0\x00" + bytes(96) + b"\xc0\xa0")
+        for sample in range(1, 11):
+            packets.append(sample)
+            for electrode in range(-16, 16):
+                packets.extend((electrode * 100 + sample).to_bytes(3, "big", signed=True))
+            packets.extend(b"\xc0\xa0")
 
-        received: list[Any] = []
-        got_frame = threading.Event()
+        calls: list[CodeType] = []
+        start, stop = BoardShim.start_stream.__code__, BoardShim.stop_stream.__code__
+        with at_entry(calls.append, start, stop):
+            adapter.start_stream(frames.put)
+            board.insert_marker(42.0)
+            assert os.write(master, packets) == len(packets)
+            blocks = []
+            count = 0
+            while count < 10:
+                frame = frames.get(timeout=10)
+                assert frame.frame_type == "signal"
+                assert frame.source.simulated is False
+                assert [channel.measure_id for channel in frame.channels] == [
+                    "eeg.potential"
+                ] * 32 + ["event.marker"]
+                assert frame.sample_count > 0
+                blocks.append(signal_frame_channels(frame))
+                count += frame.sample_count
+            adapter.stop_stream()
+        assert calls == [start, stop]
+        assert frames.empty()
+        assert count == adapter.samples_received == 10
+        decoded = np.concatenate(blocks, axis=1)
+        scale = 2.5 / 8 * 1e6 / (2**23 - 1)
+        expected = (np.arange(-16, 16)[:, None] * 100 + np.arange(1, 11)) * scale
+        np.testing.assert_allclose(decoded[:32], expected, rtol=1e-6)
+        np.testing.assert_array_equal(decoded[32], [42.0] + [0.0] * 9)
 
-        def _on_frame(frame: Any) -> None:
-            """Capture emitted frames and signal arrival."""
-            received.append(frame)
-            got_frame.set()
+        # A custom catalogue can select two EEG rows even without an SDK descriptor.
+        custom = brainflow_adapter.BrainFlowAdapter(_make_info(board_id=999, eeg_channels=(0, 1)))
+        (stream,) = custom.replay_streams()
+        projected = custom.build_frame(stream, decoded, arrival_ns=1)
+        assert projected.frame_type == "signal"
+        assert projected.source.simulated is False
+        assert projected.sample_count == 10
+        assert len(projected.channels) == 2
+        np.testing.assert_allclose(signal_frame_channels(projected), expected[:2], rtol=1e-6)
 
-        adapter.start_stream(_on_frame)
-        assert got_frame.wait(timeout=120)
-        adapter.stop_stream()
+    def test_poll_loop_no_samples(
+        self, serial_board: tuple[brainflow_adapter.BrainFlowAdapter, int, BoardShim]
+    ) -> None:
+        """Two completed empty reads must leave the stream live and emit no frame."""
+        adapter, _, _ = serial_board
+        frames: list[SignalFrame] = []
+        empty_reads = threading.Event()
+        count = 0
+
+        def read(_code: CodeType, _offset: int, block: Any) -> None:
+            nonlocal count
+            if threading.current_thread() is adapter._thread and block.shape[1] == 0:
+                count += 1
+                if count >= 2:
+                    empty_reads.set()
+
+        monitor = sys.monitoring
+        tool = next(i for i in (3, 4) if monitor.get_tool(i) is None)
+        monitor.use_tool_id(tool, "empty serial reads")
+        try:
+            monitor.register_callback(tool, monitor.events.PY_RETURN, read)
+            monitor.set_local_events(
+                tool, BoardShim.get_board_data.__code__, monitor.events.PY_RETURN
+            )
+            calls: list[CodeType] = []
+            start, stop = BoardShim.start_stream.__code__, BoardShim.stop_stream.__code__
+            with at_entry(calls.append, start, stop):
+                adapter.start_stream(frames.append)
+                assert empty_reads.wait(timeout=10)
+                assert adapter.is_streaming
+                adapter.stop_stream()
+        finally:
+            monitor.clear_tool_id(tool)
+            monitor.free_tool_id(tool)
+        assert calls == [start, stop]
+        assert adapter.samples_received == 0
+        assert frames == []
+
+    def test_session_loss_after_first_block(
+        self, native_session: tuple[brainflow_adapter.BrainFlowAdapter, BoardShim]
+    ) -> None:
+        """Loss after a successful read delivers that block and reports the next failure once."""
+        adapter, board = native_session
+        losses: Queue[str] = Queue()
+        frames: list[SignalFrame] = []
+
+        def release(_preset: str, _data: Any, _arrival: int) -> None:
+            board.release_session()
+
+        adapter.start_stream(frames.append, on_lost=losses.put, on_chunk=release)
+        assert losses.get(timeout=10) == STREAM_LOST_TRANSPORT_ERROR
+        assert not adapter.is_connected and not adapter.is_streaming
+        assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
         adapter.disconnect()
-
-        assert board.start_calls == 1
-        assert board.stop_calls == 1
-        assert len(received) > 0
-        assert received[0].frame_type == "signal"
-        assert received[0].source.simulated is False
-        assert received[0].sample_count == 10
-        assert len(received[0].channels) == 2
-        assert adapter.samples_received > 0
-
-    def test_poll_loop_no_samples(self) -> None:
-        """When the board returns empty data, the callback is not invoked."""
-        info = _make_info(board_id=999, eeg_channels=(0, 1))
-        board = _StubBoardShim(data_block=np.array([], dtype=np.float64))
-        adapter = _connect_stub_adapter(board, info=info)
-
-        received: list[Any] = []
-        adapter.start_stream(received.append)
-        time.sleep(0.15)
-        adapter.stop_stream()
-        adapter.disconnect()
-
-        assert board.start_calls == 1
-        assert board.stop_calls == 1
-        assert received == []
+        assert losses.empty()
+        assert len(frames) == 1
+        assert frames[0].source.simulated is True
+        assert frames[0].sample_count == adapter.samples_received > 0
+        assert not board.is_prepared()
