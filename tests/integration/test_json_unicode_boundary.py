@@ -37,9 +37,11 @@ import base64
 import importlib
 import inspect
 import json
+import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import closing
+from importlib.util import resolve_name
 from pathlib import Path
 from typing import Any
 
@@ -474,8 +476,14 @@ def test_precedence_auth_401_forged_webhooks_400_and_oversized_413(
     assert over_delete.json() == {"detail": "Request body too large"}
 
 
-def _module_raw_body_functions(tree: ast.Module) -> set[str]:
+_BODY_CALL = re.compile(r"\.(?:body|stream|form)\(")
+
+
+def _module_raw_body_functions(tree: ast.Module, readers: Collection[str] = ()) -> set[str]:
     """Return function names in ``tree`` that call ``.body()``, ``.stream()`` or ``.form()``.
+
+    ``readers`` are the names that ``tree`` imports from a module whose function of that
+    name reads the body, so a call to one of them counts as well.
 
     A stream opened on a parameter annotated ``httpx.Client`` is an outbound request to a
     provider and reads no request body of ours.
@@ -501,6 +509,8 @@ def _module_raw_body_functions(tree: ast.Module) -> set[str]:
                     elif isinstance(child.func, ast.Name):
                         callees.add(child.func.id)
             call_graph[node.name] = callees
+            if callees & set(readers):
+                direct.add(node.name)
     changed = True
     while changed:
         changed = False
@@ -509,6 +519,23 @@ def _module_raw_body_functions(tree: ast.Module) -> set[str]:
                 direct.add(fn_name)
                 changed = True
     return direct
+
+
+def _imported_readers(
+    tree: ast.Module, package: str, readers: Mapping[str, set[str]]
+) -> dict[str, str]:
+    """Map each name that ``tree`` imports and that reads a body to the module it comes from.
+
+    ``package`` is the package of ``tree``, from which its relative imports start.
+    """
+    found: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = resolve_name("." * node.level + (node.module or ""), package)
+            for alias in node.names:
+                if alias.name in readers.get(module, set()):
+                    found[alias.asname or alias.name] = module
+    return found
 
 
 def _route_callables(route: APIRoute) -> Iterator[Any]:
@@ -531,24 +558,46 @@ def test_raw_body_routes_match_every_route_reading_request_bytes_directly() -> N
     assert validation_errors.__file__ is not None
     package_root = Path(validation_errors.__file__).resolve().parents[1]
     middleware_dir = package_root / "middleware"
-    raw_functions_by_module: dict[str, set[str]] = {}
+    sources: dict[str, str] = {}
+    packages: dict[str, str] = {}
 
     for py_file in sorted(package_root.rglob("*.py")):
         if py_file.is_relative_to(middleware_dir):
             continue
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        raw_fns = _module_raw_body_functions(tree)
-        if raw_fns:
-            rel = py_file.relative_to(package_root.parent).with_suffix("")
-            mod_name = ".".join(rel.parts)
-            if mod_name.endswith(".__init__"):
-                mod_name = mod_name[: -len(".__init__")]
-            raw_functions_by_module[mod_name] = raw_fns
+        rel = py_file.relative_to(package_root.parent).with_suffix("")
+        name = ".".join(rel.parts).removesuffix(".__init__")
+        sources[name] = py_file.read_text(encoding="utf-8")
+        packages[name] = ".".join(rel.parts[:-1])
+
+    own_readers = {
+        name: found
+        for name, text in sources.items()
+        if _BODY_CALL.search(text) and (found := _module_raw_body_functions(ast.parse(text)))
+    }
+    raw_functions_by_module = dict(own_readers)
+    # A reader shared by several route modules makes every function that calls it a reader too.
+    shared_by: dict[str, set[str]] = {}
+    passed_on: set[str] = set()
+    for name, text in sources.items():
+        if not any(source.rpartition(".")[2] in text for source in own_readers):
+            continue
+        tree = ast.parse(text)
+        imported = _imported_readers(tree, packages[name], own_readers)
+        if not imported:
+            continue
+        if found := _module_raw_body_functions(tree, imported):
+            raw_functions_by_module[name] = found
+            for source in imported.values():
+                shared_by.setdefault(source, set()).add(name)
+        else:
+            passed_on.update(imported.values())
 
     router_modules = {lazy._module for lazy in ROUTERS}
-    # If a shared dependency module outside ROUTERS ever reads raw bytes, load every router
-    # that imports it; otherwise load only the router modules that contain raw-body readers.
-    shared_raw_modules = set(raw_functions_by_module) - router_modules
+    # A shared reader that a module imports without calling it, as a dependency would, can
+    # belong to any route: then load every router. Otherwise load only the modules that read.
+    shared_raw_modules = (
+        set(raw_functions_by_module) - router_modules - set(shared_by)
+    ) | passed_on
     discovered: set[tuple[str, str]] = set()
     matched_functions: set[tuple[str, str]] = set()
 
@@ -569,8 +618,10 @@ def test_raw_body_routes_match_every_route_reading_request_bytes_directly() -> N
                     for method in sorted(route.methods or ()):
                         discovered.add((method, route.path))
 
-    # Every module containing a raw-body reader must map to at least one discovered route.
+    # Every module containing a raw-body reader must map to at least one discovered route,
+    # its own or one of a module that calls the reader.
     matched_modules = {mod_name for mod_name, _ in matched_functions}
+    matched_modules |= {source for source, users in shared_by.items() if users & matched_modules}
     assert matched_modules == set(raw_functions_by_module)
     assert discovered == RAW_BODY_ROUTES
 
