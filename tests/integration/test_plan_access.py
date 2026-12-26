@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from fluctara.api.v1.commerce_unavailable import MEMBERSHIP_UNAVAILABLE
+from fluctara.api.v1.surface_ledger import WEBSOCKET_METHOD, router_operations
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.platform.membership import FEATURE_GATES, PLAN_FEATURES, Tier
 from fluctara.platform.paid_routes import PAID_ROUTES, paid_feature
@@ -189,6 +190,25 @@ def test_a_paid_socket_missing_from_the_table_opens_for_nobody(tmp_path: Path) -
         client.websocket_connect(address) as socket,
     ):
         socket.receive_json()
+
+
+@pytest.mark.parametrize("query", ["", "?token=not-a-token"])
+def test_every_socket_refuses_a_caller_who_is_not_signed_in(app: FastAPI, query: str) -> None:
+    """Each socket that the service has closes before it accepts, whatever feature it runs."""
+    client = TestClient(app)
+    sockets = [
+        operation.path
+        for operation in router_operations(app)
+        if operation.method == WEBSOCKET_METHOD
+    ]
+    assert {path for method, path in PAID_ROUTES if method == WEBSOCKET_METHOD} < set(sockets)
+    for path in sockets:
+        with (
+            pytest.raises(WebSocketDisconnect) as closed,
+            client.websocket_connect(_concrete(path) + query),
+        ):
+            pytest.fail(f"{path} accepted the connection")
+        assert closed.value.code == 1008, path
 
 
 def test_the_demonstration_loop_is_open_and_the_own_loop_is_paid(member: TestClient) -> None:

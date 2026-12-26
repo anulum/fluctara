@@ -117,29 +117,6 @@ class TestWSAuthProtocol:
         assert "verify_token" in source
         assert "WS_1008_POLICY_VIOLATION" in source
 
-    def test_all_ws_endpoints_import_auth(self) -> None:
-        """Every WS endpoint imports authenticate_ws."""
-        import importlib
-
-        ws_modules = [
-            "fluctara.ws.evs",
-            "fluctara.ws.entrainment",
-            "fluctara.ws.scpn",
-            "fluctara.ws.closedloop",
-            "fluctara.ws.cymatics",
-            "fluctara.ws.ssgf",
-            "fluctara.ws.devices",
-            "fluctara.ws.notifications",
-            "fluctara.ws.orchestrator",
-            "fluctara.ws.group_session",
-        ]
-        for mod_name in ws_modules:
-            mod = importlib.import_module(mod_name)
-            import inspect
-
-            src = inspect.getsource(mod)
-            assert "authenticate_ws" in src, f"{mod_name} missing authenticate_ws import"
-
 
 class TestWSAuthOrigin:
     """A browser handshake must come from an origin the app admits for CORS."""
