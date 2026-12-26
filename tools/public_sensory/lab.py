@@ -22,13 +22,15 @@ from tools.public_sensory.lab_dossiers_rigs import (
     build_haptics_and_safety_payload,
     build_qualification_dossiers,
     build_rig_builder_payload,
+    build_rig_loop_rules,
     is_safe_record_url,
 )
 from tools.public_sensory.lab_views import (
     build_cranial_views_payload,
     build_loop_simulator_payload,
+    build_simulator_routes,
 )
-from tools.public_sensory_content import QUALIFICATION_RECORDS, QualificationRecord
+from tools.public_sensory_content import LOOP_SPECS, QUALIFICATION_RECORDS, QualificationRecord
 
 
 def build_lab_payload(
@@ -47,7 +49,7 @@ def build_lab_payload(
         "rig_builder": build_rig_builder_payload(catalog, interfaces, loops),
         "haptics_and_safety": build_haptics_and_safety_payload(),
     }
-    validate_lab_payload(payload, catalog=catalog, records=records)
+    validate_lab_payload(payload, catalog=catalog, records=records, loops=loops)
     return payload
 
 
@@ -95,15 +97,51 @@ def _validate_dossiers_section(
             )
 
 
-def _validate_rig_and_safety_sections(
+def _same_route(actual: object, expected: Mapping[str, object]) -> bool:
+    """Compare flat JSON records without equating a boolean to an integer."""
+    return (
+        isinstance(actual, Mapping)
+        and actual == expected
+        and all(type(actual[key]) is type(value) for key, value in expected.items())
+    )
+
+
+def _validate_rig_routes(rules: object, loops: Sequence[Mapping[str, object]]) -> None:
+    """Require one rule per loop and preserve secondary sites and interlocks."""
+    expected = {str(row["id"]): row for row in build_rig_loop_rules(loops)}
+    if not isinstance(rules, list) or len(rules) != len(expected):
+        raise ValueError("lab.rig_builder.loop_rules must contain one rule per loop")
+    for rule in rules:
+        key = rule.get("id") if isinstance(rule, Mapping) else None
+        if (
+            not isinstance(key, str)
+            or key not in expected
+            or not _same_route(rule, expected.pop(key))
+        ):
+            raise ValueError(f"lab.rig_builder.loop_rules drifted for {key!r}")
+
+
+def _validate_simulator_routes(routes: object, loops: Sequence[Mapping[str, object]]) -> None:
+    """Reject missing loops, stale limits and transport policy drift."""
+    expected = build_simulator_routes(loops)
+    if not isinstance(routes, Mapping) or routes.keys() != expected.keys():
+        raise ValueError("lab.loop_simulator.loops must contain all published loop IDs")
+    for key, route in expected.items():
+        if not _same_route(routes[key], route):
+            raise ValueError(f"lab.loop_simulator.loops drifted for {key!r}")
+
+
+def _validate_rig(
     lab: Mapping[str, object],
     catalog: Mapping[DeviceType, DeviceInfo],
+    loops: Sequence[Mapping[str, object]],
 ) -> None:
-    """Validate rig builder item/preset integrity and cited somatic/safety rules."""
+    """Validate rig builder items and check every preset against the inventory."""
 
     rig = lab.get("rig_builder")
     if not isinstance(rig, Mapping):
         raise ValueError("lab.rig_builder must be a mapping")
+    _validate_rig_routes(rig.get("loop_rules"), loops)
     items = rig.get("items")
     presets = rig.get("presets")
     if not isinstance(items, Sequence) or isinstance(items, str) or not items:
@@ -124,6 +162,11 @@ def _validate_rig_and_safety_sections(
             )
             if item.get("public_status") != expected_status:
                 raise ValueError(f"lab rig item {iid!r} public_status drifted from catalog")
+    _validate_presets(presets, item_ids)
+
+
+def _validate_presets(presets: object, item_ids: set[str]) -> None:
+    """Require a complete set of named device combinations."""
     if not isinstance(presets, Sequence) or isinstance(presets, str) or len(presets) < 3:
         raise ValueError("lab.rig_builder.presets must define at least 3 presets")
     for preset in presets:
@@ -136,6 +179,9 @@ def _validate_rig_and_safety_sections(
             if str(ref) not in item_ids:
                 raise ValueError(f"rig preset references unknown item {ref!r}")
 
+
+def _validate_safety(lab: Mapping[str, object]) -> None:
+    """Require cited receptor ranges, visual limits and explicit exclusions."""
     safety = lab.get("haptics_and_safety")
     if not isinstance(safety, Mapping):
         raise ValueError("lab.haptics_and_safety must be a mapping")
@@ -158,29 +204,8 @@ def _validate_rig_and_safety_sections(
             )
 
 
-def validate_lab_payload(
-    lab: Mapping[str, object],
-    *,
-    catalog: Mapping[DeviceType, DeviceInfo],
-    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
-) -> None:
-    """Refuse malformed lab schemas, unverified bench claims, or missing citations/boundaries."""
-
-    if lab.get("schema") != LAB_SCHEMA_VERSION:
-        raise ValueError(f"lab.schema must equal {LAB_SCHEMA_VERSION!r}")
-
-    sim = lab.get("loop_simulator")
-    if not isinstance(sim, Mapping):
-        raise ValueError("lab.loop_simulator must be a mapping")
-    if "not live physiological" not in str(sim.get("disclaimer", "")).lower():
-        raise ValueError("lab.loop_simulator must carry a non-live synthetic disclaimer")
-    if sim.get("tier1_max_latency_ms") != TIER1_MAX_LATENCY_MS:
-        raise ValueError("lab.loop_simulator.tier1_max_latency_ms must equal 40")
-    a2dp_ms = sim.get("a2dp_latency_ms")
-    if not isinstance(a2dp_ms, int) or a2dp_ms <= TIER1_MAX_LATENCY_MS:
-        raise ValueError("lab.loop_simulator.a2dp_latency_ms must exceed tier1_max_latency_ms")
-
-    cranial = lab.get("cranial_views")
+def _validate_cranial_views(cranial: object) -> None:
+    """Keep investigational views separate from the supported EEG montage."""
     if not isinstance(cranial, Mapping):
         raise ValueError("lab.cranial_views must be a mapping")
     modes = cranial.get("modes")
@@ -203,5 +228,35 @@ def validate_lab_payload(
     if imp_ids != {"off", "good", "marginal", "leadoff"}:
         raise ValueError(f"lab.cranial_views.impedance_presets drifted: {sorted(imp_ids)}")
 
+
+def validate_lab_payload(
+    lab: Mapping[str, object],
+    *,
+    catalog: Mapping[DeviceType, DeviceInfo],
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+    loops: Sequence[Mapping[str, object]] | None = None,
+) -> None:
+    """Refuse malformed lab schemas, unverified bench claims, or missing citations/boundaries."""
+
+    if lab.get("schema") != LAB_SCHEMA_VERSION:
+        raise ValueError(f"lab.schema must equal {LAB_SCHEMA_VERSION!r}")
+
+    sim = lab.get("loop_simulator")
+    if not isinstance(sim, Mapping):
+        raise ValueError("lab.loop_simulator must be a mapping")
+    if "not live physiological" not in str(sim.get("disclaimer", "")).lower():
+        raise ValueError("lab.loop_simulator must carry a non-live synthetic disclaimer")
+    if sim.get("tier1_max_latency_ms") != TIER1_MAX_LATENCY_MS:
+        raise ValueError("lab.loop_simulator.tier1_max_latency_ms must equal 40")
+    a2dp_ms = sim.get("a2dp_latency_ms")
+    if not isinstance(a2dp_ms, int) or a2dp_ms <= TIER1_MAX_LATENCY_MS:
+        raise ValueError("lab.loop_simulator.a2dp_latency_ms must exceed tier1_max_latency_ms")
+
+    if loops is None:
+        loops = [spec.to_dict() for spec in LOOP_SPECS]
+    _validate_simulator_routes(sim.get("loops"), loops)
+
+    _validate_cranial_views(lab.get("cranial_views"))
     _validate_dossiers_section(lab.get("qualification_dossiers"), catalog, records)
-    _validate_rig_and_safety_sections(lab, catalog)
+    _validate_rig(lab, catalog, loops)
+    _validate_safety(lab)

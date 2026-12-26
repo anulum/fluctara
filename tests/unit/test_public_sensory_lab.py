@@ -379,3 +379,73 @@ def test_validate_lab_payload_refuses_forged_dossiers_rig_and_safety_drift() -> 
         rule["mechanism"] = "No exclusion tokens here."
     with pytest.raises(ValueError, match="missing non-invasive exclusion token"):
         validate_lab_payload(bad_mdr, catalog=DEVICE_CATALOG)
+
+
+@pytest.mark.parametrize(
+    ("route", "field", "replacement"),
+    [
+        ("breath-pacer", "secondary_source_site", None),
+        ("rsa-01hz", "secondary_target_site", "eyes-visual"),
+        ("rsa-01hz", "requires_somatic_screen", False),
+        ("sws-plas", "requires_wired_audio", False),
+        ("sws-plas", "requires_wired_audio", 1),
+        ("sws-plas", "id", "theta-gamma"),
+        ("server-macro", "source_site", "ears-audio"),
+        ("breath-pacer", "target_site", "chest-ecg"),
+    ],
+)
+def test_lab_rig_rules_follow_the_published_pathways(
+    route: str, field: str, replacement: object
+) -> None:
+    """A rig may neither redirect a pathway nor silently drop an interlock."""
+    lab = _fresh_lab()
+    rules = lab["rig_builder"]["loop_rules"]
+    rule = next(row for row in rules if row["id"] == route)
+    rule[field] = replacement
+    with pytest.raises(ValueError, match="rig_builder.loop_rules"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("max_latency_ms", 41),
+        ("max_latency_ms", 40.0),
+        ("routing_tier", "tier2_macro_control"),
+        ("refuses_a2dp", False),
+        ("refuses_a2dp", 1),
+        ("id", "rsa-01hz"),
+    ],
+)
+def test_lab_simulator_follows_the_published_pathways(field: str, replacement: object) -> None:
+    """The diagram and simulator must use the same routing tier and timing policy."""
+    lab = _fresh_lab()
+    lab["loop_simulator"]["loops"]["sws-plas"][field] = replacement
+    with pytest.raises(ValueError, match="loop_simulator.loops"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+
+
+def test_lab_route_sets_must_be_complete_and_order_independent() -> None:
+    """Check all route IDs by name, even after a harmless display reordering."""
+    lab = _fresh_lab()
+    rig = lab["rig_builder"]
+    sim = lab["loop_simulator"]
+    rig["loop_rules"].reverse()
+    validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+    invalid_rules: tuple[object, ...] = (
+        None,
+        {},
+        rig["loop_rules"][1:],
+        [None] + rig["loop_rules"][1:],
+    )
+    for broken in invalid_rules:
+        with pytest.raises(ValueError, match="rig_builder.loop_rules"):
+            validate_lab_payload(
+                {**lab, "rig_builder": {**rig, "loop_rules": broken}}, catalog=DEVICE_CATALOG
+            )
+    del sim["loops"]["theta-gamma"]
+    with pytest.raises(ValueError, match="loop_simulator.loops"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+    sim["loops"] = []
+    with pytest.raises(ValueError, match="loop_simulator.loops"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)

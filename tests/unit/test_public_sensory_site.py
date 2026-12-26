@@ -47,6 +47,7 @@ from tools.public_sensory_site import (
     check,
     main,
     project_integration_status,
+    render_data_js,
     render_html,
     self_test,
     strip_line_indentation,
@@ -224,6 +225,75 @@ def test_projection_helpers_cover_all_status_tiers_and_edge_branches() -> None:
     assert projected["pos"] == {
         "back": {"x": 230, "y": 100, "lx": 350, "ly": 100, "align": "start"}
     }
+
+
+@pytest.mark.parametrize(
+    ("route", "change", "message"),
+    [
+        ("server-macro", {"from": "ears-audio"}, "expected measures"),
+        ("server-macro", {"to": "chest-ecg"}, "expected acts"),
+        ("server-macro", {"id": "sws-plas"}, "duplicate or unknown loop"),
+        ("server-macro", {"id": None}, "duplicate or unknown loop"),
+        ("server-macro", {"from": None}, "unknown endpoint"),
+        ("server-macro", {"from": []}, "unknown endpoint"),
+        ("server-macro", {"from": "scalp-eeg"}, "routing field from"),
+        ("server-macro", {"worklet_slot": 3}, "routing field worklet_slot"),
+        ("server-macro", {"secondary_to": "chest-ecg"}, "expected acts"),
+        ("server-macro", {"secondary_from": "mouth-breath"}, "routing field secondary_from"),
+        ("server-macro", {"max_latency_ms": -10}, "routing field max_latency_ms"),
+        ("sws-plas", {"worklet_slot": False}, "routing field worklet_slot"),
+        ("sws-plas", {"routing_tier": "tier2_macro_control"}, "routing field routing_tier"),
+        ("theta-gamma", {"worklet_mode": "rsa_baroreflex"}, "routing field worklet_mode"),
+        ("breath-pacer", {"secondary_from": "ears-audio"}, "expected measures"),
+        ("rsa-01hz", {"secondary_to": "hands-haptics"}, "routing field secondary_to"),
+    ],
+)
+def test_published_feedback_route_rejects_drift(
+    route: str, change: dict[str, object], message: str
+) -> None:
+    """The public renderer refuses a changed routing edge or controller binding."""
+    snapshot = _clone_snapshot()
+    loop = next(entry for entry in snapshot["loops"] if entry["id"] == route)
+    loop.update(change)
+    with pytest.raises(SensorySiteError, match=message):
+        render_data_js(snapshot)
+
+
+@pytest.mark.parametrize(
+    ("route", "field"),
+    [("server-macro", "worklet_slot"), ("breath-pacer", "secondary_from"), ("rsa-01hz", "to")],
+)
+def test_published_feedback_route_requires_declared_fields(route: str, field: str) -> None:
+    """Missing members differ from explicit null and from absent optional branches."""
+    snapshot = _clone_snapshot()
+    loop = next(entry for entry in snapshot["loops"] if entry["id"] == route)
+    del loop[field]
+    with pytest.raises(SensorySiteError, match=f"routing field {field}"):
+        validate_snapshot(snapshot)
+
+
+def test_published_feedback_route_respects_interface_roles() -> None:
+    """Changing the direction on a site cannot silently reverse its meaning."""
+    snapshot = _clone_snapshot()
+    site = next(item for item in snapshot["interfaces"] if item["id"] == "mouth-breath")
+    site["direction"] = "acts"
+    with pytest.raises(SensorySiteError, match="expected measures"):
+        validate_snapshot(snapshot)
+    site["direction"] = "invalid"
+    with pytest.raises(SensorySiteError, match="invalid direction"):
+        validate_snapshot(snapshot)
+
+
+def test_published_feedback_route_checks_the_lab_at_export() -> None:
+    """The renderer validates all routes by ID and checks the lab against the same definitions."""
+    snapshot = _clone_snapshot()
+    snapshot["loops"].reverse()
+    validate_snapshot(snapshot)
+    rig = snapshot["lab"]["rig_builder"]["loop_rules"]
+    breath = next(row for row in rig if row["id"] == "breath-pacer")
+    del breath["secondary_source_site"]
+    with pytest.raises(SensorySiteError, match="rig_builder.loop_rules"):
+        render_data_js(snapshot)
 
 
 def test_validate_snapshot_refuses_every_malformed_or_inflated_structure() -> None:

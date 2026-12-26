@@ -235,6 +235,26 @@ def _resolve_interface_status(
     return fallback, STATUS_LABELS[fallback]["catalog"]
 
 
+def _interface_positions(
+    spec: InterfaceSpec,
+    figure_overrides: Mapping[str, Mapping[FigureVariantId, Mapping[BodyView, MarkerPlacement]]],
+) -> tuple[dict[str, dict[str, object]], dict[str, dict[str, dict[str, object]]]]:
+    """Choose the neutral placement for legacy readers and retain every figure."""
+    positions: dict[str, dict[str, object]] = {}
+    if spec.front is not None:
+        positions["front"] = spec.front.to_dict()
+    if spec.back is not None:
+        positions["back"] = spec.back.to_dict()
+
+    pos_by_figure: dict[str, dict[str, dict[str, object]]] = {}
+    overrides = figure_overrides.get(spec.id)
+    if overrides:
+        for fig_id, view_map in overrides.items():
+            pos_by_figure[fig_id] = {v: placement.to_dict() for v, placement in view_map.items()}
+        positions = pos_by_figure.get("neutral", positions)
+    return positions, pos_by_figure
+
+
 def _project_interface(
     spec: InterfaceSpec,
     catalog: Mapping[DeviceType, DeviceInfo],
@@ -247,7 +267,6 @@ def _project_interface(
 
     devices: list[dict[str, object]] = []
     catalog_statuses: list[PublicStatus] = []
-    has_simulated = False
 
     for device_type in spec.catalog_devices:
         if device_type not in catalog:
@@ -264,8 +283,6 @@ def _project_interface(
             info = replace(info, paths=local)
         public_status = project_integration_status(info.integration)
         catalog_statuses.append(public_status)
-        if info.integration is IntegrationStatus.SIMULATED:
-            has_simulated = True
         device_payload: dict[str, object] = {
             "name": _format_catalog_device_name(info),
             "display_name": info.display_name,
@@ -288,8 +305,6 @@ def _project_interface(
     runtime_statuses: list[PublicStatus] = []
     for entry in spec.runtime_devices:
         runtime_statuses.append(entry.public_status)
-        if entry.public_status == "simulated":
-            has_simulated = True
         devices.append(entry.to_dict())
 
     status, catalog_status = _resolve_interface_status(
@@ -297,19 +312,7 @@ def _project_interface(
     )
     status_counts = _status_breakdown_counts(devices)
 
-    positions: dict[str, dict[str, object]] = {}
-    if spec.front is not None:
-        positions["front"] = spec.front.to_dict()
-    if spec.back is not None:
-        positions["back"] = spec.back.to_dict()
-
-    pos_by_figure: dict[str, dict[str, dict[str, object]]] = {}
-    overrides = figure_overrides.get(spec.id)
-    if overrides:
-        for fig_id, view_map in overrides.items():
-            pos_by_figure[fig_id] = {v: placement.to_dict() for v, placement in view_map.items()}
-        positions = pos_by_figure.get("neutral", positions)
-
+    positions, pos_by_figure = _interface_positions(spec, figure_overrides)
     payload: dict[str, object] = {
         "id": spec.id,
         "site": spec.site,
@@ -320,7 +323,7 @@ def _project_interface(
         "status_counts": status_counts,
         "status_breakdown": _format_status_breakdown(status_counts),
         "callout_status": _format_status_breakdown(status_counts, compact=True),
-        "has_simulated": has_simulated,
+        "has_simulated": status_counts["simulated"] > 0,
         "views": list(spec.views),
         "pos": positions,
         "short_label": spec.short_label,
@@ -477,58 +480,123 @@ def _validate_catalog_section(
     return expected_keys
 
 
+def _validate_interface_devices(
+    item_id: str,
+    item: Mapping[str, object],
+    catalog: Mapping[DeviceType, DeviceInfo],
+    links: Mapping[DeviceType, ManufacturerLink],
+) -> set[str]:
+    """Check device evidence and the displayed counts at one body site."""
+    mapped_catalog_devices: set[str] = set()
+    devices = item.get("devices")
+    if not isinstance(devices, Sequence) or isinstance(devices, str) or not devices:
+        raise SensorySiteError(f"{item_id}: interface must list at least one device or route")
+    for dev in devices:
+        if not isinstance(dev, Mapping):
+            raise SensorySiteError(f"{item_id}: malformed device entry")
+        if dev.get("source") == "catalog":
+            dt_value = str(dev.get("device_type", ""))
+            mapped_catalog_devices.add(dt_value)
+            dt = DeviceType(dt_value)
+            cat_info = catalog[dt]
+            if dev.get("integration") != cat_info.integration.value:
+                raise SensorySiteError(
+                    f"{item_id}/{dt_value}: integration status does not match DEVICE_CATALOG"
+                )
+            expected_tier = project_integration_status(cat_info.integration)
+            if dev.get("public_status") != expected_tier:
+                raise SensorySiteError(
+                    f"{item_id}/{dt_value}: simulated or unintegrated device was promoted"
+                )
+            _validate_device_manufacturer_field(f"{item_id}/{dt_value}", dt, dev, links)
+    expected_counts = _status_breakdown_counts(devices)
+    if item.get("status_counts") != expected_counts:
+        raise SensorySiteError(f"{item_id}: status_counts differs from per-device statuses")
+    expected_breakdown = _format_status_breakdown(expected_counts)
+    if item.get("status_breakdown") != expected_breakdown:
+        raise SensorySiteError(f"{item_id}: status_breakdown differs from per-device statuses")
+    return mapped_catalog_devices
+
+
 def _validate_interfaces_section(
     interfaces: object,
     catalog: Mapping[DeviceType, DeviceInfo],
     expected_keys: set[str],
     links: Mapping[DeviceType, ManufacturerLink],
-) -> set[str]:
+) -> dict[str, str]:
     """Verify every interface is well-formed and all catalogued devices are mapped honestly."""
 
     if not isinstance(interfaces, Sequence) or isinstance(interfaces, str) or not interfaces:
         raise SensorySiteError("interfaces must be a non-empty sequence")
 
     mapped_catalog_devices: set[str] = set()
-    interface_ids: set[str] = set()
+    directions: dict[str, str] = {}
     for item in interfaces:
         if not isinstance(item, Mapping):
             raise SensorySiteError("every interface entry must be a mapping")
-        item_id = str(item.get("id", ""))
-        if not item_id or item_id in interface_ids:
+        item_id = item.get("id")
+        if not isinstance(item_id, str) or not item_id or item_id in directions:
             raise SensorySiteError(f"duplicate or empty interface id: {item_id!r}")
-        interface_ids.add(item_id)
-        devices = item.get("devices")
-        if not isinstance(devices, Sequence) or isinstance(devices, str) or not devices:
-            raise SensorySiteError(f"{item_id}: interface must list at least one device or route")
-        for dev in devices:
-            if not isinstance(dev, Mapping):
-                raise SensorySiteError(f"{item_id}: malformed device entry")
-            if dev.get("source") == "catalog":
-                dt_value = str(dev.get("device_type", ""))
-                mapped_catalog_devices.add(dt_value)
-                dt = DeviceType(dt_value)
-                cat_info = catalog[dt]
-                if dev.get("integration") != cat_info.integration.value:
-                    raise SensorySiteError(
-                        f"{item_id}/{dt_value}: integration status does not match DEVICE_CATALOG"
-                    )
-                expected_tier = project_integration_status(cat_info.integration)
-                if dev.get("public_status") != expected_tier:
-                    raise SensorySiteError(
-                        f"{item_id}/{dt_value}: simulated or unintegrated device was promoted"
-                    )
-                _validate_device_manufacturer_field(f"{item_id}/{dt_value}", dt, dev, links)
-        expected_counts = _status_breakdown_counts(devices)
-        if item.get("status_counts") != expected_counts:
-            raise SensorySiteError(f"{item_id}: status_counts differs from per-device statuses")
-        expected_breakdown = _format_status_breakdown(expected_counts)
-        if item.get("status_breakdown") != expected_breakdown:
-            raise SensorySiteError(f"{item_id}: status_breakdown differs from per-device statuses")
+        direction = item.get("direction")
+        if direction not in ("measures", "acts"):
+            raise SensorySiteError(f"{item_id}: invalid direction")
+        directions[item_id] = direction
+        mapped_catalog_devices.update(_validate_interface_devices(item_id, item, catalog, links))
 
     if mapped_catalog_devices != expected_keys:
         unmapped = sorted(expected_keys - mapped_catalog_devices)
         raise SensorySiteError(f"unmapped DEVICE_CATALOG entries: {unmapped}")
-    return interface_ids
+    return directions
+
+
+def _validate_route(
+    loop: Mapping[str, object], spec: LoopSpec, directions: Mapping[str, str]
+) -> None:
+    """Bind every displayed edge to its role and the controller used for choreography."""
+    roles = {"from": "measures", "secondary_from": "measures", "to": "acts", "secondary_to": "acts"}
+    for key, role in roles.items():
+        if key not in loop:
+            continue
+        site = loop[key]
+        if not isinstance(site, str) or site not in directions:
+            raise SensorySiteError(f"loop {spec.id!r}: unknown endpoint {site!r} for {key}")
+        if directions[site] != role:
+            raise SensorySiteError(f"loop {spec.id!r}: expected {role} at {site!r} for {key}")
+
+    expected = spec.to_dict()
+    for key in (*roles, "worklet_slot", "worklet_mode", "routing_tier", "max_latency_ms"):
+        # A missing property is distinct from null. A JSON boolean is never a slot number.
+        if (
+            (key in loop) != (key in expected)
+            or type(loop.get(key)) is not type(expected.get(key))
+            or loop.get(key) != expected.get(key)
+        ):
+            raise SensorySiteError(f"loop {spec.id!r}: routing field {key} differs from LOOP_SPECS")
+
+
+def _validate_feedback(loops: object, directions: Mapping[str, str]) -> None:
+    """Require one complete route per published loop, independent of list order."""
+    expected = {spec.id: spec for spec in LOOP_SPECS}
+    if not isinstance(loops, Sequence) or isinstance(loops, str) or len(loops) != len(expected):
+        raise SensorySiteError(f"expected exactly {len(expected)} closed-loop pathways")
+    routes: dict[str, Mapping[str, object]] = {}
+    for loop in loops:
+        if not isinstance(loop, Mapping):
+            raise SensorySiteError("every loop entry must be a mapping")
+        loop_id = loop.get("id")
+        if not isinstance(loop_id, str) or loop_id not in expected or loop_id in routes:
+            raise SensorySiteError(f"duplicate or unknown loop id: {loop_id!r}")
+        routes[loop_id] = loop
+    for loop_id, route in routes.items():
+        _validate_route(route, expected[loop_id], directions)
+
+
+def _section(snapshot: Mapping[str, object], name: str) -> Mapping[str, object]:
+    """Require an object before handing a section to its own validator."""
+    section = snapshot.get(name)
+    if not isinstance(section, Mapping):
+        raise SensorySiteError(f"{name} must be a mapping")
+    return section
 
 
 def validate_snapshot(
@@ -546,9 +614,7 @@ def validate_snapshot(
 
     _validate_manufacturer_link_table(catalog, links)
 
-    vocab = snapshot.get("visual_vocabulary")
-    if not isinstance(vocab, Mapping):
-        raise SensorySiteError("visual_vocabulary must be a mapping")
+    vocab = _section(snapshot, "visual_vocabulary")
     figure_names = vocab.get("figure_names")
     if not isinstance(figure_names, Sequence) or tuple(figure_names) != FIGURE_NAMES:
         raise SensorySiteError("visual_vocabulary.figure_names must match FIGURE_NAMES verbatim")
@@ -558,76 +624,20 @@ def validate_snapshot(
         )
 
     expected_keys = _validate_catalog_section(snapshot.get("catalog_devices"), catalog, links)
-    interface_ids = _validate_interfaces_section(
+    directions = _validate_interfaces_section(
         snapshot.get("interfaces"), catalog, expected_keys, links
     )
 
-    loops = snapshot.get("loops")
-    if not isinstance(loops, Sequence) or isinstance(loops, str) or len(loops) != 5:
-        raise SensorySiteError("expected exactly 5 closed-loop pathways")
-    for loop in loops:
-        if not isinstance(loop, Mapping):
-            raise SensorySiteError("every loop entry must be a mapping")
-        for endpoint_key in ("from", "to", "secondary_from", "secondary_to"):
-            endpoint = loop.get(endpoint_key)
-            if endpoint is not None and endpoint not in interface_ids:
-                raise SensorySiteError(
-                    f"loop {loop.get('id')!r}: unknown endpoint {endpoint!r} for {endpoint_key}"
-                )
+    _validate_feedback(snapshot.get("loops"), directions)
 
-    guide = snapshot.get("guide")
-    if not isinstance(guide, Mapping):
-        raise SensorySiteError("guide must be a mapping")
     try:
-        validate_guide_payload(guide, catalog)
-    except ValueError as error:
-        raise SensorySiteError(str(error)) from error
-
-    anatomy = snapshot.get("anatomy")
-    if not isinstance(anatomy, Mapping):
-        raise SensorySiteError("anatomy must be a mapping")
-    try:
-        validate_anatomy_payload(anatomy, catalog)
-    except ValueError as error:
-        raise SensorySiteError(str(error)) from error
-
-    layers = snapshot.get("layers")
-    if not isinstance(layers, Mapping):
-        raise SensorySiteError("layers must be a mapping")
-    try:
-        validate_layers_payload(layers)
-    except ValueError as error:
-        raise SensorySiteError(str(error)) from error
-
-    insets = snapshot.get("insets")
-    if not isinstance(insets, Mapping):
-        raise SensorySiteError("insets must be a mapping")
-    try:
-        validate_insets_payload(insets)
-    except ValueError as error:
-        raise SensorySiteError(str(error)) from error
-
-    ecosystem = snapshot.get("ecosystem")
-    if not isinstance(ecosystem, Mapping):
-        raise SensorySiteError("ecosystem must be a mapping")
-    try:
-        validate_ecosystem_payload(ecosystem, catalog=catalog, links=links)
-    except ValueError as error:
-        raise SensorySiteError(str(error)) from error
-
-    loop_choreography = snapshot.get("loop_choreography")
-    if not isinstance(loop_choreography, Mapping):
-        raise SensorySiteError("loop_choreography must be a mapping")
-    try:
-        validate_loop_choreography(loop_choreography, loops=LOOP_SPECS)
-    except ValueError as error:
-        raise SensorySiteError(str(error)) from error
-
-    lab = snapshot.get("lab")
-    if not isinstance(lab, Mapping):
-        raise SensorySiteError("lab must be a mapping")
-    try:
-        validate_lab_payload(lab, catalog=catalog)
+        validate_guide_payload(_section(snapshot, "guide"), catalog)
+        validate_anatomy_payload(_section(snapshot, "anatomy"), catalog)
+        validate_layers_payload(_section(snapshot, "layers"))
+        validate_insets_payload(_section(snapshot, "insets"))
+        validate_ecosystem_payload(_section(snapshot, "ecosystem"), catalog=catalog, links=links)
+        validate_loop_choreography(_section(snapshot, "loop_choreography"), loops=LOOP_SPECS)
+        validate_lab_payload(_section(snapshot, "lab"), catalog=catalog)
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 

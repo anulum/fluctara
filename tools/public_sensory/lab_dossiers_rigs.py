@@ -149,13 +149,29 @@ def bids_file_for_category(category: DeviceCategory) -> str:
     return "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz"
 
 
-def build_rig_builder_payload(
-    catalog: Mapping[DeviceType, DeviceInfo],
-    interfaces: Sequence[Mapping[str, object]],
+def build_rig_loop_rules(
     loops: Sequence[Mapping[str, object]],
-) -> dict[str, object]:
-    """Build selectable components, starter presets, and BIDS metadata for the rig builder."""
+) -> list[dict[str, object]]:
+    """Project each pathway to rig endpoints and required checks."""
+    return [
+        {
+            "id": str(lp["id"]),
+            "name": str(lp["name"]),
+            "source_site": str(lp["from"]),
+            "target_site": str(lp["to"]),
+            "secondary_source_site": lp.get("secondary_from"),
+            "secondary_target_site": lp.get("secondary_to"),
+            "requires_wired_audio": str(lp.get("routing_tier")) == "tier1_sub_cycle_phase_lock",
+            "requires_somatic_screen": str(lp["to"]) == "body-tactile",
+        }
+        for lp in loops
+    ]
 
+
+def _sites_by_device(
+    interfaces: Sequence[Mapping[str, object]],
+) -> dict[str, list[tuple[str, str]]]:
+    """Collect distinct site names in the order shown on the map."""
     sites_by_device: dict[str, list[tuple[str, str]]] = {}
     for iface in interfaces:
         site_id = str(iface["id"])
@@ -171,7 +187,17 @@ def build_rig_builder_payload(
                 pairs = sites_by_device.setdefault(dt_val, [])
                 if (site_id, site_name) not in pairs:
                     pairs.append((site_id, site_name))
+    return sites_by_device
 
+
+def build_rig_builder_payload(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    interfaces: Sequence[Mapping[str, object]],
+    loops: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Build selectable components, starter presets, and BIDS metadata for the rig builder."""
+
+    sites_by_device = _sites_by_device(interfaces)
     items: list[dict[str, object]] = []
     for dt in RIG_CATALOG_DEVICES:
         info = catalog[dt]
@@ -220,25 +246,11 @@ def build_rig_builder_payload(
     for rt in RUNTIME_RIG_COMPONENTS:
         items.append(rt.to_dict())
 
-    loop_rules = [
-        {
-            "id": str(lp["id"]),
-            "name": str(lp["name"]),
-            "source_site": str(lp["from"]),
-            "target_site": str(lp["to"]),
-            "secondary_source_site": lp.get("secondary_from"),
-            "secondary_target_site": lp.get("secondary_to"),
-            "requires_wired_audio": str(lp.get("routing_tier")) == "tier1_sub_cycle_phase_lock",
-            "requires_somatic_screen": str(lp["to"]) == "body-tactile",
-        }
-        for lp in loops
-    ]
-
     return {
         "max_selection": 6,
         "items": items,
         "presets": [dict(preset) for preset in RIG_PRESETS],
-        "loop_rules": loop_rules,
+        "loop_rules": build_rig_loop_rules(loops),
         "bids_standard": "BIDS v1.9.0 + LSL (Lab Streaming Layer)",
     }
 

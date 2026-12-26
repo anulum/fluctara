@@ -24,11 +24,10 @@ from tools.public_sensory.lab_catalog import (
 )
 
 
-def build_loop_simulator_payload(
+def build_simulator_routes(
     loops: Sequence[Mapping[str, object]],
-) -> dict[str, object]:
-    """Build parameter bounds and deterministic trust-gate rules for the loop simulator."""
-
+) -> dict[str, dict[str, object]]:
+    """Project each pathway to the simulator's transport and latency policy."""
     per_loop: dict[str, dict[str, object]] = {}
     for loop in loops:
         loop_id = str(loop["id"])
@@ -41,6 +40,14 @@ def build_loop_simulator_payload(
             "max_latency_ms": max_lat,
             "refuses_a2dp": tier == "tier1_sub_cycle_phase_lock",
         }
+    return per_loop
+
+
+def build_loop_simulator_payload(
+    loops: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Build parameter bounds and deterministic trust-gate rules for the loop simulator."""
+
     return {
         "disclaimer": SIMULATOR_DISCLAIMER,
         "quality_admit_threshold": QUALITY_ADMIT_THRESHOLD,
@@ -70,7 +77,7 @@ def build_loop_simulator_payload(
                 "default": 0.10,
             },
         },
-        "loops": per_loop,
+        "loops": build_simulator_routes(loops),
     }
 
 
