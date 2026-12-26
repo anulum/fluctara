@@ -72,8 +72,11 @@ from fluctara.devices.neuro.brainflow_adapter import (
     describe_brainflow_presets,
     parse_brainflow_descriptor,
 )
+from fluctara.devices.neuro.brainflow_athena import matches_athena
+from fluctara.devices.neuro.brainflow_biolistener import matches_biolistener
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.refusals import RequestRefusal
 from fluctara.server import create_app
 
 WAIT_S = 120.0
@@ -786,6 +789,8 @@ def test_biolistener_equal_width_presets_are_not_interchangeable() -> None:
     for preset in (0, 1):
         descriptor = BoardShim.get_board_descr(board.value, preset)
         assert descriptor["num_rows"] == 13
+        assert matches_biolistener(preset, descriptor)
+        assert not matches_biolistener(2, descriptor)
         for wrong in (1 - preset, 2):
             assert parse_brainflow_descriptor(wrong, descriptor, board_id=board.value) is None
         for change in ({"sampling_rate": 0}, {"marker_channel": 11}, {"accel_channels": [3, 2, 1]}):
@@ -1015,7 +1020,7 @@ def test_recording_id_requires_a_complete_audited_file_set(tmp_path: Path) -> No
             BrainFlowAdapter(board, playback=files)
     with pytest.raises(ValueError, match="preset"):
         BrainFlowAdapter(53, playback=BrainFlowPlayback({0: path, 1: path}))
-    with pytest.raises(ValueError, match="audited"):
+    with pytest.raises(RequestRefusal, match=r"audited against BrainFlow 5\.24\.0"):
         BrainFlowAdapter(53, playback=files, installed_version="5.23.0").connect()
 
 
@@ -1143,6 +1148,8 @@ def test_athena_requires_the_recorded_preset_and_channel_order() -> None:
         ({"eeg_names": "AF7,TP9,AF8,TP10"}, {"gyro_channels": [6, 5, 4]}, {"battery_channel": 16})
     ):
         descriptor = BoardShim.get_board_descr(board, preset)
+        assert matches_athena(preset, descriptor)
+        assert not matches_athena(3, descriptor)
         for bad in (change, {"sampling_rate": 1}, {"marker_channel": 0}):
             assert parse_brainflow_descriptor(preset, descriptor | bad, board_id=board) is None
         assert parse_brainflow_descriptor((preset + 1) % 3, descriptor, board_id=board) is None

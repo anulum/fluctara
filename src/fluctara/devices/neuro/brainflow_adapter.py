@@ -1651,8 +1651,9 @@ class BrainFlowAdapter:
         A recording needs an audited layout for every file. A missing
         preset causes layout resolution to raise ``RequestRefusal``.
 
-        Layout resolution raises ``BrainFlowVersionUnauditedError`` if the installed
-        BrainFlow version differs from the audited release. Before a live Explore
+        On a version mismatch, layout resolution raises ``RequestRefusal`` for a
+        file-only board and ``BrainFlowVersionUnauditedError`` for an audited
+        catalogue board. Before a live Explore
         session, ``validate_explore_transport`` requires a paired Bluetooth address. A
         transport that needs another port or address raises ``RequestRefusal``.
 
@@ -2131,12 +2132,17 @@ class BrainFlowAdapter:
         Raises
         ------
         RequestRefusal
-            A recording includes a preset without an audited layout.
+            The recording needs another BrainFlow release or lacks an audited preset layout.
         BrainFlowVersionUnauditedError
             If the board's units were audited against another BrainFlow release. This is
             checked before the catalogue fallback, which would otherwise stream its EEG rows.
         """
-        if isinstance(self._info, DeviceInfo) and self._info.board_id in CATALOGUED_ROW_CITATIONS:
+        if isinstance(self._info, RecordedBoard):
+            if self._installed_version != AUDITED_BRAINFLOW_VERSION:
+                raise RequestRefusal(
+                    f"Recording units were audited against BrainFlow {AUDITED_BRAINFLOW_VERSION}"
+                )
+        elif self._info.board_id in CATALOGUED_ROW_CITATIONS:
             installed = self._installed_version
             if installed != AUDITED_BRAINFLOW_VERSION:
                 raise BrainFlowVersionUnauditedError(
