@@ -393,6 +393,11 @@ def commerce_purchase_access_url() -> str:
     )
 
 
+def commerce_withdrawal_url() -> str:
+    """Return the address of the form by which a consumer withdraws from a contract."""
+    return f"{app_base_url()}/api/v1/public-purchases/withdraw"
+
+
 def commerce_object_storage_config() -> dict[str, str | int] | None:
     """Return complete private S3-compatible object-delivery configuration."""
     names = {

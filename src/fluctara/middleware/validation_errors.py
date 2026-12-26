@@ -100,6 +100,7 @@ RAW_BODY_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/health-data/google-health/webhook"),
         ("POST", "/api/v1/public-purchases/checkout"),
         ("POST", "/api/v1/public-purchases/recover"),
+        ("POST", "/api/v1/public-purchases/withdraw"),
         ("POST", "/api/v1/studio/experience-bundles/import"),
     }
 )

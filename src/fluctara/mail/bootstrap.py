@@ -14,6 +14,11 @@ import os
 from fluctara.mail.sqlite_store import SQLiteMailStore
 
 
+def support_address() -> str:
+    """Return the address at which a person answers."""
+    return os.environ.get("FLUCTARA_MAIL_SUPPORT", "support@fluctara.com")
+
+
 def _ensure_no_reply_identity(store: SQLiteMailStore) -> None:
     """Seed the shared no-reply identity used by transactional account mail."""
     default_from = os.environ.get("FLUCTARA_MAIL_DEFAULT_FROM", "no-reply@fluctara.com")
@@ -34,7 +39,7 @@ def _ensure_no_reply_identity(store: SQLiteMailStore) -> None:
 def _ensure_security_identity(store: SQLiteMailStore) -> None:
     """Seed the shared security identity used by mandatory security notices."""
     from_email = os.environ.get("FLUCTARA_MAIL_SECURITY_FROM", "security@fluctara.com")
-    reply_to = os.environ.get("FLUCTARA_MAIL_SUPPORT", "support@fluctara.com")
+    reply_to = support_address()
     store.upsert_identity(
         {
             "id": "identity-security",
@@ -567,11 +572,79 @@ def ensure_purchase_access_mail_contract(store: SQLiteMailStore) -> None:
             "subject_template": "Access your Fluctara purchase",
             "text_template": (
                 "Open your private Fluctara purchase vault at {access_url}. "
-                "The link is time-limited; request a new link if it expires."
+                "The link is time-limited; request a new link if it expires.\n\n"
+                "Your contract: you asked for delivery immediately after payment and "
+                "confirmed that your right to withdraw within fourteen days ends when you "
+                "download a file. Until then you can withdraw at {withdrawal_url}. "
+                "You bought under the terms of sale of {terms_version}: "
+                "https://fluctara.com/terms-of-sale/. "
+                "Questions: {support_email}"
             ),
             "html_template": None,
-            "required_variables": ["access_url"],
+            "required_variables": [
+                "access_url",
+                "withdrawal_url",
+                "terms_version",
+                "support_email",
+            ],
             "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 2,
+        }
+    )
+
+
+def ensure_withdrawal_mail_contracts(store: SQLiteMailStore) -> None:
+    """Seed the confirmation of a withdrawal and the notice to the support address."""
+    _ensure_no_reply_identity(store)
+    statement = (
+        "Statement number: {statement_id}\n"
+        "Received: {received_at}\n"
+        "Name: {name}\n"
+        "Contract: {contract}\n"
+        "Address for this confirmation: {email}\n"
+    )
+    facts = ["statement_id", "received_at", "name", "contract", "email"]
+    store.upsert_template(
+        {
+            "id": "template-purchase-withdrawal-receipt",
+            "key": "purchase.withdrawal_receipt",
+            "message_class": "product_notice",
+            "locale": "en",
+            "subject_template": "We received your withdrawal {statement_id}",
+            "text_template": (
+                "This confirms that your withdrawal from a contract reached us.\n\n"
+                + statement
+                + "\nWe check it and write to you about the result. If the withdrawal is valid, "
+                "you get your money back within fourteen days of the time above, by the means "
+                "of payment you used. Keep this message. Questions: {support_email}"
+            ),
+            "html_template": None,
+            "required_variables": [*facts, "support_email"],
+            "legal_basis": "legal_obligation",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+    store.upsert_template(
+        {
+            "id": "template-purchase-withdrawal-notice",
+            "key": "purchase.withdrawal_notice",
+            "message_class": "operational",
+            "locale": "en",
+            "subject_template": "Withdrawal {statement_id} to decide within fourteen days",
+            "text_template": (
+                "A consumer withdrew from a contract. Check the right to withdraw, refund a "
+                "valid one at Polar within fourteen days of the time below, and answer the "
+                "consumer.\n\n" + statement + "\nStored purchases of this address:\n{purchases}"
+            ),
+            "html_template": None,
+            "required_variables": [*facts, "purchases"],
+            "legal_basis": "legal_obligation",
             "requires_consent": False,
             "requires_unsubscribe": False,
             "approved": True,

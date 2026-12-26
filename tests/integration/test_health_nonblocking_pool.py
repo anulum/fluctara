@@ -59,6 +59,7 @@ _AUDITED_THREADPOOL_OFFLOADED_ASYNC_DB_ROUTES: frozenset[str] = frozenset(
         "fluctara.api.v1.order_checkout.polar_webhook",
         "fluctara.api.v1.purchase_access.create_public_purchase_redirect",
         "fluctara.api.v1.purchase_pages.submit_recovery",
+        "fluctara.api.v1.withdrawal_pages.submit_withdrawal",
     }
 )
 

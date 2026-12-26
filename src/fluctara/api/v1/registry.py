@@ -145,6 +145,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.order_delivery"),
     LazyRouter("fluctara.api.v1.purchase_access"),
     LazyRouter("fluctara.api.v1.purchase_pages"),
+    LazyRouter("fluctara.api.v1.withdrawal_pages"),
     LazyRouter("fluctara.api.v1.operations"),
     LazyRouter("fluctara.api.v1.grant_authority"),
     LazyRouter("fluctara.api.v1.protocol_packages"),

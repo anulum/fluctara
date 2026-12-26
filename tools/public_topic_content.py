@@ -1737,6 +1737,9 @@ TERMS = TopicPage(
                 "back. Buying here asks you to accept that before you pay. The statutory "
                 "rights notice explains exactly what you are giving up and what you keep, "
                 "and it is worth reading before you buy rather than after.",
+                "The form “Withdraw from contract here” is linked at the foot of every page. It "
+                "works without an account, and you get a confirmation with the date and time by "
+                "email. A message in your own words to the contact address counts just the same.",
                 "Everything you keep — the right to a file that works, matches its "
                 "description, and is what was advertised — is unaffected by anything on this "
                 "page.",
@@ -1929,6 +1932,11 @@ STATUTORY_RIGHTS = TopicPage(
                 Row(
                     "If you have downloaded a file, in any format",
                     "The right to withdraw has ended, and a fault is still a fault — see above",
+                ),
+                Row(
+                    "How to withdraw",
+                    "With the form “Withdraw from contract here” at the foot of every page, or "
+                    "with a message in your own words",
                 ),
                 Row(
                     "Who to ask",

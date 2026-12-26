@@ -13,14 +13,11 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from urllib.parse import urlparse
 
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -35,8 +32,10 @@ from fluctara.commerce.protected_file_delivery import (
     ProtectedFileSlice,
     ProtectedFileUnavailable,
 )
+from fluctara.commerce.purchase_custody import PurchaseCustody, PurchaseCustodyError
 from fluctara.commerce.purchase_policy import has_current_contract, purchase_access_ends
 from fluctara.commerce.store import CommerceStore, CommerceTransitionError
+from fluctara.config import commerce_withdrawal_url
 from fluctara.contracts.checkout import ProviderEvent
 from fluctara.contracts.commerce import (
     ClaimOrder,
@@ -60,7 +59,7 @@ from fluctara.db.models import (
     CommercePurchaseAssetRecord,
     ProgrammeAssetRecord,
 )
-from fluctara.mail.bootstrap import ensure_purchase_access_mail_contract
+from fluctara.mail.bootstrap import ensure_purchase_access_mail_contract, support_address
 from fluctara.mail.models import MailQueueRequest
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
@@ -69,8 +68,6 @@ ACCESS_LIFETIME = timedelta(hours=24)
 SESSION_LIFETIME = timedelta(minutes=30)
 RECOVERY_WINDOW = timedelta(hours=24)
 MAX_RECOVERIES_PER_WINDOW = 5
-_SEAL_PREFIX = "purchase1:"
-_SEAL_AAD = b"fluctara-passwordless-purchase-v1"
 
 
 class PurchaseAccessError(RuntimeError):
@@ -168,6 +165,7 @@ class PurchaseAccessService:
         self._db = db
         self._store = store
         self._key = token_key
+        self._custody = PurchaseCustody(token_key)
         self._mail_store = mail_store
         self._mail = mail_service
         self._base_url = access_base_url
@@ -680,7 +678,12 @@ class PurchaseAccessService:
                 to_email=self._unseal(row.email_ciphertext),
                 user_id=None,
                 locale="en",
-                variables={"access_url": f"{self._base_url}{token}"},
+                variables={
+                    "access_url": f"{self._base_url}{token}",
+                    "withdrawal_url": commerce_withdrawal_url(),
+                    "terms_version": json.loads(row.consent_json)["terms_version"],
+                    "support_email": support_address(),
+                },
                 idempotency_key=f"purchase-access:{row.purchase_id}:{row.access_generation}",
                 metadata={
                     "purchase_id": row.purchase_id,
@@ -754,7 +757,7 @@ class PurchaseAccessService:
 
     def _email_digest(self, email: str) -> str:
         """Compute a keyed digest of the email address for purchase lookup."""
-        return hmac.new(self._key, b"email\0" + email.encode(), hashlib.sha256).hexdigest()
+        return self._custody.email_digest(email)
 
     def _require_live_access(self, row: CommercePurchaseAccessRecord, now: datetime) -> datetime:
         """Require active purchase access and return the end of its access window."""
@@ -808,23 +811,14 @@ class PurchaseAccessService:
 
     def _seal(self, value: str) -> str:
         """Encrypt the purchase email with a fresh nonce and encode the sealed value."""
-        nonce = os.urandom(12)
-        key = hashlib.sha256(self._key + b"purchase-email-claim-aesgcm-v1").digest()
-        ciphertext = AESGCM(key).encrypt(nonce, value.encode(), _SEAL_AAD)
-        return _SEAL_PREFIX + base64.urlsafe_b64encode(nonce + ciphertext).decode()
+        return self._custody.seal(value)
 
     def _unseal(self, value: str) -> str:
         """Check the seal format and authenticate the email before returning its plaintext."""
-        if not value.startswith(_SEAL_PREFIX):
-            raise PurchaseAccessUnavailable("purchase custody format is unsupported")
         try:
-            raw = base64.urlsafe_b64decode(value.removeprefix(_SEAL_PREFIX).encode())
-            if len(raw) <= 12:
-                raise ValueError
-            key = hashlib.sha256(self._key + b"purchase-email-claim-aesgcm-v1").digest()
-            return AESGCM(key).decrypt(raw[:12], raw[12:], _SEAL_AAD).decode()
-        except (InvalidTag, UnicodeDecodeError, ValueError) as exc:
-            raise PurchaseAccessUnavailable("purchase custody failed authentication") from exc
+            return self._custody.unseal(value)
+        except PurchaseCustodyError as exc:
+            raise PurchaseAccessUnavailable(str(exc)) from exc
 
     def _commit(self, message: str) -> None:
         """Commit purchase changes and roll back integrity failures as access conflicts."""

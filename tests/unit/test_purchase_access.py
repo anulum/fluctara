@@ -36,6 +36,7 @@ from fluctara.commerce.purchase_policy import (
     PURCHASE_TERMS_VERSION,
 )
 from fluctara.commerce.store import CommerceStore, CommerceTransitionError
+from fluctara.config import commerce_withdrawal_url
 from fluctara.contracts.checkout import ProviderEvent, ReceiptSummary
 from fluctara.contracts.commerce import (
     Entitlement,
@@ -289,6 +290,16 @@ def _activate(
 def _mailed_token(harness: PurchaseHarness, index: int = -1) -> str:
     message = harness.mail.list_outbox(status="queued")[index]
     return str(message["text_body"]).split("/purchase/access/", 1)[1].split(".", 1)[0]
+
+
+def test_the_access_message_confirms_what_the_buyer_accepted(purchase: PurchaseHarness) -> None:
+    """The buyer keeps the consent, its effect and the version of the terms by email."""
+    _activate(purchase)
+    text = str(purchase.mail.list_outbox(status="queued")[0]["text_body"])
+    assert "you asked for delivery immediately after payment" in text
+    assert "your right to withdraw within fourteen days ends when you download a file" in text
+    assert f"terms of sale of {PURCHASE_TERMS_VERSION}: https://fluctara.com/terms-of-sale/" in text
+    assert commerce_withdrawal_url() in text
 
 
 def test_paid_purchase_recovers_exchanges_claims_and_revokes(purchase: PurchaseHarness) -> None:

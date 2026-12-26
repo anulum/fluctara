@@ -314,3 +314,21 @@ class CommercePurchaseAssetRecord(Base):
     asset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     first_download_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommerceWithdrawalRecord(Base):
+    """A consumer's sealed statement that they withdraw from a contract."""
+
+    __tablename__ = "commerce_withdrawals"
+    __table_args__ = (
+        Index("uq_commerce_withdrawal_id", "merchant_id", "statement_id", unique=True),
+        Index("ix_commerce_withdrawal_email", "merchant_id", "email_digest", "received_at"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    statement_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    email_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    statement_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    statement_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -45,7 +45,7 @@ bodies. Use isolated test data for operations that change state.
 
 The snapshot may over-state use but never under-state it. A part of a path it cannot resolve is written `{}` and stands for any characters, possibly none and possibly several segments; `ANY` stands for every method including a WebSocket upgrade.
 
-**The public website.** The site in `docs/site` posts purchase forms to `https://api.fluctara.com/api/v1/public-purchases/checkout` and links to `/api/v1/public-purchases/recover`. The ledger reads every HTML page for form actions and links on that origin, so a new call from the site is seen without a copy.
+**The public website.** The site in `docs/site` posts purchase forms to `https://api.fluctara.com/api/v1/public-purchases/checkout` and links to `/api/v1/public-purchases/recover` and `/api/v1/public-purchases/withdraw`. The ledger reads every HTML page for form actions and links on that origin, so a new call from the site is seen without a copy.
 
 **Everyone else** is named on the record: `payment_provider` (Polar webhooks), `operator` (operator-only routes, metrics), `platform_probe` (`/live`, `/ready`, `/health`), `development` (schema pages outside production), `mail_link`, `website`.
 

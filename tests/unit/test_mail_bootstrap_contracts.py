@@ -27,6 +27,7 @@ from fluctara.mail.bootstrap import (
     ensure_security_mfa_mail_contracts,
     ensure_security_passkey_recovered_mail_contract,
     ensure_security_password_changed_mail_contract,
+    ensure_withdrawal_mail_contracts,
 )
 from fluctara.mail.sqlite_store import SQLiteMailStore
 
@@ -50,6 +51,7 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
     ensure_billing_payment_failed_mail_contract(store)
     ensure_billing_invoice_available_mail_contract(store)
     ensure_purchase_access_mail_contract(store)
+    ensure_withdrawal_mail_contracts(store)
 
     identities = {
         str(role): store.get_identity(str(role)) for role in ("no-reply", "security", "billing")
@@ -76,6 +78,8 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
         "billing.payment_failed": "billing",
         "billing.invoice_available": "billing",
         "purchase.passwordless_access": "product_notice",
+        "purchase.withdrawal_receipt": "product_notice",
+        "purchase.withdrawal_notice": "operational",
     }
     for key, message_class in expected_templates.items():
         template = store.get_template(key, "en")

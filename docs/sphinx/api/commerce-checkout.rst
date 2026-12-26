@@ -71,6 +71,47 @@ Operator routes:
 * ``POST /api/v1/order-checkout/operations/recover`` retries due deliveries and
   reconciles dead letters from the selected environment's Orders API.
 
+Withdrawal from a Contract
+--------------------------
+
+``GET /api/v1/public-purchases/withdraw`` serves a form for consumers who
+withdraw from a purchase or a membership. It needs no account, and the footer
+of every website page and of every purchase page links to it as "Withdraw from
+contract here". The form asks for the name, the contract and an address for
+the confirmation; its button is "Confirm withdrawal".
+
+``POST /api/v1/public-purchases/withdraw`` takes the URL-encoded form and does
+three things:
+
+1. It stores the statement in ``commerce_withdrawals``: encrypted with the
+   commerce key, found again by a keyed digest of the address, with its number
+   and the time at which it arrived.
+2. It queues the confirmation ``purchase.withdrawal_receipt`` to the consumer,
+   with the content of the statement, the date and the time.
+3. It queues the notice ``purchase.withdrawal_notice`` to
+   ``FLUCTARA_MAIL_SUPPORT``, with the purchases stored for this address:
+   order, state, payment and first download.
+
+The same statement sent again within 24 hours keeps its number and time and
+sends no further message. An address gets at most five different statements in
+24 hours; then the page answers ``429`` and names the support address. When
+the shop key is missing or the messages cannot be queued, the page answers
+``503``, says that nothing was confirmed and names the same address. A message
+by email counts just the same.
+
+The server neither refunds a payment nor ends access by itself, because
+anybody can type any address into the form. A person decides:
+
+* The right exists for fourteen days from the purchase and only while no file
+  was downloaded. The notice states both times.
+* Refund a valid withdrawal in full at Polar within fourteen days of the time
+  in the notice. The refund event then ends access to the files.
+* Answer the consumer in every case.
+
+The access message of a purchase confirms what the buyer accepted: immediate
+delivery, the end of the right to withdraw with the first download, and the
+version of the terms of sale.
+
 Event and Receipt Custody
 -------------------------
 

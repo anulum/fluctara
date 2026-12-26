@@ -26,6 +26,7 @@ from fluctara.db.orm.commerce import (
     CommercePurchaseAccessRecord,
     CommercePurchaseAssetRecord,
     CommerceReplayRecord,
+    CommerceWithdrawalRecord,
 )
 from fluctara.db.orm.cosmic_lab import (
     CosmicLabExplorationRecord,
@@ -164,6 +165,7 @@ __all__ = [
     "CommerceDeliveryRecord",
     "CommercePurchaseAccessRecord",
     "CommercePurchaseAssetRecord",
+    "CommerceWithdrawalRecord",
     "QuestionnaireResponseRecord",
     "EvidenceFrameKeyRecord",
     "EvidenceFrameRecord",

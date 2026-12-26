@@ -13,7 +13,7 @@ _GROUPS = (
         "auth auth_email_change auth_passkeys billing claims delivery enterprise "
         "enterprisecompat grant_authority mail marketplace marketplacecompat membership "
         "membership_access multitenant order_checkout order_delivery orders "
-        "purchase_access purchase_pages tenantcompat "
+        "purchase_access purchase_pages tenantcompat withdrawal_pages "
     ),
     # Audio and visual creation, catalogue, reference or simulation
     (

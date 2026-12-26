@@ -32,6 +32,8 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
         ("POST", "/api/v1/public-purchases/recovery"),
         ("GET", "/api/v1/public-purchases/recover"),
         ("POST", "/api/v1/public-purchases/recover"),
+        ("GET", "/api/v1/public-purchases/withdraw"),
+        ("POST", "/api/v1/public-purchases/withdraw"),
         ("POST", "/api/v1/public-purchases/access"),
         ("GET", "/api/v1/public-purchases/access"),
         ("GET", "/api/v1/public-purchases/access-link"),

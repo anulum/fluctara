@@ -891,6 +891,39 @@ def test_the_first_download_time_is_added_once_and_removed_on_downgrade() -> Non
         assert columns(db_url) == before
 
 
+def test_the_withdrawal_table_is_created_once_and_dropped_on_downgrade() -> None:
+    """Revision d9e0f1a2b3c4 tolerates a table that the application already created."""
+
+    def shape(db_url: str) -> tuple[bool, set[str]]:
+        """Return whether the table exists, and its index names."""
+        engine = create_engine(db_url)
+        found = inspect(engine).has_table("commerce_withdrawals")
+        names = (
+            {str(i["name"]) for i in inspect(engine).get_indexes("commerce_withdrawals")}
+            if found
+            else set()
+        )
+        engine.dispose()
+        return found, names
+
+    complete = (True, {"uq_commerce_withdrawal_id", "ix_commerce_withdrawal_email"})
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-withdrawal-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "withdrawal.db"))
+        cfg = alembic_config(db_url)
+        command.upgrade(cfg, "c8d9e0f1a2b3")
+        assert shape(db_url) == (False, set())
+        command.upgrade(cfg, "d9e0f1a2b3c4")
+        assert shape(db_url) == complete
+        command.stamp(cfg, "c8d9e0f1a2b3")
+        command.upgrade(cfg, "d9e0f1a2b3c4")
+        assert shape(db_url) == complete
+        command.downgrade(cfg, "c8d9e0f1a2b3")
+        assert shape(db_url) == (False, set())
+        command.stamp(cfg, "d9e0f1a2b3c4")
+        command.downgrade(cfg, "c8d9e0f1a2b3")
+        assert shape(db_url) == (False, set())
+
+
 def test_a_downgrade_without_the_blinded_study_columns_changes_nothing() -> None:
     """A database stamped with b7c8d9e0f1a2 but without its columns still goes back."""
     with tempfile.TemporaryDirectory(prefix="fluctara-alembic-unblinded-") as temp_dir:

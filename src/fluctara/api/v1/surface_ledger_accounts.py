@@ -103,6 +103,17 @@ ACCOUNT_REGISTRATION_RECORDS: tuple[_R, ...] = (
         ),
     ),
     _R(
+        "fluctara.api.v1.withdrawal_pages",
+        "router",
+        _A.ACCOUNT_AND_COMMERCE,
+        _D.SERVER_ONLY,
+        frozenset({_C.WEBSITE}),
+        (
+            "Form by which a consumer withdraws from a contract without an "
+            "account; the footer of every website page links to it."
+        ),
+    ),
+    _R(
         "fluctara.api.v1.grant_authority",
         "router",
         _A.ACCOUNT_AND_COMMERCE,

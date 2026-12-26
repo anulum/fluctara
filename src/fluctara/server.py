@@ -90,6 +90,7 @@ _PURCHASE_INITIATION_PATHS = frozenset(
         "/api/v1/public-purchases",
         "/api/v1/public-purchases/checkout",
         "/api/v1/public-purchases/recovery",
+        "/api/v1/public-purchases/withdraw",
     }
 )
 _PURCHASE_DELIVERY_PATHS = (
