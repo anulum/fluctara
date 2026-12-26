@@ -26,6 +26,7 @@ import time
 from array import array
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 
 import fluctara_engine
 import numpy as np
@@ -314,6 +315,23 @@ half this length the list returns of two of the three generators stay under the 
 shorter block would not tell the two apart.
 """
 
+LIST_HANDOVER_SHARE = 0.5
+"""Where memory is slower, a pause may last this share of the pause for a list of the block.
+
+Handing over the owned array copies the block once. On an older server that copy alone paused the
+main thread for 25 to 38 ms, in the quietest of 16 calls, and a list of the same block for
+114 to 126 ms. On the workstation the figures were 11 to 18 ms and 55 to 62 ms.
+"""
+
+
+def _as_lists(call: Call) -> Call:
+    """Return a call that builds a list of every sample in the finished block of ``call``."""
+    block = call()
+    channels = (
+        [block] if isinstance(block, array) else list(cast("tuple[array[float], ...]", block))
+    )
+    return lambda: [channel.tolist() for channel in channels]
+
 
 def _noise_block() -> Call:
     """Render a long block of pink noise."""
@@ -347,27 +365,36 @@ def test_output_generators_never_hold_the_gil_for_their_whole_result(
     Python one owned ``array('d')``. Building a list of the same length item by item held
     the interpreter for the whole block, which paused the main thread well past this bound.
     """
-    switch_interval = sys.getswitchinterval()
-    longest, span = _quietest_pause(build())
-    assert longest <= SWITCH_INTERVALS_PER_PAUSE * switch_interval, (
-        f"the main thread paused {longest:.3f} s during a {span:.3f} s call: the generator "
-        "holds the GIL while it hands over its samples"
+    call = build()
+    as_lists, _ = _quietest_pause(_as_lists(call))
+    bound = max(
+        SWITCH_INTERVALS_PER_PAUSE * sys.getswitchinterval(), LIST_HANDOVER_SHARE * as_lists
+    )
+    longest, span = _quietest_pause(call, enough=bound)
+    assert longest <= bound, (
+        f"the main thread paused {longest:.3f} s during a {span:.3f} s call, more than "
+        f"{bound:.3f} s: the generator holds the GIL while it hands over its samples"
     )
 
 
-PAUSE_RUNS = 3
-"""Repeated measurements of one generator call; the quietest one is judged."""
+PAUSE_RUNS = 12
+"""A generator call is measured at most this often; the quietest measurement is judged."""
 
 
-def _quietest_pause(call: Call) -> tuple[float, float]:
+def _quietest_pause(call: Call, enough: float = 0.0) -> tuple[float, float]:
     """Return the smallest longest pause, with its span, over :data:`PAUSE_RUNS` calls.
 
-    The owned-array handover pauses the main thread for one copy of the block, which is
-    close to the bound on a loaded shared runner; other jobs on the host can lengthen a
-    single measurement past it. A binding that holds the GIL for its work or builds a list
-    pauses every call well beyond the bound, so the quietest of a few calls still fails it.
+    The measuring stops at the first pause of at most ``enough`` seconds. The owned-array
+    handover pauses the main thread for one copy of the block, and other jobs on the host
+    can lengthen a single measurement well past that. A binding that holds the GIL for its
+    work or builds a list pauses every call beyond the bound, so no number of calls hides it.
     """
-    return min((_longest_pause(call) for _ in range(PAUSE_RUNS)), key=lambda pause: pause[0])
+    quietest = _longest_pause(call)
+    for _ in range(PAUSE_RUNS - 1):
+        if quietest[0] <= enough:
+            break
+        quietest = min(quietest, _longest_pause(call), key=lambda pause: pause[0])
+    return quietest
 
 
 SHARED_THREADS = 4
