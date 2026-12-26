@@ -165,6 +165,38 @@ def test_cyton_extra_file_refused_before_native_playback(tmp_path: Path) -> None
     assert manager.latest_data(owner="alice") is None
 
 
+@pytest.mark.parametrize("entry", ["catalogue", "numeric", "adapter"])
+def test_production_blocks_explicitly_enabled_playback(tmp_path: Path, entry: str) -> None:
+    """Even a valid local file and an active grant cannot open replay in production."""
+    device = DeviceType.BRAINBIT
+    info = DEVICE_CATALOG[device]
+    playback = BrainFlowPlayback({0: _file(tmp_path, info.board_id)})
+    manager = DeviceOrchestrator(biometric_consent_checker=lambda owner: owner == "alice")
+    adapter = BrainFlowAdapter(info, playback=playback)
+    settings = {"FLUCTARA_PRODUCTION": "true", "FLUCTARA_LOCAL_HARDWARE_ENABLED": "true"}
+    previous = {key: os.environ.get(key) for key in settings}
+    try:
+        os.environ.update(settings)
+        with pytest.raises(LocalHardwareRuntimeRequiredError):
+            if entry == "catalogue":
+                manager.connect(device, owner="alice", brainflow_playback=playback)
+            elif entry == "numeric":
+                manager.connect_recording(info.board_id, playback, owner="alice")
+            else:
+                adapter.connect()
+        assert not adapter.is_connected
+        assert manager.status()["connections"] == {}
+        assert manager.latest_data(owner="alice") is None
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        manager.forget_biometrics("alice")
+        adapter.disconnect()
+
+
 def test_invalid_recording_cannot_fall_back_to_hardware(tmp_path: Path) -> None:
     """Reject unsupported IDs and presets, absent grants and the hosted profile before opening."""
     playback = BrainFlowPlayback({0: tmp_path / "missing.tsv"})

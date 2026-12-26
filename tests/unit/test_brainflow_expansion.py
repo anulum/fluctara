@@ -149,7 +149,7 @@ def playback(device: DeviceType, tmp_path: Path) -> BrainFlowPlayback:
         if device in BRAINBIT:
             data[descr["battery_channel"]] = -1
         if device is DeviceType.BRAINBIT:
-            data[6:9] = 5200
+            data[6:9] = np.array([5200, 6100, 7300])[:, None]
     path = tmp_path / "board.csv"
     DataFilter.write_file(data, str(path), "w")
     if device in EXPLORE_MODELS:
@@ -428,7 +428,8 @@ def _check_frame(device: DeviceType, frame: SignalFrame) -> None:
         (battery,) = [
             i for i, c in enumerate(frame.channels) if c.measure_id == "device.battery_charge"
         ]
-        assert [values[i][0] for i in impedance] == [0, 5200, 5200, 5200]
+        assert [frame.channels[i].unit_ucum for i in impedance] == ["Ohm"] * 4
+        assert [values[i][0] for i in impedance] == [0, 5200, 6100, 7300]
         assert missing == {impedance[0], battery}
     else:
         assert not missing
@@ -563,6 +564,11 @@ def test_board_playback_respects_consent_and_withdrawal(
             _check_muse_streams(events, conn["device_id"], optical=device in MUSE_BLED)
         else:
             _check_frame(device, SignalFrame.model_validate(data["frame"]))
+        if device is DeviceType.BRAINBIT:
+            assert [row[0] for row in data["impedance_channels"]] == [0, 5200, 6100, 7300]
+            assert [row[0] for row in data["eeg_channels"]] == [10, 20, 30, 40]
+        elif device is DeviceType.BRAINBIT_BLED:
+            assert "impedance_channels" not in data
         if device in SERIAL_BOARDS:
             assert len(data["eeg_channels"]) == SERIAL_BOARDS[device][0] - 2
             assert len(data["emg_channels"]) == len(data["ecg_channels"]) == 1
