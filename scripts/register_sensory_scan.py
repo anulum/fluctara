@@ -72,6 +72,8 @@ the original and record the threshold. Verify segment numbers independently.
 Omitted slices are treated as empty. The image validates the grid, not the segmentation.
 Only NIfTI masks may reorder or reverse axes while preserving physical
 voxel positions. No automatic segmentation is performed.
+Invalid transform codes, spacing or handedness in a coded NIfTI frame
+require review of the original header before import.
 NIfTI RAS millimetres are converted to the OBJ axes above before
 applying any landmark transform. Pair coordinates
 must already use those OBJ axes. Confirm subject, laterality, units and pose
@@ -85,15 +87,17 @@ This is a visualization tool. Never use the output to direct treatment.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import sys
 import tempfile
 import warnings
+import zlib
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
-from io import StringIO
+from io import BufferedIOBase, StringIO
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -735,12 +739,51 @@ def same_dicom_grid(
 
 def nifti_grid(path: Path, *, assume_mm: bool, labels: bool) -> tuple[np.ndarray, np.ndarray]:
     """Read one scalar volume with explicit, unambiguous spatial geometry."""
-    import nibabel as nib
-
     if not path.name.lower().endswith((".nii", ".nii.gz")):
         raise ValueError("Expected a single-file NIfTI volume")
-    image = nib.load(str(path))
-    if not isinstance(image, (nib.Nifti1Image, nib.Nifti2Image)) or len(image.shape) != 3:
+    damaged = (EOFError, zlib.error, gzip.BadGzipFile)
+    try:
+        with gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb") as stream:
+            return _read_nifti(stream, assume_mm=assume_mm, labels=labels)
+    except damaged as exc:
+        raise ValueError("Damaged NIfTI compression") from exc
+
+
+def _read_nifti(
+    stream: BufferedIOBase, *, assume_mm: bool, labels: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """Select a single-file decoder without letting it repair a malformed frame."""
+    import nibabel as nib
+
+    # Normal loading can zero an invalid transform code and silently select
+    # the other frame. Check the original header on the same open file first.
+    prefix = stream.read(4)
+    for cls in (nib.Nifti1Image, nib.Nifti2Image):
+        size = cls.header_class.sizeof_hdr
+        if prefix not in (size.to_bytes(4, "little"), size.to_bytes(4, "big")):
+            continue
+        block = prefix + stream.read(size - 4)
+        if len(block) != size:
+            raise ValueError("Truncated NIfTI header")
+        decode_header: Callable[..., nib.Nifti1Header] = cls.header_class
+        header = decode_header(block, check=False)
+        if header["magic"] != header.single_magic:
+            raise ValueError("Expected a single-file NIfTI volume")
+        codes = nib.nifti1.xform_codes.value_set()
+        if any(int(header[key]) not in codes for key in ("qform_code", "sform_code")):
+            raise ValueError("Invalid NIfTI transform code")
+        if header["qform_code"]:
+            pixdim = header["pixdim"][:4]
+            if pixdim[0] not in (-1, 1) or not np.isfinite(pixdim).all() or min(pixdim[1:]) <= 0:
+                raise ValueError("Invalid NIfTI transform spacing or handedness")
+        stream.seek(0)
+        return _validated_grid(cls.from_stream(stream), assume_mm=assume_mm, labels=labels)
+    raise ValueError("Invalid NIfTI header size")
+
+
+def _validated_grid(image: Any, *, assume_mm: bool, labels: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Validate and materialise the volume before closing its backing stream."""
+    if len(image.shape) != 3:
         raise ValueError("Expected a 3D NIfTI volume")
     # NiBabel exposes these image accessors without return annotations.
     get_dtype: Callable[[], np.dtype[Any]] = image.get_data_dtype

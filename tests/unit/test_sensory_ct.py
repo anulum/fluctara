@@ -161,3 +161,66 @@ def test_surface_map(
     with pytest.raises(ValueError, match="absent"):
         review()
     assert not Path(args[-3]).exists()
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("compressed", [False, True])
+@pytest.mark.parametrize("endian", ["<", ">"])
+def test_original_transform_metadata(
+    tmp_path: Path, version: int, compressed: bool, endian: str
+) -> None:
+    """Neither an intact second transform nor guessed spacing may hide corrupt geometry."""
+    import gzip
+
+    from scripts.register_sensory_scan import nifti_grid
+
+    nib = pytest.importorskip("nibabel")
+    cls = nib.Nifti1Image if version == 1 else nib.Nifti2Image
+    path = tmp_path / ("mask.nii.gz" if compressed else "mask.nii")
+    data = np.arange(60, dtype=np.int16).reshape(3, 4, 5)
+    affine = np.diag([-2.0, 3.0, 4.0, 1.0])
+    affine[:3, 3] = [4, 8, 12]
+    header_template = cls.header_class(endianness=endian)
+    header_template.set_data_dtype(data.dtype)
+    image = cls(data, affine, header=header_template)
+    image.set_qform(affine, code=1)
+    image.set_sform(affine, code=1)
+    image.header.set_xyzt_units("mm")
+    nib.save(image, path)
+    values, grid = nifti_grid(path, assume_mm=False, labels=True)
+    np.testing.assert_array_equal(values, data)
+    np.testing.assert_allclose(grid, affine)
+    raw = gzip.decompress(path.read_bytes()) if compressed else path.read_bytes()
+    assert raw[:4] == image.header.sizeof_hdr.to_bytes(4, "little" if endian == "<" else "big")
+    # Mutate the on-disk fields directly so saving cannot repair the fixture.
+    for field in ("qform_code", "sform_code", "qfac", "spacing", "magic"):
+        content = bytearray(raw)
+        header = np.ndarray((), dtype=image.header.structarr.dtype, buffer=content)
+        if field == "magic":
+            header["magic"] = image.header.pair_magic
+        elif field == "qfac":
+            header["pixdim"][0] = 0
+        elif field == "spacing":
+            header["pixdim"][1] = -2
+        else:
+            header[field] = 32767
+        path.write_bytes(gzip.compress(content) if compressed else content)
+        reason = "single-file" if field == "magic" else "NIfTI transform"
+        with pytest.raises(ValueError, match=reason):
+            nifti_grid(path, assume_mm=True, labels=False)
+
+
+@pytest.mark.parametrize(
+    ("suffix", "content"),
+    [(".nii", b"bad"), (".nii", (348).to_bytes(4, "little")), (".nii.gz", b"\x1f\x8b")],
+)
+def test_incomplete_nifti_header(tmp_path: Path, suffix: str, content: bytes) -> None:
+    """Malformed headers and truncated compressed inputs have bounded diagnostics."""
+    pytest.importorskip("nibabel")
+    from scripts.register_sensory_scan import nifti_grid
+
+    path = tmp_path / ("private" + suffix)
+    path.write_bytes(content)
+    with pytest.raises(ValueError, match="NIfTI") as error:
+        nifti_grid(path, assume_mm=False, labels=True)
+    assert "private" not in str(error.value)
