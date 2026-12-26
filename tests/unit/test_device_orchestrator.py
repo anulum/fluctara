@@ -9,12 +9,16 @@
 
 from __future__ import annotations
 
+import os
 import time
+from collections.abc import Iterator
+from contextlib import ExitStack
 from queue import Full, Queue
 from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
+from brainflow.board_shim import BoardShim, BrainFlowInputParams
 
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -321,54 +325,99 @@ def test_on_device_data_unknown_device_ignored() -> None:
 # --- Hardware adapter + data-routing edge branches ------------------------
 
 
-def test_connect_disconnect_hardware_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A non-synthetic device drives the BrainFlow adapter branch."""
-    mgr = DeviceOrchestrator()
-    fake_adapter = MagicMock()
-    monkeypatch.setattr(
-        "fluctara.devices.orchestrator.BrainFlowAdapter",
-        MagicMock(return_value=fake_adapter),
-    )
-    result = mgr.connect(
-        DeviceType.MUSE_2,
-        serial_port="/dev/ttyUSB0",
-        owner="alice",
-        capability_device_id="device_alpha",
-    )
+@pytest.fixture
+def serial_connection() -> Iterator[tuple[DeviceOrchestrator, dict[str, Any], BoardShim]]:
+    """Feed generated packets through the native FreeEEG32 driver and the public manager."""
+    manager = DeviceOrchestrator()
+    events: Queue[dict[str, Any]] = Queue()
+    with ExitStack() as cleanup:
+        master, slave = os.openpty()
+        cleanup.callback(os.close, master)
+        cleanup.callback(os.close, slave)
+        params = BrainFlowInputParams()
+        params.serial_port = os.ttyname(slave)
+        device = DeviceType.FREEEEG32
+        # A second handle observes session ownership for this port without opening it.
+        board = BoardShim(DEVICE_CATALOG[device].board_id, params)
+        assert not board.is_prepared()
+        manager.add_listener(events, owner="alice")
+        cleanup.callback(manager.remove_listener, events)
+        cleanup.callback(manager.disconnect_physical, "alice")
+        result = manager.connect(
+            device,
+            serial_port=params.serial_port,
+            owner="alice",
+            capability_device_id="device_alpha",
+        )
+        assert board.is_prepared()
+        # The decoder uses the first packet for alignment. Send one signed sample
+        # per electrode in the second, terminated by the next packet header.
+        payload = b"".join(value.to_bytes(3, "big", signed=True) for value in range(-16, 16))
+        packets = b"\xa0\x00" + bytes(len(payload)) + b"\xc0\xa0\x01" + payload + b"\xc0\xa0"
+        assert os.write(master, packets) == len(packets)
+        event = events.get(timeout=10)
+        assert event["device_id"] == result["device_id"]
+        scale = 2.5 / 8 * 1e6 / (2**23 - 1)
+        assert [row[0] for row in event["eeg_channels"]] == pytest.approx(
+            [value * scale for value in range(-16, 16)]
+        )
+        assert must(manager.latest_data(owner="alice"))["device_id"] == result["device_id"]
+        yield manager, result, board
+
+
+@pytest.mark.parametrize("by_owner", [False, True], ids=["by-id", "by-owner"])
+def test_connect_disconnect_hardware_adapter(
+    by_owner: bool,
+    serial_connection: tuple[DeviceOrchestrator, dict[str, Any], BoardShim],
+) -> None:
+    """A reached serial adapter stays unqualified and releases its session on disconnect."""
+    mgr, result, board = serial_connection
     assert result["status"] == "connected"
     assert result["qualification"] == "adapter_implemented_unqualified"
     assert result["capability_device_id"] == "device_alpha"
-    fake_adapter.connect.assert_called_once()
-    fake_adapter.start_stream.assert_called_once()
-
-    mgr.disconnect(result["device_id"], owner="alice")
-    fake_adapter.disconnect.assert_called_once()
+    if by_owner:
+        assert mgr.disconnect_physical("alice") == 1
+    else:
+        mgr.disconnect(result["device_id"], owner="alice")
+    assert not board.is_prepared()
+    assert mgr.latest_data(owner="alice") is None
     assert result["device_id"] not in mgr.status()["connections"]
+    assert mgr.lost_devices(owner="alice") == []
 
 
 def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
-    monkeypatch: pytest.MonkeyPatch,
+    serial_connection: tuple[DeviceOrchestrator, dict[str, Any], BoardShim],
 ) -> None:
-    """Disconnecting a physical device clears its sample and keeps the synthetic one."""
-    mgr = DeviceOrchestrator()
-    fake_adapter = MagicMock()
-    monkeypatch.setattr(
-        "fluctara.devices.orchestrator.BrainFlowAdapter",
-        MagicMock(return_value=fake_adapter),
-    )
-    physical = mgr.connect(
-        DeviceType.MUSE_2,
-        owner="alice",
-        capability_device_id="device_alpha",
-    )
-    synthetic = mgr.connect(DeviceType.SYNTHETIC_HR, owner="alice")
-    mgr._on_device_data(physical["device_id"], {"hr_rr_ms": 810.0})
+    """A physical disconnect preserves newer samples from the owner's generator."""
+    mgr, physical, board = serial_connection
+    events: Queue[dict[str, Any]] = Queue()
+    with ExitStack() as cleanup:
+        mgr.add_listener(events, owner="alice")
+        cleanup.callback(mgr.remove_listener, events)
+        config = SyntheticHRConfig(bpm=120, rr_variability_ms=0)
+        key = mgr.connect(DeviceType.SYNTHETIC_HR, owner="alice", hr_config=config)["device_id"]
+        cleanup.callback(mgr.disconnect, key, owner="alice")
+        assert events.get(timeout=10)["device_id"] == key
+        assert must(mgr.latest_data(owner="alice"))["device_id"] != physical["device_id"]
 
-    assert mgr.disconnect_physical("alice") == 1
-    assert set(mgr.status(owner="alice")["connections"]) == {synthetic["device_id"]}
-    assert mgr.latest_data(owner="alice") is None
-    fake_adapter.disconnect.assert_called_once()
-    mgr.disconnect(synthetic["device_id"], owner="alice")
+        assert mgr.disconnect_physical("alice") == 1
+        assert not board.is_prepared()
+        assert set(mgr.status(owner="alice")["connections"]) == {key}
+        assert must(mgr.latest_data(owner="alice"))["device_id"] == key
+
+        # Subscribe after disconnect so a queued tick cannot demonstrate continued delivery.
+        beats: Queue[dict[str, Any]] = Queue()
+        mgr.add_listener(beats, owner="alice")
+        cleanup.callback(mgr.remove_listener, beats)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            event = beats.get(timeout=3)
+            assert event["device_id"] == key
+            if "hr_rr_ms" in event:
+                assert event["hr_rr_ms"] == 500
+                break
+        else:
+            pytest.fail("No heart interval after the serial disconnect")
 
 
 def test_forget_biometrics_clears_the_owners_cached_frames_from_a_synthetic_stream() -> None:
