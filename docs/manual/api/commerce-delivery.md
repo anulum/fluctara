@@ -2,6 +2,8 @@
 
 The paid-asset boundary extends an active account entitlement and its bounded download grant into a fifteen-minute delivery ticket. The bearer token is returned once and only its SHA-256 digest is stored. Every byte request still requires the authenticated account, exact merchant, delivery identity, and token. Foreign objects share the same `404` result.
 
+A purchase made on the public pages keeps its ninety days of access when it is claimed into an account. After them, listing, tickets and downloads answer `410`.
+
 Assets are resolved only from an immutable catalogue passport. The configured custody file must have the catalogue byte length and SHA-256 digest before a ticket is issued and again before bytes are streamed. Paths are derived from the digest, never from caller input.
 
 ## HTTP API

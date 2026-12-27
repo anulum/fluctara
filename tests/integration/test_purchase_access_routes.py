@@ -36,6 +36,7 @@ from fluctara.api.v1.commerce_unavailable import (
     PURCHASES_UNAVAILABLE,
 )
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.commerce.delivery import CommerceDelivery, DeliveryGoneError
 from fluctara.commerce.fulfilment import CommerceFulfilment
 from fluctara.commerce.object_storage import ObjectStorageIntegrityError
 from fluctara.commerce.protected_file_delivery import ProtectedFileDelivery, ProtectedFileSlice
@@ -70,6 +71,7 @@ from fluctara.contracts.commerce import (
     PaymentAttemptCreate,
     PaymentEventApply,
 )
+from fluctara.contracts.commerce_delivery import DeliveryTicketCreate
 from fluctara.contracts.programme_catalogue import AssetRole, ProgrammeAsset
 from fluctara.contracts.purchase_access import (
     PublicPurchaseCreate,
@@ -466,6 +468,53 @@ def test_guest_purchase_to_private_download_and_optional_account_claim(
     )
     assert recovery.status_code == unknown.status_code == 202
     assert recovery.json() == unknown.json() == {"status": "accepted"}
+
+
+def test_an_account_downloads_a_claimed_purchase_for_ninety_days(routes: RouteHarness) -> None:
+    """Claiming a purchase into an account keeps the end of access that was sold with it."""
+    session = _paid_session(routes)
+    claimed = routes.client.post(
+        "/api/v1/public-purchases/access/claim",
+        headers={"X-Fluctara-Purchase-Session": str(session["session_token"])},
+        json={"idempotency_key": "claim-for-ninety-days"},
+    )
+    assert claimed.status_code == 200
+    entitlement_id = claimed.json()["entitlements"][0]["entitlement_id"]
+    activated_at = routes.db.query(CommercePurchaseAccessRecord).one().activated_at
+    assert activated_at is not None
+    end = activated_at.replace(tzinfo=UTC) + timedelta(days=90)
+    clock = [end - timedelta(minutes=1)]
+    delivery = CommerceDelivery(
+        routes.db,
+        store=CommerceStore(routes.db, token_key=TOKEN_KEY, now=lambda: clock[0]),
+        token_key=TOKEN_KEY,
+        asset_root=routes.custody_root,
+        now=lambda: clock[0],
+    )
+
+    offered = delivery.list_assets(MERCHANT, "account-alice", entitlement_id)
+    assert [asset.asset_id for asset in offered] == sorted(routes.paid_files)
+    request = DeliveryTicketCreate(
+        idempotency_key="ticket-of-the-last-minute",
+        entitlement_id=entitlement_id,
+        asset_id=ASSET_ID,
+    )
+    ticket = delivery.issue_ticket(MERCHANT, "account-alice", request)
+    assert ticket.ticket.expires_at > end
+
+    clock[0] = end
+    with pytest.raises(DeliveryGoneError, match="window has expired"):
+        delivery.open_download(
+            MERCHANT, "account-alice", ticket.ticket.delivery_id, ticket.token, None
+        )
+    with pytest.raises(DeliveryGoneError, match="window has expired"):
+        delivery.list_assets(MERCHANT, "account-alice", entitlement_id)
+    with pytest.raises(DeliveryGoneError, match="window has expired"):
+        delivery.issue_ticket(
+            MERCHANT,
+            "account-alice",
+            request.model_copy(update={"idempotency_key": "ticket-after-the-end"}),
+        )
 
 
 def test_signed_payer_email_correction_receives_access_and_recovery(

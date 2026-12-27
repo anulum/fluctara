@@ -23,6 +23,7 @@ from pathlib import Path
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from fluctara.commerce.purchase_policy import purchase_access_ends
 from fluctara.commerce.store import CommerceStore
 from fluctara.contracts.commerce import (
     DownloadGrantCreate,
@@ -44,6 +45,7 @@ from fluctara.contracts.programme_catalogue import ProgrammeAsset
 from fluctara.db.models import (
     CommerceDeliveryRecord,
     CommerceEntitlementRecord,
+    CommercePurchaseAccessRecord,
     ProgrammeAssetRecord,
 )
 
@@ -413,7 +415,11 @@ class CommerceDelivery:
             self._db.commit()
 
     def _entitlement(self, merchant_id: str, user_id: str, entitlement_id: str) -> Entitlement:
-        """Require an active entitlement belonging to the merchant and the requesting user."""
+        """Require an active entitlement of the requesting user whose access has not ended.
+
+        A purchase on the public pages is sold with access for ninety days. Claiming it into an
+        account keeps that end.
+        """
         row = (
             self._db.query(CommerceEntitlementRecord)
             .filter(
@@ -428,6 +434,16 @@ class CommerceDelivery:
         entitlement = Entitlement.model_validate_json(row.snapshot_json)
         if entitlement.state is not EntitlementState.ACTIVE:
             raise DeliveryGoneError("entitlement is not active")
+        activated_at = (
+            self._db.query(CommercePurchaseAccessRecord.activated_at)
+            .filter(
+                CommercePurchaseAccessRecord.merchant_id == merchant_id,
+                CommercePurchaseAccessRecord.order_id == entitlement.order_id,
+            )
+            .scalar()
+        )
+        if activated_at is not None and purchase_access_ends(activated_at) <= self._utcnow():
+            raise DeliveryGoneError("purchase access window has expired")
         return entitlement
 
     def _asset_row(
