@@ -473,10 +473,10 @@ def test_repeated_wrong_passwords_lock_the_request(
     assert [ask("wrong-password") for _ in range(MAX_FAILURES - 1)] == [(401, None)] * (
         MAX_FAILURES - 1
     )
-    assert ask("wrong-password") == (429, str(BASE_LOCKOUT_S))
-    status, wait = ask(_PASSWORD)
-    assert status == 429
-    assert wait is not None and 0 < int(wait) <= BASE_LOCKOUT_S + 1
+    for password in ("wrong-password", _PASSWORD):
+        status, wait = ask(password)
+        assert status == 429
+        assert wait is not None and 0 < int(wait) <= BASE_LOCKOUT_S + 1
     assert _audited(auth_db, "email_change_request") == ["denied"] * (MAX_FAILURES - 1) + [
         "locked",
         "locked",

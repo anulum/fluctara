@@ -118,7 +118,7 @@ def _verify_reauth_password(
 ) -> None:
     """Verify fresh password proof guarded by ``LoginGuard`` for sensitive security actions."""
     guard = _guard()
-    retry = guard.retry_after(user.email)
+    retry = guard.claim(user.email)
     if retry > 0:
         _audit_event(
             request,
@@ -133,7 +133,7 @@ def _verify_reauth_password(
             headers={"Retry-After": str(retry)},
         ) from None
     if _lazy_store().verify_password(user.email, password) is None:
-        locked_for = guard.record_failure(user.email)
+        locked_for = guard.retry_after(user.email)
         _audit_event(
             request,
             event_type,
@@ -445,21 +445,21 @@ def _raise_mfa_locked(request: Request, user_id: str, action: str, retry_after: 
     ) from None
 
 
-def _check_mfa_attempt_gate(request: Request, user_id: str, action: str) -> MFAAttemptGuard:
+def _claim_mfa_attempt(request: Request, user_id: str, action: str) -> MFAAttemptGuard:
     guard = _mfa_attempts()
-    retry = guard.retry_after(user_id, action)
+    retry = guard.claim(user_id, action)
     if retry > 0:
         _raise_mfa_locked(request, user_id, action, retry)
     return guard
 
 
-def _record_bad_mfa_code(
+def _refuse_bad_mfa_code(
     request: Request,
     guard: MFAAttemptGuard,
     user_id: str,
     action: str,
 ) -> None:
-    retry = guard.record_failure(user_id, action)
+    retry = guard.retry_after(user_id, action)
     if retry > 0:
         _raise_mfa_locked(request, user_id, action, retry)
     _audit_event(
@@ -514,7 +514,7 @@ def login(req: LoginRequest, request: Request, response: Response) -> Any:
     # a case variant cannot open a separate lockout bucket or dodge the account.
     email = normalise_email(req.email)
     guard = _guard()
-    retry = guard.retry_after(email)
+    retry = guard.claim(email)
     if retry > 0:
         _audit_event(
             request,
@@ -531,7 +531,7 @@ def login(req: LoginRequest, request: Request, response: Response) -> Any:
     store = _lazy_store()
     user = store.verify_password(email, req.password)
     if user is None:
-        locked_for = guard.record_failure(email)
+        locked_for = guard.retry_after(email)
         _audit_event(
             request,
             "login_failed",
@@ -922,9 +922,9 @@ def mfa_enable(req: MFAEnableRequest, request: Request, response: Response) -> A
         recovered = _mfa().recover_confirmed_enrollment(user_id, req.enrollment_id)
         if recovered is not None:
             active_secret, handoff_codes, recovered_epoch = recovered
-            attempt_guard = _check_mfa_attempt_gate(request, user_id, "enable")
+            attempt_guard = _claim_mfa_attempt(request, user_id, "enable")
             if _match_totp_step(active_secret, req.code) is None:
-                _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
+                _refuse_bad_mfa_code(request, attempt_guard, user_id, "enable")
             attempt_guard.record_success(user_id, "enable")
             effective_epoch = max(recovered_epoch, store.session_epoch(user_id))
             session = _issue_session(response, user_id, effective_epoch)
@@ -975,9 +975,9 @@ def mfa_enable(req: MFAEnableRequest, request: Request, response: Response) -> A
             metadata={"reason": "stale_enrollment_id"},
         )
         raise HTTPException(409, "Pending MFA enrollment changed; restart enrollment") from None
-    attempt_guard = _check_mfa_attempt_gate(request, user_id, "enable")
+    attempt_guard = _claim_mfa_attempt(request, user_id, "enable")
     if not _accept_totp(user_id, pending_secret, req.code):
-        _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
+        _refuse_bad_mfa_code(request, attempt_guard, user_id, "enable")
     recovery = _new_recovery_codes()
     _audit()
     _refresh_store()
@@ -1046,9 +1046,9 @@ def mfa_regenerate_recovery_codes(
     _verify_reauth_password(
         request, user, req.password, event_type="mfa_recovery_regenerate_failed"
     )
-    attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
+    attempt_guard = _claim_mfa_attempt(request, user_id, "disable")
     if not _accept_totp(user_id, secret, req.code):
-        _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
+        _refuse_bad_mfa_code(request, attempt_guard, user_id, "disable")
     recovery = _new_recovery_codes()
     _audit()
     _refresh_store()
@@ -1149,7 +1149,7 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
         )
         raise HTTPException(401, "No or expired MFA challenge") from None
     user_id, security_epoch, challenge_jti, challenge_exp = challenge
-    attempt_guard = _check_mfa_attempt_gate(request, user_id, "verify")
+    attempt_guard = _claim_mfa_attempt(request, user_id, "verify")
     secret = _mfa().active_secret(user_id)
     matched_step = _match_totp_step(secret, req.code) if secret is not None else None
     ok, reason = _mfa().complete_mfa_challenge(
@@ -1170,7 +1170,7 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
                 metadata={"reason": reason},
             )
             raise HTTPException(401, "No or expired MFA challenge") from None
-        _record_bad_mfa_code(request, attempt_guard, user_id, "verify")
+        _refuse_bad_mfa_code(request, attempt_guard, user_id, "verify")
     attempt_guard.record_success(user_id, "verify")
     response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
     store = _lazy_store()
@@ -1205,9 +1205,9 @@ def mfa_disable(req: MFACodeRequest, request: Request, response: Response) -> An
             metadata={"reason": "mfa_not_enabled"},
         )
         raise HTTPException(400, "MFA is not enabled") from None
-    attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
+    attempt_guard = _claim_mfa_attempt(request, user_id, "disable")
     if not _accept_totp(user_id, secret, req.code):
-        _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
+        _refuse_bad_mfa_code(request, attempt_guard, user_id, "disable")
     _audit()
     _refresh_store()
     notice_holder: dict[str, str] = {}

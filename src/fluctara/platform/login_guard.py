@@ -13,6 +13,10 @@ a threshold is crossed, locks that account for a cooldown (which lengthens with
 repeated lockouts). A successful login clears the record. The lock is reported with
 a generic message + Retry-After so it neither aids account enumeration nor leaks the
 remaining time beyond what the client needs.
+
+An attempt is counted before its password is checked (:meth:`LoginGuard.claim`), and
+the lock is read and the attempt written in one transaction. Attempts that arrive
+together therefore share one limit, and none of them can end a lock that is running.
 """
 
 from __future__ import annotations
@@ -49,12 +53,19 @@ def _now() -> float:
     return datetime.now(UTC).timestamp()
 
 
+def _seconds_left(locked_until: float) -> int:
+    remaining = locked_until - _now()
+    return int(remaining) + 1 if remaining > 0 else 0
+
+
 class LoginGuard:
     """SQLite-backed per-account failed-login tracker (shares the auth database)."""
 
     def __init__(self, db_path: str | Path = ":memory:"):
         """Open the store at ``db_path`` (one shared connection for ``":memory:"``)."""
         self._db_path = str(db_path)
+        # Threads share the one connection of an in-memory store, and so its transaction.
+        self._counting = threading.Lock()
         self._in_memory = self._db_path == ":memory:"
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
@@ -95,42 +106,57 @@ class LoginGuard:
             .execute("SELECT locked_until FROM login_attempts WHERE email = ?", (email,))
             .fetchone()
         )
-        if row is None:
-            return 0
-        remaining = row["locked_until"] - _now()
-        return int(remaining) + 1 if remaining > 0 else 0
+        return 0 if row is None else _seconds_left(row["locked_until"])
+
+    def _count(self, email: str) -> tuple[int, int]:
+        """Count one attempt unless `email` is locked; return the wait before and after it."""
+        conn = self._conn()
+        with self._counting, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT failures, lockouts, locked_until FROM login_attempts WHERE email = ?",
+                (email,),
+            ).fetchone()
+            wait = _seconds_left(row["locked_until"]) if row else 0
+            if wait:
+                return wait, wait
+            failures = (row["failures"] if row else 0) + 1
+            lockouts = row["lockouts"] if row else 0
+            locked_until = 0.0
+            if failures >= MAX_FAILURES:
+                lockouts += 1
+                wait = min(BASE_LOCKOUT_S * (2 ** (lockouts - 1)), MAX_LOCKOUT_S)
+                locked_until = _now() + wait
+                failures = 0  # reset the streak; the lock is now what gates entry
+            conn.execute(
+                "INSERT INTO login_attempts (email, failures, lockouts, locked_until) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET "
+                "failures = excluded.failures, lockouts = excluded.lockouts, "
+                "locked_until = excluded.locked_until",
+                (email, failures, lockouts, locked_until),
+            )
+        return 0, wait
+
+    def claim(self, email: str) -> int:
+        """Count an attempt before its password is checked, and say whether it may go ahead.
+
+        Returns 0 when it may, otherwise the Retry-After in seconds. A refused attempt
+        changes nothing. After a right password, :meth:`record_success` clears the count;
+        after a wrong one, :meth:`retry_after` tells whether this attempt was the last.
+        """
+        return self._count(email)[0]
 
     def record_failure(self, email: str) -> int:
         """Register a failed attempt; lock the account if the threshold is hit.
 
-        Returns the lockout's Retry-After in seconds (0 if not yet locked).
+        For a proof that cannot be guessed, such as a passkey assertion; an attempt that
+        passed :meth:`claim` is counted already. Returns the Retry-After in seconds of the
+        lock that this failure set or found (0 if not locked).
         """
-        conn = self._conn()
-        row = conn.execute(
-            "SELECT failures, lockouts FROM login_attempts WHERE email = ?", (email,)
-        ).fetchone()
-        failures = (row["failures"] if row else 0) + 1
-        lockouts = row["lockouts"] if row else 0
-        locked_until = 0.0
-        retry = 0
-        if failures >= MAX_FAILURES:
-            lockouts += 1
-            cooldown = min(BASE_LOCKOUT_S * (2 ** (lockouts - 1)), MAX_LOCKOUT_S)
-            locked_until = _now() + cooldown
-            retry = int(cooldown)
-            failures = 0  # reset the streak; the lock is now what gates entry
-        conn.execute(
-            "INSERT INTO login_attempts (email, failures, lockouts, locked_until) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET "
-            "failures = excluded.failures, lockouts = excluded.lockouts, "
-            "locked_until = excluded.locked_until",
-            (email, failures, lockouts, locked_until),
-        )
-        conn.commit()
-        return retry
+        return self._count(email)[1]
 
     def record_success(self, email: str) -> None:
         """Clear the record after a successful login."""
         conn = self._conn()
-        conn.execute("DELETE FROM login_attempts WHERE email = ?", (email,))
-        conn.commit()
+        with self._counting, conn:
+            conn.execute("DELETE FROM login_attempts WHERE email = ?", (email,))

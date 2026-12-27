@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — MFA attempt guard
-"""SQLite-backed throttling for MFA code attempts."""
+"""SQLite-backed throttling for MFA code attempts.
+
+A code is counted before it is checked (:meth:`MFAAttemptGuard.claim`), and the lock is
+read and the attempt written in one transaction, so codes that arrive together share one
+limit and none of them can end a lock that is running.
+"""
 
 from __future__ import annotations
 
@@ -41,12 +46,19 @@ def _now() -> float:
     return datetime.now(UTC).timestamp()
 
 
+def _seconds_left(locked_until: float) -> int:
+    remaining = locked_until - _now()
+    return int(remaining) + 1 if remaining > 0 else 0
+
+
 class MFAAttemptGuard:
     """Per-user, per-action MFA failed-code tracker."""
 
     def __init__(self, db_path: str | Path = ":memory:"):
         """Open the store at ``db_path`` (one shared connection for ``":memory:"``)."""
         self._db_path = str(db_path)
+        # Threads share the one connection of an in-memory store, and so its transaction.
+        self._counting = threading.Lock()
         self._in_memory = self._db_path == ":memory:"
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
@@ -90,47 +102,51 @@ class MFAAttemptGuard:
             )
             .fetchone()
         )
-        if row is None:
-            return 0
-        remaining = row["locked_until"] - _now()
-        return int(remaining) + 1 if remaining > 0 else 0
+        return 0 if row is None else _seconds_left(row["locked_until"])
 
-    def record_failure(self, user_id: str, action: str) -> int:
-        """Record a bad code and return Retry-After seconds when locked."""
+    def claim(self, user_id: str, action: str) -> int:
+        """Count a code before it is checked, and say whether it may be checked.
+
+        Returns 0 when it may, otherwise the Retry-After in seconds. A refused code changes
+        nothing. After a right code, :meth:`record_success` clears the count; after a wrong
+        one, :meth:`retry_after` tells whether this attempt was the last.
+        """
         conn = self._conn()
-        row = conn.execute(
-            "SELECT failures, lockouts FROM mfa_attempts WHERE user_id = ? AND action = ?",
-            (user_id, action),
-        ).fetchone()
-        failures = (row["failures"] if row else 0) + 1
-        lockouts = row["lockouts"] if row else 0
-        locked_until = 0.0
-        retry = 0
-        if failures >= MAX_FAILURES:
-            lockouts += 1
-            cooldown = min(BASE_LOCKOUT_S * (2 ** (lockouts - 1)), MAX_LOCKOUT_S)
-            locked_until = _now() + cooldown
-            retry = int(cooldown)
-            failures = 0
-        conn.execute(
-            """
-            INSERT INTO mfa_attempts (user_id, action, failures, lockouts, locked_until)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, action) DO UPDATE SET
-                failures = excluded.failures,
-                lockouts = excluded.lockouts,
-                locked_until = excluded.locked_until
-            """,
-            (user_id, action, failures, lockouts, locked_until),
-        )
-        conn.commit()
-        return retry
+        with self._counting, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT failures, lockouts, locked_until FROM mfa_attempts "
+                "WHERE user_id = ? AND action = ?",
+                (user_id, action),
+            ).fetchone()
+            wait = _seconds_left(row["locked_until"]) if row else 0
+            if wait:
+                return wait
+            failures = (row["failures"] if row else 0) + 1
+            lockouts = row["lockouts"] if row else 0
+            locked_until = 0.0
+            if failures >= MAX_FAILURES:
+                lockouts += 1
+                locked_until = _now() + min(BASE_LOCKOUT_S * 2 ** (lockouts - 1), MAX_LOCKOUT_S)
+                failures = 0
+            conn.execute(
+                """
+                INSERT INTO mfa_attempts (user_id, action, failures, lockouts, locked_until)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, action) DO UPDATE SET
+                    failures = excluded.failures,
+                    lockouts = excluded.lockouts,
+                    locked_until = excluded.locked_until
+                """,
+                (user_id, action, failures, lockouts, locked_until),
+            )
+        return 0
 
     def record_success(self, user_id: str, action: str) -> None:
         """Clear a user's failure record for a successful MFA action."""
         conn = self._conn()
-        conn.execute(
-            "DELETE FROM mfa_attempts WHERE user_id = ? AND action = ?",
-            (user_id, action),
-        )
-        conn.commit()
+        with self._counting, conn:
+            conn.execute(
+                "DELETE FROM mfa_attempts WHERE user_id = ? AND action = ?",
+                (user_id, action),
+            )

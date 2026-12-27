@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import closing
@@ -34,6 +35,7 @@ from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.ws_epoch import WebSocketEpochGuard
 from fluctara.platform import store as store_mod
 from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.platform.login_guard import MAX_FAILURES
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.user_store_provider import (
@@ -518,6 +520,97 @@ def test_recovery_code_hmac_v2_concurrency_and_single_use_mfa_challenge_jti(
             ).fetchone()[0]
             == 0
         )
+
+
+def _answers_to_simultaneous_guesses(
+    app: FastAPI, path: str, bodies: list[dict[str, str]], cookies: dict[str, str]
+) -> list[int]:
+    """Post every body at the same moment, each from an address of its own."""
+    start = threading.Barrier(len(bodies))
+
+    def guess(index: int) -> int:
+        client = TestClient(
+            app,
+            base_url="https://localhost",
+            client=(f"203.0.113.{index + 1}", 443),
+            cookies=cookies,
+        )
+        start.wait(120)
+        return client.post(path, json=bodies[index]).status_code
+
+    with concurrent.futures.ThreadPoolExecutor(len(bodies)) as pool:
+        return list(pool.map(guess, range(len(bodies))))
+
+
+def test_simultaneous_wrong_passwords_share_the_limit_of_the_account(
+    _isolated_auth_env: tuple[Path, Path],
+) -> None:
+    """Of guesses sent together from many addresses, five are checked and one lock follows."""
+    auth_db, _mail_db = _isolated_auth_env
+    email, password = "many-guesses@example.test", "correct-horse-9"
+    get_user_store().create_user(email, "Owner", password)
+    app = create_app()
+    bodies = [{"email": email, "password": f"wrong-guess-{n}"} for n in range(4 * MAX_FAILURES)]
+
+    codes = _answers_to_simultaneous_guesses(app, "/api/v1/auth/login", bodies, {})
+
+    assert set(codes) <= {401, 429}
+    with closing(sqlite3.connect(auth_db)) as conn:
+        reasons = [
+            json.loads(row[0])["reason"]
+            for row in conn.execute(
+                "SELECT metadata_json FROM auth_audit_events WHERE event_type = 'login_failed'"
+            )
+        ]
+        record = conn.execute("SELECT failures, lockouts FROM login_attempts").fetchall()
+    assert reasons.count("invalid_credentials") == MAX_FAILURES
+    assert reasons.count("account_lockout") == len(bodies) - MAX_FAILURES
+    assert record == [(0, 1)]
+    owner = TestClient(app, base_url="https://localhost")
+    refused = owner.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert refused.status_code == 429
+    assert int(refused.headers["Retry-After"]) > 0
+
+
+def test_simultaneous_wrong_codes_share_the_limit_of_the_second_factor(
+    _isolated_auth_env: tuple[Path, Path],
+) -> None:
+    """Codes sent together with one challenge cause one lock, which a right code cannot pass."""
+    auth_db, _mail_db = _isolated_auth_env
+    app = create_app()
+    owner = TestClient(app, base_url="https://localhost")
+    email, password = "many-codes@example.test", "correct-horse-9"
+    _user_id, token = _create_and_login(owner, email, password)
+    headers = {"Authorization": f"Bearer {token}"}
+    enrolled = owner.post("/api/v1/auth/mfa/enroll", json={"password": password}, headers=headers)
+    enabled = owner.post(
+        "/api/v1/auth/mfa/enable",
+        json={
+            "code": _totp(str(enrolled.json()["secret"]), -1),
+            "enrollment_id": str(enrolled.json()["enrollment_id"]),
+        },
+        headers=headers,
+    )
+    recovery_code = str(enabled.json()["recovery_codes"][0])
+    owner.post("/api/v1/auth/logout")
+    challenged = owner.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert challenged.json() == {"mfa_required": True}
+    challenge = str(owner.cookies.get(MFA_COOKIE))
+    bodies = [{"code": f"WRONG-CODE-{n:04d}"} for n in range(4 * MAX_FAILURES)]
+
+    codes = _answers_to_simultaneous_guesses(
+        app, "/api/v1/auth/mfa/verify", bodies, {MFA_COOKIE: challenge}
+    )
+
+    assert set(codes) <= {401, 429}
+    with closing(sqlite3.connect(auth_db)) as conn:
+        record = conn.execute(
+            "SELECT failures, lockouts FROM mfa_attempts WHERE action = 'verify'"
+        ).fetchall()
+    assert record == [(0, 1)]
+    refused = owner.post("/api/v1/auth/mfa/verify", json={"code": recovery_code})
+    assert refused.status_code == 429
+    assert int(refused.headers["Retry-After"]) > 0
 
 
 def test_unknown_email_login_runs_constant_work_pbkdf2_hash(

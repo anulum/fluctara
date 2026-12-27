@@ -42,3 +42,7 @@ reason = "Approved on 2026-12-25: the plans offer only what exists, and an exper
 [[removed]]
 name = "fluctara.platform.membership.TierLimits.__init__(api_requests_per_hour)"
 reason = "Approved on 2026-12-25: it stands one place earlier since the expert mode left the constructor."
+
+[[removed]]
+name = "fluctara.platform.mfa_attempt_guard.MFAAttemptGuard.record_failure"
+reason = "Removed on 2026-12-27 with the repair of the attempt limits: MFAAttemptGuard.claim counts a code before it is checked, so nothing may count it a second time."

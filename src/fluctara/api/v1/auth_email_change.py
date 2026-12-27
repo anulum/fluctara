@@ -92,7 +92,7 @@ def request_email_change(body: EmailChangeRequest, request: Request) -> dict[str
             headers={"X-Fluctara-Auth-Error": "step_up_failed"},
         ) from None
     guard = _guard()
-    retry = guard.retry_after(user.email)
+    retry = guard.claim(user.email)
     if retry > 0:
         _audit_event(request, "email_change_request", "locked", user_id=user_id)
         raise HTTPException(
@@ -101,7 +101,7 @@ def request_email_change(body: EmailChangeRequest, request: Request) -> dict[str
             headers={"Retry-After": str(retry)},
         ) from None
     if store.verify_password(user.email, body.password) is None:
-        locked_for = guard.record_failure(user.email)
+        locked_for = guard.retry_after(user.email)
         _audit_event(
             request,
             "email_change_request",

@@ -9,6 +9,14 @@
 
 from __future__ import annotations
 
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+from threading import Barrier
+
+import pytest
+
 from fluctara.platform.login_guard import BASE_LOCKOUT_S, MAX_FAILURES, LoginGuard
 
 
@@ -69,3 +77,56 @@ def test_accounts_are_independent() -> None:
         g.record_failure("victim@b.c")
     assert g.retry_after("victim@b.c") > 0
     assert g.retry_after("other@b.c") == 0
+
+
+def _record(path: Path) -> tuple[int, int, float]:
+    """Read the stored failures, lock-outs and end of the lock of the one account."""
+    with closing(sqlite3.connect(path)) as conn:
+        row = conn.execute("SELECT failures, lockouts, locked_until FROM login_attempts").fetchone()
+    return int(row[0]), int(row[1]), float(row[2])
+
+
+def test_the_limit_admits_no_attempt_after_the_last() -> None:
+    """Attempts are counted before the password is known to be wrong."""
+    g = _guard()
+    assert [g.claim("a@b.c") for _ in range(MAX_FAILURES)] == [0] * MAX_FAILURES
+    assert 0 < g.claim("a@b.c") <= BASE_LOCKOUT_S + 1
+
+
+def test_a_right_password_clears_the_attempt_that_would_have_locked() -> None:
+    g = _guard()
+    for _ in range(MAX_FAILURES):
+        g.claim("a@b.c")
+    g.record_success("a@b.c")
+    assert g.retry_after("a@b.c") == 0
+    assert g.claim("a@b.c") == 0
+
+
+def test_a_failure_that_arrives_during_a_lock_leaves_it_as_it_is(tmp_path: Path) -> None:
+    """A request that was under way when the lock began must not end it."""
+    path = tmp_path / "auth.db"
+    g = LoginGuard(path)
+    for _ in range(MAX_FAILURES):
+        g.record_failure("a@b.c")
+    locked = _record(path)
+    assert g.record_failure("a@b.c") > 0
+    assert g.claim("a@b.c") > 0
+    assert _record(path) == locked
+    assert g.retry_after("a@b.c") > 0
+    g.close()
+
+
+@pytest.mark.parametrize("stored", [True, False], ids=["file", "memory"])
+def test_attempts_that_arrive_together_share_one_limit(tmp_path: Path, stored: bool) -> None:
+    g = LoginGuard(tmp_path / "auth.db" if stored else ":memory:")
+    start = Barrier(4 * MAX_FAILURES)
+
+    def attempt(_: int) -> int:
+        start.wait(120)
+        return g.claim("a@b.c")
+
+    with ThreadPoolExecutor(start.parties) as pool:
+        waits = list(pool.map(attempt, range(start.parties)))
+    assert waits.count(0) == MAX_FAILURES
+    assert g.retry_after("a@b.c") > 0
+    g.close()
