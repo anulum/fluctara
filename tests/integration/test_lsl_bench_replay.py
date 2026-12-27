@@ -71,7 +71,7 @@ def test_real_pylsl_xml_channel_labels_unit_scaling_and_on_chunk() -> None:
         ch.append_child_value("unit", unit)
     outlet = pylsl.StreamOutlet(info)
 
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=0.4)
+    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=120.0)
     adapter.connect()
     frames: list[SignalFrame] = []
     chunks: list[tuple[list[list[float]], list[float], LslChunkClockState | None, int]] = []
@@ -123,7 +123,7 @@ def test_real_pylsl_irregular_markers_outlet_round_trip() -> None:
     info = pylsl.StreamInfo(name, "Markers", 1, 0.0, "string", f"{name}-src")
     outlet = pylsl.StreamOutlet(info)
 
-    adapter = LslMarkersAdapter(stream_type="Markers", name=name, resolve_timeout=0.4)
+    adapter = LslMarkersAdapter(stream_type="Markers", name=name, resolve_timeout=120.0)
     adapter.connect()
     events: list[EventFrame] = []
     got = threading.Event()
@@ -165,7 +165,7 @@ def capture() -> DeviceSessionCapture:
         firmware_version="v1.0.0",
         site_id="bench.integ",
         stream_type="EEG",
-        resolve_timeout_s=0.4,
+        resolve_timeout_s=120.0,
     )
 
 
@@ -412,7 +412,7 @@ def _record_until_shutdown() -> DeviceSessionCapture:
         unit_serial_sha256=unit_serial_digest("LSL-STOP-001"),
         firmware_version="v1",
         site_id="bench.close",
-        resolve_timeout_s=0.5,
+        resolve_timeout_s=120.0,
     )
 
 

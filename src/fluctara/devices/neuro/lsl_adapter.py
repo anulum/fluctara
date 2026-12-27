@@ -40,14 +40,11 @@ from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
-from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.errors import (
     STREAM_LOST_STALLED,
     STREAM_LOST_TRANSPORT_ERROR,
-    LocalHardwareRuntimeRequiredError,
 )
-from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.neuro.lsl_clock import (
     DEFAULT_TIME_CORRECTION_INTERVAL_S as DEFAULT_TIME_CORRECTION_INTERVAL_S,
@@ -57,6 +54,7 @@ from fluctara.devices.neuro.lsl_clock import (
 )
 from fluctara.devices.neuro.lsl_clock import MIN_CLOCK_UNCERTAINTY_NS as MIN_CLOCK_UNCERTAINTY_NS
 from fluctara.devices.neuro.lsl_clock import LslInletClock
+from fluctara.devices.neuro.lsl_discovery import DEFAULT_RESOLVE_TIMEOUT_S, LslDiscovery
 from fluctara.devices.neuro.lsl_frames import LslChunkClockState as LslChunkClockState
 from fluctara.devices.neuro.lsl_frames import (
     LslChunkSink,
@@ -80,8 +78,6 @@ from fluctara.devices.neuro.stream_polling import InletPolling
 DeviceSink = Callable[[SignalFrame], None]
 LossSink = Callable[[str], None]
 
-#: Default seconds to wait for a matching LSL stream to appear.
-_DEFAULT_RESOLVE_TIMEOUT_S = 5.0
 #: Seconds between inlet polls in the streaming loop.
 _POLL_INTERVAL_S = 0.01
 #: Non-blocking chunk pull — pacing is handled by the poll interval.
@@ -104,7 +100,7 @@ class LslAdapter:
         *,
         stream_type: str = "EEG",
         name: str | None = None,
-        resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
+        resolve_timeout: float = DEFAULT_RESOLVE_TIMEOUT_S,
         stall_timeout: float = _DEFAULT_STALL_TIMEOUT_S,
         time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> None:
@@ -113,8 +109,8 @@ class LslAdapter:
         Raises
         ------
         ValueError
-            If ``stall_timeout`` or ``time_correction_interval_s`` is not a positive,
-            finite number of seconds.
+            If ``resolve_timeout``, ``stall_timeout`` or ``time_correction_interval_s`` is not
+            a positive, finite number of seconds.
 
         Parameters
         ----------
@@ -124,7 +120,7 @@ class LslAdapter:
             Optional exact stream ``name`` to disambiguate several streams that
             share a type.
         resolve_timeout : float
-            Seconds to wait for a matching stream before :meth:`connect` fails.
+            Maximum seconds to search for a matching stream. Return as soon as one appears.
         stall_timeout : float
             Seconds the stream may deliver nothing before it is lost as stalled.
         time_correction_interval_s : float
@@ -137,7 +133,7 @@ class LslAdapter:
         self._stall_timeout = stall_timeout
         self._stream_type = stream_type
         self._name = name
-        self._resolve_timeout = resolve_timeout
+        self._discovery = LslDiscovery(resolve_timeout)
         self._inlet: Any = None
         self._sample_rate = 0.0
         self._connected = False
@@ -204,33 +200,28 @@ class LslAdapter:
         """Return parsed ``<desc>`` XML metadata from the last :meth:`connect`."""
         return self._metadata
 
-    def connect(self) -> None:
+    def connect(self, *, outlet_uid: str | None = None) -> None:
         """Resolve a matching LSL stream on a user-local runtime and open an inlet.
+
+        Parameters
+        ----------
+        outlet_uid : str | None
+            Require a specific running outlet instance in addition to the type and name.
+            A restarted publisher receives a different identifier.
 
         Raises
         ------
-        LocalHardwareRuntimeRequiredError
-            If the process runs under the hosted production profile where local LAN/LSL
-            transports are disabled.
         RuntimeError
-            If ``pylsl`` is unavailable, no stream matches ``stream_type`` (and ``name``
-            when given) within ``resolve_timeout``, or the matching stream has no positive,
-            finite nominal sample rate. Canonical frames need one, and an irregular-rate
-            stream would otherwise end the polling thread at its first chunk.
+            Local transports are disabled (``LocalHardwareRuntimeRequiredError``),
+            ``pylsl`` is unavailable or no stream matches all the filters within
+            ``resolve_timeout``. A matching stream must also have a positive,
+            finite nominal sample rate for canonical frames.
         """
-        if not local_hardware_transports_enabled():
-            raise LocalHardwareRuntimeRequiredError()
-        if not HAS_PYLSL:
-            raise RuntimeError(f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}")
-        streams = pylsl.resolve_streams(self._resolve_timeout)
-        matches = [s for s in streams if s.type() == self._stream_type]
-        if self._name is not None:
-            matches = [s for s in matches if s.name() == self._name]
-        if not matches:
+        matched = self._discovery.resolve(self._stream_type, self._name, outlet_uid=outlet_uid)
+        if matched is None:
             raise RuntimeError(
                 f"no LSL stream found for type={self._stream_type!r} name={self._name!r}"
             )
-        matched = matches[0]
         # No automatic recovery: a vanished source must surface as a loss, not as a
         # silently empty inlet that a closed loop would read as a quiet signal.
         inlet = pylsl.StreamInlet(matched, recover=False)

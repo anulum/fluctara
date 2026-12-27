@@ -15,7 +15,9 @@ import threading
 import time
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
+import pylsl
 import pytest
 
 from fluctara.contracts.frames import EventFrame, TimeOrigin, TimeRole
@@ -48,25 +50,15 @@ class _StubStreamInfo:
     def __init__(
         self,
         *,
-        stream_type: str = "Markers",
-        name: str = "ExpMarkers",
-        source_id: str = "exp-markers-1",
+        source_id: str,
         nominal_srate: float = 0.0,
         channel_count: int = 1,
         xml: str = "",
     ) -> None:
-        self._stream_type = stream_type
-        self._name = name
         self._source_id = source_id
         self.nominal_srate_val = nominal_srate
         self._channel_count = channel_count
         self._xml = xml
-
-    def type(self) -> str:
-        return self._stream_type
-
-    def name(self) -> str:
-        return self._name
 
     def source_id(self) -> str:
         return self._source_id
@@ -130,28 +122,22 @@ class _StubInlet(_NoTimeCorrectionInlet):
 
 
 class _StubPylsl:
-    """Typed ``pylsl`` transport shim for deterministic error and timeout tests."""
+    """Keep the existing inlet faults separate from native discovery and the local clock."""
+
+    local_clock = staticmethod(pylsl.local_clock)
 
     def __init__(
         self,
-        streams: list[_StubStreamInfo],
-        inlet_factory: Callable[[_StubStreamInfo], Any],
-        local_clock_val: float = 100.0,
+        stream: _StubStreamInfo,
+        inlet_factory: Callable[[_StubStreamInfo], _NoTimeCorrectionInlet],
     ) -> None:
-        self._streams = streams
+        self._stream = stream
         self._inlet_factory = inlet_factory
-        self._local_clock_val = local_clock_val
 
-    def resolve_streams(self, timeout: float = 1.0) -> list[_StubStreamInfo]:
-        del timeout
-        return list(self._streams)
-
-    def StreamInlet(self, info: _StubStreamInfo, recover: bool = False) -> Any:
-        del recover
-        return self._inlet_factory(info)
-
-    def local_clock(self) -> float:
-        return self._local_clock_val
+    def StreamInlet(self, info: pylsl.StreamInfo, recover: bool = False) -> _NoTimeCorrectionInlet:
+        assert not recover
+        assert info.source_id() == self._stream.source_id()
+        return self._inlet_factory(self._stream)
 
 
 def test_lsl_xml_security_and_modality_unit_normalisation() -> None:
@@ -388,21 +374,25 @@ def test_build_lsl_chunk_frame_warning_and_unverified_branches() -> None:
 
 def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> None:
     """Retain driver failure cases unavailable through an ordinary local publisher."""
+    source_id = f"exp-markers-{uuid4().hex}"
+    kind = f"Markers-{uuid4().hex}"
+    info = pylsl.StreamInfo("ExpMarkers", kind, 1, 0.0, "string", source_id)
+    outlet = pylsl.StreamOutlet(info)
     stream_info = _StubStreamInfo(
+        source_id=source_id,
         nominal_srate=-5.0,
         xml="<!DOCTYPE bad><info/>",
     )
 
     # A driver with no clock API cannot establish a source timestamp.
-    no_tc_info = _StubStreamInfo(nominal_srate=0.0)
+    no_tc_info = _StubStreamInfo(source_id=source_id, nominal_srate=0.0)
     monkeypatch.setattr(
         lsl_markers,
         "pylsl",
-        _StubPylsl([no_tc_info], lambda s: _NoTimeCorrectionInlet(s)),
+        _StubPylsl(no_tc_info, _NoTimeCorrectionInlet),
         raising=False,
     )
-    monkeypatch.setattr(lsl_markers, "HAS_PYLSL", True)
-    adapter_no_tc = LslMarkersAdapter(name="ExpMarkers")
+    adapter_no_tc = LslMarkersAdapter(stream_type=kind, name="ExpMarkers")
     adapter_no_tc.connect()
     ev_no_tc = adapter_no_tc.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
     assert ev_no_tc.time.role is TimeRole.HOST_RECEIVE
@@ -441,19 +431,22 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(
         lsl_markers,
         "pylsl",
-        _StubPylsl([stream_info], _make_step_inlet),
+        _StubPylsl(stream_info, _make_step_inlet),
         raising=False,
     )
 
     with pytest.raises(RuntimeError, match="invalid nominal_srate"):
-        LslMarkersAdapter(name="ExpMarkers").connect()
+        LslMarkersAdapter(stream_type=kind, name="ExpMarkers").connect()
 
     stream_info.nominal_srate_val = 0.0
-    adapter = LslMarkersAdapter(name="ExpMarkers", time_correction_interval_s=0.005)
+    adapter = LslMarkersAdapter(
+        stream_type=kind, name="ExpMarkers", time_correction_interval_s=0.005
+    )
     adapter.connect()
     assert adapter.is_connected is True
     assert adapter.metadata is not None
     assert adapter.stream_id == "lsl.markers:ExpMarkers"
+    assert adapter.metadata.source_id == outlet.get_info().source_id()
 
     events: list[EventFrame] = []
     lost = threading.Event()
@@ -493,12 +486,12 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         lsl_markers,
         "pylsl",
         _StubPylsl(
-            [stream_info],
+            stream_info,
             lambda s: _StubInlet(s, tc_fn=_nan_tc),
         ),
         raising=False,
     )
-    adapter2 = LslMarkersAdapter(name=None)
+    adapter2 = LslMarkersAdapter(stream_type=kind, name=None)
     adapter2.connect()
     try:
         event = adapter2.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)

@@ -42,6 +42,7 @@ from fluctara.contracts.device_bench import (
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink
 from fluctara.devices.bench.lsl_codec import LSL_CHANNEL_PREFIX, lsl_stream_capture_from_metadata
+from fluctara.devices.bench.lsl_synthetic import open_synthetic_outlet, publish_synthetic_samples
 from fluctara.devices.bench.procedures import procedure_for
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -327,38 +328,6 @@ def _pylsl_version() -> str:
         return "unknown"
 
 
-def _run_synthetic_lsl_outlet(
-    *,
-    stream_name: str,
-    stream_type: str,
-    stop: threading.Event,
-    ready: threading.Event,
-) -> None:
-    """Publish a deterministic 2-channel 256 Hz LSL outlet for bench rehearsal."""
-    import pylsl
-
-    info = pylsl.StreamInfo(
-        stream_name, stream_type, 2, 256.0, pylsl.cf_float32, f"{stream_name}-src"
-    )
-    desc = info.desc()
-    desc.append_child_value("manufacturer", "FluctaraBenchSynthetic")
-    desc.append_child_value("model", stream_name)
-    channels = desc.append_child("channels")
-    for label in ("Fp1", "Fp2"):
-        ch = channels.append_child("channel")
-        ch.append_child_value("label", label)
-        ch.append_child_value("type", "EEG")
-        ch.append_child_value("unit", "V")
-    outlet = pylsl.StreamOutlet(info)
-    ready.set()
-    phase = 0
-    while not stop.is_set():
-        chunk = [[(phase + i) * 1e-6, -(phase + i) * 1e-6] for i in range(8)]
-        outlet.push_chunk(chunk)
-        phase += 8
-        stop.wait(0.03125)
-
-
 def record_lsl_session(
     device_type: DeviceType,
     *,
@@ -376,7 +345,7 @@ def record_lsl_session(
 ) -> DeviceSessionCapture:
     """Record one bench session from an LSL stream into a sealed ``lsl_chunk_f64le`` capture.
 
-    When ``synthetic=True``, spins up an in-process synthetic ``pylsl.StreamOutlet``
+    When ``synthetic=True``, the recording thread supplies its own LSL outlet
     and seals the capture with :attr:`CaptureAuthority.SYNTHETIC_FIXTURE` under
     ``pylsl.synthetic_outlet`` so it can never earn a passing verdict.
     """
@@ -385,25 +354,6 @@ def record_lsl_session(
     bench = procedure_for(device_type, DeviceTransport.LSL_LOCAL, tier)
     if not HAS_PYLSL:
         raise RuntimeError(f"pylsl is required for LSL bench sessions. {INSTALL_DEVICE_PACKAGES}")
-
-    synth_stop = threading.Event()
-    synth_thread: threading.Thread | None = None
-    effective_name = stream_name
-    if synthetic:
-        effective_name = stream_name or f"fluctara-bench-lsl-{uuid4().hex[:8]}"
-        ready = threading.Event()
-        synth_thread = threading.Thread(
-            target=_run_synthetic_lsl_outlet,
-            kwargs={
-                "stream_name": effective_name,
-                "stream_type": stream_type,
-                "stop": synth_stop,
-                "ready": ready,
-            },
-            daemon=True,
-        )
-        synth_thread.start()
-        ready.wait(2.0)
 
     target = BenchTarget(
         device_type=device_type.value,
@@ -433,13 +383,17 @@ def record_lsl_session(
                 recorder.add_lifecycle(LifecycleKind.DISCONNECTED, arrival_ns=time.monotonic_ns())
                 ended.set()
 
+    synthetic_name = (stream_name or f"fluctara-bench-lsl-{uuid4().hex[:8]}") if synthetic else None
     adapter = LslAdapter(
         stream_type=stream_type,
-        name=effective_name,
+        name=synthetic_name or stream_name,
         resolve_timeout=resolve_timeout_s,
     )
+    # Validate the request before advertising anything. This session owns
+    # only its generated outlet, even if another device uses the same name.
+    outlet = open_synthetic_outlet(synthetic_name, stream_type) if synthetic_name else None
     try:
-        adapter.connect()
+        adapter.connect(outlet_uid=outlet.get_info().uid() if outlet is not None else None)
         metadata = adapter.metadata
         assert metadata is not None
         lsl_stream = lsl_stream_capture_from_metadata(metadata)
@@ -454,14 +408,15 @@ def record_lsl_session(
                     record_frame(frame)
 
         adapter.start_stream(on_frame, close_once, on_chunk=on_chunk)
-        ended.wait(duration_s)
+        if outlet is None:
+            ended.wait(duration_s)
+        else:
+            publish_synthetic_samples(outlet, ended, duration_s)
     finally:
         with contextlib.suppress(Exception):
             adapter.disconnect()
+        del outlet
         close_once()
-        synth_stop.set()
-        if synth_thread is not None:
-            synth_thread.join(timeout=2.0)
     return recorder.seal(
         capture_id=capture_id,
         target=target,

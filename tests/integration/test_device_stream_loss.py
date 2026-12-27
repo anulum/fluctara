@@ -46,8 +46,6 @@ from tests.unit._device_events import at_entry
 
 SYNTHETIC_BOARD = BoardIds.SYNTHETIC_BOARD.value
 WAIT_S = 120.0
-#: ``pylsl.resolve_streams`` always waits its whole timeout, so keep it short.
-RESOLVE_S = 2.0
 
 
 def _synthetic_board_device() -> DeviceInfo:
@@ -269,7 +267,7 @@ def _stream_until_a_frame(adapter: LslAdapter, outlet: pylsl.StreamOutlet, losse
 def test_a_vanished_lsl_source_ends_the_stream_once() -> None:
     """Deleting the outlet is one reported transport loss; the inlet does not wait it out."""
     outlet, name = _lsl_outlet(100.0)
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=RESOLVE_S)
+    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=WAIT_S)
     adapter.connect()
     losses = _Losses()
     _stream_until_a_frame(adapter, outlet, losses)
@@ -286,7 +284,7 @@ def test_a_vanished_lsl_source_ends_the_stream_once() -> None:
 def test_a_silent_regular_rate_lsl_source_is_lost_as_stalled() -> None:
     """An outlet that stays open but stops pushing is lost once its stall bound passes."""
     outlet, name = _lsl_outlet(100.0)
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=RESOLVE_S, stall_timeout=0.5)
+    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=WAIT_S, stall_timeout=0.5)
     adapter.connect()
     losses = _Losses()
     _stream_until_a_frame(adapter, outlet, losses)
@@ -302,7 +300,7 @@ def test_a_silent_regular_rate_lsl_source_is_lost_as_stalled() -> None:
 def test_an_lsl_loss_without_a_listener_is_still_recorded() -> None:
     """With no ``on_lost``, a stalled stream still ends and records its reason."""
     outlet, name = _lsl_outlet(100.0)
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=RESOLVE_S, stall_timeout=0.3)
+    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=WAIT_S, stall_timeout=0.3)
     adapter.connect()
     frames = threading.Event()
     adapter.start_stream(lambda _frame: frames.set())
@@ -320,7 +318,7 @@ def test_an_lsl_loss_without_a_listener_is_still_recorded() -> None:
 def test_an_lsl_loss_handler_may_disconnect_from_the_polling_thread() -> None:
     """``on_lost`` runs on the polling thread; disconnecting there neither blocks nor fails."""
     outlet, name = _lsl_outlet(100.0)
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=RESOLVE_S, stall_timeout=0.3)
+    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=WAIT_S, stall_timeout=0.3)
     adapter.connect()
     losses = _Losses()
 
@@ -344,7 +342,7 @@ def test_an_lsl_loss_handler_may_disconnect_from_the_polling_thread() -> None:
 def test_an_irregular_rate_lsl_source_is_refused_at_connect() -> None:
     """A stream without a nominal rate cannot become canonical frames, so connect refuses it."""
     outlet, name = _lsl_outlet(pylsl.IRREGULAR_RATE)
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=RESOLVE_S)
+    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=WAIT_S)
     with pytest.raises(RuntimeError, match="no nominal sample rate"):
         adapter.connect()
     assert not adapter.is_connected

@@ -25,7 +25,6 @@ from collections.abc import Callable
 from typing import Any, SupportsInt, cast
 from uuid import uuid4
 
-from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import (
     EventFrame,
     PrivacyClass,
@@ -37,16 +36,13 @@ from fluctara.contracts.frames import (
     TimeRole,
     TypedValue,
 )
-from fluctara.devices.errors import (
-    STREAM_LOST_TRANSPORT_ERROR,
-    LocalHardwareRuntimeRequiredError,
-)
-from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
+from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
 from fluctara.devices.neuro.lsl_clock import (
     DEFAULT_TIME_CORRECTION_INTERVAL_S,
     MIN_CLOCK_UNCERTAINTY_NS,
     LslInletClock,
 )
+from fluctara.devices.neuro.lsl_discovery import DEFAULT_RESOLVE_TIMEOUT_S, LslDiscovery
 from fluctara.devices.neuro.lsl_runtime import HAS_PYLSL as HAS_PYLSL
 from fluctara.devices.neuro.lsl_runtime import TRANSPORT_ERRORS
 from fluctara.devices.neuro.lsl_runtime import pylsl as pylsl
@@ -61,7 +57,6 @@ from fluctara.devices.neuro.stream_polling import InletPolling
 MarkerEventSink = Callable[[EventFrame], None]
 LossSink = Callable[[str], None]
 
-_DEFAULT_RESOLVE_TIMEOUT_S = 5.0
 _POLL_INTERVAL_S = 0.01
 
 
@@ -101,7 +96,7 @@ class LslMarkersAdapter:
         *,
         stream_type: str = "Markers",
         name: str | None = None,
-        resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
+        resolve_timeout: float = DEFAULT_RESOLVE_TIMEOUT_S,
         time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> None:
         """Configure irregular marker inlet parameters without resolving yet.
@@ -113,7 +108,8 @@ class LslMarkersAdapter:
         name : str | None
             Optional exact stream ``name`` filter.
         resolve_timeout : float
-            Seconds to wait for a matching LSL stream in :meth:`connect`.
+            Maximum seconds to search for a matching stream. A non-positive or non-finite
+            interval raises ``ValueError``.
         time_correction_interval_s : float
             Seconds between periodic ``inlet.time_correction()`` refreshes.
             A non-positive or non-finite interval raises ``ValueError``.
@@ -121,7 +117,7 @@ class LslMarkersAdapter:
         self._clock = LslInletClock(time_correction_interval_s)
         self._stream_type = stream_type
         self._name = name
-        self._resolve_timeout = resolve_timeout
+        self._discovery = LslDiscovery(resolve_timeout)
         self._inlet: Any = None
         self._connected = False
         self._polling = InletPolling()
@@ -166,19 +162,11 @@ class LslMarkersAdapter:
 
     def connect(self) -> None:
         """Resolve a matching irregular LSL marker stream on a user-local runtime."""
-        if not local_hardware_transports_enabled():
-            raise LocalHardwareRuntimeRequiredError()
-        if not HAS_PYLSL:
-            raise RuntimeError(f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}")
-        streams = pylsl.resolve_streams(self._resolve_timeout)
-        matches = [s for s in streams if s.type() == self._stream_type]
-        if self._name is not None:
-            matches = [s for s in matches if s.name() == self._name]
-        if not matches:
+        matched = self._discovery.resolve(self._stream_type, self._name)
+        if matched is None:
             raise RuntimeError(
                 f"no LSL marker stream found for type={self._stream_type!r} name={self._name!r}"
             )
-        matched = matches[0]
         inlet = pylsl.StreamInlet(matched, recover=False)
         info = inlet.info()
         rate = float(info.nominal_srate())

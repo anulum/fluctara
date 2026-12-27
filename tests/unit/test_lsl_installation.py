@@ -35,7 +35,7 @@ if __name__ == "__main__":
         try:
             inlet.connect()
         except RuntimeError as exc:
-            assert str(exc).startswith("pylsl not installed.")
+            assert str(exc) == f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}"
         else:
             raise AssertionError("The inlet accepted a missing driver")
         inlet.disconnect()

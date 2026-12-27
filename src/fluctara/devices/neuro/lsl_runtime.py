@@ -11,6 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from fluctara.config import local_hardware_transports_enabled
+from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
+from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
+
 if TYPE_CHECKING:
     import pylsl as pylsl
 else:
@@ -30,3 +34,19 @@ TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
 CLOCK_TIMEOUT_ERRORS: tuple[type[Exception], ...] = (
     (pylsl.util.TimeoutError, TimeoutError) if HAS_PYLSL else (TimeoutError,)
 )
+
+
+def require_local_lsl() -> None:
+    """Check access to the native driver before discovery or synthetic publication.
+
+    Raises
+    ------
+    LocalHardwareRuntimeRequiredError
+        This process cannot open local hardware transports.
+    RuntimeError
+        The LSL package or its native library is unavailable.
+    """
+    if not local_hardware_transports_enabled():
+        raise LocalHardwareRuntimeRequiredError()
+    if not HAS_PYLSL:
+        raise RuntimeError(f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}")
