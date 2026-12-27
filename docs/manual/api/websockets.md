@@ -42,7 +42,9 @@ All endpoints return `{"type": "error", "msg": "..."}` for unknown actions.
 the plan the socket accepts, sends an `error` frame with the code
 `membership_required`, the `feature` and its `minimum_tier`, and closes
 with 1008; do not reconnect. `/ws/closedloop` stays open and refuses `start` of
-the own loop, and `ingest` once the plan of a running loop has ended. `start` with `demo: true` is open. A frame `membership_unavailable`
+the own loop. When the plan of a running loop ends, the loop stops, and the
+next `ingest`, or `ingest_frame` on `/ws/devices`, is refused with the same
+frame. `start` with `demo: true` is open. A frame `membership_unavailable`
 with close code 1013 means that the plan could not be confirmed; try again
 later.
 

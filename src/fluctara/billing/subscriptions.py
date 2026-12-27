@@ -558,8 +558,10 @@ class SubscriptionBilling:
             # asked wins: the entry read before the call is no longer served.
             with self._subscription_cache_lock:
                 still_current = self._subscription_generation.get(user_id, 0) == generation
-            if still_current and cached is not None and _paid_period_lasts(cached[1]):
-                return cached[1]
+                if still_current and cached is not None and _paid_period_lasts(cached[1]):
+                    # Keep it for the usual time, so that not every read waits for the outage.
+                    self._subscription_cache[user_id] = (time.monotonic(), cached[1])
+                    return cached[1]
             raise
         with self._subscription_cache_lock:
             if answer is None:

@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.closedloop_ocular import router as ocular_router
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
+from fluctara.api.v1.loop_plan import remember_paid_loop
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.closedloop.provider import get_coordinator
 from fluctara.safety.flight_recorder import flight_bundle_count, remember_flight_bundle
@@ -39,6 +40,7 @@ def start_closedloop(user_id: str = Depends(get_current_user_id)) -> Any:
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
     coord.start()
+    remember_paid_loop(coord)
     return {"status": "started"}
 
 

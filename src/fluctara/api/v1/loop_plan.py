@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Plan behind a running closed loop
+"""End a closed loop on own readings when the plan that opened it ends.
+
+The start of the loop asks for the plan, and :func:`remember_paid_loop` keeps that run.
+Readings reach the loop over two sockets and may come many times a second, so
+:func:`loop_refusal` asks again at most every ten seconds and beside the readings: none of
+them waits for the payment provider. A guided session runs the same coordinator without this
+plan, so a run that was not started as the paid loop is never refused here.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from weakref import WeakKeyDictionary
+
+from fluctara.api.v1.plan_access import account_tier, plan_refusal, refusal_frame
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.provider import discard_coordinator, get_coordinator
+from fluctara.platform.paid_routes import PAID_ROUTES
+
+ASK_AGAIN_S = 10.0
+
+_FEATURE = PAID_ROUTES["WS", "/ws/closedloop"]
+_CHECKS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fluctara-loop-plan")
+
+
+@dataclass
+class _PaidRun:
+    """One run that a plan opened, and the last question about that plan."""
+
+    generation: int
+    asked_at: float
+    asked: Future[dict[str, str] | None] | None = None
+
+
+_runs: WeakKeyDictionary[ClosedLoopCoordinator, _PaidRun] = WeakKeyDictionary()
+_lock = threading.Lock()
+
+
+def remember_paid_loop(coordinator: ClosedLoopCoordinator) -> None:
+    """Keep that the present run of a coordinator was opened by a plan.
+
+    Parameters
+    ----------
+    coordinator : ClosedLoopCoordinator
+        The account's own coordinator, just started after its plan was confirmed.
+    """
+    run = _PaidRun(coordinator.command_generation, time.monotonic())
+    with _lock:
+        _runs[coordinator] = run
+
+
+def _ask(user_id: str) -> dict[str, str] | None:
+    """Read the plan of the account as it is now."""
+    return refusal_frame(lambda: plan_refusal(_FEATURE, account_tier(user_id)))
+
+
+def _last_answer(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, str] | None:
+    """Return an answer that has arrived since the last reading, or ask when it is time."""
+    generation = coordinator.command_generation
+    now = time.monotonic()
+    with _lock:
+        run = _runs.get(coordinator)
+        if run is None or run.generation != generation:
+            return None
+        if run.asked is not None and run.asked.done():
+            answer, run.asked = run.asked.result(), None
+            return answer
+        if run.asked is None and now - run.asked_at >= ASK_AGAIN_S:
+            run.asked_at, run.asked = now, _CHECKS.submit(_ask, user_id)
+        return None
+
+
+def loop_refusal(user_id: str) -> dict[str, str] | None:
+    """Stop the paid loop of an account whose plan has ended, and say so once.
+
+    A plan that cannot be confirmed does not end a loop that runs: it was confirmed at the
+    start, and the next question follows ten seconds later.
+
+    Parameters
+    ----------
+    user_id : str
+        Account whose reading has arrived.
+
+    Returns
+    -------
+    dict[str, str] | None
+        The ``membership_required`` error frame when the loop was stopped now, or None
+        when the reading may go on.
+    """
+    coordinator = get_coordinator(user_id)
+    if not coordinator.is_running:
+        return None
+    answer = _last_answer(user_id, coordinator)
+    if answer is None or answer["code"] != "membership_required":
+        return None
+    coordinator.stop()
+    # Nothing may start this run again with the engines that the plan had opened.
+    discard_coordinator(user_id)
+    return answer

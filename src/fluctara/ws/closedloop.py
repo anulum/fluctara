@@ -23,12 +23,12 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from fluctara.api.v1.device_allowance import SensorSources
+from fluctara.api.v1.loop_plan import loop_refusal, remember_paid_loop
 from fluctara.api.v1.plan_access import plan_frame
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import (
-    discard_coordinator,
     get_coordinator,
     get_demo_coordinator,
 )
@@ -336,7 +336,8 @@ async def closedloop_stream(ws: WebSocket) -> None:
     drops the account's own coordinator, also stops the loop an open socket drives. ``start``
     chooses the connection's loop: with ``demo: true`` the demonstration coordinator, fed only by
     ``demo_ingest``; otherwise the account's own, fed by ``ingest``. The own loop asks for the
-    plan again with every reading, so it ends with the membership.
+    plan again while it runs (:func:`~fluctara.api.v1.loop_plan.loop_refusal`), so it ends with
+    the membership.
     """
     user_id = await authenticate_ws(ws)
     if user_id is None:
@@ -367,6 +368,8 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 except RuntimeError:
                     await ws.send_json({"type": "error", "msg": "Rust engine not available"})
                     continue
+                if not demo:
+                    remember_paid_loop(coord)
                 if generation_protocol:
                     await ws.send_json({"type": "started", "command_generation": start_gen})
                 else:
@@ -523,16 +526,10 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 )
 
             elif action == "ingest":
-                if not demo and coord.is_running:
-                    unpaid = await plan_frame(ws, user_id)
-                    if unpaid is not None:
-                        if unpaid["code"] == "membership_required":
-                            # The plan ended while the loop ran: nothing may start it again
-                            # with the engines that the plan had opened.
-                            await _offload(_stop_coord, coord)
-                            discard_coordinator(user_id)
-                        await ws.send_json(unpaid)
-                        continue
+                unpaid = await _offload(loop_refusal, user_id)
+                if unpaid is not None:
+                    await ws.send_json(unpaid)
+                    continue
                 if _carries_reading(msg):
                     refusal = await _offload(biometric_choice_refusal_reason, user_id)
                     if refusal is not None:

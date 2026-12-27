@@ -44,6 +44,10 @@ class PolarState:
     #: A change waits for this event; a test that clears it sets it again.
     answers: Event = field(default_factory=Event)
     asked: Event = field(default_factory=Event)
+    #: Questions about the customer. They wait for ``readable`` and fail while ``unreadable``.
+    reads: int = 0
+    readable: Event = field(default_factory=Event)
+    unreadable: bool = False
     changes: list[dict[str, object]] = field(default_factory=list)
 
     def subscription(self) -> dict[str, object]:
@@ -62,6 +66,7 @@ class PolarState:
     def __post_init__(self) -> None:
         """Answer at once unless a test asks for a slow provider."""
         self.answers.set()
+        self.readable.set()
 
 
 @contextmanager
@@ -71,6 +76,11 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             polar = customers[self.path.split("/")[4]]
+            polar.reads += 1
+            polar.readable.wait(timeout=120)
+            if polar.unreadable:
+                self._answer(503, {"error": "ServerError"})
+                return
             active = polar.known and not polar.ended
             subscriptions = [polar.subscription()] if active else []
             self._answer(200, {"id": "customer-1", "active_subscriptions": subscriptions})

@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Tests of the plan behind a running closed loop
+"""A closed loop on own readings lasts as long as its plan, and no reading waits for the plan.
+
+The loops run in the real service. The plan is asked for every ten seconds, so each test
+sends readings for a little longer than that.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
+
+from fluctara.api.v1 import billing
+from fluctara.billing.subscriptions import SubscriptionBilling
+from fluctara.closedloop.provider import get_coordinator
+from fluctara.platform.auth import create_token, get_auth_secret
+from tests.integration.test_ws_devices import _live_ble_rr_frame_payload
+from tests.membership_provider import PolarState, membership_provider
+from tests.paid_membership import join_plan, own_billing
+
+ACCOUNT = "loop-member"
+HANG_S = 120.0
+ASK_AGAIN_S = 10.0
+
+
+@pytest.fixture
+def member(
+    app: FastAPI, grant_biometrics: Callable[[str], None], tmp_path: Path
+) -> Iterator[TestClient]:
+    """Sign in an account that allows its readings, on a billing store of its own."""
+    grant_biometrics(ACCOUNT)
+    with own_billing(tmp_path):
+        client = TestClient(app)
+        client.headers["Authorization"] = f"Bearer {create_token(ACCOUNT, get_auth_secret())}"
+        yield client
+
+
+def _socket(client: TestClient, path: str) -> WebSocketTestSession:
+    """Open one of the two sockets that feed the loop."""
+    return client.websocket_connect(f"{path}?token={create_token(ACCOUNT, get_auth_secret())}")
+
+
+def _read(socket: WebSocketTestSession, path: str) -> dict[str, Any]:
+    """Send one reading over the socket and return the answer."""
+    if path == "/ws/devices":
+        socket.send_json({"action": "ingest_frame", "frame": _live_ble_rr_frame_payload()})
+    else:
+        socket.send_json({"action": "ingest", "data": {}})
+    answer: dict[str, Any] = socket.receive_json()
+    return answer
+
+
+def _read_until(
+    socket: WebSocketTestSession, path: str, enough: Callable[[dict[str, Any]], bool]
+) -> dict[str, Any]:
+    """Send readings, about ten a second, until one answer or the time is enough."""
+    hang = time.monotonic() + HANG_S
+    while time.monotonic() < hang:
+        answer = _read(socket, path)
+        if enough(answer):
+            return answer
+        assert answer["type"] in {"ingested", "frame_ingested"}
+        time.sleep(0.1)
+    raise AssertionError("the loop never came to the expected state")
+
+
+@pytest.mark.parametrize("path", ["/ws/closedloop", "/ws/devices"])
+def test_a_running_loop_ends_with_its_plan(member: TestClient, tmp_path: Path, path: str) -> None:
+    """The loop stops whichever socket feeds it, and the refusal is told once."""
+    join_plan(ACCOUNT)
+    ended = tmp_path / "ended"
+    ended.mkdir()
+    assert member.post("/api/v1/closedloop/start").status_code == 200
+    with _socket(member, path) as socket:
+        accepted = _read(socket, path)["type"]
+        with own_billing(ended):  # the store of an account whose membership is over
+            refused = _read_until(socket, path, lambda answer: answer["type"] == "error")
+            assert not get_coordinator(ACCOUNT).is_running
+            assert _read(socket, path)["type"] == accepted
+    assert (refused["code"], refused["feature"]) == ("membership_required", "tab:biofeedback")
+
+
+def test_a_loop_that_no_plan_opened_is_not_ended_by_it(member: TestClient) -> None:
+    """A guided session runs the same coordinator on every plan."""
+    get_coordinator(ACCOUNT).start()
+    enough = time.monotonic() + ASK_AGAIN_S + 2.0
+    with _socket(member, "/ws/closedloop") as socket:
+        _read_until(socket, "/ws/closedloop", lambda _: time.monotonic() > enough)
+    assert get_coordinator(ACCOUNT).is_running
+
+
+def test_no_reading_waits_for_a_silent_provider(member: TestClient, tmp_path: Path) -> None:
+    """The loop goes on beside an open question, and also after one without an answer."""
+    path, polar = "/ws/closedloop", PolarState(product="test-pro")
+    store = tmp_path / "polar"
+    store.mkdir()
+    with (
+        membership_provider({ACCOUNT: polar}) as address,
+        own_billing(
+            store,
+            POLAR_ACCESS_TOKEN="local-provider-test",
+            POLAR_API_BASE=address,
+            POLAR_PRODUCT_PRO_MONTHLY="test-pro",
+        ),
+        _socket(member, path) as socket,
+    ):
+        socket.send_json({"action": "start"})
+        assert socket.receive_json()["type"] == "started"
+        assert polar.reads == 1
+        billing.billing_engine().invalidate_subscription(ACCOUNT)
+        polar.readable.clear()
+
+        _read_until(socket, path, lambda _: polar.reads == 2)
+        assert [_read(socket, path)["type"] for _ in range(20)] == ["ingested"] * 20
+        _read_until(socket, path, lambda _: polar.reads == 3)
+
+        polar.readable.set()
+        assert get_coordinator(ACCOUNT).is_running
+        socket.send_json({"action": "stop"})
+        assert socket.receive_json()["type"] == "stopped"
+
+
+def test_an_outage_is_not_waited_for_at_every_read(tmp_path: Path) -> None:
+    """The kept answer is served for its usual time before the provider is asked again."""
+    kept_for = 1.0
+    polar = PolarState()
+    with (
+        membership_provider({ACCOUNT: polar}) as address,
+        own_billing(
+            tmp_path,
+            POLAR_ACCESS_TOKEN="local-provider-test",
+            POLAR_API_BASE=address,
+            POLAR_PRODUCT_PREMIUM_MONTHLY="test-premium",
+        ),
+    ):
+        engine = SubscriptionBilling(subscription_cache_ttl_s=kept_for)
+        paid = engine.get_subscription(ACCOUNT)
+        polar.unreadable = True
+        time.sleep(kept_for * 1.1)
+        started, before = time.monotonic(), polar.reads
+        assert [engine.get_subscription(ACCOUNT) for _ in range(50)] == [paid] * 50
+        questions = polar.reads - before
+        assert 1 <= questions <= 1 + (time.monotonic() - started) / kept_for

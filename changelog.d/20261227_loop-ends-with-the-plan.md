@@ -10,5 +10,7 @@ Fluctara — End of a plan during a session
 
 # Fixed (2026-12-27 — end of a plan during a session)
 
-- A running closed loop on own readings ends when its membership ends. Until
-  now the plan was checked only at the start.
+- A running closed loop on own readings ends when its membership ends, also
+  when the readings arrive over the device socket. Until now the plan was
+  checked only at the start. The check runs beside the readings, and an
+  outage at the payment provider does not end a running loop.

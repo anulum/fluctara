@@ -22,6 +22,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from fluctara.api.v1.device_allowance import SensorSources
+from fluctara.api.v1.loop_plan import loop_refusal
 from fluctara.api.v1.privacy import (
     biometric_choice_given,
     biometric_choice_refusal_reason,
@@ -121,11 +122,13 @@ def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> f
 def _frame_refusal(
     user_id: str, frame: SignalFrame, sources: SensorSources | None
 ) -> dict[str, str] | None:
-    """Refuse a frame without the biometric choice, then one from a sensor beyond the plan."""
+    """Refuse a frame without the biometric choice, beyond the plan, or for an ended loop."""
     choice = biometric_choice_refusal_reason(user_id)
     if choice is not None:
         return biometric_choice_required_frame(choice)
     unplanned = None if sources is None else sources.refusal(frame.source)
+    if unplanned is None:
+        unplanned = loop_refusal(user_id)
     return None if unplanned is None else {**unplanned, "stream_id": frame.stream_id}
 
 
@@ -424,6 +427,23 @@ def _handle_action(
     return [{"type": "error", "msg": f"Unknown action: {action}"}], False
 
 
+def _answer_command(
+    mgr: DeviceOrchestrator,
+    user_id: str,
+    msg: dict[str, Any],
+    owned_device_ids: set[str],
+    sources: SensorSources,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Dispatch one message with a database session of its own; runs outside the event loop."""
+    from fluctara.db.engine import get_session
+    from fluctara.devices.capability import CapabilityDiscoveryService
+
+    with get_session() as db:
+        return _handle_action(
+            mgr, user_id, msg, owned_device_ids, CapabilityDiscoveryService(db), sources
+        )
+
+
 async def _receive_command(ws: WebSocket) -> dict[str, Any] | None:
     """Decode one text command and report framing errors without ending the stream."""
     event = await ws.receive()
@@ -491,21 +511,10 @@ async def devices_stream(ws: WebSocket) -> None:
             msg = await _receive_command(ws)
             if msg is None:
                 continue
-            from fluctara.db.engine import get_session
-            from fluctara.devices.capability import CapabilityDiscoveryService
-
-            db = get_session()
-            try:
-                responses, start_drain = _handle_action(
-                    mgr,
-                    user_id,
-                    msg,
-                    owned_device_ids,
-                    CapabilityDiscoveryService(db),
-                    sources,
-                )
-            finally:
-                db.close()
+            # A device, the database or the payment provider may answer slowly.
+            responses, start_drain = await asyncio.to_thread(
+                _answer_command, mgr, user_id, msg, owned_device_ids, sources
+            )
             for response in responses:
                 await ws.send_json(response)
             if start_drain and (drain_task is None or drain_task.done()):
