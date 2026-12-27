@@ -25,6 +25,8 @@ from fluctara.clinicalvalidation.research_export_compat import (
 from tests.integration.test_research_export_selection import BASE, usage
 from tests.integration.test_research_export_selection import owner as owner
 
+pytestmark = pytest.mark.usefixtures("pro_members")
+
 
 @pytest.mark.parametrize("format_name", ["json", "csv", "excel"])
 @pytest.mark.parametrize("level", ["pseudonymized", "full"])
