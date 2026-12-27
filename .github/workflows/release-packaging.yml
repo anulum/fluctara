@@ -125,7 +125,7 @@ jobs:
     if: github.event.repository.visibility == 'public'
     needs: [release-source-distributions, release-native-wheels]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       artifact-id: ${{ steps.verified.outputs.artifact-id }}
     steps:

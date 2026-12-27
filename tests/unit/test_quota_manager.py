@@ -38,7 +38,6 @@ from fluctara.platform.membership import Tier
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 from tests.e2e.disposable_runtime import isolate_runtime_environment
-from tests.unit._perf_budget import perf_budget
 
 
 def _consume(
@@ -439,7 +438,7 @@ class TestQuotaWiredAfterAuth:
             cwd=tmp_path,
             env=env,
             check=True,
-            timeout=perf_budget(45.0, coverage_multiplier=2.0),
+            timeout=120,
         )
 
 

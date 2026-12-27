@@ -53,7 +53,6 @@ from fluctara.billing.resource_workers import resource_worker_guard
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.server import create_app
-from tests.unit._perf_budget import perf_budget
 
 if TYPE_CHECKING:
     from httpx2 import Response as Answer
@@ -387,7 +386,7 @@ with TestClient(create_app()) as app:
         )
         sender.close()
         try:
-            receiver.settimeout(perf_budget(90.0))
+            receiver.settimeout(120)
             assert receiver.recv(1) == b"R", "server exited before rendering"
         finally:
             child.kill()

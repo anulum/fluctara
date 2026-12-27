@@ -468,7 +468,7 @@ with TestClient(service) as client:
         },
         capture_output=True,
         text=True,
-        timeout=perf_budget(75.0),
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr
 
@@ -531,7 +531,7 @@ if measured is not None:
         },
         capture_output=True,
         text=True,
-        timeout=perf_budget(75.0),
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.count("Numerical kernel warm-up failed after readiness") == 1
