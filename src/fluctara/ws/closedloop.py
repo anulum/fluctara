@@ -28,10 +28,7 @@ from fluctara.api.v1.plan_access import plan_frame
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
-from fluctara.closedloop.provider import (
-    get_coordinator,
-    get_demo_coordinator,
-)
+from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 router = APIRouter()
@@ -328,6 +325,53 @@ async def _start_choice(
     return demo, generation
 
 
+def _acknowledge(coord: ClosedLoopCoordinator, msg: dict[str, Any]) -> dict[str, Any]:
+    """Record the client's acknowledgement of a frequency command and return the answer to it."""
+    generation = msg.get("command_generation")
+    target_hz = msg.get("target_hz")
+    command_id = msg.get("command_id")
+    if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+        return {
+            "type": "error",
+            "msg": "command_ack.command_generation must be a non-negative integer",
+        }
+    if command_id is not None and (
+        isinstance(command_id, bool) or not isinstance(command_id, int) or command_id < 1
+    ):
+        return {"type": "error", "msg": "command_ack.command_id must be a positive integer"}
+    if (
+        isinstance(target_hz, bool)
+        or not isinstance(target_hz, int | float)
+        or not math.isfinite(float(target_hz))
+        or float(target_hz) <= 0.0
+    ):
+        return {"type": "error", "msg": "command_ack.target_hz must be a positive number"}
+    accepted, current = coord.record_command_ack(generation, float(target_hz))
+    reply: dict[str, Any] = {
+        "type": "command_ack",
+        "accepted": accepted,
+        "command_generation": current,
+    }
+    if command_id is not None:
+        reply["command_id"] = command_id
+    if accepted:
+        reply["target_hz"] = float(target_hz)
+    return reply
+
+
+def _ingest_refusal(user_id: str, msg: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the frame that refuses an ``ingest`` message, or ``None`` when the loop takes it.
+
+    The plan of a running loop is asked first, then the biometric choice for a message that
+    carries a reading.
+    """
+    unpaid = loop_refusal(user_id)
+    if unpaid is not None or not _carries_reading(msg):
+        return unpaid
+    withheld = biometric_choice_refusal_reason(user_id)
+    return None if withheld is None else biometric_choice_required_frame(withheld)
+
+
 @router.websocket("/ws/closedloop")
 async def closedloop_stream(ws: WebSocket) -> None:
     """Drive the caller's own closed loop, or a demonstration loop; the account owns both.
@@ -383,50 +427,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                     await ws.send_json({"type": "stopped"})
 
             elif action == "command_ack":
-                ack_gen = msg.get("command_generation")
-                ack_hz = msg.get("target_hz")
-                ack_cmd_id = msg.get("command_id")
-                if isinstance(ack_gen, bool) or not isinstance(ack_gen, int) or ack_gen < 0:
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": "command_ack.command_generation must be a non-negative integer",
-                        }
-                    )
-                    continue
-                if ack_cmd_id is not None and (
-                    isinstance(ack_cmd_id, bool)
-                    or not isinstance(ack_cmd_id, int)
-                    or ack_cmd_id < 1
-                ):
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": "command_ack.command_id must be a positive integer",
-                        }
-                    )
-                    continue
-                if (
-                    isinstance(ack_hz, bool)
-                    or not isinstance(ack_hz, int | float)
-                    or not math.isfinite(float(ack_hz))
-                    or float(ack_hz) <= 0.0
-                ):
-                    await ws.send_json(
-                        {"type": "error", "msg": "command_ack.target_hz must be a positive number"}
-                    )
-                    continue
-                accepted, cur_gen = await _offload(coord.record_command_ack, ack_gen, float(ack_hz))
-                reply: dict[str, Any] = {
-                    "type": "command_ack",
-                    "accepted": accepted,
-                    "command_generation": cur_gen,
-                }
-                if ack_cmd_id is not None:
-                    reply["command_id"] = ack_cmd_id
-                if accepted:
-                    reply["target_hz"] = float(ack_hz)
-                await ws.send_json(reply)
+                await ws.send_json(await _offload(_acknowledge, coord, msg))
 
             elif action == "status":
                 status_payload = await _offload(coord.status)
@@ -526,15 +527,10 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 )
 
             elif action == "ingest":
-                unpaid = await _offload(loop_refusal, user_id)
-                if unpaid is not None:
-                    await ws.send_json(unpaid)
+                refused = await _offload(_ingest_refusal, user_id, msg)
+                if refused is not None:
+                    await ws.send_json(refused)
                     continue
-                if _carries_reading(msg):
-                    refusal = await _offload(biometric_choice_refusal_reason, user_id)
-                    if refusal is not None:
-                        await ws.send_json(biometric_choice_required_frame(refusal))
-                        continue
                 if "frame" in msg and msg["frame"] is not None:
                     from fluctara.contracts.frames import SignalFrame
                     from fluctara.devices.sensor_projector import SensorProjectorRefusalError
