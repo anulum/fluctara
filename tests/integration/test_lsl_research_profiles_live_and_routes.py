@@ -10,18 +10,19 @@
 from __future__ import annotations
 
 import math
-import threading
-import time
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pylsl
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
 from fluctara.devices.neuro.lsl_profiles import (
     LSL_RESEARCH_PROFILES,
     MIN_CLOCK_UNCERTAINTY_NS,
+    LslAcquiredWindow,
+    LslResearchProfile,
     acquire_lsl_profile_window,
 )
 from fluctara.platform.auth import create_token
@@ -37,6 +38,8 @@ def _make_outlet(
     channels: list[tuple[str, str, str]],
     source_id: str,
     channel_count_override: int | None = None,
+    channel_format: int = pylsl.cf_float32,
+    nominal_srate_hz: float = 100.0,
 ) -> pylsl.StreamOutlet:
     """Create a real in-process pylsl.StreamOutlet carrying structured <desc> XML."""
     ch_count = channel_count_override if channel_count_override is not None else len(channels)
@@ -44,8 +47,8 @@ def _make_outlet(
         name=name,
         type=stream_type,
         channel_count=ch_count,
-        nominal_srate=100.0,
-        channel_format=pylsl.cf_float32,
+        nominal_srate=nominal_srate_hz,
+        channel_format=channel_format,
         source_id=source_id,
     )
     desc = info.desc()
@@ -65,6 +68,22 @@ def _make_outlet(
     return pylsl.StreamOutlet(info)
 
 
+def _acquire_published(
+    outlet: pylsl.StreamOutlet,
+    source_id: str,
+    samples: list[tuple[list[float], float]],
+) -> LslAcquiredWindow:
+    """Send each timestamped sample once, after the real inlet subscribes."""
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        window = worker.submit(
+            acquire_lsl_profile_window, source_id, sample_count=len(samples), timeout_s=120
+        )
+        assert outlet.wait_for_consumers(120)
+        for row, timestamp in samples:
+            outlet.push_sample(row, timestamp=timestamp)
+        return window.result(timeout=120)
+
+
 def test_acquire_lsl_profile_window_live_outlet_scaling_and_clock_sync() -> None:
     """Live pylsl.StreamOutlet scales mV -> uV and degF -> Cel with time_correction() applied."""
     source_id = f"fluctara-liveamp-{uuid4().hex[:10]}"
@@ -76,40 +95,74 @@ def test_acquire_lsl_profile_window_live_outlet_scaling_and_clock_sync() -> None
         channels=[("Cz", "mV", "EEG"), ("SkinTemp", "degF", "Temp")],
         source_id=source_id,
     )
-    stop = threading.Event()
-
-    def _pusher() -> None:
-        while not stop.is_set():
-            outlet.push_sample([0.05, 98.6])
-            time.sleep(0.01)
-
-    thread = threading.Thread(target=_pusher, daemon=True)
-    thread.start()
-    try:
-        window = acquire_lsl_profile_window(source_id, sample_count=4, timeout_s=60.0)
-    finally:
-        stop.set()
-        thread.join(timeout=120)
+    samples = [([0.05, 98.6], 100.0 + i / 100) for i in range(4)]
+    window = _acquire_published(outlet, source_id, samples)
 
     assert window.stream.matched_profile_id == "brain_products_liveamp"
     assert window.clock_uncertainty_ns == MIN_CLOCK_UNCERTAINTY_NS
     assert math.isfinite(window.clock_offset_s)
-    assert len(window.corrected_timestamps_s) == 4
+    assert window.corrected_timestamps_s == tuple(
+        timestamp + window.clock_offset_s for _, timestamp in samples
+    )
     assert len(window.scaled_samples) == 4
     for ch0_uv, ch1_cel in window.scaled_samples:
         assert ch0_uv == pytest.approx(50.0, abs=1e-2)
         assert ch1_cel == pytest.approx(37.0, abs=1e-2)
 
 
-def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("profile", LSL_RESEARCH_PROFILES, ids=lambda profile: profile.profile_id)
+def test_acquisition_maps_each_research_profile_on_a_local_outlet(
+    profile: LslResearchProfile,
 ) -> None:
-    """Hosted refusal, argument checks, missing/silent outlets, and bad samples fail closed."""
-    monkeypatch.setenv("FLUCTARA_LOCAL_HARDWARE_ENABLED", "0")
-    with pytest.raises(LocalHardwareRuntimeRequiredError):
-        acquire_lsl_profile_window("any-source")
-    monkeypatch.delenv("FLUCTARA_LOCAL_HARDWARE_ENABLED", raising=False)
+    """Check the declared stream layout, SI conversion and sample times for each profile."""
+    source_id = f"fluctara-{profile.profile_id}-{uuid4().hex}"
+    labels = [f"Ch{i + 1}" for i in range(profile.min_channels)]
+    outlet = _make_outlet(
+        name=profile.model,
+        stream_type=profile.primary_modality,
+        manufacturer=profile.manufacturer,
+        montage=profile.montage_scheme,
+        channels=[(label, "mV", profile.primary_modality) for label in labels],
+        source_id=source_id,
+        nominal_srate_hz=profile.nominal_srate_hz,
+    )
+    first = [(i + 1) / 8 for i in range(profile.min_channels)]
+    samples = [(first, 91.5), ([-v for v in first], 91.5 + 1 / profile.nominal_srate_hz)]
+    window = _acquire_published(outlet, source_id, samples)
 
+    stream = window.stream
+    assert stream.matched_profile_id == profile.profile_id
+    assert stream.manufacturer == profile.manufacturer
+    assert stream.montage_scheme == profile.montage_scheme
+    assert stream.nominal_srate_hz == profile.nominal_srate_hz
+    assert [c.label for c in stream.channels] == labels
+    assert all(c.channel_type == profile.primary_modality for c in stream.channels)
+    assert all(c.ucum_unit == "uV" and c.location_mm == (10, 20, 30) for c in stream.channels)
+    expected = tuple(125.0 * (i + 1) for i in range(profile.min_channels))
+    assert window.scaled_samples == (expected, tuple(-v for v in expected))
+    assert math.isfinite(window.clock_offset_s)
+    assert window.corrected_timestamps_s == tuple(
+        timestamp + window.clock_offset_s for _, timestamp in samples
+    )
+
+
+def test_acquisition_refuses_incomplete_metadata_before_waiting_for_data() -> None:
+    """An XML channel without a label must fail even if its outlet stays silent."""
+    source_id = f"fluctara-incomplete-{uuid4().hex}"
+    _outlet = _make_outlet(
+        name="LiveAmp",
+        stream_type="EEG",
+        manufacturer="Brain Products",
+        montage="10-20",
+        channels=[("Cz", "mV", "EEG"), (" ", "mV", "EEG")],
+        source_id=source_id,
+    )
+    with pytest.raises(ValueError, match="channel 1 is missing a non-empty <label>"):
+        acquire_lsl_profile_window(source_id, sample_count=1, timeout_s=120)
+
+
+def test_acquisition_rejects_invalid_window_arguments() -> None:
+    """Refuse invalid arguments without trying to resolve an outlet."""
     with pytest.raises(ValueError, match="source_id"):
         acquire_lsl_profile_window("   ")
     with pytest.raises(ValueError, match="sample_count"):
@@ -117,11 +170,12 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
     with pytest.raises(ValueError, match="timeout_s"):
         acquire_lsl_profile_window("src", timeout_s=0.0)
 
-    # Non-existent stream times out
+
+def test_acquisition_distinguishes_absent_and_silent_streams() -> None:
+    """Exercise the resolution and pull deadlines independently."""
     with pytest.raises(TimeoutError, match="No LSL stream resolved"):
         acquire_lsl_profile_window(f"absent-{uuid4().hex[:8]}", timeout_s=0.15)
 
-    # Silent stream (exists but never pushes samples) times out on pull
     silent_id = f"fluctara-silent-{uuid4().hex[:10]}"
     _silent_outlet = _make_outlet(
         name="BioSemi-Silent",
@@ -134,7 +188,9 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
     with pytest.raises(TimeoutError, match="Timed out pulling sample"):
         acquire_lsl_profile_window(silent_id, sample_count=1, timeout_s=1.0)
 
-    # Channel-count mismatch between numeric stream and XML descriptor
+
+def test_acquisition_requires_one_channel_descriptor_per_sample_value() -> None:
+    """Refuse a real two-channel sample with only one channel in the XML."""
     mismatch_id = f"fluctara-mismatch-{uuid4().hex[:10]}"
     mismatch_outlet = _make_outlet(
         name="BIOPAC-Mismatch",
@@ -145,47 +201,78 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
         source_id=mismatch_id,
         channel_count_override=2,
     )
-    stop_m = threading.Event()
+    with pytest.raises(ValueError, match="XML channel count"):
+        _acquire_published(mismatch_outlet, mismatch_id, [([1.0, 2.0], 125.0)])
 
-    def _push_mismatch() -> None:
-        while not stop_m.is_set():
-            mismatch_outlet.push_sample([1.0, 2.0])
-            time.sleep(0.01)
 
-    t_m = threading.Thread(target=_push_mismatch, daemon=True)
-    t_m.start()
-    try:
-        with pytest.raises(ValueError, match="XML channel count"):
-            acquire_lsl_profile_window(mismatch_id, sample_count=1, timeout_s=60.0)
-    finally:
-        stop_m.set()
-        t_m.join(timeout=120)
-
-    # Non-finite sample value refused fail closed
-    nan_id = f"fluctara-nan-{uuid4().hex[:10]}"
-    nan_outlet = _make_outlet(
-        name="BioSemi-NaN",
+@pytest.mark.parametrize(
+    ("value", "unit", "channel_format", "timestamp", "reason"),
+    [
+        (math.nan, "uV", pylsl.cf_float32, 24.0, "Non-finite LSL sample value on channel 'A1'"),
+        (
+            sys.float_info.max,
+            "mV",
+            pylsl.cf_double64,
+            24.0,
+            "Non-finite LSL sample value on channel 'A1'",
+        ),
+        (
+            -sys.float_info.max,
+            "V",
+            pylsl.cf_double64,
+            24.0,
+            "Non-finite LSL sample value on channel 'A1'",
+        ),
+        (0.25, "mV", pylsl.cf_float32, math.nan, "Non-finite corrected LSL sample timestamp"),
+        (0.25, "mV", pylsl.cf_double64, math.inf, "Non-finite corrected LSL sample timestamp"),
+        (0.25, "mV", pylsl.cf_double64, -math.inf, "Non-finite corrected LSL sample timestamp"),
+    ],
+    ids=[
+        "nan-sample",
+        "overflow-mV",
+        "overflow-V",
+        "nan-time",
+        "infinite-time",
+        "negative-infinite-time",
+    ],
+)
+def test_acquisition_rejects_nonfinite_measurements_in_the_window(
+    value: float, unit: str, channel_format: int, timestamp: float, reason: str
+) -> None:
+    """A bad second sample must invalidate the window, including after unit conversion."""
+    source_id = f"fluctara-invalid-{uuid4().hex[:10]}"
+    outlet = _make_outlet(
+        name="BioSemi-Invalid",
         stream_type="EEG",
         manufacturer="BioSemi",
         montage="ABC-radial",
-        channels=[("A1", "uV", "EEG")],
-        source_id=nan_id,
+        channels=[("A1", unit, "EEG")],
+        source_id=source_id,
+        channel_format=channel_format,
     )
-    stop_n = threading.Event()
+    with pytest.raises(ValueError, match=reason):
+        _acquire_published(outlet, source_id, [([1.0], 23.0), ([value], timestamp)])
 
-    def _push_nan() -> None:
-        while not stop_n.is_set():
-            nan_outlet.push_sample([float("nan")])
-            time.sleep(0.01)
 
-    t_n = threading.Thread(target=_push_nan, daemon=True)
-    t_n.start()
-    try:
-        with pytest.raises(ValueError, match="Non-finite LSL sample"):
-            acquire_lsl_profile_window(nan_id, sample_count=1, timeout_s=60.0)
-    finally:
-        stop_n.set()
-        t_n.join(timeout=120)
+def test_acquisition_preserves_finite_extremes_and_signed_timestamps() -> None:
+    """Keep representable values in channel order and correct each supplied timestamp once."""
+    source_id = f"fluctara-finite-{uuid4().hex[:10]}"
+    outlet = _make_outlet(
+        name="BioSemi-Finite",
+        stream_type="EEG",
+        manufacturer="BioSemi",
+        montage="ABC-radial",
+        channels=[("A1", "uV", "EEG"), ("A2", "mV", "EEG")],
+        source_id=source_id,
+        channel_format=pylsl.cf_double64,
+    )
+    limit = sys.float_info.max
+    samples = [([-limit, 0.125], -3.0), ([limit, -0.25], 12.5)]
+    window = _acquire_published(outlet, source_id, samples)
+    assert window.scaled_samples == ((-limit, 125.0), (limit, -250.0))
+    assert window.corrected_timestamps_s == tuple(
+        timestamp + window.clock_offset_s for _, timestamp in samples
+    )
 
 
 def test_lsl_profiles_rest_routes_auth_automap_and_refusals() -> None:

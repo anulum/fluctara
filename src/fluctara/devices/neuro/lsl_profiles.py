@@ -35,7 +35,7 @@ from __future__ import annotations
 import html
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from fluctara.config import local_hardware_transports_enabled
@@ -825,6 +825,23 @@ def parse_lsl_desc_xml(
     )
 
 
+def _scale_lsl_sample(
+    sample: Sequence[float | str], channels: tuple[LslChannelDescriptor, ...]
+) -> tuple[float, ...]:
+    """Check the sample width and convert each reading to its channel's canonical unit."""
+    if len(sample) != len(channels):
+        raise ValueError(
+            f"LSL sample channel count {len(sample)} != XML channel count {len(channels)}"
+        )
+    row: list[float] = []
+    for raw, channel in zip(sample, channels, strict=True):
+        value = float(raw) * channel.scale_to_ucum + channel.offset_to_ucum
+        if not math.isfinite(value):
+            raise ValueError(f"Non-finite LSL sample value on channel {channel.label!r}")
+        row.append(value)
+    return tuple(row)
+
+
 def acquire_lsl_profile_window(
     source_id: str,
     *,
@@ -858,9 +875,10 @@ def acquire_lsl_profile_window(
     LocalHardwareRuntimeRequiredError
         Acquisition requires a local hardware runtime.
     TimeoutError
-        The requested LSL stream could not be resolved in time.
+        The stream could not be resolved or a sample did not arrive in time.
     ValueError
-        The source identifier or acquisition window is invalid.
+        The source identifier, window or channel metadata is invalid, a sample
+        has the wrong width, or a scaled value or corrected timestamp is non-finite.
     """
     if not local_hardware_transports_enabled():
         raise LocalHardwareRuntimeRequiredError()
@@ -885,23 +903,16 @@ def acquire_lsl_profile_window(
 
         corrected_ts: list[float] = []
         scaled_rows: list[tuple[float, ...]] = []
-        expected_ch = len(mapped.channels)
         for _ in range(sample_count):
             sample, raw_ts = inlet.pull_sample(timeout=timeout_s)
             if sample is None or raw_ts is None:
                 raise TimeoutError(f"Timed out pulling sample from LSL stream {source_id!r}")
-            if len(sample) != expected_ch:
-                raise ValueError(
-                    f"LSL sample channel count {len(sample)} != XML channel count {expected_ch}"
-                )
-            row: list[float] = []
-            for raw_val, ch_desc in zip(sample, mapped.channels, strict=True):
-                numeric = float(raw_val)
-                if not math.isfinite(numeric):
-                    raise ValueError(f"Non-finite LSL sample value on channel {ch_desc.label!r}")
-                row.append(numeric * ch_desc.scale_to_ucum + ch_desc.offset_to_ucum)
-            scaled_rows.append(tuple(row))
-            corrected_ts.append(float(raw_ts) + clock_offset_s)
+            row = _scale_lsl_sample(sample, mapped.channels)
+            corrected = float(raw_ts) + clock_offset_s
+            if not math.isfinite(corrected):
+                raise ValueError("Non-finite corrected LSL sample timestamp")
+            scaled_rows.append(row)
+            corrected_ts.append(corrected)
     finally:
         inlet.close_stream()
 
