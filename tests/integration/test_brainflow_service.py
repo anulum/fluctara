@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.brainflow_installation import INSTALLATIONS, check_installation
+from tests.device_driver_installation import INSTALLATIONS, check_installation
 
 
 @pytest.mark.parametrize("installation", INSTALLATIONS)
@@ -28,6 +28,7 @@ def test_driver_refusals_through_both_interfaces(tmp_path: Path, installation: s
         tmp_path,
         installation,
         __file__,
+        driver="brainflow",
         timeout=120,
         FLUCTARA_DB_URL=sqlite_url_for_path(tmp_path / "service.db"),
         FLUCTARA_RIGHTS_DB_PATH=str(tmp_path / "rights.db"),

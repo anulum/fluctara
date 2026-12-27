@@ -39,7 +39,8 @@ from fluctara.contracts.device_bench import (
     LifecycleKind,
     PayloadEncoding,
 )
-from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink, lsl_chunk_sink
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink
 from fluctara.devices.bench.lsl_codec import LSL_CHANNEL_PREFIX, lsl_stream_capture_from_metadata
 from fluctara.devices.bench.procedures import procedure_for
 from fluctara.devices.catalog import (
@@ -444,11 +445,15 @@ def record_lsl_session(
         lsl_stream = lsl_stream_capture_from_metadata(metadata)
         recorder.add_lifecycle(LifecycleKind.CONNECTED, arrival_ns=time.monotonic_ns())
         channel_id = f"{LSL_CHANNEL_PREFIX}{stream_type.strip().lower() or 'sample'}"
-        adapter.start_stream(
-            recorder.add_frame,
-            close_once,
-            on_chunk=lsl_chunk_sink(recorder, channel=channel_id, start_ns=start_ns),
-        )
+        record_frame, on_chunk = recorder.lsl_recording_sinks(channel=channel_id)
+
+        def on_frame(frame: SignalFrame) -> None:
+            """Finish a write before disconnect, or ignore a frame completed afterwards."""
+            with closing:
+                if not ended.is_set():
+                    record_frame(frame)
+
+        adapter.start_stream(on_frame, close_once, on_chunk=on_chunk)
         ended.wait(duration_s)
     finally:
         with contextlib.suppress(Exception):

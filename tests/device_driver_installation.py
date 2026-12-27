@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — BrainFlow dependency isolation
+# Fluctara — Optional device driver installations
 """Run an independent interpreter with a specified part of the installed SDK missing."""
 
 from __future__ import annotations
@@ -14,22 +14,25 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal
 
 import coverage
 
+Driver = Literal["brainflow", "pylsl"]
 INSTALLATIONS = ("absent", "metadata-only", "missing-library", "unversioned")
 
 
-def _search_path(folder: Path, installation: str) -> str:
+def _search_path(folder: Path, driver: Driver, installation: str) -> str:
     """Build an isolated dependency path without modifying the installed SDK."""
+    metadata = f"{driver}-*.dist-info"
     paths = []
     for index, entry in enumerate(sys.path):
         root = Path(entry).resolve()
-        if (root / "brainflow").is_dir() or any(root.glob("brainflow-*.dist-info")):
+        if (root / driver).is_dir() or any(root.glob(metadata)):
             view = folder / str(index)
             view.mkdir()
             for item in root.iterdir():
-                if item.name == "brainflow" and installation != "unversioned":
+                if item.name == driver and installation != "unversioned":
                     if installation == "missing-library":
                         # Keep the installed Python loader, withholding only its native libraries.
                         package = view / item.name
@@ -37,9 +40,7 @@ def _search_path(folder: Path, installation: str) -> str:
                         for source in item.glob("*.py"):
                             shutil.copyfile(source, package / source.name)
                     continue
-                if installation in {"absent", "unversioned"} and item.match(
-                    "brainflow-*.dist-info"
-                ):
+                if installation in {"absent", "unversioned"} and item.match(metadata):
                     continue
                 (view / item.name).symlink_to(item, target_is_directory=item.is_dir())
             root = view
@@ -52,13 +53,14 @@ def check_installation(
     installation: str,
     script: str,
     *,
+    driver: Driver,
     timeout: int,
     **settings: str,
 ) -> str:
     """Run the checks in a child that cannot see the parent's imports or reopen site-packages."""
     if installation not in INSTALLATIONS:
         raise ValueError(installation)
-    env = {**os.environ, **settings, "PYTHONPATH": _search_path(folder, installation)}
+    env = {**os.environ, **settings, "PYTHONPATH": _search_path(folder, driver, installation)}
     command = [sys.executable, "-B", "-P", "-S"]
     measured = coverage.Coverage.current()
     if measured is not None:

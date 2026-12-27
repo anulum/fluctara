@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import math
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -71,6 +72,7 @@ class CaptureRecorder:
         payload: bytes,
         arrival_ns: int,
         device_counter: int | None = None,
+        decoded_frame: SignalFrame | None = None,
     ) -> None:
         """Record one transport payload as the next packet.
 
@@ -84,12 +86,15 @@ class CaptureRecorder:
             Host monotonic arrival time in nanoseconds.
         device_counter : int | None
             The device's own counter for the payload, when its protocol has one.
+        decoded_frame : SignalFrame | None
+            When supplied, commit its decoded digest with the packet under the same lock.
 
         Notes
         -----
         ``ValueError`` — When the arrival precedes the capture start.
         """
         relative = self._relative(arrival_ns)
+        digest = decoded_content_digest(decoded_frame) if decoded_frame is not None else None
         with self._lock:
             self._packets.append(
                 CapturedPacket(
@@ -100,6 +105,8 @@ class CaptureRecorder:
                     device_counter=device_counter,
                 )
             )
+            if digest is not None:
+                self._frame_digests.append(digest)
 
     def add_frame(self, frame: SignalFrame) -> None:
         """Record the decoded-content digest of the next frame the adapter built.
@@ -112,6 +119,51 @@ class CaptureRecorder:
         digest = decoded_content_digest(frame)
         with self._lock:
             self._frame_digests.append(digest)
+
+    def lsl_recording_sinks(
+        self, *, channel: str
+    ) -> tuple[Callable[[SignalFrame], None], LslChunkSink]:
+        """Pair each LSL frame with the raw chunk that produced it.
+
+        A single inlet calls the raw hook first and the frame hook second on
+        the same worker. Stopping the subscription between them can cancel
+        the frame. Defer writing the packet until the frame arrives so a
+        sealed recording cannot include a packet without its digest.
+
+        Parameters
+        ----------
+        channel : str
+            Packet channel identifier for this subscription.
+
+        Returns
+        -------
+        tuple[Callable[[SignalFrame], None], LslChunkSink]
+            Frame callback and raw chunk hook for one LSL subscription.
+        """
+        pending: tuple[list[list[float]], list[float], LslChunkClockState | None, int] | None = None
+
+        def receive_chunk(
+            raw: list[list[float]],
+            timestamps: list[float],
+            clock: LslChunkClockState | None,
+            arrival_ns: int,
+        ) -> None:
+            nonlocal pending
+            pending = raw, timestamps, clock, arrival_ns
+
+        def receive_frame(frame: SignalFrame) -> None:
+            nonlocal pending
+            assert pending is not None
+            raw, timestamps, clock, arrival_ns = pending
+            pending = None
+            self.add_packet(
+                channel=channel,
+                payload=encode_lsl_chunk_payload(raw, timestamps, clock, start_ns=self._start_ns),
+                arrival_ns=arrival_ns,
+                decoded_frame=frame,
+            )
+
+        return receive_frame, receive_chunk
 
     def add_lifecycle(self, kind: LifecycleKind, *, arrival_ns: int) -> None:
         """Record one connection lifecycle event.
