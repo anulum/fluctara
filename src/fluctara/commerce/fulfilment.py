@@ -10,16 +10,18 @@
 from __future__ import annotations
 
 import hashlib
+import sqlite3
 import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from sqlalchemy import and_, or_
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from fluctara.commerce.provider import CommerceProvider, CommerceProviderError
+from fluctara.commerce.purchase_access import PurchaseAccessError
 from fluctara.commerce.store import (
     CommerceConflictError,
     CommerceNotFoundError,
@@ -344,8 +346,14 @@ class CommerceFulfilment:
                     else ProviderEvent.model_validate_json(row.event_json)
                 )
                 state = self._process_row(row, event)
-            except CommerceProviderError as exc:
-                state = self._defer(row, exc)
+            except (CommerceProviderError, PurchaseAccessError) as exc:
+                self._db.rollback()
+                state = self._defer(row, str(exc))
+            except (SQLAlchemyError, sqlite3.Error) as exc:
+                # One entry that the database refuses does not stop the others. The text of
+                # such an error can name values of the customer, so only its kind is kept.
+                self._db.rollback()
+                state = self._defer(row, type(exc).__name__)
             if state is JournalState.PROCESSED or state is JournalState.IGNORED:
                 processed += 1
             elif state is JournalState.RETRY:
@@ -434,14 +442,39 @@ class CommerceFulfilment:
                 else:
                     self._purchase_access.revoke_from_refund(row.merchant_id, event)
             self._mark_checkout_succeeded(row.merchant_id, event.provider_checkout_id)
-            return self._finish(row, JournalState.PROCESSED)
+            state = self._finish(row, JournalState.PROCESSED)
         except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
-            return self._defer(row, exc)
+            return self._defer(row, str(exc))
+        if target is PaymentState.CAPTURED:
+            self._apply_waiting_refunds(row.merchant_id, event.order_id)
+        return state
 
-    def _defer(self, row: CommerceProviderEventRecord, exc: Exception) -> JournalState:
+    def _apply_waiting_refunds(self, merchant_id: str, order_id: str) -> None:
+        """Apply the refunds of an order that arrived before its payment was recorded.
+
+        The provider has its answer for them and does not send them again, so without this the
+        buyer would keep the access until an operator finishes the entries.
+        """
+        waiting = (
+            self._db.query(CommerceProviderEventRecord)
+            .filter(
+                CommerceProviderEventRecord.merchant_id == merchant_id,
+                CommerceProviderEventRecord.order_id == order_id,
+                CommerceProviderEventRecord.event_type == "order.refunded",
+                CommerceProviderEventRecord.state.in_(
+                    [JournalState.RETRY.value, JournalState.DEAD_LETTER.value]
+                ),
+            )
+            .order_by(CommerceProviderEventRecord.received_at)
+            .all()
+        )
+        for row in waiting:
+            self._process_row(row, ProviderEvent.model_validate_json(row.event_json))
+
+    def _defer(self, row: CommerceProviderEventRecord, reason: str) -> JournalState:
         """Record the failure and schedule a retry or move the exhausted event to dead letters."""
         row.retry_count += 1
-        row.last_error = str(exc)[:512]
+        row.last_error = reason[:512]
         if row.retry_count >= MAX_RETRIES:
             row.state = JournalState.DEAD_LETTER
             row.next_retry_at = None

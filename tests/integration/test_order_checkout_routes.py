@@ -13,6 +13,7 @@ import base64
 import hashlib
 import json
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -309,16 +310,24 @@ def test_checkout_and_operations_are_owner_scoped() -> None:
     assert replay.json()["checkout_id"] == checkout_id
 
 
-def _interrupted_payment(client: TestClient) -> tuple[str, dict[str, object]]:
-    """Deliver a paid event while the entitlement table is missing, then bring the table back."""
-    order_id, _ = _start(client)
-    event = _event(event_id="evt-cut", event_type="order.paid", order_id=order_id, paid=True)
+@contextmanager
+def _database_refuses() -> Iterator[None]:
+    """Take the entitlement table away, so that the database refuses what a payment writes."""
     with _engine.begin() as connection:
         connection.exec_driver_sql("ALTER TABLE commerce_entitlements RENAME TO set_aside")
-    with pytest.raises(OperationalError):
+    try:
+        yield
+    finally:
+        with _engine.begin() as connection:
+            connection.exec_driver_sql("ALTER TABLE set_aside RENAME TO commerce_entitlements")
+
+
+def _interrupted_payment(client: TestClient) -> tuple[str, dict[str, object]]:
+    """Deliver a paid event that stops between its journal entry and its processing."""
+    order_id, _ = _start(client)
+    event = _event(event_id="evt-cut", event_type="order.paid", order_id=order_id, paid=True)
+    with _database_refuses(), pytest.raises(OperationalError):
         _signed_post(client, event)
-    with _engine.begin() as connection:
-        connection.exec_driver_sql("ALTER TABLE set_aside RENAME TO commerce_entitlements")
     with _Session() as db:
         assert db.query(CommerceProviderEventRecord).one().state == "received"
     assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
@@ -358,6 +367,27 @@ def test_an_operator_finishes_an_interrupted_payment_after_five_minutes() -> Non
     assert len(view["entitlements"]) == 1
 
 
+def test_an_entry_that_the_database_refuses_does_not_stop_the_recovery() -> None:
+    """The next entry is finished, and the refused one keeps the kind of the error only."""
+    alice = _as("alice")
+    order_id, _ = _interrupted_payment(alice)
+    created = _event(event_id="evt-new", event_type="order.created", order_id=order_id, paid=False)
+    assert _signed_post(alice, created).json()["state"] == "ignored"
+    with _Session() as db:
+        for row in db.query(CommerceProviderEventRecord):
+            row.state = "received"
+            row.received_at -= timedelta(minutes=6)
+        db.commit()
+
+    with _database_refuses():
+        result = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
+
+    assert result.json() == {"examined": 2, "processed": 1, "retried": 1, "dead_lettered": 0}
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).filter_by(event_id="evt-cut").one()
+        assert (row.state, row.last_error) == ("retry", "OperationalError")
+
+
 def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
     alice = _as("alice")
     order_id, _ = _start(alice)
@@ -393,7 +423,8 @@ def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
     assert retried.json()["retried"] == 1
 
 
-def test_refund_delivered_before_paid_recovers_after_capture() -> None:
+def test_a_refund_delivered_before_the_payment_is_applied_with_it() -> None:
+    """The provider does not send the refund again, so nobody else would end the access."""
     alice = _as("alice")
     order_id, _ = _start(alice)
     base_time = datetime.now(UTC)
@@ -416,11 +447,7 @@ def test_refund_delivered_before_paid_recovers_after_capture() -> None:
     assert _signed_post(alice, paid).json()["state"] == "processed"
     with _Session() as db:
         row = db.query(CommerceProviderEventRecord).filter_by(event_id="evt-refund").one()
-        row.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
-        db.commit()
-    recovery = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
-    assert recovery.status_code == 200
-    assert recovery.json()["processed"] == 1
+        assert (row.state, row.last_error) == ("processed", "")
     view = alice.get(f"/api/v1/orders/{order_id}").json()
     assert view["order"]["state"] == "refunded"
     assert view["entitlements"][0]["state"] == "refunded"
