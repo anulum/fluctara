@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — LSL acquisition runtime settings
-"""Exercise the local hardware requirement before any optional driver import."""
+# Fluctara — LSL runtime settings
+"""Check that hosted runtimes refuse local streams before checking driver availability."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
+from fluctara.devices.neuro.lsl_adapter import LslAdapter, LslStimulusOutlet
+from fluctara.devices.neuro.lsl_markers import LslMarkersAdapter
 from fluctara.devices.neuro.lsl_profiles import acquire_lsl_profile_window
 from tests.device_driver_installation import check_installation
 
@@ -40,4 +42,10 @@ if __name__ == "__main__":
     assert find_spec("pylsl") is None
     with pytest.raises(LocalHardwareRuntimeRequiredError):
         acquire_lsl_profile_window("any-source")
+    for inlet in (LslAdapter(), LslMarkersAdapter()):
+        with pytest.raises(LocalHardwareRuntimeRequiredError):
+            inlet.connect()
+        assert not inlet.is_connected
+    with pytest.raises(LocalHardwareRuntimeRequiredError):
+        LslStimulusOutlet().open()
     assert "pylsl" not in sys.modules

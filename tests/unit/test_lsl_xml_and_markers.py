@@ -11,21 +11,16 @@ shared LSL chunk frame construction, and irregular ``Markers`` ``EventFrame`` em
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 import threading
 import time
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
 from fluctara.contracts.frames import EventFrame, TimeOrigin, TimeRole
 from fluctara.devices.bench.lsl_codec import REPLAY_HOST_BASE_NS
-from fluctara.devices.errors import (
-    STREAM_LOST_TRANSPORT_ERROR,
-    LocalHardwareRuntimeRequiredError,
-)
+from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.neuro import lsl_markers
 from fluctara.devices.neuro.lsl_frames import LslChunkClockState, build_lsl_chunk_frame
@@ -392,45 +387,13 @@ def test_build_lsl_chunk_frame_warning_and_unverified_branches() -> None:
 
 
 def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cover ``LslMarkersAdapter`` guards, field mapping, clock sync, and transport loss."""
-    with pytest.raises(ValueError, match="time_correction_interval_s"):
-        LslMarkersAdapter(time_correction_interval_s=0.0)
-
-    # Exercise all scalar, numeric-vector, mixed, and non-finite payload branches via public API.
-    standalone = LslMarkersAdapter()
-    assert standalone.build_marker_event(["stim_1"], None).fields["marker"].value == "stim_1"
-    assert standalone.build_marker_event([""], None).fields["marker"].value == "empty"
-    assert standalone.build_marker_event([True], None).fields["marker"].value is True
-    assert standalone.build_marker_event([42], None).fields["marker"].value == 42
-    assert standalone.build_marker_event([3.5], None).fields["marker"].value == 3.5
-    assert standalone.build_marker_event([1, 2.5], None).fields["values"].value == [1.0, 2.5]
-    assert standalone.build_marker_event(["a", 2], None).fields["ch1"].value == "2"
-    with pytest.raises(ValueError, match="non-finite"):
-        standalone.build_marker_event([float("nan")], None)
-    with pytest.raises(ValueError, match="non-finite"):
-        standalone.build_marker_event([1.0, float("inf")], None)
-
-    # Hosted production profile refusal
-    monkeypatch.setattr(lsl_markers, "local_hardware_transports_enabled", lambda: False)
-    with pytest.raises(LocalHardwareRuntimeRequiredError):
-        LslMarkersAdapter().connect()
-    monkeypatch.setattr(lsl_markers, "local_hardware_transports_enabled", lambda: True)
-
-    # Not installed / not connected guards
-    monkeypatch.setattr(lsl_markers, "HAS_PYLSL", False)
-    adapter_no_lsl = LslMarkersAdapter()
-    with pytest.raises(RuntimeError, match="pylsl not installed"):
-        adapter_no_lsl.connect()
-    with pytest.raises(RuntimeError, match="Not connected"):
-        adapter_no_lsl.start_stream(lambda _ev: None)
-    adapter_no_lsl.disconnect()
-
+    """Retain driver failure cases unavailable through an ordinary local publisher."""
     stream_info = _StubStreamInfo(
         nominal_srate=-5.0,
         xml="<!DOCTYPE bad><info/>",
     )
 
-    # Exercise missing time_correction attribute and TimeoutError via public connect().
+    # A driver with no clock API cannot establish a source timestamp.
     no_tc_info = _StubStreamInfo(nominal_srate=0.0)
     monkeypatch.setattr(
         lsl_markers,
@@ -446,24 +409,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
     assert any(q.code == "lsl_source_clock_unverified" for q in ev_no_tc.quality)
     adapter_no_tc.disconnect()
 
-    def _raise_timeout(timeout: float) -> float:
-        del timeout
-        raise TimeoutError("timeout")
-
-    monkeypatch.setattr(
-        lsl_markers,
-        "pylsl",
-        _StubPylsl([no_tc_info], lambda s: _StubInlet(s, tc_fn=_raise_timeout)),
-        raising=False,
-    )
-    adapter_to = LslMarkersAdapter(name="ExpMarkers")
-    adapter_to.connect()
-    ev_to = adapter_to.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
-    assert ev_to.time.role is TimeRole.HOST_RECEIVE
-    adapter_to.disconnect()
-
-    # Exercise missing stream, invalid nominal_srate, XML warning, quiet poll,
-    # step-offset time_correction refresh, and transport loss.
+    # A negative rate, an empty sample and a calibrated two-millisecond step.
     tc_calls = 0
 
     def _step_tc(timeout: float) -> float:
@@ -499,8 +445,6 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         raising=False,
     )
 
-    with pytest.raises(RuntimeError, match="no LSL marker stream found"):
-        LslMarkersAdapter(name="Missing").connect()
     with pytest.raises(RuntimeError, match="invalid nominal_srate"):
         LslMarkersAdapter(name="ExpMarkers").connect()
 
@@ -520,7 +464,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         lost.set()
 
     adapter.start_stream(events.append, _on_lost)
-    assert lost.wait(120.0)
+    assert lost.wait(120)
     assert lost_reasons == [STREAM_LOST_TRANSPORT_ERROR]
     assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
     assert adapter.events_received == 1
@@ -540,60 +484,26 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
     current_inlet[-1].close_error = OSError("already dead")
     adapter.disconnect()
 
-    # Exercise connect(name=None), NaN time_correction, stop_stream from on_lost,
-    # and transport error with on_lost=None.
+    # A non-finite driver correction never grants clock authority.
     def _nan_tc(timeout: float) -> float:
         del timeout
         return float("nan")
-
-    def _dead_pull(timeout: float) -> tuple[list[list[Any]], list[float]]:
-        del timeout
-        raise OSError("dead")
 
     monkeypatch.setattr(
         lsl_markers,
         "pylsl",
         _StubPylsl(
             [stream_info],
-            lambda s: _StubInlet(s, tc_fn=_nan_tc, pull_fn=_dead_pull),
+            lambda s: _StubInlet(s, tc_fn=_nan_tc),
         ),
         raising=False,
     )
     adapter2 = LslMarkersAdapter(name=None)
     adapter2.connect()
-    done_in_cb = threading.Event()
-
-    def _on_lost_stop(_reason: str) -> None:
-        adapter2.stop_stream()
-        done_in_cb.set()
-
-    adapter2.start_stream(lambda _ev: None, _on_lost_stop)
-    assert done_in_cb.wait(120.0)
-    adapter2.disconnect()
-
-    adapter3 = LslMarkersAdapter(name="ExpMarkers")
-    adapter3.connect()
-    adapter3.start_stream(lambda _ev: None, None)
-    deadline = time.monotonic() + 120
-    while adapter3.lost_reason is None and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert adapter3.lost_reason == STREAM_LOST_TRANSPORT_ERROR
-    adapter3.disconnect()
-
-    # Exercise optional pylsl ImportError fallback without mutating live lsl_markers module.
-    saved_pylsl = sys.modules.get("pylsl")
-    assert lsl_markers.__file__ is not None
-    spec = importlib.util.spec_from_file_location(
-        "_test_lsl_markers_no_pylsl", lsl_markers.__file__
-    )
-    assert spec is not None and spec.loader is not None
-    isolated_mod = importlib.util.module_from_spec(spec)
-    sys.modules["pylsl"] = cast(Any, None)
     try:
-        spec.loader.exec_module(isolated_mod)
+        event = adapter2.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
+        assert event.time.role is TimeRole.HOST_RECEIVE
+        assert event.time.ticks == 5_000
+        assert any(q.code == "lsl_source_clock_unverified" for q in event.quality)
     finally:
-        if saved_pylsl is not None:
-            sys.modules["pylsl"] = saved_pylsl
-        else:
-            sys.modules.pop("pylsl", None)
-    assert isolated_mod.HAS_PYLSL is False
+        adapter2.disconnect()
