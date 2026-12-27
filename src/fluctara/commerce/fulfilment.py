@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -53,6 +54,8 @@ from fluctara.db.models import (
 )
 
 MAX_RETRIES = 5
+# An entry still marked as received after this time belongs to an interrupted delivery.
+INTERRUPTED_AFTER = timedelta(minutes=5)
 
 
 class PurchaseAccessEvents(Protocol):
@@ -273,11 +276,12 @@ class CommerceFulfilment:
             if existing is not None:
                 if existing.payload_sha256 != digest:
                     raise CommerceConflictError("provider event identity has different bytes")
-                return WebhookResult(
-                    event_id=event.event_id,
-                    state=JournalState(existing.state),
-                    duplicate=True,
-                )
+                state = JournalState(existing.state)
+                if state is JournalState.RECEIVED:
+                    # The first delivery stopped between the journal entry and its processing,
+                    # so the provider sent the event again: finish it now.
+                    state = self._process_row(existing, event)
+                return WebhookResult(event_id=event.event_id, state=state, duplicate=True)
             self._validate_binding(merchant_id, event)
             if self._purchase_access is not None:
                 self._purchase_access.capture_payer(merchant_id, event)
@@ -303,14 +307,20 @@ class CommerceFulfilment:
             return WebhookResult(event_id=event.event_id, state=state, duplicate=False)
 
     def recover(self, merchant_id: str, limit: int) -> RecoveryResult:
-        """Retry transient events and reconcile dead letters from the selected Polar API."""
+        """Finish interrupted events, retry transient ones and reconcile dead letters from Polar."""
         now = self._utcnow()
         rows = (
             self._db.query(CommerceProviderEventRecord)
             .filter(
                 CommerceProviderEventRecord.merchant_id == merchant_id,
-                CommerceProviderEventRecord.state.in_(
-                    [JournalState.RETRY.value, JournalState.DEAD_LETTER.value]
+                or_(
+                    CommerceProviderEventRecord.state.in_(
+                        [JournalState.RETRY.value, JournalState.DEAD_LETTER.value]
+                    ),
+                    and_(
+                        CommerceProviderEventRecord.state == JournalState.RECEIVED.value,
+                        CommerceProviderEventRecord.received_at <= now - INTERRUPTED_AFTER,
+                    ),
                 ),
             )
             .order_by(CommerceProviderEventRecord.received_at)

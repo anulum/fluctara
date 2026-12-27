@@ -17,7 +17,8 @@ Detection
 ---------
 
 Query ``GET /api/v1/order-checkout/operations/events`` with an operator token.
-Investigate any ``retry`` or ``dead_letter`` row. Use the event ID, order ID,
+Investigate any ``retry`` or ``dead_letter`` row, and a ``received`` row older
+than five minutes: its processing was interrupted. Use the event ID, order ID,
 attempt ID, payload digest, retry count, bounded error, and timestamps for
 correlation. Never request or copy a provider token, webhook secret, raw payload,
 customer PII, payment details, or receipt URL into an incident record.
@@ -31,8 +32,10 @@ Recovery
 2. Confirm Polar sandbox service health and the webhook endpoint configuration
    outside application logs. Do not print secrets.
 3. Call ``POST /api/v1/order-checkout/operations/recover`` with a limit between
-   1 and 200. Due retries are replayed from the verified projection. Dead
-   letters are reconciled by reading the current sandbox order.
+   1 and 200. Due retries and interrupted deliveries are replayed from the
+   verified projection. An interrupted delivery also finishes when Polar sends
+   the event again. Dead letters are reconciled by reading the current sandbox
+   order.
 4. Re-query the journal. ``processed`` means the required state transition was
    reached; ``ignored`` is expected for ``order.created``. A remaining
    ``dead_letter`` requires inspection of immutable terms or provider metadata.

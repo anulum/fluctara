@@ -22,6 +22,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from httpx2 import Response as ClientResponse
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from standardwebhooks import Webhook
@@ -306,6 +307,55 @@ def test_checkout_and_operations_are_owner_scoped() -> None:
     replay = alice.post(f"{API}/{order_id}", json={"idempotency_key": "checkout.start.1"})
     assert replay.status_code == 201
     assert replay.json()["checkout_id"] == checkout_id
+
+
+def _interrupted_payment(client: TestClient) -> tuple[str, dict[str, object]]:
+    """Deliver a paid event while the entitlement table is missing, then bring the table back."""
+    order_id, _ = _start(client)
+    event = _event(event_id="evt-cut", event_type="order.paid", order_id=order_id, paid=True)
+    with _engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE commerce_entitlements RENAME TO set_aside")
+    with pytest.raises(OperationalError):
+        _signed_post(client, event)
+    with _engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE set_aside RENAME TO commerce_entitlements")
+    with _Session() as db:
+        assert db.query(CommerceProviderEventRecord).one().state == "received"
+    assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+    return order_id, event
+
+
+def test_an_interrupted_payment_is_finished_when_the_provider_sends_it_again() -> None:
+    alice = _as("alice")
+    order_id, event = _interrupted_payment(alice)
+
+    again = _signed_post(alice, event)
+
+    assert again.json() == {"event_id": "evt-cut", "state": "processed", "duplicate": True}
+    view = alice.get(f"/api/v1/orders/{order_id}").json()
+    assert view["order"]["state"] == "fulfilled"
+    assert len(view["entitlements"]) == 1
+
+
+def test_an_operator_finishes_an_interrupted_payment_after_five_minutes() -> None:
+    alice = _as("alice")
+    order_id, _ = _interrupted_payment(alice)
+    recover = f"{API}/operations/recover"
+
+    # A delivery that may still be running is left alone.
+    early = _as("operator").post(recover, json={"limit": 10})
+    assert early.json()["examined"] == 0
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).one()
+        row.received_at = datetime.now(UTC) - timedelta(minutes=6)
+        db.commit()
+
+    late = _as("operator").post(recover, json={"limit": 10})
+
+    assert late.json() == {"examined": 1, "processed": 1, "retried": 0, "dead_lettered": 0}
+    view = _as("alice").get(f"/api/v1/orders/{order_id}").json()
+    assert view["order"]["state"] == "fulfilled"
+    assert len(view["entitlements"]) == 1
 
 
 def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
