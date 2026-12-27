@@ -13,13 +13,18 @@ worker thread. Here the main thread spins and records the longest pause between 
 its iterations while a worker thread runs one binding call. With the lock released the
 pause stays near the interpreter switch interval; with it held the pause spans the call.
 
-Each case first doubles its input until one call lasts at least ``MIN_CALL_S`` on this
-machine, so the comparison means the same on fast and slow hosts.
+A busy computer also stops the main thread, and that says nothing about the binding. A
+pause therefore counts only as the processor time that the worker used meanwhile, and only
+as far as the main thread was blocked instead of waiting for a free processor.
+
+Each case first doubles its input until one call uses at least ``MIN_CALL_S`` of processor
+time on this machine, so the comparison means the same on fast and slow hosts.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import sys
 import threading
 import time
@@ -33,7 +38,7 @@ import numpy as np
 import pytest
 
 MIN_CALL_S = 0.15
-"""Each measured call must last at least this long for its longest pause to mean anything."""
+"""Processor time a measured call must use for its longest pause to mean anything."""
 
 MAX_PAUSE_SHARE = 0.25
 """The longest main-thread pause may be at most this share of the measured call."""
@@ -121,17 +126,17 @@ def _ssgf(outer: int) -> Call:
 
 
 def _fastest(call: Call) -> float:
-    """Return the shortest of ``CALIBRATION_RUNS`` timings, so host load cannot inflate it."""
+    """Return the least processor time of ``CALIBRATION_RUNS`` calls on this thread."""
     timings = []
     for _ in range(CALIBRATION_RUNS):
-        began = time.perf_counter()
+        began = time.thread_time()
         call()
-        timings.append(time.perf_counter() - began)
+        timings.append(time.thread_time() - began)
     return min(timings)
 
 
 def _calibrated(build: Callable[[int], Call], start: int, limit: int) -> tuple[Call, int]:
-    """Double the input from ``start`` until a call lasts ``MIN_CALL_S``; stop at ``limit``."""
+    """Double the input from ``start`` until a call uses ``MIN_CALL_S``; stop at ``limit``."""
     size = start
     while True:
         call = build(size)
@@ -140,8 +145,7 @@ def _calibrated(build: Callable[[int], Call], start: int, limit: int) -> tuple[C
             return call, size
         if size >= limit:
             raise AssertionError(
-                f"a call at size {size} lasted {elapsed:.3f} s, under {MIN_CALL_S} s: "
-                "raise the limit"
+                f"a call at size {size} used {elapsed:.3f} s, under {MIN_CALL_S} s: raise the limit"
             )
         size *= 2
 
@@ -149,20 +153,55 @@ def _calibrated(build: Callable[[int], Call], start: int, limit: int) -> tuple[C
 def _longest_pause(call: Call) -> tuple[float, float]:
     """Run ``call`` in a worker; return the main thread's longest pause and the call's span.
 
-    The clock starts before the worker is submitted. A binding that holds the GIL then
-    stops this loop for its whole call, which shows up as one pause about as long as the span.
+    Both are processor time of the worker. The kernel's account of this thread tells how long
+    it was ready to run and got no processor; that part of a pause is the computer's and is
+    left out. The clocks start before the worker is submitted. A binding that holds the GIL
+    then stops this loop for its whole call, which shows up as one pause about as long as the
+    span.
     """
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="native-binding") as pool:
-        began = last = time.perf_counter()
-        future = pool.submit(call)
-        longest = 0.0
-        while not future.done():
-            now = time.perf_counter()
-            longest = max(longest, now - last)
-            last = now
-        span = time.perf_counter() - began
+        worker = time.pthread_getcpuclockid(pool.submit(threading.get_ident).result(timeout=120))
+        account = os.open("/proc/thread-self/schedstat", os.O_RDONLY)
+
+        def queued() -> int:
+            """Return the nanoseconds this thread has waited for a processor so far."""
+            return int(os.pread(account, 128, 0).split()[1])
+
+        def reading() -> tuple[float, float]:
+            """Return the worker's processor time and this thread's time apart from queueing.
+
+            A thread that loses its processor between the account and the clocks would count
+            the wait as a pause. The account then differs afterwards, and all are read again.
+            """
+            before = queued()
+            while True:
+                used, now = time.clock_gettime(worker), time.perf_counter()
+                after = queued()
+                if after == before:
+                    return used, now - after / 1e9
+                before = after
+
+        try:
+            began = last = reading()
+            future = pool.submit(call)
+            longest, finished = 0.0, False
+            while not finished:
+                finished = future.done()
+                now = reading()
+                longest = max(longest, min(now[0] - last[0], now[1] - last[1]))
+                last = now
+            span = last[0] - began[0]
+        finally:
+            os.close(account)
         future.result()
     return longest, span
+
+
+def test_a_call_that_holds_the_interpreter_is_one_long_pause() -> None:
+    """The measurement sees a held interpreter: building a list from an array never lets go."""
+    block = array("d", bytes(8 * LONG_SAMPLES))
+    longest, span = _longest_pause(block.tolist)
+    assert longest >= 0.5 * span > 0.0
 
 
 @pytest.mark.parametrize(
@@ -182,7 +221,7 @@ def test_size_scaled_binding_lets_other_python_threads_run(
     """The main thread keeps running while a worker thread spends a long call inside Rust."""
     call, size = _calibrated(build, start, limit)
     longest, span = _longest_pause(call)
-    assert span >= MIN_CALL_S / 2, f"the measured call at size {size} lasted only {span:.3f} s"
+    assert span >= MIN_CALL_S / 2, f"the measured call at size {size} used only {span:.3f} s"
     assert longest <= MAX_PAUSE_SHARE * span, (
         f"the main thread paused {longest:.3f} s during a {span:.3f} s call at size {size}: "
         "the binding holds the GIL while it computes"
@@ -211,7 +250,7 @@ def test_the_cycle_detector_releases_the_gil_while_it_reads_its_input(
     """
     call, size = _calibrated(build, 1_024, 8_388_608)
     longest, span = _longest_pause(call)
-    assert span >= MIN_CALL_S / 2, f"the measured call at size {size} lasted only {span:.3f} s"
+    assert span >= MIN_CALL_S / 2, f"the measured call at size {size} used only {span:.3f} s"
     assert longest <= CONVERSION_PAUSE_SHARE * span, (
         f"the main thread paused {longest:.3f} s during a {span:.3f} s call at size {size}: "
         "the binding holds the GIL while it reads its input"
@@ -293,14 +332,15 @@ def test_long_sample_bindings_never_hold_the_gil_for_their_whole_input(
     Each binding copies its samples in steps. Once a hold has lasted a quarter more than the
     interpreter's switch interval, the GIL is handed to the waiting thread. Each input here
     takes many switch intervals to copy in one hold, so a binding that held the GIL
-    throughout would pause the main thread far longer than the bound.
+    throughout would pause the main thread far longer than the bound, in every call. A busy
+    computer makes single steps slower, so the quietest of several calls is judged.
 
     These short-result cases bound input copying for lists, float32 arrays and float64
     arrays. The long PCM return paths have separate measured output checks.
     """
-    switch_interval = sys.getswitchinterval()
-    longest, span = _longest_pause(build())
-    assert longest <= SWITCH_INTERVALS_PER_PAUSE * switch_interval, (
+    bound = SWITCH_INTERVALS_PER_PAUSE * sys.getswitchinterval()
+    longest, span = _quietest_pause(build(), enough=bound)
+    assert longest <= bound, (
         f"the main thread paused {longest:.3f} s during a {span:.3f} s call: the binding "
         "holds the GIL while it copies its samples"
     )
@@ -378,7 +418,7 @@ def test_output_generators_never_hold_the_gil_for_their_whole_result(
 
 
 PAUSE_RUNS = 12
-"""A generator call is measured at most this often; the quietest measurement is judged."""
+"""A call is measured at most this often; the quietest measurement is judged."""
 
 
 def _quietest_pause(call: Call, enough: float = 0.0) -> tuple[float, float]:
