@@ -27,6 +27,7 @@ from tests.commerce_shop_support import (
     MERCHANT,
     PRICE,
     PlacedOrder,
+    accept,
     deliver,
     entry,
     fulfilment,
@@ -35,6 +36,7 @@ from tests.commerce_shop_support import (
     place_order,
     provider_order,
     provider_orders,
+    refuse,
 )
 
 
@@ -109,31 +111,19 @@ def test_two_recoveries_at_once_book_one_attempt(sessions: sessionmaker[Session]
         assert (asked, result.dead_lettered) == (2, 1)
         refund = entry(first, placed, "refunded")
         assert (refund.state, refund.retry_count) == ("dead_letter", MAX_RETRIES + 1)
-        assert refund.last_error == "Polar sandbox order could not be reconciled"
-
-
-def _refuse(engine: Engine, operation: str) -> None:
-    """Let the database refuse one kind of write, as a damaged or full one does."""
-    with engine.begin() as connection:
-        connection.exec_driver_sql(
-            f"CREATE TRIGGER refusal BEFORE {operation} BEGIN SELECT RAISE(ABORT, 'refused'); END"
-        )
-
-
-def _accept(engine: Engine) -> None:
-    """Let the database take every write again."""
-    with engine.begin() as connection:
-        connection.exec_driver_sql("DROP TRIGGER refusal")
+        assert refund.last_error == "payment transition pending->refunded is not allowed"
 
 
 def _payment_after_its_refund(engine: Engine, db: Session) -> PlacedOrder:
     """Leave a payment for the recovery whose refund already waits for it."""
     placed = place_order(db)
     assert deliver(db, placed, "refunded").state == "retry"
-    _refuse(engine, "INSERT ON commerce_entitlements")
+    refuse(engine, "INSERT ON commerce_entitlements")
     assert deliver(db, placed, "paid").state == "retry"
-    _accept(engine)
+    accept(engine)
     entry(db, placed, "paid").next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+    entry(db, placed, "refunded").next_retry_at = datetime.now(UTC) + timedelta(hours=1)
     db.commit()
     return placed
 
@@ -152,15 +142,15 @@ def test_a_refund_that_cannot_be_written_down_is_not_booked_on_its_payment(
 ) -> None:
     with sessions() as db:
         placed = _payment_after_its_refund(engine, db)
-        _refuse(engine, "UPDATE ON commerce_provider_events WHEN OLD.event_type = 'order.refunded'")
+        refuse(engine, "UPDATE ON commerce_provider_events WHEN OLD.event_type = 'order.refunded'")
 
         result = fulfilment(db).recover(MERCHANT, 10)
 
-        assert result == RecoveryResult(examined=2, processed=1, retried=0, dead_lettered=0)
+        assert result == RecoveryResult(examined=1, processed=1, retried=0, dead_lettered=0)
         payment = entry(db, placed, "paid")
         assert (payment.state, payment.retry_count, payment.last_error) == ("processed", 1, "")
         assert entry(db, placed, "refunded").state == "retry"
-        _accept(engine)
+        accept(engine)
         _finish_later(db, placed)
 
 
@@ -186,7 +176,7 @@ def test_a_database_locked_during_the_waiting_refund_leaves_it_to_the_next_recov
         event.remove(engine, "before_cursor_execute", lock_after_the_payment)
 
         assert other.in_transaction
-        assert result == RecoveryResult(examined=2, processed=1, retried=0, dead_lettered=0)
+        assert result == RecoveryResult(examined=1, processed=1, retried=0, dead_lettered=0)
         assert entry(db, placed, "paid").state == "processed"
         refund = entry(db, placed, "refunded")
         assert (refund.state, refund.retry_count) == ("retry", 1)

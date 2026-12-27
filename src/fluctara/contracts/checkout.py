@@ -158,7 +158,7 @@ class RecoveryRequest(CheckoutModel):
 
 
 class RecoveryResult(CheckoutModel):
-    """Counts from one operator-driven recovery pass."""
+    """Counts from one recovery pass. Messages that were not due are not counted."""
 
     examined: int
     processed: int

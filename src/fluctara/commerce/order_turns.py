@@ -12,7 +12,9 @@
 provider that is stored first and applied afterwards. A worker can open transactions within
 its turn, never a turn within a turn or within a transaction.
 
-PostgreSQL gives both an advisory lock. SQLite has one writer for the whole file, which is all
+:func:`only_runner` chooses the one worker that does a job for all of them.
+
+PostgreSQL gives an advisory lock for each. SQLite has one writer for the whole file, which is all
 that a transaction needs. A turn cannot keep that writer over its commits, so it locks a file
 beside the database. The kernel and the server release every lock when a process ends.
 """
@@ -34,7 +36,9 @@ from sqlalchemy.pool import NullPool
 # First keys of the advisory locks. No other module uses these numbers.
 _TRANSACTION_NAMESPACE = 5526095
 _TURN_NAMESPACE = 5526096
+_JOB_NAMESPACE = 5526097
 _ADVISORY_LOCK = text("SELECT pg_advisory_xact_lock(:namespace, hashtext(:identity))")
+_TRY_ADVISORY_LOCK = text("SELECT pg_try_advisory_xact_lock(:namespace, hashtext(:identity))")
 
 # Fixed stripes bound the number of lock files and keep order names off the disk.
 _STRIPES = 64
@@ -107,6 +111,38 @@ def order_transaction(db: Session, identity: str) -> Iterator[None]:
 
 
 @contextmanager
+def only_runner(db: Session, job: str) -> Iterator[bool]:
+    """Try to become the one worker that does a job, without waiting for the present one.
+
+    Parameters
+    ----------
+    db : Session
+        Session on the database that the workers share.
+    job : str
+        Name of the job.
+
+    Yields
+    ------
+    bool
+        Whether the caller does the job now. It never does on a database in memory, which
+        belongs to the requests of one process.
+    """
+    engine = db.get_bind().engine
+    if engine.dialect.name == "sqlite":
+        file = _database_file(db)
+        db.rollback()
+        if file is None:
+            yield False
+        else:
+            with _file_lock(file.with_name(f"{file.name}.{job}.lock"), wait=False) as chosen:
+                yield chosen
+    else:
+        with _own_connection(engine) as connection:
+            names = {"namespace": _JOB_NAMESPACE, "identity": job}
+            yield connection.scalar(_TRY_ADVISORY_LOCK, names) is True
+
+
+@contextmanager
 def _rolled_back(db: Session) -> Iterator[None]:
     """Roll back whatever the block has not committed."""
     try:
@@ -122,35 +158,51 @@ def _turn_guard(db: Session, identity: str) -> AbstractContextManager[object]:
         return _advisory_turn(engine, identity)
     # The built-in hash differs between processes.
     stripe = hashlib.sha256(identity.encode()).digest()[0] % _STRIPES
+    file = _database_file(db)
+    if file is None:
+        return _MEMORY_TURNS[stripe]
+    return _file_lock(file.with_name(f"{file.name}.order-{stripe:02}.lock"), wait=True)
+
+
+def _database_file(db: Session) -> Path | None:
+    """Return the file of a SQLite database, or None when it lies in memory."""
     names = db.connection().exec_driver_sql("PRAGMA database_list")
     file = next(str(path) for _number, name, path in names if name == "main")
-    return _file_turn(Path(file), stripe) if file else _MEMORY_TURNS[stripe]
+    return Path(file) if file else None
 
 
 @contextmanager
-def _file_turn(database: Path, stripe: int) -> Iterator[None]:
-    """Lock one of the files beside a SQLite database.
+def _file_lock(path: Path, *, wait: bool) -> Iterator[bool]:
+    """Lock a file beside a SQLite database and tell whether this worker holds it.
 
     The database file itself is never opened here: closing it would release SQLite's locks.
     """
-    path = database.with_name(f"{database.name}.order-{stripe:02}.lock")
     descriptor = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        yield
+        held = True
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            held = False
+        yield held
     finally:
         os.close(descriptor)
 
 
 @contextmanager
-def _advisory_turn(engine: Engine, identity: str) -> Iterator[None]:
-    """Hold an advisory lock on a connection of its own.
+def _own_connection(engine: Engine) -> Iterator[Connection]:
+    """Open a connection beside the pool of the sessions.
 
-    A turn that took its connection from the pool of the sessions could leave none for the
-    work it guards.
+    A lock that took its connection from the pool could leave none for the work it guards.
     """
-    own = create_engine(engine.url, poolclass=NullPool)
-    with own.connect() as connection:
+    with create_engine(engine.url, poolclass=NullPool).connect() as connection:
+        yield connection
+
+
+@contextmanager
+def _advisory_turn(engine: Engine, identity: str) -> Iterator[None]:
+    """Hold an advisory lock on a connection of its own."""
+    with _own_connection(engine) as connection:
         _take_advisory_lock(connection, _TURN_NAMESPACE, identity)
         yield
 

@@ -143,10 +143,12 @@ provider event ID with different bytes fails with ``409``. Duplicate identical
 deliveries return the prior journal state and never create a second
 entitlement.
 
-Failures enter bounded exponential retry. Five failed applications become a
-dead letter. The operator recovery route retries due events and uses Polar's
-sandbox order read API to reconcile dead letters. See
-:doc:`../operations/commerce-fulfilment` for the operational procedure.
+Failures enter bounded exponential retry, which the server works off by itself.
+Five failed applications become a dead letter, whose attempts go on with pauses
+of up to one day. The server and the operator recovery route use Polar's order
+read API to reconcile dead letters. When it gives no usable answer, the stored
+message is applied. See :doc:`../operations/commerce-fulfilment` for the
+operational procedure.
 
 If Polar creates a checkout but the process stops before its local checkout row
 commits, a later signed event may rebuild that binding only when its local order
@@ -167,6 +169,9 @@ Python API
    :members:
 
 .. automodule:: fluctara.commerce.order_turns
+   :members:
+
+.. automodule:: fluctara.commerce.recovery_worker
    :members:
 
 .. automodule:: fluctara.api.v1.order_checkout

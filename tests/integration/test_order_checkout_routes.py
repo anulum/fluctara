@@ -439,7 +439,7 @@ def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
     _plan_retry(datetime.now(UTC) + timedelta(hours=1))
     not_due = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
     assert not_due.json() == {
-        "examined": 1,
+        "examined": 0,
         "processed": 0,
         "retried": 0,
         "dead_lettered": 0,

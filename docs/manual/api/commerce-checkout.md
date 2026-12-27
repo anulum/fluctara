@@ -67,7 +67,7 @@ Supported provider events are `order.created`, `order.paid`, and `order.refunded
 
 The raw-body SHA-256 digest binds each journal row to its delivery. Reusing one provider event ID with different bytes fails with `409`. Duplicate identical deliveries return the prior journal state and never create a second entitlement.
 
-Failures enter bounded exponential retry. Five failed applications become a dead letter. The operator recovery route retries due events and uses Polar's sandbox order read API to reconcile dead letters. See [Commerce Fulfilment Recovery Runbook](../operations/commerce-fulfilment.md) for the operational procedure.
+Failures enter bounded exponential retry, which the server works off by itself. Five failed applications become a dead letter, whose attempts go on with pauses of up to one day. The server and the operator recovery route use Polar's order read API to reconcile dead letters. When it gives no usable answer, the stored message is applied. See [Commerce Fulfilment Recovery Runbook](../operations/commerce-fulfilment.md) for the operational procedure.
 
 If Polar creates a checkout but the process stops before its local checkout row commits, a later signed event may rebuild that binding only when its local order and payment attempt already exist, the order is account-bound, and the provider product still exactly matches the configured SKU mapping. This closes the provider-success/local-commit crash window without trusting a browser redirect.
 
@@ -80,5 +80,7 @@ If Polar creates a checkout but the process stops before its local checkout row 
 ::: fluctara.commerce.fulfilment
 
 ::: fluctara.commerce.order_turns
+
+::: fluctara.commerce.recovery_worker
 
 ::: fluctara.api.v1.order_checkout

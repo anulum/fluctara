@@ -103,6 +103,18 @@ def _fulfilment(
     )
 
 
+def open_fulfilment(db: Session) -> CommerceFulfilment:
+    """Assemble the configured fulfilment outside a request, for the background recovery.
+
+    Parameters
+    ----------
+    db : Session
+        Main database.
+    """
+    store = CommerceStore(db, token_key=commerce_token_key(surface="order checkout"))
+    return _fulfilment(db, payment_provider(), _purchase_access(db, store))
+
+
 UserId = Annotated[str, Depends(get_current_user_id)]
 OperatorId = Annotated[str, Depends(require_operator)]
 MerchantId = Annotated[str, Depends(_merchant_id)]

@@ -222,9 +222,10 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     async def _running(
         app_: FastAPI, submit: Callable[[Callable[[], object]], asyncio.Future[object]]
     ) -> AsyncIterator[dict[str, object]]:
-        """Warm the application and stop both periodic workers before storage teardown."""
+        """Warm the application and stop the periodic workers before storage teardown."""
         from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
         from fluctara.api.v1.auth_passkeys import drain_pending_passkey_recovery_handoffs
+        from fluctara.commerce.recovery_worker import commerce_recovery_worker
         from fluctara.platform.security_notice_drain import security_notice_worker
         from fluctara.studio.export_lifecycle import resume_studio_exports, stop_studio_exports
 
@@ -256,11 +257,16 @@ def _compose_lifespan(redis_url: str | None) -> Any:
 
         recovery_drain_task = asyncio.create_task(_passkey_recovery_drain_loop())
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
+        recovery_interval = max(1.0, _float_env("FLUCTARA_COMMERCE_RECOVERY_SECONDS", 60.0))
         try:
-            async with security_notice_worker(poll_interval) as worker_ready:
+            async with (
+                security_notice_worker(poll_interval) as worker_ready,
+                commerce_recovery_worker(recovery_interval) as recovery_ready,
+            ):
                 # ASGI copies lifespan state into the requests it serves.
                 state: dict[str, object] = {
                     "security_notice_ready": worker_ready,
+                    "commerce_recovery_ready": recovery_ready,
                     "warm_after_ready": _numerical_warm_up(),
                 }
                 if redis_url:

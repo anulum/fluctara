@@ -154,7 +154,7 @@ def probe_router(*, redis_configured: bool) -> APIRouter:
         responses={503: {"description": "A required service dependency is unavailable"}},
     )
     async def ready(request: Request) -> JSONResponse:
-        """Probe the database, configured Redis and the owned lifespan worker."""
+        """Probe the database, configured Redis and the owned lifespan workers."""
         checks = await run_in_threadpool(service_health)
         state = request.app.state
         if redis_configured:
@@ -164,10 +164,12 @@ def probe_router(*, redis_configured: bool) -> APIRouter:
             )
         else:
             checks["redis"] = "disabled"
-        worker_ready: Callable[[], bool] | None = getattr(
-            request.state, "security_notice_ready", None
-        )
-        checks["workers"] = "ok" if worker_ready is not None and worker_ready() else "unavailable"
+        workers: list[Callable[[], bool] | None] = [
+            getattr(request.state, name, None)
+            for name in ("security_notice_ready", "commerce_recovery_ready")
+        ]
+        working = all(worker_ready is not None and worker_ready() for worker_ready in workers)
+        checks["workers"] = "ok" if working else "unavailable"
         unavailable = "unavailable" in checks.values()
         if unavailable:
             checks["status"] = "degraded"

@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from sqlalchemy import and_, or_
+from sqlalchemy import ColumnElement, and_, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -58,8 +59,43 @@ from fluctara.db.models import (
 MAX_RETRIES = 5
 # An entry still marked as received after this time belongs to an interrupted delivery.
 INTERRUPTED_AFTER = timedelta(minutes=5)
+# The attempts without an operator end here. The journal contract allows no higher number.
+MAX_AUTOMATIC_TRIES = 100
+_LONGEST_PAUSE = timedelta(days=1)
 # States of an entry that still has to be finished.
 _UNFINISHED = frozenset({JournalState.RECEIVED, JournalState.RETRY, JournalState.DEAD_LETTER})
+
+
+def _due(now: datetime) -> ColumnElement[bool]:
+    """Select the journal entries whose next attempt is due and the interrupted ones."""
+    record = CommerceProviderEventRecord
+    return or_(
+        and_(
+            record.state.in_([JournalState.RETRY.value, JournalState.DEAD_LETTER.value]),
+            record.retry_count < MAX_AUTOMATIC_TRIES,
+            or_(record.next_retry_at.is_(None), record.next_retry_at <= now),
+        ),
+        and_(
+            record.state == JournalState.RECEIVED.value,
+            record.received_at <= now - INTERRUPTED_AFTER,
+        ),
+    )
+
+
+def messages_are_due(db: Session, merchant_id: str) -> bool:
+    """Whether a stored message of a merchant waits for an attempt that is due now.
+
+    Parameters
+    ----------
+    db : Session
+        Main database.
+    merchant_id : str
+        Merchant whose journal is read.
+    """
+    due = db.query(CommerceProviderEventRecord.event_id).filter(
+        CommerceProviderEventRecord.merchant_id == merchant_id, _due(datetime.now(UTC))
+    )
+    return due.first() is not None
 
 
 class PurchaseAccessEvents(Protocol):
@@ -317,51 +353,61 @@ class CommerceFulfilment:
         return row
 
     def recover(self, merchant_id: str, limit: int) -> RecoveryResult:
-        """Finish interrupted events, retry transient ones and reconcile dead letters from Polar."""
-        now = self._utcnow()
+        """Finish interrupted events, retry due ones and reconcile all dead letters from Polar."""
+        dead = CommerceProviderEventRecord.state == JournalState.DEAD_LETTER.value
+        due = or_(_due(self._utcnow()), dead)
+        return self._recover_rows(merchant_id, due, limit, lambda: False)
+
+    def recover_due(
+        self, merchant_id: str, limit: int, stopping: Callable[[], bool]
+    ) -> RecoveryResult:
+        """Do what :meth:`recover` does, but leave a dead letter alone until its next attempt.
+
+        Parameters
+        ----------
+        merchant_id : str
+            Merchant whose events are finished.
+        limit : int
+            Most events to take.
+        stopping : Callable[[], bool]
+            Asked before every event. The rest is left when it answers ``True``.
+
+        Returns
+        -------
+        RecoveryResult
+            What became of the events that were taken.
+        """
+        return self._recover_rows(merchant_id, _due(self._utcnow()), limit, stopping)
+
+    def _recover_rows(
+        self,
+        merchant_id: str,
+        chosen: ColumnElement[bool],
+        limit: int,
+        stopping: Callable[[], bool],
+    ) -> RecoveryResult:
+        """Finish the oldest of the chosen entries and count what became of them."""
         rows = (
             self._db.query(CommerceProviderEventRecord)
-            .filter(
-                CommerceProviderEventRecord.merchant_id == merchant_id,
-                or_(
-                    CommerceProviderEventRecord.state.in_(
-                        [JournalState.RETRY.value, JournalState.DEAD_LETTER.value]
-                    ),
-                    and_(
-                        CommerceProviderEventRecord.state == JournalState.RECEIVED.value,
-                        CommerceProviderEventRecord.received_at <= now - INTERRUPTED_AFTER,
-                    ),
-                ),
-            )
+            .filter(CommerceProviderEventRecord.merchant_id == merchant_id, chosen)
             .order_by(CommerceProviderEventRecord.received_at)
             .limit(limit)
             .all()
         )
-        processed = retried = dead_lettered = 0
+        outcomes: Counter[JournalState] = Counter()
         for row in rows:
-            if (
-                row.state == JournalState.RETRY
-                and row.next_retry_at
-                and self._utc(row.next_retry_at) > now
-            ):
-                continue
+            if stopping():
+                break
             state = self._recover_entry(row, reconcile=row.state == JournalState.DEAD_LETTER)
             if state is JournalState.PROCESSED and row.event_type == "order.paid":
                 for refund in self._waiting_refunds(merchant_id, row.order_id):
                     self._recover_entry(refund, reconcile=False)
-            if state is JournalState.PROCESSED or state is JournalState.IGNORED:
-                processed += 1
-            elif state is JournalState.RETRY:
-                retried += 1
-            else:
-                # PROCESS/IGNORE and RETRY are handled above; the journal
-                # transition contract leaves DEAD_LETTER as the sole remainder.
-                dead_lettered += 1
+            outcomes[state] += 1
         return RecoveryResult(
-            examined=len(rows),
-            processed=processed,
-            retried=retried,
-            dead_lettered=dead_lettered,
+            examined=outcomes.total(),
+            processed=outcomes[JournalState.PROCESSED] + outcomes[JournalState.IGNORED],
+            retried=outcomes[JournalState.RETRY],
+            dead_lettered=outcomes[JournalState.DEAD_LETTER],
         )
 
     def journal(self, merchant_id: str, limit: int) -> tuple[EventJournalEntry, ...]:
@@ -505,14 +551,25 @@ class CommerceFulfilment:
     ) -> ProviderEvent | Exception:
         """Return the message to apply for an entry, or why there is none.
 
-        ``reconcile`` asks the provider for the present state of the order instead of the
-        stored event.
+        ``reconcile`` asks the provider for the present state of the order. When the provider
+        gives no usable answer, the stored message counts: its signature was checked.
         """
         try:
-            event = ProviderEvent.model_validate_json(row.event_json)
-            return self._provider.get_order(event.provider_order_id) if reconcile else event
-        except (CommerceProviderError, ValueError) as exc:
+            stored = ProviderEvent.model_validate_json(row.event_json)
+        except ValueError as exc:
             return exc
+        if not reconcile:
+            return stored
+        # The question can take seconds. No connection to the database is kept for it.
+        self._db.commit()
+        try:
+            present = self._provider.get_order(stored.provider_order_id)
+        except CommerceProviderError, ValueError:
+            return stored
+        if stored.event_type == "order.refunded":
+            # The provider shows an order as paid when only a part of it was refunded.
+            return present.model_copy(update={"event_type": stored.event_type})
+        return present
 
     def _finish_in_turn(
         self, row: CommerceProviderEventRecord, event: ProviderEvent | Exception
@@ -533,21 +590,20 @@ class CommerceFulfilment:
         The text of an error of the database or of a contract can name values of the customer,
         so only its kind is kept.
         """
-        spoken = isinstance(exc, (CommerceProviderError, PurchaseAccessError))
-        return str(exc) if spoken else type(exc).__name__
+        return str(exc) if isinstance(exc, PurchaseAccessError) else type(exc).__name__
 
     def _defer(self, row: CommerceProviderEventRecord, reason: str) -> JournalState:
-        """Record the failure and schedule a retry or move the exhausted event to dead letters."""
-        row.retry_count += 1
+        """Record the failure and schedule the next attempt, for a dead letter at least daily."""
+        row.retry_count = min(row.retry_count + 1, MAX_AUTOMATIC_TRIES)
         row.last_error = reason[:512]
-        if row.retry_count >= MAX_RETRIES:
-            row.state = JournalState.DEAD_LETTER
-            row.next_retry_at = None
-            state = JournalState.DEAD_LETTER
-        else:
-            row.state = JournalState.RETRY
-            row.next_retry_at = self._utcnow() + timedelta(seconds=2**row.retry_count)
-            state = JournalState.RETRY
+        state = JournalState.RETRY if row.retry_count < MAX_RETRIES else JournalState.DEAD_LETTER
+        row.state = state
+        pause = min(2**row.retry_count, _LONGEST_PAUSE.total_seconds())
+        row.next_retry_at = (
+            self._utcnow() + timedelta(seconds=pause)
+            if row.retry_count < MAX_AUTOMATIC_TRIES
+            else None
+        )
         self._db.commit()
         return state
 

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from functools import partial
@@ -20,7 +21,7 @@ from sqlalchemy import Engine, create_engine, select, text, update
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from fluctara.commerce.order_turns import order_transaction, order_turn
+from fluctara.commerce.order_turns import only_runner, order_transaction, order_turn
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from tests.commerce_worker_support import ASKS, HANG_S, STOPPED, shop_engine, worker
@@ -92,6 +93,39 @@ def test_a_transaction_holds_in_every_process(studio_database_url: str) -> None:
             first.go_on()
             assert (first.outcome(), second.outcome()) == ("1", "2")
     engine.dispose()
+
+
+def hold_a_job(db: Session, job: str) -> str:
+    """Do a job that one process does for all."""
+    with only_runner(db, job) as chosen:
+        db.execute(text(_IN_TURN))
+    return str(chosen)
+
+
+def test_one_process_does_a_job_until_it_ends(studio_database_url: str) -> None:
+    """The others go on without waiting, and one of them takes over after a crash."""
+    engine = shop_engine(studio_database_url)
+    job = partial(hold_a_job, job="count")
+    with (
+        Session(engine) as db,
+        worker(studio_database_url, job, stop_before=_IN_TURN) as other,
+    ):
+        other.reaches(STOPPED)
+        assert hold_a_job(db, "count") == "False"
+        assert hold_a_job(db, "sweep") == "True"
+        db.rollback()
+        other.kill()
+        hang = time.monotonic() + HANG_S
+        while hold_a_job(db, "count") == "False":
+            assert time.monotonic() < hang, "the lock outlived its process"
+        db.rollback()
+    engine.dispose()
+
+
+def test_nobody_does_a_job_on_a_database_in_memory(in_memory: Engine) -> None:
+    """Its only connection belongs to the requests."""
+    with Session(in_memory) as db:
+        assert hold_a_job(db, "count") == "False"
 
 
 def test_a_turn_holds_between_the_requests_of_one_process(in_memory: Engine) -> None:

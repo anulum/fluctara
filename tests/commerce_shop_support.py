@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 import httpx
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 from standardwebhooks import Webhook
 
@@ -44,6 +46,7 @@ from fluctara.contracts.programme_catalogue import (
     ProgrammeSku,
     TaxBehaviour,
 )
+from fluctara.db import engine as db_engine
 from fluctara.db.models import (
     CommerceProviderEventRecord,
     ProgrammeAssetRecord,
@@ -180,7 +183,7 @@ def provider_order(placed: PlacedOrder, *, refunded: int = 0) -> dict[str, objec
     """Return an order as the provider shows it, with the amount that went back."""
     return {
         "id": f"polar-{placed.order_id}",
-        "status": "refunded" if refunded == PRICE else "paid",
+        "status": {0: "paid", PRICE: "refunded"}.get(refunded, "partially_refunded"),
         "paid": True,
         "currency": "chf",
         "subtotal_amount": PRICE - 350,
@@ -230,8 +233,15 @@ def deliver(db: Session, placed: PlacedOrder, kind: str, *, refunded: int = PRIC
     return fulfilment(db).receive_webhook(MERCHANT, body.encode(), headers)
 
 
-def fulfilment(db: Session, provider_address: str = "http://127.0.0.1:9") -> CommerceFulfilment:
-    """Return the real fulfilment, whose questions go to the provider at an address."""
+def fulfilment(
+    db: Session,
+    provider_address: str = "http://127.0.0.1:9",
+    now: Callable[[], datetime] | None = None,
+) -> CommerceFulfilment:
+    """Return the real fulfilment, whose questions go to the provider at an address.
+
+    Nothing answers at the usual address. ``now`` is the clock of the fulfilment.
+    """
     return CommerceFulfilment(
         db,
         store=store(db),
@@ -243,7 +253,60 @@ def fulfilment(db: Session, provider_address: str = "http://127.0.0.1:9") -> Com
             client=httpx.Client(transport=_LocalProvider(provider_address)),
         ),
         product_map={_SKU: _PRODUCT},
+        now=now,
     )
+
+
+def refuse(engine: Engine, operation: str) -> None:
+    """Let the database refuse one kind of write, as a damaged or full one does."""
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            f"CREATE TRIGGER refusal BEFORE {operation} BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        )
+
+
+def accept(engine: Engine) -> None:
+    """Let the database take every write again."""
+    with engine.begin() as connection:
+        connection.exec_driver_sql("DROP TRIGGER refusal")
+
+
+@contextmanager
+def configured_shop(database: str, **settings: str) -> Iterator[None]:
+    """Give this process the settings of the shop and a main database of its own.
+
+    Parameters
+    ----------
+    database : str
+        Address of the main database.
+    settings : str
+        Settings that differ from those of a complete shop.
+    """
+    chosen = {
+        "FLUCTARA_DB_URL": database,
+        "FLUCTARA_COMMERCE_OWNER_ID": MERCHANT,
+        "FLUCTARA_COMMERCE_TOKEN_SECRET": _TOKEN_KEY.decode(),
+        "FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN": "shop-token",
+        "FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET": _SECRET,
+        "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON": json.dumps({_SKU: _PRODUCT}),
+        # A question to the real provider would end here.
+        "HTTPS_PROXY": "http://127.0.0.1:9",
+        **settings,
+    }
+    before = {name: os.environ.get(name) for name in chosen}
+    kept = db_engine._engine, db_engine._SessionLocal
+    os.environ.update(chosen)
+    db_engine._engine = db_engine._SessionLocal = None
+    try:
+        yield
+    finally:
+        if db_engine._engine is not None:
+            db_engine._engine.dispose()
+        db_engine._engine, db_engine._SessionLocal = kept
+        for name, value in before.items():
+            os.environ.pop(name)
+            if value is not None:
+                os.environ[name] = value
 
 
 def entry(db: Session, placed: PlacedOrder, kind: str) -> CommerceProviderEventRecord:
