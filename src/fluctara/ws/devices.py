@@ -22,7 +22,6 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from fluctara.api.v1.device_allowance import SensorSources
-from fluctara.api.v1.loop_plan import loop_refusal
 from fluctara.api.v1.privacy import (
     biometric_choice_given,
     biometric_choice_refusal_reason,
@@ -123,6 +122,9 @@ def _frame_refusal(
     user_id: str, frame: SignalFrame, sources: SensorSources | None
 ) -> dict[str, str] | None:
     """Refuse a frame without the biometric choice, beyond the plan, or for an ended loop."""
+    # The loop loads the device stack, which importing this module leaves alone.
+    from fluctara.api.v1.loop_plan import loop_refusal
+
     choice = biometric_choice_refusal_reason(user_id)
     if choice is not None:
         return biometric_choice_required_frame(choice)
