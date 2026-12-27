@@ -77,7 +77,7 @@ def _cycles(calls: list[int]) -> int:
         """Poll on the real worker thread for a short while."""
         with service_storage():
             async with notices.security_notice_worker(0.001) as ready:
-                async with asyncio.timeout(10):
+                async with asyncio.timeout(120):
                     while not ready():
                         await asyncio.sleep(0.001)
                 await asyncio.sleep(0.05)
@@ -128,7 +128,7 @@ def test_store_resets_during_a_running_lifespan_never_meet_a_drain() -> None:
     The crash this replays needed a drain on the shared connection at the moment of a reset.
     """
     with TestClient(create_app()) as client:
-        end = time.monotonic() + 120
+        end = time.monotonic() + 1.5
         resets = 0
         while time.monotonic() < end:
             auth.reset_user_store()

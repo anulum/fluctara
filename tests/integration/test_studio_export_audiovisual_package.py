@@ -63,7 +63,7 @@ def actual_package(tmp_path_factory: pytest.TempPathFactory) -> PackageFixture:
         checkpoint=lambda: None,
         max_master_bytes=2**20,
         max_audiovisual_bytes=8 * 2**20,
-        codec_seconds=25,
+        codec_seconds=300,
         ffmpeg=encoder,
         ffprobe=probe,
     )

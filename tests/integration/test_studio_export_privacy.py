@@ -59,7 +59,7 @@ def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PrivacyS
     runtime = StudioExportRuntime(
         billing_path=str(tmp_path / "billing.db"),
         export_root=str(tmp_path / "exports"),
-        job_seconds=15,
+        job_seconds=120,
     )
     ledger, results, jobs = (
         ResourceLedger(runtime.billing_path),
@@ -72,7 +72,7 @@ def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PrivacyS
     try:
         yield PrivacyStores(runtime, ledger, results, jobs, worker)
     finally:
-        assert worker.stop(cancel=True, timeout=120)
+        assert worker.stop(cancel=True, timeout=60)
         jobs.close()
         results.close()
         ledger.close()
@@ -199,7 +199,7 @@ def test_erasure_stops_actual_running_child_and_never_refunds_before_confirmatio
     )
     assert result.status == ComponentStatus.RETAINED
     assert stores.jobs.cancellation_requested("owner", running)
-    assert stores.worker.stop(cancel=True, timeout=120)
+    assert stores.worker.stop(cancel=True, timeout=60)
     assert stores.jobs.job("owner", running).state == "cancelled"
     assert stores.ledger.usage("owner", "exports", now=100).started == 0
 

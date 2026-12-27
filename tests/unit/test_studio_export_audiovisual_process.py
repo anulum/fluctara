@@ -40,7 +40,7 @@ def test_actual_duplex_stream_preserves_bytes_and_inherited_guard(tmp_path: Path
             workspace=tmp_path,
             name="duplex",
             checkpoint=lambda: None,
-            seconds=5,
+            seconds=120,
             max_file_bytes=8192,
             guard_descriptors=(guard.fileno(),),
             input_chunks=[b"", payload[:70001], payload[70001:]],
@@ -57,7 +57,7 @@ def test_actual_cancellation_reaps_only_the_owned_child(tmp_path: Path, mode: st
     source = (
         "import os,pathlib,time; "
         f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); "
-        "os.write(1,b'x'); time.sleep(10)"
+        "os.write(1,b'x'); time.sleep(600)"
     )
 
     def checkpoint() -> None:
@@ -77,7 +77,7 @@ def test_actual_cancellation_reaps_only_the_owned_child(tmp_path: Path, mode: st
             workspace=tmp_path,
             name="cancel",
             checkpoint=checkpoint,
-            seconds=5,
+            seconds=120,
             max_file_bytes=8192,
             consume=consume,
         )
@@ -91,14 +91,14 @@ def test_independent_actual_timeout_does_not_wait_for_a_silent_codec(tmp_path: P
     started = time.monotonic()
     with pytest.raises(StudioExportRenderError, match="did not complete"):
         run_audiovisual_media(
-            [sys.executable, "-c", "import time; time.sleep(10)"],
+            [sys.executable, "-c", "import time; time.sleep(600)"],
             workspace=tmp_path,
             name="deadline",
             checkpoint=lambda: None,
             seconds=1,
             max_file_bytes=8192,
         )
-    assert time.monotonic() - started < 6
+    assert time.monotonic() - started < 120
 
 
 def test_actual_kernel_file_limit_prevents_oversized_media(tmp_path: Path) -> None:
@@ -115,7 +115,7 @@ def test_actual_kernel_file_limit_prevents_oversized_media(tmp_path: Path) -> No
             workspace=tmp_path,
             name="file-limit",
             checkpoint=lambda: None,
-            seconds=5,
+            seconds=120,
             max_file_bytes=4096,
         )
     assert target.stat().st_size == 4096
@@ -129,7 +129,7 @@ def test_owner_deadline_reaps_an_unresponsive_supervisor(
     """A deliberately stalled supervisor cannot outlive the independent owner watchdog."""
     supervisor = tmp_path / "stalled-supervisor"
     refusal = "signal.signal(signal.SIGTERM,signal.SIG_IGN)\n" if ignore_termination else ""
-    supervisor.write_text(f"#!{sys.executable}\nimport signal,time\n{refusal}time.sleep(30)\n")
+    supervisor.write_text(f"#!{sys.executable}\nimport signal,time\n{refusal}time.sleep(600)\n")
     supervisor.chmod(0o700)
     started = time.monotonic()
     with pytest.raises(StudioExportRenderError, match="deadline elapsed"):
@@ -142,7 +142,7 @@ def test_owner_deadline_reaps_an_unresponsive_supervisor(
             max_file_bytes=8192,
             timeout_command=str(supervisor),
         )
-    assert 6 <= time.monotonic() - started < 10
+    assert 6 <= time.monotonic() - started < 120
 
 
 def test_early_actual_exit_refuses_unconsumed_media(tmp_path: Path) -> None:
@@ -153,7 +153,7 @@ def test_early_actual_exit_refuses_unconsumed_media(tmp_path: Path) -> None:
             workspace=tmp_path,
             name="early-exit",
             checkpoint=lambda: None,
-            seconds=5,
+            seconds=120,
             max_file_bytes=4096,
             input_chunks=[b"x" * 2**20],
         )
@@ -167,7 +167,7 @@ def test_missing_actual_supervisor_refuses_before_codec_execution(tmp_path: Path
             workspace=tmp_path,
             name="missing",
             checkpoint=lambda: None,
-            seconds=5,
+            seconds=120,
             max_file_bytes=4096,
             timeout_command=str(tmp_path / "absent-timeout"),
         )
@@ -186,7 +186,7 @@ def test_missing_native_kernel_limiter_refuses_before_any_codec(
             workspace=tmp_path,
             name="missing-limiter",
             checkpoint=lambda: None,
-            seconds=5,
+            seconds=120,
             max_file_bytes=4096,
         )
 

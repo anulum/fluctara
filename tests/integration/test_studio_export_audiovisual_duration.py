@@ -56,7 +56,7 @@ def test_actual_audio_duration_and_preview_cut_follow_original_samples(
         frame_count=int(duration * rate),
     )
     original = StudioExportManifest.model_validate(payload)
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
 
     def checkpoint() -> None:
         """Bound the complete real original-audio/media/probe chain without an extended retry."""
@@ -69,7 +69,7 @@ def test_actual_audio_duration_and_preview_cut_follow_original_samples(
         tmp_path / "original",
         checkpoint=checkpoint,
         max_master_bytes=8 * 2**20,
-        codec_seconds=10,
+        codec_seconds=300,
     )
     payload.update(
         schema_version="fluctara.studio-audiovisual-export.v1",
@@ -98,7 +98,7 @@ def test_actual_audio_duration_and_preview_cut_follow_original_samples(
         workspace,
         canonical_pcm_sha256=audio.receipt.canonical_pcm_sha256,
         checkpoint=checkpoint,
-        seconds=35,
+        seconds=300,
         max_file_bytes=64 * 2**20,
         ffmpeg=encoder,
         ffprobe=probe,

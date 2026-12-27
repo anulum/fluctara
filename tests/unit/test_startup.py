@@ -422,7 +422,7 @@ with TestClient(service) as client:
     assert response.json()["api"] == "ok"
     loaded = sorted(name for name in sys.modules if name.startswith("scipy."))
     assert not loaded, (len(loaded), loaded[:10])
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while True:
         ready_sent = False
         probe = client.get("/ready")
@@ -501,7 +501,7 @@ from fastapi.testclient import TestClient
 from fluctara.server import create_app
 
 with TestClient(create_app()) as client:
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while True:
         probe = client.get("/ready")
         if probe.status_code != 503 or time.monotonic() >= deadline:

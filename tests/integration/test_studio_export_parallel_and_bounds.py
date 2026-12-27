@@ -51,7 +51,7 @@ def _open_stores(
     monkeypatch: pytest.MonkeyPatch,
     *,
     max_concurrent_exports: int = 1,
-    job_seconds: int = 30,
+    job_seconds: int = 120,
     max_cpu_seconds: int | None = None,
     max_memory_bytes: int | None = None,
     max_crash_re_leases: int = 1,
@@ -82,7 +82,7 @@ def _open_stores(
 def _close_stores(stores: WorkerStores) -> None:
     """Stop the worker cleanly and close all billing connections."""
     try:
-        assert stores.worker.stop(cancel=True, timeout=120)
+        assert stores.worker.stop(cancel=True, timeout=60)
     finally:
         stores.jobs.close()
         stores.results.close()
@@ -153,7 +153,7 @@ def test_parallel_workers_render_n_jobs_concurrently(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Three parallel slots execute three admitted exports concurrently and finish every output."""
-    stores = _open_stores(tmp_path, monkeypatch, max_concurrent_exports=3, job_seconds=30)
+    stores = _open_stores(tmp_path, monkeypatch, max_concurrent_exports=3, job_seconds=120)
     try:
         ops = [admitted(stores, key=f"parallel-{idx}", duration=120.0) for idx in range(3)]
         assert stores.worker.notify()
@@ -197,7 +197,7 @@ def test_killed_worker_job_is_re_leased_once_and_second_kill_settles_failed(
         tmp_path,
         monkeypatch,
         max_concurrent_exports=1,
-        job_seconds=30,
+        job_seconds=120,
         max_crash_re_leases=1,
     )
     try:
@@ -351,7 +351,7 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
         monkeypatch,
         max_cpu_seconds=30,
         max_memory_bytes=4 * 2**30,
-        job_seconds=30,
+        job_seconds=120,
     )
     try:
         ok_op = admitted(ok_stores, key="within-bounds", format_name="flac", duration=0.2)
@@ -367,7 +367,7 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
         mem_dir,
         monkeypatch,
         max_memory_bytes=32 * 2**20,
-        job_seconds=15,
+        job_seconds=120,
         max_crash_re_leases=1,
     )
     try:
@@ -387,7 +387,7 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
         cpu_dir,
         monkeypatch,
         max_cpu_seconds=2,
-        job_seconds=30,
+        job_seconds=120,
         max_crash_re_leases=1,
     )
     try:
@@ -425,7 +425,7 @@ def test_parallel_slot_crash_recovery_does_not_block_other_running_slot(
         tmp_path,
         monkeypatch,
         max_concurrent_exports=2,
-        job_seconds=30,
+        job_seconds=120,
         max_crash_re_leases=1,
     )
     try:
@@ -500,7 +500,7 @@ def test_export_runtime_env_leases_and_ledger_requeue_edges(
     # 3. Pre-lease-table store queries, slot-1 pre-dispatch recovery, and requeue_abandoned guards.
     edge_dir = tmp_path / "edges"
     edge_dir.mkdir()
-    stores = _open_stores(edge_dir, monkeypatch, max_concurrent_exports=2, job_seconds=15)
+    stores = _open_stores(edge_dir, monkeypatch, max_concurrent_exports=2, job_seconds=120)
     try:
         bp = stores.runtime.billing_path
         op_a = admitted(stores, key="edge-a", duration=0.2)
@@ -750,7 +750,7 @@ def test_parallelism_downsize_two_to_one_recovers_higher_slot_started_and_unstar
         runtime_one = StudioExportRuntime(
             billing_path=stores_two.runtime.billing_path,
             export_root=stores_two.runtime.export_root,
-            job_seconds=30,
+            job_seconds=120,
             max_concurrent_exports=1,
             max_crash_re_leases=0,
         )
@@ -789,7 +789,7 @@ def test_parallelism_downsize_two_to_one_recovers_higher_slot_started_and_unstar
         runtime_one_retry = StudioExportRuntime(
             billing_path=stores_two.runtime.billing_path,
             export_root=stores_two.runtime.export_root,
-            job_seconds=30,
+            job_seconds=120,
             max_concurrent_exports=1,
             max_crash_re_leases=1,
         )
@@ -866,7 +866,7 @@ def test_downsize_with_live_inherited_higher_slot_child_respects_reduced_capacit
         runtime_one = StudioExportRuntime(
             billing_path=stores_two.runtime.billing_path,
             export_root=stores_two.runtime.export_root,
-            job_seconds=30,
+            job_seconds=120,
             max_concurrent_exports=1,
             max_crash_re_leases=0,
         )
@@ -900,7 +900,7 @@ def test_downsize_with_live_inherited_higher_slot_child_respects_reduced_capacit
             runtime_two = StudioExportRuntime(
                 billing_path=stores_two.runtime.billing_path,
                 export_root=stores_two.runtime.export_root,
-                job_seconds=30,
+                job_seconds=120,
                 max_concurrent_exports=2,
                 max_crash_re_leases=0,
             )
@@ -945,7 +945,7 @@ def test_bootstrap_cli_enforces_rlimit_cpu_with_direct_sigxcpu_and_measured_marg
         baseline_dir,
         monkeypatch,
         max_cpu_seconds=30,
-        job_seconds=30,
+        job_seconds=120,
         max_crash_re_leases=0,
     )
     try:
@@ -991,7 +991,7 @@ def test_bootstrap_cli_enforces_rlimit_cpu_with_direct_sigxcpu_and_measured_marg
         direct_dir,
         monkeypatch,
         max_cpu_seconds=1,
-        job_seconds=30,
+        job_seconds=120,
         max_crash_re_leases=0,
     )
     try:

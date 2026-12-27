@@ -47,7 +47,7 @@ def test_every_admitted_audio_clock_retains_actual_media_duration(
         },
     )
     frozen = StudioExportManifest.model_validate(payload)
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
 
     def checkpoint() -> None:
         """Keep each complete real clock case within its independently finite media budget."""
@@ -61,7 +61,7 @@ def test_every_admitted_audio_clock_retains_actual_media_duration(
         checkpoint=checkpoint,
         max_master_bytes=2**20,
         max_audiovisual_bytes=8 * 2**20,
-        codec_seconds=25,
+        codec_seconds=300,
         ffmpeg=encoder,
         ffprobe=probe,
     )

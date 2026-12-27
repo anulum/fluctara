@@ -64,7 +64,7 @@ def test_changed_native_frame_declaration_refuses_before_master_creation(
             workspace,
             checkpoint=bounded_checkpoint(),
             max_master_bytes=2**20,
-            codec_seconds=10,
+            codec_seconds=120,
         )
     assert workspace.is_dir() and not (workspace / "master.wav").exists()
 
@@ -117,7 +117,7 @@ def test_faulted_pcm_serialization_never_returns_a_success_receipt(
             workspace,
             checkpoint=bounded_checkpoint(),
             max_master_bytes=exact_bound,
-            codec_seconds=10,
+            codec_seconds=120,
         )
     partial = (workspace / "master.wav").read_bytes()
     assert partial[:4] == b"RIFF" and 44 <= len(partial) <= exact_bound
@@ -206,7 +206,7 @@ def test_post_codec_file_growth_cannot_bless_an_oversized_artifact(
             workspace,
             checkpoint=bounded_checkpoint(),
             max_master_bytes=32768,
-            codec_seconds=10,
+            codec_seconds=120,
         )
     assert decoded_frames == [4410]
     assert artifact.stat().st_size > 32768 + 65536

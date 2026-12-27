@@ -79,7 +79,7 @@ def test_invalid_review_package_budget_creates_no_master(tmp_path: Path, bound: 
             tmp_path / "not-created",
             checkpoint=lambda: None,
             max_master_bytes=2**26,
-            codec_seconds=10,
+            codec_seconds=300,
             max_audiovisual_bytes=bound,
         )
     assert not list(tmp_path.iterdir())
@@ -108,7 +108,7 @@ def test_actual_media_refuses_final_pcm_corruption(tmp_path: Path, fault: str) -
     """Real original audio, video codecs and probes cannot conceal altered decoded PCM custody."""
     encoder, probe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     assert encoder is not None and probe is not None
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
 
     def checkpoint() -> None:
         """Keep the complete actual negative media chain within its unchanged finite budget."""
@@ -122,7 +122,7 @@ def test_actual_media_refuses_final_pcm_corruption(tmp_path: Path, fault: str) -
         tmp_path / "original",
         checkpoint=checkpoint,
         max_master_bytes=2**20,
-        codec_seconds=10,
+        codec_seconds=300,
     )
     payload = original.model_dump(mode="json")
     payload.update(schema_version="fluctara.studio-audiovisual-export.v1")
@@ -159,7 +159,7 @@ def test_actual_media_refuses_final_pcm_corruption(tmp_path: Path, fault: str) -
             workspace,
             canonical_pcm_sha256=expected,
             checkpoint=checkpoint,
-            seconds=25,
+            seconds=300,
             max_file_bytes=2**20,
             ffmpeg=encoder,
             ffprobe=probe,

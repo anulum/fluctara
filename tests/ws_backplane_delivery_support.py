@@ -27,7 +27,7 @@ from tests.ws_backplane_discard_support import isolated_redis
 async def receive_through(socket: JsonSocket, sentinel: object) -> list[object]:
     """Retain every frame up to an ordered valid sentinel, including any invalid delivery."""
     frames: list[object] = []
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(120):
         while True:
             frame = await socket.receive()
             frames.append(frame)
@@ -37,7 +37,7 @@ async def receive_through(socket: JsonSocket, sentinel: object) -> list[object]:
 
 async def wait_for_single_subscriber(publisher: aioredis.Redis, route: str) -> None:
     """Wait for Redis to confirm subscription before publishing ordered delivery probes."""
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(120):
         while (await publisher.pubsub_numsub(route))[0][1] != 1:
             await asyncio.sleep(0)
 

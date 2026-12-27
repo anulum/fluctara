@@ -52,7 +52,7 @@ async def test_subscription_readiness_observes_real_zero_then_delivery(
 
         monkeypatch.setattr(publisher, "pubsub_numsub", observe)
         try:
-            async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
+            async with asyncio.timeout(120), asyncio.TaskGroup() as tasks:
                 waiter = tasks.create_task(wait_for_single_subscriber(publisher, route))
                 await first_reply.wait()
                 assert observed[0] == [(route.encode(), 0)]

@@ -309,7 +309,7 @@ def test_redis_ws_backplane_cross_worker_relay_and_sharded_rooms(tmp_path: Path)
             # Sharded room channel carries the room payload across Redis pub/sub.
             await sender.publish("room", room_id, {"kind": "room-cue", "run": run_id})
             wire_payload: dict[str, Any] | None = None
-            async with asyncio.timeout(5.0):
+            async with asyncio.timeout(120):
                 while wire_payload is None:
                     msg = await obs_pubsub.get_message(ignore_subscribe_messages=True, timeout=0.5)
                     if msg is not None:

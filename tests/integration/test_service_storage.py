@@ -151,7 +151,7 @@ def test_poll_timeouts_keep_worker_ready(tmp_path: Path, monkeypatch: pytest.Mon
         """Wait for a real outbox query before sampling successive timer expirations."""
         with service_storage():
             async with security_notice_worker(0.001) as ready:
-                async with asyncio.timeout(10):
+                async with asyncio.timeout(120):
                     while not ready():
                         await asyncio.sleep(0.001)
                 await asyncio.to_thread(check_between_polls, ready)

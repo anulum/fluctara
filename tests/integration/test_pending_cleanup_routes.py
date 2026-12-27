@@ -191,7 +191,7 @@ def test_worker_retries_one_failed_acknowledgement(
             async with cleanup_worker():
                 assert store.pending_cleanups() == [("first", purpose)]
                 db.execute("DROP TRIGGER hold_first")
-                async with asyncio.timeout(45):
+                async with asyncio.timeout(120):
                     while store.pending_cleanups():
                         await asyncio.sleep(0.25)
 

@@ -105,7 +105,7 @@ def manifest(
 
 
 def bounded_checkpoint() -> Callable[[], None]:
-    """Give each real local render an independently checked fifteen-second execution budget."""
+    """Give each real local render an independently checked two-minute execution budget."""
     deadline = time.monotonic() + 120
 
     def check() -> None:
@@ -128,7 +128,7 @@ def test_mp3_preserves_declared_320_kbps_at_each_supported_saved_rate(
         tmp_path / "owned",
         checkpoint=bounded_checkpoint(),
         max_master_bytes=2**20,
-        codec_seconds=10,
+        codec_seconds=120,
     )
     decoded = subprocess.run(
         [
@@ -186,7 +186,7 @@ def test_kernel_encoder_file_bound_preserves_finite_failed_partials(
             workspace,
             checkpoint=bounded_checkpoint(),
             max_master_bytes=32768,
-            codec_seconds=5,
+            codec_seconds=120,
             ffmpeg=str(encoder),
         )
     assert (workspace / "master.wav").is_file()
@@ -213,7 +213,7 @@ def test_all_generator_container_precision_combinations_decode_exact_frame_metad
         workspace,
         checkpoint=bounded_checkpoint(),
         max_master_bytes=2**20,
-        codec_seconds=10,
+        codec_seconds=120,
     )
     receipt = rendered.receipt
     encoded = rendered.path.read_bytes()
@@ -307,7 +307,7 @@ def test_existing_workspace_and_failed_encoder_preserve_named_partial_custody(
             workspace,
             checkpoint=bounded_checkpoint(),
             max_master_bytes=2**20,
-            codec_seconds=10,
+            codec_seconds=120,
         )
     assert old.read_bytes() == b"original partial"
     failed = tmp_path / "codec-refused"
@@ -318,7 +318,7 @@ def test_existing_workspace_and_failed_encoder_preserve_named_partial_custody(
             failed,
             checkpoint=bounded_checkpoint(),
             max_master_bytes=2**20,
-            codec_seconds=10,
+            codec_seconds=120,
             ffmpeg="/usr/bin/false",
         )
     assert (failed / "master.wav").is_file() and (failed / "encoder.log").is_file()

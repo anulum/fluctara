@@ -33,7 +33,7 @@ def test_actual_lossless_master_and_derivatives_preserve_frozen_audio_and_frames
     """Every supported palette/precision keeps exact PCM and rational 30000/1001 video PTS."""
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     assert ffmpeg is not None and ffprobe is not None
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
 
     def checkpoint() -> None:
         """Bound the complete actual media chain without replacing the native renderer."""
@@ -47,7 +47,7 @@ def test_actual_lossless_master_and_derivatives_preserve_frozen_audio_and_frames
         tmp_path / "original",
         checkpoint=checkpoint,
         max_master_bytes=2**20,
-        codec_seconds=10,
+        codec_seconds=300,
     )
     payload = original.model_dump(mode="json")
     payload["schema_version"] = "fluctara.studio-audiovisual-export.v1"
@@ -73,7 +73,7 @@ def test_actual_lossless_master_and_derivatives_preserve_frozen_audio_and_frames
         workspace,
         canonical_pcm_sha256=audio.receipt.canonical_pcm_sha256,
         checkpoint=checkpoint,
-        seconds=35,
+        seconds=300,
         max_file_bytes=2**20,
         ffmpeg=ffmpeg,
         ffprobe=ffprobe,

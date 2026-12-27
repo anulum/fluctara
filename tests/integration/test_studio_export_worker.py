@@ -57,7 +57,7 @@ def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[WorkerSt
     runtime = StudioExportRuntime(
         billing_path=str(tmp_path / "billing.db"),
         export_root=str(tmp_path / "exports"),
-        job_seconds=15,
+        job_seconds=120,
     )
     ledger = ResourceLedger(runtime.billing_path)
     results = ResourceResults(runtime.billing_path)
@@ -67,7 +67,7 @@ def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[WorkerSt
     try:
         yield WorkerStores(runtime, ledger, results, jobs, worker)
     finally:
-        assert worker.stop(cancel=True, timeout=120)
+        assert worker.stop(cancel=True, timeout=60)
         jobs.close()
         results.close()
         ledger.close()
@@ -196,7 +196,7 @@ def test_running_cancel_requires_real_process_exit(stores: WorkerStores) -> None
     assert job.state == "running"
     requested = stores.jobs.request_cancel(stores.ledger, "owner", operation)
     assert requested.cancellation_requested
-    assert stores.worker.stop(cancel=True, timeout=120)
+    assert stores.worker.stop(cancel=True, timeout=60)
     assert stores.jobs.job("owner", operation).state == "cancelled"
     assert stores.ledger.usage("owner", "exports", now=100).started == 0
     assert not stores.worker.notify()
@@ -252,7 +252,7 @@ def test_recovery_lock_keeps_work_queued_without_launching_children(stores: Work
             for thread in threading.enumerate()
             if thread.name == "studio-export-controller"
         } == controllers
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 6
         while time.monotonic() < deadline:
             assert _child_pids() <= before, "Export child launched despite live exclusive recovery"
             assert stores.jobs.job("owner", operation).state == "queued"

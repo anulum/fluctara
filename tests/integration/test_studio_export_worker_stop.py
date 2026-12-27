@@ -112,7 +112,7 @@ def test_corrupt_original_input_stops_controller_without_refund_or_replacement(
     for thread in controllers:
         thread.join(timeout=120)
         assert not thread.is_alive()
-    assert stores.worker.stop(timeout=120)
+    assert stores.worker.stop(timeout=60)
     diagnostic = capsys.readouterr()
     output = diagnostic.out + diagnostic.err + caplog.text
     assert "studio_export_dispatch_refused" in output
