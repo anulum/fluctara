@@ -413,6 +413,7 @@ def test_buyers_and_a_crowd_leave_a_way_to_withdraw(site: TestClient) -> None:
     page = office.get("/health").headers
     for name in ("content-security-policy", "strict-transport-security", "x-frame-options"):
         assert refused.headers[name] == page[name]
+    assert refused.headers["referrer-policy"] == "no-referrer"
     [alert] = read_page(refused.text).every(role="alert")
     [mail] = alert.every("a")
     assert mail["href"] == f"mailto:{mail.text}"

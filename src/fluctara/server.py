@@ -310,7 +310,8 @@ def _withdrawal_refusal() -> Response:
     from fluctara.middleware.security_headers import PAGE_HEADERS
 
     page = withdrawal_unavailable(status_code=429)
-    page.headers.update(PAGE_HEADERS)
+    # The page keeps its own, stricter referrer policy, as it does behind the middleware.
+    page.headers.update({**PAGE_HEADERS, "Referrer-Policy": page.headers["Referrer-Policy"]})
     return page
 
 
