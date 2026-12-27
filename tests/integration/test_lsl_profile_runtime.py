@@ -32,7 +32,6 @@ def test_acquisition_requires_a_local_runtime(tmp_path: Path, production: str, l
         "absent",
         __file__,
         driver="pylsl",
-        timeout=120,
         FLUCTARA_PRODUCTION=production,
         FLUCTARA_LOCAL_HARDWARE_ENABLED=local,
     )

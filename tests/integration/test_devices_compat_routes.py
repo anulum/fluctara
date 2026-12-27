@@ -225,7 +225,6 @@ def test_missing_library_leaves_the_other_version_intact(tmp_path: Path, absent:
         "absent",
         __file__,
         driver=absent,
-        timeout=300,
         FLUCTARA_AUTH_DB_PATH=str(tmp_path / "auth.db"),
         FLUCTARA_DB_URL=sqlite_url_for_path(tmp_path / "service.db"),
     )

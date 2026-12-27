@@ -29,7 +29,6 @@ def test_driver_refusals_through_both_interfaces(tmp_path: Path, installation: s
         installation,
         __file__,
         driver="brainflow",
-        timeout=120,
         FLUCTARA_DB_URL=sqlite_url_for_path(tmp_path / "service.db"),
         FLUCTARA_RIGHTS_DB_PATH=str(tmp_path / "rights.db"),
         FLUCTARA_LOCAL_HARDWARE_ENABLED="true",

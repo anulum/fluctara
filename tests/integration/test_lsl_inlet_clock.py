@@ -31,9 +31,7 @@ def test_late_clock_recovers_after_inlet_connection(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     # liblsl reads its clock configuration once per process.
-    check_installation(
-        tmp_path, "unversioned", __file__, driver="pylsl", timeout=120, LSLAPICFG=str(config)
-    )
+    check_installation(tmp_path, "unversioned", __file__, driver="pylsl", LSLAPICFG=str(config))
 
 
 def _observe_clock_recovery(marker: bool) -> None:

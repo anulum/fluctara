@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Literal
 
-import coverage
+from tests.device_python import run_device_python
 
 Driver = Literal["bleak", "brainflow", "pylsl"]
 INSTALLATIONS = ("absent", "metadata-only", "missing-library", "unversioned")
@@ -54,26 +53,18 @@ def check_installation(
     script: str,
     *,
     driver: Driver,
-    timeout: int,
     **settings: str,
 ) -> str:
     """Run the checks in a child that cannot see the parent's imports or reopen site-packages."""
     if installation not in INSTALLATIONS:
         raise ValueError(installation)
-    env = {**os.environ, **settings, "PYTHONPATH": _search_path(folder, driver, installation)}
-    command = [sys.executable, "-B", "-P", "-S"]
-    measured = coverage.Coverage.current()
-    if measured is not None:
-        env["COVERAGE_FILE"] = str(measured.get_option("run:data_file"))
-        command.extend(["-m", "coverage", "run", "--parallel-mode"])
-    result = subprocess.run(
-        [*command, script, installation, str(folder)],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=timeout,
+    result = run_device_python(
+        script,
+        installation,
+        str(folder),
+        pythonpath=_search_path(folder, driver, installation),
+        **settings,
     )
-    assert result.returncode == 0, result.stderr
     assert "Exception ignored" not in result.stderr
     assert str(folder) not in result.stderr
     return result.stdout

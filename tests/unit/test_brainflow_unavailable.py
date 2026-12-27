@@ -22,7 +22,7 @@ from tests.device_driver_installation import INSTALLATIONS, check_installation
 @pytest.mark.parametrize("installation", INSTALLATIONS)
 def test_brainflow_unavailable(tmp_path: Path, installation: str) -> None:
     """An absent or incomplete installation must never enable hardware or replay."""
-    check_installation(tmp_path, installation, __file__, driver="brainflow", timeout=120)
+    check_installation(tmp_path, installation, __file__, driver="brainflow")
     if installation != "absent":
         # The parent still has a working SDK and can resolve the same board.
         from fluctara.devices.neuro.brainflow_adapter import describe_brainflow_presets

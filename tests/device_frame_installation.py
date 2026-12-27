@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from importlib.util import find_spec
 from pathlib import Path
+
+from tests.device_python import run_device_python
 
 
 def run_frame_script(tmp_path: Path, script: str, *args: str) -> None:
@@ -35,15 +35,9 @@ def run_frame_script(tmp_path: Path, script: str, *args: str) -> None:
         (tmp_path / source.name).symlink_to(source, target_is_directory=source.is_dir())
 
     source_root = Path(__file__).resolve().parents[1] / "src"
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(source_root), str(tmp_path)))}
-    command = [sys.executable, "-B", "-P", "-S"]
-    measured = coverage.Coverage.current()
-    if measured is not None:
+    if coverage.Coverage.current() is not None:
         (tmp_path / "coverage").symlink_to(Path(coverage.__file__).parent, target_is_directory=True)
-        env["COVERAGE_FILE"] = str(measured.get_option("run:data_file"))
-        command.extend(["-m", "coverage", "run", "--parallel-mode"])
-    result = subprocess.run(
-        [*command, script, *args], env=env, capture_output=True, text=True, timeout=120
+    result = run_device_python(
+        script, *args, pythonpath=os.pathsep.join((str(source_root), str(tmp_path)))
     )
-    assert result.returncode == 0, result.stderr
     assert not result.stderr

@@ -41,7 +41,6 @@ def test_lsl_bench_installation(tmp_path: Path, installation: str) -> None:
         installation,
         __file__,
         driver="pylsl",
-        timeout=120,
         LSLAPICFG=str(config),
     )
 
@@ -66,7 +65,7 @@ def _check_absent_driver() -> None:
 
 
 def _check_unversioned_driver() -> None:
-    """A working outlet can still supply a verifiable recording with an unknown version."""
+    """Verify a recording from a working outlet with no version metadata."""
     import pylsl
 
     name = f"fluctara-pkg-bench-{uuid.uuid4().hex}"
