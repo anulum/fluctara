@@ -21,7 +21,9 @@ import math
 import os
 import shutil
 import subprocess
-from collections.abc import Sequence
+import sys
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -187,11 +189,21 @@ def _check_description(root: Path, errors: list[str], checked: list[str]) -> dic
             f"dataset_description.json BIDSVersion must be one of "
             f"{SUPPORTED_BIDS_SPEC_VERSIONS}, got {desc.get('BIDSVersion')!r}."
         )
-    if not desc.get("Name"):
+    name = desc.get("Name")
+    if not isinstance(name, str) or not name.strip():
         errors.append("dataset_description.json missing required 'Name'.")
-    if desc.get("DatasetType") not in {"raw", "derivative"}:
+    if desc.get("DatasetType") not in ("raw", "derivative"):
         errors.append("dataset_description.json DatasetType must be 'raw' or 'derivative'.")
     return desc
+
+
+@contextmanager
+def _report_table_errors(path: Path, errors: list[str]) -> Iterator[None]:
+    """Report an unreadable table while allowing checks of the other files to continue."""
+    try:
+        yield
+    except csv.Error, OSError, UnicodeError:
+        errors.append(f"{path.name} could not be read as a UTF-8 TSV.")
 
 
 def _check_participants(root: Path, errors: list[str], checked: list[str]) -> set[str]:
@@ -217,13 +229,16 @@ def _check_participants(root: Path, errors: list[str], checked: list[str]) -> se
         errors.append("Missing required top-level participants.tsv.")
     else:
         checked.append("participants.tsv")
-        with participants_path.open("r", encoding="utf-8", newline="") as handle:
+        with (
+            _report_table_errors(participants_path, errors),
+            participants_path.open("r", encoding="utf-8", newline="") as handle,
+        ):
             reader = csv.DictReader(handle, delimiter="\t")
             if "participant_id" not in (reader.fieldnames or []):
                 errors.append("participants.tsv missing required 'participant_id' column.")
             else:
                 for row in reader:
-                    pid = row.get("participant_id", "")
+                    pid = row.get("participant_id") or ""
                     if SUBJECT_PATTERN.match(pid):
                         listed.add(pid)
                     else:
@@ -237,25 +252,32 @@ def _check_participants(root: Path, errors: list[str], checked: list[str]) -> se
     return listed
 
 
-def _check_sidecar(meta: dict[str, Any], rel_json: str, errors: list[str]) -> None:
+def _check_sidecar(meta: object, rel_json: str, errors: list[str]) -> None:
     """Check the required keys and values of one ``*_eeg.json`` sidecar.
 
     Parameters
     ----------
-    meta : dict[str, Any]
-        The parsed sidecar.
+    meta : object
+        The parsed JSON value.
     rel_json : str
         Its path relative to the dataset root, for messages.
     errors : list[str]
         Receives every violation.
     """
+    if not isinstance(meta, dict):
+        errors.append(f"{rel_json} must contain a JSON object.")
+        return
     for key in _REQUIRED_EEG_JSON_KEYS:
         if key not in meta:
             errors.append(f"{rel_json} missing required BIDS-EEG v1.9.0 key '{key}'.")
     sfreq = meta.get("SamplingFrequency")
-    if not isinstance(sfreq, (int, float)) or not math.isfinite(sfreq) or sfreq <= 0:
+    if (
+        isinstance(sfreq, bool)
+        or not isinstance(sfreq, (int, float))
+        or not 0 < sfreq <= sys.float_info.max
+    ):
         errors.append(f"{rel_json} SamplingFrequency must be a positive number.")
-    if meta.get("PowerLineFrequency") not in {50, 60}:
+    if meta.get("PowerLineFrequency") not in (50, 60):
         errors.append(f"{rel_json} PowerLineFrequency must be 50 or 60 Hz.")
     sw_filters = meta.get("SoftwareFilters")
     if sw_filters != "n/a" and not (isinstance(sw_filters, dict) and len(sw_filters) > 0):
@@ -348,18 +370,46 @@ def _check_channels(
         errors.append(f"Missing matching channels TSV for {channels_path.name}.")
         return
     checked.append(channels_path.relative_to(root).as_posix())
-    with channels_path.open("r", encoding="utf-8", newline="") as handle:
+    with (
+        _report_table_errors(channels_path, errors),
+        channels_path.open("r", encoding="utf-8", newline="") as handle,
+    ):
         reader = csv.DictReader(handle, delimiter="\t")
         fields = set(reader.fieldnames or ())
         for col in _REQUIRED_CHANNELS_COLS:
             if col not in fields:
                 errors.append(f"{channels_path.name} missing required column '{col}'.")
-        names = [row.get("name", "") for row in reader]
-    if bv_channels is not None and "name" in fields and names != bv_channels:
-        errors.append(
-            f"{channels_path.name} channels {names!r} do not match "
-            f"BrainVision header channels {bv_channels!r}."
-        )
+        names = []
+        for index, row in enumerate(reader, start=2):
+            if any(row.get(key) is None for key in _REQUIRED_CHANNELS_COLS if key in fields):
+                errors.append(f"{channels_path.name} row {index} has a missing cell.")
+            names.append(row.get("name", ""))
+        if bv_channels is not None and "name" in fields and names != bv_channels:
+            errors.append(
+                f"{channels_path.name} channels {names!r} do not match "
+                f"BrainVision header channels {bv_channels!r}."
+            )
+
+
+def _check_event_rows(reader: csv.DictReader[str], events_path: Path, errors: list[str]) -> None:
+    """Validate labels and compare onsets using only accepted timing values."""
+    prev_onset = -1.0
+    for index, row in enumerate(reader, start=2):
+        if not (row.get("trial_type") or "").strip():
+            errors.append(f"{events_path.name} row {index} has an empty trial_type.")
+        try:
+            onset = float(row["onset"])
+            duration = float(row["duration"])
+        except TypeError, ValueError:
+            errors.append(f"{events_path.name} contains non-numeric onset or duration.")
+            continue
+        if not math.isfinite(onset) or not math.isfinite(duration):
+            errors.append(f"{events_path.name} contains non-finite onset or duration.")
+            continue
+        if onset < prev_onset or onset < 0 or duration < 0:
+            errors.append(f"{events_path.name} contains non-monotonic or negative timing.")
+            continue
+        prev_onset = onset
 
 
 def _check_events(root: Path, events_path: Path, errors: list[str], checked: list[str]) -> None:
@@ -388,17 +438,7 @@ def _check_events(root: Path, events_path: Path, errors: list[str], checked: lis
                 errors.append(f"{events_path.name} missing required column '{col}'.")
         if not {"onset", "duration"} <= fields:
             return
-        prev_onset = -1.0
-        for row in reader:
-            try:
-                onset = float(row["onset"])
-                duration = float(row["duration"])
-            except ValueError:
-                errors.append(f"{events_path.name} contains non-numeric onset or duration.")
-                continue
-            if onset < prev_onset or onset < 0 or duration < 0:
-                errors.append(f"{events_path.name} contains non-monotonic or negative timing.")
-            prev_onset = onset
+        _check_event_rows(reader, events_path, errors)
 
 
 def _check_eeg_recordings(
@@ -425,13 +465,14 @@ def _check_eeg_recordings(
             root, eeg_json_path.with_name(f"{prefix}_channels.tsv"), bv_channels, errors, checked
         )
         events_path = eeg_json_path.with_name(f"{prefix}_events.tsv")
-        _check_events(root, events_path, errors, checked)
-        if events_path.is_file():
-            ev_uses_hed, hed_errors = validate_events_hed_files(
-                events_path, eeg_json_path.with_name(f"{prefix}_events.json")
-            )
-            uses_hed = uses_hed or ev_uses_hed
-            errors.extend(hed_errors)
+        with _report_table_errors(events_path, errors):
+            _check_events(root, events_path, errors, checked)
+            if events_path.is_file():
+                ev_uses_hed, hed_errors = validate_events_hed_files(
+                    events_path, eeg_json_path.with_name(f"{prefix}_events.json")
+                )
+                uses_hed = uses_hed or ev_uses_hed
+                errors.extend(hed_errors)
     return bool(eeg_json_files), uses_hed
 
 

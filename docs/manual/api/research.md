@@ -657,6 +657,12 @@ An identified export that would give two participants one label is refused. A pa
 - a scan of every text, gzipped TSV (bounded to 64 MiB decompressed), and Parquet file for e-mail addresses, phone numbers and raw participant ids. The scanner reads Parquet in batches and checks each column separately. An unreadable file in any of these formats blocks publication. The report names the file and retains findings from the other files in the dataset.
 - when installed or required, the official `bids-validator` (supporting both legacy v1 and Deno v2/v3 schema-validator `--json` reports). A validator that cannot start, times out or prints no report counts as an error.
 
+EEG sidecars must contain a JSON object with a positive, finite numeric
+sampling frequency. Event rows require a nonempty trial type and finite,
+nonnegative onset and duration. Onsets can be equal. Invalid timing does
+not change the previous accepted onset. The validator reports malformed
+EEG tables in `errors` and continues inspecting the other files.
+
 **Multimodal physiological and eye-tracking details.** Continuous physiological and BIDS v1.11.1 eye-tracking streams are written as headerless deterministic `mtime=0` gzipped `*_physio.tsv.gz` files paired with `*_physio.json` sidecars inside `beh/` or `eeg/` (`run` preceding `recording`). Eye-tracking exports declare `PhysioType: "eyetrack"`, lowercase `RecordedEye` (`left`, `right`, or `cyclopean`), required initial columns `timestamp`, `x_coordinate`, and `y_coordinate` (plus optional `pupil_size`), and task-level `StimulusPresentation` in `*_events.json` whenever `SampleCoordinateSystem` is `gaze-on-screen`. Blink-occluded gaze or pupil cells use `"n/a"` and raw ocular video is never persisted.
 
 **BrainVision details.** The marker file carries no acquisition date. The reader refuses a `DataFile` or `MarkerFile` that is not a file beside the header.
