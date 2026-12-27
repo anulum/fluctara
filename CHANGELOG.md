@@ -47,10 +47,12 @@ adapter; none of them has been verified on a physical device yet.
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
 
-### Changed (2026-12-27 — FastAPI)
+### Changed (2026-12-27 — FastAPI 0.169.1)
 
-- The server runs on FastAPI 0.169.0. This release adds a method for the Model
-  Context Protocol, which Fluctara does not call.
+- The server runs on FastAPI 0.169.1. Release 0.169.0 added a method for the
+  Model Context Protocol, which Fluctara does not call. Release 0.169.1 reads
+  the text of a request parameter in another mode of Pydantic; the parameters of
+  Fluctara accept and refuse the same values as before.
 
 ### Security (2026-12-27 — limits of sign-in attempts)
 
