@@ -180,6 +180,7 @@ def _seed_listening_accounts(repo_root: Path, auth_secret: str) -> dict[str, Any
     from fluctara.programmes.store import ProgrammeStore
     from fluctara.protocols.templates import protocol_template_sha256
     from fluctara.qualification.registry import QualificationRegistry
+    from tests.qualification_support import current_evidence
 
     users = get_user_store()
     listener_password = secrets.token_urlsafe(32)
@@ -295,7 +296,7 @@ def _seed_listening_accounts(repo_root: Path, auth_secret: str) -> dict[str, Any
             QualificationClaimCreate(
                 qualification_id="qualification.audio.1",
                 target=source_claim.target,
-                evidence=source_claim.evidence,
+                evidence=current_evidence(source_claim, now),
                 limitations=(),
                 expires_at=now + timedelta(days=30),
             ),

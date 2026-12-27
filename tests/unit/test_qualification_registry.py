@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -121,6 +121,37 @@ def test_positive_evidence_required_for_active_status(
     assert qualified.status is QualificationStatus.QUALIFIED
     assert qualified.version == 3
     assert qualified.verify_hash()
+
+
+@pytest.mark.parametrize(
+    ("offset", "accepted"),
+    [
+        (timedelta(microseconds=-1), True),
+        (timedelta(0), False),
+        (timedelta(microseconds=1), False),
+    ],
+)
+def test_positive_evidence_counts_until_the_instant_it_expires(
+    db: Session, examples: dict[str, Any], offset: timedelta, accepted: bool
+) -> None:
+    """A claim is qualified a microsecond before its evidence ends, not at that instant."""
+    clock = Clock()
+    expiry = clock.value + timedelta(days=1)
+    request = deepcopy(examples["create_request"])
+    request["evidence"][0]["expires_at"] = expiry.isoformat()
+    request["expires_at"] = (expiry + timedelta(days=30)).isoformat()
+    registry = _registry(db, clock)
+    draft = registry.create_claim(
+        "alice", "alice.operator", QualificationClaimCreate.model_validate(request)
+    )
+    review = _transition(registry, draft, QualificationStatus.UNDER_REVIEW)
+    clock.value = expiry + offset
+    if accepted:
+        qualified = _transition(registry, review, QualificationStatus.QUALIFIED)
+        assert qualified.status is QualificationStatus.QUALIFIED
+        return
+    with pytest.raises(QualificationTransitionError, match="requires current positive evidence"):
+        _transition(registry, review, QualificationStatus.QUALIFIED)
 
 
 def test_negative_evidence_is_retained_and_quarantines_active_claim(

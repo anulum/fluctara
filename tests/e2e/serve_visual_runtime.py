@@ -32,6 +32,7 @@ def main() -> None:
     """Serve real visual qualification APIs and dispose acquired state on graceful stop."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from tests.e2e.disposable_runtime import disposable_runtime
+    from tests.qualification_support import current_evidence
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
@@ -163,7 +164,7 @@ def main() -> None:
                 QualificationClaimCreate(
                     qualification_id="qualification.visual.1",
                     target=target,
-                    evidence=source_claim.evidence,
+                    evidence=current_evidence(source_claim, observed),
                     limitations=(),
                     expires_at=observed + timedelta(days=30),
                 ),

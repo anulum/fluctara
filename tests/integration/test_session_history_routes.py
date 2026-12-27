@@ -49,6 +49,7 @@ from fluctara.programmes.store import ProgrammeStore
 from fluctara.qualification.registry import QualificationRegistry
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.paid_membership import join_plan, own_billing
+from tests.qualification_support import current_evidence
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
 OWNER = "history-owner"
@@ -143,7 +144,7 @@ def history_runtime(
             QualificationClaimCreate(
                 qualification_id="qualification.audio.1",
                 target=qualification_fixture.target,
-                evidence=qualification_fixture.evidence,
+                evidence=current_evidence(qualification_fixture, compile_at),
                 limitations=(),
                 expires_at=compile_at + timedelta(days=30),
             ),

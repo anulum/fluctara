@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -186,6 +187,35 @@ def test_week_rejects_bad_dates_and_requires_auth() -> None:
             ).status_code
             == 400
         )
+
+
+def test_a_week_opens_up_to_366_days_away_and_not_beyond() -> None:
+    """The farthest Monday on either side of today opens; the one after it is refused."""
+    account = f"schedule_{uuid.uuid4().hex}"
+    # At noon in this zone, so the account's date cannot change while the test runs.
+    now = datetime.now(UTC)
+    zone = f"Etc/GMT{now.hour - 12:+d}"
+    today = now.astimezone(ZoneInfo(zone)).date()
+    saved = _CLIENT.put(
+        "/api/v1/schedule/preferences", json=_prefs(time_zone=zone), headers=_headers(account)
+    )
+    assert saved.status_code == 200
+
+    last, first = today + timedelta(days=366), today - timedelta(days=366)
+    farthest = last - timedelta(days=last.weekday())
+    earliest = first + timedelta(days=-first.weekday() % 7)
+    for monday, status in (
+        (farthest, 200),
+        (farthest + timedelta(days=7), 400),
+        (earliest, 200),
+        (earliest - timedelta(days=7), 400),
+    ):
+        answer = _CLIENT.get(
+            "/api/v1/schedule/week",
+            params={"week_start": monday.isoformat()},
+            headers=_headers(account),
+        )
+        assert answer.status_code == status, (monday, today)
 
 
 def test_preferences_sealed_exported_and_erased_by_owner(tmp_path: Any) -> None:

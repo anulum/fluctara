@@ -44,6 +44,7 @@ from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from tests.integration.test_personal_constraint_compiler_api import (
     OWNER,
     _client,
+    within_atlas_review,
 )
 from tests.integration.test_personal_constraint_compiler_api import (
     constraint_runtime as constraint_runtime,
@@ -681,7 +682,7 @@ def test_real_api_compiles_v2_monaural_nonvisual_candidate_through_routes(
             "expected_profile_revision": 1,
             "context_revision": 1,
             "device_id": "device.audio.1",
-            "compile_at": compile_at.isoformat(),
+            "compile_at": within_atlas_review(compile_at).isoformat(),
             "candidate_ids": ["candidate.v2-mono-registered"],
         },
     )

@@ -31,6 +31,7 @@ from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.protocols.chronotype import Chronotype, profile_from_sleep_logs
 from fluctara.scheduling.audio_schedule import SchedulePreferences, build_week
 from fluctara.server import create_app
+from tests.account_clock import nearest_day_without
 
 
 def _minutes_of_day(hour: int, minute: int) -> float:
@@ -473,6 +474,7 @@ class TestScheduleWeekDstAndQueryContract:
         self,
     ) -> None:
         """Week route unifies DST skipping for wake/sleep and honours include_brac/lat/lon."""
+        from datetime import datetime, timedelta
         from datetime import time as dt_time
 
         from fastapi import FastAPI
@@ -503,7 +505,15 @@ class TestScheduleWeekDstAndQueryContract:
         client = TestClient(app)
 
         try:
-            # 1. Nonexistent spring-forward wake time 02:30 on 2026-03-08 in America/Los_Angeles
+            # The change to summer time nearest to today, which the route always accepts.
+            zone = ZoneInfo("America/Los_Angeles")
+            skipped = nearest_day_without(dt_time(2, 30), zone, datetime.now(zone).date())
+            assert skipped.weekday() == 6
+            monday, saturday, sunday = (
+                (skipped - timedelta(days=back)).isoformat() for back in (6, 1, 0)
+            )
+
+            # 1. Nonexistent spring-forward wake time 02:30 on that Sunday
             AudioScheduleStore(db).save(
                 uid,
                 SchedulePreferences(
@@ -514,13 +524,13 @@ class TestScheduleWeekDstAndQueryContract:
                     quiet_end=dt_time(2, 0),
                 ),
             )
-            r_wake = client.get("/api/v1/schedule/week", params={"week_start": "2026-03-02"})
+            r_wake = client.get("/api/v1/schedule/week", params={"week_start": monday})
             assert r_wake.status_code == 200
             body_wake = r_wake.json()
-            sun_wake = next(d for d in body_wake["ultradian_days"] if d["day"] == "2026-03-08")
+            sun_wake = next(d for d in body_wake["ultradian_days"] if d["day"] == sunday)
             assert sun_wake["brac_blocks"] == []
-            assert not any(s["start"].startswith("2026-03-08") for s in body_wake["slots"])
-            mon_wake = next(d for d in body_wake["ultradian_days"] if d["day"] == "2026-03-02")
+            assert not any(s["start"].startswith(sunday) for s in body_wake["slots"])
+            mon_wake = next(d for d in body_wake["ultradian_days"] if d["day"] == monday)
             assert len(mon_wake["brac_blocks"]) > 0
 
             # 2. Nonexistent spring-forward sleep time 02:30 (wake 18:00 -> sleep 02:30 next day)
@@ -534,14 +544,14 @@ class TestScheduleWeekDstAndQueryContract:
                     quiet_end=dt_time(17, 0),
                 ),
             )
-            r_sleep = client.get("/api/v1/schedule/week", params={"week_start": "2026-03-02"})
+            r_sleep = client.get("/api/v1/schedule/week", params={"week_start": monday})
             assert r_sleep.status_code == 200
             body_sleep = r_sleep.json()
-            sat_sleep = next(d for d in body_sleep["ultradian_days"] if d["day"] == "2026-03-07")
+            sat_sleep = next(d for d in body_sleep["ultradian_days"] if d["day"] == saturday)
             assert sat_sleep["brac_blocks"] == []
             assert not any(
-                s["id"].startswith("2026-03-07:")
-                or (s["start"].startswith("2026-03-07T") and s["start"] >= "2026-03-07T18:00")
+                s["id"].startswith(f"{saturday}:")
+                or (s["start"].startswith(f"{saturday}T") and s["start"] >= f"{saturday}T18:00")
                 for s in body_sleep["slots"]
             )
 
@@ -558,7 +568,7 @@ class TestScheduleWeekDstAndQueryContract:
             )
             r_off = client.get(
                 "/api/v1/schedule/week",
-                params={"week_start": "2026-03-02", "include_brac": "false"},
+                params={"week_start": monday, "include_brac": "false"},
             )
             assert r_off.status_code == 200
             assert r_off.json()["ultradian_days"] == []
@@ -566,7 +576,7 @@ class TestScheduleWeekDstAndQueryContract:
             r_geo = client.get(
                 "/api/v1/schedule/week",
                 params={
-                    "week_start": "2026-03-02",
+                    "week_start": monday,
                     "latitude": 34.0522,
                     "longitude": -118.2437,
                 },
@@ -577,7 +587,7 @@ class TestScheduleWeekDstAndQueryContract:
 
             r_bad_geo = client.get(
                 "/api/v1/schedule/week",
-                params={"week_start": "2026-03-02", "latitude": 34.0522},
+                params={"week_start": monday, "latitude": 34.0522},
             )
             assert r_bad_geo.status_code == 422
         finally:

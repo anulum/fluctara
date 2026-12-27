@@ -42,12 +42,14 @@ from fluctara.contracts.qualification import (
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.devices.capability import CapabilityDiscoveryService
+from fluctara.personalization.substitution_atlas import load_accessibility_substitution_atlas_v2
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.programmes.store import ProgrammeStore
 from fluctara.qualification.registry import QualificationRegistry
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.qualification_support import current_evidence
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
 API = "/api/v1/personalization/constraint-compile"
@@ -203,7 +205,7 @@ def constraint_runtime(
             QualificationClaimCreate(
                 qualification_id="qualification.audio.1",
                 target=qualification_fixture.target,
-                evidence=qualification_fixture.evidence,
+                evidence=current_evidence(qualification_fixture, compile_at),
                 limitations=(),
                 expires_at=compile_at + timedelta(days=30),
             ),
@@ -243,7 +245,7 @@ def constraint_runtime(
             QualificationClaimCreate(
                 qualification_id="qualification.visual.1",
                 target=visual_target,
-                evidence=qualification_fixture.evidence,
+                evidence=current_evidence(qualification_fixture, compile_at),
                 limitations=(),
                 expires_at=compile_at + timedelta(days=30),
             ),
@@ -375,6 +377,16 @@ def _seed_personal_inputs(
         },
     )
     assert context.status_code == 201, context.text
+
+
+def within_atlas_review(at: datetime) -> datetime:
+    """Return ``at``, or the last second of the packaged atlas's review once that has ended.
+
+    A substitution compiles only while the review of the atlas is current. A caller names the
+    compile time, so a test of a permitted substitution stays inside the review that exists.
+    """
+    review = load_accessibility_substitution_atlas_v2().review
+    return min(at, review.expires_at - timedelta(seconds=1))
 
 
 def _command(examples: dict[str, Any], compile_at: datetime) -> dict[str, Any]:
@@ -529,11 +541,12 @@ def test_real_api_selects_only_explicit_reviewed_accessibility_alternative(
     constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
     examples: dict[str, Any],
 ) -> None:
+    """A named substitution compiles from the second its atlas was reviewed, never before."""
     app, _, compile_at, _ = constraint_runtime
     owner = _client(app)
     _seed_personal_inputs(owner, compile_at, accessibility_alternative="visual")
     visual_package = _visual_package(examples)
-    command = _command(examples, compile_at)
+    command = _command(examples, within_atlas_review(compile_at))
     command["candidates"] = [
         {
             "candidate_id": "candidate.visual-substitution",
@@ -553,6 +566,16 @@ def test_real_api_selects_only_explicit_reviewed_accessibility_alternative(
     assert body["substitutions"] == ["audio_air"]
     assert body["substitution_decisions"][0]["outcome_equivalence"] is False
     assert body["substitution_decisions"][0]["requested_preference"] == "visual"
+
+    reviewed_at = load_accessibility_substitution_atlas_v2().review.reviewed_at
+    command["compile_at"] = reviewed_at.isoformat()
+    assert owner.post(API, json=command).status_code == 200
+    command["compile_at"] = (reviewed_at - timedelta(seconds=1)).isoformat()
+    unreviewed = owner.post(API, json=command)
+    assert (unreviewed.status_code, unreviewed.json()["detail"]["code"]) == (
+        422,
+        "no_safe_candidate",
+    )
 
 
 def test_api_maps_candidate_conflicts_binding_errors_and_stale_context_revision(

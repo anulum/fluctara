@@ -11,8 +11,10 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as wall_time
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -52,3 +54,22 @@ def server_zone(zone: str) -> Iterator[None]:
         else:
             os.environ["TZ"] = previous
         time.tzset()
+
+
+def nearest_day_without(wall: wall_time, zone: ZoneInfo, near: date) -> date:
+    """Return the day nearest to ``near`` on which clocks in ``zone`` skip the time ``wall``.
+
+    A test of the spring change needs a real one. A date written into the test leaves the
+    period that a route accepts after a year, so the day comes from the zone data instead.
+
+    Raises
+    ------
+    LookupError
+        When the clocks of ``zone`` skip ``wall`` on no day within a year of ``near``.
+    """
+    for distance in range(366):
+        for day in (near + timedelta(days=distance), near - timedelta(days=distance)):
+            named = datetime.combine(day, wall, zone)
+            if named.astimezone(UTC).astimezone(zone).time() != wall:
+                return day
+    raise LookupError(f"{zone.key} skips {wall} on no day within a year of {near}")
