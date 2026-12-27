@@ -41,6 +41,7 @@ from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
     LocalHardwareRuntimeRequiredError,
 )
+from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.neuro.lsl_xml import (
     LSL_XML_FALLBACK_QUALITY_CODE,
     LslStreamMetadata,
@@ -248,7 +249,7 @@ class LslMarkersAdapter:
         if not local_hardware_transports_enabled():
             raise LocalHardwareRuntimeRequiredError()
         if not HAS_PYLSL:
-            raise RuntimeError("pylsl not installed. Install with: pip install 'fluctara[devices]'")
+            raise RuntimeError(f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}")
         streams = pylsl.resolve_streams(self._resolve_timeout)
         matches = [s for s in streams if s.type() == self._stream_type]
         if self._name is not None:

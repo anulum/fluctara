@@ -50,6 +50,7 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS, KNIGHT_STARTUP_S
 from fluctara.devices.neuro.lsl_adapter import HAS_PYLSL, LslAdapter
@@ -304,7 +305,7 @@ def _version_label(value: str) -> str:
 def _require_brainflow() -> None:
     """Require the optional BrainFlow dependency before starting a bench session."""
     if not HAS_BRAINFLOW:
-        raise RuntimeError("brainflow is required for bench sessions; install fluctara[devices]")
+        raise RuntimeError(f"brainflow is required for bench sessions. {INSTALL_DEVICE_PACKAGES}")
 
 
 def _pylsl_version() -> str:
@@ -372,7 +373,7 @@ def record_lsl_session(
         raise ValueError(f"duration must be within (0, {MAX_SESSION_S:g}] seconds")
     bench = procedure_for(device_type, DeviceTransport.LSL_LOCAL, tier)
     if not HAS_PYLSL:
-        raise RuntimeError("pylsl is required for LSL bench sessions; install fluctara[devices]")
+        raise RuntimeError(f"pylsl is required for LSL bench sessions. {INSTALL_DEVICE_PACKAGES}")
 
     synth_stop = threading.Event()
     synth_thread: threading.Thread | None = None

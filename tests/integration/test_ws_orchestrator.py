@@ -124,7 +124,7 @@ def test_ws_start_fault_sends_a_fixed_frame_and_logs_the_cause(
     client = _fresh_client()
 
     def missing_driver(self: SessionOrchestrator, device_type: str) -> NoReturn:
-        raise RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+        raise RuntimeError("brainflow not installed. Install with: pip install -e '.[devices]'")
 
     monkeypatch.setattr(SessionOrchestrator, "_connect_device", missing_driver)
     # create_app() reconfigures the root handlers, so capture on the socket's own logger.

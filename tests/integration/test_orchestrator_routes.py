@@ -105,7 +105,7 @@ def test_start_fault_hides_server_setup_behind_a_fixed_503(
     client = _fresh_client()
 
     def missing_driver(self: SessionOrchestrator, device_type: str) -> NoReturn:
-        raise RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+        raise RuntimeError("brainflow not installed. Install with: pip install -e '.[devices]'")
 
     monkeypatch.setattr(SessionOrchestrator, "_connect_device", missing_driver)
     # create_app() reconfigures the root handlers, so capture on the route's own logger.

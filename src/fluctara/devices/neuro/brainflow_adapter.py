@@ -70,6 +70,7 @@ from fluctara.devices.exg_montage import (
     ExgModality,
     apply_brainflow_exg_montage,
 )
+from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.neuro.brainflow_explore import (
     EXPLORE_BOARDS,
@@ -1496,9 +1497,7 @@ class BrainFlowAdapter:
         if not local_hardware_transports_enabled():
             raise LocalHardwareRuntimeRequiredError()
         if not HAS_BRAINFLOW:
-            raise RuntimeError(
-                "brainflow not installed. Install with: pip install 'fluctara[devices]'"
-            )
+            raise RuntimeError(f"brainflow not installed. {INSTALL_DEVICE_PACKAGES}")
         layouts = self.connection_layouts(serial_port, mac_address)
         if not layouts:
             raise DeviceHasNoStreamError(self._info)

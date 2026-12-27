@@ -143,7 +143,7 @@ def test_connect_driver_fault_is_logged_behind_a_fixed_503(
 ) -> None:
     """A missing driver names server setup; the caller reads a fixed sentence."""
     client = _fresh_client()
-    fault = RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+    fault = RuntimeError("brainflow not installed. Install with: pip install -e '.[devices]'")
     monkeypatch.setattr(devices_mod, "_lazy_manager", lambda: _BrokenManager(fault))
     # create_app() reconfigures the root handlers, so capture on the route's own logger.
     route_logger = logging.getLogger("fluctara.api.v1.devices")

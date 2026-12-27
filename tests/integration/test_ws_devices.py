@@ -180,7 +180,7 @@ def test_ws_unknown_action() -> None:
 
 class _FaultingManager(DeviceOrchestrator):
     def connect(self, *args: object, **kwargs: object) -> dict[str, object]:
-        raise RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+        raise RuntimeError("brainflow not installed. Install with: pip install -e '.[devices]'")
 
 
 def test_ws_connect_driver_fault_sends_a_fixed_frame(
