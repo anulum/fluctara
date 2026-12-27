@@ -44,6 +44,7 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.coordinator_streams import CoordinatorStreams
 from fluctara.devices.errors import (
     BiometricChoiceRequiredError,
     DeviceNotIntegratedError,
@@ -129,6 +130,7 @@ class DeviceConnection:
     capability_device_id: str | None = None
     simulated: bool = False
     recent_signals: dict[str, _RecentSignal] = field(default_factory=dict, repr=False)
+    detached: bool = field(default=False, init=False, repr=False, compare=False)
     startup_lock: threading.Lock = field(
         default_factory=threading.Lock, init=False, repr=False, compare=False
     )
@@ -185,7 +187,7 @@ class DeviceOrchestrator:
         self._lock = threading.Lock()
         self._listeners = DeviceListeners()
         self._evs_engine: Any = None
-        self._coordinator: Any = None
+        self._coordinator = CoordinatorStreams()
         self._latest_data: dict[str, Any] | None = None
         self._latest_data_owner: str | None = None
         self._owner_latest: dict[str, dict[str, Any]] = {}
@@ -197,7 +199,7 @@ class DeviceOrchestrator:
 
     def set_coordinator(self, coordinator: Any) -> None:
         """Attach the closed-loop coordinator that receives every frame."""
-        self._coordinator = coordinator
+        self._coordinator.attach(coordinator)
 
     def add_listener(self, queue: Queue[Any], *, owner: str | None = None) -> None:
         """Subscribe a queue to one account or to all samples for trusted local consumers.
@@ -524,17 +526,20 @@ class DeviceOrchestrator:
     def _detach_locked(self, device_id: str) -> DeviceConnection:
         """Remove the connection and its latest frame while holding the registry lock."""
         conn = self._connections.pop(device_id)
+        conn.detached = True
         self._forget_latest_locked(device_id, conn)
         return conn
 
-    @staticmethod
-    def _stop_connection(conn: DeviceConnection) -> None:
+    def _stop_connection(self, conn: DeviceConnection) -> None:
         """Stop workers outside the registry lock so pending callbacks can finish."""
-        if conn.synthetic is not None:
-            conn.synthetic.stop()
-        if conn.adapter is not None:
-            with conn.startup_lock:
-                conn.adapter.disconnect()
+        try:
+            self._coordinator.detach(conn)
+        finally:
+            if conn.synthetic is not None:
+                conn.synthetic.stop()
+            if conn.adapter is not None:
+                with conn.startup_lock:
+                    conn.adapter.disconnect()
 
     def _forget_latest_locked(self, device_id: str, conn: DeviceConnection) -> None:
         """Drop the latest sample of ``device_id`` wherever it is held (caller holds the lock)."""
@@ -547,19 +552,6 @@ class DeviceOrchestrator:
             self._latest_data = None
             self._latest_data_owner = None
 
-    def _unplug_adapter_streams(self, adapter: Any) -> None:
-        """Unplug every stream emitted by ``adapter`` from the attached coordinator."""
-        if self._coordinator is None:
-            return
-        raw_ids = getattr(adapter, "stream_ids", None)
-        stream_ids = (
-            tuple(raw_ids)
-            if isinstance(raw_ids, (tuple, list)) and raw_ids
-            else (adapter.stream_id,)
-        )
-        for sid in stream_ids:
-            self._coordinator.unplug_sensor_stream(sid)
-
     def _on_device_lost(self, device_id: str, reason: str) -> None:
         """Drop a device whose stream was lost, unplug it and record the loss.
 
@@ -569,18 +561,9 @@ class DeviceOrchestrator:
         to the stream, and the adapter releases what the transport left.
         """
         with self._lock:
-            conn = self._connections.pop(device_id, None)
-        # A deliberate disconnect that raced the failure has already dropped the connection
-        # and released its adapter; there is nothing left to stop.
-        if conn is not None:
-            self._release_lost(device_id, conn, reason)
-
-    def _release_lost(self, device_id: str, conn: DeviceConnection, reason: str) -> None:
-        """Forget a lost connection's latest sample, record the loss, unplug and release it."""
-        adapter = conn.adapter
-        assert adapter is not None  # only an adapter's stream can be lost
-        with self._lock:
-            self._forget_latest_locked(device_id, conn)
+            if device_id not in self._connections:
+                return
+            conn = self._detach_locked(device_id)
             self._losses.append(
                 {
                     "device_id": device_id,
@@ -590,8 +573,13 @@ class DeviceOrchestrator:
                     "owner": conn.owner,
                 }
             )
-        self._unplug_adapter_streams(adapter)
-        adapter.disconnect()
+        # The polling thread can report loss before start_stream has returned.
+        # It must not wait on its own startup lock.
+        assert conn.adapter is not None
+        try:
+            self._coordinator.detach(conn)
+        finally:
+            conn.adapter.disconnect()
 
     def lost_devices(self, owner: str | None = None) -> list[dict[str, Any]]:
         """Return recorded stream losses, oldest first, scoped to ``owner`` when supplied.
@@ -842,7 +830,6 @@ class DeviceOrchestrator:
             for voltage in eeg[0]:
                 self._evs_engine.add_sample(voltage)
 
-        if self._coordinator is not None:
-            self._coordinator.on_data(canonical if canonical is not None else projected)
-
-        self._listeners.publish(conn.owner, projected)
+        self._coordinator.deliver(conn, canonical, projected)
+        if not conn.detached:
+            self._listeners.publish(conn.owner, projected)

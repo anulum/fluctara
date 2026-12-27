@@ -29,6 +29,7 @@ from brainflow.data_filter import DataFilter
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import devices
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.contracts.frames import SignalFrame, TimeRole
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -45,6 +46,7 @@ from fluctara.devices.neuro.brainflow_playback_markers import PlaybackMarkers
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.refusals import RequestRefusal
+from tests.device_choices import device_choices, record_biometric_choice
 from tests.unit._device_events import at_entry
 
 pytestmark = pytest.mark.usefixtures("pro_members")
@@ -578,22 +580,29 @@ def test_scoped_listener_does_not_evict_another_accounts_recording(tmp_path: Pat
 
 def test_galea_replay_cannot_command_the_closed_loop(tmp_path: Path) -> None:
     """Check a real Galea file at the coordinator and stop processing after withdrawal."""
-    grants = {"alice"}
-    manager = DeviceOrchestrator(biometric_consent_checker=grants.__contains__)
+    manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
     coordinator = ClosedLoopCoordinator()
     manager.set_coordinator(coordinator)
-    playback = BrainFlowPlayback({0: _file(tmp_path, 3)})
-    manager.connect_recording(3, playback, owner="alice")
-    try:
-        _wait_for(lambda: coordinator.status()["replay_command_refusals"] > 0)
-        grants.clear()
-        _wait_for(lambda: manager.biometric_refusals > 0)
-        receipts = coordinator.trust_receipts(50)
-        assert receipts and all(row["source_simulated"] for row in receipts)
-        assert not coordinator.history()
-    finally:
-        manager.forget_biometrics("alice")
+    presets = describe_brainflow_presets(3)
+    assert len(presets) > 1
+    playback = BrainFlowPlayback({p.preset: _file(tmp_path, 3, p.preset) for p in presets})
+    with device_choices(":memory:") as store:
+        record_biometric_choice(store, "alice", granted=True)
+        manager.connect_recording(3, playback, owner="alice")
+        try:
+            _wait_for(
+                lambda: coordinator.sensor_bus_summary()["active_stream_count"] == len(presets)
+            )
+            assert coordinator.status()["replay_command_refusals"] > 0
+            record_biometric_choice(store, "alice", granted=False)
+            _wait_for(lambda: manager.biometric_refusals > 0)
+            receipts = coordinator.trust_receipts(50)
+            assert receipts and all(row["source_simulated"] for row in receipts)
+            assert not coordinator.history()
+        finally:
+            manager.forget_biometrics("alice")
     assert manager.latest_data(owner="alice") is None
+    assert coordinator.sensor_bus_summary()["active_stream_count"] == 0
 
 
 @pytest.mark.parametrize("damage", ["only", "last", "auxiliary"])

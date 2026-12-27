@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.privacy.registry import notice_version_for
 from fluctara.privacy.rights import RightsJobStore
 
 
@@ -34,3 +35,14 @@ def device_choices(journal: Path | Literal[":memory:"]) -> Iterator[RightsJobSto
         else:
             os.environ[key] = previous
         reset_rights_store()
+
+
+def record_biometric_choice(store: RightsJobStore, owner: str, *, granted: bool) -> None:
+    """Record the current collection decision in the isolated rights journal."""
+    store.record_grant(
+        owner,
+        "PUR-BIOMETRIC",
+        notice_version_for("PUR-BIOMETRIC"),
+        granted=granted,
+        decision_code="test.granted" if granted else "test.withdrawn",
+    )
