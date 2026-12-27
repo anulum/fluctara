@@ -420,6 +420,36 @@ def test_reference_projector_pll_ibi_layouts_missing_quality_and_shrinkage() -> 
     assert proj.empirical_shrinkage_pairs() == []
 
 
+@pytest.mark.parametrize("prefer_rust", [False, True], ids=["reference", "automatic"])
+def test_stream_admission_at_capacity_and_rate_limits(prefer_rust: bool) -> None:
+    """Rate refusals preserve capacity and existing streams can continue at the limit."""
+    projector = SensorProjectorBridge(prefer_rust=prefer_rust)
+    for numerator, denominator in ((1, 2), (4001, 1)):
+        invalid = _frame(stream_id="outside", num_hz=numerator, den=denominator, values=[1.0, 2.0])
+        with pytest.raises(SensorProjectorRefusalError, match="outside supported"):
+            projector.ingest_frame(invalid)
+        assert projector.active_stream_count() == 0
+
+    for idx in range(64):
+        rate = 4000 if idx % 2 else 1
+        frame = _frame(stream_id=f"s{idx}", num_hz=rate, values=[1.0, 2.0])
+        assert projector.ingest_frame(frame)["sample_rate_hz"] == rate
+    assert projector.active_stream_count() == 64
+    with pytest.raises(SensorProjectorRefusalError, match="outside supported"):
+        projector.ingest_frame(_frame(stream_id="s64", num_hz=4001, values=[0.0]))
+    newcomer = _frame(stream_id="s64", values=[1.0, 2.0])
+    with pytest.raises(SensorProjectorRefusalError, match="capacity"):
+        projector.ingest_frame(newcomer)
+    assert projector.active_stream_count() == 64
+    continued = _frame(stream_id="s0", num_hz=1, seq=2, values=[3.0, 4.0])
+    assert projector.ingest_frame(continued)["frame_id"] == continued.frame_id
+    assert projector.active_stream_count() == 64
+    projector.unplug_stream("s11")
+    assert projector.active_stream_count() == 63
+    assert projector.ingest_frame(newcomer)["stream_id"] == newcomer.stream_id
+    assert projector.active_stream_count() == 64
+
+
 def test_stream_capacity_rate_bounds_and_shrinkage_pair_cap() -> None:
     """Projector enforces [1, 4000] Hz, 64-stream ceiling, and 512-pair shrinkage cap."""
     proj = ReferenceSensorProjector()

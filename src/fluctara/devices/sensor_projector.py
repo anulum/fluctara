@@ -336,8 +336,8 @@ class ReferenceSensorProjector:
         missing_count = sum(1 for flag in missing_mask if flag)
         return missing_mask, missing_count
 
-    def ingest_frame(self, frame: SignalFrame) -> dict[str, Any]:
-        """Validate sampling-rate and stream bounds and causally project ``frame``."""
+    def _admit_stream(self, frame: SignalFrame) -> float:
+        """Check the rate before reserving a stream and return the accepted rate in hertz."""
         rate_hz = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
         if (
             not math.isfinite(rate_hz)
@@ -353,7 +353,12 @@ class ReferenceSensorProjector:
         ):
             raise SensorProjectorRefusalError("sensor projector stream capacity (64) exhausted")
         self._active_streams.add(stream_id)
+        return rate_hz
 
+    def ingest_frame(self, frame: SignalFrame) -> dict[str, Any]:
+        """Validate sampling-rate and stream bounds and causally project ``frame``."""
+        rate_hz = self._admit_stream(frame)
+        stream_id = frame.stream_id
         sample_count = int(frame.sample_count)
         chan_count = len(frame.channels)
         missing_mask, missing_count = self._missing_samples(frame, sample_count)

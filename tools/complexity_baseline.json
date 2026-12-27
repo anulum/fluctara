@@ -88,7 +88,6 @@
   "src/fluctara/devices/optical/mbll.py:regress_short_separation": 11,
   "src/fluctara/devices/optical/snirf_reader.py:SnirfRecording.__post_init__": 15,
   "src/fluctara/devices/optical/snirf_reader.py:read_snirf": 14,
-  "src/fluctara/devices/sensor_projector.py:ReferenceSensorProjector.ingest_frame": 12,
   "src/fluctara/devices/thermal/core_temp.py:parse_greenteg_core_gatt": 15,
   "src/fluctara/devices/thermal/cosinuss.py:parse_cosinuss_heart_rate_2a37": 11,
   "src/fluctara/devices/visual_dose.py:VisualCalibrationService._validate_authorities": 12,
