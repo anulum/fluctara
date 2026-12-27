@@ -24,7 +24,7 @@ from fluctara.api.v1.commerce_unavailable import commerce_token_key
 from fluctara.api.v1.purchase_access import MerchantId
 from fluctara.api.v1.purchase_page_shell import WITHDRAWAL_PATH, FormRefused, page, read_form
 from fluctara.commerce.purchase_custody import PurchaseCustody
-from fluctara.commerce.withdrawal import WithdrawalLimitReached, WithdrawalService, spoken_time
+from fluctara.commerce.withdrawal import WithdrawalService, spoken_time
 from fluctara.contracts.withdrawal import WithdrawalReceipt, WithdrawalStatement
 from fluctara.db.deps import Session, get_db
 from fluctara.mail.bootstrap import support_address
@@ -97,13 +97,19 @@ def _form(
 
 
 def _received(receipt: WithdrawalReceipt) -> HTMLResponse:
-    """Show the number and the time of a stored statement."""
+    """Show the number and the time of a stored statement, and how it gets confirmed."""
+    confirmation = (
+        "We send a confirmation with the content of your statement to the address you gave."
+        if receipt.confirmed_by_mail
+        else "This address already got several confirmations today, so we confirm this statement "
+        "by hand. Keep its number."
+    )
     return page(
         "Withdrawal received",
         '<h1>We received your withdrawal</h1><div class="card" role="status">'
         f"<p>Statement number <strong>{escape(receipt.statement_id)}</strong><br>"
         f"Received {escape(spoken_time(receipt.received_at))}</p>"
-        "<p>We send a confirmation with the content of your statement to the address you gave. "
+        f"<p>{confirmation} "
         "We check the statement and write to you about the result. If the withdrawal is valid, "
         "you get your money back within fourteen days.</p></div>",
     )
@@ -158,8 +164,6 @@ async def submit_withdrawal(
         return _form(fields, help_text, status_code=400)
     try:
         receipt = await run_in_threadpool(withdrawals.declare, merchant_id, statement)
-    except WithdrawalLimitReached:
-        return withdrawal_unavailable(status_code=429)
     except SQLAlchemyError, sqlite3.Error:
         return withdrawal_unavailable()
     return _received(receipt)

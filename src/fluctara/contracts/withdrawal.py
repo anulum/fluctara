@@ -31,7 +31,8 @@ class WithdrawalStatement(PurchaseRecoveryRequest):
 
 
 class WithdrawalReceipt(PurchaseModel):
-    """The number of a stored statement and the time at which it arrived."""
+    """The number of a stored statement, its time, and whether a mail confirms it."""
 
     statement_id: str
     received_at: datetime
+    confirmed_by_mail: bool

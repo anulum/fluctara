@@ -23,6 +23,8 @@ from sqlalchemy.orm import Session
 from fluctara.commerce.purchase_custody import PurchaseCustody
 from fluctara.contracts.withdrawal import WithdrawalReceipt, WithdrawalStatement
 from fluctara.db.models import (
+    CommerceDeliveryRecord,
+    CommerceEntitlementRecord,
     CommercePurchaseAccessRecord,
     CommercePurchaseAssetRecord,
     CommerceWithdrawalRecord,
@@ -33,11 +35,12 @@ from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
 
 STATEMENT_WINDOW = timedelta(hours=24)
-MAX_STATEMENTS_PER_WINDOW = 5
-
-
-class WithdrawalLimitReached(RuntimeError):
-    """One address sent more different statements within a day than are accepted here."""
+MAX_CONFIRMATIONS_PER_WINDOW = 5
+CONFIRMED = "A confirmation was sent to the consumer."
+NOT_CONFIRMED = (
+    f"No confirmation was sent, because this address already got {MAX_CONFIRMATIONS_PER_WINDOW} "
+    "of them within a day. Confirm this statement to the consumer yourself."
+)
 
 
 def spoken_time(value: datetime) -> str:
@@ -73,7 +76,11 @@ class WithdrawalService:
         """Store a statement, confirm it to the consumer and tell the support address.
 
         The same statement sent again within a day, for example by a second click, keeps
-        its first number and time and sends no further message.
+        its first number and time and sends no further message. Every statement is stored
+        and reported to the support address. Only the confirmations by mail are limited,
+        because a stranger can enter the address of somebody else: after
+        ``MAX_CONFIRMATIONS_PER_WINDOW`` of them within a day the support address is asked
+        to confirm by hand.
 
         Parameters
         ----------
@@ -85,12 +92,8 @@ class WithdrawalService:
         Returns
         -------
         WithdrawalReceipt
-            Number of the statement and the time at which it arrived.
-
-        Raises
-        ------
-        WithdrawalLimitReached
-            The address already sent the accepted number of different statements today.
+            Number of the statement, the time at which it arrived, and whether a
+            confirmation goes out by mail.
         """
         now = _utc(self._now())
         content = json.dumps(statement.model_dump(), sort_keys=True, ensure_ascii=False)
@@ -106,10 +109,11 @@ class WithdrawalService:
             .order_by(CommerceWithdrawalRecord.received_at)
             .all()
         )
-        row = next((known for known in recent if known.statement_digest == digest), None)
+        place, row = next(
+            ((place, row) for place, row in enumerate(recent) if row.statement_digest == digest),
+            (len(recent), None),
+        )
         if row is None:
-            if len(recent) >= MAX_STATEMENTS_PER_WINDOW:
-                raise WithdrawalLimitReached("too many statements from one address")
             row = CommerceWithdrawalRecord(
                 merchant_id=merchant_id,
                 statement_id="W-" + secrets.token_hex(6).upper(),
@@ -121,7 +125,9 @@ class WithdrawalService:
             self._db.add(row)
             self._db.commit()
         receipt = WithdrawalReceipt(
-            statement_id=row.statement_id, received_at=_utc(row.received_at)
+            statement_id=row.statement_id,
+            received_at=_utc(row.received_at),
+            confirmed_by_mail=place < MAX_CONFIRMATIONS_PER_WINDOW,
         )
         # The mail queue knows both keys, so a repeated statement queues nothing twice, and a
         # statement whose first messages could not be queued gets them now.
@@ -131,7 +137,7 @@ class WithdrawalService:
     def _queue_messages(
         self, merchant_id: str, statement: WithdrawalStatement, receipt: WithdrawalReceipt
     ) -> None:
-        """Queue the confirmation for the consumer and the notice for the support address."""
+        """Queue the confirmation, unless the address had enough, and the notice to support."""
         ensure_withdrawal_mail_contracts(self._mail_store)
         variables = {
             "statement_id": receipt.statement_id,
@@ -141,19 +147,20 @@ class WithdrawalService:
             "email": statement.email,
             "support_email": support_address(),
         }
-        self._mail.queue_template(
-            MailQueueRequest(
-                template_key="purchase.withdrawal_receipt",
-                message_class="product_notice",
-                sender_role="no-reply",
-                to_email=statement.email,
-                user_id=None,
-                locale="en",
-                variables=variables,
-                idempotency_key=f"withdrawal-receipt:{receipt.statement_id}",
-                metadata={"purpose": "withdrawal_receipt"},
+        if receipt.confirmed_by_mail:
+            self._mail.queue_template(
+                MailQueueRequest(
+                    template_key="purchase.withdrawal_receipt",
+                    message_class="product_notice",
+                    sender_role="no-reply",
+                    to_email=statement.email,
+                    user_id=None,
+                    locale="en",
+                    variables=variables,
+                    idempotency_key=f"withdrawal-receipt:{receipt.statement_id}",
+                    metadata={"purpose": "withdrawal_receipt"},
+                )
             )
-        )
         self._mail.queue_template(
             MailQueueRequest(
                 template_key="purchase.withdrawal_notice",
@@ -164,6 +171,7 @@ class WithdrawalService:
                 locale="en",
                 variables={
                     **variables,
+                    "confirmation": CONFIRMED if receipt.confirmed_by_mail else NOT_CONFIRMED,
                     "purchases": self._stored_purchases(merchant_id, statement.email),
                 },
                 idempotency_key=f"withdrawal-notice:{receipt.statement_id}",
@@ -185,21 +193,37 @@ class WithdrawalService:
             .all()
         )
         if not rows:
-            return "No purchase of a programme is stored under this address."
+            return "No purchase of a programme without an account is stored under this address."
         return "\n".join(self._purchase_line(row) for row in rows)
 
     def _purchase_line(self, row: CommercePurchaseAccessRecord) -> str:
-        """State what decides about the right to withdraw from one purchase."""
+        """State what decides about the right to withdraw from one purchase.
+
+        A buyer can load the files with the link of the purchase or, once the order belongs
+        to an account, with a delivery ticket of that account. Both ways count.
+        """
         asset = CommercePurchaseAssetRecord
-        fetched = [
-            _utc(time)
-            for (time,) in self._db.query(asset.first_download_at).filter(
-                asset.merchant_id == row.merchant_id, asset.purchase_id == row.purchase_id
+        delivery = CommerceDeliveryRecord
+        entitlement = CommerceEntitlementRecord
+        by_link = self._db.query(asset.first_download_at).filter(
+            asset.merchant_id == row.merchant_id, asset.purchase_id == row.purchase_id
+        )
+        by_account = (
+            self._db.query(delivery.created_at)
+            .join(
+                entitlement,
+                (entitlement.merchant_id == delivery.merchant_id)
+                & (entitlement.entitlement_id == delivery.entitlement_id),
             )
-            if time is not None
-        ]
+            .filter(
+                entitlement.merchant_id == row.merchant_id,
+                entitlement.order_id == row.order_id,
+                delivery.request_count > 0,
+            )
+        )
+        fetched = [_utc(time) for (time,) in (*by_link, *by_account) if time is not None]
         paid = "not paid" if row.activated_at is None else f"paid {spoken_time(row.activated_at)}"
         download = (
-            f"first download {spoken_time(min(fetched))}" if fetched else "no file downloaded"
+            f"first download {spoken_time(min(fetched))}" if fetched else "no download recorded"
         )
         return f"Order {row.order_id}: {row.state}, {paid}, {download}."

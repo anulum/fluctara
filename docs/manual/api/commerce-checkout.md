@@ -37,7 +37,7 @@ Provider route:
 Operator routes:
 
 - `GET /api/v1/order-checkout/operations/events` lists PII-minimised journal projections, never raw payloads, customer fields, secrets, or signed URLs.
-- `POST /api/v1/order-checkout/operations/recover` retries due deliveries and reconciles dead letters from the selected environment's Orders API.
+- `POST /api/v1/order-checkout/operations/recover` finishes interrupted deliveries, retries due ones and reconciles dead letters from the selected environment's Orders API.
 
 ## Withdrawal from a Contract
 
@@ -47,9 +47,9 @@ Operator routes:
 
 1. It stores the statement in `commerce_withdrawals`: encrypted with the commerce key, found again by a keyed digest of the address, with its number and the time at which it arrived.
 2. It queues the confirmation `purchase.withdrawal_receipt` to the consumer, with the content of the statement, the date and the time.
-3. It queues the notice `purchase.withdrawal_notice` to `FLUCTARA_MAIL_SUPPORT`, with the purchases stored for this address: order, state, payment and first download.
+3. It queues the notice `purchase.withdrawal_notice` to `FLUCTARA_MAIL_SUPPORT`, with the purchases stored for this address: order, state, payment and first download, by the link of the purchase or through an account. It also says whether a confirmation went out.
 
-The same statement sent again within 24 hours keeps its number and time and sends no further message. An address gets at most five different statements in 24 hours; then the page answers `429` and names the support address. When the shop key is missing or the messages cannot be queued, the page answers `503`, says that nothing was confirmed and names the same address. A message by email counts just the same.
+The same statement sent again within 24 hours keeps its number and time and sends no further message. Every statement is stored and reported to the support address. Only the confirmations are limited, because a stranger can enter somebody else's address: an address gets at most five in 24 hours, in any letter case. After that the page still gives the number, and the notice asks to confirm the statement by hand. When the shop key is missing or the messages cannot be queued, the page answers `503`, says that nothing was confirmed and names the same address. A message by email counts just the same.
 
 The server neither refunds a payment nor ends access by itself, because anybody can type any address into the form. A person decides:
 

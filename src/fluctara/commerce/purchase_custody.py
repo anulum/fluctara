@@ -40,8 +40,11 @@ class PurchaseCustody:
         return hmac.new(self._key, payload, hashlib.sha256).hexdigest()
 
     def email_digest(self, email: str) -> str:
-        """Return the digest under which a purchase or statement of ``email`` is found."""
-        return self.digest("email", email)
+        """Return the digest under which a purchase or statement of ``email`` is found.
+
+        Upper and lower case name the same mailbox, so they give the same digest.
+        """
+        return self.digest("email", email.lower())
 
     def seal(self, value: str) -> str:
         """Encrypt ``value`` with a fresh nonce."""

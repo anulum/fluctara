@@ -640,10 +640,12 @@ def ensure_withdrawal_mail_contracts(store: SQLiteMailStore) -> None:
             "text_template": (
                 "A consumer withdrew from a contract. Check the right to withdraw, refund a "
                 "valid one at Polar within fourteen days of the time below, and answer the "
-                "consumer.\n\n" + statement + "\nStored purchases of this address:\n{purchases}"
+                "consumer. {confirmation}\n\n" + statement + "\nStored purchases of this address:\n"
+                "{purchases}\n\nDownloads are recorded since version 0.5.0. Look up older "
+                "purchases, purchases made in an account, and memberships at Polar."
             ),
             "html_template": None,
-            "required_variables": [*facts, "purchases"],
+            "required_variables": [*facts, "confirmation", "purchases"],
             "legal_basis": "legal_obligation",
             "requires_consent": False,
             "requires_unsubscribe": False,

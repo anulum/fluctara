@@ -26,8 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fluctara.api.v1.purchase_page_shell import RECOVERY_PATH, WITHDRAWAL_PATH
 from fluctara.commerce.purchase_custody import PurchaseCustody, PurchaseCustodyError
 from fluctara.commerce.withdrawal import (
-    MAX_STATEMENTS_PER_WINDOW,
-    WithdrawalLimitReached,
+    MAX_CONFIRMATIONS_PER_WINDOW,
     WithdrawalService,
 )
 from fluctara.contracts.withdrawal import WithdrawalStatement
@@ -35,6 +34,8 @@ from fluctara.db import engine as engine_module
 from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.db.models import (
     Base,
+    CommerceDeliveryRecord,
+    CommerceEntitlementRecord,
     CommercePurchaseAccessRecord,
     CommercePurchaseAssetRecord,
     CommerceWithdrawalRecord,
@@ -174,11 +175,11 @@ def test_the_support_address_learns_what_decides_about_the_right(desk: Desk) -> 
     desk.service.declare(MERCHANT, WithdrawalStatement(**FORM))
     [notice] = desk.messages("withdrawal-notice:")
     assert (
-        "Order order-new: active, paid 24 December 2026, 10:30:15 UTC, no file downloaded."
+        "Order order-new: active, paid 24 December 2026, 10:30:15 UTC, no download recorded."
         in notice
     )
     assert "first download 25 December 2026, 10:30:15 UTC." in notice
-    assert "Order order-open: awaiting_payment, not paid, no file downloaded." in notice
+    assert "Order order-open: awaiting_payment, not paid, no download recorded." in notice
     [confirmation] = desk.messages("withdrawal-receipt:")
     assert "order-new" not in confirmation, "a form must not tell who bought something"
 
@@ -187,7 +188,7 @@ def test_an_unknown_address_gets_the_same_confirmation(desk: Desk) -> None:
     """A membership or another address of payment is no reason to refuse a statement."""
     desk.service.declare(MERCHANT, WithdrawalStatement(**FORM))
     [notice] = desk.messages("withdrawal-notice:")
-    assert "No purchase of a programme is stored under this address." in notice
+    assert "No purchase of a programme without an account is stored under this address." in notice
     assert len(desk.messages("withdrawal-receipt:")) == 1
 
 
@@ -203,17 +204,80 @@ def test_a_second_click_keeps_the_first_number_and_time(desk: Desk) -> None:
     assert later.received_at == desk.now
 
 
-def test_one_address_cannot_be_flooded_with_confirmations(desk: Desk) -> None:
-    """After the daily number of different statements an address gets no further mail."""
-    for number in range(MAX_STATEMENTS_PER_WINDOW):
-        statement = WithdrawalStatement(**{**FORM, "contract": f"Programme {number}"})
-        desk.service.declare(MERCHANT, statement)
-    sent = len(desk.mail.list_outbox())
-    with pytest.raises(WithdrawalLimitReached):
-        desk.service.declare(MERCHANT, WithdrawalStatement(**FORM))
-    assert len(desk.mail.list_outbox()) == sent
+@pytest.mark.parametrize("opened", [False, True])
+def test_a_download_through_an_account_counts_as_a_download(desk: Desk, opened: bool) -> None:
+    """After a claim the files go out with a delivery ticket, which support has to know."""
+    _purchase(desk, "order-claimed", paid=True, fetched=None)
+    desk.db.add(
+        CommerceEntitlementRecord(
+            merchant_id=MERCHANT,
+            entitlement_id="entitlement-claimed",
+            order_id="order-claimed",
+            subject_user_id="buyer",
+            snapshot_json="{}",
+            revision=1,
+        )
+    )
+    desk.db.add(
+        CommerceDeliveryRecord(
+            merchant_id=MERCHANT,
+            delivery_id="delivery-claimed",
+            entitlement_id="entitlement-claimed",
+            subject_user_id="buyer",
+            asset_id="audio-flac",
+            token_sha256="2" * 64,
+            asset_sha256="1" * 64,
+            state="active",
+            request_count=int(opened),
+            snapshot_json="{}",
+            revision=1,
+            expires_at=NOW + timedelta(hours=1),
+            created_at=NOW - timedelta(hours=1),
+        )
+    )
+    desk.db.commit()
+    desk.service.declare(MERCHANT, WithdrawalStatement(**FORM))
+    [notice] = desk.messages("withdrawal-notice:")
+    assert ("first download 26 December 2026, 09:30:15 UTC." in notice) is opened
+    assert ("no download recorded." in notice) is not opened
+
+
+def _fill_with_strangers(desk: Desk, email: str) -> None:
+    """Send as many invented statements for one address as get a confirmation."""
+    for number in range(MAX_CONFIRMATIONS_PER_WINDOW):
+        invented = {"name": "Nobody", "contract": f"Programme {number}", "email": email}
+        desk.service.declare(MERCHANT, WithdrawalStatement(**invented))
+
+
+def test_strangers_cannot_block_the_statement_of_a_consumer(desk: Desk) -> None:
+    """Every statement is stored and reported; only the mails to the address are limited."""
+    _purchase(desk, "order-new", paid=True, fetched=None)
+    _fill_with_strangers(desk, FORM["email"])
+    assert len(desk.messages("withdrawal-receipt:")) == MAX_CONFIRMATIONS_PER_WINDOW
+
+    receipt = desk.service.declare(MERCHANT, WithdrawalStatement(**FORM))
+
+    assert not receipt.confirmed_by_mail
+    assert receipt.received_at == NOW
+    rows = desk.db.query(CommerceWithdrawalRecord).all()
+    assert [row.statement_id for row in rows].count(receipt.statement_id) == 1
+    assert len(desk.messages("withdrawal-receipt:")) == MAX_CONFIRMATIONS_PER_WINDOW
+    [notice] = [text for text in desk.messages("withdrawal-notice:") if FORM["name"] in text]
+    assert "Confirm this statement to the consumer yourself." in notice
+    assert "Order order-new: active" in notice
     other = WithdrawalStatement(**{**FORM, "email": "other@example.com"})
-    assert desk.service.declare(MERCHANT, other).statement_id
+    assert desk.service.declare(MERCHANT, other).confirmed_by_mail
+
+
+def test_another_letter_case_is_the_same_address(desk: Desk) -> None:
+    """It finds the purchase and opens no second allowance of mails to one mailbox."""
+    _purchase(desk, "order-new", paid=True, fetched=None)
+    written = {**FORM, "email": "Buyer@Example.com"}
+    _fill_with_strangers(desk, FORM["email"])
+    receipt = desk.service.declare(MERCHANT, WithdrawalStatement(**written))
+    assert not receipt.confirmed_by_mail
+    [notice] = [text for text in desk.messages("withdrawal-notice:") if "Buyer@" in text]
+    assert "Order order-new: active" in notice
 
 
 def test_a_template_field_inside_a_statement_stays_text(desk: Desk) -> None:
@@ -358,11 +422,15 @@ def test_a_mail_queue_that_fails_does_not_claim_a_confirmation(site: TestClient)
     assert len(get_mail_store().list_outbox()) == 2
 
 
-def test_too_many_statements_of_one_address_name_the_way_by_mail(site: TestClient) -> None:
-    """The limit protects an address from strangers; the consumer is told what still counts."""
-    for number in range(MAX_STATEMENTS_PER_WINDOW):
+def test_a_statement_after_many_others_is_received_and_confirmed_by_hand(
+    site: TestClient,
+) -> None:
+    """The page gives the number at once and says why no mail follows."""
+    for number in range(MAX_CONFIRMATIONS_PER_WINDOW):
         data = {**FORM, "contract": f"Programme {number}"}
-        assert site.post(WITHDRAWAL_PATH, data=data).status_code == 200
+        answer = site.post(WITHDRAWAL_PATH, data=data)
+        assert "We send a confirmation with the content of your statement" in answer.text
     answer = site.post(WITHDRAWAL_PATH, data=FORM)
-    assert answer.status_code == 429
-    assert "counts just the same" in answer.text
+    assert answer.status_code == 200
+    assert "We received your withdrawal" in answer.text
+    assert "we confirm this statement by hand" in " ".join(answer.text.split())
