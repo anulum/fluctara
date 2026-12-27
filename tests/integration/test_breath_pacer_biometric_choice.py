@@ -28,6 +28,7 @@ from fluctara.protocols import breath_pacer_compat
 from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws import breath_pacer as pacer_socket
+from tests.biometric_decision import change_after_score, change_elsewhere
 from tests.unit._rr_series import rhythm
 
 if TYPE_CHECKING:
@@ -212,24 +213,6 @@ def test_account_erasure_removes_only_that_accounts_socket_state() -> None:
     assert erase_compat_memory_data("pacer-erased")[entry] == 0
 
 
-def _remote_choice(owner: str, renew: bool) -> None:
-    """Commit in a second connection without notifying either local engine."""
-    from fluctara.privacy.rights import RightsJobStore
-
-    writer = RightsJobStore(get_rights_store().path)
-    try:
-        for granted in (False, True) if renew else (False,):
-            writer.record_grant(
-                owner,
-                "PUR-BIOMETRIC",
-                notice_version_for("PUR-BIOMETRIC"),
-                granted=granted,
-                decision_code="test.changed",
-            )
-    finally:
-        writer.close()
-
-
 @pytest.mark.parametrize("first", ["get", "stop", "completed", "stream", "beats"])
 def test_remote_session_choice(first: str) -> None:
     """Every session surface discards earlier samples before its first response."""
@@ -242,7 +225,7 @@ def test_remote_session_choice(first: str) -> None:
     assert client.post(f"{url}/hrv", json={"rr_intervals": _RHYTHM}).json()["coherence"] > 0
     if first == "completed":
         assert client.post(f"{url}/stop").json()["coherence_average"] > 0
-    _remote_choice(user, renew=first in {"completed", "beats", "stream"})
+    change_elsewhere(user, renew=first in {"completed", "beats", "stream"})
     if first == "stream":
         token = create_token(user, _AUTH_SECRET)
         with client.websocket_connect(f"{base}/ws/{sid}?token={token}") as ws:
@@ -281,7 +264,7 @@ def test_remote_native_windows(renew: bool) -> None:
     test = send(sid, "resonance_start")
     tid = test["test_id"]
     assert send(sid, "resonance_hrv", test_id=tid, rr_intervals_ms=_RHYTHM)["samples"] == 1
-    _remote_choice(user, renew)
+    change_elsewhere(user, renew)
     if renew:
         assert send(sid, "hrv", rr_intervals_ms=[900, 910])["value"] == 0
         fresh = send(sid, "resonance_hrv", test_id=tid, rr_intervals_ms=[900, 910])
@@ -296,55 +279,45 @@ def test_remote_native_windows(renew: bool) -> None:
 
 
 @pytest.mark.parametrize("renew", [False, True])
-def test_remote_decision_during_session_scoring(
-    monkeypatch: pytest.MonkeyPatch, renew: bool
-) -> None:
+def test_remote_decision_during_session_scoring(renew: bool) -> None:
     """A decision committed during scoring invalidates even a just-computed result."""
     user = "late-choice"
     _grant(user)
     client = _as(user)
     base = "/api/v2/breath-pacer/session"
     sid = client.post(f"{base}/start", json={}).json()["session_id"]
-    service = breath_pacer_compat.get_breath_pacer_compat_service()
-    score = service.update_hrv
-
-    def interleave(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        """Complete real scoring, then let a second writer commit before returning."""
-        result = score(*args, **kwargs)
-        assert result["coherence"] > 0
-        _remote_choice(user, renew)
-        return result
-
-    monkeypatch.setattr(service, "update_hrv", interleave)
-    response = client.post(f"{base}/{sid}/hrv", json={"rr_intervals": _RHYTHM})
+    response, result = change_after_score(
+        breath_pacer_compat.BreathPacerCompatibilityService.update_hrv.__code__,
+        lambda: client.post(f"{base}/{sid}/hrv", json={"rr_intervals": _RHYTHM}),
+        subject=user,
+        renew=renew,
+    )
+    assert isinstance(result, dict) and result["coherence"] > 0
     assert response.status_code == 403
     assert response.json()["detail"]["reason"] == ("choice_changed" if renew else "withdrawn")
     assert client.get(f"{base}/{sid}").json()["coherence"] == 0
 
 
-def test_remote_socket_change_during_scoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Withdrawal and renewal during native scoring must refuse the score and clear the window."""
+@pytest.mark.parametrize("renew", [False, True])
+def test_remote_socket_change_during_scoring(renew: bool) -> None:
+    """A changed decision during native scoring must suppress the score and clear the window."""
     from fluctara.ws.auth import biometric_choice_required_frame
 
     user = "late-native"
     _grant(user)
-    client = _as(user)
-    sid = _socket(user, "seed", "start", client=client)["session_id"]
-    engine = pacer_socket._engine
-    assert engine is not None
-    score = engine.add_hrv
-
-    def interleave(*args: Any, **kwargs: Any) -> float:
-        """Commit a new grant only after real coherence is available."""
-        value = score(*args, **kwargs)
-        assert value > 0
-        _remote_choice(user, renew=True)
-        return value
-
-    monkeypatch.setattr(engine, "add_hrv", interleave)
-    response = _socket(user, sid, "hrv", client=client, rr_intervals_ms=_RHYTHM)
-    assert response == biometric_choice_required_frame("choice_changed")
-    assert _socket(user, sid, "stop", client=client)["coherence_peak"] == 0
+    with _as(user) as client:
+        sid = _socket(user, "seed", "start", client=client)["session_id"]
+        response, score = change_after_score(
+            BreathPacer.add_hrv.__code__,
+            lambda: _socket(user, sid, "hrv", client=client, rr_intervals_ms=_RHYTHM),
+            subject=user,
+            renew=renew,
+        )
+        assert isinstance(score, float) and score > 0
+        assert response == biometric_choice_required_frame(
+            "choice_changed" if renew else "withdrawn"
+        )
+        assert _socket(user, sid, "stop", client=client)["coherence_peak"] == 0
 
 
 def test_remote_choice_updates_open_pacer_stream() -> None:
@@ -359,7 +332,7 @@ def test_remote_choice_updates_open_pacer_stream() -> None:
     token = create_token(user, _AUTH_SECRET)
     with client.websocket_connect(f"{base}/ws/{sid}?token={token}") as ws:
         assert ws.receive_json()["coherence"] > 0
-        _remote_choice(user, renew=True)
+        change_elsewhere(user, renew=True)
         # Drain frames already queued before the journal transaction committed.
         for _ in range(20):
             ws.send_text("next")

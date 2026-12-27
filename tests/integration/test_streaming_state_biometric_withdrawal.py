@@ -34,6 +34,7 @@ from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.registry import forget_orchestrator
+from tests.biometric_decision import change_after_score, change_elsewhere
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -45,7 +46,7 @@ _WITHDRAW = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A fresh rights store and a private database per test."""
+    """Give each test a private database and rights store."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
@@ -193,23 +194,6 @@ if processing._HAS_RUST:
         """Return a 10 Hz sine sampled at 256 Hz, enough for the scorer to score windows."""
         return [50.0 * math.sin(2 * math.pi * 10.0 * k / 256.0) for k in range(count)]
 
-    def _change_elsewhere(subject: str, renew: bool) -> None:
-        """Use another worker's journal connection without running a local forgetter."""
-        from fluctara.privacy.rights import RightsJobStore
-
-        other = RightsJobStore(get_rights_store().path)
-        try:
-            for granted in (False, True) if renew else (False,):
-                other.record_grant(
-                    subject,
-                    "PUR-BIOMETRIC",
-                    notice_version_for("PUR-BIOMETRIC"),
-                    granted=granted,
-                    decision_code="test.remote",
-                )
-        finally:
-            other.close()
-
     @pytest.mark.parametrize("first", ["analyze", "state", "add", "renewed"])
     def test_remote_biometrics_change_discards_old_engines(first: str) -> None:
         """The first read or write after a remote decision must see a fresh window."""
@@ -222,7 +206,7 @@ if processing._HAS_RUST:
             response = client.post(f"{base}/hrv/add", json={"rr_ms": 800 + (i % 7) * 20})
             assert response.json()["buffer_len"] == i + 1
         assert client.get(f"{base}/hrv/analyze").json()["mean_rr_ms"] > 0
-        _change_elsewhere(owner, first in {"add", "renewed"})
+        change_elsewhere(owner, first in {"add", "renewed"})
         if first == "state":
             assert client.get(f"{base}/loop/state").json() == idle
         if first == "add":
@@ -234,24 +218,21 @@ if processing._HAS_RUST:
         assert client.get(f"{base}/loop/state").json() == idle
 
     @pytest.mark.parametrize("renew", [False, True])
-    def test_remote_biometrics_change_during_signal_processing(
-        monkeypatch: pytest.MonkeyPatch, renew: bool
-    ) -> None:
+    def test_remote_biometrics_change_during_signal_processing(renew: bool) -> None:
         """An intervening decision prevents a computed EEG value from being returned."""
         owner = f"late-signal-{renew}"
         client = _granted(owner)
         base = "/api/v1/biometrics"
         assert client.post(f"{base}/hrv/add", json={"rr_ms": 800}).json()["buffer_len"] == 1
-        actual = processing.BiometricsAnalyzer.eeg_has_artifact
-
-        def inspect(analyzer: processing.BiometricsAnalyzer, signal: list[float]) -> bool:
-            """Finish real feature extraction before committing the competing decision."""
-            result = actual(analyzer, signal)
-            _change_elsewhere(owner, renew)
-            return result
-
-        monkeypatch.setattr(processing.BiometricsAnalyzer, "eeg_has_artifact", inspect)
-        response = client.post(f"{base}/eeg/artifact_check", json={"signal": _alpha_voltages(256)})
+        response, result = change_after_score(
+            processing.BiometricsAnalyzer.eeg_has_artifact.__code__,
+            lambda: client.post(
+                f"{base}/eeg/artifact_check", json={"signal": _alpha_voltages(256)}
+            ),
+            subject=owner,
+            renew=renew,
+        )
+        assert isinstance(result, bool)
         assert response.status_code == 403
         assert response.json()["detail"]["reason"] == ("choice_changed" if renew else "withdrawn")
         assert client.get(f"{base}/hrv/analyze").json()["buffer_len"] == 0
@@ -283,30 +264,26 @@ if processing._HAS_RUST:
             other.close()
         assert client.post(f"{base}/hrv/add", json={"rr_ms": 830}).json()["buffer_len"] == 1
 
-    def test_decision_during_hrv_analysis_discards_the_result(
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
+    @pytest.mark.parametrize("renew", [False, True])
+    def test_decision_during_hrv_analysis_discards_the_result(renew: bool) -> None:
         """An analysis already running must not return metrics after a grant is replaced."""
         owner = "reading-hrv"
         client = _granted(owner)
         base = "/api/v1/biometrics"
-        for i in range(12):
-            assert (
-                client.post(f"{base}/hrv/add", json={"rr_ms": 790 + (i % 7) * 10}).status_code
-                == 200
-            )
-        analyze = processing.BiometricsAnalyzer.analyze_hrv
-
-        def change_after_analysis(engine: processing.BiometricsAnalyzer) -> object:
-            """Let the Rust calculation finish before the other worker commits."""
-            metrics = analyze(engine)
-            assert metrics is not None and metrics["mean_rr_ms"] > 0
-            _change_elsewhere(owner, renew=True)
-            return metrics
-
-        with monkeypatch.context() as patch:
-            patch.setattr(processing.BiometricsAnalyzer, "analyze_hrv", change_after_analysis)
-            response = client.get(f"{base}/hrv/analyze")
+        intervals = [790 + (i % 7) * 10 for i in range(12)]
+        for count, interval in enumerate(intervals, 1):
+            response = client.post(f"{base}/hrv/add", json={"rr_ms": interval})
+            assert response.status_code == 200
+            assert response.json()["buffer_len"] == count
+        expected = client.get("/api/v1/biometrics/hrv/analyze").json()
+        assert expected["mean_rr_ms"] == pytest.approx(sum(intervals) / len(intervals))
+        response, metrics = change_after_score(
+            processing.BiometricsAnalyzer.analyze_hrv.__code__,
+            lambda: client.get("/api/v1/biometrics/hrv/analyze"),
+            subject=owner,
+            renew=renew,
+        )
+        assert metrics == expected
         assert response.status_code == 403
         assert response.json()["detail"]["reason"] == "choice_changed"
         assert client.get(f"{base}/hrv/analyze").json()["buffer_len"] == 0
