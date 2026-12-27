@@ -184,7 +184,7 @@ def measure_stages(text: str, *, samples: int, warmup: int) -> dict[str, Any]:
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Per-stage timings in seconds and the evaluated record's outcomes.
 
     Raises
@@ -258,17 +258,14 @@ def rust_estimates(criterion_dir: Path) -> dict[str, Any]:
     ----------
     criterion_dir : Path
         Criterion's output directory (``$CARGO_TARGET_DIR/criterion``).
+        Reading a missing estimate raises ``FileNotFoundError``. The long
+        capture requires ``FLUCTARA_BENCH_CAPTURE`` to name the file when
+        running the Rust benchmark.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Median and mean point estimates in seconds per case.
-
-    Raises
-    ------
-    FileNotFoundError
-        When a case has no estimates, including the long capture, which the
-        bench measures only when ``FLUCTARA_BENCH_CAPTURE`` names the file.
     """
     cases: dict[str, Any] = {}
     for case in RUST_CASES:
@@ -286,8 +283,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Parameters
     ----------
-    argv : sequence of str or None
-        Command-line arguments; ``None`` reads ``sys.argv``.
+    argv : Sequence[str] | None
+        Command-line arguments. ``None`` reads ``sys.argv``.
 
     Returns
     -------
@@ -315,7 +312,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{args.output}: {len(capture.packets)} blocks, {capture.capture_sha256}")
         return 0
 
-    text = args.capture.read_text(encoding="utf-8")
+    text, capture_bytes = _read_capture(args.capture)
     capture = _capture(text)
     load_before = list(os.getloadavg())
     python = measure_stages(text, samples=args.samples, warmup=args.warmup)
@@ -339,7 +336,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "seconds": len(capture.packets) * BLOCK_SAMPLES // RATE_HZ,
             "blocks": len(capture.packets),
             "samples": len(capture.packets) * BLOCK_SAMPLES,
-            "capture_bytes": len(text.encode("utf-8")),
+            "capture_bytes": capture_bytes,
             "capture_sha256": capture.capture_sha256,
         },
         "samples_per_stage": args.samples,
@@ -362,6 +359,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     for stage, summary in python["stages"].items():
         print(f"{stage:<14} median {summary['median_s'] * 1e3:10.2f} ms")
     return 0
+
+
+def _read_capture(path: Path) -> tuple[str, int]:
+    """Decode and count the same input bytes before any newline conversion."""
+    data = path.read_bytes()
+    return data.decode("utf-8"), len(data)
 
 
 def _capture(text: str) -> DeviceSessionCapture:

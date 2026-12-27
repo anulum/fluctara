@@ -73,6 +73,32 @@ def test_the_receipt_times_every_stage_of_a_full_evaluation(tmp_path: Path) -> N
     assert "rust_results" not in result
 
 
+@pytest.mark.parametrize("indent", [None, 2])
+def test_workload_counts_the_original_capture_bytes(tmp_path: Path, indent: int | None) -> None:
+    """Changing JSON whitespace must affect file size but preserve the sealed capture."""
+    capture = _write(tmp_path, 3)
+    document = json.loads(capture.read_bytes())
+    payload = (json.dumps(document, indent=indent) + "\n").replace("\n", "\r\n").encode("utf-8")
+    capture.write_bytes(payload)
+    output = tmp_path / "receipt.json"
+    assert _measure(capture, output) == 0
+    workload = json.loads(output.read_bytes())["workload"]
+    assert workload["capture_bytes"] == len(payload)
+    assert workload["capture_sha256"] == document["capture_sha256"]
+    assert capture.read_bytes() == payload
+
+
+def test_undecodable_capture_is_rejected_before_a_receipt(tmp_path: Path) -> None:
+    """Require UTF-8 even when the file starts with a complete capture."""
+    capture = _write(tmp_path, 3)
+    with capture.open("ab") as stream:
+        stream.write(b"\xff")
+    output = tmp_path / "receipt.json"
+    with pytest.raises(UnicodeDecodeError):
+        _measure(capture, output)
+    assert not output.exists()
+
+
 def test_rust_criterion_estimates_are_merged_in_seconds(tmp_path: Path) -> None:
     """Rust criterion estimates are merged in seconds."""
     criterion = tmp_path / "criterion"

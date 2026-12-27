@@ -108,6 +108,11 @@ Browser `transport_bytes` captures are evaluated without Python replay until the
 
 `benchmarks/benchmark_device_bench.py` times every stage an operator runs on a deterministic ten-minute Cyton session: parse and validate the capture, replay, conformance receipt, evaluation and record validation. It merges the Rust `fluctara-types` criterion estimates for validating the same capture file. The recorded run, with its host, load and isolation, is `benchmarks/results/device_bench.json`. `uncertainty_s` gives each stage's mean with its standard and expanded uncertainty (95 % coverage) from repetition on that host; it does not cover other hosts.
 
+The `measure` command records the exact input length in
+`workload.capture_bytes`, including indentation and line endings.
+`workload.capture_sha256` identifies the sealed capture. Reformatting the
+JSON can change the byte count while preserving that digest.
+
 ## Python API
 
 - `fluctara.contracts.device_bench`: parse, canonicalise, digest and validate the three records.
