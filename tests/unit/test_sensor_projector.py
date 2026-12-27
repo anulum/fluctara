@@ -10,11 +10,11 @@
 from __future__ import annotations
 
 import math
+from importlib.util import find_spec
 from typing import Any, Literal
 
 import pytest
 
-import fluctara.devices.sensor_projector as sp_mod
 from fluctara.contracts.frames import (
     ChannelDescriptor,
     MissingSpan,
@@ -102,16 +102,9 @@ def _frame(
     )
 
 
-def test_config_validation_and_mode_aliases() -> None:
+def test_config_validation() -> None:
     """Configuration validation rejects booleans, non-finite values, and out-of-range bounds."""
-    assert sp_mod._wrap_tau(-1.0e-17) == 0.0
-    assert sp_mod._wrap_tau(-0.25) == pytest.approx(math.tau - 0.25)
     ChannelProjectionConfig(mode="auto", center_hz=10.0, kuramoto_obs_idx=0).validate()
-    assert sp_mod._parse_mode("PLL") == "causal_quadrature_pll"
-    assert sp_mod._parse_mode("ibi") == "interval_beat_to_phase"
-
-    with pytest.raises(SensorProjectorRefusalError, match="mode must be"):
-        sp_mod._parse_mode("fft_magic")
     for bad_hz in (True, 0.0, -5.0, 2001.0, math.nan):
         with pytest.raises(SensorProjectorRefusalError, match="center_hz"):
             ChannelProjectionConfig(center_hz=bad_hz).validate()
@@ -121,9 +114,70 @@ def test_config_validation_and_mode_aliases() -> None:
     for bad_jit in (False, -0.1, 10.1, math.nan):
         with pytest.raises(SensorProjectorRefusalError, match="transport_jitter_s"):
             ChannelProjectionConfig(transport_jitter_s=bad_jit).validate()
-    for bad_obs in (True, -1, 64):
-        with pytest.raises(SensorProjectorRefusalError, match="kuramoto_obs_idx"):
-            ChannelProjectionConfig(kuramoto_obs_idx=bad_obs).validate()
+
+
+@pytest.mark.parametrize("bad_mode", ["fft_magic", None, 1])
+def test_invalid_estimator_mode(bad_mode: Any) -> None:
+    """The public configuration refuses unknown and non-text modes."""
+    with pytest.raises(SensorProjectorRefusalError, match="mode must be"):
+        ChannelProjectionConfig(mode=bad_mode).validate()
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("ibi", "interval_beat_to_phase"),
+        ("IBI", "interval_beat_to_phase"),
+        ("AUTO", "interval_beat_to_phase"),
+        ("Interval_Beat_To_Phase", "interval_beat_to_phase"),
+        ("PLL", "causal_quadrature_pll"),
+        ("Causal_Quadrature_PLL", "causal_quadrature_pll"),
+    ],
+)
+@pytest.mark.parametrize("prefer_rust", [False, True], ids=["reference", "automatic"])
+def test_estimator_mode_selects_the_same_signal_path(
+    mode: Any, expected: Any, prefer_rust: bool
+) -> None:
+    """An accepted spelling selects the same estimator and observations as its full name."""
+    frame = _frame(
+        stream_id="rr",
+        channels=[
+            ChannelDescriptor(index=0, channel_id="beat", measure_id="cardiac.rr", unit_ucum="ms")
+        ],
+        values=[800.0, 800.0, 800.0],
+    )
+    outputs = []
+    for spelling in (mode, expected):
+        bridge = SensorProjectorBridge(prefer_rust=prefer_rust)
+        bridge.configure_channel(
+            "rr", 0, ChannelProjectionConfig(mode=spelling, kuramoto_obs_idx=4)
+        )
+        outputs.append(bridge.ingest_frame(frame))
+    assert outputs[0] == outputs[1]
+    channel = outputs[0]["channels"][0]
+    assert channel["resolved_mode"] == expected
+    if expected == "interval_beat_to_phase":
+        assert channel["phase_rad"] == 0.0
+        assert channel["omega_rad_s"] == pytest.approx(math.tau / 0.8)
+
+
+def test_phase_stays_in_one_turn_across_the_origin() -> None:
+    """Coast one missing sample through the point where the DC correction cancels the phase."""
+    frame = _frame(values=[0.0], missing=[MissingSpan(offset=0, length=1, reason="gap")])
+    # At 250 Hz the oscillator and DC phase lead cancel near this carrier.
+    crossing_hz = 1.9873677855050662
+    phases = []
+    for offset in (-1e-12, 0.0, 1e-12):
+        projector = ReferenceSensorProjector()
+        projector.configure_channel(
+            frame.stream_id, 0, ChannelProjectionConfig(center_hz=crossing_hz + offset)
+        )
+        phase = projector.ingest_frame(frame)["channels"][0]["phase_rad"]
+        assert 0.0 <= phase < math.tau
+        phases.append(phase)
+    assert math.tau - 1e-12 < phases[0]
+    assert phases[1] == pytest.approx(0.0, abs=1e-15)
+    assert 0.0 < phases[2] < 1e-12
 
 
 def test_nominal_center_inference_across_all_modalities() -> None:
@@ -140,7 +194,12 @@ def test_nominal_center_inference_across_all_modalities() -> None:
         ("anulum.custom_field_sensor", 10.00),
     ]
     for measure_id, expected in cases:
-        assert sp_mod._infer_nominal_center_hz(measure_id) == expected
+        descriptor = ChannelDescriptor(
+            index=0, channel_id="sensor", measure_id=measure_id, unit_ucum="1"
+        )
+        frame = _frame(channels=[descriptor], values=[1.0])
+        projected = ReferenceSensorProjector().ingest_frame(frame)
+        assert projected["channels"][0]["omega_rad_s"] == math.tau * expected
 
 
 def test_modality_aware_frame_projection_for_eeg_and_ibi() -> None:
@@ -386,75 +445,67 @@ def test_stream_capacity_rate_bounds_and_shrinkage_pair_cap() -> None:
         proj.ingest_frame(_frame(stream_id="s64", num_hz=100, values=base))
 
 
-def test_bridge_fail_closed_and_stubbed_rust_delegation(monkeypatch: pytest.MonkeyPatch) -> None:
-    """SensorProjectorBridge fails closed on stale binaries and delegates cleanly to Rust."""
-    import importlib.util
-
-    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
-    assert sp_mod._probe_rust_sensor_projector() == (False, None)
-    monkeypatch.undo()
-
-    monkeypatch.setattr(sp_mod, "_probe_rust_sensor_projector", lambda: (True, None))
-    with pytest.raises(RuntimeError, match="maturin develop"):
-        SensorProjectorBridge(prefer_rust=True)
-
-    py_bridge = SensorProjectorBridge(prefer_rust=False)
-    assert py_bridge.has_rust is False
-    assert py_bridge.backend_name == "python-reference-sensor-projector-v1"
-    py_bridge.configure_channel(
-        "eeg", 0, ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=0)
-    )
-    py_res = py_bridge.ingest_frame(_frame(stream_id="eeg"))
-    assert py_bridge.active_stream_count() == 1
-    assert py_bridge.empirical_shrinkage_pairs() == []
-    assert py_bridge.unplug_stream("eeg")[0][0] == 0
-    py_bridge.reset()
-
-    class _StubRustProjector:
-        def configure_channel(self, stream_id: str, *args: Any) -> None:
-            if stream_id == "bad":
-                raise ValueError("bad stream")
-
-        def ingest_frame_json(self, frame_json: str) -> dict[str, Any]:
-            if "reject" in frame_json:
-                raise ValueError("rejected frame")
-            return py_res
-
-        def unplug_stream(self, stream_id: str) -> list[tuple[int, float, float, float, float]]:
-            return [(0, 0.0, 0.0, 0.0, 0.0)]
-
-        def active_stream_count(self) -> int:
-            return 1
-
-        def empirical_shrinkage_pairs(self) -> list[dict[str, Any]]:
-            return []
-
-        def reset(self) -> None:
-            return None
-
-    monkeypatch.setattr(sp_mod, "_probe_rust_sensor_projector", lambda: (True, _StubRustProjector))
-    rust_bridge = SensorProjectorBridge(prefer_rust=True)
-    assert rust_bridge.has_rust is True
-    assert rust_bridge.backend_name == "rust-sensor-projector-v1"
+@pytest.mark.parametrize("prefer_rust", [False, True], ids=["reference", "automatic"])
+@pytest.mark.parametrize("bad_index", [True, -1, 65536, 0.0, 1.5, "2", None])
+def test_projector_rejects_invalid_indices(prefer_rust: bool, bad_index: Any) -> None:
+    """Reject invalid channel indices before they reach the active projector."""
+    bridge = SensorProjectorBridge(prefer_rust=prefer_rust)
     with pytest.raises(SensorProjectorRefusalError, match="channel_index"):
-        rust_bridge.configure_channel("ok", -1, ChannelProjectionConfig())
-    with pytest.raises(SensorProjectorRefusalError, match="bad stream"):
-        rust_bridge.configure_channel("bad", 0, ChannelProjectionConfig())
-    rust_bridge.configure_channel("ok", 0, ChannelProjectionConfig())
-    assert rust_bridge.ingest_frame(_frame(stream_id="ok"))["stream_id"] == "eeg"
-    with pytest.raises(SensorProjectorRefusalError, match="rejected frame"):
-        rust_bridge.ingest_frame(_frame(stream_id="reject"))
-    assert rust_bridge.active_stream_count() == 1
-    assert rust_bridge.empirical_shrinkage_pairs() == []
-    assert rust_bridge.unplug_stream("ok") == [(0, 0.0, 0.0, 0.0, 0.0)]
-    rust_bridge.reset()
+        bridge.configure_channel("eeg", bad_index, ChannelProjectionConfig())
+    assert bridge.active_stream_count() == 0
+
+
+@pytest.mark.parametrize("bad_slot", [True, -1, 64, 0.0, 1.5, "2"])
+def test_observation_slot_requires_an_integer(bad_slot: Any) -> None:
+    """Do not coerce a real value or a string into a Kuramoto slot."""
+    with pytest.raises(SensorProjectorRefusalError, match="kuramoto_obs_idx"):
+        ChannelProjectionConfig(kuramoto_obs_idx=bad_slot).validate()
+
+
+@pytest.mark.parametrize("prefer_rust", [False, True], ids=["reference", "automatic"])
+def test_bridge_stream_identity_refusals_unplug_and_reset(prefer_rust: bool) -> None:
+    """Each installed projector preserves the frame identity and sends the last phase on unplug."""
+    bridge = SensorProjectorBridge(prefer_rust=prefer_rust)
+    native = prefer_rust and find_spec("fluctara_engine") is not None
+    assert bridge.has_rust is native
+    assert bridge.backend_name == (
+        "rust-sensor-projector-v1" if native else "python-reference-sensor-projector-v1"
+    )
+    config = ChannelProjectionConfig(center_hz=10.0, transport_latency_s=0.003, kuramoto_obs_idx=63)
+    for invalid in ("", "bad\x7fstream", "a" * 129):
+        with pytest.raises(SensorProjectorRefusalError, match="stream_id"):
+            bridge.configure_channel(invalid, 0, config)
+    with pytest.raises(SensorProjectorRefusalError, match="outside supported"):
+        bridge.ingest_frame(_frame(stream_id="fast", num_hz=4001, values=[0.0]))
+    assert bridge.active_stream_count() == 0
+
+    bridge.configure_channel("sensor", 65535, config)
+    bridge.configure_channel("eeg", 0, config)
+    frame = _frame(stream_id="eeg", seq=42)
+    result = bridge.ingest_frame(frame)
+    assert result["stream_id"] == frame.stream_id
+    assert result["frame_id"] == frame.frame_id
+    channel = result["channels"][0]
+    assert channel["stream_id"] == frame.stream_id
+    assert channel["amplitude"] > 1.0
+    assert channel["quality"] > 0.0
+    assert bridge.active_stream_count() == 1
+    assert bridge.empirical_shrinkage_pairs() == []
+    assert bridge.unplug_stream("eeg") == [
+        (63, channel["phase_rad"], channel["omega_rad_s"], 0.0, 0.003)
+    ]
+    assert bridge.active_stream_count() == 0
+    bridge.ingest_frame(_frame(stream_id="eeg", seq=43))
+    assert bridge.active_stream_count() == 1
+    bridge.reset()
+    assert bridge.active_stream_count() == 0
+    assert bridge.empirical_shrinkage_pairs() == []
 
 
 def test_rust_vs_python_exact_numerical_parity_and_router_kuramoto_coupling() -> None:
     """Compiled RustSensorProjector outputs match ReferenceSensorProjector to < 1e-13."""
-    has_engine, rust_cls = sp_mod._probe_rust_sensor_projector()
-    if has_engine and rust_cls is not None:
-        rust_b = SensorProjectorBridge(prefer_rust=True)
+    rust_b = SensorProjectorBridge()
+    if rust_b.has_rust:
         py_b = SensorProjectorBridge(prefer_rust=False)
         cfg = ChannelProjectionConfig(
             mode="causal_quadrature_pll",
@@ -580,10 +631,10 @@ def test_costas_pll_sws_phase_compensation_and_ibi_parity() -> None:
     def _signed_diff(a: float, b: float) -> float:
         return math.atan2(math.sin(a - b), math.cos(a - b))
 
-    has_engine, rust_cls = sp_mod._probe_rust_sensor_projector()
     bridges = [SensorProjectorBridge(prefer_rust=False)]
-    if has_engine and rust_cls is not None:
-        bridges.append(SensorProjectorBridge(prefer_rust=True))
+    preferred = SensorProjectorBridge()
+    if preferred.has_rust:
+        bridges.append(preferred)
 
     # 1. Slow-wave (0.85 Hz @ 50 Hz, 180 s with +100 uV DC offset) steady-state bias <= 0.5 deg
     fs = 50

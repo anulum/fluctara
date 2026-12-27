@@ -22,7 +22,8 @@ import importlib
 import importlib.util
 import json
 import math
-from dataclasses import dataclass, field
+import operator
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from pydantic import ValidationError
@@ -90,7 +91,7 @@ def _wrap_tau(angle: float) -> float:
 
 def _parse_mode(mode: str) -> EstimatorModeLiteral:
     """Normalise the projection mode and reject unsupported names."""
-    lowered = mode.lower()
+    lowered = mode.lower() if isinstance(mode, str) else ""
     if lowered == "auto":
         return "auto"
     if lowered in {"causal_quadrature_pll", "pll"}:
@@ -102,6 +103,18 @@ def _parse_mode(mode: str) -> EstimatorModeLiteral:
     )
 
 
+def _checked_index(value: int, name: str, maximum: int) -> int:
+    """Accept integer indices on both backends without rounding a real number."""
+    refusal = f"{name} must be an integer in 0..{maximum}"
+    try:
+        index = operator.index(value)
+    except TypeError as exc:
+        raise SensorProjectorRefusalError(refusal) from exc
+    if isinstance(value, bool) or not 0 <= index <= maximum:
+        raise SensorProjectorRefusalError(refusal)
+    return index
+
+
 @dataclass(frozen=True)
 class ChannelProjectionConfig:
     """Configuration for projecting one ``(stream_id, channel_index)`` sensor channel.
@@ -110,7 +123,8 @@ class ChannelProjectionConfig:
     ----------
     mode : EstimatorModeLiteral
         Phase estimator mode (``"auto"``, ``"causal_quadrature_pll"``, or
-        ``"interval_beat_to_phase"``).
+        ``"interval_beat_to_phase"``). The projector also accepts ``"pll"`` and
+        ``"ibi"`` and ignores case when binding the channel.
     center_hz : float | None
         Optional nominal centre frequency in hertz ``(0.0, 2000.0]``.
     transport_latency_s : float
@@ -129,7 +143,21 @@ class ChannelProjectionConfig:
 
     def validate(self) -> None:
         """Validate numeric and index bounds, raising :class:`SensorProjectorRefusalError`."""
-        _parse_mode(self.mode)
+        self.normalised()
+
+    def normalised(self) -> ChannelProjectionConfig:
+        """Validate the binding and resolve aliases once, before processing any frames."""
+        mode = _parse_mode(self.mode)
+        self._validate_timing()
+        slot = self.kuramoto_obs_idx
+        if slot is not None:
+            slot = _checked_index(slot, "kuramoto_obs_idx", MAX_KURAMOTO_OBS_CHANNELS - 1)
+        if mode == self.mode and slot is self.kuramoto_obs_idx:
+            return self
+        return replace(self, mode=mode, kuramoto_obs_idx=slot)
+
+    def _validate_timing(self) -> None:
+        """Check the carrier frequency and transport timing bounds."""
         if self.center_hz is not None and (
             isinstance(self.center_hz, bool)
             or not math.isfinite(self.center_hz)
@@ -153,11 +181,6 @@ class ChannelProjectionConfig:
             raise SensorProjectorRefusalError(
                 "transport_jitter_s must be finite and in [0.0, 10.0] s"
             )
-        if self.kuramoto_obs_idx is not None and (
-            isinstance(self.kuramoto_obs_idx, bool)
-            or not 0 <= self.kuramoto_obs_idx < MAX_KURAMOTO_OBS_CHANNELS
-        ):
-            raise SensorProjectorRefusalError("kuramoto_obs_idx must be an integer in 0..63")
 
 
 @dataclass
@@ -291,10 +314,8 @@ class ReferenceSensorProjector:
             or any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in stream_id)
         ):
             raise SensorProjectorRefusalError("stream_id must be 1..=128 non-control characters")
-        if isinstance(channel_index, bool) or not 0 <= channel_index <= 65_535:
-            raise SensorProjectorRefusalError("channel_index must be an integer in 0..65535")
-        config.validate()
-        self._configs[(stream_id, channel_index)] = config
+        index = _checked_index(channel_index, "channel_index", 65_535)
+        self._configs[(stream_id, index)] = config.normalised()
 
     def ingest_frame_json(self, frame_json: str) -> dict[str, Any]:
         """Parse and validate JSON as a :class:`SignalFrame` and project all channels."""
@@ -708,10 +729,9 @@ class SensorProjectorBridge:
         config: ChannelProjectionConfig,
     ) -> None:
         """Configure causal phase extraction and optional Kuramoto slot binding."""
-        config.validate()
         if self._rust is not None:
-            if isinstance(channel_index, bool) or not 0 <= channel_index <= 65_535:
-                raise SensorProjectorRefusalError("channel_index must be an integer in 0..65535")
+            config = config.normalised()
+            channel_index = _checked_index(channel_index, "channel_index", 65_535)
             try:
                 self._rust.configure_channel(
                     stream_id,

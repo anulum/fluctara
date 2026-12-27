@@ -10,9 +10,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import subprocess
-import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -234,36 +231,9 @@ async def _check_missing_dependency() -> None:
 
 def test_missing_dependency(tmp_path: Path) -> None:
     """Run without site packages, exposing only the frame schema and coverage dependencies."""
-    import coverage
+    from tests.device_frame_installation import run_frame_script
 
-    # Polar also exports the signal frame converters, which require Pydantic.
-    for name in (
-        "pydantic",
-        "pydantic_core",
-        "typing_extensions",
-        "typing_inspection",
-        "annotated_types",
-    ):
-        spec = find_spec(name)
-        assert spec is not None and spec.origin is not None
-        source = Path(spec.origin)
-        if source.name == "__init__.py":
-            source = source.parent
-        (tmp_path / source.name).symlink_to(source, target_is_directory=source.is_dir())
-
-    source_root = Path(__file__).resolve().parents[2] / "src"
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(source_root), str(tmp_path)))}
-    command = [sys.executable, "-B", "-P", "-S"]
-    measured = coverage.Coverage.current()
-    if measured is not None:
-        (tmp_path / "coverage").symlink_to(Path(coverage.__file__).parent, target_is_directory=True)
-        env["COVERAGE_FILE"] = str(measured.get_option("run:data_file"))
-        command.extend(["-m", "coverage", "run", "--parallel-mode"])
-    result = subprocess.run(
-        [*command, __file__], env=env, capture_output=True, text=True, timeout=120
-    )
-    assert result.returncode == 0, result.stderr
-    assert not result.stderr
+    run_frame_script(tmp_path, __file__)
 
 
 if __name__ == "__main__":
