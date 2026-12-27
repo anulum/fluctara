@@ -11,11 +11,13 @@ The start of the loop asks for the plan, and :func:`remember_paid_loop` keeps th
 Readings reach the loop over two sockets and may come many times a second, so
 :func:`loop_refusal` asks again at most every ten seconds and beside the readings: none of
 them waits for the payment provider. A guided session runs the same coordinator without this
-plan, so a run that was not started as the paid loop is never refused here.
+plan and is never refused here. When it takes over the coordinator of a paid loop, it keeps the
+rule engine of that loop only as long as the plan lasts.
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -27,6 +29,8 @@ from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import discard_coordinator, get_coordinator
 from fluctara.platform.paid_routes import PAID_ROUTES
 
+logger = logging.getLogger(__name__)
+
 ASK_AGAIN_S = 10.0
 
 _FEATURE = PAID_ROUTES["WS", "/ws/closedloop"]
@@ -35,7 +39,7 @@ _CHECKS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fluctara-loop-pl
 
 @dataclass
 class _PaidRun:
-    """One run that a plan opened, and the last question about that plan."""
+    """The last run that a plan opened on a coordinator, and the last question about the plan."""
 
     generation: int
     asked_at: float
@@ -66,18 +70,23 @@ def _ask(user_id: str) -> dict[str, str] | None:
 
 def _last_answer(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, str] | None:
     """Return an answer that has arrived since the last reading, or ask when it is time."""
-    generation = coordinator.command_generation
     now = time.monotonic()
     with _lock:
         run = _runs.get(coordinator)
-        if run is None or run.generation != generation:
+        if run is None:
             return None
-        if run.asked is not None and run.asked.done():
-            answer, run.asked = run.asked.result(), None
-            return answer
-        if run.asked is None and now - run.asked_at >= ASK_AGAIN_S:
-            run.asked_at, run.asked = now, _CHECKS.submit(_ask, user_id)
-        return None
+        if run.asked is None:
+            if now - run.asked_at >= ASK_AGAIN_S:
+                run.asked_at, run.asked = now, _CHECKS.submit(_ask, user_id)
+            return None
+        if not run.asked.done():
+            return None
+        asked, run.asked = run.asked, None
+    failure = asked.exception()
+    if failure is None:
+        return asked.result()
+    logger.warning("the plan of a running loop could not be read: %s", type(failure).__name__)
+    return None
 
 
 def loop_refusal(user_id: str) -> dict[str, str] | None:
@@ -95,13 +104,19 @@ def loop_refusal(user_id: str) -> dict[str, str] | None:
     -------
     dict[str, str] | None
         The ``membership_required`` error frame when the loop was stopped now, or None
-        when the reading may go on.
+        when the reading may go on, also into a guided session that has taken the loop over.
     """
     coordinator = get_coordinator(user_id)
     if not coordinator.is_running:
         return None
     answer = _last_answer(user_id, coordinator)
     if answer is None or answer["code"] != "membership_required":
+        return None
+    with _lock:
+        run = _runs.pop(coordinator, None)
+    if run is not None and run.generation != coordinator.command_generation:
+        # A guided session runs the coordinator now. It goes on as on every other plan.
+        coordinator.remove_rules()
         return None
     coordinator.stop()
     # Nothing may start this run again with the engines that the plan had opened.

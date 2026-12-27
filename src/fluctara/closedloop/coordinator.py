@@ -648,6 +648,11 @@ class ClosedLoopCoordinator:
             if base_frequency is not None:
                 self._frequency_controller = FrequencyController(base_beat_hz=base_frequency)
 
+    def remove_rules(self) -> None:
+        """Take the rule engine away; a run that goes on is scored but no longer adapted."""
+        with self._lock:
+            self._loop = None
+
     def start(self) -> None:
         """Start the closed-loop session and reset frequency adaptation state."""
         with self._lock:

@@ -13,8 +13,10 @@ sends readings for a little longer than that.
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +104,44 @@ def test_a_loop_that_no_plan_opened_is_not_ended_by_it(member: TestClient) -> No
     assert get_coordinator(ACCOUNT).is_running
 
 
+def test_a_guided_session_keeps_no_rules_of_an_ended_plan(
+    member: TestClient, tmp_path: Path
+) -> None:
+    """A guided session that took over a paid loop goes on without what the plan had opened."""
+    join_plan(ACCOUNT)
+    ended = tmp_path / "ended"
+    ended.mkdir()
+    assert member.post("/api/v1/closedloop/start").status_code == 200
+    coordinator = get_coordinator(ACCOUNT)
+    coordinator.start()
+    assert coordinator.status()["has_loop"]
+    with _socket(member, "/ws/closedloop") as socket, own_billing(ended):
+        _read_until(socket, "/ws/closedloop", lambda _: not coordinator.status()["has_loop"])
+        assert _read(socket, "/ws/closedloop")["type"] == "ingested"
+    assert get_coordinator(ACCOUNT) is coordinator
+    assert coordinator.is_running
+
+
+def test_a_store_that_cannot_be_read_does_not_end_a_loop(
+    member: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The question fails once, the readings go on, and the plan is asked for again."""
+    path = "/ws/closedloop"
+    join_plan(ACCOUNT)
+    assert member.post("/api/v1/closedloop/start").status_code == 200
+    with (
+        closing(sqlite3.connect(tmp_path / "billing.db")) as store,
+        _socket(member, path) as socket,
+    ):
+        store.execute("ALTER TABLE subscriptions RENAME TO set_aside")
+        store.commit()
+        _read_until(socket, path, lambda _: "could not be read" in caplog.text)
+        store.execute("ALTER TABLE set_aside RENAME TO subscriptions")
+        store.commit()
+        assert [_read(socket, path)["type"] for _ in range(20)] == ["ingested"] * 20
+    assert get_coordinator(ACCOUNT).is_running
+
+
 def test_no_reading_waits_for_a_silent_provider(member: TestClient, tmp_path: Path) -> None:
     """The loop goes on beside an open question, and also after one without an answer."""
     path, polar = "/ws/closedloop", PolarState(product="test-pro")
@@ -123,9 +163,9 @@ def test_no_reading_waits_for_a_silent_provider(member: TestClient, tmp_path: Pa
         billing.billing_engine().invalidate_subscription(ACCOUNT)
         polar.readable.clear()
 
-        _read_until(socket, path, lambda _: polar.reads == 2)
+        _read_until(socket, path, lambda _: polar.reads >= 2)
         assert [_read(socket, path)["type"] for _ in range(20)] == ["ingested"] * 20
-        _read_until(socket, path, lambda _: polar.reads == 3)
+        _read_until(socket, path, lambda _: polar.reads >= 3)
 
         polar.readable.set()
         assert get_coordinator(ACCOUNT).is_running

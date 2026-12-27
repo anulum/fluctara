@@ -14,3 +14,5 @@ Fluctara — End of a plan during a session
   when the readings arrive over the device socket. Until now the plan was
   checked only at the start. The check runs beside the readings, and an
   outage at the payment provider does not end a running loop.
+- A guided session that takes over a loop of an ended plan goes on without the
+  adaptation rules, as on every other plan.
