@@ -24,6 +24,7 @@ from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.integration.device_stream_checks import assert_eeg_sample
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -57,18 +58,40 @@ def test_ws_connect_and_status() -> None:
 
 
 def test_ws_stream_receives_eeg_data() -> None:
+    """A control acknowledgement alone cannot prove an EEG sample was delivered."""
     client = _fresh_client()
-    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
-        ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
-        resp = ws.receive_json()
-        assert resp["type"] == "connected"
-        device_id = resp["device_id"]
+    try:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+            ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
+            connected = ws.receive_json()
+            assert connected["type"] == "connected"
+            assert connected["qualification"] == "simulated_unqualified"
+            device_id = connected["device_id"]
 
-        time.sleep(0.4)
+            # Status replies bound the wait even when the sample drain is broken.
+            deadline = time.monotonic() + 10
+            while True:
+                ws.send_json({"action": "status"})
+                frame = ws.receive_json()
+                if frame["type"] == "eeg_data":
+                    break
+                assert frame["type"] == "status"
+                assert device_id in frame["connections"]
+                assert time.monotonic() < deadline, "no EEG frame within ten seconds"
+                time.sleep(0.02)
+            assert_eeg_sample(frame, device_id)
+            status = _control_reply(ws)
+            assert status["type"] == "status"
+            connection = status["connections"][device_id]
+            assert connection["samples_received"] >= len(frame["eeg_channels"][0])
+            assert connection["recent_signals"]["eeg"]["simulated"] is True
 
-        ws.send_json({"action": "disconnect", "device_id": device_id})
-        resp = ws.receive_json()
-        assert resp["type"] in ("eeg_data", "disconnected")
+            ws.send_json({"action": "disconnect", "device_id": device_id})
+            assert _control_reply(ws) == {"type": "disconnected", "device_id": device_id}
+            ws.send_json({"action": "status"})
+            assert ws.receive_json() == {"type": "status", "connections": {}}
+    finally:
+        client.close()
 
 
 def test_ws_disconnect() -> None:

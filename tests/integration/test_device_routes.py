@@ -8,10 +8,12 @@
 from __future__ import annotations
 
 import json
+import sys
 import time
+from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
-from threading import RLock
-from types import TracebackType
+from types import CodeType
 from typing import Any
 
 import pytest
@@ -25,6 +27,7 @@ from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.integration.device_stream_checks import assert_eeg_sample
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -33,48 +36,54 @@ _FIXTURES = (
 )
 
 
-class _HoldTrackingRLock:
-    """RLock wrapper counting acquisitions to pin lock-guarded manager paths."""
-
-    def __init__(self) -> None:
-        self._lock = RLock()
-        self.hold_count = 0
-
-    def __enter__(self) -> _HoldTrackingRLock:
-        self._lock.acquire()
-        self.hold_count += 1
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        self._lock.release()
-
-
-def _fresh_client() -> TestClient:
+@pytest.fixture(name="client")
+def _device_client() -> Iterator[TestClient]:
+    """Give each account a fresh route manager and release the HTTP transport."""
     devices_mod._manager = None
-    c = TestClient(create_app())
-    _tok = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_tok}"
-    return c
+    with closing(TestClient(create_app())) as client:
+        client.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+        yield client
 
 
-def _generated_sample() -> dict[str, Any]:
-    """Wait until the connected generator has delivered a sample for this account."""
-    manager = devices_mod._manager
-    assert manager is not None
-    deadline = time.monotonic() + 120
-    while (sample := manager.latest_data(owner="test")) is None:
+@pytest.fixture
+def manager_holds() -> Iterator[list[CodeType]]:
+    """Record successful entries into the production lock, including on request workers."""
+    lock = devices_mod._MANAGER_LOCK
+    holds: list[CodeType] = []
+
+    def entered(code: CodeType, _offset: int, operation: object, receiver: object) -> None:
+        if receiver is lock and operation is type(lock).__enter__:
+            assert lock.locked()
+            holds.append(code)
+
+    monitor = sys.monitoring
+    tool = next(number for number in (3, 4) if monitor.get_tool(number) is None)
+    monitor.use_tool_id(tool, "device manager lock")
+    try:
+        monitor.register_callback(tool, monitor.events.C_RETURN, entered)
+        for method in (devices_mod._lazy_manager, devices_mod.forget_device_biometrics):
+            monitor.set_local_events(tool, method.__code__, monitor.events.CALL)
+        yield holds
+    finally:
+        monitor.clear_tool_id(tool)
+        monitor.free_tool_id(tool)
+
+
+def _generated_sample(client: TestClient, device_id: str) -> dict[str, Any]:
+    """Wait for this account's first populated public response."""
+    deadline = time.monotonic() + 10
+    while True:
+        response = client.get("/api/v1/devices/data")
+        assert response.status_code == 200
+        sample: dict[str, Any] = response.json()
+        if sample["timestamp"] is not None:
+            assert_eeg_sample(sample, device_id)
+            return sample
         assert time.monotonic() < deadline, "no generated sample within ten seconds"
-        time.sleep(0.01)
-    return sample
+        time.sleep(0.02)
 
 
-def test_get_catalog() -> None:
-    client = _fresh_client()
+def test_get_catalog(client: TestClient) -> None:
     r = client.get("/api/v1/devices/catalog")
     assert r.status_code == 200
     devices = r.json()["devices"]
@@ -85,8 +94,7 @@ def test_get_catalog() -> None:
     assert r.json()["negotiation_required_for_physical"] is True
 
 
-def test_connect_synthetic_eeg() -> None:
-    client = _fresh_client()
+def test_connect_synthetic_eeg(client: TestClient) -> None:
     # Before any sample arrives, /data returns the empty placeholder fields.
     empty = client.get("/api/v1/devices/data")
     assert empty.status_code == 200
@@ -103,11 +111,11 @@ def test_connect_synthetic_eeg() -> None:
     assert r.json()["capability_device_id"] is None
     device_id = r.json()["device_id"]
     try:
-        first = _generated_sample()
+        first = _generated_sample(client, device_id)
         # The generator goes on, so the route answers with this sample or a later one.
         sample = client.get("/api/v1/devices/data")
         assert sample.status_code == 200
-        assert sample.json()["device_id"] == device_id
+        assert_eeg_sample(sample.json(), device_id)
         assert sample.json()["timestamp"] >= first["timestamp"]
         assert len(sample.json()["eeg_channels"]) == len(first["eeg_channels"])
         status = client.get("/api/v1/devices/status")
@@ -120,17 +128,17 @@ def test_connect_synthetic_eeg() -> None:
     finally:
         gone = client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
     assert gone.json() == {"status": "disconnected"}
+    assert client.get("/api/v1/devices/data").json() == empty.json()
+    assert client.get("/api/v1/devices/status").json() == {"connections": {}}
 
 
-def test_connect_unknown_device_returns_400() -> None:
-    client = _fresh_client()
+def test_connect_unknown_device_returns_400(client: TestClient) -> None:
     r = client.post("/api/v1/devices/connect", json={"device_type": "nonexistent"})
     assert (r.status_code, r.json()) == (400, {"detail": "Unknown device type: nonexistent"})
 
 
-def test_connect_unconnectable_device_keeps_the_catalogue_sentence() -> None:
+def test_connect_unconnectable_device_keeps_the_catalogue_sentence(client: TestClient) -> None:
     """A cloud import has no live adapter and is refused before device discovery."""
-    client = _fresh_client()
     info = DEVICE_CATALOG[DeviceType.OURA_RING]
     assert not info.server_connectable
     response = client.post("/api/v1/devices/connect", json={"device_type": "oura_ring"})
@@ -142,13 +150,13 @@ def test_connect_unconnectable_device_keeps_the_catalogue_sentence() -> None:
 
 
 def test_connect_physical_requires_consent_then_discovered_descriptor(
+    client: TestClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setenv("FLUCTARA_LOCAL_HARDWARE_ENABLED", "0")
     reset_rights_store()
-    client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
     assert r.status_code == 403
     assert r.json()["detail"]["reason"] == "missing_grant"
@@ -195,8 +203,7 @@ def test_connect_physical_requires_consent_then_discovered_descriptor(
     reset_rights_store()
 
 
-def test_disconnect_returns_200() -> None:
-    client = _fresh_client()
+def test_disconnect_returns_200(client: TestClient) -> None:
     r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
     device_id = r.json()["device_id"]
     r = client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
@@ -204,71 +211,82 @@ def test_disconnect_returns_200() -> None:
     assert r.json()["status"] == "disconnected"
 
 
-def test_disconnect_bad_id_returns_404() -> None:
-    client = _fresh_client()
+def test_disconnect_bad_id_returns_404(client: TestClient) -> None:
     r = client.post("/api/v1/devices/disconnect", json={"device_id": "bad_id"})
     assert r.status_code == 404
 
 
-def test_get_status() -> None:
-    client = _fresh_client()
+def test_get_status(client: TestClient) -> None:
     r = client.get("/api/v1/devices/status")
     assert r.status_code == 200
     assert "connections" in r.json()
 
 
-def test_lazy_manager_initialises_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
-    tracker = _HoldTrackingRLock()
-    monkeypatch.setattr(devices_mod, "_MANAGER_LOCK", tracker)
-    devices_mod._manager = None
-    # Erasing biometrics while _manager is None returns 0 and acquires _MANAGER_LOCK.
-    assert devices_mod.forget_device_biometrics("test", Session()) == 0
-    assert tracker.hold_count == 1
+def test_lazy_manager_initialises_when_unset(
+    client: TestClient, manager_holds: list[CodeType]
+) -> None:
+    """Both lookup and erasure must enter the same real lock before reading the manager."""
+    erase = devices_mod.forget_device_biometrics
+    lookup = devices_mod._lazy_manager.__code__
+    with Session() as session:
+        assert erase("test", session) == 0
+    assert manager_holds == [erase.__code__]
+    assert devices_mod._manager is None
 
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
-    r = c.get("/api/v1/devices/catalog")
-    assert r.status_code == 200
+    manager_holds.clear()
+    assert client.get("/api/v1/devices/catalog").status_code == 200
     assert devices_mod._manager is not None
-    assert tracker.hold_count >= 2
+    assert manager_holds == [lookup]
 
-    # disconnect_physical_devices delegates through _lazy_manager under _MANAGER_LOCK.
-    before_disconnect = tracker.hold_count
+    manager_holds.clear()
     assert devices_mod.disconnect_physical_devices("test") == 0
-    assert tracker.hold_count == before_disconnect + 1
+    assert manager_holds == [lookup]
 
-    # Wait for a cached sample, then verify forget_device_biometrics acquires
-    # _MANAGER_LOCK and clears it.
-    conn = c.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
+    conn = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
     assert conn.status_code == 200
     device_id = conn.json()["device_id"]
     try:
-        cached = _generated_sample()
-        before_forget = tracker.hold_count
-        assert devices_mod.forget_device_biometrics("test", Session()) == 1
-        assert tracker.hold_count == before_forget + 1
-        # The synthetic generator goes on, so a sample may follow; the cached one is gone.
-        left = c.get("/api/v1/devices/data").json()["timestamp"]
+        cached = _generated_sample(client, device_id)
+        manager_holds.clear()
+        with Session() as session:
+            assert erase("test", session) == 1
+        assert manager_holds == [erase.__code__]
+        # The generator remains active and can deliver a new sample after erasure.
+        left = client.get("/api/v1/devices/data").json()["timestamp"]
         assert left is None or left > cached["timestamp"]
     finally:
-        devices_mod._manager.disconnect(device_id)
+        gone = client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
+        assert gone.status_code == 200
 
 
-def test_connect_synthetic_hr_with_bpm() -> None:
-    client = _fresh_client()
+def test_connect_synthetic_hr_with_bpm(client: TestClient) -> None:
     r = client.post(
         "/api/v1/devices/connect",
         json={"device_type": "synthetic_hr", "hr_bpm": 65.0},
     )
     assert r.status_code == 200
-    mgr = devices_mod._manager
-    assert mgr is not None
-    mgr.disconnect(r.json()["device_id"])
+    device_id = r.json()["device_id"]
+    try:
+        deadline = time.monotonic() + 10
+        while True:
+            status = client.get("/api/v1/devices/status")
+            assert status.status_code == 200
+            connection = status.json()["connections"][device_id]
+            if connection["samples_received"]:
+                break
+            assert time.monotonic() < deadline, "no heart interval within ten seconds"
+            time.sleep(0.1)
+        signal = connection["recent_signals"]["rr"]
+        assert signal["channels"] == 1
+        assert signal["simulated"] is True
+        assert 0 < signal["remaining_ms"] <= 4500
+    finally:
+        gone = client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
+        assert gone.json() == {"status": "disconnected"}
 
 
-def test_connect_manager_error_returns_400() -> None:
+def test_connect_manager_error_returns_400(client: TestClient) -> None:
     """A generator has no BrainFlow rows. Reject the montage without starting it."""
-    client = _fresh_client()
     response = client.post(
         "/api/v1/devices/connect",
         json={
