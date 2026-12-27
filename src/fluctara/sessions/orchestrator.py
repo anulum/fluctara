@@ -117,6 +117,13 @@ class SessionSafetyUnavailable(RuntimeError):
         super().__init__(f"safety-critical session subsystem unavailable: {names}")
 
 
+def _stop_run(opened: tuple[ClosedLoopCoordinator, int] | None) -> None:
+    """Stop a coordinator run by its command generation; without a run do nothing."""
+    if opened is not None:
+        coordinator, generation = opened
+        coordinator.stop_run(generation)
+
+
 class SessionOrchestrator:
     """Drives one session through baseline, entrainment and cooldown with injected subsystems."""
 
@@ -159,7 +166,10 @@ class SessionOrchestrator:
         self._evs = None
         self._bio = None
         self._entrainment = None
-        self._coordinator = None
+        self._coordinator: ClosedLoopCoordinator | None = None
+        # The coordinator belongs to the account and other surfaces start it too, so the
+        # session remembers which of its runs it opened.
+        self._loop_run: tuple[ClosedLoopCoordinator, int] | None = None
         self._recommender = None
         self._device_manager = None
         self._session_store = None
@@ -333,7 +343,12 @@ class SessionOrchestrator:
             self.end_without_record()
 
     def abort(self) -> dict[str, Any]:
-        """Stop the active session and return its summary, or report idle."""
+        """Stop the active session and return its summary, or report idle.
+
+        The closed-loop run that the session started ends first, so it is over even when
+        the summary cannot be stored. A run that another surface started later goes on.
+        """
+        self._stop_loop_run()
         with self._lock:
             if self._state == SessionState.IDLE:
                 return {"state": "idle"}
@@ -341,12 +356,19 @@ class SessionOrchestrator:
         self._cleanup()
         return summary
 
+    def _stop_loop_run(self) -> None:
+        """Stop the coordinator run that this session opened, if it still goes, and no other."""
+        with self._lock:
+            opened = self._loop_run
+        _stop_run(opened)
+
     def end_without_record(self) -> None:
         """End any running session without summarising or recording it.
 
-        Disconnects the session's device, resets the EVS engine, empties the telemetry and EVS
-        scores and returns to idle. Unlike :meth:`abort`, nothing is written to the session
-        store or the outcome tracker, which is what a withdrawn biometric choice requires.
+        Disconnects the session's device, stops the closed-loop run it started, resets the EVS
+        engine, empties the telemetry and EVS scores and returns to idle. Unlike :meth:`abort`,
+        nothing is written to the session store or the outcome tracker, which is what a
+        withdrawn biometric choice requires.
         """
         self._cleanup()
         with self._lock:
@@ -458,7 +480,7 @@ class SessionOrchestrator:
             self._evs_rate_mismatch += 1
             return False
 
-    def _tick_baseline(self, device_data: dict[str, Any]) -> dict[str, Any]:
+    def _tick_baseline(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         eeg = device_data.get("eeg_channels")
         if eeg and self._evs is not None and self._evs_accepts(self._evs, device_data):
             for voltage in eeg[0]:
@@ -468,7 +490,8 @@ class SessionOrchestrator:
         if self._config and elapsed >= self._config.baseline_duration_s:
             if self._evs is not None:
                 self._baseline_powers = self._evs.finalize_baseline()
-            self._begin_adapting(self._select_protocol())
+            if not self._begin_adapting(self._select_protocol()):
+                return None
             return self._make_telemetry(SessionState.ADAPTING)
         return self._make_telemetry(SessionState.BASELINE)
 
@@ -539,31 +562,38 @@ class SessionOrchestrator:
         target = runner.current_target()
         return None if target is None else float(target["exact_hz"])
 
-    def _begin_adapting(self, protocol_id: str) -> None:
+    def _begin_adapting(self, protocol_id: str) -> bool:
+        """Start the loop on the protocol, or do nothing when the session has just ended."""
         start_hz = self._protocol_start_hz(protocol_id)
-        if self._coordinator is not None:
-            # The coordinator owns the played frequency and keeps the EVS target on it.
-            self._coordinator.configure(evs=self._evs, bio=self._bio, base_frequency=start_hz)
-            self._coordinator.start()
-        elif self._evs is not None:
-            # The scorer returns no snapshot without a target, so a session would never
-            # leave ADAPTING.
-            self._evs.set_target(DEFAULT_START_HZ if start_hz is None else start_hz)
+        # The lock is held over the start, so an abort finds either no run or the whole one.
         with self._lock:
+            if self._state != SessionState.BASELINE:
+                return False
+            if self._coordinator is not None:
+                # The coordinator owns the played frequency and keeps the EVS target on it.
+                self._coordinator.configure(evs=self._evs, bio=self._bio, base_frequency=start_hz)
+                self._loop_run = self._coordinator, self._coordinator.start()
+            elif self._evs is not None:
+                # The scorer returns no snapshot without a target, so a session would never
+                # leave ADAPTING.
+                self._evs.set_target(DEFAULT_START_HZ if start_hz is None else start_hz)
             self._state = SessionState.ADAPTING
             self._entraining_start = time.monotonic()
+        return True
 
-    def _tick_adapting(self, device_data: dict[str, Any]) -> dict[str, Any]:
+    def _tick_adapting(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
         snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
         if not eeg_vetoed and snap is not None and snap.get("evs_score") is not None:
             with self._lock:
+                if self._state != SessionState.ADAPTING:
+                    return None  # The session ended while the reading was scored.
                 self._state = SessionState.ENTRAINING
                 self._evs_scores.append(snap["evs_score"])
             return self._make_telemetry(SessionState.ENTRAINING, evs_snapshot=snap)
         return self._make_telemetry(SessionState.ADAPTING)
 
-    def _tick_entraining(self, device_data: dict[str, Any]) -> dict[str, Any]:
+    def _tick_entraining(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
         snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
         adaptation = None
@@ -636,7 +666,8 @@ class SessionOrchestrator:
 
         elapsed = time.monotonic() - self._entraining_start if self._entraining_start else 0.0
         if self._config and elapsed >= self._config.target_duration_s:
-            self._begin_cooldown()
+            if not self._begin_cooldown():
+                return None
             return self._make_telemetry(
                 SessionState.COOLDOWN,
                 evs_snapshot=snap,
@@ -657,12 +688,15 @@ class SessionOrchestrator:
             cgm=cgm_adaptation,
         )
 
-    def _begin_cooldown(self) -> None:
-        if self._coordinator is not None:
-            self._coordinator.stop()
+    def _begin_cooldown(self) -> bool:
+        """Stop the loop and cool down, or do nothing when the session has just ended."""
+        self._stop_loop_run()
         with self._lock:
+            if self._state != SessionState.ENTRAINING:
+                return False
             self._state = SessionState.COOLDOWN
             self._cooldown_start = time.monotonic()
+        return True
 
     def _tick_cooldown(self, device_data: dict[str, Any]) -> dict[str, Any]:
         elapsed = time.monotonic() - self._cooldown_start if self._cooldown_start else 0.0
@@ -804,6 +838,9 @@ class SessionOrchestrator:
             self._session_id = None
             self._signal_source = None
             self._device_integration = None
+            # Taken together with the state: an idle session opens no run any more.
+            opened, self._loop_run = self._loop_run, None
+        _stop_run(opened)
 
     # -- Helpers --
 

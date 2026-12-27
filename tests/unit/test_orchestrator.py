@@ -34,6 +34,7 @@ from unittest.mock import MagicMock
 import pytest
 from pydantic import ValidationError
 
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.db.sessions import SessionStore
 from fluctara.devices.catalog import DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
@@ -274,17 +275,18 @@ def test_entraining_to_cooldown_after_duration() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
-    coord = _mock_coordinator()
+    coord = ClosedLoopCoordinator()
     orch.configure(evs=evs, coordinator=coord)
     orch.start(_default_config(baseline_duration_s=0.01, target_duration_s=0.02, cooldown_s=999))
     time.sleep(0.02)
     orch.tick(_eeg_data())  # baseline -> adapting
     orch.tick(_eeg_data())  # adapting -> entraining
+    assert coord.is_running
     time.sleep(0.03)
     event = orch.tick(_eeg_data())  # entraining -> cooldown
     assert must(event)["state"] == "cooldown"
     assert orch.state == SessionState.COOLDOWN
-    coord.stop.assert_called_once()
+    assert not coord.is_running
 
 
 def test_cooldown_to_complete() -> None:

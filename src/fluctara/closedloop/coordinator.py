@@ -657,15 +657,21 @@ class ClosedLoopCoordinator:
         with self._lock:
             self._loop = None
 
-    def start(self) -> None:
-        """Start the closed-loop session and reset frequency adaptation state."""
+    def start(self) -> int:
+        """Start the closed-loop session and reset frequency adaptation state.
+
+        Returns
+        -------
+        int
+            Command generation of the run, which :meth:`stop_run` takes.
+        """
         with self._lock:
             mirror = self._state_mirror
             account = self._mirror_account_id
         if mirror is None or account is None:
             with self._lock:
                 self._start_unlocked()
-            return
+                return self._local_generation
 
         # A restart may be the first operation after a withdrawal. Read the
         # authoritative history and publish the new session under one guard.
@@ -689,6 +695,7 @@ class ClosedLoopCoordinator:
             with self._lock:
                 self._last_published_revision = started.revision
                 self._mirror_generation = started.command_generation
+            return started.command_generation
 
     def _start_unlocked(self) -> None:
         """Begin a deliberate session and re-establish trust under the coordinator lock."""
@@ -711,6 +718,41 @@ class ClosedLoopCoordinator:
             # this account while a worker still holds the pre-restore status.
             stopped = mirror.request_stop(account_id, None)
             self._reconcile_mirror_barrier(stopped)
+
+    def stop_run(self, generation: int) -> bool:
+        """Stop the run that :meth:`start` opened, unless another start or stop followed it.
+
+        When the store of the workers cannot be written, the run has ended in this process
+        and the error passes through, so the call can be repeated.
+
+        Parameters
+        ----------
+        generation : int
+            Command generation that :meth:`start` returned for the run.
+
+        Returns
+        -------
+        bool
+            Whether that run was still going and was stopped now.
+        """
+        with self._lock:
+            mirror = self._state_mirror
+            account_id = self._mirror_account_id
+            mirrored = mirror is not None and account_id is not None
+            if generation != (self._mirror_generation if mirrored else self._local_generation):
+                return False
+            going = self._running
+            self._running = False
+            self._start_time = None
+        if mirror is None or account_id is None:
+            return going
+        # Under the guard no other worker starts a run between the check and the stop.
+        with mirror.side_effect_guard(account_id):
+            _, stored = mirror.load_state(account_id)
+            if stored is None or not stored.running or stored.command_generation != generation:
+                return False
+            self._reconcile_mirror_barrier(mirror.request_stop(account_id, None))
+        return True
 
     @property
     def is_running(self) -> bool:

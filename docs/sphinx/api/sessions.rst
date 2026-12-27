@@ -212,6 +212,11 @@ telemetry and EVS scores; both surfaces look the orchestrator up for every
 request and message, so a socket opened before the withdrawal sees an idle
 orchestrator.
 
+The session starts the account's closed loop when the baseline ends, and stops
+it at cooldown, on an abort and when the session is dropped. It stops only the
+run that it started: a loop that somebody starts over ``/ws/closedloop`` or
+``/api/v1/closedloop/start`` during the session goes on.
+
 Every session names where its signal comes from in ``signal_source``, and it is
 always ``client_supplied``: each sample the orchestrator scores arrives in a
 tick from the caller. Connecting a device registers it and refuses one this

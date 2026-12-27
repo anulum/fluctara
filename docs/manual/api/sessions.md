@@ -123,6 +123,10 @@ The server saves the whole batch or none of it. Readings require a session linke
 
 The orchestrator is a state machine for one entrainment session: `idle` → `baseline` → `adapting` → `entraining` → `cooldown` → `complete`, advanced by data ticks. **Each account has its own orchestrator** (`fluctara.sessions.registry`), created on first use and bounded like the other live signal state; the REST router and the WebSocket resolve the same instance for one account, so a session started on either surface is the session the other describes, and no account can see or abort another's. Both surfaces accept ticks. Withdrawing `PUR-BIOMETRIC` ends a running session without summarising or recording it and drops the orchestrator with its samples, telemetry and EVS scores; both surfaces look the orchestrator up for every request and message, so a socket opened before the withdrawal sees an idle orchestrator.
 
+The session starts the account's closed loop when the baseline ends, and stops it at cooldown, on an abort and when
+the session is dropped. It stops only the run that it started: a loop that somebody starts over `/ws/closedloop` or
+`/api/v1/closedloop/start` during the session goes on.
+
 Without a requested `protocol_id`, the orchestrator first consults its own account-scoped voice engine if a
 twin is available. The default session registry creates a separate in-memory engine. It does not load the
 [voice panel's stored twin or v3 profiles](remaining-endpoints.md). The next choices are the recommender
