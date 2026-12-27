@@ -27,6 +27,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from fluctara.api.v1.commerce_unavailable import MEMBERSHIP_UNAVAILABLE
 from fluctara.api.v1.surface_ledger import WEBSOCKET_METHOD, router_operations
+from fluctara.closedloop.provider import get_coordinator
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.platform.membership import FEATURE_GATES, PLAN_FEATURES, Tier
 from fluctara.platform.paid_routes import PAID_ROUTES, paid_feature
@@ -224,6 +225,25 @@ def test_the_demonstration_loop_is_open_and_the_own_loop_is_paid(member: TestCli
         socket.send_json({"action": "start", "demo": True})
         assert socket.receive_json().get("code") != "membership_required"
         socket.send_json({"action": "stop"})
+
+
+def test_a_running_loop_ends_with_the_membership(member: TestClient, tmp_path: Path) -> None:
+    """The next reading after the end of the plan is refused, and the loop is gone."""
+    join_plan(MEMBER)
+    ended = tmp_path / "ended"
+    ended.mkdir()
+    address = f"/ws/closedloop?token={create_token(MEMBER, get_auth_secret())}"
+    with member.websocket_connect(address) as socket:
+        socket.send_json({"action": "start"})
+        assert socket.receive_json()["type"] == "started"
+        socket.send_json({"action": "ingest", "data": {}})
+        assert socket.receive_json() == {"type": "ingested", "event": None}
+
+        with own_billing(ended):  # the store of an account whose membership is over
+            socket.send_json({"action": "ingest", "data": {}})
+            refused = socket.receive_json()
+        assert (refused["code"], refused["feature"]) == ("membership_required", "tab:biofeedback")
+    assert not get_coordinator(MEMBER).is_running
 
 
 def test_the_enterprise_allowlist_opens_the_paid_features(tmp_path: Path) -> None:
