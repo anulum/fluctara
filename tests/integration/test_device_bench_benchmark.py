@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import runpy
+import os
 import sys
 from pathlib import Path
 
@@ -27,6 +27,7 @@ from benchmarks.benchmark_device_bench import (
 )
 
 from fluctara.contracts.device_bench import ZERO_DIGEST, canonical_device_bench_json
+from tests.device_python import run_device_python
 
 
 def _write(tmp_path: Path, seconds: int) -> Path:
@@ -126,14 +127,75 @@ def test_bad_inputs_are_refused_before_any_timing(tmp_path: Path) -> None:
     assert not (tmp_path / "x.json").exists()
 
 
-def test_the_module_runs_as_a_script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The module runs as a script."""
-    output = tmp_path / "script.json"
-    monkeypatch.setattr(
-        sys, "argv", ["benchmark", "write-capture", "--seconds", "1", "--output", str(output)]
+def _run_command(*arguments: str) -> str:
+    """Launch the public module in a separate interpreter with the test installation."""
+    result = run_device_python(
+        "-m",
+        "benchmarks.benchmark_device_bench",
+        *arguments,
+        pythonpath=os.pathsep.join(str(Path(entry).resolve()) for entry in sys.path),
     )
-    monkeypatch.delitem(sys.modules, "benchmarks.benchmark_device_bench", raising=False)
-    with pytest.raises(SystemExit) as exc:
-        runpy.run_module("benchmarks.benchmark_device_bench", run_name="__main__")
-    assert exc.value.code == 0
-    assert output.exists()
+    return result.stdout
+
+
+def test_the_module_runs_as_a_script(tmp_path: Path) -> None:
+    """Check the one-second command's canonical bytes, packet count and digest."""
+    output = tmp_path / "one second.json"
+    text = _run_command("write-capture", "--seconds", "1", "--output", str(output))
+    capture = synthetic_cyton_capture(1)
+    assert output.read_bytes() == (canonical_device_bench_json(capture) + "\n").encode("utf-8")
+    assert text.strip() == f"{output}: 25 blocks, {capture.capture_sha256}"
+
+
+def test_measure_command_reports_the_input_and_all_stage_medians(tmp_path: Path) -> None:
+    """Check the printed medians against the receipt from the actual CLI pipeline."""
+    capture = _write(tmp_path, 3)
+    output = tmp_path / "measured stages.json"
+    isolation = "pytest with no reserved cores"
+    text = _run_command(
+        "measure",
+        "--capture",
+        str(capture),
+        "--samples",
+        "2",
+        "--warmup",
+        "1",
+        "--isolation",
+        isolation,
+        "--output",
+        str(output),
+    )
+    receipt = json.loads(output.read_bytes())
+    assert receipt["isolation"] == isolation
+    assert receipt["samples_per_stage"] == 2
+    assert receipt["warmup_runs"] == 1
+    assert receipt["workload"] == {
+        "seconds": 3,
+        "blocks": 75,
+        "samples": 750,
+        "capture_bytes": capture.stat().st_size,
+        "capture_sha256": json.loads(capture.read_bytes())["capture_sha256"],
+    }
+    assert receipt["source_sha256"] == {
+        name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in SOURCES
+    }
+    results = receipt["python_results"]
+    assert results["record_verdict"] == "incomplete"
+    assert tuple(results["stages"]) == STAGES
+    for stage, line in zip(STAGES, text.splitlines(), strict=True):
+        timings = results["stages"][stage]
+        first, second = timings["samples_s"]
+        assert first > 0 and second > 0
+        median = (first + second) / 2
+        assert timings["median_s"] == median
+        uncertainty = timings["uncertainty_s"]
+        assert uncertainty["count"] == 2
+        assert uncertainty["mean"] == pytest.approx(median)
+        standard = abs(first - second) / 2
+        assert uncertainty["standard_uncertainty"] == pytest.approx(standard)
+        assert uncertainty["coverage_probability"] == 0.95
+        assert uncertainty["coverage_factor"] > 0
+        assert uncertainty["expanded_uncertainty"] == pytest.approx(
+            standard * uncertainty["coverage_factor"]
+        )
+        assert line.split() == [stage, "median", f"{median * 1000:.2f}", "ms"]
