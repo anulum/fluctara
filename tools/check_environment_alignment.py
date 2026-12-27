@@ -9,8 +9,7 @@
 
 """Require every declaration of the same tool in this repository to agree.
 
-`BROADCAST_2026-09-20_complete_environment_alignment_not_selective.md` makes the
-whole environment one chain: a pre-commit hook `rev`, a `pyproject.toml` pin, a
+The whole environment is one chain: a pre-commit hook `rev`, a `pyproject.toml` pin, a
 hash-locked `requirements/ci/requirements-ci-*.txt` line, a workflow's toolchain field and a
 container base image that name the same tool are one declaration set with one
 answer. A dependency refresh regenerates the locks and leaves the hand-maintained

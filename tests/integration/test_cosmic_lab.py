@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Experimental Lab public/runtime tests
-"""Real API, persistence, BOLA, bounds and deterministic export tests for COS004."""
+"""Real API, persistence, BOLA, bounds and deterministic export tests of the Experimental Lab."""
 
 from __future__ import annotations
 

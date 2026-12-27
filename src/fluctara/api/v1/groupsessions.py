@@ -9,7 +9,7 @@
 
 Single responsibility: multi-participant room lifecycle (create,
 join, start, end, read, EVS aggregation). Previously bundled in
-`cgp.py`; split per SHARED_CONTEXT rule 10.
+`cgp.py`.
 
 Persistence. The `GroupRoomManager` persists rooms through the ORM store
 behind `Depends(get_db)`, so a circle survives a process restart and is the

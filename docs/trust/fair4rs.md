@@ -12,22 +12,21 @@ Fluctara — FAIR4RS principles mapping
 
 This maps each FAIR Principles for Research Software (FAIR4RS, version 1.0, Research Data
 Alliance, 2022) to what the backend repository does today. Each row states its status;
-a gap or a partial row is not counted as met. Two gaps wait on owner decisions: a persistent identifier minted
-per release and an independent archive.
+a partial row is not counted as met.
 
 | Principle | Status | Evidence or gap |
 | --- | --- | --- |
-| F1. Globally unique and persistent identifier | Gap | No DOI or SWHID is minted yet; the repository URL `https://github.com/anulum/fluctara` is unique but not persistent. Waits on the DOI and Software Heritage decisions. |
+| F1. Globally unique and persistent identifier | Met | Zenodo mints a DOI for every release since 0.3.2; [10.5281/zenodo.24985458](https://doi.org/10.5281/zenodo.24985458) stands for all versions. No SWHID is registered. |
 | F1.1. Components have distinct identifiers | Met | The Python package `fluctara`, the native engine `fluctara-python` and each Rust crate `fluctara-*` carry their own names in `pyproject.toml`, `fluctara-rs/crates/fluctara-python/pyproject.toml` and each `Cargo.toml`. |
 | F1.2. Versions have distinct identifiers | Met | Semantic versions in `pyproject.toml`, `codemeta.json` and `CITATION.cff`, release tags `v*`, and the release history in `CHANGELOG.md`. |
 | F2. Rich metadata | Met | `codemeta.json` (CodeMeta 2.0), `CITATION.cff` (CFF 1.2.0) and the core metadata in `pyproject.toml`: description, authors, keywords, languages, requirements, licence, repository and issue tracker. |
-| F3. Metadata include the software's identifier | Partial | `codemeta.json` and `CITATION.cff` name the repository URL, version and name; a persistent identifier will be added with F1. |
-| F4. Metadata are FAIR, searchable and indexable | Partial | The metadata files are machine-readable and public in the repository; no package index or archive indexes them yet (PyPI and DOI decisions). |
+| F3. Metadata include the software's identifier | Met | `CITATION.cff` and `codemeta.json` name the DOI, the repository URL, the version and the name. |
+| F4. Metadata are FAIR, searchable and indexable | Partial | The metadata files are machine-readable and public in the repository; Zenodo indexes each release since 0.3.2. No package index holds them. |
 | A1. Retrievable by identifier over a standard protocol | Met | Source is retrievable over HTTPS and Git from the public repository. |
 | A1.1. Open, free, universally implementable protocol | Met | HTTPS and the Git protocol. |
 | A1.2. Authentication and authorisation where needed | Met | Not needed for retrieval: the repository is public; contribution goes through the host's authentication. |
-| A2. Metadata accessible when the software is not | Gap | No independent archive holds the metadata. Waits on the DOI and Software Heritage decisions. |
-| I1. Reads, writes and exchanges data by community standards | Met | BIDS research exports (`src/fluctara/research/bids_export.py`), EDF and WFDB replay readers (`src/fluctara/replay/`), Lab Streaming Layer input, OpenAPI 3.1 for the HTTP API, 58 JSON Schemas in `schemas/`, and CycloneDX SBOMs in `docs/trust/sbom/`. |
+| A2. Metadata accessible when the software is not | Met | Zenodo keeps the metadata of each archived release under its DOI, apart from the repository. |
+| I1. Reads, writes and exchanges data by community standards | Met | BIDS research exports (`src/fluctara/research/bids_export.py`), EDF and WFDB replay readers (`src/fluctara/replay/`), Lab Streaming Layer input, OpenAPI 3.1 for the HTTP API, 66 JSON Schemas in `schemas/`, and CycloneDX SBOMs in `docs/trust/sbom/`. |
 | I2. Qualified references to other objects | Met | Third-party data carries its source DOIs and URLs ([data card](data-card-sensory-anatomy.md)); `REUSE.toml` records the copyright and licence of every file. |
 | R1. Plurality of accurate and relevant attributes | Met | `README.md`, the product manual under `docs/manual/`, `VALIDATION.md` and the [claim registry](claim-registry.md), which ties each public claim to the command that verifies it. |
 | R1.1. Clear and accessible licence | Met | `AGPL-3.0-or-later` with a commercial licence option, declared as a PEP 639 expression and checked in every built distribution; REUSE-compliant per-file licensing checked by `reuse lint` in CI. |

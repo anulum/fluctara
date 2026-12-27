@@ -36,7 +36,7 @@ src/fluctara/             Python package
   closedloop/               Closed-loop coordinator
   content/                  Content library, educational
   cosmic/                   Astrology, geometry, CGP
-  db/                       SQLAlchemy ORM (20 models), Alembic migrations
+  db/                       SQLAlchemy ORM, Alembic migrations
   devices/                  Device catalogue, BrainFlow/LSL/replay adapters, provider refusals
   entrainment/              Protocol management
   evs/                      EVS orchestration
@@ -78,11 +78,13 @@ User Request → FastAPI → Middleware Stack → API Route
 2. **Domain-driven layout** — no phase numbering, modules organised by domain.
 3. **Graceful degradation** — all Rust features optional (`HAS_RUST` guard). A device without an adapter is refused with its requirement and never replaced by generated data.
 4. **ORM + in-memory dual** — each engine has both in-memory (fast, test-friendly) and ORM-backed (persistent) implementations.
-5. **OpenAPI auto-published** — `openapi.json` generated on each push to main, available at `fluctara.com/openapi.json`.
+5. **OpenAPI from the code** — `fluctara.server` generates the schema. The website and the production host do not serve it.
 
-## Unprecedented Features (2026-03-29)
+## Methods and their sources
 
-Features present in Fluctara that exist in no competing consumer entrainment product:
+The publication or practice behind selected methods. "Own design" means that no
+external publication describes the method; see [VALIDATION.md](VALIDATION.md) for
+what is tested.
 
 | Feature | Module | Reference |
 |---------|--------|-----------|
@@ -93,7 +95,7 @@ Features present in Fluctara that exist in no competing consumer entrainment pro
 | ISO 226 equal-loudness normalisation | fluctara-audio/mixer.rs | ISO 226:2003 |
 | Stochastic resonance injection | fluctara-audio/noise.rs | Benzi et al. 1981, Moss et al. 2004 |
 | IAF-relative frequency targeting | personalization/engine.py | Klimesch 1999 |
-| Real-time PID frequency controller | closedloop/frequency_controller.py | Novel |
+| Real-time PID frequency controller | closedloop/frequency_controller.py | Own design |
 | Sigmoid phase transitions | fluctara-entrainment/phase.rs | Psychoacoustic literature |
 | Adverse event tracking | clinical/outcomes.py | Clinical best practice |
 | Ultradian BRAC attention cycles | advancedai/engine.py | Kleitman 1982 |
@@ -105,11 +107,11 @@ Features present in Fluctara that exist in no competing consumer entrainment pro
 | Respiratory sinus arrhythmia | fluctara-signal/hrv.rs | Porges 2007 |
 | Multi-type EEG artefact classifier | fluctara-signal/eeg.rs | Clinical EEG practice |
 | Heart-brain coherence | fluctara-signal/coherence.rs | Park et al. 2014 |
-| Dose-response model (PK) | intelligence/dose_response.py | Novel (Emax analogy) |
-| Washout period tracker | intelligence/washout.py | Novel |
-| Reproducibility coefficient | intelligence/reproducibility.py | Novel (ICC) |
+| Dose-response model (PK) | intelligence/dose_response.py | Own design (Emax analogy) |
+| Washout period tracker | intelligence/washout.py | Own design |
+| Reproducibility coefficient | intelligence/reproducibility.py | Own design (ICC) |
 | Polyvagal state classifier | protocols/polyvagal.py | Porges 2011 |
 | Sleep debt accumulator | sleep/engine.py | Borbély two-process |
-| Neural efficiency index | intelligence/effectiveness.py | Novel |
-| Discovery Engine (5-axis) | intelligence/discovery.py | Novel (cross-domain) |
-| Session Context readiness | intelligence/session_context.py | Novel (6-dimensional) |
+| Neural efficiency index | intelligence/effectiveness.py | Own design |
+| Discovery Engine (5-axis) | intelligence/discovery.py | Own design (cross-domain) |
+| Session Context readiness | intelligence/session_context.py | Own design (6-dimensional) |

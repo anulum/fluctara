@@ -8,8 +8,8 @@
 """Formats, phases, timelines and block independence of the advanced sleep renderers.
 
 Renders use low sample rates to stay fast; every partial stays below their Nyquist
-frequency. Sample-level agreement with the in-memory renderers these replace is
-measured separately (``docs/internal/reviews/avail01-20260913/evidence/``).
+frequency. Sample-level agreement with the in-memory renderers these replace was
+measured when the renderers changed.
 """
 
 from __future__ import annotations

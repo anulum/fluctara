@@ -9,7 +9,7 @@
 
 Start sessions, exchange messages and generate debriefs.
 
-Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
+Previously bundled in `cgp.py`.
 Engine (`fluctara.intelligence.coach`) imports lazily inside
 `_get_coach` — contract covered by
 `tests/unit/test_startup.py::test_braincoach_defers_engine`.

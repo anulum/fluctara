@@ -218,7 +218,7 @@ Core Infrastructure
        ``conformance``, ``device-bench``, ``edge-sync`` and production
        operations)
    * - ``db``
-     - SQLAlchemy ORM: 16 models, Alembic migrations, ``GenericStore``
+     - SQLAlchemy ORM, Alembic migrations, ``GenericStore``
    * - ``middleware``
      - Security headers, input validation, rate limiting, CORS, logging
    * - ``platform``

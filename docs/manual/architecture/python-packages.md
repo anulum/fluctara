@@ -99,7 +99,7 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 | `server`     | FastAPI application factory (`create_app()`)                                                                    |
 | `config`     | Runtime configuration management                                                                                |
 | `cli`        | Command-line interface (`serve`, `generate`, `calibrate`, `conformance`, `device-bench`, `edge-sync` and production operations) |
-| `db`         | SQLAlchemy ORM: 16 models, Alembic migrations, `GenericStore`                                                   |
+| `db`         | SQLAlchemy ORM, Alembic migrations, `GenericStore`                                                              |
 | `middleware` | Security headers, input validation, rate limiting, CORS, logging                                                |
 | `platform`   | Auth, membership, onboarding, presets                                                                           |
 

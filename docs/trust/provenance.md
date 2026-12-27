@@ -6,12 +6,14 @@
   [GitHub release](https://github.com/anulum/fluctara/releases), and Zenodo
   archives them since 0.3.2 ([DOI](https://doi.org/10.5281/zenodo.24985458)).
   They carry no built packages, and `fluctara` is on neither PyPI nor
-  crates.io (checked 2026-12-22).
-- **Built packages are prepared, not yet published.** On a version tag,
+  crates.io (checked 2026-12-27).
+- **Built packages are signed, not published.** On a version tag,
   `release-provenance.yml` builds the source distributions and the native
   wheels twice, compares both builds byte for byte, signs each file with
-  Sigstore and attests its origin. No tag has run this workflow yet, so
-  there are no attestations to verify today.
+  Sigstore and attests its origin. It passed for v0.4.1 and v0.4.2. The
+  signed files stay with the workflow run for 14 days and are not attached
+  to the release; the [verification commands](../../CONTRIBUTING.md#verify-release-packages)
+  work on them during that time.
 - The public website is published automatically (`pages.yml`). A build job
   without write access validates and assembles it. A second job commits the
   result to the `gh-pages` branch, which GitHub Pages serves. It uses the
@@ -48,8 +50,7 @@
 1. Packages are built only in CI from a version tag, never on a developer
    machine.
 2. Each file gets a Sigstore signature and a GitHub build attestation. The
-   [verification commands](../../CONTRIBUTING.md#verify-release-packages)
-   check both.
+   verification commands named above check both.
 3. The inventories of the Python and Rust components (see [sbom/](sbom/))
    belong to the release commit, and their digests are signed with it.
 4. Every action of the release workflow is pinned to a commit.

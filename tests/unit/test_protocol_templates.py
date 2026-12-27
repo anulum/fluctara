@@ -15,8 +15,8 @@ their not-found guards, and WAV rendering including the default and explicit
 duration, the non-positive-duration guard, the not-found guard, the edge fades,
 the phase-length rule the delivered files carry, block independence, the info
 chunk and the WAV size limit. Renders use small buffers for speed. Byte equality
-with the previous in-memory renderer is measured separately
-(``docs/internal/reviews/avail01-20260913/evidence/template_parity.json``).
+with the previous in-memory renderer was measured when the
+renderer changed.
 """
 
 from __future__ import annotations

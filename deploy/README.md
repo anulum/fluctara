@@ -49,8 +49,7 @@ First publish the commit: `origin/main` must point to it and its hosted CI run m
 be green. Record the run ID and conclusion in the release record; the scripts check
 the published tip, not CI. Do not release while release scope, backups, migration
 rehearsal or operator authority are unresolved. On the Linux release client, set
-`TMPDIR` to an existing writable scratch directory on the approved work volume
-(Samsung on the workstation or SAS on ML350). The release script resolves this
+`TMPDIR` to an existing writable scratch directory on a work volume. The release script resolves this
 directory and rejects a root-backed path or a nonpersistent filesystem before
 contacting the remote. Set `release_scratch` to that absolute path and
 `release_sha` to the full 40-character commit ID. From the canonical checkout:

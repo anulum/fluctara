@@ -33,9 +33,9 @@ Scenarios:
   jobs and retrieve and verify each WAV against its receipt.
 
 Results go to ``load_baseline.json`` and ``load_baseline.md`` with the commit, the
-configuration and the host. Run it on a host other than the WS workstation, for example::
+configuration and the host. Run it on a host that does nothing else, for example::
 
-    python tools/load_baseline.py --out .coordination/evidence/FLUCTARA/load_baseline_<date>
+    python tools/load_baseline.py --out build/load_baseline
 """
 
 from __future__ import annotations

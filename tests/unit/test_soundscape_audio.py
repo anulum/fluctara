@@ -7,8 +7,8 @@
 # Fluctara — Generative soundscape renderer tests
 """The streamed generative soundscape: format, determinism, layers and ornaments.
 
-Sample-level agreement with the in-memory renderer it replaced is measured separately
-(``docs/internal/reviews/avail01-20260913/evidence/soundscape_parity_*.json``).
+Sample-level agreement with the in-memory renderer it replaced was measured when the
+renderer changed.
 """
 
 from __future__ import annotations

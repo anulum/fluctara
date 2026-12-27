@@ -13,7 +13,7 @@ explicitly marked as a known gap.
 | [data-card-sensory-anatomy.md](data-card-sensory-anatomy.md) | Sources, licences, processing, intended use and limits of the shipped 3D reference anatomy; no trained model is shipped |
 | [osps-baseline.md](osps-baseline.md) | Self-assessment against each level 3 requirement of the OpenSSF OSPS Baseline, gaps included |
 | [fair4rs.md](fair4rs.md) | Each FAIR4RS principle with the evidence that meets it or the gap that remains |
-| [sbom/](sbom/) | CycloneDX SBOMs (Python runtime + all 16 Rust crates) with regeneration recipes |
+| [sbom/](sbom/) | CycloneDX SBOMs (Python runtime + all 20 Rust crates) with regeneration recipes |
 
 Related repository-root documents: [SECURITY.md](../../SECURITY.md) (reporting
 policy), [PRIVACY.md](../../PRIVACY.md),

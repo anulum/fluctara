@@ -100,9 +100,9 @@ dev = [
     "pytest-benchmark>=5.0",
     "pytest-timeout>=2.3",        # per-test --timeout=600 in CI and tools/preflight.py
     "ruff>=0.17.8",
-    "mypy==2.5.0",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
+    "mypy==2.5.0",                # mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
-    "bandit==1.9.4",              # fleet-standard pin; security static-analysis (P3 baseline)
+    "bandit==1.9.4",              # security static analysis; the baseline below was reviewed for it
     "httpx>=0.28.0",
     "httpx2>=2.18.2",             # Starlette TestClient transport
     "jsonschema>=4.23.0",         # Draft 2020-12 contract fixtures (tests only)
@@ -172,9 +172,9 @@ test = [
 ]
 quality = [
     "ruff>=0.17.8",
-    "mypy==2.5.0",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
+    "mypy==2.5.0",                # mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
-    "bandit==1.9.4",              # fleet-standard pin; security static-analysis (P3 baseline)
+    "bandit==1.9.4",              # security static analysis; the baseline below was reviewed for it
 ]
 development = [{ include-group = "test" }, { include-group = "quality" }]
 
@@ -214,9 +214,9 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["B008"]                               # Depends() in FastAPI defaults is standard pattern
 
 [tool.bandit]
-# Security static-analysis baseline (P3, reviewed 2026-10-08). The CI security
+# Security static-analysis baseline (reviewed 2026-10-08). The CI security
 # gate runs at MEDIUM+ severity (`bandit -r src --severity-level medium`), which
-# is clean — all HIGH+MEDIUM findings were resolved (see COMPLIANCE_AUDIT_LEDGER).
+# is clean — all HIGH+MEDIUM findings were resolved.
 # The 112 remaining LOW findings were reviewed at source and are accepted
 # Python idioms / false positives: B101 asserts-as-invariants, B311 non-security
 # sampling/allocation (DP noise defaults use SystemRandom), B105/B106/B107 name-based heuristics (URLs,
@@ -315,7 +315,7 @@ module = ["pydicom", "pydicom.*", "nibabel", "nibabel.*", "skimage", "skimage.*"
 ignore_missing_imports = true
 
 [tool.pyright]
-# Second type checker next to mypy --strict (Tier 0 v2 row C25), in standard mode. Strict mode
+# Second type checker next to mypy --strict, in standard mode. Strict mode
 # would mostly report unknown types from untyped libraries, which mypy's overrides already govern.
 include = ["src/fluctara"]
 pythonVersion = "3.14"

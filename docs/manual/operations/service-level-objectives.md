@@ -44,7 +44,7 @@ When `FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT` is set to a non-blank `http://` or `
 
 ## Measured Service-Level Objectives
 
-The objectives below are derived directly from the single-process production-like load baseline measured on ML350 (`god-of-the-math`, 4 pinned server CPUs, SQLite WAL, 1,024 provisioned accounts; see `tools/load_baseline.py`). Any higher concurrency tier requires a fresh measured baseline after scaling changes land.
+The objectives below are derived directly from the single-process production-like load baseline measured on a shared server (4 pinned CPUs, SQLite WAL, 1,024 provisioned accounts; see `tools/load_baseline.py`). Any higher concurrency tier requires a fresh measured baseline after scaling changes land.
 
 | Surface | Operating Envelope (Single Uvicorn Worker) | Latency Objective | Availability / Error Objective | Saturation Guard |
 |---|---|---|---|---|

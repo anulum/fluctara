@@ -9,7 +9,7 @@
 
 Search by keyword or category and retrieve individual entries.
 
-Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
+Previously bundled in `cgp.py`.
 Engine (`fluctara.intelligence.knowledge`) imports lazily inside
 `_get_kb` — contract covered by
 `tests/unit/test_startup.py::test_knowledgebase_defers_engine`.

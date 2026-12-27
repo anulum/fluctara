@@ -27,15 +27,15 @@ All gates must pass before merge to main.
 
 | Gate | Job | What it enforces |
 |------|-----|------------------|
-| ruff check | `python` | `ruff check src/ tests/` |
-| ruff format | `python` | `ruff format --check src/ tests/` |
+| ruff check | `python-lint` | `ruff check src/ tests/ tools/ scripts/ benchmarks/ examples/ validation/` |
+| ruff format | `python-lint` | `ruff format --check` on the same directories |
 | pytest + coverage | `coverage` / `coverage-gate` | fourteen Python 3.14 shards and three runtime producers combine before the coverage floor; Python 3.15 runs the plain suite in eight shards |
 | Non-compliant files list | `python-gates` (tool at 100 % coverage); `coverage-gate` keeps `coverage-combined-json` | `tools/non_compliant_files.py` lists, from measurements, every file with statements or branches the combined run misses, source modules no end-to-end run exercises, undocumented public items (ruff `D1`) and suppression or exclusion markers; every publication refreshes the list |
-| mypy (strict) | `mypy` | `mypy src/fluctara/ --ignore-missing-imports` |
+| mypy (strict) | `mypy` | `mypy --strict src/fluctara/ tests benchmarks examples validation` |
 | pip-audit | `security-python` | Python dependency security scan |
 | bandit | `security-python` | `bandit -r src --severity-level medium` |
-| cargo fmt | `rust` | `cargo fmt --all -- --check` |
-| cargo clippy | `rust` | `cargo clippy --all-targets -- -D warnings` |
+| cargo fmt | `rust-lint` | `cargo fmt --all -- --check` |
+| cargo clippy | `rust-lint` | `cargo clippy --all-targets -- -D warnings` |
 | cargo test | `rust` | `cargo test --all` |
 | Rust-path suite | `python-with-rust-suite (0–7)` | full pytest suite against the shared maturin-built extension, eight module shards |
 | cargo-audit | `security-rust` | Rust dependency security scan (ignoring yanked) |

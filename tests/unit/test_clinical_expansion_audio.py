@@ -8,8 +8,8 @@
 """Beats, phases, rhythm delivery, cues and block independence of clinical expansion renders.
 
 Renders run at 2 kHz, above twice the highest partial, to stay fast. Sample-level
-agreement with the in-memory renderers these replace is measured separately
-(``docs/internal/reviews/avail01-20260913/evidence/expansion_parity.json``).
+agreement with the in-memory renderers these replace was measured when
+the renderers changed.
 """
 
 from __future__ import annotations

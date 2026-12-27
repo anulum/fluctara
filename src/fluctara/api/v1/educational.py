@@ -10,7 +10,7 @@
 Signed-in users can list lessons, inspect details, mark lessons complete, check
 progress and request the next lesson.
 
-Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
+Previously bundled in `cgp.py`.
 Engine import (`fluctara.content.educational`) stays inside
 `_get_edu` so module import stays lightweight — contract covered
 by `tests/unit/test_startup.py::test_educational_defers_engine`.

@@ -11,9 +11,9 @@
 The registry is the state owner for the product-experience cards; the table in
 `TODO.md` between the `EXECUTION-REGISTRY` markers is a projection of it, kept by
 hand. Nothing checked the two agreed, and on 2026-09-06 they did not: the
-registry held `OPS-01` at `BLOCKED_DECISION` while the table still advertised it
-as `READY`, with `AMB-A3` and `GRANT-01` shown as `WAITING` when both were
-blocked on owner decisions.
+registry held one card at `BLOCKED_DECISION` while the table still advertised it
+as `READY`, with two others shown as `WAITING` when both were blocked on owner
+decisions.
 
 That is the expensive direction for this drift to run. A card the projection
 calls `READY` is precisely what a fresh agent picks up first, so a stale row does

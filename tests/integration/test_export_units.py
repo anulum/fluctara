@@ -7,7 +7,7 @@
 # Fluctara — Durable export units through the real routes
 """Only successful deliverable exports consume an export unit; personal-data exports never do.
 
-Owner decision 2026-09-13 (PAY-03 G1). Every request passes the real application stack and
+Owner decision 2026-09-13. Every request passes the real application stack and
 the real SQLite resource ledger; nothing in the accounting path is replaced.
 """
 

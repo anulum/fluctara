@@ -13,6 +13,7 @@
       }
     }
   ],
+  "identifier": "https://doi.org/10.5281/zenodo.24985458",
   "codeRepository": "https://github.com/anulum/fluctara",
   "description": "Rust-first SCPN audio engine with biometric feedback and Python orchestration",
   "issueTracker": "https://github.com/anulum/fluctara/issues",

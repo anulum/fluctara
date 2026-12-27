@@ -9,6 +9,10 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 
 ## Rust Path Benchmarks (PyO3, measured via Python)
 
+The figures on this page are point estimates from one host, without a measured
+spread. The [benchmark pages](docs/manual/benchmarks/coverage.md) name the
+conditions of the published measurements.
+
 ### Core Real-Time Path (per-tick, <1ms budget)
 
 | Module | Operation | Latency | Crate |
@@ -33,7 +37,8 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 | **Cymatics** | faraday_pattern(128²) | **839 µs** | fluctara-audio |
 | **Cymatics** | lissajous(1000 pts) | **131 µs** | fluctara-audio |
 | **Soundscape** | generate(1s rain 44.1kHz) | **4.5 ms** | fluctara-audio |
-| **Generative AI** | generate(1024 samples) | **78 ns** | fluctara-audio |\n| **Pearson r** | 500 data points | **32 µs** | fluctara-analytics |
+| **Generative AI** | generate(1024 samples) | **78 ns** | fluctara-audio |
+| **Pearson r** | 500 data points | **32 µs** | fluctara-analytics |
 | **EWMA** | 500 data points | **27 µs** | fluctara-analytics |
 | **Trend Detect** | 500 data points | **15.7 µs** | fluctara-analytics |
 | **Cycle Detect** | FFT 500 pts | **3.9 ms** | fluctara-analytics |
@@ -154,7 +159,7 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
 - Critical path: EVS (0.4 µs) + Entrainment (0.2 µs) + PLL (0.2 µs) = **<1 µs per tick**
 - Full pipeline tick with Lazarus + Vibrana + SpaceWeather + CGM: **~140 µs**
 - 50 Hz real-time budget = 20 ms → **142× headroom**
-- Native PLL: **11.7 ns** — sub-nanosecond physics noop
+- Native PLL: **11.7 ns** per call
 - SpaceWeather: Python-only (cached 300s, not compute-intensive — Rust not warranted)
 - CGM: Python-only (CGMReportEngine summary/hourly — I/O bound, not compute-bound)
 - ClinicalProtocolEngine: delegates to RustBinauralGenerator/RustIsochronicGenerator (NumPy fallback)

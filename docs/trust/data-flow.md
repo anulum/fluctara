@@ -46,8 +46,8 @@ graph LR
 
 | Channel | AuthN | Notes |
 | --- | --- | --- |
-| REST `/api/v*` | Bearer JWT per handler; auth endpoints (login/register/refresh) and apikey validation are deliberately token-free | 2,075 operations; anonymous → 401 on per-user surfaces (authz suites) |
-| WebSocket `/ws/*` | Token-carrying subscribe flows (`ws/auth`) | 25 endpoints |
+| REST `/api/v*` | Bearer JWT per handler; auth endpoints (login/register/refresh) and apikey validation are deliberately token-free | anonymous → 401 on per-user surfaces (authz suites) |
+| WebSocket `/ws/*` | Token-carrying subscribe flows (`ws/auth`) | 24 endpoints |
 | Terra webhook | HMAC-SHA256, fail-closed (no secret → 503; bad signature → 400) | machine-to-machine, no user token by design |
 | Google Health notices | signature checked against Google's published keys, fail-closed | machine-to-machine; a notice only asks for a new import |
 | Oura and WHOOP notices | HMAC-SHA256 over timestamp and body, at most five minutes old | machine-to-machine; a notice only asks for a new import |
@@ -94,8 +94,8 @@ sensor (`public/breath-mic-worklet.js` + `src/lib/sensors/acoustic-breath.ts`):
 JWT secret and all other credentials (env-only), SQLite files (except into
 local backups), the Rust engine internals, and raw client
 microphone PCM from the local acoustic breath AudioWorklet (never leaves the
-browser). The public artefact of every push is the OpenAPI schema on GitHub
-Pages (gap G2 — schema, never data).
+browser). A push publishes the website only; it carries no OpenAPI schema and no
+user data (gap G2).
 
 The OAuth tokens of a linked device cloud are stored sealed. They and the client
 secret of that provider go only to the provider itself.

@@ -98,8 +98,7 @@ jobs:
           -r requirements/ci/requirements-ci-quality-ratchets-py3.14.txt
       - run: pip install -e . --no-deps
       - name: Environment alignment gate
-        # Every declaration of one tool must give one answer
-        # (BROADCAST_2026-09-20_complete_environment_alignment_not_selective).
+        # Every declaration of one tool must give one answer.
         run: python tools/check_environment_alignment.py
 
       - run: ruff check src/ tests/ tools/ scripts/ benchmarks/ examples/ validation/

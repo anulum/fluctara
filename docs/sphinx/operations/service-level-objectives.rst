@@ -125,7 +125,7 @@ Measured Service-Level Objectives
 ---------------------------------
 
 The objectives below are derived directly from the single-process
-production-like load baseline measured on ML350 (4 pinned server CPUs, SQLite
+production-like load baseline measured on a shared server (4 pinned CPUs, SQLite
 WAL, 1,024 provisioned accounts; see ``tools/load_baseline.py``). Any higher
 concurrency tier requires a fresh measured baseline after scaling changes land.
 
