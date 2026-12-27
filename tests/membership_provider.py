@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 
 CHECKOUT = "https://polar.sh/checkout/polar_c_1"
 PORTAL = "https://polar.sh/fluctara/portal?customer_session_token=polar_cst_1"
@@ -38,6 +38,9 @@ class PolarState:
     subscription_id: str = "sub-1"
     portal: str = PORTAL
     product: str = "test-premium"
+    #: A change waits for this event, at most as long as the client of the application would.
+    answers: Event = field(default_factory=Event)
+    asked: Event = field(default_factory=Event)
     changes: list[dict[str, object]] = field(default_factory=list)
 
     def subscription(self) -> dict[str, object]:
@@ -52,6 +55,10 @@ class PolarState:
             "canceled_at": "2026-12-20T09:00:00Z" if self.scheduled else None,
             "ends_at": PERIOD_END.isoformat() if self.scheduled else None,
         }
+
+    def __post_init__(self) -> None:
+        """Answer at once unless a test asks for a slow provider."""
+        self.answers.set()
 
 
 @contextmanager
@@ -93,6 +100,8 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
         def do_DELETE(self) -> None:
             polar = self._subscriber()
             polar.changes.append({"path": self.path, "ended": True})
+            polar.asked.set()
+            polar.answers.wait(timeout=8)
             if polar.outage:
                 self._answer(500, {"error": "ServerError"})
             elif polar.ended:

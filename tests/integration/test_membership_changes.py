@@ -17,6 +17,7 @@ import base64
 import os
 import sqlite3
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -230,6 +231,18 @@ def test_a_refund_that_cannot_be_applied_is_sent_again(member: Member) -> None:
     member.polar.outage = False
     assert _refund(member, message=message).json()["action"] == "refunded_membership_ended"
     assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}
+
+
+def test_a_slow_provider_does_not_stop_the_other_requests(member: Member) -> None:
+    """While Polar takes its time over a refund, the server goes on answering everybody."""
+    member.polar.answers.clear()
+    with member.client, ThreadPoolExecutor(max_workers=1) as pool:
+        refund = pool.submit(_refund, member)
+        assert member.polar.asked.wait(timeout=60)
+        assert member.client.get("/api/v1/billing/mode").status_code == 200
+        assert not refund.done(), "the other request had to wait for the provider"
+        member.polar.answers.set()
+        assert refund.result(timeout=60).json()["action"] == "refunded_membership_ended"
 
 
 def test_a_paying_member_changes_the_plan_at_the_provider(member: Member) -> None:

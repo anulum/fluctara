@@ -422,9 +422,10 @@ async def billing_webhook(request: Request) -> Any:
     """
     engine = _get_engine()
     raw = await request.body()
-    if engine.provider == "polar":
-        return _handle_polar_webhook(engine, raw, request)
-    return _handle_stripe_webhook(engine, raw, request)
+    # Both handlers wait for the database, and a refund waits for Polar: they run beside the
+    # event loop, so every other request and socket goes on meanwhile.
+    handler = _handle_polar_webhook if engine.provider == "polar" else _handle_stripe_webhook
+    return await run_in_threadpool(handler, engine, raw, request)
 
 
 def _apply_polar_event(
