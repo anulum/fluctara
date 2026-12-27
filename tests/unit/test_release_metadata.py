@@ -11,8 +11,8 @@
 A release bump edits the version in several files. Until this test, only a grep held them
 together. Here ``pyproject.toml`` is the source: ``fluctara.__version__``, the Sphinx release,
 ``CITATION.cff``, ``.zenodo.json`` and ``codemeta.json`` must name its version. ``codemeta.json``
-must also carry the citation's identity (name, author ORCID, licence, repository, keywords) and
-the language floors that ``pyproject.toml`` and the Rust workspace declare.
+must also carry the citation's identity (name, author ORCID, licence, repository, keywords, DOI)
+and the language floors that ``pyproject.toml`` and the Rust workspace declare.
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ def test_every_release_record_names_the_package_version() -> None:
 
 
 def test_codemeta_carries_the_citation_identity() -> None:
-    """codemeta.json names the citation's software, author, licence, repository and keywords."""
+    """codemeta.json names the software, author, licence, repository, keywords and DOI cited."""
     meta = _json("codemeta.json")
     citation = _citation()
     assert meta["@context"] == "https://doi.org/10.5063/schema/codemeta-2.0"
@@ -133,7 +133,9 @@ def test_codemeta_carries_the_citation_identity() -> None:
         author["family-names"],
     )
     assert person["affiliation"]["name"] == author["affiliation"]
-    assert "identifier" not in meta, "No DOI exists for this repository yet; claim none."
+    (archive,) = citation["identifiers"]
+    assert archive["type"] == "doi"
+    assert meta["identifier"] == f"https://doi.org/{archive['value']}"
 
 
 def test_codemeta_requirements_are_the_declared_language_floors() -> None:
