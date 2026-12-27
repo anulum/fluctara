@@ -17,7 +17,7 @@ identifiers:
     description: "All archived versions; resolves to the newest one"
 license: AGPL-3.0-or-later
 version: 0.5.0
-date-released: "2026-12-27"
+date-released: "2026-12-28"
 keywords:
   - audio-entrainment
   - binaural-beats

@@ -15,7 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.5.0] — 2026-12-27
+## [0.5.0] — 2026-12-28
 
 A release about memberships, purchases and measuring devices. One table decides which tools belong to a
 plan, and the server checks it. A consumer can withdraw from a contract on the website, and the terms of
@@ -25,6 +25,8 @@ adapter; none of them has been verified on a physical device yet.
 
 ### Before you upgrade
 
+- This release closes a gap in the limit of sign-in attempts, which earlier versions have. A server that can
+  be reached from the internet should be updated soon.
 - Two migrations run: `c8d9e0f1a2b3` adds the time of the first download, `d9e0f1a2b3c4` the statements of
   withdrawal.
 - Install the server and the website together. The purchase form sends a new version of the contract, which
@@ -42,7 +44,16 @@ adapter; none of them has been verified on a physical device yet.
 - Local connections of an EmotiBit are refused until BrainFlow limits the size of its packets. Sign-in and
   data of the Fitbit Web API have ended, because Google has retired it.
 - Eight public Python names of the membership code are gone, among them `API_GATES` and `expert_mode`.
-  `tools/python_api_removals.toml` names each with its reason.
+  `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
+  `claim` takes its place.
+
+### Security (2026-12-27 — limits of sign-in attempts)
+
+- Guesses of a password or of a second-factor code that are sent at the same
+  time share the limit of five. Until now each was compared with a count that
+  did not contain the others, so that more than five could be checked.
+- A failed attempt that was still under way when the account was locked no
+  longer ends the lock.
 
 ### Changed (2026-12-27 — tests that a busy computer does not fail)
 
