@@ -37,7 +37,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
@@ -50,11 +50,22 @@ from fluctara.devices.errors import (
 )
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.lsl_clock import (
+    DEFAULT_TIME_CORRECTION_INTERVAL_S as DEFAULT_TIME_CORRECTION_INTERVAL_S,
+)
+from fluctara.devices.neuro.lsl_clock import (
+    DEFAULT_TIME_CORRECTION_TIMEOUT_S as DEFAULT_TIME_CORRECTION_TIMEOUT_S,
+)
+from fluctara.devices.neuro.lsl_clock import MIN_CLOCK_UNCERTAINTY_NS as MIN_CLOCK_UNCERTAINTY_NS
+from fluctara.devices.neuro.lsl_clock import LslInletClock
+from fluctara.devices.neuro.lsl_frames import LslChunkClockState as LslChunkClockState
 from fluctara.devices.neuro.lsl_frames import (
-    LslChunkClockState,
     LslChunkSink,
     build_lsl_chunk_frame,
 )
+from fluctara.devices.neuro.lsl_runtime import HAS_PYLSL as HAS_PYLSL
+from fluctara.devices.neuro.lsl_runtime import TRANSPORT_ERRORS
+from fluctara.devices.neuro.lsl_runtime import pylsl as pylsl
 from fluctara.devices.neuro.lsl_xml import (
     LslChannelSpec,
     LslStreamMetadata,
@@ -64,30 +75,8 @@ from fluctara.devices.neuro.lsl_xml import (
 )
 from fluctara.devices.neuro.stream_polling import InletPolling
 
-if TYPE_CHECKING:
-    import pylsl
-else:
-    try:
-        import pylsl
-    except ImportError, RuntimeError, OSError:
-        # pylsl raises RuntimeError/OSError (not ImportError) when the native
-        # liblsl shared library cannot be loaded, so catch broadly — an unusable
-        # pylsl degrades to the same contract as "not installed".
-        pylsl = None
-
-HAS_PYLSL = pylsl is not None
-
 DeviceSink = Callable[[SignalFrame], None]
 LossSink = Callable[[str], None]
-
-#: Errors an inlet raises when its source or transport fails; each ends the stream as lost.
-_TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
-    (pylsl.util.LostError, pylsl.util.InternalError, OSError) if HAS_PYLSL else (OSError,)
-)
-#: Transient timeout errors raised when an LSL time-correction probe expires.
-_TIME_CORRECTION_TIMEOUT_ERRORS: tuple[type[Exception], ...] = (
-    (pylsl.util.TimeoutError, TimeoutError) if HAS_PYLSL else (TimeoutError,)
-)
 
 #: Default seconds to wait for a matching LSL stream to appear.
 _DEFAULT_RESOLVE_TIMEOUT_S = 5.0
@@ -97,13 +86,6 @@ _POLL_INTERVAL_S = 0.01
 _PULL_TIMEOUT_S = 0.0
 #: Default seconds a regular-rate stream may stay silent before it counts as stalled.
 _DEFAULT_STALL_TIMEOUT_S = 2.0
-#: Default interval in seconds between ``inlet.time_correction()`` samples.
-DEFAULT_TIME_CORRECTION_INTERVAL_S = 5.0
-#: Timeout in seconds for the initial ``inlet.time_correction()`` handshake on connect.
-DEFAULT_TIME_CORRECTION_TIMEOUT_S = 2.0
-#: Conservative floor on reported LSL clock-sync uncertainty (1 ms per liblsl specification).
-MIN_CLOCK_UNCERTAINTY_NS = 1_000_000
-
 #: Channel specification for the outbound ``FluctaraStimulus`` LSL stream.
 STIMULUS_OUTLET_CHANNELS: tuple[tuple[str, str], ...] = (
     ("carrier_hz", "Hz"),
@@ -133,56 +115,6 @@ def _finite_float(value: float, name: str) -> float:
     if isinstance(value, bool) or not math.isfinite(float(value)):
         raise ValueError(f"{name} must be a finite number")
     return float(value)
-
-
-def _sample_time_correction(
-    inlet: Any,
-    timeout_s: float,
-    previous_offset_s: float | None,
-) -> tuple[float, float, int, int] | None:
-    """Sample ``inlet.time_correction()`` and pair it with the local monotonic clock.
-
-    Returns ``(offset_s, anchor_lsl_s, anchor_mono_ns, uncertainty_ns)`` when
-    the inlet returns a finite float offset and ``pylsl.local_clock()`` is
-    available, or ``None`` when clock correction is unavailable.
-    """
-    tc_fn = getattr(inlet, "time_correction", None)
-    local_clock_fn = getattr(pylsl, "local_clock", None) if HAS_PYLSL else None
-    if not callable(tc_fn) or not callable(local_clock_fn):
-        return None
-    try:
-        raw_offset = tc_fn(timeout=timeout_s)
-    except _TIME_CORRECTION_TIMEOUT_ERRORS:
-        return None
-    # Bracket only local_clock() so the initial liblsl handshake latency does not
-    # bias the (pylsl.local_clock <-> time.monotonic_ns) clock-bridge anchor.
-    mono_before = time.monotonic_ns()
-    raw_lsl_now = local_clock_fn()
-    mono_after = time.monotonic_ns()
-    if (
-        isinstance(raw_offset, bool)
-        or not isinstance(raw_offset, (int, float))
-        or not math.isfinite(float(raw_offset))
-        or isinstance(raw_lsl_now, bool)
-        or not isinstance(raw_lsl_now, (int, float))
-        or not math.isfinite(float(raw_lsl_now))
-    ):
-        return None
-    offset_s = float(raw_offset)
-    lsl_now_s = float(raw_lsl_now)
-    anchor_mono_ns = (mono_before + mono_after) // 2
-    anchor_bracket_ns = (mono_after - mono_before) // 2
-    step_ns = (
-        abs(int(round((offset_s - previous_offset_s) * 1_000_000_000)))
-        if previous_offset_s is not None
-        else 0
-    )
-    return (
-        offset_s,
-        lsl_now_s,
-        anchor_mono_ns,
-        MIN_CLOCK_UNCERTAINTY_NS + anchor_bracket_ns + step_ns,
-    )
 
 
 class LslAdapter:
@@ -222,12 +154,8 @@ class LslAdapter:
         """
         if not (math.isfinite(stall_timeout) and stall_timeout > 0):
             raise ValueError("stall_timeout must be a positive, finite number of seconds")
-        if not (math.isfinite(time_correction_interval_s) and time_correction_interval_s > 0):
-            raise ValueError(
-                "time_correction_interval_s must be a positive, finite number of seconds"
-            )
+        self._clock = LslInletClock(time_correction_interval_s)
         self._stall_timeout = stall_timeout
-        self._time_correction_interval_s = time_correction_interval_s
         self._stream_type = stream_type
         self._name = name
         self._resolve_timeout = resolve_timeout
@@ -244,11 +172,6 @@ class LslAdapter:
         self._metadata: LslStreamMetadata | None = None
         self._channel_specs: tuple[LslChannelSpec, ...] = ()
         self._lost_reason: str | None = None
-        self._clock_offset_s: float | None = None
-        self._anchor_lsl_s: float | None = None
-        self._anchor_mono_ns: int | None = None
-        self._clock_uncertainty_ns: int | None = None
-        self._last_clock_sync_mono: float = 0.0
 
     @property
     def is_connected(self) -> bool:
@@ -288,48 +211,19 @@ class LslAdapter:
     @property
     def last_time_correction_s(self) -> float | None:
         """Return the most recently sampled ``inlet.time_correction()`` offset in seconds."""
-        return self._clock_offset_s
+        state = self._clock.snapshot
+        return state.offset_s if state is not None else None
 
     @property
     def last_clock_uncertainty_ns(self) -> int | None:
         """Return the residual clock-sync uncertainty bound in nanoseconds."""
-        return self._clock_uncertainty_ns
+        state = self._clock.snapshot
+        return state.uncertainty_ns if state is not None else None
 
     @property
     def metadata(self) -> LslStreamMetadata | None:
         """Return parsed ``<desc>`` XML metadata from the last :meth:`connect`."""
         return self._metadata
-
-    def _current_clock_state(self) -> LslChunkClockState | None:
-        """Return the active clock-correction anchor, or ``None`` if unsynchronised."""
-        if (
-            self._clock_offset_s is None
-            or self._anchor_lsl_s is None
-            or self._anchor_mono_ns is None
-            or self._clock_uncertainty_ns is None
-        ):
-            return None
-        return LslChunkClockState(
-            offset_s=self._clock_offset_s,
-            anchor_lsl_s=self._anchor_lsl_s,
-            anchor_mono_ns=self._anchor_mono_ns,
-            uncertainty_ns=self._clock_uncertainty_ns,
-        )
-
-    def _refresh_time_correction(self, inlet: Any, *, timeout_s: float) -> None:
-        """Sample ``inlet.time_correction()`` and update the local monotonic anchor."""
-        self._last_clock_sync_mono = time.monotonic()
-        synced = _sample_time_correction(
-            inlet,
-            timeout_s,
-            self._clock_offset_s,
-        )
-        if synced is not None:
-            offset_s, anchor_lsl_s, anchor_mono_ns, uncertainty_ns = synced
-            self._clock_offset_s = offset_s
-            self._anchor_lsl_s = anchor_lsl_s
-            self._anchor_mono_ns = anchor_mono_ns
-            self._clock_uncertainty_ns = uncertainty_ns
 
     def connect(self) -> None:
         """Resolve a matching LSL stream on a user-local runtime and open an inlet.
@@ -394,15 +288,8 @@ class LslAdapter:
         self._sequence = 0
         self._frame_factory = None
         self._lost_reason = None
-        self._clock_offset_s = None
-        self._anchor_lsl_s = None
-        self._anchor_mono_ns = None
-        self._clock_uncertainty_ns = None
-        with contextlib.suppress(*_TRANSPORT_ERRORS):
-            self._refresh_time_correction(
-                inlet,
-                timeout_s=DEFAULT_TIME_CORRECTION_TIMEOUT_S,
-            )
+        with contextlib.suppress(*TRANSPORT_ERRORS):
+            self._clock.start(inlet, pylsl)
         self._connected = True
 
     def disconnect(self) -> None:
@@ -412,7 +299,7 @@ class LslAdapter:
             if self._lost_reason is None:
                 self._inlet.close_stream()
             else:
-                with contextlib.suppress(*_TRANSPORT_ERRORS):
+                with contextlib.suppress(*TRANSPORT_ERRORS):
                     self._inlet.close_stream()
         self._connected = False
         self._inlet = None
@@ -469,31 +356,6 @@ class LslAdapter:
         if on_lost is not None:
             on_lost(reason)
 
-    def _build_frame(
-        self,
-        factory: SignalFrameFactory,
-        channels: list[list[float]],
-        timestamps: list[float],
-        *,
-        arrival_mono_ns: int | None = None,
-        clock_state: LslChunkClockState | None = None,
-    ) -> SignalFrame:
-        """Construct one canonical frame via shared :func:`build_lsl_chunk_frame`."""
-        arrival_ns = time.monotonic_ns() if arrival_mono_ns is None else arrival_mono_ns
-        resolved_clock = self._current_clock_state() if clock_state is None else clock_state
-        self._sequence += 1
-        warning = self._metadata.metadata_warning if self._metadata is not None else None
-        return build_lsl_chunk_frame(
-            factory,
-            channels,
-            self._channel_specs,
-            timestamps,
-            sequence=self._sequence,
-            arrival_mono_ns=arrival_ns,
-            clock_state=resolved_clock,
-            metadata_warning=warning,
-        )
-
     def _poll_loop(
         self,
         inlet: Any,
@@ -502,17 +364,13 @@ class LslAdapter:
         on_chunk: LslChunkSink | None,
     ) -> str | None:
         """Pull chunks, refresh clock correction periodically, and emit frames."""
+        probe_timeout = min(0.1, self._stall_timeout * 0.25)
         last_sample = time.monotonic()
         while not stopped.is_set():
             try:
-                now = time.monotonic()
-                if now - self._last_clock_sync_mono >= self._time_correction_interval_s:
-                    self._refresh_time_correction(
-                        inlet,
-                        timeout_s=min(0.1, self._stall_timeout * 0.25),
-                    )
+                self._clock.refresh_if_due(inlet, timeout_s=probe_timeout)
                 chunk, timestamps = inlet.pull_chunk(timeout=_PULL_TIMEOUT_S)
-            except _TRANSPORT_ERRORS:
+            except TRANSPORT_ERRORS:
                 return STREAM_LOST_TRANSPORT_ERROR
             now = time.monotonic()
             if not chunk and now - last_sample > self._stall_timeout:
@@ -553,16 +411,22 @@ class LslAdapter:
                         ),
                     )
                     self._frame_factory = factory
-                clock_state = self._current_clock_state()
+                clock_state = self._clock.snapshot
                 if on_chunk is not None and not stopped.is_set():
                     on_chunk(channels, list(timestamps), clock_state, arrival_mono_ns)
                 if stopped.is_set():
                     return None
+                self._sequence += 1
                 callback(
-                    self._build_frame(
+                    build_lsl_chunk_frame(
                         factory,
                         channels,
+                        self._channel_specs,
                         timestamps,
+                        sequence=self._sequence,
+                        metadata_warning=self._metadata.metadata_warning
+                        if self._metadata is not None
+                        else None,
                         arrival_mono_ns=arrival_mono_ns,
                         clock_state=clock_state,
                     )

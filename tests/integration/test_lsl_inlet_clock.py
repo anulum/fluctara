@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — LSL marker clock timeout
+# Fluctara — LSL inlet clock timeout
 """Check the clock timeout with a real publisher and an isolated native probe schedule."""
 
 from __future__ import annotations
@@ -14,12 +14,13 @@ from pathlib import Path
 from queue import Queue
 from uuid import uuid4
 
-from fluctara.contracts.frames import EventFrame, TimeOrigin, TimeRole
+from fluctara.contracts.frames import EventFrame, SignalFrame, TimeOrigin, TimeRole
+from fluctara.devices.neuro.lsl_adapter import LslAdapter
 from fluctara.devices.neuro.lsl_markers import LslMarkersAdapter
 from tests.device_driver_installation import check_installation
 
 
-def test_late_clock_recovers_after_marker_connection(tmp_path: Path) -> None:
+def test_late_clock_recovers_after_inlet_connection(tmp_path: Path) -> None:
     """Force native clock probes to finish after the inlet's two-second handshake."""
     config = tmp_path / "lsl.cfg"
     config.write_text(
@@ -35,32 +36,47 @@ def test_late_clock_recovers_after_marker_connection(tmp_path: Path) -> None:
     )
 
 
-def _observe_clock_recovery() -> None:
-    """Wait for periodic synchronisation and verify the next received marker."""
+def _observe_clock_recovery(marker: bool) -> None:
+    """Wait for periodic synchronisation and verify the next received sample."""
     import pylsl
 
     name = f"delay-{uuid4().hex}"
-    info = pylsl.StreamInfo(name, "Markers", 1, 0.0, "string", name)
+    kind = "Markers" if marker else "EEG"
+    info = pylsl.StreamInfo(
+        name, kind, 1, 0.0 if marker else 256.0, "string" if marker else "float32", name
+    )
     outlet = pylsl.StreamOutlet(info)
-    adapter = LslMarkersAdapter(name=name, time_correction_interval_s=0.25)
-    events: Queue[EventFrame] = Queue()
+    adapter = (
+        LslMarkersAdapter(name=name, time_correction_interval_s=0.25)
+        if marker
+        else LslAdapter(name=name, stall_timeout=120, time_correction_interval_s=0.25)
+    )
+    events: Queue[EventFrame | SignalFrame] = Queue()
     try:
         adapter.connect()
-        early = adapter.build_marker_event(["cue"], pylsl.local_clock(), arrival_mono_ns=5_000)
-        assert early.time.role is TimeRole.HOST_RECEIVE
-        assert early.time.origin is TimeOrigin.HOST_OBSERVED
-        assert early.time.ticks == 5_000
-        assert any(q.code == "lsl_source_clock_unverified" for q in early.quality)
+        if isinstance(adapter, LslMarkersAdapter):
+            early = adapter.build_marker_event(["cue"], pylsl.local_clock(), arrival_mono_ns=5_000)
+            assert early.time.role is TimeRole.HOST_RECEIVE
+            assert early.time.origin is TimeOrigin.HOST_OBSERVED
+            assert early.time.ticks == 5_000
+            assert any(q.code == "lsl_source_clock_unverified" for q in early.quality)
+        else:
+            assert adapter.last_time_correction_s is None
+            assert adapter.last_clock_uncertainty_ns is None
         adapter.start_stream(events.put)
         assert outlet.wait_for_consumers(120)
         deadline = time.monotonic() + 120
         while True:
-            outlet.push_sample(["cue"])
+            outlet.push_sample(["cue"] if marker else [4.5])
             event = events.get(timeout=120)
-            assert event.fields["marker"].value == "cue"
+            if isinstance(event, EventFrame):
+                assert marker and event.fields["marker"].value == "cue"
+            else:
+                assert not marker and event.samples.values == [4.5]
             if event.time.role is TimeRole.EXPERIMENT_CORRECTED:
                 break
             assert event.time.role is TimeRole.HOST_RECEIVE
+            assert any(q.code == "lsl_source_clock_unverified" for q in event.quality)
             assert time.monotonic() < deadline
             time.sleep(0.1)
         assert event.time.origin is TimeOrigin.CORRECTED_ESTIMATE
@@ -73,4 +89,5 @@ def _observe_clock_recovery() -> None:
 
 
 if __name__ == "__main__":
-    _observe_clock_recovery()
+    _observe_clock_recovery(marker=True)
+    _observe_clock_recovery(marker=False)

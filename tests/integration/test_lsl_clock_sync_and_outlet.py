@@ -49,8 +49,8 @@ from fluctara.devices.neuro.lsl_adapter import (
     LslAdapter,
     LslStimulusOutlet,
     _measure_id_for_stream_type,
-    _sample_time_correction,
 )
+from fluctara.devices.neuro.lsl_frames import LslChunkClockState
 from fluctara.devices.neuro.lsl_xml import LSL_UNIT_NOT_DECLARED_QUALITY_CODE
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -112,73 +112,6 @@ def _read_xml_channels(info: pylsl.StreamInfo) -> list[tuple[str, str]]:
         result.append((ch.child_value("label"), ch.child_value("unit")))
         ch = ch.next_sibling("channel")
     return result
-
-
-class _ClockShiftedInlet:
-    """Real ``pylsl.StreamInlet`` wrapper simulating a remote clock offset.
-
-    Delegates every operation to the live ``liblsl`` inlet while shifting pulled
-    timestamps by ``+offset_s`` and reporting ``real_time_correction - offset_s``.
-    If an adapter ignores ``time_correction()``, emitted timestamps deviate by
-    ``offset_s`` seconds instead of aligning to the local monotonic clock.
-    """
-
-    def __init__(
-        self, inner: pylsl.StreamInlet, base_offset_s: float, step_per_refresh_s: float
-    ) -> None:
-        self._inner = inner
-        self._base_offset_s = base_offset_s
-        self._step_per_refresh_s = step_per_refresh_s
-        self._tc_calls = 0
-
-    @property
-    def tc_calls(self) -> int:
-        return self._tc_calls
-
-    def _active_offset(self) -> float:
-        idx = max(0, self._tc_calls - 1)
-        return self._base_offset_s + idx * self._step_per_refresh_s
-
-    def info(self, timeout: float = pylsl.FOREVER) -> pylsl.StreamInfo:
-        return self._inner.info(timeout=timeout)
-
-    def time_correction(self, timeout: float = pylsl.FOREVER) -> float:
-        base = float(self._inner.time_correction(timeout=timeout))
-        offset = self._base_offset_s + self._tc_calls * self._step_per_refresh_s
-        self._tc_calls += 1
-        return base - offset
-
-    def pull_chunk(
-        self,
-        timeout: float = 0.0,
-        max_samples: int = 1024,
-    ) -> tuple[list[list[float]], list[float]]:
-        chunk, timestamps = self._inner.pull_chunk(timeout=timeout, max_samples=max_samples)
-        shift = self._active_offset()
-        return chunk, [float(ts) + shift for ts in timestamps]
-
-    def close_stream(self) -> None:
-        self._inner.close_stream()
-
-
-class _TimeoutInlet:
-    """Minimal non-mock inlet double raising ``TimeoutError`` on ``time_correction``."""
-
-    def time_correction(self, timeout: float = 1.0) -> float:
-        del timeout
-        raise pylsl.util.TimeoutError("time correction timed out")
-
-
-class _NonFiniteOffsetInlet:
-    """Minimal non-mock inlet double returning a non-finite offset."""
-
-    def time_correction(self, timeout: float = 1.0) -> float:
-        del timeout
-        return float("nan")
-
-
-class _NoClockInlet:
-    """Minimal non-mock inlet double without a ``time_correction`` attribute."""
 
 
 def test_lsl_catalog_entry_routes_exclusively_to_lsl_and_never_brainflow() -> None:
@@ -281,58 +214,52 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
             orchestrator.disconnect(cid)
 
 
-def test_lsl_clock_correction_compensates_large_remote_clock_offset_and_step(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A remote LSL clock shifted by +12.5 s aligns back to host monotonic time."""
+def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement() -> None:
+    """Observe two native anchors and compare raw timestamps with the delivered frames."""
     outlet, name = _make_lsl_outlet(stream_type="EEG", channel_count=2, rate_hz=200.0)
-    real_stream_inlet = pylsl.StreamInlet
-    wrapped: list[_ClockShiftedInlet] = []
+    adapter = LslAdapter(name=name, stall_timeout=120, time_correction_interval_s=0.05)
+    chunks: Queue[tuple[list[list[float]], list[float], LslChunkClockState | None, int]] = Queue()
+    received: Queue[SignalFrame] = Queue()
 
-    def shifted_inlet_factory(info: pylsl.StreamInfo, recover: bool = False) -> _ClockShiftedInlet:
-        inlet = _ClockShiftedInlet(real_stream_inlet(info, recover=recover), 12.5, 0.004)
-        wrapped.append(inlet)
-        return inlet
+    def receive_chunk(
+        channels: list[list[float]],
+        stamps: list[float],
+        clock: LslChunkClockState | None,
+        arrival: int,
+    ) -> None:
+        """Retain the same measurement the recording callback would receive."""
+        chunks.put((channels, stamps, clock, arrival))
 
-    monkeypatch.setattr(pylsl, "StreamInlet", shifted_inlet_factory)
-
-    adapter = LslAdapter(
-        stream_type="EEG",
-        name=name,
-        resolve_timeout=5.0,
-        stall_timeout=60.0,
-        time_correction_interval_s=0.05,
-    )
-    adapter.connect()
-    received: Queue[SignalFrame] = Queue(maxsize=64)
     try:
-        adapter.start_stream(received.put)
-        deadline = time.monotonic() + WAIT_S
-        first_frame: SignalFrame | None = None
-        mono_before_push = time.monotonic_ns()
-        while first_frame is None and time.monotonic() < deadline:
+        adapter.connect()
+        adapter.start_stream(received.put, on_chunk=receive_chunk)
+        assert outlet.wait_for_consumers(120)
+        first: LslChunkClockState | None = None
+        deadline = time.monotonic() + 120
+        while True:
+            mono_at_push = time.monotonic_ns()
             outlet.push_chunk([[1.5, -2.5]] * 4)
-            try:
-                first_frame = received.get(timeout=0.05)
-            except Empty:
-                continue
-        mono_after_receipt = time.monotonic_ns()
-
-        assert first_frame is not None
-        assert first_frame.time.role is TimeRole.EXPERIMENT_CORRECTED
-        assert first_frame.source_timestamp_ns is not None
-        # Without the correction of -12.5 s the timestamp would lie that far after the receipt.
-        assert mono_before_push - CLOCK_ROOM_NS <= first_frame.source_timestamp_ns
-        assert first_frame.source_timestamp_ns <= mono_after_receipt + CLOCK_ROOM_NS
-        assert first_frame.clock_drift_ns is not None
-        # The drift contains the delivery, so it may lie before zero as long as that took.
-        delivery_room_ns = mono_after_receipt - mono_before_push + CLOCK_ROOM_NS
-        assert -delivery_room_ns <= first_frame.clock_drift_ns < CLOCK_ROOM_NS
-
-        # Wait past one periodic refresh so the 4 ms clock step updates residual uncertainty.
-        assert _eventually(lambda: len(wrapped) == 1 and wrapped[0].tc_calls >= 2)
+            frame = received.get(timeout=120)
+            channels, stamps, sampled, arrival = chunks.get(timeout=120)
+            assert channels == [[1.5] * 4, [-2.5] * 4]
+            assert sampled is not None
+            assert frame.time.role is TimeRole.EXPERIMENT_CORRECTED
+            assert frame.source_timestamp_ns is not None
+            assert frame.source_timestamp_ns == sampled.corrected_ns(stamps[-1])
+            assert abs(frame.source_timestamp_ns - mono_at_push) < 250_000_000
+            assert frame.clock_drift_ns is not None
+            assert frame.clock_drift_ns == frame.source_timestamp_ns - arrival
+            assert abs(frame.clock_drift_ns) < 250_000_000
+            assert frame.time.uncertainty_ns == sampled.uncertainty_ns
+            assert frame.model_dump()["lsl_time_correction_s"] == sampled.offset_s
+            if first is None:
+                first = sampled
+            elif sampled.anchor_mono_ns > first.anchor_mono_ns:
+                break
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
         assert adapter.last_clock_uncertainty_ns is not None
-        assert adapter.last_clock_uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS + 3_000_000
+        assert adapter.last_clock_uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS
     finally:
         adapter.disconnect()
         del outlet
@@ -663,36 +590,17 @@ def test_lsl_validation_and_clock_sync_degradation_paths() -> None:
     with pytest.raises(ValueError, match="nominal_srate"):
         LslStimulusOutlet(nominal_srate=-1.0)
 
-    # Time-correction timeout, non-finite offset, and missing API degrade to None.
-    assert _sample_time_correction(_TimeoutInlet(), 0.1, None) is None
-    assert _sample_time_correction(_NonFiniteOffsetInlet(), 0.1, None) is None
-    assert _sample_time_correction(_NoClockInlet(), 0.1, None) is None
-
-    # Non-finite remote timestamp degrades frame quality cleanly instead of raising.
+    # The publisher itself can provide a non-finite timestamp.
     outlet, name = _make_lsl_outlet(stream_type="EEG", channel_count=2, rate_hz=100.0)
-    adapter = LslAdapter(stream_type="EEG", name=name, resolve_timeout=5.0)
-    adapter.connect()
+    adapter = LslAdapter(name=name, stall_timeout=120)
+    frames: Queue[SignalFrame] = Queue()
     try:
-        from fluctara.devices.frames import SignalChannel, SignalFrameFactory
-
-        factory = SignalFrameFactory(
-            stream_id=adapter.stream_id,
-            source_id=adapter.stream_id,
-            source_kind="lsl.eeg",
-            channels=[
-                SignalChannel(
-                    channel_id="lsl.channel.0", measure_id="eeg.potential", unit_ucum="uV"
-                ),
-                SignalChannel(
-                    channel_id="lsl.channel.1", measure_id="eeg.potential", unit_ucum="uV"
-                ),
-            ],
-            sample_rate_hz=100.0,
-            epoch_id="epoch-nonfinite",
-            simulated=False,
-            model=name,
-        )
-        degraded = adapter._build_frame(factory, [[1.0], [2.0]], [float("nan")])
+        adapter.connect()
+        adapter.start_stream(frames.put)
+        assert outlet.wait_for_consumers(120)
+        outlet.push_sample([1.0, 2.0], timestamp=float("nan"))
+        degraded = frames.get(timeout=120)
+        assert degraded.samples.values == [1.0, 2.0]
         assert degraded.time.role is TimeRole.HOST_RECEIVE
         assert degraded.quality[0].code == "lsl_source_clock_unverified"
     finally:

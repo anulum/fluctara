@@ -22,7 +22,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, SupportsInt, cast
+from typing import Any, SupportsInt, cast
 from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
@@ -42,7 +42,14 @@ from fluctara.devices.errors import (
     LocalHardwareRuntimeRequiredError,
 )
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
-from fluctara.devices.neuro.lsl_frames import LslChunkClockState
+from fluctara.devices.neuro.lsl_clock import (
+    DEFAULT_TIME_CORRECTION_INTERVAL_S,
+    MIN_CLOCK_UNCERTAINTY_NS,
+    LslInletClock,
+)
+from fluctara.devices.neuro.lsl_runtime import HAS_PYLSL as HAS_PYLSL
+from fluctara.devices.neuro.lsl_runtime import TRANSPORT_ERRORS
+from fluctara.devices.neuro.lsl_runtime import pylsl as pylsl
 from fluctara.devices.neuro.lsl_xml import (
     LSL_XML_FALLBACK_QUALITY_CODE,
     LslStreamMetadata,
@@ -51,74 +58,11 @@ from fluctara.devices.neuro.lsl_xml import (
 )
 from fluctara.devices.neuro.stream_polling import InletPolling
 
-if TYPE_CHECKING:
-    import pylsl
-else:
-    try:
-        import pylsl
-    except ImportError, RuntimeError, OSError:
-        pylsl = None
-
-HAS_PYLSL = pylsl is not None
-
 MarkerEventSink = Callable[[EventFrame], None]
 LossSink = Callable[[str], None]
 
-_TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
-    (pylsl.util.LostError, pylsl.util.InternalError, OSError) if HAS_PYLSL else (OSError,)
-)
-_TIME_CORRECTION_TIMEOUT_ERRORS: tuple[type[Exception], ...] = (
-    (pylsl.util.TimeoutError, TimeoutError) if HAS_PYLSL else (TimeoutError,)
-)
-
 _DEFAULT_RESOLVE_TIMEOUT_S = 5.0
 _POLL_INTERVAL_S = 0.01
-_DEFAULT_TIME_CORRECTION_INTERVAL_S = 5.0
-_DEFAULT_TIME_CORRECTION_TIMEOUT_S = 2.0
-_MIN_CLOCK_UNCERTAINTY_NS = 1_000_000
-
-
-def _sample_marker_time_correction(
-    inlet: Any,
-    timeout_s: float,
-    previous_offset_s: float | None,
-) -> tuple[float, float, int, int] | None:
-    """Sample ``inlet.time_correction()`` and bracket ``pylsl.local_clock()``."""
-    tc_fn = getattr(inlet, "time_correction", None)
-    local_clock_fn = getattr(pylsl, "local_clock", None) if HAS_PYLSL else None
-    if not callable(tc_fn) or not callable(local_clock_fn):
-        return None
-    try:
-        raw_offset = tc_fn(timeout=timeout_s)
-    except _TIME_CORRECTION_TIMEOUT_ERRORS:
-        return None
-    mono_before = time.monotonic_ns()
-    raw_lsl_now = local_clock_fn()
-    mono_after = time.monotonic_ns()
-    if (
-        isinstance(raw_offset, bool)
-        or not isinstance(raw_offset, (int, float))
-        or not math.isfinite(float(raw_offset))
-        or isinstance(raw_lsl_now, bool)
-        or not isinstance(raw_lsl_now, (int, float))
-        or not math.isfinite(float(raw_lsl_now))
-    ):
-        return None
-    offset_s = float(raw_offset)
-    lsl_now_s = float(raw_lsl_now)
-    anchor_mono_ns = (mono_before + mono_after) // 2
-    anchor_bracket_ns = (mono_after - mono_before) // 2
-    step_ns = (
-        abs(int(round((offset_s - previous_offset_s) * 1_000_000_000)))
-        if previous_offset_s is not None
-        else 0
-    )
-    return (
-        offset_s,
-        lsl_now_s,
-        anchor_mono_ns,
-        _MIN_CLOCK_UNCERTAINTY_NS + anchor_bracket_ns + step_ns,
-    )
 
 
 def _sample_to_event_fields(sample: list[Any]) -> dict[str, TypedValue]:
@@ -158,7 +102,7 @@ class LslMarkersAdapter:
         stream_type: str = "Markers",
         name: str | None = None,
         resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
-        time_correction_interval_s: float = _DEFAULT_TIME_CORRECTION_INTERVAL_S,
+        time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> None:
         """Configure irregular marker inlet parameters without resolving yet.
 
@@ -172,20 +116,12 @@ class LslMarkersAdapter:
             Seconds to wait for a matching LSL stream in :meth:`connect`.
         time_correction_interval_s : float
             Seconds between periodic ``inlet.time_correction()`` refreshes.
-
-        Raises
-        ------
-        ValueError
-            The time correction interval is not finite and positive.
+            A non-positive or non-finite interval raises ``ValueError``.
         """
-        if not (math.isfinite(time_correction_interval_s) and time_correction_interval_s > 0):
-            raise ValueError(
-                "time_correction_interval_s must be a positive, finite number of seconds"
-            )
+        self._clock = LslInletClock(time_correction_interval_s)
         self._stream_type = stream_type
         self._name = name
         self._resolve_timeout = resolve_timeout
-        self._time_correction_interval_s = time_correction_interval_s
         self._inlet: Any = None
         self._connected = False
         self._polling = InletPolling()
@@ -197,8 +133,6 @@ class LslMarkersAdapter:
         self._resolved_source_id = f"lsl:{self._resolved_name}"
         self._metadata: LslStreamMetadata | None = None
         self._lost_reason: str | None = None
-        self._clock: LslChunkClockState | None = None
-        self._last_clock_sync_mono = 0.0
 
     @property
     def is_connected(self) -> bool:
@@ -229,14 +163,6 @@ class LslMarkersAdapter:
     def lost_reason(self) -> str | None:
         """Return the transport loss reason, or ``None`` when healthy."""
         return self._lost_reason
-
-    def _refresh_time_correction(self, inlet: Any, *, timeout_s: float) -> None:
-        """Sample ``inlet.time_correction()`` and store the monotonic clock anchor."""
-        self._last_clock_sync_mono = time.monotonic()
-        previous = self._clock.offset_s if self._clock is not None else None
-        synced = _sample_marker_time_correction(inlet, timeout_s, previous)
-        if synced is not None:
-            self._clock = LslChunkClockState(*synced)
 
     def connect(self) -> None:
         """Resolve a matching irregular LSL marker stream on a user-local runtime."""
@@ -283,12 +209,8 @@ class LslMarkersAdapter:
         self._sequence = 0
         self._epoch_id = f"lsl-markers-{self._session}-{uuid4().hex}"
         self._lost_reason = None
-        self._clock = None
-        with contextlib.suppress(*_TRANSPORT_ERRORS):
-            self._refresh_time_correction(
-                inlet,
-                timeout_s=_DEFAULT_TIME_CORRECTION_TIMEOUT_S,
-            )
+        with contextlib.suppress(*TRANSPORT_ERRORS):
+            self._clock.start(inlet, pylsl)
         self._connected = True
 
     def disconnect(self) -> None:
@@ -298,7 +220,7 @@ class LslMarkersAdapter:
             if self._lost_reason is None:
                 self._inlet.close_stream()
             else:
-                with contextlib.suppress(*_TRANSPORT_ERRORS):
+                with contextlib.suppress(*TRANSPORT_ERRORS):
                     self._inlet.close_stream()
         self._connected = False
         self._inlet = None
@@ -339,7 +261,7 @@ class LslMarkersAdapter:
                 )
             )
         extensions: dict[str, Any] = {"arrival_monotonic_ns": arrival_ns}
-        clock = self._clock
+        clock = self._clock.snapshot
         if (
             remote_timestamp_s is not None
             and clock is not None
@@ -373,7 +295,7 @@ class LslMarkersAdapter:
                 epoch_id=self._epoch_id,
                 ticks=arrival_ns,
                 sequence=self._sequence,
-                uncertainty_ns=_MIN_CLOCK_UNCERTAINTY_NS,
+                uncertainty_ns=MIN_CLOCK_UNCERTAINTY_NS,
             )
             quality.append(
                 QualityAnnotation(
@@ -424,11 +346,9 @@ class LslMarkersAdapter:
         """Poll irregular marker samples without stalling on quiet intervals."""
         while not stopped.is_set():
             try:
-                now = time.monotonic()
-                if now - self._last_clock_sync_mono >= self._time_correction_interval_s:
-                    self._refresh_time_correction(inlet, timeout_s=0.1)
+                self._clock.refresh_if_due(inlet, timeout_s=0.1)
                 chunk, timestamps = inlet.pull_chunk(timeout=0.0)
-            except _TRANSPORT_ERRORS:
+            except TRANSPORT_ERRORS:
                 return STREAM_LOST_TRANSPORT_ERROR
             for idx, sample in enumerate(chunk):
                 if stopped.is_set():
