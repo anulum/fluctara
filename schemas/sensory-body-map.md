@@ -41,6 +41,17 @@ fallback when `pos_by_figure` is absent. The two coordinates `x2` and
 placements. Personal placement files use the separate
 [calibration contract](fluctara.sensory-calibration.v1.schema.json).
 
+Measurement segments come first. Read them in the order of the loop's
+`from` and, when visible, `secondary_from` sites. Each starts at the nearest
+grid point to its marker and ends at the nearest grid point to the port.
+Grid spacing is four SVG units. On narrow screens the paths approach the
+controller at separate ports. The anatomical endpoints stay in place.
+
+For Breath Pacer, the belt and acoustic detector are alternative inputs.
+The map draws both paths and highlights the selected one. Each illustrated
+beat starts on a single path. A secondary output, such as the audio
+branch of the heart-rate loop, still accompanies the primary output.
+
 A `works_today` label on a catalogue device indicates an implemented
 adapter. Check the qualification entry separately for hardware evidence.
 The laboratory dossier is a public summary. Its `schema` field identifies

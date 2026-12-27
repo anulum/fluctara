@@ -11,20 +11,21 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import pytest
-from tools import public_sensory_loops as loops_mod
-from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS, MarkerPlacement
+from tools.public_sensory_anatomy import PROPORTION_MODES
+from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS
 from tools.public_sensory_figure import generate_all_figures
 from tools.public_sensory_loops import (
     DECISION_NODES,
+    GRID_STEP,
     LOOP_CHOREOGRAPHY_SCHEMA,
     LOOP_RHYTHMS,
     NODE_H,
     NODE_W,
     build_loop_choreography,
-    route_astar,
     scale_x_coord,
     validate_loop_choreography,
 )
@@ -80,70 +81,43 @@ def test_build_loop_choreography_is_deterministic_cached_and_clearance_clean() -
     assert scale_x_coord(330.0, 0.92) == 322.0
 
 
-def test_route_preserves_a_straight_exit_after_an_equal_cost_arrival() -> None:
-    """The arrival heading at (4, 3) determines whether the last step costs a turn."""
-    width = loops_mod.GRID_NX
-    blocked = bytearray([1]) * (width * loops_mod.GRID_NY)
-    for y in range(6):
-        blocked[y * width : y * width + 6] = bytes(6)
-    blocked[4 * width + 4] = 1
-    body = bytearray(len(blocked))
+def test_ear_branches_start_at_the_near_ear_for_both_controller_sides() -> None:
+    """A real headband route crosses above the scalp and ends on the far ear."""
+    figures = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})
+    marker = figures["neutral"].placements["front"]["ears-audio"]
+    assert marker.x2 is not None and marker.y2 is not None
+    left, right = [marker.x, marker.y], [marker.x2, marker.y2]
+    paths = _clone_chor()["loops"]
+    for loop, start, end in (("server-macro", right, left), ("sws-plas", left, right)):
+        route = paths[loop]["by_figure"]["neutral"]["standard"]["front"]
+        span = route["segments"][-1]
+        assert span["to"] == "ears-audio"
+        assert span["branch_from"] == span["pts"][0] == start
+        assert span["pts"][-1] == end
+        assert (
+            min(y for _, y in span["pts"]) < figures["neutral"].placements["front"]["scalp-eeg"].y
+        )
 
-    assert route_astar(blocked, body, (-140.0, 4.0), (-120.0, 20.0), []) == [
-        (-140.0, 4.0),
-        (-136.0, 4.0),
-        (-132.0, 8.0),
-        (-128.0, 12.0),
-        (-124.0, 16.0),
-        (-120.0, 20.0),
-    ]
 
-
-def test_astar_unroutable_headband_and_missing_endpoint_branches(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Cover A* blocked exhaustion, bilateral arch symmetry, and unroutable errors."""
-
-    full_blocked = bytearray(loops_mod._GRID_CELLS)
-    full_blocked[:] = b"\x01" * loops_mod._GRID_CELLS
-    empty_body = bytearray(loops_mod._GRID_CELLS)
-    assert route_astar(full_blocked, empty_body, (0.0, 100.0), (400.0, 100.0), ()) is None
-
-    # Exercise boundary clamping and stale-cost heap skip in route_astar.
-    open_blocked = bytearray(loops_mod._GRID_CELLS)
-    edge_path = route_astar(open_blocked, empty_body, (-140.0, 4.0), (-124.0, 20.0), ())
-    assert edge_path is not None and len(edge_path) >= 2
-
-    # Exercise both left->right and right->left headband arches plus polyline simplification.
-    arch_lr = loops_mod._headband_arch((180.0, 90.0), (280.0, 90.0))
-    arch_rl = loops_mod._headband_arch((280.0, 90.0), (180.0, 90.0))
-    assert arch_lr[0] == (180.0, 90.0) and arch_lr[-1] == (280.0, 90.0)
-    assert arch_rl[0] == (280.0, 90.0) and arch_rl[-1] == (180.0, 90.0)
-    simplified = loops_mod._simplify_polyline([(0.0, 0.0), (5.0, 0.0), (10.0, 0.0), (10.0, 10.0)])
-    assert simplified == [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]
-
-    # Missing source or target in placements returns None.
-    assert loops_mod._route_one_loop(LOOP_SPECS[0], {}, {}, empty_body, 1.0) is None
-
-    # Measure routing failure raises ValueError.
-    minimal_placements: dict[str, MarkerPlacement] = {
-        LOOP_SPECS[0].source_id: MarkerPlacement(200.0, 200.0, 32.0, 200.0, "end"),
-        LOOP_SPECS[0].target_id: MarkerPlacement(260.0, 220.0, 428.0, 220.0, "start"),
-    }
-    monkeypatch.setattr(loops_mod, "route_astar", lambda *_a, **_kw: None)
-    with pytest.raises(ValueError, match="unable to route measure segment"):
-        loops_mod._route_one_loop(LOOP_SPECS[0], minimal_placements, {}, empty_body, 1.0)
-
-    # Act routing failure raises ValueError when measure succeeds but act fails.
-    calls = {"n": 0}
-
-    def _only_measure(*_a: object, **_kw: object) -> list[tuple[float, float]] | None:
-        calls["n"] += 1
-        return [(200.0, 200.0), (26.0, 575.0)] if calls["n"] == 1 else None
-
-    monkeypatch.setattr(loops_mod, "route_astar", _only_measure)
-    with pytest.raises(ValueError, match="unable to route act segment"):
-        loops_mod._route_one_loop(LOOP_SPECS[0], minimal_placements, {}, empty_body, 1.0)
+@pytest.mark.parametrize("stage", ["measure", "act"])
+def test_choreography_refuses_an_endpoint_enclosed_by_labels(stage: str) -> None:
+    """Real label collisions can enclose the sensor or the nearer of the two ears."""
+    figures = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})
+    neutral = figures["neutral"]
+    front = dict(neutral.placements["front"])
+    if stage == "measure":
+        x, y = front["chest-ecg"].x, front["chest-ecg"].y
+    else:
+        ear = front["ears-audio"]
+        assert ear.x2 is not None and ear.y2 is not None
+        x, y = ear.x2, ear.y2
+    for site, offset in (("forehead-fnirs", -12.0), ("forehead-ppg", 12.0)):
+        front[site] = replace(front[site], lx=x - 44, ly=y + offset, align="start")
+    figures["neutral"] = replace(
+        neutral, placements={"front": front, "back": neutral.placements["back"]}
+    )
+    with pytest.raises(ValueError, match=f"server-macro.*unable to route {stage} segment"):
+        build_loop_choreography(figures=figures, proportions=PROPORTION_MODES[:1])
 
 
 def test_validate_loop_choreography_refuses_every_malformed_or_colliding_case() -> None:
@@ -198,17 +172,27 @@ def test_validate_loop_choreography_refuses_every_malformed_or_colliding_case() 
     with pytest.raises(ValueError, match="state route must be a mapping"):
         validate_loop_choreography(bad_state)
 
-    # Extra unknown view key without crash when figures provided.
+    # The exported views must agree with the schema and available endpoints.
     extra_view = _clone_chor()
     front_copy = copy.deepcopy(
         extra_view["loops"]["rsa-01hz"]["by_figure"]["neutral"]["standard"]["front"]
     )
     extra_view["loops"]["rsa-01hz"]["by_figure"]["neutral"]["standard"]["side"] = front_copy
-    validate_loop_choreography(extra_view, figures=figs)
+    with pytest.raises(ValueError, match="views"):
+        validate_loop_choreography(extra_view, figures=figs)
 
-    # _validate_state_routes guards.
+    missing_back = _clone_chor()
+    del missing_back["loops"]["sws-plas"]["by_figure"]["neutral"]["standard"]["back"]
+    with pytest.raises(ValueError, match="views"):
+        validate_loop_choreography(missing_back, figures=figs)
+
+    # Malformed controllers and segment lists.
     for mut_name, mut_val, err_match in (
         ("node", "bad", "node must be"),
+        ("node", [False, 552, NODE_W, NODE_H], "node must use numbers"),
+        ("node", [-124, 552, NODE_W, NODE_H], "measurement port"),
+        ("port", [50, 575], "measurement port"),
+        ("decision_pos", {"x": 200, "y": 575}, "measurement port"),
         ("node", [-200.0, 552.0, NODE_W, NODE_H], "clips outside viewBox"),
         ("segments", ["only-one"], "expected at least 2 routed segments"),
         ("segments", ["bad", "bad"], "every segment must be a mapping"),
@@ -248,27 +232,152 @@ def test_validate_loop_choreography_refuses_every_malformed_or_colliding_case() 
         validate_loop_choreography(hit_marker, figures=figs)
 
 
-def test_route_retains_a_straight_exit_after_a_cheaper_arrival() -> None:
-    """A single obstacle makes the approach direction matter at the final bend."""
-    width = loops_mod.GRID_NX
-    blocked = bytearray([1]) * (width * loops_mod.GRID_NY)
-    for row in range(9):
-        blocked[row * width : row * width + 9] = bytes(9)
-    blocked[7 * width + 7] = 1
-    body = bytearray(len(blocked))
+def test_breath_pacer_routes_both_alternative_inputs_to_one_controller() -> None:
+    """Both front markers lead to the same decision with one outgoing visual cue."""
+    figures = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})
+    choreography = _clone_chor()
+    validate_loop_choreography(choreography, figures=figures)
+    paths = choreography["loops"]["breath-pacer"]["by_figure"]
+    for variant, figure in figures.items():
+        for proportion in PROPORTION_MODES:
+            views = paths[variant][proportion.id]
+            assert set(views) == {"front"}
+            route = views["front"]
+            segments = route["segments"]
+            assert [s["kind"] for s in segments] == ["measure", "measure", "act"]
+            assert segments[2]["to"] == "eyes-visual"
+            for segment, source in zip(segments[:2], ("chest-breath", "mouth-breath"), strict=True):
+                marker = figure.placements["front"][source]
+                expected = (scale_x_coord(marker.x, proportion.scale_x), marker.y)
+                assert segment["pts"][0] == pytest.approx(expected, abs=GRID_STEP / 2)
+                assert segment["pts"][-1] == pytest.approx(route["port"], abs=GRID_STEP / 2)
+                assert segment["stage"] == 0 and segment["to"] == "node"
+                assert segment["arrow"] is True and segment["branch_from"] is None
 
-    def point(x: int, y: int) -> tuple[float, float]:
-        return (
-            loops_mod.X_MIN + x * loops_mod.GRID_STEP,
-            loops_mod.Y_MIN + y * loops_mod.GRID_STEP,
-        )
 
-    start, goal = point(0, 0), point(8, 8)
-    # Going diagonally to (6, 6) first would need three turns instead of two.
-    assert route_astar(blocked, body, start, goal, ()) == [
-        start,
-        *(point(i, i + 1) for i in range(8)),
-        goal,
-    ]
-    assert route_astar(blocked, body, start, goal, [(7, 7)]) == [point(i, i) for i in range(9)]
-    assert route_astar(blocked, body, goal, goal, ()) == [goal]
+@pytest.mark.parametrize(
+    "fault", ["missing", "extra", "role", "source", "arrival", "branch", "order"]
+)
+def test_export_rejects_inconsistent_breath_inputs(fault: str) -> None:
+    """Keep the belt and acoustic alternatives distinct and attached to the correct anatomy."""
+    chor = _clone_chor()
+    states = chor["loops"]["breath-pacer"]["by_figure"]["female"]["compact"]
+    segments = states["front"]["segments"]
+    if fault == "missing":
+        segments[:] = [segments[0], segments[-1]]
+    elif fault == "extra":
+        segments.insert(2, copy.deepcopy(segments[0]))
+    elif fault == "role":
+        segments[0]["stage"] = False
+    elif fault == "source":
+        segments[0]["pts"][0] = [230.0, 350.0]
+    elif fault == "arrival":
+        segments[0]["pts"][-1] = [42.0, 581.0]
+    elif fault == "branch":
+        del segments[0]["branch_from"]
+    else:
+        segments[:2] = reversed(segments[:2])
+    with pytest.raises(ValueError, match="measurement"):
+        validate_loop_choreography(chor)
+
+
+def test_shared_route_cache_distinguishes_alternative_measurements() -> None:
+    """A second source changes the routing problem even if all other endpoints match."""
+    variants = tuple(
+        replace(loop, secondary_source_id="mouth-breath") if loop.id == "theta-gamma" else loop
+        for loop in LOOP_SPECS
+    )
+    generated = build_loop_choreography(loops=variants, proportions=PROPORTION_MODES[:1])
+    routes = generated["loops"]
+    assert isinstance(routes, dict)
+    key = PROPORTION_MODES[0].id
+    for name, count in (("theta-gamma", 2), ("sws-plas", 1)):
+        front = routes[name]["by_figure"]["neutral"][key]["front"]
+        assert sum(segment["stage"] == 0 for segment in front["segments"]) == count
+
+
+@pytest.mark.parametrize(
+    "fault", ["missing", "extra", "target", "origin", "endpoint", "branch", "detached", "kind"]
+)
+def test_choreography_rejects_detached_or_misdirected_outputs(fault: str) -> None:
+    """Every output belongs to its declared actuator and connects to the signal tree."""
+    chor = _clone_chor()
+    route = chor["loops"]["rsa-01hz"]["by_figure"]["neutral"]["standard"]["front"]
+    segments = route["segments"]
+    if fault == "missing":
+        segments.pop()
+    elif fault == "extra":
+        segments.append(copy.deepcopy(segments[-1]))
+    elif fault == "target":
+        segments[1]["to"] = "eyes-visual"
+    elif fault == "origin":
+        segments[1]["pts"][0] = [10.0, 570.0]
+    elif fault == "endpoint":
+        segments[-1]["pts"][-1] = [260.0, 110.0]
+    elif fault == "branch":
+        del segments[1]["branch_from"]
+    elif fault == "detached":
+        segments[2]["pts"][0] = segments[2]["branch_from"] = [175.0, 330.0]
+    else:
+        segments[2]["kind"] = "act"
+    with pytest.raises(ValueError, match="output"):
+        validate_loop_choreography(chor)
+
+
+@pytest.mark.parametrize("point", [[0], [1, True], [None, 42], [float("nan"), 150]])
+def test_choreography_rejects_malformed_points_before_sampling(point: list[object]) -> None:
+    """Reject invalid geometry at the export boundary with a route-specific error."""
+    chor = _clone_chor()
+    state = chor["loops"]["breath-pacer"]["by_figure"]["male"]["broad"]["front"]
+    state["segments"][0]["pts"][1] = point
+    with pytest.raises(ValueError, match="route point"):
+        validate_loop_choreography(chor)
+
+
+def test_route_clearance_is_continuous_between_grid_points() -> None:
+    """A four-unit line can graze a marker with both ends outside its clearance."""
+    figures = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})
+    centre = figures["neutral"].placements["front"]["chest-motion"]
+    chor = _clone_chor()
+    path = chor["loops"]["breath-pacer"]["by_figure"]["neutral"]["standard"]["front"]
+    pts = path["segments"][0]["pts"]
+    pts[1:1] = [[centre.x + 2, centre.y + 5], [centre.x - 2, centre.y + 5], [222, 280]]
+    validate_loop_choreography(chor, figures=figures)
+    pts[1][1] = pts[2][1] = centre.y + 4.9
+    with pytest.raises(ValueError, match="violates clearance to marker 'chest-motion'"):
+        validate_loop_choreography(chor, figures=figures)
+
+
+def test_route_cannot_cut_the_corner_of_another_controller() -> None:
+    """A segment totalling less than one grid step can still enter a decision box."""
+    chor = _clone_chor()
+    state = chor["loops"]["breath-pacer"]["by_figure"]["neutral"]["standard"]["front"]
+    x, y = DECISION_NODES["right"]
+    state["segments"][0]["pts"][1:1] = [[x - 1, y + 1.5], [x + 1.5, y - 1]]
+    with pytest.raises(ValueError, match="opposite decision node"):
+        validate_loop_choreography(chor)
+
+
+def test_exported_rhythm_is_independent_of_the_authoring_table() -> None:
+    """Editing a nested pulse in one build cannot change other builds or the authoring data."""
+    payload = build_loop_choreography(proportions=PROPORTION_MODES[:1])
+    rhythm = payload["rhythm"]
+    assert isinstance(rhythm, dict)
+    for name, spec in LOOP_RHYTHMS.items():
+        assert rhythm[name]["pulses"] == spec["pulses"]
+        assert rhythm[name]["pulses"] is not spec["pulses"]
+
+
+@pytest.mark.parametrize("field", ["from", "title", "sub", "side", "pulse", "period"])
+def test_loop_declaration_and_timing_cannot_drift_from_the_route(field: str) -> None:
+    """Refuse a different controller, measurement or pulse timing on the exported route."""
+    chor = _clone_chor()
+    loop = "breath-pacer"
+    if field == "pulse":
+        chor["rhythm"][loop]["pulses"]["decide_every"] = True
+    elif field == "period":
+        chor["rhythm"][loop]["period_ms"] = 0
+    else:
+        chor["loops"][loop][field] = "right" if field == "side" else "changed"
+    with pytest.raises(ValueError, match=loop):
+        validate_loop_choreography(chor)

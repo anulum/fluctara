@@ -51,6 +51,7 @@
     statusFilter: 'all',
     selectedId: 'chest-ecg',
     activeLoopId: null,
+    loopInputs: Object.create(null),
     loopStep: 0,
     loopPlaying: false,
     reducedMotion: Boolean(motionMedia && motionMedia.matches),
@@ -503,12 +504,14 @@
     narrowStage.addEventListener('change', renderInspector);
   }
 
-  // Dock the controller beside the knee on narrow screens. Only the ports move,
-  // so the sensor and actuator anchors still follow the selected figure.
+  // Dock the controller beside the knee. Trim the final approach while
+  // keeping each anatomical endpoint anchored to the selected figure.
   function dockController(route) {
     var left = route.node[0] < 0;
     var x = left ? 10 : 300;
     var y = route.node[1] + 22;
+    var inputs = route.segments.filter(function (segment) { return segment.stage === 0; });
+    var inputIndex = 0;
     var segments = route.segments.map(function (segment) {
       if (segment.branch_from) {
         return segment;
@@ -516,7 +519,15 @@
       var points = segment.pts.slice();
       var inbound = segment.stage === 0;
       var outer = inbound === left;
-      points[inbound ? points.length - 1 : 0] = [x + (outer ? 57 : 93), y - 4];
+      var offset = outer ? 57 : 93;
+      if (inputs.length > 1) {
+        // Keep the cue, belt and acoustic tracks in the same lateral order at the dock.
+        offset = inbound ? 75 + (left ? 18 : -18) * inputIndex++ : (left ? 57 : 93);
+        while (inbound && points.length > 2 && points[points.length - 2][1] >= y - 4) {
+          points.splice(points.length - 2, 1);
+        }
+      }
+      points[inbound ? points.length - 1 : 0] = [x + offset, y - 4];
       return Object.assign({}, segment, { pts: points });
     });
     return { node: [x, y, route.node[2], route.node[3]], segments: segments };
@@ -578,15 +589,40 @@
   // Keep the trace on the figure when the inspector is below the mobile viewport.
   var volume = null;
 
-  function traceLabels(loop) {
-    function endpoints(first, companion) {
-      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
+  function measurementId(loop) {
+    return state.loopInputs[loop.id] || loop.from;
+  }
+
+  function chooseMeasurement(loop, id) {
+    if (!loop || !loop.secondary_from || (id !== loop.from && id !== loop.secondary_from)) {
+      return false;
     }
-    return [
-      endpoints(loop.from, loop.secondary_from),
-      loop.decision_title,
-      endpoints(loop.to, loop.secondary_to),
-    ];
+    state.loopInputs[loop.id] = id;
+    return true;
+  }
+
+  function traceLabels(loop) {
+    var outputs = byId[loop.to].short_label;
+    if (loop.secondary_to) outputs += ' + ' + byId[loop.secondary_to].short_label;
+    return [byId[measurementId(loop)].short_label, loop.decision_title, outputs];
+  }
+
+  function syncInputSelector(loop, blocked) {
+    var input = trace.input;
+    input.hidden = !loop || !loop.secondary_from;
+    if (input.hidden) return;
+    input.disabled = blocked;
+    if (input.dataset.loop !== loop.id) {
+      input.dataset.loop = loop.id;
+      input.textContent = '';
+      [loop.from, loop.secondary_from].forEach(function (id) {
+        var option = document.createElement('option');
+        option.value = id;
+        option.textContent = 'Input · ' + byId[id].short_label;
+        input.appendChild(option);
+      });
+    }
+    input.value = measurementId(loop);
   }
 
   function selectTracePhase(index) {
@@ -598,7 +634,7 @@
   function syncVolume() {
     if (!volume) return;
     var loop = loopById[state.activeLoopId];
-    var members = loop ? [loop.from, loop.to, loop.secondary_from, loop.secondary_to] : [];
+    var members = loop ? [measurementId(loop), loop.to, loop.secondary_to] : [];
     var blocked = Boolean(loop && resolveSimRefusal());
     volume.update({
       selected: state.selectedId,
@@ -757,6 +793,16 @@
       }
     });
     bar.appendChild(selector);
+    var input = document.createElement('select');
+    input.id = 'atlas-input';
+    input.setAttribute('aria-label', 'Illustrative measurement input');
+    input.addEventListener('change', function () {
+      var loop = loopById[state.activeLoopId];
+      if (resolveSimRefusal() || !chooseMeasurement(loop, input.value)) return;
+      state.selectedId = input.value;
+      activateLoop(loop.id, 0, state.loopPlaying);
+    });
+    bar.appendChild(input);
     var caption = document.createElement('span');
     caption.className = 'trace-caption';
     caption.setAttribute('role', 'status');
@@ -780,7 +826,7 @@
     });
     bar.appendChild(play);
     bodySvg.parentNode.parentNode.insertBefore(bar, bodySvg.parentNode);
-    trace = { selector: selector, steps: steps, caption: caption, play: play };
+    trace = { selector: selector, input: input, steps: steps, caption: caption, play: play };
     syncTrace();
   }
 
@@ -795,6 +841,7 @@
     bodySvg.setAttribute('data-phase', loop ? String(phase) : 'none');
     bodySvg.setAttribute('data-blocked', blocked ? 'yes' : 'no');
     trace.selector.value = state.activeLoopId || '';
+    syncInputSelector(loop, blocked);
     var frontOnly = loop && !volume && !routeForView(loop.id);
     trace.caption.hidden = Boolean(loop && !blocked && !frontOnly);
     trace.caption.textContent = blocked
@@ -821,7 +868,7 @@
     syncTrace();
     loopRuntime.segDoms.forEach(function (entry) {
       var active =
-        (entry.seg.stage === 0 && (stageIdx === 0 || stageIdx === 1)) ||
+        (entry === loopRuntime.measSeg && (stageIdx === 0 || stageIdx === 1)) ||
         (entry.seg.stage === 2 && stageIdx === 2);
       if (entry.el && entry.el.classList) {
         entry.el.classList.toggle('is-active', active);
@@ -882,6 +929,7 @@
     var kindCls =
       kind === 'secondary' ? 'pk-sec' : kind === 'act' ? 'pk-act' : 'pk-meas';
     var g = svgEl('g', { class: 'pk ' + kindCls });
+    if (segEntry.source) g.setAttribute('data-source', segEntry.source);
     var radii = [5, 3.6, 2.6, 1.7];
     var dots = [];
     for (var i = 0; i < radii.length; i += 1) {
@@ -1185,27 +1233,35 @@
       stopAutoStep();
     }
     var step = state.loopStep;
+    var inputIds = [loop.from, loop.secondary_from];
+    var inputIndex = 0;
     routeState.segments.forEach(function (seg) {
+      var source = seg.stage === 0 ? inputIds[inputIndex++] : null;
+      var selected = source === measurementId(loop);
       var d = pointsToPathD(seg.pts);
       loopTracksLayer.appendChild(svgEl('path', { class: 'lt-bg', d: d }));
       var active =
-        (seg.stage === 0 && (step === 0 || step === 1)) || (seg.stage === 2 && step === 2);
+        (selected && (step === 0 || step === 1)) || (seg.stage === 2 && step === 2);
       var tr = svgEl('path', {
         class: 'lt lt-' + seg.kind + (active ? ' is-active' : ''),
         d: d,
         'data-stage': seg.stage,
         'data-kind': seg.kind,
       });
+      if (source) {
+        tr.setAttribute('data-source', source);
+        tr.setAttribute('data-selected', String(selected));
+      }
       if (seg.arrow) {
         tr.setAttribute('marker-end', 'url(#loop-arrow)');
       }
       loopTracksLayer.appendChild(tr);
       var len = typeof tr.getTotalLength === 'function' ? tr.getTotalLength() : 100;
-      var entry = { seg: seg, el: tr, len: len, startPt: seg.pts[0] };
+      var entry = { seg: seg, el: tr, len: len, startPt: seg.pts[0], source: source };
       loopRuntime.segDoms.push(entry);
-      if (seg.stage === 0) {
+      if (selected) {
         loopRuntime.measSeg = entry;
-      } else {
+      } else if (seg.stage === 2) {
         loopRuntime.actSegs.push(entry);
       }
     });
@@ -1698,7 +1754,8 @@
     }
     if (loop) {
       if (stepIdx === 0) {
-        state.selectedId = loop.from;
+        chooseMeasurement(loop, state.selectedId);
+        state.selectedId = measurementId(loop);
       } else if (stepIdx === 2) {
         state.selectedId = loop.to;
       }
@@ -1978,6 +2035,7 @@
       return;
     }
     state.selectedId = id;
+    if (chooseMeasurement(loopById[state.activeLoopId], id)) state.loopStep = 0;
     if (item.pos && !item.pos[state.view] && Array.isArray(item.views) && item.views[0]) {
       setBodyView(item.views[0]);
     }

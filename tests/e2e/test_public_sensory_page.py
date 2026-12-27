@@ -117,14 +117,14 @@ def _open_audited_page(
     off_origin: list[str] = []
 
     page.add_init_script(
-        """() => {
+        """(() => {
             window.__cspViolations = [];
             document.addEventListener('securitypolicyviolation', (e) => {
                 window.__cspViolations.push(
                     `${e.violatedDirective}:${e.blockedURI || 'inline'}`
                 );
             });
-        }"""
+        })();"""
     )
 
     def _on_console(msg: ConsoleMessage) -> None:
@@ -151,7 +151,7 @@ def _assert_clean_audit(
 ) -> None:
     """Assert zero console errors, zero page errors, zero CSP violations, zero external traffic."""
 
-    csp_violations = page.evaluate("window.__cspViolations || []")
+    csp_violations = page.evaluate("window.__cspViolations")
     assert console_errors == [], f"console errors: {console_errors}"
     assert page_errors == [], f"page errors: {page_errors}"
     assert csp_violations == [], f"CSP violations: {csp_violations}"
@@ -2213,6 +2213,112 @@ def test_feedback_controller_text(
         page.context.close()
 
 
+def test_breath_pacer_uses_one_selected_input_per_cue(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Trace a real animated pass from the alternative sensor to the single visual cue."""
+    page, console, errors, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url
+    )
+    try:
+        pathway = page.locator("#atlas-pathway")
+        pathway.select_option("breath-pacer")
+        inputs = page.get_by_label("Illustrative measurement input")
+        assert inputs.input_value() == "chest-breath"
+        page.evaluate(
+            """() => {
+                const pass = {sources: [], cues: 0};
+                window.breathPass = pass;
+                const track = new MutationObserver(events => {
+                    for (const event of events) {
+                        for (const el of event.addedNodes) {
+                            if (el.matches?.('.pk-meas') && (pass.sources.length ||
+                                el.dataset.source === 'mouth-breath')) {
+                                pass.sources.push(el.dataset.source);
+                            }
+                            if (pass.sources.length && el.matches?.('.pk-act')) pass.cues++;
+                        }
+                    }
+                    if (pass.cues) track.disconnect();
+                });
+                track.observe(document.querySelector('#loop-layer'), {childList: true});
+            }"""
+        )
+        inputs.select_option("mouth-breath")
+        page.wait_for_function("() => window.breathPass.cues > 0")
+        assert page.evaluate("window.breathPass") == {"sources": ["mouth-breath"], "cues": 1}
+        page.emulate_media(reduced_motion="reduce")
+        page.locator('.trace-phase[data-phase="0"]').click()
+        assert page.locator(".pk").count() == 0
+        assert inputs.input_value() == "mouth-breath"
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Expand 3D").click()
+        measurement = page.locator(".volume-flow button").first
+        assert measurement.is_visible()
+        assert "Acoustic Breath" in (measurement.text_content() or "")
+        page.keyboard.press("Escape")
+        inputs.select_option("chest-breath")
+        page.get_by_role("button", name="Expand 3D").click()
+        assert "Breath Belt" in (measurement.text_content() or "")
+        page.keyboard.press("Escape")
+        pathway.select_option("rsa-01hz")
+        assert inputs.is_hidden()
+        assert " + " in (page.locator('.trace-phase[data-phase="2"]').text_content() or "")
+        _assert_clean_audit(page, console, errors, external)
+    finally:
+        page.context.close()
+
+
+def test_docked_breath_inputs_stay_separate_without_motion(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Keep both inputs visible on a phone and preserve the chosen source across figures."""
+    page, console, errors, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator("#atlas-pathway").select_option("breath-pacer")
+        page.locator("#atlas-input").select_option("mouth-breath")
+        for figure in ("female", "male", "neutral"):
+            page.locator(f'.fig-btn[data-figure="{figure}"]').click()
+            for proportion in ("broad", "compact", "standard"):
+                page.locator(f'.prop-btn[data-proportion="{proportion}"]').click()
+                tracks = page.locator("#loop-tracks-layer path.lt")
+                assert tracks.count() == 3
+                assert tracks.evaluate_all(
+                    """paths => {
+                        const ports = paths.map(path => path.getPointAtLength(
+                            path.dataset.stage === '0' ? path.getTotalLength() : 0
+                        ));
+                        return ports[2].x < ports[0].x && ports[0].x < ports[1].x;
+                    }"""
+                )
+                active = page.locator("path.lt-measure.is-active")
+                assert active.count() == 1 and active.get_attribute("data-source") == "mouth-breath"
+                assert page.locator(".pk").count() == 0
+        page.locator('.trace-phase[data-phase="2"]').click()
+        assert page.locator("#body-svg").get_attribute("data-phase") == "2"
+        page.locator('.site-marker[data-site-id="chest-breath"]').press("Enter")
+        assert page.locator("#atlas-input").input_value() == "chest-breath"
+        assert page.locator("#body-svg").get_attribute("data-phase") == "0"
+        active = page.locator("path.lt-measure.is-active")
+        assert active.count() == 1 and active.get_attribute("data-source") == "chest-breath"
+        for site in ("mouth-breath", "chest-breath"):
+            page.locator("#atlas-pathway").select_option("")
+            page.locator(f'.site-marker[data-site-id="{site}"]').press("Enter")
+            page.locator("#atlas-pathway").select_option("breath-pacer")
+            assert page.locator("#atlas-input").input_value() == site
+            assert active.get_attribute("data-source") == site
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        _assert_clean_audit(page, console, errors, external)
+    finally:
+        page.context.close()
+
+
 def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_url: str) -> None:
     """Trace the shipped mobile diagram with manual stepping and blocked preview output."""
 
@@ -2264,7 +2370,12 @@ def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_u
         selector.select_option("breath-pacer")
         assert stage.get_attribute("data-blocked") == "no"
         assert page.locator("#loop-play-btn").is_enabled()
-        assert " + " in page.locator('.trace-phase[data-phase="0"]').inner_text()
+        source = page.locator("#atlas-input")
+        assert source.is_enabled()
+        assert source.locator("option").count() == 2
+        source.select_option("mouth-breath")
+        assert page.locator('.trace-phase[data-phase="0"]').text_content() == "Acoustic Breath"
+        assert stage.locator('path.lt-measure[data-selected="true"]').count() == 1
         selector.select_option("sws-plas")
         assert stage.get_attribute("data-blocked") == "yes"
         page.locator("#mode-site-btn").click()
