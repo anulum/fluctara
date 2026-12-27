@@ -40,10 +40,15 @@ SUBSCRIPTION_RESUMED_EVENTS = frozenset({"subscription.uncanceled"})
 SUBSCRIPTION_PAST_DUE_EVENTS = frozenset({"subscription.past_due"})
 ORDER_PAID_EVENTS = frozenset({"order.paid"})
 ORDER_REFUNDED_EVENTS = frozenset({"order.refunded"})
-#: Orders that pay for a whole period. An upgrade or a metered order pays for less.
+#: Orders that pay for a whole period. A metered order pays for less.
 PERIOD_BILLING_REASONS = frozenset({"subscription_create", "subscription_cycle"})
+#: A change of the plan pays the difference for the rest of the period, except when another
+#: billing interval starts a new period with it.
+PLAN_CHANGE_REASON = "subscription_update"
 #: An order is written close to the start of the period it pays for, not exactly at it.
 PERIOD_START_TOLERANCE = timedelta(days=1)
+#: A change of the billing interval writes its order and starts the period in one step.
+PLAN_CHANGE_TOLERANCE = timedelta(minutes=5)
 
 
 class PolarWebhookError(RuntimeError):
@@ -212,16 +217,24 @@ def _refunds_the_running_period(data: Any) -> bool:
     """Whether a refunded order paid for the period the subscription is in now.
 
     A refund of an earlier period leaves the running one paid. When the event gives no
-    readable time for the order or for the period, the order counts as the running one:
-    the money for the only known period went back.
+    readable time for the order or for the period, an order for a whole period counts as the
+    running one: the money for the only known period went back. An order for a change of the
+    plan counts only when the running period verifiably began with it, as a change from
+    monthly to yearly payment does.
     """
+    reason = _attr(data, "billing_reason", "")
+    if reason not in PERIOD_BILLING_REASONS | {PLAN_CHANGE_REASON}:
+        return False
+    changed = reason == PLAN_CHANGE_REASON
     period = _attr(data, "subscription", None)
     try:
         written = datetime.fromisoformat(_iso(_attr(data, "created_at", None)))
         started = datetime.fromisoformat(_iso(_attr(period, "current_period_start", None)))
+        if changed:
+            return abs(written - started) <= PLAN_CHANGE_TOLERANCE
         return written + PERIOD_START_TOLERANCE >= started
     except TypeError, ValueError:
-        return True
+        return not changed
 
 
 def _refund_outcome(kept: PolarWebhookOutcome, data: Any) -> PolarWebhookOutcome:
@@ -230,7 +243,6 @@ def _refund_outcome(kept: PolarWebhookOutcome, data: Any) -> PolarWebhookOutcome
     if (
         subscription_id
         and _attr(data, "status", "") == "refunded"
-        and _attr(data, "billing_reason", "") in PERIOD_BILLING_REASONS
         and _refunds_the_running_period(data)
     ):
         return replace(

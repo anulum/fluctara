@@ -200,11 +200,12 @@ def test_a_full_refund_of_the_running_period_ends_the_membership(
     "changes",
     [
         {"status": "partially_refunded"},
-        {"billing_reason": "subscription_update"},
+        {"billing_reason": "subscription_update", "created_at": "2026-12-10T08:00:00Z"},
+        {"billing_reason": "subscription_update", "created_at": None},
         {"billing_reason": "purchase", "subscription_id": None},
         {"created_at": "2026-11-01T00:00:00Z"},
     ],
-    ids=["partial", "upgrade", "no membership", "earlier period"],
+    ids=["partial", "upgrade", "change without a time", "no membership", "earlier period"],
 )
 def test_every_other_refund_keeps_the_membership(
     member: Member, changes: dict[str, object]
@@ -213,6 +214,16 @@ def test_every_other_refund_keeps_the_membership(
     assert _refund(member, changes).json()["action"] == "refund_kept_access"
     assert member.polar.changes == []
     assert member.client.get("/api/v1/billing/tier").json() == {"tier": "PREMIUM"}
+
+
+def test_a_full_refund_of_a_change_to_yearly_payment_ends_the_membership(member: Member) -> None:
+    """Another billing interval starts a new period, and its order pays for all of it."""
+    change: dict[str, object] = {
+        "billing_reason": "subscription_update",
+        "created_at": "2026-12-01T00:00:20Z",
+    }
+    assert _refund(member, change).json()["action"] == "refunded_membership_ended"
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}
 
 
 @pytest.mark.parametrize("changes", [{"created_at": None}, {"subscription": None}])

@@ -247,7 +247,8 @@ running period also ends a subscription:
   ``subscription_cycle``) ends the subscription at Polar at once, because Polar
   returns the money and keeps the subscription. Its own events then announce the
   end. A partial refund, a refund of an earlier period and a refund of an upgrade
-  keep access. When Polar cannot be reached the route answers ``503``, so the
+  keep access. A change from monthly to yearly payment starts a new period, so a
+  full refund of its order (``subscription_update``) ends the subscription too. When Polar cannot be reached the route answers ``503``, so the
   event is sent again.
 - All other events — acknowledged with ``{"action": "ignored"}``.
 
