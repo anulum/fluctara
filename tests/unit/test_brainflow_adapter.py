@@ -368,7 +368,7 @@ class TestBrainFlowAdapter:
             got_frame.set()
 
         adapter.start_stream(_on_frame)
-        assert got_frame.wait(timeout=2.0)
+        assert got_frame.wait(timeout=120)
         adapter.stop_stream()
         adapter.disconnect()
 

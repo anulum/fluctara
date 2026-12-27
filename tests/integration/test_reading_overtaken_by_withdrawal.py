@@ -38,7 +38,7 @@ _BASELINE = "/api/v2/monitor/baseline"
 _OUTCOMES = "/api/v1/data/outcomes"
 _VOICE = "/api/v1/voiceai/voice"
 _XR = "/api/v3/xr"
-_WAIT_SECONDS = 60.0
+_WAIT_SECONDS = 120.0
 
 type _Reading = tuple[str, dict[str, Any], Callable[[], int]]
 

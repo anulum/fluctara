@@ -274,7 +274,7 @@ def test_invalid_time_is_refused_before_any_file_is_created(
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=120,
     )
     assert result.returncode == 2
     assert "finite, non-negative" in result.stderr
@@ -310,7 +310,7 @@ def test_unaddressable_time_leaves_no_partial_render(
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=120,
     )
     assert result.returncode == 2
     assert "render refused" in result.stderr

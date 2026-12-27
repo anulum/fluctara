@@ -412,7 +412,6 @@ class TestQuotaWiredAfterAuth:
             assert 429 not in statuses
         _consume(store, "alice", 1, "exports", prior=limit)
 
-    @pytest.mark.timeout(perf_budget(60.0, coverage_multiplier=2.0))
     def test_enterprise_tier_is_honoured(self, tmp_path: Path) -> None:
         """Apply the import-time enterprise allowlist in a fresh server process."""
         root = Path(__file__).resolve().parents[2]

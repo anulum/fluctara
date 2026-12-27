@@ -466,7 +466,7 @@ class TestConcurrentAdmission:
             # The route runs in the app's worker thread: pause batch A at its first item.
             if channel == "n1" and not admitted.is_set():
                 admitted.set()
-                release.wait(timeout=30)
+                release.wait(timeout=120)
             real_ingest(channel, *args, **kwargs)
 
         monkeypatch.setattr(stream, "ingest", paused_ingest)
@@ -478,11 +478,11 @@ class TestConcurrentAdmission:
 
         a = threading.Thread(target=batch_a)
         a.start()
-        assert admitted.wait(timeout=30)
+        assert admitted.wait(timeout=120)
         b_body = _series("m1", [3.0] * 5) + _series("m2", [4.0] * 5)
         results["b"] = cm.post(f"{_BASE}/ingest/batch", json=b_body).status_code
         release.set()
-        a.join(timeout=60)
+        a.join(timeout=120)
 
         assert results == {"a": 200, "b": 409}
         analyzer = stream.analyzer

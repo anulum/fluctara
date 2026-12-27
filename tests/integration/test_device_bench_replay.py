@@ -48,7 +48,7 @@ from fluctara.devices.catalog import (
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 
 SYNTHETIC_BOARD = BoardIds.SYNTHETIC_BOARD.value
-WAIT_S = 10.0
+WAIT_S = 120.0
 MIN_FRAMES = 6
 
 

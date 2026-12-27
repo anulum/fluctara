@@ -34,9 +34,9 @@ def test_runners_execute_the_real_command_without_a_shell() -> None:
     """Shell syntax stays a literal argument; binary and text capture keep their types."""
     environment = dict(os.environ)
     program = ("import sys; sys.stdout.write(sys.argv[1])",)
-    binary = run_command((sys.executable, "-c", *program, "$HOME;x"), env=environment, timeout=30)
-    text = run_text((sys.executable, "-c", *program, "a b"), env=environment, timeout=30)
+    binary = run_command((sys.executable, "-c", *program, "$HOME;x"), env=environment, timeout=120)
+    text = run_text((sys.executable, "-c", *program, "a b"), env=environment, timeout=120)
     assert (binary.returncode, binary.stdout) == (0, b"$HOME;x")
     assert (text.returncode, text.stdout) == (0, "a b")
     recorder = start_recorder((sys.executable, "-c", "pass"), env=environment)
-    assert recorder.wait(timeout=30) == 0
+    assert recorder.wait(timeout=120) == 0

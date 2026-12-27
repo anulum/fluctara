@@ -55,7 +55,7 @@ from fluctara.devices.neuro.brainflow_adapter import (
     read_installed_brainflow_version,
 )
 
-WAIT_S = 15.0
+WAIT_S = 120.0
 REPO = Path(__file__).parents[2]
 
 #: The generic descriptor keys in the adapter's order (the first key to list a row takes it),

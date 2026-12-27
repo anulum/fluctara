@@ -69,7 +69,7 @@ def test_empty_controller_exits_after_real_idle_observation(stores: WorkerStores
         if thread.ident not in before and thread.name == "studio-export-controller"
     ]
     assert len(controllers) == 1
-    controllers[0].join(timeout=8)
+    controllers[0].join(timeout=120)
     assert not controllers[0].is_alive()
     assert stores.worker.stop(timeout=0)
 
@@ -110,9 +110,9 @@ def test_corrupt_original_input_stops_controller_without_refund_or_replacement(
     ]
     # The actual corruption can make the thread finish before enumeration.
     for thread in controllers:
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         assert not thread.is_alive()
-    assert stores.worker.stop(timeout=5)
+    assert stores.worker.stop(timeout=120)
     diagnostic = capsys.readouterr()
     output = diagnostic.out + diagnostic.err + caplog.text
     assert "studio_export_dispatch_refused" in output

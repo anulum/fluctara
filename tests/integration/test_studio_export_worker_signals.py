@@ -87,7 +87,7 @@ def test_stopped_child_requires_sigkill_before_cancellation_can_release_capacity
             pass
         requested = stores.jobs.request_cancel(stores.ledger, "owner", operation)
         assert requested.cancellation_requested
-        assert stores.worker.stop(cancel=True, timeout=10)
+        assert stores.worker.stop(cancel=True, timeout=120)
     finally:
         with suppress(ProcessLookupError):
             os.kill(child, signal.SIGCONT)
@@ -120,7 +120,7 @@ def test_actual_exit_after_poll_is_not_mistaken_for_unconfirmed_cancellation(
     assert stores.worker.notify()
     child = owned_child(stores, operation)
     stores.jobs.request_cancel(stores.ledger, "owner", operation)
-    assert stores.worker.stop(cancel=True, timeout=10)
+    assert stores.worker.stop(cancel=True, timeout=120)
     assert reaped == [child]
     assert stores.jobs.job("owner", operation).state == "cancelled"
     assert stores.ledger.usage("owner", "exports", now=100).started == 0

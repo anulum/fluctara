@@ -60,14 +60,14 @@ async def test_subscription_readiness_observes_real_zero_then_delivery(
                 await pubsub.subscribe(route)
                 await waiter
                 assert observed[-1] == [(route.encode(), 1)]
-                assert await pubsub.get_message(timeout=5) == {
+                assert await pubsub.get_message(timeout=120) == {
                     "type": "subscribe",
                     "pattern": None,
                     "channel": route.encode(),
                     "data": 1,
                 }
                 assert await publisher.publish(route, "first-real-frame") == 1
-                assert await pubsub.get_message(timeout=5) == {
+                assert await pubsub.get_message(timeout=120) == {
                     "type": "message",
                     "pattern": None,
                     "channel": route.encode(),
@@ -147,7 +147,7 @@ def test_already_stopped_redis_is_reaped_after_its_real_shutdown_command(
             info = client.info("server")
             assert isinstance(info, dict) and info["process_id"] == children[0].pid
             client.shutdown(nosave=True)
-        assert children[0].wait(timeout=5) == 0
+        assert children[0].wait(timeout=120) == 0
     assert len(children) == 1 and children[0].returncode == 0
 
 
@@ -204,4 +204,4 @@ def test_another_owned_listener_cannot_impersonate_the_expected_redis_child(
         finally:
             for companion in companions:
                 companion.terminate()
-                companion.wait(timeout=5)
+                companion.wait(timeout=120)

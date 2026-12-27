@@ -44,7 +44,7 @@ def probe_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path
 
 def _wait_for_readiness(client: TestClient) -> dict[str, str]:
     """Wait for the real notice worker's first successful cycle."""
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     response = client.get("/ready")
     while response.status_code == 503 and time.monotonic() < deadline:
         time.sleep(0.025)

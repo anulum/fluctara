@@ -216,39 +216,39 @@ def test_queued_reading_cannot_cross_withdrawal(studio_database_url: str, tmp_pa
 
     with worker_pool() as authority, worker_pool() as writer:
         user = uuid4().hex[:16]
-        patient = authority.submit(_new_patient, user).result(timeout=90)
+        patient = authority.submit(_new_patient, user).result(timeout=120)
 
         def interrupted(store: str, action: str) -> tuple[int, str]:
             """Queue one reading and commit the decision while its writer waits."""
             subject = uuid4().hex[:16] if action == "other" else user
             if subject != user:
-                authority.submit(_change, subject, "grant").result(timeout=90)
+                authority.submit(_change, subject, "grant").result(timeout=120)
             control, worker = context.Pipe()
             with closing(control), closing(worker):
                 future = writer.submit(_write, user, store, patient, worker)
                 try:
                     assert control.poll(90) and control.recv() == "waiting"
                     decision = "regrant" if action == "other" else action
-                    authority.submit(_change, subject, decision).result(timeout=90)
+                    authority.submit(_change, subject, decision).result(timeout=120)
                 finally:
                     control.send("resume")
-                return future.result(timeout=90)
+                return future.result(timeout=120)
 
         def every_store(action: str) -> dict[str, tuple[int, str]]:
             """Start each round under a valid grant and collect the answers."""
             answers = {}
             for store in _STORES:
-                authority.submit(_change, user, "grant").result(timeout=90)
+                authority.submit(_change, user, "grant").result(timeout=120)
                 answers[store] = interrupted(store, action)
             return answers
 
         accepted = {store: (status, "") for store, status in _ACCEPTED.items()}
         assert every_store("refresh") == accepted
         assert every_store("other") == accepted
-        kept = authority.submit(_read, user, patient).result(timeout=90)
+        kept = authority.submit(_read, user, patient).result(timeout=120)
         assert kept == dict.fromkeys(_STORES, 2)
         assert every_store("regrant") == dict.fromkeys(_STORES, (403, "choice_changed"))
-        assert authority.submit(_read, user, patient).result(timeout=90) == dict.fromkeys(
+        assert authority.submit(_read, user, patient).result(timeout=120) == dict.fromkeys(
             _STORES, 0
         )
         assert every_store("denial") == dict.fromkeys(_STORES, (403, "withdrawn"))

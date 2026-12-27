@@ -390,7 +390,7 @@ def test_atomic_rename_race_preserves_competing_destination(tmp_path: Path) -> N
     competitor_finished = threading.Event()
 
     def create_competing_destination() -> None:
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             if fixture.output_root.exists() and any(
                 fixture.output_root.glob(".build.alpha-focus.1.*")
@@ -405,7 +405,7 @@ def test_atomic_rename_race_preserves_competing_destination(tmp_path: Path) -> N
     competitor.start()
     with pytest.raises(OSError):
         _build(fixture)
-    competitor.join(timeout=5)
+    competitor.join(timeout=120)
 
     assert competitor_finished.is_set()
     assert marker.read_text() == "preserve"

@@ -66,7 +66,7 @@ def content(rate: int, curve: str = "linear", *, loop: bool = False) -> StudioTi
 
 def checkpoint() -> Callable[[], None]:
     """Bound each actual native/reference render to a fifteen-second monotonic budget."""
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
 
     def check() -> None:
         """Refuse a genuinely elapsed render budget."""

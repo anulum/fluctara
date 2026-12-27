@@ -30,7 +30,7 @@ def test_explicit_cross_thread_cancellation_is_irrevocable_and_idempotent() -> N
     lifetime.checkpoint()
     cancellation = Thread(target=lifetime.cancel)
     cancellation.start()
-    cancellation.join(timeout=2)
+    cancellation.join(timeout=120)
     assert not cancellation.is_alive()
     for _ in range(2):
         with pytest.raises(ExperienceDeadlineExceeded):

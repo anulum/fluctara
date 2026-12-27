@@ -84,7 +84,7 @@ with Session() as db:
         capture_output=True,
         check=True,
         text=True,
-        timeout=20,
+        timeout=120,
     )
     assert result.stdout.strip() == "0 True"
 

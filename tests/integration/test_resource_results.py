@@ -659,7 +659,7 @@ def test_independent_publishers_cannot_exceed_shared_storage_budget(
         """Race two independently opened connections after both observe available room."""
         store = stores[index]
         store.ensure_capacity()
-        barrier.wait(timeout=10)
+        barrier.wait(timeout=120)
         operation = ("c" if index == 0 else "d") * 32
         try:
             store.publish("owner", operation, "b" * 32, wav, "audio/wav", require_admission=False)

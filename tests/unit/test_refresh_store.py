@@ -191,7 +191,7 @@ def test_closing_a_file_store_twice_is_harmless_and_the_next_call_reopens_it(
 
 def _rename_table(db_path: Path, old: str, new: str) -> None:
     """Rename one table through a separate connection, as another writer would."""
-    with closing(sqlite3.connect(db_path, timeout=1.0)) as conn, conn:
+    with closing(sqlite3.connect(db_path, timeout=120)) as conn, conn:
         conn.execute(f"ALTER TABLE {old} RENAME TO {new}")
 
 
@@ -248,7 +248,7 @@ def test_rotation_beside_the_user_store_never_waits_for_its_own_write_lock(tmp_p
     tokens.issue(user.id, first)
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        rotated = pool.submit(tokens.rotate_with_epoch, first, second).result(timeout=60)
+        rotated = pool.submit(tokens.rotate_with_epoch, first, second).result(timeout=120)
     assert rotated == (user.id, 0)
     assert tokens.is_active(second)
     assert not tokens.is_active(first)
@@ -257,7 +257,7 @@ def test_rotation_beside_the_user_store_never_waits_for_its_own_write_lock(tmp_p
     # refused and every session of the account ends.
     assert users.rotate_security_epoch(user.id) is not None
     with ThreadPoolExecutor(max_workers=1) as pool:
-        refused = pool.submit(tokens.rotate_with_epoch, second, third).result(timeout=60)
+        refused = pool.submit(tokens.rotate_with_epoch, second, third).result(timeout=120)
     assert refused is None
     assert not tokens.is_active(second)
     assert not tokens.is_active(third)

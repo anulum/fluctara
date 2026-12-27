@@ -1174,8 +1174,8 @@ def test_security_notice_outbox_sent_status_is_monotonic_across_overlapping_work
     )
 
     db_path = tmp_path / "overlapping_outbox.db"
-    conn_a = sqlite3.connect(str(db_path), timeout=5.0)
-    conn_b = sqlite3.connect(str(db_path), timeout=5.0)
+    conn_a = sqlite3.connect(str(db_path), timeout=120)
+    conn_b = sqlite3.connect(str(db_path), timeout=120)
     try:
         ensure_security_notice_outbox(conn_a)
         enqueue_security_notice_in_tx(

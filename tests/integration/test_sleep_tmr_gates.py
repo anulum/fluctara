@@ -424,8 +424,8 @@ def test_tmr_gate_enforces_server_policy_non_bypassable_cooldown_and_per_entry_l
 
             worker = threading.Thread(target=_eval_b, daemon=True)
             worker.start()
-            assert b_done.wait(timeout=5.0)
-            worker.join(timeout=5.0)
+            assert b_done.wait(timeout=120)
+            worker.join(timeout=120)
         with pytest.raises(ArousalCooldownActiveError):
             reg.evaluate("owner-a", "p1", alpha, None, bounds=bounds, config=cfg)
             reg.evaluate("owner-a", "p1", short_delta, None, bounds=bounds, config=cfg, reset=True)

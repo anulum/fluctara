@@ -66,7 +66,7 @@ from fluctara.ws import devices as ws_devices
 pytestmark = pytest.mark.usefixtures("pro_members")
 
 SYNTHETIC_BOARD = BoardIds.SYNTHETIC_BOARD.value
-WAIT_S = 10.0
+WAIT_S = 120.0
 
 
 def _synthetic_multimodal_device() -> DeviceInfo:

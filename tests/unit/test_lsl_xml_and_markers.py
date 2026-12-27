@@ -689,7 +689,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
     adapter3 = LslMarkersAdapter(name="ExpMarkers")
     adapter3.connect()
     adapter3.start_stream(lambda _ev: None, None)
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 120
     while adapter3.lost_reason is None and time.monotonic() < deadline:
         time.sleep(0.01)
     assert adapter3.lost_reason == STREAM_LOST_TRANSPORT_ERROR

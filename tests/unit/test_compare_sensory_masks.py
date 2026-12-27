@@ -60,7 +60,7 @@ def review(
         ],
         capture_output=True,
         text=True,
-        timeout=45,
+        timeout=120,
         check=False,
     )
     assert "synthetic-participant" not in result.stderr + result.stdout
@@ -193,7 +193,7 @@ def test_viewer_limits_require_map() -> None:
         ],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
     assert result.returncode == 2

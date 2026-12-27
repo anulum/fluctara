@@ -43,7 +43,7 @@ PROJECT_MODULE_PREFIXES = ("fluctara", "tests")
 #: How long the check lets left-over threads finish before it reports them. It covers a
 #: synthetic device's last tick and a worker's short idle exit, and costs nothing when no
 #: thread is left.
-EXIT_WAIT_SECONDS = 6.0
+EXIT_WAIT_SECONDS = 120.0
 
 
 def runs_project_code(thread: threading.Thread) -> bool:

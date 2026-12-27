@@ -43,7 +43,7 @@ from fluctara.devices.neuro.lsl_adapter import LslAdapter
 from fluctara.devices.orchestrator import DeviceOrchestrator
 
 SYNTHETIC_BOARD = BoardIds.SYNTHETIC_BOARD.value
-WAIT_S = 15.0
+WAIT_S = 120.0
 #: ``pylsl.resolve_streams`` always waits its whole timeout, so keep it short.
 RESOLVE_S = 2.0
 

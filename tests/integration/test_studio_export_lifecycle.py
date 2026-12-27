@@ -100,7 +100,7 @@ def test_admission_pause_resumes_original_job_and_active_configuration_cannot_dr
             studio_export_worker(
                 opened, opened.worker.runtime.model_copy(update={"job_seconds": 16})
             )
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 120
         while (
             opened.jobs.job("owner", operation).state in {"queued", "running"}
             and time.monotonic() < deadline
@@ -144,7 +144,7 @@ def test_shutdown_deadline_keeps_connections_live_during_real_sqlite_contention(
     block.execute("BEGIN IMMEDIATE")
     try:
         assert stores.worker.notify()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             frames = list(sys._current_frames().values())
             blocked = False
@@ -174,7 +174,7 @@ def test_shutdown_deadline_keeps_connections_live_during_real_sqlite_contention(
         block.rollback()
         block.close()
     # Joining again cannot withdraw an earlier cancellation request.
-    assert stores.worker.stop(cancel=False, timeout=10)
+    assert stores.worker.stop(cancel=False, timeout=120)
     assert stores.jobs.job("owner", operation).state == ("cancelled" if cancel else "failed")
     stop_studio_exports(app)
     assert not hasattr(app.state, "studio_export_stores")

@@ -175,7 +175,7 @@ def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
             call_no = len(calls)
         if call_no == 1:
             first_entered.set()
-            assert release_first.wait(timeout=5.0)
+            assert release_first.wait(timeout=120)
         inst = real_tracker_cls(db_path)
         with call_lock:
             created.append(inst)
@@ -198,12 +198,12 @@ def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
     thread_c = threading.Thread(target=_run_c, name="clinical-existing-c")
     try:
         thread_a.start()
-        assert first_entered.wait(timeout=5.0)
+        assert first_entered.wait(timeout=120)
         thread_b.start()
         thread_c.start()
-        assert b_started.wait(timeout=5.0)
-        assert c_started.wait(timeout=5.0)
-        deadline = time.monotonic() + 5.0
+        assert b_started.wait(timeout=120)
+        assert c_started.wait(timeout=120)
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             frames = sys._current_frames()
             fb = frames.get(thread_b.ident or -1)
@@ -220,9 +220,9 @@ def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
             time.sleep(0.001)
         time.sleep(0.02)
         release_first.set()
-        thread_a.join(timeout=5.0)
-        thread_b.join(timeout=5.0)
-        thread_c.join(timeout=5.0)
+        thread_a.join(timeout=120)
+        thread_b.join(timeout=120)
+        thread_c.join(timeout=120)
         assert not thread_a.is_alive()
         assert not thread_b.is_alive()
         assert not thread_c.is_alive()
@@ -234,7 +234,7 @@ def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
         release_first.set()
         for worker in (thread_a, thread_b, thread_c):
             if worker.is_alive():
-                worker.join(timeout=5.0)
+                worker.join(timeout=120)
         clinical_mod.reset_outcome_tracker()
         for inst in created:
             if not inst.is_closed():

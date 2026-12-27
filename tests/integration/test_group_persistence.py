@@ -211,7 +211,7 @@ def _observe_publications(
         app.dependency_overrides[get_db] = _override_get_db
         with broker.pubsub() as subscriber:
             subscriber.psubscribe(f"{backplane.CHANNEL}*")
-            ready = subscriber.get_message(timeout=5.0)
+            ready = subscriber.get_message(timeout=120)
             assert ready is not None and ready["type"] == "psubscribe"
             with TestClient(app) as sockets:
                 assert backplane.active() is not None
@@ -219,7 +219,7 @@ def _observe_publications(
             marker = f"{backplane.CHANNEL}:test-finished"
             broker.publish(marker, "done")
             while True:
-                message = subscriber.get_message(timeout=5.0)
+                message = subscriber.get_message(timeout=120)
                 assert message is not None, "Redis publication marker missing"
                 if message["channel"] == marker:
                     break

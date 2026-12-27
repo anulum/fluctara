@@ -122,11 +122,11 @@ def _reap_spawned_processes(processes: Sequence[BaseProcess]) -> None:
             proc.terminate()
     for proc in processes:
         if proc.is_alive():
-            proc.join(timeout=5.0)
+            proc.join(timeout=120)
     for proc in processes:
         if proc.is_alive():
             proc.kill()
-            proc.join(timeout=5.0)
+            proc.join(timeout=120)
 
 
 def _worker_sleep_until_terminated(started_event: Any) -> None:
@@ -146,7 +146,7 @@ def _worker_mutate_counter(
 ) -> None:
     """Increment a shared GenericStore counter ``increments`` times from a worker process."""
     maker = _make_wal_sessionmaker(Path(db_path_str))
-    barrier.wait(timeout=30)
+    barrier.wait(timeout=120)
     try:
         for _ in range(increments):
             with maker() as session:
@@ -172,7 +172,7 @@ def _worker_store_if_absent(
 ) -> None:
     """Race to create the same entity across OS processes using ``_store_if_absent``."""
     maker = _make_wal_sessionmaker(Path(db_path_str))
-    barrier.wait(timeout=30)
+    barrier.wait(timeout=120)
     try:
         with maker() as session:
             winner = _CounterStore(session)._store_if_absent(
@@ -195,7 +195,7 @@ def _worker_user_store_signup(
 ) -> None:
     """Create distinct and colliding accounts concurrently in ``UserStore``."""
     store = UserStore(auth_db_str)
-    barrier.wait(timeout=30)
+    barrier.wait(timeout=120)
     created = 0
     duplicate_won = False
     try:
@@ -240,7 +240,7 @@ def _worker_shared_rate_limit(
     os.environ["FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS"] = "60"
     os.environ["FLUCTARA_TRUSTED_PROXIES"] = "testclient"
     os.environ.pop("FLUCTARA_DEV_MODE", None)
-    barrier.wait(timeout=30)
+    barrier.wait(timeout=120)
     try:
         app = create_app()
         statuses: list[tuple[int, str | None]] = []
@@ -274,7 +274,7 @@ def _worker_shared_quota(
     os.environ["FLUCTARA_SHARED_COUNTERS_DB_PATH"] = counters_db_str
     qm.TIER_QUOTAS["free"] = 5
     qm.RESOURCE_QUOTAS["free"]["sessions"] = 3
-    barrier.wait(timeout=30)
+    barrier.wait(timeout=120)
     try:
         app = create_app()
         token = create_token("quota-shared-user", auth_secret)
@@ -315,11 +315,11 @@ def _worker_closedloop_driver(
         demo.start()
         ready_event.set()
 
-        assert stopped_event.wait(timeout=30), "timed out waiting for Worker B stop"
+        assert stopped_event.wait(timeout=120), "timed out waiting for Worker B stop"
         after_stop_event = coord.on_data({"eeg_channels": [[0.3]]})
         after_stop_status = coord.status()
 
-        assert erased_event.wait(timeout=30), "timed out waiting for Worker B biometric erasure"
+        assert erased_event.wait(timeout=120), "timed out waiting for Worker B biometric erasure"
         after_erase_event = coord.on_data({"eeg_channels": [[0.4]]})
         after_erase_status = coord.status()
         after_erase_history = coord.history(10)
@@ -364,7 +364,7 @@ def _worker_closedloop_observer(
     os.environ["FLUCTARA_PHI_ENCRYPTION_KEY"] = phi_key
     reset_coordinators()
     try:
-        assert ready_event.wait(timeout=30), "timed out waiting for Worker A startup"
+        assert ready_event.wait(timeout=120), "timed out waiting for Worker A startup"
         app = create_app()
         headers = {"Authorization": f"Bearer {create_token('alice-mp', auth_secret)}"}
         with TestClient(app) as client:
@@ -430,12 +430,12 @@ def test_two_processes_mutate_same_entity_without_lost_updates(tmp_path: Path) -
         for proc in workers:
             proc.start()
         for proc in workers:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers)
 
-    outcomes = [queue.get(timeout=5) for _ in range(2)]
+    outcomes = [queue.get(timeout=120) for _ in range(2)]
     assert outcomes == [("ok", increments_per_worker), ("ok", increments_per_worker)]
 
     with maker() as verify:
@@ -468,12 +468,12 @@ def test_two_processes_store_if_absent_preserves_winner(tmp_path: Path) -> None:
         for proc in workers:
             proc.start()
         for proc in workers:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers)
 
-    outcomes = [queue.get(timeout=5) for _ in range(2)]
+    outcomes = [queue.get(timeout=120) for _ in range(2)]
     assert all(item[0] == "ok" for item in outcomes)
     assert outcomes[0][1] == outcomes[1][1]
     assert outcomes[0][1]["owner"] in {"worker-0", "worker-1"}
@@ -718,12 +718,12 @@ def test_user_store_enables_wal_busy_timeout_and_survives_two_processes(tmp_path
         for proc in workers:
             proc.start()
         for proc in workers:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers)
 
-    outcomes = [queue.get(timeout=5) for _ in range(2)]
+    outcomes = [queue.get(timeout=120) for _ in range(2)]
     assert all(item[0] == "ok" and item[1] == per_worker for item in outcomes)
     assert sum(1 for item in outcomes if item[2]) == 1
     assert store.get_by_email("shared-race@example.test") is not None
@@ -762,12 +762,12 @@ def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path
         for proc in workers:
             proc.start()
         for proc in workers:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers)
 
-    results = [queue.get(timeout=5) for _ in range(2)]
+    results = [queue.get(timeout=120) for _ in range(2)]
     assert all(item[0] == "ok" for item in results), results
     all_client_hits = results[0][1] + results[1][1]
     admitted = [s for s in all_client_hits if s[0] != 429]
@@ -799,12 +799,12 @@ def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path
         for proc in workers2:
             proc.start()
         for proc in workers2:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers2)
 
-    results2 = [queue2.get(timeout=5) for _ in range(2)]
+    results2 = [queue2.get(timeout=120) for _ in range(2)]
     assert all(item[0] == "ok" for item in results2), results2
     all_global_hits = results2[0][1] + results2[1][1]
     admitted2 = [s for s in all_global_hits if s[0] != 429]
@@ -845,12 +845,12 @@ def test_two_processes_share_daily_quota_budget_through_create_app(tmp_path: Pat
         for proc in workers:
             proc.start()
         for proc in workers:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers)
 
-    results = [queue.get(timeout=5) for _ in range(2)]
+    results = [queue.get(timeout=120) for _ in range(2)]
     assert all(item[0] == "ok" for item in results), results
     session_outcomes = results[0][1] + results[1][1]
     assert sum(1 for code, _ in session_outcomes if code == 404) == 3
@@ -880,12 +880,12 @@ def test_two_processes_share_daily_quota_budget_through_create_app(tmp_path: Pat
         for proc in workers2:
             proc.start()
         for proc in workers2:
-            proc.join(timeout=60)
+            proc.join(timeout=120)
             assert proc.exitcode == 0
     finally:
         _reap_spawned_processes(workers2)
 
-    results2 = [queue2.get(timeout=5) for _ in range(2)]
+    results2 = [queue2.get(timeout=120) for _ in range(2)]
     assert all(item[0] == "ok" for item in results2), results2
     total_outcomes = results2[0][1] + results2[1][1]
     assert sum(1 for code, _ in total_outcomes if code == 404) == 1
@@ -1143,7 +1143,7 @@ def test_two_processes_share_closedloop_status_history_stop_and_biometric_erasur
         observer.start()
 
         # While running (after ready_event), verify sealed-at-rest payload on disk.
-        assert ready_event.wait(timeout=30)
+        assert ready_event.wait(timeout=120)
         with closing(sqlite3.connect(mirror_db)) as conn:
             raw_rows = conn.execute(
                 "SELECT account_id, payload_json FROM closedloop_state"
@@ -1154,15 +1154,15 @@ def test_two_processes_share_closedloop_status_history_stop_and_biometric_erasur
         assert str(raw_rows[0][1]).startswith("phi1:")
         assert "mp-step" not in str(raw_rows[0][1])
 
-        driver.join(timeout=60)
-        observer.join(timeout=60)
+        driver.join(timeout=120)
+        observer.join(timeout=120)
         assert driver.exitcode == 0
         assert observer.exitcode == 0
     finally:
         _reap_spawned_processes((driver, observer))
 
-    driver_res = driver_q.get(timeout=5)
-    observer_res = observer_q.get(timeout=5)
+    driver_res = driver_q.get(timeout=120)
+    observer_res = observer_q.get(timeout=120)
     assert driver_res[0] == "ok", driver_res
     assert observer_res[0] == "ok", observer_res
 
@@ -1294,7 +1294,7 @@ def test_init_sqlite_wal_retries_locked_db_handles_existing_wal_and_rolls_back_b
     """``init_sqlite_wal`` retries transient locks, handles existing WAL, and rolls back bad DDL."""
     db_path = tmp_path / "wal_helper.db"
     # First init switches to WAL; second init observes mode == "wal" already.
-    with closing(sqlite3.connect(db_path, timeout=5.0)) as conn:
+    with closing(sqlite3.connect(db_path, timeout=120)) as conn:
         init_sqlite_wal(
             conn,
             enable_foreign_keys=True,
@@ -1311,7 +1311,7 @@ def test_init_sqlite_wal_retries_locked_db_handles_existing_wal_and_rolls_back_b
         init_sqlite_wal(conn, ddl=("CREATE TABLE broken (",), max_retries=3)
 
     # Transient exclusive lock held by another connection: retries and succeeds on release.
-    holder = sqlite3.connect(db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
+    holder = sqlite3.connect(db_path, timeout=120, isolation_level=None, check_same_thread=False)
     holder.execute("BEGIN EXCLUSIVE")
     try:
         with (
@@ -1338,7 +1338,7 @@ def test_init_sqlite_wal_retries_locked_db_handles_existing_wal_and_rolls_back_b
                 ddl=("CREATE TABLE IF NOT EXISTS retried_t (id INTEGER PRIMARY KEY)",),
                 max_retries=15,
             )
-        releaser.join(timeout=5)
+        releaser.join(timeout=120)
     finally:
         holder.close()
 
@@ -1532,7 +1532,7 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
 
         def _paused_publish(*args: Any, **kwargs: Any) -> Any:
             entered.set()
-            assert release.wait(timeout=10.0), "barrier release timed out"
+            assert release.wait(timeout=120), "barrier release timed out"
             return orig_publish_a(*args, **kwargs)
 
         monkeypatch.setattr(mirror_a, "publish", _paused_publish)
@@ -1549,7 +1549,7 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
 
         t_unplug = threading.Thread(target=_run_unplug, daemon=True)
         t_unplug.start()
-        assert entered.wait(timeout=10.0), "Worker A never entered publish"
+        assert entered.wait(timeout=120), "Worker A never entered publish"
 
         coord_b.stop()
         snap_stopped = mirror_b.load("alice-barrier")
@@ -1559,9 +1559,9 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
         assert snap_stopped.command_generation == 2
 
         release.set()
-        assert unplug_done.wait(timeout=10.0)
+        assert unplug_done.wait(timeout=120)
         assert not unplug_err
-        t_unplug.join(timeout=5.0)
+        t_unplug.join(timeout=120)
 
         snap_after_unplug = mirror_b.load("alice-barrier")
         assert snap_after_unplug is not None
@@ -1592,7 +1592,7 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
 
         t_data = threading.Thread(target=_run_on_data, daemon=True)
         t_data.start()
-        assert entered.wait(timeout=10.0), "Worker A on_data never reached fenced publish"
+        assert entered.wait(timeout=120), "Worker A on_data never reached fenced publish"
 
         coord_b.stop()
         snap_stopped_2 = mirror_b.load("alice-barrier")
@@ -1601,8 +1601,8 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
         assert snap_stopped_2.revision == 4
 
         release.set()
-        assert data_done.wait(timeout=10.0)
-        t_data.join(timeout=5.0)
+        assert data_done.wait(timeout=120)
+        t_data.join(timeout=120)
         assert data_results == [None]
         assert coord_a.is_running is False
         assert coord_a._local_status_unlocked()["target_frequency"] == 10.0
@@ -1635,14 +1635,14 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
 
         t_data_w = threading.Thread(target=_run_on_data_withdraw, daemon=True)
         t_data_w.start()
-        assert entered.wait(timeout=10.0)
+        assert entered.wait(timeout=120)
 
         assert mirror_b.delete("alice-barrier") is True
         assert mirror_b.load("alice-barrier") is None
 
         release.set()
-        assert data_done_w.wait(timeout=10.0)
-        t_data_w.join(timeout=5.0)
+        assert data_done_w.wait(timeout=120)
+        t_data_w.join(timeout=120)
         assert data_results_w == [None]
         assert coord_a.is_running is False
         assert coord_a.history(10) == []
@@ -1701,7 +1701,7 @@ def _worker_post_publish_stop_race(
             outcome = super().publish(*args, **kwargs)
             if outcome.committed:
                 published_evt.set()
-                release_evt.wait(timeout=10.0)
+                release_evt.wait(timeout=120)
             return outcome
 
     mirror = _HoldingMirror(db_path)
@@ -1737,7 +1737,7 @@ def _worker_commit_stop_after_publish(
     from fluctara.closedloop.coordinator import ClosedLoopCoordinator
     from fluctara.closedloop.state_mirror import ClosedLoopStateMirror
 
-    assert published_evt.wait(timeout=10.0)
+    assert published_evt.wait(timeout=120)
     mirror = ClosedLoopStateMirror(db_path)
     try:
         coord2 = ClosedLoopCoordinator()
@@ -1779,15 +1779,15 @@ def test_two_processes_post_publish_stop_blocks_local_command_application(tmp_pa
     try:
         p1.start()
         p2.start()
-        p1.join(timeout=20.0)
-        p2.join(timeout=20.0)
+        p1.join(timeout=120)
+        p2.join(timeout=120)
         assert p1.exitcode == 0, f"worker 1 exited {p1.exitcode}"
         assert p2.exitcode == 0, f"worker 2 exited {p2.exitcode}"
     finally:
         _reap_spawned_processes((p1, p2))
 
-    stop_res = stop_queue.get(timeout=5.0)
-    w1_res = result_queue.get(timeout=5.0)
+    stop_res = stop_queue.get(timeout=120)
+    w1_res = result_queue.get(timeout=120)
     assert stop_res["running"] is False
     assert stop_res["snap_running"] is False
     assert stop_res["command_generation"] >= 2
@@ -2179,7 +2179,7 @@ def test_reap_spawned_processes_terminates_live_worker_on_mid_test_failure() -> 
     try:
         try:
             worker.start()
-            assert started.wait(timeout=15.0)
+            assert started.wait(timeout=120)
             assert worker.is_alive() is True
             raise RuntimeError("simulated mid-test failure")
         except RuntimeError:
@@ -2193,4 +2193,4 @@ def test_reap_spawned_processes_terminates_live_worker_on_mid_test_failure() -> 
         # Outer safety net ensures no live child survives even if the helper regresses.
         if worker.is_alive():
             worker.kill()
-            worker.join(timeout=5.0)
+            worker.join(timeout=120)

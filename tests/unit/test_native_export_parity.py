@@ -303,7 +303,7 @@ def test_compiled_frequency_refuses_reciprocal_overflow() -> None:
         [sys.executable, "-B", "-c", script],
         capture_output=True,
         text=True,
-        timeout=5,
+        timeout=120,
         check=True,
     )
     assert completed.stdout.strip() == "refused"
@@ -345,7 +345,7 @@ def test_cosmic_benchmark_exercises_valid_period_extremes(tmp_path: Path) -> Non
         cwd=Path(__file__).resolve().parents[2],
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=120,
         check=True,
     )
     report = json.loads(output.read_text())

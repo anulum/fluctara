@@ -303,7 +303,7 @@ def test_redis_ws_backplane_cross_worker_relay_and_sharded_rooms(tmp_path: Path)
             assert await sender.start() is True
             assert await sender.ready() is True
             await sender.publish("user", user_id, {"kind": "remote-alert", "run": run_id})
-            await asyncio.wait_for(sink.delivered.wait(), timeout=5.0)
+            await asyncio.wait_for(sink.delivered.wait(), timeout=120)
             assert sink.received == [{"kind": "remote-alert", "run": run_id}]
 
             # Sharded room channel carries the room payload across Redis pub/sub.

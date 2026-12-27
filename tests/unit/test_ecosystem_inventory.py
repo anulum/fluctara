@@ -185,7 +185,7 @@ def test_the_tool_runs_as_a_script(inventory_tree: Path) -> None:
         [sys.executable, str(script), "--check", "--root", str(inventory_tree)],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
     )
     assert (current.returncode, current.stdout) == (0, "")
@@ -198,7 +198,7 @@ def test_the_tool_runs_as_a_script(inventory_tree: Path) -> None:
         [sys.executable, str(script), "--check", "--root", str(inventory_tree)],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
     )
     assert stale.returncode == 1

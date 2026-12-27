@@ -189,7 +189,7 @@ def test_concurrent_preferences_preserve_withdrawal(
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "main.sqlite"))
     first, second = ARSISService(), ARSISService()
     account = "evs-writers"
-    ready = Barrier(2, timeout=10)
+    ready = Barrier(2, timeout=120)
 
     def change_preferences() -> None:
         """Update scheduling preferences from a service holding an earlier profile."""
@@ -205,7 +205,7 @@ def test_concurrent_preferences_preserve_withdrawal(
             changed = pool.submit(change_preferences)
             ready.wait()
             assert second.forget_session_scores(account) == 1
-            changed.result(timeout=10)
+            changed.result(timeout=120)
         assert first.forget_session_scores(account) == 0
         assert first.forget_session_scores("missing") == 0
         for service in (first, second):

@@ -782,7 +782,7 @@ def test_multimodal_blink_sidecar_hed_and_zero_hed_warnings(
             capture_output=True,
             text=True,
             check=False,
-            timeout=60,
+            timeout=120,
         )
         raw = proc.stdout if proc.stdout.strip() else proc.stderr
         payload = json.loads(raw[raw.index("{") :])

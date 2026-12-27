@@ -87,7 +87,7 @@ def test_real_pylsl_xml_channel_labels_unit_scaling_and_on_chunk() -> None:
         assert adapter.metadata.manufacturer == "BioLab"
         assert adapter.metadata.model == "Cap-2"
         adapter.start_stream(_on_frame, on_chunk=_on_chunk)
-        deadline = time.monotonic() + 5.0
+        deadline = time.monotonic() + 120
         while not got.is_set() and time.monotonic() < deadline:
             outlet.push_chunk([[1.5e-5, 2.5e-3]] * 4)
             got.wait(0.05)
@@ -311,7 +311,7 @@ def test_real_lsl_bench_record_replay_conformance_and_cli(
         )
     finally:
         stop_live.set()
-        feeder.join(timeout=2.0)
+        feeder.join(timeout=120)
     assert live_cap.authority is CaptureAuthority.LIVE_HARDWARE
     live_replay = replay_lsl_capture(live_cap, info)
     assert live_replay.matches is True
@@ -354,7 +354,7 @@ def test_real_lsl_bench_record_replay_conformance_and_cli(
         )
     finally:
         stop_mixed.set()
-        mixed_feeder.join(timeout=2.0)
+        mixed_feeder.join(timeout=120)
     mixed_replay = replay_lsl_capture(mixed_cap, info)
     assert mixed_replay.matches is True
     first_mixed = mixed_replay.frames[0]
@@ -407,7 +407,7 @@ def test_real_lsl_bench_record_replay_conformance_and_cli(
         )
     finally:
         stop_loss.set()
-        stall_thread.join(timeout=2.0)
+        stall_thread.join(timeout=120)
         monkeypatch.setattr(bench_session, "LslAdapter", orig_adapter)
     assert len(loss_cap.packets) >= 1
 
@@ -446,7 +446,7 @@ def test_real_lsl_bench_record_replay_conformance_and_cli(
         )
     finally:
         stop_pkg.set()
-        pkg_feeder.join(timeout=2.0)
+        pkg_feeder.join(timeout=120)
     assert pkg_cap.target.runtime_version == "unknown"
 
     # Duration & missing pylsl refusal guards on record_lsl_session

@@ -38,7 +38,7 @@ def test_current_native_and_codec_identity_names_actual_installed_artifacts() ->
     assert plain.source_sha256 == compressed.source_sha256
     assert plain.dependency_sha256 != compressed.dependency_sha256
     assert "ffmpeg" not in plain.toolchain
-    version = subprocess.run([codec, "-version"], check=True, capture_output=True, timeout=5)
+    version = subprocess.run([codec, "-version"], check=True, capture_output=True, timeout=120)
     assert compressed.toolchain["ffmpeg"] == version.stdout.decode().splitlines()[0][:256]
     artifacts = {"native": hashlib.sha256(Path(binary.__file__).read_bytes()).hexdigest()}
     dependencies = {"versions": plain.toolchain, "artifacts": artifacts}
@@ -105,7 +105,7 @@ else:
         [sys.executable, "-B", "-S", "-c", program],
         env=dict(os.environ, PYTHONPATH=os.pathsep.join((str(dependencies), str(source)))),
         capture_output=True,
-        timeout=10,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr.decode()
     observed = json.loads(result.stdout)

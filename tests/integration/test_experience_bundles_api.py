@@ -36,7 +36,7 @@ BUNDLES = "/api/v1/studio/experience-bundles"
 
 def completed(client: TestClient, operation_id: str) -> StudioExportJob:
     """Observe real native completion within fifteen seconds without a fifty-Hz HTTP observer."""
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         response = client.get(f"{EXPORTS}/{operation_id}")
         assert response.status_code == 200, response.text

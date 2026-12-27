@@ -38,7 +38,7 @@ from fluctara.devices.orchestrator import DeviceOrchestrator
 SAMPLE_RATE_HZ = 256
 PACKET_SAMPLES = 25
 PACKETS = 12
-WAIT_S = 10.0
+WAIT_S = 120.0
 
 
 @pytest.fixture(autouse=True)

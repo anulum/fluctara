@@ -77,7 +77,7 @@ def test_independent_http_workers_contend_for_last_unit(
         def render(job: tuple[TestClient, str, str]) -> tuple[str, str, Response]:
             """Synchronise independent HTTP requests before entering their real native routes."""
             transport, key, endpoint = job
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=120)
             return (
                 key,
                 endpoint,

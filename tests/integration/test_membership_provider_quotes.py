@@ -52,7 +52,7 @@ def _provider(
             if waiting is not None:
                 entered, release, replied = waiting
                 entered.set()
-                release.wait(timeout=5)
+                release.wait(timeout=120)
                 replied.set()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -71,7 +71,7 @@ def _provider(
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         assert not thread.is_alive()
 
 
@@ -176,13 +176,13 @@ def test_slow_provider_does_not_block_health(
         worker = Thread(target=request_membership)
         worker.start()
         try:
-            assert entered.wait(timeout=5), "Billing did not reach the provider"
+            assert entered.wait(timeout=120), "Billing did not reach the provider"
             health = client.get("/health")
             assert health.status_code == 200
             assert not replied.is_set(), "Health waited for the payment provider"
         finally:
             release.set()
-            worker.join(timeout=10)
+            worker.join(timeout=120)
         assert not worker.is_alive()
     assert requests
     assert responses == [200]

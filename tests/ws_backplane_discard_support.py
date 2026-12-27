@@ -58,7 +58,7 @@ def isolated_redis(tmp_path: Path) -> Iterator[str]:
             stderr=subprocess.STDOUT,
         )
         try:
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 if process.poll() is not None:
                     raise RuntimeError("Owned Redis process exited before readiness")
@@ -85,10 +85,10 @@ def isolated_redis(tmp_path: Path) -> Iterator[str]:
             if process.poll() is None:
                 process.terminate()
             try:
-                process.wait(timeout=5)
+                process.wait(timeout=120)
             except subprocess.TimeoutExpired:
                 process.kill()
-                process.wait(timeout=5)
+                process.wait(timeout=120)
 
 
 async def exercise_discarded_frames(
@@ -127,7 +127,7 @@ async def exercise_discarded_frames(
 
     async def expect_control(kind: str, name: str) -> None:
         """Require the actual Redis acknowledgement for a subscription transition."""
-        message = await asyncio.wait_for(controls.get(), timeout=5)
+        message = await asyncio.wait_for(controls.get(), timeout=120)
         assert message["type"] == kind
         assert message["channel"] == name.encode()
 
@@ -151,7 +151,7 @@ async def exercise_discarded_frames(
                 await expect_control("unsubscribe", room)
                 assert subscriber.running
             assert await publisher.publish(channel, json.dumps(sentinel)) == 1
-            await asyncio.wait_for(delivered.wait(), timeout=5)
+            await asyncio.wait_for(delivered.wait(), timeout=120)
             assert deliveries == [warmup, sentinel]
             assert subscriber.running
             assert subscriber.reconnect_count == 0

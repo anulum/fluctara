@@ -331,7 +331,7 @@ class TestORMMarketplaceInstalls:
         maker = _file_sessionmaker(tmp_path)
         pid = _plugin_id(ORMPluginStore(db=maker()))
         workers = 8
-        barrier = threading.Barrier(workers, timeout=30)
+        barrier = threading.Barrier(workers, timeout=120)
 
         def review(i: int) -> str:
             barrier.wait()

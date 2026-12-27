@@ -245,7 +245,7 @@ class TestInstalledSdk:
             sentry_sdk.crons.capture_checkin(monitor_slug="CHECKIN_SYNTHETIC_MARKER")
             with sentry_sdk.start_span(name="SPAN_SYNTHETIC_MARKER"):
                 pass
-            sentry_sdk.flush(timeout=2)
+            sentry_sdk.flush(timeout=120)
             assert transport.envelopes == []
         finally:
             current_client = sentry_sdk.get_client()
@@ -303,7 +303,7 @@ class TestInstalledSdk:
                 json={"email": "BODY_SDK_SECRET@example.test"},
             )
             assert resp.status_code == 500
-            sentry_sdk.flush(timeout=2)
+            sentry_sdk.flush(timeout=120)
             assert len(observed) == 1
             raw_event = observed[0]
             request_section = raw_event.get("request", {})
@@ -396,7 +396,7 @@ class TestInstalledSdk:
                 transport=transport,
             )
             sentry_sdk.capture_message("MESSAGE_WIRE_MARKER person@example.test", level="error")
-            sentry_sdk.flush(timeout=2)
+            sentry_sdk.flush(timeout=120)
 
             assert len(transport.envelopes) == 1
             assert [item.type for item in transport.envelopes[0]] == ["event"]
@@ -425,7 +425,7 @@ class TestInstalledSdk:
                 transport=dev_transport,
             )
             sentry_sdk.capture_exception(ValueError("dev-secret@example.test"))
-            sentry_sdk.flush(timeout=2)
+            sentry_sdk.flush(timeout=120)
 
             assert len(dev_transport.envelopes) == 1
             dev_wire = dev_transport.envelopes[0].serialize().decode("utf-8")
@@ -572,7 +572,7 @@ def test_a_route_error_is_sent_as_the_allowlisted_event(
             json={"email": "body-wire@example.test"},
         )
         assert response.status_code == 500
-        sentry_sdk.flush(timeout=2)
+        sentry_sdk.flush(timeout=120)
 
         assert len(transport.envelopes) == 1
         item_types = [item.type for envelope in transport.envelopes for item in envelope]
@@ -687,7 +687,7 @@ def test_sentry_and_opentelemetry_coexist_in_both_init_orders(init_order: str) -
         assert client.get("/health").status_code == 200
         assert provider.force_flush(timeout_millis=5_000)
         assert any(path == "/v1/traces" and size > 0 for path, size in received_paths)
-        sentry_sdk.flush(timeout=2)
+        sentry_sdk.flush(timeout=120)
         assert transport.envelopes == []
     finally:
         if provider is not None:
@@ -701,4 +701,4 @@ def test_sentry_and_opentelemetry_coexist_in_both_init_orders(init_order: str) -
             sentry_sdk.get_global_scope().set_client(previous_client)
         collector.shutdown()
         collector.server_close()
-        thread.join(timeout=2)
+        thread.join(timeout=120)

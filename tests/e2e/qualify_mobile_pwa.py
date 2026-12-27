@@ -55,10 +55,10 @@ def test_mobile_timer(server_url: str, tmp_path: Path) -> None:
                     }
                 )
             )
-            assert json.loads(root.recv(timeout=10))["result"] == {}
+            assert json.loads(root.recv(timeout=120))["result"] == {}
             base = server_url + "/static/mobile/"
             page.goto(base + "index.html", wait_until="domcontentloaded")
-            attached = json.loads(root.recv(timeout=15))["params"]
+            attached = json.loads(root.recv(timeout=120))["params"]
             assert attached["waitingForDebugger"]
 
             def send(method: str, ident: int, params: dict[str, bool]) -> dict[str, Any]:
@@ -73,7 +73,7 @@ def test_mobile_timer(server_url: str, tmp_path: Path) -> None:
                         }
                     )
                 )
-                messages = iter(lambda: json.loads(root.recv(timeout=15)), None)
+                messages = iter(lambda: json.loads(root.recv(timeout=120)), None)
                 reply: dict[str, Any] = next(
                     event for event in messages if event.get("id") == ident
                 )

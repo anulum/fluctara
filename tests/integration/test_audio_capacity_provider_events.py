@@ -135,7 +135,7 @@ def provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Provid
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         user_store_provider.reset_user_store()
 
 
@@ -246,7 +246,7 @@ def test_duplicate_and_stale_events_never_override_provider_state_or_queued_work
 
     with TestClient(create_app()) as client:
         client.headers["Authorization"] = f"Bearer {token}"
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 120
         while client.get(f"/api/v1/audio/operations/{operation_id}").json()["state"] != "completed":
             assert time.monotonic() < deadline, "queued paid render did not complete"
             time.sleep(0.2)

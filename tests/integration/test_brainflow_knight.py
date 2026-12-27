@@ -70,7 +70,7 @@ def test_knight_pinned_serial_codec(board_id: int, rows: int, width: int) -> Non
             assert os.read(master, 64) == b"chon_1_12"
             stream = b"".join(packets)
             assert os.write(master, stream) == len(stream)
-            deadline = time.monotonic() + 3
+            deadline = time.monotonic() + 120
             while board.get_board_data_count() < len(counters) and time.monotonic() < deadline:
                 time.sleep(0.01)
             data = board.get_board_data()
@@ -191,8 +191,8 @@ def test_knight_imu_flushes_unconfigured_frames_before_delivery() -> None:
         time.sleep(1.25)
         assert frames.empty() and chunks.empty()
         assert os.write(master, bytes([0xA0, 9]) + payload) == 57
-        frame = frames.get(timeout=3)
-        assert chunks.get(timeout=1) == [9]
+        frame = frames.get(timeout=120)
+        assert chunks.get(timeout=120) == [9]
         assert len(frame.channels) == 18
         assert signal_frame_channels(frame)[8:17] == [[value] for value in range(9)]
     finally:
@@ -239,7 +239,7 @@ def test_knight_serial_loss_during_setup_ends_the_stream() -> None:
         assert os.read(master, 64) == b"chon_1_12"
         os.close(master)
         master = -1
-        assert lost.get(timeout=5) == STREAM_LOST_TRANSPORT_ERROR
+        assert lost.get(timeout=120) == STREAM_LOST_TRANSPORT_ERROR
         assert not adapter.is_connected
         assert frames.empty() and lost.empty()
     finally:

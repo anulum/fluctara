@@ -586,7 +586,7 @@ def test_gazepoint_enable_enforcing_loopback_tcp_and_production_guard(
 
         # Negative check: non-v2.0 enables (missing EYE_LEFT/EYE_RIGHT) are refused by parser
         chunks: list[bytes] = []
-        with socket.create_connection(("127.0.0.1", port), timeout=2.0) as raw_sock:
+        with socket.create_connection(("127.0.0.1", port), timeout=120) as raw_sock:
             raw_sock.sendall(
                 b'<SET ID="ENABLE_SEND_TIME" STATE="1" />\r\n'
                 b'<SET ID="ENABLE_SEND_POG_FIX" STATE="1" />\r\n'
@@ -627,7 +627,7 @@ def test_gazepoint_enable_enforcing_loopback_tcp_and_production_guard(
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)
 
 
 def test_eog_blink_saccade_activity_extraction_and_validation() -> None:

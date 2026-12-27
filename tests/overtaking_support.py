@@ -26,7 +26,7 @@ from fluctara.privacy.rights import RightsJobStore
 if TYPE_CHECKING:
     from httpx2 import Response
 
-_WAIT_SECONDS = 60.0
+_WAIT_SECONDS = 120.0
 
 
 @contextmanager

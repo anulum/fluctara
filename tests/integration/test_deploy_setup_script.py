@@ -170,7 +170,7 @@ class SetupHarness:
         )
         env.update(extra_env or {})
         return subprocess.run(
-            ["bash", str(SETUP_SH)], env=env, capture_output=True, text=True, timeout=60
+            ["bash", str(SETUP_SH)], env=env, capture_output=True, text=True, timeout=120
         )
 
     @property
@@ -269,7 +269,7 @@ def _run_with_written_environment(
         env={"PATH": os.defpath, "PYTHONPATH": str(REPO_ROOT / "src")},
         capture_output=True,
         text=True,
-        timeout=45,
+        timeout=120,
     )
 
 

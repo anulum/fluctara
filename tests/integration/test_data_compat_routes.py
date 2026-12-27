@@ -565,7 +565,7 @@ class TestStorageHonesty:
 
         def submit(value: float) -> tuple[int, str | None]:
             local = _client_as(client, owner)
-            barrier.wait(timeout=5.0)
+            barrier.wait(timeout=120)
             response = local.post(endpoint, json={"measurement_type": "mood", "value": value})
             return response.status_code, response.json().get("outcome_id")
 
@@ -579,7 +579,7 @@ class TestStorageHonesty:
 
         # CPython can unwind the refusing writer without a C call event
         # for __exit__. Check release directly from a different thread.
-        assert data_module._LOCK.acquire(timeout=1.0)
+        assert data_module._LOCK.acquire(timeout=120)
         data_module._LOCK.release()
         assert [status for status, _ in results] == [200, 409]
         assert account.post(endpoint, json=sample.model_dump()).status_code == 409

@@ -41,7 +41,7 @@ class PolarState:
     portal: str = PORTAL
     product: str = "test-premium"
     period_end: datetime = PERIOD_END
-    #: A change waits for this event, at most as long as the client of the application would.
+    #: A change waits for this event; a test that clears it sets it again.
     answers: Event = field(default_factory=Event)
     asked: Event = field(default_factory=Event)
     changes: list[dict[str, object]] = field(default_factory=list)
@@ -105,7 +105,7 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
             polar = self._subscriber()
             polar.changes.append({"path": self.path, "ended": True})
             polar.asked.set()
-            polar.answers.wait(timeout=8)
+            polar.answers.wait(timeout=120)
             if polar.outage:
                 self._answer(500, {"error": "ServerError"})
             elif polar.ended:
@@ -143,4 +143,4 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)

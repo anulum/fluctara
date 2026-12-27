@@ -240,7 +240,7 @@ def test_inflight_packet_cannot_seed_a_restarted_scorer() -> None:
             """Finish the native operation before allowing the session to change."""
             super().add_rr_interval(rr_ms)
             entered.set()
-            assert resume.wait(timeout=10)
+            assert resume.wait(timeout=120)
 
     coordinator = ClosedLoopCoordinator()
     scorer = EVSScorer()
@@ -258,12 +258,12 @@ def test_inflight_packet_cannot_seed_a_restarted_scorer() -> None:
                 },
             )
             try:
-                assert entered.wait(timeout=10)
+                assert entered.wait(timeout=120)
                 coordinator.stop()
                 coordinator.start()
             finally:
                 resume.set()
-            assert flight.result(timeout=10) is None
+            assert flight.result(timeout=120) is None
         assert scorer.samples_added == 0
         assert coordinator.evs_streams() == []
         assert coordinator.eeg_ring_stream_count == 0

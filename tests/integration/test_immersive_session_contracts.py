@@ -29,7 +29,7 @@ def _client(app: FastAPI, uid: str) -> TestClient:
 
 def test_concurrent_catalogue_access() -> None:
     """Simultaneous requests must return journey IDs from the same suite."""
-    barrier = Barrier(12, timeout=15)
+    barrier = Barrier(12, timeout=120)
 
     def fetch() -> tuple[str, ...]:
         """Synchronise at the public handler boundary before reading IDs."""

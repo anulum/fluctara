@@ -148,7 +148,7 @@ def test_concurrent_end(client: TestClient) -> None:
 
     def finish(note: str) -> tuple[int, str]:
         """Submit one of two competing results."""
-        barrier.wait(timeout=10)
+        barrier.wait(timeout=120)
         response = client.post(f"{url}/end", params={"notes": note, "outcomes": note})
         return response.status_code, note
 

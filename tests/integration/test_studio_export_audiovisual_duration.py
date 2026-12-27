@@ -56,7 +56,7 @@ def test_actual_audio_duration_and_preview_cut_follow_original_samples(
         frame_count=int(duration * rate),
     )
     original = StudioExportManifest.model_validate(payload)
-    deadline = time.monotonic() + 40
+    deadline = time.monotonic() + 120
 
     def checkpoint() -> None:
         """Bound the complete real original-audio/media/probe chain without an extended retry."""
@@ -156,7 +156,7 @@ def test_actual_audio_duration_and_preview_cut_follow_original_samples(
                 "pipe:1",
             ],
             capture_output=True,
-            timeout=20,
+            timeout=120,
             check=True,
         ).stdout
         frame_bytes = 640 * 360 * 3

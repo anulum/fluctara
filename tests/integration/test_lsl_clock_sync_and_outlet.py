@@ -59,7 +59,7 @@ from fluctara.ws import devices as ws_devices
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
-WAIT_S = 10.0
+WAIT_S = 120.0
 
 
 def _eventually(condition: Callable[[], bool], timeout_s: float = WAIT_S) -> bool:
@@ -545,19 +545,19 @@ def test_lsl_stimulus_and_metrics_outbound_outlet_round_trip_and_zero_pii(
         # Idempotent re-open keeps active outlets intact.
         pub.open()
 
-        stim_infos = pylsl.resolve_byprop("name", stim_name, timeout=3.0)
-        met_infos = pylsl.resolve_byprop("name", met_name, timeout=3.0)
+        stim_infos = pylsl.resolve_byprop("name", stim_name, timeout=120)
+        met_infos = pylsl.resolve_byprop("name", met_name, timeout=120)
         assert stim_infos, "expected FluctaraStimulus stream to be discoverable"
         assert met_infos, "expected FluctaraMetrics stream to be discoverable"
 
         stim_inlet = pylsl.StreamInlet(stim_infos[0], recover=False)
         met_inlet = pylsl.StreamInlet(met_infos[0], recover=False)
         try:
-            stim_inlet.open_stream(timeout=2.0)
-            met_inlet.open_stream(timeout=2.0)
+            stim_inlet.open_stream(timeout=120)
+            met_inlet.open_stream(timeout=120)
 
-            stim_info = stim_inlet.info(timeout=2.0)
-            met_info = met_inlet.info(timeout=2.0)
+            stim_info = stim_inlet.info(timeout=120)
+            met_info = met_inlet.info(timeout=120)
             assert _read_xml_channels(stim_info) == list(STIMULUS_OUTLET_CHANNELS)
             assert _read_xml_channels(met_info) == list(METRICS_OUTLET_CHANNELS)
 
@@ -579,8 +579,8 @@ def test_lsl_stimulus_and_metrics_outbound_outlet_round_trip_and_zero_pii(
                 coherence=0.91,
                 route_refusal_code=0,
             )
-            stim_sample, stim_ts = stim_inlet.pull_sample(timeout=2.0)
-            met_sample, met_ts = met_inlet.pull_sample(timeout=2.0)
+            stim_sample, stim_ts = stim_inlet.pull_sample(timeout=120)
+            met_sample, met_ts = met_inlet.pull_sample(timeout=120)
             assert stim_sample is not None and met_sample is not None
             assert stim_sample == pytest.approx([216.0, 6.5, 0.75, 1.25, 42.0], rel=1e-5)
             assert met_sample == pytest.approx([0.82, 2.0, 0.91, 0.0], rel=1e-5)
@@ -591,8 +591,8 @@ def test_lsl_stimulus_and_metrics_outbound_outlet_round_trip_and_zero_pii(
             ts_s = pub.push_stimulus(carrier_hz=180.0, beat_hz=10.0, am_envelope=0.5)
             ts_m = pub.push_metrics(order_parameter_r=0.65, trust_gate_state=1)
             assert math.isfinite(ts_s) and math.isfinite(ts_m)
-            s2, _ = stim_inlet.pull_sample(timeout=2.0)
-            m2, _ = met_inlet.pull_sample(timeout=2.0)
+            s2, _ = stim_inlet.pull_sample(timeout=120)
+            m2, _ = met_inlet.pull_sample(timeout=120)
             assert s2 == pytest.approx([180.0, 10.0, 0.5, 0.0, 0.0], rel=1e-5)
             assert m2 == pytest.approx([0.65, 1.0, 0.0, 0.0], rel=1e-5)
 

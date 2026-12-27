@@ -367,7 +367,7 @@ class TestPlay:
             local_client = TestClient(app)
             headers = {"Authorization": f"Bearer {tokens[idx]}"}
             try:
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=120)
                 first = local_client.post(
                     "/api/v3/content/play",
                     json={"content_id": "sleep_deep_01", "rating": 1},
@@ -387,7 +387,7 @@ class TestPlay:
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(timeout=20)
+            thread.join(timeout=120)
         assert not errors
 
         item = client.get("/api/v3/content/item/sleep_deep_01").json()

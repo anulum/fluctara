@@ -57,7 +57,7 @@ os._exit(73)
         ],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
     assert child.returncode == 73, child.stderr
@@ -406,7 +406,7 @@ def test_release_and_publication_cannot_split_result_from_capacity(
         def publish() -> bool:
             """Attempt actual encrypted publication, refusing a revoked dispatch token."""
             if order == "race":
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=120)
             try:
                 results.publish(
                     "owner",
@@ -423,7 +423,7 @@ def test_release_and_publication_cannot_split_result_from_capacity(
         def release() -> bool:
             """Attempt worker-confirmed release, refusing any already-published result."""
             if order == "race":
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=120)
             try:
                 ledger.release("owner", row.operation_id, worker=worker)
             except ResourceConflict:
@@ -434,8 +434,8 @@ def test_release_and_publication_cannot_split_result_from_capacity(
             with ThreadPoolExecutor(max_workers=2) as pool:
                 publication, cancellation = pool.submit(publish), pool.submit(release)
                 published, released = (
-                    publication.result(timeout=20),
-                    cancellation.result(timeout=20),
+                    publication.result(timeout=120),
+                    cancellation.result(timeout=120),
                 )
         elif order == "release-first":
             released, published = release(), publish()

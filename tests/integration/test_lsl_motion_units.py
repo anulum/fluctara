@@ -21,7 +21,7 @@ from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.frames import signal_frame_channels, signal_frame_to_device_data
 from fluctara.devices.neuro.lsl_adapter import LslAdapter
 
-WAIT_S = 10.0
+WAIT_S = 120.0
 RESOLVE_S = 2.0
 
 

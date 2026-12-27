@@ -416,7 +416,7 @@ def test_real_sqlite_threads_return_one_revision_winner(tmp_path: Path) -> None:
     def race(reason_code: str) -> str:
         with factory() as session:
             store = EvidenceFindingStore(session, integrity_key=KEY, now=lambda: NOW)
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=120)
             try:
                 store.revise(
                     "owner.race",

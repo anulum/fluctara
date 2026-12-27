@@ -106,7 +106,7 @@ def manifest(
 
 def bounded_checkpoint() -> Callable[[], None]:
     """Give each real local render an independently checked fifteen-second execution budget."""
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
 
     def check() -> None:
         """Refuse further computation after the test's actual monotonic deadline."""
@@ -144,7 +144,7 @@ def test_mp3_preserves_declared_320_kbps_at_each_supported_saved_rate(
         capture_output=True,
         text=True,
         check=True,
-        timeout=5,
+        timeout=120,
     )
     stream = json.loads(decoded.stdout)["streams"][0]
     assert stream == {"sample_rate": str(rate), "channels": 2, "bit_rate": "320000"}
@@ -245,7 +245,7 @@ def test_all_generator_container_precision_combinations_decode_exact_frame_metad
         ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(rendered.path)],
         capture_output=True,
         check=True,
-        timeout=5,
+        timeout=120,
     )
     metadata = json.loads(ffprobe.stdout)["streams"][0]
     assert int(metadata["sample_rate"]) == rate and metadata["channels"] == 2

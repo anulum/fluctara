@@ -90,5 +90,5 @@ def test_provider_reconciliation_cannot_revive_local_subscription(
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         user_store_provider.reset_user_store()

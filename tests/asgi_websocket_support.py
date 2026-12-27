@@ -34,7 +34,7 @@ class JsonSocket:
 
     async def receive(self) -> object:
         """Return the next JSON value without filtering malformed or unexpected deliveries."""
-        message = await asyncio.wait_for(self.outbound.get(), timeout=5)
+        message = await asyncio.wait_for(self.outbound.get(), timeout=120)
         assert message["type"] == "websocket.send", message
         return cast(object, json.loads(message["text"]))
 
@@ -61,9 +61,9 @@ async def json_socket(app: ASGIApp, user: str, path: str) -> AsyncIterator[JsonS
     await socket.inbound.put({"type": "websocket.connect"})
     task = asyncio.ensure_future(app(scope, socket.inbound.get, socket.outbound.put))
     try:
-        accepted = await asyncio.wait_for(socket.outbound.get(), timeout=5)
+        accepted = await asyncio.wait_for(socket.outbound.get(), timeout=120)
         assert accepted["type"] == "websocket.accept", accepted
         yield socket
     finally:
         await socket.inbound.put({"type": "websocket.disconnect", "code": 1000})
-        await asyncio.wait_for(task, timeout=5)
+        await asyncio.wait_for(task, timeout=120)

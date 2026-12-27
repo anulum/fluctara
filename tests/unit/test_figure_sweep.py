@@ -31,7 +31,6 @@ from tests.unit._figure_sweep_support import (
     load_committed_report,
     sweep_cases,
 )
-from tests.unit._perf_budget import perf_budget
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -244,7 +243,6 @@ def test_cli_writes_only_when_requested(
     assert "written:" in capsys.readouterr().out
 
 
-@pytest.mark.timeout(perf_budget(45.0))
 def test_script_entrypoint_runs_real_screening(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

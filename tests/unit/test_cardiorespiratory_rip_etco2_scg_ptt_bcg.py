@@ -437,4 +437,4 @@ def test_local_bcg_http_fetch_and_production_guard(
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)

@@ -67,6 +67,6 @@ with TestClient(create_app()) as client:
         "FLUCTARA_PHI_ENCRYPTION_KEY": "synthetic-renderer-availability-key",
     }
     result = subprocess.run(
-        [sys.executable, "-c", script], env=environment, capture_output=True, text=True, timeout=30
+        [sys.executable, "-c", script], env=environment, capture_output=True, text=True, timeout=120
     )
     assert result.returncode == 0, result.stderr

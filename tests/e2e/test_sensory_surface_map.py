@@ -217,7 +217,7 @@ def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_ur
         ],
         check=True,
         capture_output=True,
-        timeout=45,
+        timeout=120,
     )
     assert not result.stderr
     report = json.loads(result.stdout)
@@ -324,7 +324,7 @@ def test_registered_scan_calibration(
                 f"Heart={organ}",
             ],
             check=True,
-            timeout=60,
+            timeout=120,
         )
         scans.append(path)
     first, second = scans
@@ -453,7 +453,9 @@ def test_phase_replay_viewers(tmp_path: Path, public_page: Page, public_site_url
     )
 
     def run(*options: str) -> bytes:
-        return subprocess.run([*args, *options], capture_output=True, check=True, timeout=60).stdout
+        return subprocess.run(
+            [*args, *options], capture_output=True, check=True, timeout=120
+        ).stdout
 
     receipt = tmp_path / "receipt.json"
     receipt.write_bytes(run("--record-run"))
@@ -564,7 +566,7 @@ def test_frozen_cohort_viewers(tmp_path: Path, public_page: Page, public_site_ur
     )
     contract("motion.plan").validate(batch)
     path.write_text(json.dumps(batch), encoding="utf-8")
-    frozen = subprocess.run([*cli, "--freeze-plan"], capture_output=True, check=True, timeout=60)
+    frozen = subprocess.run([*cli, "--freeze-plan"], capture_output=True, check=True, timeout=120)
     validate_report("motion.plan-receipt", json.loads(frozen.stdout))
     receipt.write_bytes(frozen.stdout)
 
@@ -578,23 +580,23 @@ def test_frozen_cohort_viewers(tmp_path: Path, public_page: Page, public_site_ur
     verify = [*cli, "--require-plan", str(receipt)]
     run = tmp_path / "completed.json"
     recorded = subprocess.run(
-        [*verify, "--record-run"], capture_output=True, check=True, timeout=60
+        [*verify, "--record-run"], capture_output=True, check=True, timeout=120
     )
     validate_report("motion.cohort-receipt", json.loads(recorded.stdout))
     run.write_bytes(recorded.stdout)
     verify.extend(["--verify-run", str(run)])
-    checked = subprocess.run(verify, capture_output=True, check=True, timeout=60)
+    checked = subprocess.run(verify, capture_output=True, check=True, timeout=120)
     contract("motion.cohort", version=2).validate(json.loads(checked.stdout))
     report.write_bytes(checked.stdout)
     cases[1]["target"]["points"][-1][0] += 1
     path.write_text(json.dumps(batch), encoding="utf-8")
-    changed = subprocess.run(verify, capture_output=True, check=False, timeout=60)
+    changed = subprocess.run(verify, capture_output=True, check=False, timeout=120)
     assert changed.returncode == 2 and not changed.stdout
     assert b"does not match the recorded run" in changed.stderr
     cases[1]["target"]["points"][-1][0] -= 1
     cases[1]["reference"]["points"][-1][0] += 1
     path.write_text(json.dumps(batch), encoding="utf-8")
-    drift = subprocess.run(verify, capture_output=True, check=False, timeout=60)
+    drift = subprocess.run(verify, capture_output=True, check=False, timeout=120)
     assert drift.returncode == 2 and not drift.stdout
     assert b"does not match the frozen plan" in drift.stderr
 

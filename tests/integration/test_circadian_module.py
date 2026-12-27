@@ -115,7 +115,7 @@ def test_module_import_defers_chronotype_stack() -> None:
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr
     loaded = result.stdout.strip()

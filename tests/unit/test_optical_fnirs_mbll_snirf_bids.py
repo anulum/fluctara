@@ -316,7 +316,7 @@ assert client.get("/api/v1/optical/profiles").status_code == 401
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr

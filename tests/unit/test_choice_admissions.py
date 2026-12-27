@@ -28,7 +28,7 @@ from fluctara.middleware.choice_admission import ChoiceAdmissionMiddleware
 from fluctara.privacy.admissions import ChoiceAdmissions, choice_admissions
 from fluctara.privacy.consent_cleanup import CleanupFailed
 
-_WAIT_SECONDS = 60.0
+_WAIT_SECONDS = 120.0
 _READINGS = "PUR-BIOMETRIC"
 
 

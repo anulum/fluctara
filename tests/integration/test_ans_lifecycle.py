@@ -93,7 +93,7 @@ def test_concurrent_completion(account: TestClient, sid: str) -> None:
     for index in range(1, state["total_phases"]):
         state = account.post(f"{root}/advance").json()
         assert state["current_phase"] == state["phases"][index]
-    barrier = Barrier(4, timeout=30)
+    barrier = Barrier(4, timeout=120)
 
     def finish(action: str) -> str:
         """Release all callers at the final phase."""

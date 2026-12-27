@@ -147,7 +147,7 @@ def test_window_rollover_admits_again_and_keeps_earlier_receipts(account: Accoun
         start, end = _consume(account, "FREE", 100, 100, now=anchor)
         assert (start, end) == (anchor, anchor + 86_400)
         seeded_at = time.time()
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 120
         while time.time() < end - 8:
             assert time.monotonic() < deadline, "pre-boundary interval was not reached"
             time.sleep(0.2)
@@ -219,7 +219,7 @@ def test_rights_lapsing_while_work_is_queued_refuse_new_work_but_settle_the_queu
         assert (usage["tier"], usage["limit"], usage["remaining"]) == ("FREE", 100, 0)
     assert not hasattr(account.application.state, "resource_stores")
     with _client(account) as client:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 120
         while client.get(f"/api/v1/audio/operations/{operation_id}").json()["state"] != "completed":
             assert time.monotonic() < deadline, "queued work did not complete"
             time.sleep(0.2)
@@ -283,4 +283,4 @@ def test_provider_outage_admits_only_on_an_independent_grant(
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)

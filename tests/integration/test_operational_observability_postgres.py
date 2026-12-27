@@ -110,7 +110,7 @@ def _observation_worker(
     try:
         request = OperationalObservationCreate.model_validate(payload)
         with Session(engine) as db:
-            barrier.wait(timeout=15)
+            barrier.wait(timeout=120)
             try:
                 observation, replayed, page_opened = OperationalObservability(
                     db
@@ -146,7 +146,7 @@ def _reconciliation_worker(
     try:
         request = ReconciliationRequest.model_validate(payload)
         with Session(engine) as db:
-            barrier.wait(timeout=15)
+            barrier.wait(timeout=120)
             try:
                 result = OperationalObservability(db).reconcile(owner, request)
             except OperationalConflict as exc:
@@ -185,7 +185,7 @@ def _drop_delay_trigger(engine: Engine, table: str) -> None:
 
 
 def _wait_for_two_inserts(engine: Engine, application_prefix: str) -> None:
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         with engine.connect() as connection:
             active = int(
@@ -233,9 +233,9 @@ def _run_race(
         process.start()
     _wait_for_two_inserts(engine, application_prefix)
     for process in processes:
-        process.join(timeout=20)
+        process.join(timeout=120)
         assert process.exitcode == 0
-    collected = [results.get(timeout=5), results.get(timeout=5)]
+    collected = [results.get(timeout=120), results.get(timeout=120)]
     results.close()
     results.join_thread()
     return collected

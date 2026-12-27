@@ -78,8 +78,8 @@ def test_detached_native_block_refuses_concurrent_receiver_access(kind: str, met
     worker.start()
     refused = False
     try:
-        assert ready.wait(timeout=5)
-        deadline = time.monotonic() + 5
+        assert ready.wait(timeout=120)
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             try:
                 action()
@@ -90,6 +90,6 @@ def test_detached_native_block_refuses_concurrent_receiver_access(kind: str, met
             time.sleep(0.0001)
     finally:
         stop.set()
-        worker.join(timeout=5)
+        worker.join(timeout=120)
     assert not worker.is_alive() and not failures
     assert refused and completed

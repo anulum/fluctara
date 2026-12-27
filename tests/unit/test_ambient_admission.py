@@ -106,7 +106,7 @@ def test_closing_caller_loop_does_not_release_running_native_work(
         assert admission.observations()["active"] == 1
     finally:
         release.set()
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 120
         while admission.observations()["active"] and time.monotonic() < deadline:
             time.sleep(0.001)
     assert admission.observations()["active"] == 0

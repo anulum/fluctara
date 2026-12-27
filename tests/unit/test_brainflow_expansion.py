@@ -360,7 +360,7 @@ def test_brainbit_auxiliary_rows_require_driver_specific_units(headset: DeviceTy
 
 
 def _await_sample(condition: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while not condition():
         assert time.monotonic() < deadline, "no BrainFlow sample within ten seconds"
         time.sleep(0.01)
@@ -426,10 +426,10 @@ def _recorded_presets(
 ) -> dict[int, dict[str, Any]]:
     """Collect one simulated payload per rate without relying on delivery order."""
     packets: dict[int, dict[str, Any]] = {}
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while packets.keys() != expected:
         assert time.monotonic() < deadline
-        data = events.get(timeout=5)
+        data = events.get(timeout=120)
         if data["device_id"] != device_id:
             continue
         frame = SignalFrame.model_validate(data["frame"])

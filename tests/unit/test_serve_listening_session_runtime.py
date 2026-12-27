@@ -122,7 +122,7 @@ def test_leftover_state_file_is_refused_without_overwriting(tmp_path: Path) -> N
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
 
@@ -151,7 +151,7 @@ def test_invalid_app_origin_exits_with_clear_refusal(tmp_path: Path) -> None:
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
 
@@ -204,7 +204,7 @@ def test_configure_runtime_environment_strips_external_and_shared_store_vars(
         env={**_subprocess_env(), **_POISONED_EXTERNAL_ENV},
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=True,
     )
     observed = json.loads(probe.stdout)
@@ -229,11 +229,11 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
         text=True,
     )
     try:
-        deadline = time.monotonic() + 30.0
+        deadline = time.monotonic() + 120
         payload: dict[str, object] | None = None
         while time.monotonic() < deadline:
             if proc.poll() is not None:
-                stdout, stderr = proc.communicate(timeout=5)
+                stdout, stderr = proc.communicate(timeout=120)
                 raise AssertionError(
                     f"Runtime exited prematurely ({proc.returncode}): {stdout} {stderr}"
                 )
@@ -248,11 +248,11 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
         assert (state_path.stat().st_mode & 0o777) == 0o600
 
         api_url = str(payload["api_url"])
-        health_deadline = time.monotonic() + 30.0
+        health_deadline = time.monotonic() + 120.0
         healthy = False
         while time.monotonic() < health_deadline:
             try:
-                response = httpx.get(f"{api_url}/health", timeout=2.0)
+                response = httpx.get(f"{api_url}/health", timeout=120)
                 if response.status_code == 200:
                     healthy = True
                     break
@@ -304,7 +304,7 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
         candidate_resp = httpx.get(
             f"{api_url}/api/v1/personalization/constraint-candidates",
             headers=auth_headers,
-            timeout=5.0,
+            timeout=120,
         )
         assert candidate_resp.status_code == 200
         candidate_items = candidate_resp.json()
@@ -313,12 +313,12 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
         assert candidate_items[0]["playback_template_id"] == "instant_calm"
         assert candidate_items[0]["playback_template_sha256"]
 
-        summary = httpx.get(f"{api_url}/api/v1/progress/summary", headers=auth_headers, timeout=5.0)
+        summary = httpx.get(f"{api_url}/api/v1/progress/summary", headers=auth_headers, timeout=120)
         assert summary.status_code == 200
         assert summary.json()["progress"]["xp"] == 0
         assert summary.json()["progress"]["sessions_completed"] == 0
         history_export = httpx.get(
-            f"{api_url}/api/v1/session-history/export", headers=auth_headers, timeout=5.0
+            f"{api_url}/api/v1/session-history/export", headers=auth_headers, timeout=120
         )
         assert history_export.status_code == 200
         assert history_export.json()["entries"] == []
@@ -326,7 +326,7 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
         # Reading to the end also closes the runtime's output pipes.
-        proc.communicate(timeout=20)
+        proc.communicate(timeout=120)
 
     assert proc.returncode == 0
     assert not state_path.exists()

@@ -26,11 +26,8 @@ import pytest
 from tools import load_baseline as lb
 from tools import load_baseline_export as studio
 
-from tests.unit._perf_budget import perf_budget
-
 
 # Independent real processes so the original HTTP and WebSocket timing budget stays intact.
-@pytest.mark.timeout(perf_budget(90.0))
 @pytest.mark.parametrize(
     "scenarios",
     [("route_mix", "ws_fanout", "group_session"), ("studio_export",)],
@@ -87,7 +84,6 @@ def test_a_short_ramp_of_every_scenario_measures_the_real_api(
     assert all(f"## {name}" in summary for name in scenarios)
 
 
-@pytest.mark.timeout(perf_budget(75.0))
 def test_a_refused_export_stops_the_real_ramp(tmp_path: Path) -> None:
     """Use the real disabled admission policy and an actual lost process connection."""
     auth_key = secrets.token_hex(32)

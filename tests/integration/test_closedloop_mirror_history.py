@@ -126,7 +126,7 @@ def test_pending_event_cannot_follow_a_rebound_worker(tmp_path: Path) -> None:
         original_generation = loop.command_generation
         with mirror.side_effect_guard(ACCOUNT):
             pending = worker.submit(loop.on_data, {"rr_intervals_ms": [800.0, 805.0] * 10})
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 120
             snapshot = mirror.load(ACCOUNT)
             assert snapshot is not None
             while not snapshot.history:
@@ -138,7 +138,7 @@ def test_pending_event_cannot_follow_a_rebound_worker(tmp_path: Path) -> None:
             loop.attach_state_mirror(mirror, "other")
             loop.start()
             assert loop.command_generation == original_generation
-        assert pending.result(timeout=5) is None
+        assert pending.result(timeout=120) is None
         assert loop.is_running
         check_history(loop, [])
         loop.attach_state_mirror(None, None)

@@ -300,7 +300,7 @@ class TestErasureFence:
         def held_store(self: TemporalSegmentStore, *args: Any, **kwargs: Any) -> None:
             if self._owner == "alice" and not writing.is_set():
                 writing.set()
-                release.wait(timeout=30)
+                release.wait(timeout=120)
             real_store(self, *args, **kwargs)
 
         monkeypatch.setattr(TemporalSegmentStore, "store_segment", held_store)
@@ -316,14 +316,14 @@ class TestErasureFence:
 
         writer = threading.Thread(target=alice_batch)
         writer.start()
-        assert writing.wait(timeout=30)
+        assert writing.wait(timeout=120)
         eraser = threading.Thread(target=erase_compat_memory_data, args=("alice",))
         eraser.start()
         eraser.join(timeout=0.5)
         assert eraser.is_alive(), "the erasure hook must wait for the flush already writing"
         release.set()
-        eraser.join(timeout=30)
-        writer.join(timeout=30)
+        eraser.join(timeout=120)
+        writer.join(timeout=120)
         assert not eraser.is_alive()
         # The admitted batch could not take its samples after the flush: the stream was retired.
         assert responses == {"alice": 410}

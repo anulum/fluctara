@@ -874,7 +874,7 @@ def test_real_s3_compatible_export_restores_entitled_download(
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
 
 
 def test_recovery_verify_cli_refuses_mismatched_plan_digest(

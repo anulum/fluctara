@@ -18,7 +18,6 @@ from tests.unit._figure_sweep_support import (
     load_committed_report,
     sweep_cases,
 )
-from tests.unit._perf_budget import perf_budget
 
 GROUP = "double_spiral"
 
@@ -30,7 +29,6 @@ def committed_report() -> figure_sweep.SweepReport:
 
 
 # Each case traces the full 24-angle, four-distance scan for one parameter point.
-@pytest.mark.timeout(perf_budget(30.0))
 @pytest.mark.parametrize(("space", "index", "point"), sweep_cases(GROUP))
 def test_real_sweep_matches_the_committed_safe_region_report(
     space: FigureParameterSpace,

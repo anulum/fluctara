@@ -177,7 +177,7 @@ def test_deletion_races_preserve_one_committed_outcome(
         """Race deletion or revision from an independently observed project head."""
         with Session(engine) as db:
             assert StudioStore(db).get("owner", first.project_id).revision == 1
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=120)
             try:
                 if operation == "delete":
                     delete_studio_project(

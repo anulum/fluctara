@@ -67,7 +67,7 @@ def test_last_unit_and_dispatch_are_atomic_between_connections(
 
     def admit(index: int) -> tuple[str, str | None] | None:
         """Submit a public ledger operation after both connections reach the barrier."""
-        barrier.wait(timeout=5)
+        barrier.wait(timeout=120)
         ledger = ledgers[index]
         try:
             row = ledger.reserve(intent("same" if same_intent else str(index)), now=110)
@@ -209,7 +209,7 @@ def test_processes_share_window_and_last_unit_after_restart(tmp_path: Path) -> N
     with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
         first = pool.submit(_process_admission, path, "first")
         second = pool.submit(_process_admission, path, "second")
-        outcomes = [first.result(timeout=30), second.result(timeout=30)]
+        outcomes = [first.result(timeout=120), second.result(timeout=120)]
     assert {window for window, _ in outcomes} == {(100, 86500)}
     assert sum(admitted for _, admitted in outcomes) == 1
     ledger = ResourceLedger(path)

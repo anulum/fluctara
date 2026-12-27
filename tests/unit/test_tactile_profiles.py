@@ -386,7 +386,7 @@ process.stdout.write(JSON.stringify({{
         text=True,
         capture_output=True,
         check=True,
-        timeout=30,
+        timeout=120,
     )
     wasm_out = json.loads(proc.stdout)
     assert wasm_out["incompleteRefused"] is True

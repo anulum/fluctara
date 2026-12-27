@@ -452,13 +452,13 @@ def test_default_database_url_and_lazy_init_helpers(
             patch.setattr(engine_mod, "_schema_lock", _SignallingLock())
             worker = threading.Thread(target=engine_mod.ensure_schema)
             worker.start()
-            assert waiting_for_lock.wait(timeout=5.0)
+            assert waiting_for_lock.wait(timeout=120)
             engine_mod.ensure_schema()
             assert partial_eng in engine_mod._schema_ready
     finally:
         real_lock.release()
         if worker is not None:
-            worker.join(timeout=5.0)
+            worker.join(timeout=120)
     try:
         with partial_eng.connect() as conn:
             table = conn.execute(

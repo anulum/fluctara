@@ -164,7 +164,7 @@ def test_module_import_defers_numpy_stack() -> None:
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"before": False, "after": False}

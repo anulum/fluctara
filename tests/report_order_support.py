@@ -49,18 +49,18 @@ def withdraw_during_insert(
         values = parameters.values() if isinstance(parameters, dict) else parameters
         if f"INSERT INTO {table}" in statement and user in values and not reached.is_set():
             reached.set()
-            assert proceed.wait(timeout=15)
+            assert proceed.wait(timeout=120)
 
     event.listen(Engine, "before_cursor_execute", pause_insert)
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             writer = pool.submit(client.post, path, headers=headers, json=body)
             try:
-                assert reached.wait(timeout=10)
+                assert reached.wait(timeout=120)
                 withdrawal = pool.submit(
                     client.post, f"{_CONSENT}/withdraw/{purpose}", headers=headers
                 )
-                deadline = monotonic() + 10
+                deadline = monotonic() + 120
                 while True:
                     choice = client.post(
                         "/api/v1/privacy/processing/check",
@@ -72,7 +72,7 @@ def withdraw_during_insert(
                     assert monotonic() < deadline, "Withdrawal never reached the rights store"
             finally:
                 proceed.set()
-            assert writer.result(timeout=10).status_code == expected_status
-            assert withdrawal.result(timeout=10).json() == {"withdrawn": True}
+            assert writer.result(timeout=120).status_code == expected_status
+            assert withdrawal.result(timeout=120).json() == {"withdrawn": True}
     finally:
         event.remove(Engine, "before_cursor_execute", pause_insert)

@@ -67,7 +67,7 @@ def test_racing_completions(owner: TestClient) -> None:
 
     def submit(minutes: int) -> tuple[int, int]:
         """Race a short report against a qualifying report."""
-        barrier.wait(timeout=10)
+        barrier.wait(timeout=120)
         response = owner.post(
             url, params={"duration_minutes": minutes, "frequency_lock_percent": minutes}
         )

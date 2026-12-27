@@ -199,7 +199,7 @@ print(row.operation_id)
         ],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
         env={**os.environ, "FLUCTARA_PHI_ENCRYPTION_KEY": KEY},
     )

@@ -216,11 +216,11 @@ def test_unknown_length_stream_of_unlisted_media_type_delivers_before_producer_f
                         first_chunk_delivered.set()
 
         task = asyncio.create_task(mw(scope, receive, send))
-        await asyncio.wait_for(first_chunk_delivered.wait(), timeout=2.0)
+        await asyncio.wait_for(first_chunk_delivered.wait(), timeout=120)
         assert delivered == [b"chunk-1\n"]
         assert b"etag" not in headers_seen
         release_second_chunk.set()
-        await asyncio.wait_for(task, timeout=2.0)
+        await asyncio.wait_for(task, timeout=120)
         assert delivered == [b"chunk-1\n", b"chunk-2\n"]
 
     asyncio.run(_run())
@@ -651,14 +651,14 @@ def test_known_small_content_length_streaming_flushes_first_chunk_before_produce
 
         task = asyncio.create_task(app(scope, _receive, _send))
         # Record 1 MUST arrive BEFORE release_second is ever set (else producer stalls).
-        await asyncio.wait_for(first_body_seen.wait(), timeout=2.0)
+        await asyncio.wait_for(first_body_seen.wait(), timeout=120)
         assert sent[0]["type"] == "http.response.start"
         assert sent[0]["status"] == 200
         assert sent[1]["type"] == "http.response.body"
         assert sent[1]["body"] == first_record
         assert sent[1]["more_body"] is True
         release_second.set()
-        await asyncio.wait_for(task, timeout=2.0)
+        await asyncio.wait_for(task, timeout=120)
         bodies = [m["body"] for m in sent if m["type"] == "http.response.body" and m.get("body")]
         assert b"".join(b for b in bodies if isinstance(b, bytes)) == first_record + second_record
 

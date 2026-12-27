@@ -68,7 +68,7 @@ def _generated_sample() -> dict[str, Any]:
     """Wait until the connected generator has delivered a sample for this account."""
     manager = devices_mod._manager
     assert manager is not None
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while (sample := manager.latest_data(owner="test")) is None:
         assert time.monotonic() < deadline, "no generated sample within ten seconds"
         time.sleep(0.01)

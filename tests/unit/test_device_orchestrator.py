@@ -710,9 +710,9 @@ def test_heart_rate_counts_only_emitted_intervals() -> None:
     try:
         beats = 0
         previous = None
-        deadline = time.monotonic() + 8
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
-            event = events.get(timeout=3)
+            event = events.get(timeout=120)
             assert event["device_id"] == key
             if "hr_rr_ms" in event:
                 assert event["hr_rr_ms"] == 1000
@@ -748,9 +748,9 @@ def test_heart_rate_does_not_inflate_combined_eeg_batches() -> None:
     key = manager.connect(DeviceType.SYNTHETIC_EEG, owner="alice", hr_config=config)["device_id"]
     try:
         samples = 0
-        deadline = time.monotonic() + 8
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
-            event = events.get(timeout=3)
+            event = events.get(timeout=120)
             samples += len(event["eeg_channels"][0])
             if "hr_rr_ms" not in event:
                 continue

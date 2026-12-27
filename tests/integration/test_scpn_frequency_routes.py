@@ -113,7 +113,7 @@ def test_layers_frequency_band_includes_canonical_names(
             call_no = len(calls)
         if call_no == 1:
             first_entered.set()
-            assert release_first.wait(timeout=5.0)
+            assert release_first.wait(timeout=120)
         return real_store_cls()
 
     def _run_a() -> None:
@@ -128,10 +128,10 @@ def test_layers_frequency_band_includes_canonical_names(
     thread_b = threading.Thread(target=_run_b, name="scpn-store-b")
     try:
         thread_a.start()
-        assert first_entered.wait(timeout=5.0)
+        assert first_entered.wait(timeout=120)
         thread_b.start()
-        assert b_started.wait(timeout=5.0)
-        deadline = time.monotonic() + 5.0
+        assert b_started.wait(timeout=120)
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             fb = sys._current_frames().get(thread_b.ident or -1)
             if not thread_b.is_alive() or (fb is not None and fb.f_code.co_name == "_get_store"):
@@ -139,8 +139,8 @@ def test_layers_frequency_band_includes_canonical_names(
             time.sleep(0.001)
         time.sleep(0.02)
         release_first.set()
-        thread_a.join(timeout=5.0)
-        thread_b.join(timeout=5.0)
+        thread_a.join(timeout=120)
+        thread_b.join(timeout=120)
         assert not thread_a.is_alive()
         assert not thread_b.is_alive()
         assert len(calls) == 1
@@ -149,7 +149,7 @@ def test_layers_frequency_band_includes_canonical_names(
         release_first.set()
         for worker in (thread_a, thread_b):
             if worker.is_alive():
-                worker.join(timeout=5.0)
+                worker.join(timeout=120)
         scpn_mod._store = saved_store
 
 

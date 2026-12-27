@@ -89,7 +89,7 @@ def test_acquire_lsl_profile_window_live_outlet_scaling_and_clock_sync() -> None
         window = acquire_lsl_profile_window(source_id, sample_count=4, timeout_s=3.0)
     finally:
         stop.set()
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)
 
     assert window.stream.matched_profile_id == "brain_products_liveamp"
     assert window.clock_uncertainty_ns == MIN_CLOCK_UNCERTAINTY_NS
@@ -159,7 +159,7 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
             acquire_lsl_profile_window(mismatch_id, sample_count=1, timeout_s=2.0)
     finally:
         stop_m.set()
-        t_m.join(timeout=2.0)
+        t_m.join(timeout=120)
 
     # Non-finite sample value refused fail closed
     nan_id = f"fluctara-nan-{uuid4().hex[:10]}"
@@ -185,7 +185,7 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
             acquire_lsl_profile_window(nan_id, sample_count=1, timeout_s=2.0)
     finally:
         stop_n.set()
-        t_n.join(timeout=2.0)
+        t_n.join(timeout=120)
 
 
 def test_lsl_profiles_rest_routes_auth_automap_and_refusals() -> None:

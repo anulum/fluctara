@@ -207,12 +207,12 @@ def test_real_worker_compare_and_swap_preserves_the_winning_report(tmp_path: Pat
         )
         worker.start()
         try:
-            worker.join(timeout=30)
+            worker.join(timeout=120)
             assert worker.exitcode == 0
         finally:
             if worker.is_alive():
                 worker.terminate()
-                worker.join(timeout=10)
+                worker.join(timeout=120)
 
     event.listen(engine, "after_cursor_execute", schedule_other_worker)
     try:

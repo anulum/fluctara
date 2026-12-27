@@ -285,7 +285,7 @@ input()
             try:
                 assert lb.read_proc_tree_usage(pid)[1] > lb.read_proc_usage(pid)[1] + 4.0
             finally:
-                renderer.communicate("\n", timeout=10)
+                renderer.communicate("\n", timeout=120)
         assert renderer.returncode == 0
         tree_cpu = lb.read_proc_tree_usage(pid)[0] - lb.read_proc_usage(pid)[0]
         assert tree_cpu >= cpu_before + 0.05

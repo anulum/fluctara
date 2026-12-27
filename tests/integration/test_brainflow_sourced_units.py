@@ -69,7 +69,7 @@ from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 
-WAIT_S = 10.0
+WAIT_S = 120.0
 CAPTURE_FIXTURE = Path(__file__).parents[1] / "fixtures/device_session_capture_v1.json"
 IMPEDANCE = "electrode.impedance"
 BATTERY = "device.battery_charge"

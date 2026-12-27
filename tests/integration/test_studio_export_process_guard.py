@@ -53,7 +53,7 @@ input()
             assert ready and child.stdout.readline().strip() == guard.identity
         except BaseException:
             child.kill()
-            child.communicate(timeout=15)
+            child.communicate(timeout=120)
             raise
     try:
         with (
@@ -64,7 +64,7 @@ input()
         assert child.poll() is None
     finally:
         child.kill()
-        child.communicate(timeout=15)
+        child.communicate(timeout=120)
     with resource_worker_guard(path, exclusive=True) as recovered:
         assert recovered == guard.identity
 

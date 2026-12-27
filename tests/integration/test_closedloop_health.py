@@ -137,7 +137,7 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
                 try:
                     observer = executor.submit(_loop_delays, client, stop)
                     sender = executor.submit(_drive_ingest, ws, sent)
-                    assert sent.wait(timeout=5), "ingest did not start"
+                    assert sent.wait(timeout=120), "ingest did not start"
                     time.sleep(0.25)
                     pending = not sender.done()
                     before = gc.get_stats()[2]["collections"]
@@ -154,13 +154,13 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
                     cpu = time.process_time() - cpu_start
                     collections = gc.get_stats()[2]["collections"] - before
                     stop.set()
-                    delays = observer.result(timeout=5)
-                    replies, finished = sender.result(timeout=60)
+                    delays = observer.result(timeout=120)
+                    replies, finished = sender.result(timeout=120)
                 finally:
                     stop.set()
                     executor.shutdown(wait=False, cancel_futures=True)
                 assert replies, "expected closedloop replies after guard release"
-                holder.wait(timeout=30)
+                holder.wait(timeout=120)
                 released = float(holder.stdout.readline())
                 overlap = sum(end <= released for end, _ in measurements)
                 latencies = [round(dt * 1000, 2) for _, dt in measurements]

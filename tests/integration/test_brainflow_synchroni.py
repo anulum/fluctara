@@ -67,7 +67,7 @@ def test_file_preserves_row_identity_without_a_live_path(
     reader.connect()
     try:
         reader.start_stream(frames.append)
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 120
         while not frames and time.monotonic() < deadline:
             time.sleep(0.01)
     finally:

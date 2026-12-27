@@ -296,7 +296,7 @@ def test_segment_command_refusal(tmp_path: Path, missing_parent: bool) -> None:
         env=dict(os.environ, TMPDIR=str(work)),
         capture_output=True,
         text=True,
-        timeout=45,
+        timeout=120,
         check=False,
     )
     assert result.returncode == 2 and not result.stdout

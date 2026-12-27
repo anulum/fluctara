@@ -265,7 +265,7 @@ def test_real_lsl_pupil_core_labelled_streams_and_neon_refusal(
         assert res_core.tonic_pupil_dilation_index > 0.65
     finally:
         core_stop.set()
-        t1.join(timeout=2.0)
+        t1.join(timeout=120)
 
     # 2. Unnamed labelled SI-metre stream resolved by unique stream_type
     unique_type = f"GazeLocal_{uuid.uuid4().hex[:8]}"
@@ -304,7 +304,7 @@ def test_real_lsl_pupil_core_labelled_streams_and_neon_refusal(
         assert res_unnamed.tonic_pupil_dilation_index < 0.5
     finally:
         unnamed_stop.set()
-        t2.join(timeout=2.0)
+        t2.join(timeout=120)
 
     # 3. Pupil Labs Neon 2-ch pixel relay (pupil-labs/lsl-relay da699cf9) -> OcularLslSchemaError
     neon_name = f"fluctara-pupil-neon-{uuid.uuid4().hex[:8]}"

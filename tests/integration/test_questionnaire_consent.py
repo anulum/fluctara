@@ -145,16 +145,16 @@ def test_withdrawal_removes_a_write_already_past_consent(
             and not reached.is_set()
         ):
             reached.set()
-            assert proceed.wait(timeout=12)
+            assert proceed.wait(timeout=120)
 
     event.listen(Engine, "before_cursor_execute", pause_insert)
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             writer = pool.submit(client.post, _RESPONSES, headers=headers, json=_BODY)
             try:
-                assert reached.wait(timeout=10)
+                assert reached.wait(timeout=120)
                 withdrawal = pool.submit(client.post, _WITHDRAW, headers=headers)
-                deadline = monotonic() + 10
+                deadline = monotonic() + 120
                 while True:
                     decision = client.post(
                         "/api/v1/privacy/processing/check",
@@ -166,8 +166,8 @@ def test_withdrawal_removes_a_write_already_past_consent(
                     assert monotonic() < deadline, "The choice was never withdrawn"
             finally:
                 proceed.set()
-            assert writer.result(timeout=10).status_code == 200
-            assert withdrawal.result(timeout=10).json() == {"withdrawn": True}
+            assert writer.result(timeout=120).status_code == 200
+            assert withdrawal.result(timeout=120).json() == {"withdrawn": True}
     finally:
         event.remove(Engine, "before_cursor_execute", pause_insert)
     grant_biometrics(user)

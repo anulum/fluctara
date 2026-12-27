@@ -86,7 +86,7 @@ def _switching_provider(first: bytes) -> Iterator[tuple[str, dict[str, bytes]]]:
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
 
 
 _NO_SUBSCRIPTION = json.dumps({"id": "customer-1", "active_subscriptions": []}).encode()
@@ -215,10 +215,10 @@ def test_an_answer_in_flight_during_an_invalidation_is_not_kept(
         monkeypatch.setattr(billing, "_engine", engine)
         reader = Thread(target=engine.get_subscription, args=(_USER,), daemon=True)
         reader.start()
-        assert entered.wait(timeout=5)
+        assert entered.wait(timeout=120)
         engine.invalidate_subscription(_USER)
         release.set()
-        reader.join(timeout=5)
+        reader.join(timeout=120)
         assert not reader.is_alive()
         engine.get_subscription(_USER)
     assert len(requests) == 2
@@ -265,7 +265,7 @@ def _failing_provider(
         def do_GET(self) -> None:
             if mode["fail"]:
                 entered.set()
-                release.wait(timeout=5)
+                release.wait(timeout=120)
                 self.send_response(503)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -288,7 +288,7 @@ def _failing_provider(
         release.set()
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
 
 
 def test_an_outage_read_in_flight_during_an_invalidation_serves_nothing(
@@ -312,10 +312,10 @@ def test_an_outage_read_in_flight_during_an_invalidation_serves_nothing(
 
         reader = Thread(target=read, daemon=True)
         reader.start()
-        assert entered.wait(timeout=5)
+        assert entered.wait(timeout=120)
         engine.invalidate_subscription(_USER)
         release.set()
-        reader.join(timeout=5)
+        reader.join(timeout=120)
         assert not reader.is_alive()
     assert "answer" not in outcome
     assert isinstance(outcome["error"], BillingProviderError)

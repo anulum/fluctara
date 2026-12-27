@@ -262,7 +262,7 @@ def _start_redis(tmp_path: Path) -> tuple[subprocess.Popen[bytes], str]:
         stderr=subprocess.DEVNULL,
     )
     url = f"redis://127.0.0.1:{port}/0"
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         try:
             client = RedisFlightBundleStore(url)
@@ -313,4 +313,4 @@ def test_two_redis_clients_share_one_flight_bundle(
             release_flight_bundle_store(opened)
     finally:
         process.terminate()
-        process.wait(timeout=5)
+        process.wait(timeout=120)

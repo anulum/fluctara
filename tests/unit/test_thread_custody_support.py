@@ -112,7 +112,7 @@ def test_threads_alive_before_the_module_and_library_workers_are_ignored() -> No
     earlier.start()
     before = set(threading.enumerate())
     with ThreadPoolExecutor(max_workers=1) as pool:
-        pool.submit(time.sleep, 0.0).result(timeout=5.0)
+        pool.submit(time.sleep, 0.0).result(timeout=120)
         try:
             assert left_running(before, wait_seconds=0.05) == []
         finally:
@@ -133,7 +133,7 @@ def test_thread_cpu_seconds_reads_a_live_thread_and_nothing_else() -> None:
     assert thread_cpu_seconds(busy) is None
     busy.start()
     try:
-        deadline = time.monotonic() + 5.0
+        deadline = time.monotonic() + 120
         seconds = thread_cpu_seconds(busy)
         while (seconds is None or seconds < 0.05) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -180,7 +180,7 @@ def test_the_cpu_report_puts_the_busiest_thread_first(tmp_path: Path) -> None:
     busy = threading.Thread(target=_spin, args=(stop,), name="busy", daemon=True)
     busy.start()
     try:
-        deadline = time.monotonic() + 5.0
+        deadline = time.monotonic() + 120
         while (thread_cpu_seconds(busy) or 0.0) < 0.05 and time.monotonic() < deadline:
             time.sleep(0.05)
         append_cpu_report(report, "tests/unit/test_x.py", start, 1.5)

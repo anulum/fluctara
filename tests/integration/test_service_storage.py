@@ -63,7 +63,7 @@ def _configure(home: Path, patch: pytest.MonkeyPatch) -> None:
 def _ready(client: TestClient) -> None:
     """Wait for the first successful poll and verify both live HTTP probes."""
     assert client.get("/live").status_code == 200
-    end = time.monotonic() + 10
+    end = time.monotonic() + 120
     response = client.get("/ready")
     while response.status_code == 503 and time.monotonic() < end:
         time.sleep(0.025)

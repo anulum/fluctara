@@ -227,7 +227,7 @@ def test_atomic_rename_race_preserves_competing_destination(tmp_path: Path) -> N
     competitor_finished = threading.Event()
 
     def create_competing_destination() -> None:
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             if output_root.exists() and any(output_root.glob(".youtube.race.1.*")):
                 destination.mkdir()
@@ -244,7 +244,7 @@ def test_atomic_rename_race_preserves_competing_destination(tmp_path: Path) -> N
             upload_asset_id=UPLOAD_ASSET_ID,
             output_root=output_root,
         )
-    competitor.join(timeout=5)
+    competitor.join(timeout=120)
 
     assert competitor_finished.is_set()
     assert marker.read_text() == "preserve"

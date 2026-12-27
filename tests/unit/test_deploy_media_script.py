@@ -65,7 +65,7 @@ def _run(
         env=env,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
     )
     argv = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else None

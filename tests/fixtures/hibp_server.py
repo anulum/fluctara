@@ -73,7 +73,7 @@ def run_hibp_server(
         )
     finally:
         server.shutdown()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         server.server_close()
 
 

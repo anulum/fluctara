@@ -128,7 +128,7 @@ def test_store_resets_during_a_running_lifespan_never_meet_a_drain() -> None:
     The crash this replays needed a drain on the shared connection at the moment of a reset.
     """
     with TestClient(create_app()) as client:
-        end = time.monotonic() + 1.5
+        end = time.monotonic() + 120
         resets = 0
         while time.monotonic() < end:
             auth.reset_user_store()

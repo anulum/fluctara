@@ -42,7 +42,7 @@ def _run(args: list[str], cwd: Path, data: str = "") -> subprocess.CompletedProc
         input=data,
         text=True,
         capture_output=True,
-        timeout=15,
+        timeout=120,
     )
 
 

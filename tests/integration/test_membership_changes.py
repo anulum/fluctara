@@ -250,11 +250,11 @@ def test_a_slow_provider_does_not_stop_the_other_requests(member: Member) -> Non
     member.polar.answers.clear()
     with member.client, ThreadPoolExecutor(max_workers=1) as pool:
         refund = pool.submit(_refund, member)
-        assert member.polar.asked.wait(timeout=60)
+        assert member.polar.asked.wait(timeout=120)
         assert member.client.get("/api/v1/billing/mode").status_code == 200
         assert not refund.done(), "the other request had to wait for the provider"
         member.polar.answers.set()
-        assert refund.result(timeout=60).json()["action"] == "refunded_membership_ended"
+        assert refund.result(timeout=120).json()["action"] == "refunded_membership_ended"
 
 
 @pytest.mark.parametrize(

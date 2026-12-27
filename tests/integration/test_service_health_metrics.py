@@ -169,7 +169,7 @@ def test_db_pool_instrumentation_measures_checked_out_overflow_and_wait(tmp_path
             worker.start()
             time.sleep(0.06)
             conn2.close()
-            worker.join(timeout=3.0)
+            worker.join(timeout=120)
             assert waited_ok == [True]
         finally:
             conn1.close()

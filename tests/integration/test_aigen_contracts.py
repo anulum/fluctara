@@ -142,7 +142,7 @@ def test_account_limits_with_competing_writers(account: tuple[TestClient, str]) 
         ("generate", request.model_dump()),
         ("outcomes", outcome.model_dump()),
     ]:
-        barrier = Barrier(6, timeout=15)
+        barrier = Barrier(6, timeout=120)
 
         def submit(
             index: int,

@@ -448,7 +448,7 @@ class TestEvidenceFrameStoreOnTimescale:
                     backup_root=tmp_path / "backup",
                     require_timescale=True,
                 )
-                deadline = time.monotonic() + 15
+                deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:
                     with Session(pg_engine) as check:
                         receipt = check.get(EvidenceMigrationRecord, migration_id)
@@ -554,8 +554,8 @@ def test_import_holds_bound_consent_until_commit(plain_pg_engine: Engine) -> Non
         def observe_wait(session: Session) -> None:
             """Check the specific blocking pair while the first transaction is open."""
             withdrawal = pool.submit(withdraw)
-            pid = writer.get(timeout=5)
-            deadline = time.monotonic() + 8
+            pid = writer.get(timeout=120)
+            deadline = time.monotonic() + 120
             probe = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
             while time.monotonic() < deadline:
                 if session.scalar(probe, {"pid": pid}):
@@ -584,7 +584,7 @@ def test_import_holds_bound_consent_until_commit(plain_pg_engine: Engine) -> Non
             assert submit("first") == bound
         finally:
             event.remove(importing, "before_commit", observe_wait)
-        assert waiting[0].result(timeout=15)
+        assert waiting[0].result(timeout=120)
         for key in ("first", "late"):
             with pytest.raises(ConsentMissing):
                 submit(key)

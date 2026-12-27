@@ -76,7 +76,7 @@ def journey_site_url() -> Iterator[str]:
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         assert not thread.is_alive()
 
 

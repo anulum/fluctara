@@ -179,4 +179,4 @@ def test_provider_outage_is_consistent(client: TestClient, monkeypatch: pytest.M
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=2)
+        thread.join(timeout=120)

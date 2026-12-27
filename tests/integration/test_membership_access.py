@@ -168,7 +168,7 @@ def test_independent_grant_survives_provider_failure(
         user_store_provider.reset_user_store()
         server.shutdown()
         server.server_close()
-        thread.join(timeout=2)
+        thread.join(timeout=120)
 
 
 def test_grant_requires_verified_account_email(

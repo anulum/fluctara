@@ -88,7 +88,7 @@ def _create_worker(
     engine = create_engine(url, poolclass=NullPool)
     try:
         with Session(engine) as db:
-            barrier.wait(timeout=15)
+            barrier.wait(timeout=120)
             try:
                 revision = EvidenceFindingStore(db, integrity_key=KEY).create(
                     owner,
@@ -115,7 +115,7 @@ def _revision_worker(
     try:
         current = EvidenceFindingRevision.model_validate(current_payload)
         with Session(engine) as db:
-            barrier.wait(timeout=15)
+            barrier.wait(timeout=120)
             try:
                 EvidenceFindingStore(db, integrity_key=KEY).revise(
                     owner,
@@ -141,9 +141,9 @@ def _run_processes(target: Any, arguments: list[tuple[Any, ...]]) -> list[Any]:
     for process in processes:
         process.start()
     for process in processes:
-        process.join(timeout=30)
+        process.join(timeout=120)
         assert process.exitcode == 0
-    return [results.get(timeout=5) for _process in processes]
+    return [results.get(timeout=120) for _process in processes]
 
 
 def test_schema_and_concurrent_idempotent_create(pg_engine: Engine) -> None:

@@ -72,7 +72,7 @@ def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PrivacyS
     try:
         yield PrivacyStores(runtime, ledger, results, jobs, worker)
     finally:
-        assert worker.stop(cancel=True, timeout=15)
+        assert worker.stop(cancel=True, timeout=120)
         jobs.close()
         results.close()
         ledger.close()
@@ -190,7 +190,7 @@ def test_erasure_stops_actual_running_child_and_never_refunds_before_confirmatio
     """An erasure fence requests cancellation while the real child keeps worker custody."""
     running = reserve(stores, "running", duration=300.0)
     assert stores.worker.notify()
-    deadline = time.monotonic() + 8
+    deadline = time.monotonic() + 120
     while stores.jobs.job("owner", running).state == "queued" and time.monotonic() < deadline:
         time.sleep(0.01)
     assert stores.jobs.job("owner", running).state == "running"
@@ -199,7 +199,7 @@ def test_erasure_stops_actual_running_child_and_never_refunds_before_confirmatio
     )
     assert result.status == ComponentStatus.RETAINED
     assert stores.jobs.cancellation_requested("owner", running)
-    assert stores.worker.stop(cancel=True, timeout=10)
+    assert stores.worker.stop(cancel=True, timeout=120)
     assert stores.jobs.job("owner", running).state == "cancelled"
     assert stores.ledger.usage("owner", "exports", now=100).started == 0
 

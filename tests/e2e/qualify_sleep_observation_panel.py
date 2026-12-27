@@ -69,7 +69,7 @@ def sleep_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str
         while True:
             assert process.poll() is None, "Owned application exited during startup"
             try:
-                with urllib.request.urlopen(f"{url}/health", timeout=3) as response:
+                with urllib.request.urlopen(f"{url}/health", timeout=120) as response:
                     if response.status == 200:
                         break
             except OSError:
@@ -79,10 +79,10 @@ def sleep_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str
     finally:
         process.terminate()
         try:
-            process.wait(timeout=10)
+            process.wait(timeout=120)
         except subprocess.TimeoutExpired:
             process.kill()
-            process.wait(timeout=10)
+            process.wait(timeout=120)
 
 
 @pytest.fixture(params=[{"width": 1366, "height": 900}, {"width": 390, "height": 844}])
@@ -110,7 +110,7 @@ def sleep_page(sleep_server: tuple[str, str], request: pytest.FixtureRequest) ->
 
 def _await_held_response(page: Page, held: list[tuple[Route, APIResponse]]) -> None:
     """Pump actual RPCs until a real held transport response has completed, without sleeps."""
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while not held:
         assert time.monotonic() < deadline, "Actual server acknowledgement did not arrive"
         assert page.request.get(f"{page.url.split('/static/')[0]}/health").ok

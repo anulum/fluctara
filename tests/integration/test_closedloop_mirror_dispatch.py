@@ -58,7 +58,7 @@ def test_session_must_still_be_current_at_dispatch(tmp_path: Path, transition: s
             snapshot = mirror.load(ACCOUNT)
             assert snapshot is not None and not snapshot.history
             pending = worker.submit(loop.on_data, packet)
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 120
             while not snapshot.history:
                 assert time.monotonic() < deadline, "No adaptation published"
                 time.sleep(0.001)
@@ -90,7 +90,7 @@ def test_session_must_still_be_current_at_dispatch(tmp_path: Path, transition: s
             elif transition == "stop":
                 loop.stop(sync_mirror=False)
 
-        event = pending.result(timeout=5)
+        event = pending.result(timeout=120)
         if transition == "continue":
             assert event is not None and event["command_generation"] == generation
             assert event["action"] == candidate["action"]

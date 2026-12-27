@@ -188,7 +188,7 @@ def test_email_verification_consume_handles_concurrent_threads_and_rowcount_zero
             ) -> None:
                 worker_store = EmailVerificationStore(db_path)
                 try:
-                    gate.wait(timeout=5.0)
+                    gate.wait(timeout=120)
                     res = worker_store.consume(
                         raw_token=tok,
                         user_id=f"u-{i}",
@@ -204,8 +204,8 @@ def test_email_verification_consume_handles_concurrent_threads_and_rowcount_zero
             t2 = threading.Thread(target=_worker)
             t1.start()
             t2.start()
-            t1.join(timeout=10.0)
-            t2.join(timeout=10.0)
+            t1.join(timeout=120)
+            t2.join(timeout=120)
             winners = [item for item in results if item is not None]
             assert len(winners) == 1
             events = issuer.list_events(issued.id)

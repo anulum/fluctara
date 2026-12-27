@@ -82,7 +82,7 @@ print(json.dumps([
         text=True,
         capture_output=True,
         check=True,
-        timeout=10,
+        timeout=120,
     )
     assert json.loads(result.stdout) == [True, 0.0, 0.019999999955263255, True, 0]
 

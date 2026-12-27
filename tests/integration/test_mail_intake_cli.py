@@ -101,7 +101,7 @@ def _server_context(directory: Path, monkeypatch: pytest.MonkeyPatch) -> ssl.SSL
         ],
         check=True,
         capture_output=True,
-        timeout=20,
+        timeout=120,
     )
     monkeypatch.setenv("SSL_CERT_FILE", str(cert))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -154,7 +154,7 @@ def test_verified_imap_intake(
                 )
                 == 0
             )
-            server.result(timeout=10)
+            server.result(timeout=120)
         assert "Ingested inbound events: 1" in capsys.readouterr().out
         (event,) = get_inbound_mail_store().list_events()
         assert event["mailbox_role"] == "support"

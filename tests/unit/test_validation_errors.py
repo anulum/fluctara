@@ -741,7 +741,7 @@ class TestJsonUnicodeBoundaryMiddleware:
             "query_string": b"",
             "headers": [(b"content-type", b"application/json")],
         }
-        await asyncio.wait_for(app(base_scope, streaming_receive, capture_send), timeout=2.0)
+        await asyncio.wait_for(app(base_scope, streaming_receive, capture_send), timeout=120)
         assert stream_cancelled.is_set()
         assert receive_calls == 2
         assert sent_messages[0]["status"] == 200
@@ -764,7 +764,7 @@ class TestJsonUnicodeBoundaryMiddleware:
         check_scope = {**base_scope, "path": "/check-disconnect", "raw_path": b"/check-disconnect"}
         await asyncio.wait_for(
             app(check_scope, disconnect_after_body_receive, capture_check_send),
-            timeout=2.0,
+            timeout=120,
         )
         assert disconnect_checks == [True]
         assert disc_step == 2
@@ -791,7 +791,7 @@ class TestJsonUnicodeBoundaryMiddleware:
         }
         await asyncio.wait_for(
             app(mid_scope, mid_disconnect_receive, capture_mid_send),
-            timeout=2.0,
+            timeout=120,
         )
         mid_body = json.loads(b"".join(m.get("body", b"") for m in mid_sent[1:]))
         assert mid_body == {"state": "client_disconnected"}

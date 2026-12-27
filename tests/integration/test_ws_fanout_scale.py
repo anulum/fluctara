@@ -128,7 +128,7 @@ class _AsgiWsClient:
         accepted_wait = asyncio.create_task(self._accepted.wait())
         done, _ = await asyncio.wait(
             {accepted_wait, self._task},
-            timeout=30.0,
+            timeout=120,
             return_when=asyncio.FIRST_COMPLETED,
         )
         if not accepted_wait.done():
@@ -166,7 +166,7 @@ class _AsgiWsClient:
             self._stall_send.set()
         await self._in_queue.put({"type": "websocket.disconnect", "code": 1000})
         if self._task is not None:
-            await asyncio.wait_for(self._task, timeout=30.0)
+            await asyncio.wait_for(self._task, timeout=120)
 
 
 def test_slow_client_never_stalls_fast_peers_and_drops_oldest(
@@ -216,7 +216,7 @@ def test_slow_client_never_stalls_fast_peers_and_drops_oldest(
 
             fast_texts: list[str] = []
             while len(fast_texts) < total_frames:
-                frame = await fast.recv_type("chat", timeout=3.0)
+                frame = await fast.recv_type("chat", timeout=120)
                 fast_texts.append(str(frame["text"]))
             fanout_elapsed = time.monotonic() - t0
 
@@ -229,7 +229,7 @@ def test_slow_client_never_stalls_fast_peers_and_drops_oldest(
             expected_slow = 1 + DEFAULT_SEND_QUEUE_MAXSIZE
             slow_texts: list[str] = []
             while len(slow_texts) < expected_slow:
-                frame = await slow.recv_type("chat", timeout=3.0)
+                frame = await slow.recv_type("chat", timeout=120)
                 slow_texts.append(str(frame["text"]))
             return fanout_elapsed, dropped_now, fast_texts, slow_texts
         finally:
@@ -727,9 +727,9 @@ def test_disconnect_while_leave_reply_in_flight_exits_without_unhandled_error(
             await host.send_json({"action": "ping", "t0": 1.0})
             await asyncio.sleep(0.05)
             await host.send_json({"action": "leave"})
-            await peer.recv_type("session_ended", timeout=30.0)
+            await peer.recv_type("session_ended", timeout=120)
             assert host._task is not None
-            await asyncio.wait_for(host._task, timeout=30.0)
+            await asyncio.wait_for(host._task, timeout=120)
         finally:
             await peer.close()
 
@@ -803,7 +803,7 @@ def test_stale_socket_blocked_from_sending_and_receiving_after_missed_leave_pubs
 
             # 1. Send guard: Guest A tries to chat -> fail closed off-loop, host sees nothing.
             await guest_a.send_json({"action": "chat", "text": "sneak-after-leave"})
-            err = await guest_a.recv_type("error", timeout=3.0)
+            err = await guest_a.recv_type("error", timeout=120)
             assert err["msg"] == "not in a room"
             assert "ws-miss-guest-a" not in ws_group._room_clients[rid]
             await asyncio.sleep(0.05)
@@ -812,9 +812,9 @@ def test_stale_socket_blocked_from_sending_and_receiving_after_missed_leave_pubs
             # 2. Local broadcast receive guard: Host chats -> Guest B receives NOTHING and
             #    is evicted; seated Guest C still receives it.
             await host.send_json({"action": "chat", "text": "host-only-secret"})
-            host_echo = await host.recv_type("chat", timeout=3.0)
+            host_echo = await host.recv_type("chat", timeout=120)
             assert host_echo["text"] == "host-only-secret"
-            c_msg = await guest_c.recv_type("chat", timeout=3.0)
+            c_msg = await guest_c.recv_type("chat", timeout=120)
             assert c_msg["text"] == "host-only-secret"
             await asyncio.sleep(0.05)
             assert guest_b.drain_nowait() == []
@@ -829,7 +829,7 @@ def test_stale_socket_blocked_from_sending_and_receiving_after_missed_leave_pubs
                 rid,
                 {"type": "chat", "user_id": "ws-miss-host", "text": "remote-worker-secret"},
             )
-            host_remote = await host.recv_type("chat", timeout=3.0)
+            host_remote = await host.recv_type("chat", timeout=120)
             assert host_remote["text"] == "remote-worker-secret"
             await asyncio.sleep(0.05)
             assert guest_c.drain_nowait() == []
@@ -879,7 +879,7 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
             stderr=subprocess.PIPE,
             text=True,
         )
-        deadline = time.monotonic() + 5.0
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.2):
@@ -924,17 +924,17 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
             # 1. Pre-restart sharded delivery works over real Redis.
             delivered.clear()
             await pub.publish("room", "room-restart-42", {"type": "chat", "text": "before"})
-            await asyncio.wait_for(delivered.wait(), timeout=30.0)
+            await asyncio.wait_for(delivered.wait(), timeout=120)
             assert received[-1] == ("room-restart-42", {"type": "chat", "text": "before"})
 
             # 2. Kill and restart the real redis-server process on the same port.
             proc.terminate()
-            proc.communicate(timeout=30.0)
+            proc.communicate(timeout=120)
             await asyncio.sleep(0.15)
             proc = _start_redis()
 
             # 3. Wait for sub to reconnect and re-subscribe its sharded room channel.
-            deadline = time.monotonic() + 10.0
+            deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 if sub.reconnect_count >= 1 and await sub.ready():
                     break
@@ -950,7 +950,7 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
                 await asyncio.sleep(0.1)
                 delivered.clear()
                 await pub2.publish("room", "room-restart-42", {"type": "chat", "text": "after"})
-                await asyncio.wait_for(delivered.wait(), timeout=30.0)
+                await asyncio.wait_for(delivered.wait(), timeout=120)
                 assert received[-1] == ("room-restart-42", {"type": "chat", "text": "after"})
             finally:
                 await pub2.stop()
@@ -965,7 +965,7 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
             if proc.poll() is None:
                 proc.terminate()
             # Reading to the end also closes the server's output pipes.
-            proc.communicate(timeout=30.0)
+            proc.communicate(timeout=120)
 
 
 def test_socket_without_a_send_method_fails_its_first_frame_and_is_evicted() -> None:

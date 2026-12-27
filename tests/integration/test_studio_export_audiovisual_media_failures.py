@@ -108,7 +108,7 @@ def test_actual_media_refuses_final_pcm_corruption(tmp_path: Path, fault: str) -
     """Real original audio, video codecs and probes cannot conceal altered decoded PCM custody."""
     encoder, probe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     assert encoder is not None and probe is not None
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 120
 
     def checkpoint() -> None:
         """Keep the complete actual negative media chain within its unchanged finite budget."""

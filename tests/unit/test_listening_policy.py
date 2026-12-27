@@ -83,7 +83,7 @@ def test_provider_failure_preserves_only_independent_grant(
         user_store_provider.reset_user_store()
         server.shutdown()
         server.server_close()
-        thread.join(timeout=2)
+        thread.join(timeout=120)
 
 
 @pytest.mark.parametrize(

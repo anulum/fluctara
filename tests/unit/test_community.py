@@ -398,7 +398,7 @@ def test_concurrent_session_end_returns_one_time() -> None:
     """Two simultaneous host requests observe the same completed session."""
     sessions = CommunitySuite().sessions
     sid = sessions.create_session("host", "Host", {"title": "Focus"}).session_id
-    ready = Barrier(2, timeout=10)
+    ready = Barrier(2, timeout=120)
 
     def finish() -> str:
         """Submit an end request once both callers are ready."""

@@ -60,7 +60,7 @@ finally:
         [sys.executable, "-B", "-S", "-c", program],
         env=dict(os.environ, PYTHONPATH=os.pathsep.join((str(dependencies), str(source)))),
         capture_output=True,
-        timeout=15,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr.decode()
     expected = (

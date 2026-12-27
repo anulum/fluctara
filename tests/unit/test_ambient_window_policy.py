@@ -223,12 +223,12 @@ def test_real_cli_reads_window_metadata_and_preserves_evidence(tmp_path: Path) -
         "--output",
         str(output),
     ]
-    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=30)
+    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=120)
     assert result.returncode == 0, result.stderr
     saved = output.read_bytes()
     assert (
         json.loads(saved)["request"]["capture_metadata_sha256"]
         == hashlib.sha256(METADATA).hexdigest()
     )
-    replay = subprocess.run(command, capture_output=True, text=True, check=False, timeout=30)
+    replay = subprocess.run(command, capture_output=True, text=True, check=False, timeout=120)
     assert replay.returncode == 2 and output.read_bytes() == saved

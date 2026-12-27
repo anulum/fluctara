@@ -197,7 +197,7 @@ def test_optical_lsl_real_outlet_capture_mbll_and_refusals(
         )
     finally:
         stop.set()
-        feeder.join(timeout=2.0)
+        feeder.join(timeout=120)
         del outlet
 
     assert len(samples) >= 4
@@ -231,7 +231,7 @@ def test_optical_lsl_real_outlet_capture_mbll_and_refusals(
             )
     finally:
         stop_nan.set()
-        t_nan.join(timeout=2.0)
+        t_nan.join(timeout=120)
         del nan_outlet
 
     silent_name = f"FluctaraOptSilent-{time.time_ns()}"

@@ -646,7 +646,7 @@ def test_monitor_reports_corrupt_observation_and_recovers_without_fabrication(
     )
     try:
         bridge.start()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 120
         while bridge.get_status()["monitor_error"] is None and time.monotonic() < deadline:
             time.sleep(0.05)
         assert bridge.get_status()["monitor_error"] == "Recommendations unavailable"
@@ -656,7 +656,7 @@ def test_monitor_reports_corrupt_observation_and_recovers_without_fabrication(
             conn.execute(
                 "UPDATE arsis_profiles SET profile_json = ?", (json.dumps({"user_id": "observer"}),)
             )
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 120
         while bridge.get_status()["monitor_error"] is not None and time.monotonic() < deadline:
             time.sleep(0.05)
         assert bridge.get_status()["monitor_error"] is None

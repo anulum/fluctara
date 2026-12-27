@@ -115,7 +115,7 @@ def test_delayed_identical_revision_replays_the_committed_competing_writer(
         """Let another actual transaction commit after the delayed writer's absent replay read."""
         if get_ident() in delayed_thread and statement.startswith("UPDATE studio_projects"):
             update_reached.set()
-            assert competitor_committed.wait(timeout=10)
+            assert competitor_committed.wait(timeout=120)
 
     def delayed_save() -> StudioRevision:
         """Submit the same validated intent through a separately owned SQL session."""
@@ -128,12 +128,12 @@ def test_delayed_identical_revision_replays_the_committed_competing_writer(
         with ThreadPoolExecutor(max_workers=1) as pool:
             delayed = pool.submit(delayed_save)
             try:
-                assert update_reached.wait(timeout=10)
+                assert update_reached.wait(timeout=120)
                 with Session(engine) as db:
                     winner = StudioStore(db).revise("owner", first.project_id, intent)
             finally:
                 competitor_committed.set()
-            assert delayed.result(timeout=10) == winner
+            assert delayed.result(timeout=120) == winner
         with Session(engine) as db:
             assert StudioStore(db).get("owner", first.project_id) == winner
             assert StudioStore(db).get("owner", first.project_id, revision=1) == first
@@ -215,7 +215,7 @@ def test_native_revision_refusal_replays_an_identical_retry_after_rollback(
             replay_reads.append(statement)
             if len(replay_reads) == 2:
                 recovery_reached.set()
-                assert retry_committed.wait(timeout=10)
+                assert retry_committed.wait(timeout=120)
 
     def retain_refusal(context: ExceptionContext) -> None:
         """Retain the actual SQL error to distinguish successful recovery from a missing refusal."""
@@ -234,14 +234,14 @@ def test_native_revision_refusal_replays_an_identical_retry_after_rollback(
         with ThreadPoolExecutor(max_workers=1) as pool:
             refused = pool.submit(refused_save)
             try:
-                assert recovery_reached.wait(timeout=10)
+                assert recovery_reached.wait(timeout=120)
                 with Session(engine) as db:
                     db.execute(text("DROP TRIGGER refuse_shared_revision"))
                     db.commit()
                     winner = StudioStore(db).revise("owner", first.project_id, intent)
             finally:
                 retry_committed.set()
-            assert refused.result(timeout=10) == winner
+            assert refused.result(timeout=120) == winner
         assert refusals == ["owned revision refusal"]
         with Session(engine) as db:
             assert StudioStore(db).get("owner", first.project_id) == winner
@@ -270,7 +270,7 @@ def test_two_independent_sessions_cannot_overwrite_same_revision(
         with Session(engine) as db:
             store = StudioStore(db)
             assert store.get("owner", first.project_id).revision == 1
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=120)
             try:
                 store.revise(
                     "owner",
@@ -392,7 +392,7 @@ def test_simultaneous_identical_requests_return_one_committed_revision(
                 wait = get_ident() not in seen
                 seen.add(get_ident())
             if wait:
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=120)
 
     event.listen(engine, "after_cursor_execute", after_sql)
 

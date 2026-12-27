@@ -50,8 +50,8 @@ def accounts(tmp_path_factory: pytest.TempPathFactory) -> Iterator[list[httpx.Cl
             stderr=subprocess.STDOUT,
         )
         try:
-            deadline = time.monotonic() + 90
-            with httpx.Client(base_url=origin, timeout=1) as probe:
+            deadline = time.monotonic() + 120
+            with httpx.Client(base_url=origin, timeout=120) as probe:
                 while time.monotonic() < deadline and process.poll() is None:
                     try:
                         if probe.get("/health").is_success:
@@ -64,7 +64,7 @@ def accounts(tmp_path_factory: pytest.TempPathFactory) -> Iterator[list[httpx.Cl
             for session in json.loads(state.read_text()):
                 client = httpx.Client(
                     base_url=origin,
-                    timeout=15,
+                    timeout=120,
                     cookies={"fl_access": session["token"], "fl_csrf": session["csrf"]},
                     headers={"X-CSRF-Token": session["csrf"]},
                 )
@@ -77,7 +77,7 @@ def accounts(tmp_path_factory: pytest.TempPathFactory) -> Iterator[list[httpx.Cl
                 client.close()
             if process.poll() is None:
                 process.terminate()
-                process.wait(timeout=15)
+                process.wait(timeout=120)
 
 
 def content(row: dict[str, Any]) -> dict[str, Any]:

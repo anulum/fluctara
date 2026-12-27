@@ -139,7 +139,7 @@ def test_module_import_defers_spaceweather_stack(grant_biometrics: Callable[[str
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().splitlines()[-1] == '{"before": false, "after": true}'

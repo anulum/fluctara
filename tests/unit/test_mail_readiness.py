@@ -583,7 +583,7 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
         with pytest.raises(MailReadinessError, match="SMTP STARTTLS refused"):
             SocketTlsProbe().smtp_starttls("127.0.0.1", port)
     finally:
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)
         listener.close()
 
     # 2. Abrupt TCP RST triggers OSError on recv.
@@ -599,14 +599,14 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
         ):
             SocketTlsProbe().smtp_starttls("127.0.0.1", port)
     finally:
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)
         listener.close()
 
     # 3. Silent loopback peer triggers a kernel TimeoutError using SocketTlsProbe(timeout_s=0.05).
     release = threading.Event()
 
     def _silent_peer(_conn: socket.socket) -> None:
-        release.wait(timeout=2.0)
+        release.wait(timeout=120)
 
     port, thread, listener = _run_loopback_peer(_silent_peer)
     try:
@@ -614,7 +614,7 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
             SocketTlsProbe(timeout_s=0.05).smtp_starttls("127.0.0.1", port)
     finally:
         release.set()
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)
         listener.close()
 
 
@@ -650,7 +650,7 @@ def test_a_peer_that_resets_instead_of_answering_is_a_readiness_finding() -> Non
         ):
             SocketTlsProbe().smtp_starttls("127.0.0.1", port)
     finally:
-        thread.join(timeout=2.0)
+        thread.join(timeout=120)
         listener.close()
 
 

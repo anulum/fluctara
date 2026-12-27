@@ -189,7 +189,7 @@ class _PolarSandboxBoundary:
         """Stop and close the loopback Polar sandbox server."""
         self._server.shutdown()
         self._server.server_close()
-        self._thread.join(timeout=5.0)
+        self._thread.join(timeout=120)
 
     def _create_checkout(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """Validate a checkout request and return a sandbox checkout session."""
@@ -715,7 +715,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 provider_client.close()
                 site_server.shutdown()
                 site_server.server_close()
-                site_thread.join(timeout=5.0)
+                site_thread.join(timeout=120)
                 polar_boundary.close()
     except FileExistsError:
         print(

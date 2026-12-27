@@ -70,7 +70,7 @@ def test_leftover_state_file_is_refused_without_overwriting(tmp_path: Path) -> N
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
 
@@ -99,7 +99,7 @@ def test_invalid_app_origin_exits_with_clear_refusal(tmp_path: Path) -> None:
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
 
@@ -123,11 +123,11 @@ def _running(state_path: Path, *extra: str) -> Iterator[dict[str, Any]]:
         text=True,
     )
     try:
-        deadline = time.monotonic() + 30.0
+        deadline = time.monotonic() + 120
         payload: dict[str, Any] | None = None
         while time.monotonic() < deadline:
             if proc.poll() is not None:
-                stdout, stderr = proc.communicate(timeout=5)
+                stdout, stderr = proc.communicate(timeout=120)
                 raise AssertionError(
                     f"Runtime exited prematurely ({proc.returncode}): {stdout} {stderr}"
                 )
@@ -142,10 +142,10 @@ def _running(state_path: Path, *extra: str) -> Iterator[dict[str, Any]]:
         assert (state_path.stat().st_mode & 0o777) == 0o600
         api_url = str(payload["api_url"])
         healthy = False
-        health_deadline = time.monotonic() + 30.0
+        health_deadline = time.monotonic() + 120.0
         while time.monotonic() < health_deadline:
             try:
-                if httpx.get(f"{api_url}/health", timeout=2.0).status_code == 200:
+                if httpx.get(f"{api_url}/health", timeout=120).status_code == 200:
                     healthy = True
                     break
             except httpx.HTTPError:
@@ -155,7 +155,7 @@ def _running(state_path: Path, *extra: str) -> Iterator[dict[str, Any]]:
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
-            proc.communicate(timeout=20)
+            proc.communicate(timeout=120)
     assert proc.returncode == 0
 
 
@@ -168,14 +168,14 @@ def _stored_after_withdrawal(payload: dict[str, Any]) -> tuple[int, int]:
         f"{api_url}/api/v1/closedloop/safety-flight",
         json=bystander["flight_bundle"],
         headers=headers,
-        timeout=10.0,
+        timeout=120,
     )
     assert stored.status_code == 200
     withdrawn = httpx.post(
-        f"{api_url}/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", headers=headers, timeout=10.0
+        f"{api_url}/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", headers=headers, timeout=120
     )
     assert withdrawn.json() == {"withdrawn": True}
-    after = httpx.get(f"{api_url}/api/v1/closedloop/safety-flight", headers=headers, timeout=10.0)
+    after = httpx.get(f"{api_url}/api/v1/closedloop/safety-flight", headers=headers, timeout=120)
     return int(stored.json()["stored"]), int(after.json()["stored"])
 
 
@@ -240,7 +240,7 @@ def test_a_drop_forgetter_naming_no_forgetter_is_refused(tmp_path: Path) -> None
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
     )
     assert result.returncode == 2

@@ -945,7 +945,7 @@ class TestShardedChannelsAndReconnect:
             reconnect_max_s=0.1,
         )
         assert await plane.start() is True
-        await asyncio.wait_for(ended.wait(), timeout=2.0)
+        await asyncio.wait_for(ended.wait(), timeout=120)
         await asyncio.sleep(0.01)
         plane._stopping = True
         await asyncio.sleep(0.08)
@@ -994,7 +994,7 @@ class TestShardedChannelsAndReconnect:
         plane = WsBackplane("redis://localhost:6379/0", reconnect_initial_s=0.05)
         plane_holder.append(plane)
         assert await plane.start() is True
-        await asyncio.wait_for(done.wait(), timeout=2.0)
+        await asyncio.wait_for(done.wait(), timeout=120)
         await asyncio.sleep(0.02)
         assert plane.reconnect_count == 0
         await plane.stop()

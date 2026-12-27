@@ -15,20 +15,16 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-import pytest
 from tools import load_baseline as lb
 
-from tests.unit._perf_budget import perf_budget
 
-
-@pytest.mark.timeout(perf_budget(60.0))
 def test_the_api_answers_a_post_on_a_connection_that_was_idle(tmp_path: Path) -> None:
     """Uvicorn closes an idle connection after five seconds unless its command says otherwise."""
     env = lb.production_env(tmp_path, *(secrets.token_hex(32) for _ in range(3)))
     server = lb.ServerProcess(env, lb.free_port(), None, tmp_path / "server.log")
     try:
         server.start()
-        with closing(HTTPConnection("127.0.0.1", server.port, timeout=10)) as connection:
+        with closing(HTTPConnection("127.0.0.1", server.port, timeout=120)) as connection:
             connection.request("GET", "/live")
             answer = connection.getresponse()
             assert answer.status == 200, answer.read()

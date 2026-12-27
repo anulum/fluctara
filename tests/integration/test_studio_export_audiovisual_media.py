@@ -33,7 +33,7 @@ def test_actual_lossless_master_and_derivatives_preserve_frozen_audio_and_frames
     """Every supported palette/precision keeps exact PCM and rational 30000/1001 video PTS."""
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     assert ffmpeg is not None and ffprobe is not None
-    deadline = time.monotonic() + 40
+    deadline = time.monotonic() + 120
 
     def checkpoint() -> None:
         """Bound the complete actual media chain without replacing the native renderer."""

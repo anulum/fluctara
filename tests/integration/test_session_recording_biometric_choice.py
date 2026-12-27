@@ -175,8 +175,8 @@ def test_withdrawal_orders_an_admitted_recording_before_purge(tmp_path: Path) ->
                 assert purging.wait(15)
             finally:
                 resume.set()
-            assert append.result(timeout=15) == 200
-            assert withdrawal.result(timeout=15).json() == {"withdrawn": True}
+            assert append.result(timeout=120) == 200
+            assert withdrawal.result(timeout=120).json() == {"withdrawn": True}
         assert owner.get(f"/api/v1/sessions/{sid}/recording").json()["sample_count"] == 0
         assert _record(owner, sid, _READING) == 403
     finally:

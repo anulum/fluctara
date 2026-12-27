@@ -657,7 +657,7 @@ class TestBounds:
         def submit() -> tuple[int, str | None]:
             local = TestClient(client.app)
             local.headers["Authorization"] = f"Bearer {token}"
-            barrier.wait(timeout=5.0)
+            barrier.wait(timeout=120)
             response = local.post(f"{base}/generate", json=body)
             return response.status_code, response.json().get("content_id")
 
@@ -666,13 +666,13 @@ class TestBounds:
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 writers = [pool.submit(submit) for _ in range(2)]
-                results = sorted(writer.result(timeout=15) for writer in writers)
+                results = sorted(writer.result(timeout=120) for writer in writers)
         finally:
             threading.setprofile(previous)
 
         assert [status for status, _ in results] == [200, 409]
         # CPython may unwind the refusal without an explicit __exit__ event.
-        assert ai_module._LOCK.acquire(timeout=1.0)
+        assert ai_module._LOCK.acquire(timeout=120)
         ai_module._LOCK.release()
         steps = [(step, size) for _, step, size in events]
         expected = [

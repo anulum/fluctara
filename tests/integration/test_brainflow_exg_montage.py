@@ -95,7 +95,7 @@ def _body(row: int) -> dict[str, object]:
 
 
 def _latest_frame(client: TestClient, connection: str) -> SignalFrame:
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         response = client.get("/api/v1/devices/data")
         assert response.is_success

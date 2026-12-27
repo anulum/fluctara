@@ -293,7 +293,7 @@ def test_raw_capture_custody_is_explicit_private_and_verified(
 
     def retain() -> bool:
         """Start both probes together and distinguish a name collision from other errors."""
-        start.wait(timeout=10)
+        start.wait(timeout=120)
         try:
             envelope = run_audio_routing_probe(_plan(retain_raw_capture=True), raw_capture_path=raw)
         except AudioRoutingProbeError as exc:

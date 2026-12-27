@@ -73,7 +73,7 @@ def test_simultaneous_end_writes_once(tmp_path: Path) -> None:
     def finish(_: int) -> GroupRoom:
         """Open an independent transaction for each simultaneous request."""
         with Session(engine) as worker:
-            ready.wait(timeout=30)
+            ready.wait(timeout=120)
             result = GroupRoomManager(worker).end_room(rid)
             assert result is not None and result.status == RoomStatus.ENDED
             return result
