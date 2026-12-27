@@ -347,10 +347,10 @@ class TestCollabPerformance:
     def test_message_throughput_budget(self) -> None:
         eng = CollabWorkspace()
         ch = eng.create_channel("c", "public", "u1")
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(10_000):
             eng.send_message(ch.channel_id, "u1", f"msg {i}")
         eng.get_messages(ch.channel_id, limit=50)
         eng.search_messages("msg")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"message throughput too slow: {elapsed:.3f}s"

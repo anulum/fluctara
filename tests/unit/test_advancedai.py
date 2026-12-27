@@ -385,11 +385,11 @@ class TestAdvancedAIPerformance:
     def test_recommend_and_generate_budget(self) -> None:
         eng = AdvancedAISuite()
         eng.set_user_birth_date("u1", date(1990, 1, 1))
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(2_000):
             eng.get_recommendation("u1")
             eng.generate_protocol("focus", current_state={"stress_level": 8})
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"recommend+generate too slow: {elapsed:.3f}s"
 
 

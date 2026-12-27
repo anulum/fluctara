@@ -304,9 +304,9 @@ class TestCosmicGeometryPerformance:
 
     def test_transform_and_alignment_budget(self) -> None:
         cg = CosmicGeometry()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(2_000):
             equatorial_to_ecliptic(EquatorialCoord(float(i % 24), float((i % 180) - 90)))
             cg.get_aspect_alignments(float(i % 360), orb_factor=1.0)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"transforms+alignments too slow: {elapsed:.3f}s"

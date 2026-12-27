@@ -362,12 +362,11 @@ class TestWebXRPerformance:
 
     def test_create_session_budget(self) -> None:
         engine = WebXRSuite()
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(3_000):
             engine.create_session({"spatial_audio": True})
-        elapsed = time.perf_counter() - start
-        # Generous ceiling so a shared CI runner's jitter does not flake; still
-        # catches a real >2x regression into multi-second territory.
+        elapsed = time.thread_time() - start
+        # A generous ceiling that still catches a regression into several seconds.
         assert elapsed < perf_budget(6.0), (
             f"create_session too slow: {elapsed:.3f}s for 3k sessions"
         )

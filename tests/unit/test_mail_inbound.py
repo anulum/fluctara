@@ -635,10 +635,10 @@ def test_a_report_line_built_to_backtrack_is_parsed_in_linear_time(tmp_path: Pat
     inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
     service = InboundMailIntakeService(inbound_store, mail_store)
     hostile = "Final-Recipient: rfc822; " + "a@" * 500_000 + " x\nAction: failed"
-    started = time.perf_counter()
+    started = time.thread_time()
     result = service.ingest(_bounce(hostile))
     # The earlier pattern took 2.7 s for 16 000 characters and grows with their square.
-    assert time.perf_counter() - started < 5.0
+    assert time.thread_time() - started < 5.0
     assert result.event["recipient_hash"] is None
     inbound_store.close()
     mail_store.close()

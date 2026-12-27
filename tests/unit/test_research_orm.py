@@ -137,9 +137,9 @@ class TestORMResearchPerformance:
         eng = _engine()
         s = eng.create_study("S")
         sid = s["study_id"]
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(300):
             eng.record_datapoint(sid, "p1", "hr", 60.0 + i % 40)
         eng.get_study_data(sid, metric="hr")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"research orm too slow: {elapsed:.3f}s"

@@ -149,8 +149,8 @@ class TestORMPresetPerformance:
         mgr = _manager()
         for i in range(100):
             mgr.create_user_preset(f"P{i}", 10.0, 200.0, 30, "u1")
-        start = time.perf_counter()
+        start = time.thread_time()
         for _i in range(500):
             mgr.list_all(user_id="u1")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"orm presets too slow: {elapsed:.3f}s"

@@ -115,7 +115,10 @@ that fails without it. CI refuses a change that lowers the coverage floor.
 CI runs the suite with a per-test limit of ten minutes (`--timeout=600`). It stops a
 test that hangs and says nothing about speed: a busy computer must not fail a healthy
 test. For the same reason a wait inside a test lasts up to two minutes. Budgets that
-measure the product (`perf_budget`, the benchmarks) keep their own values. A test
+measure the product (`perf_budget`, the benchmarks) keep their own values. A budget in
+a test is compared with processor time: `time.thread_time()` for work in the calling
+thread, `request_cost()` from `tests/request_cost_support.py` for a request, which runs
+in other threads and must not wait for another service either. A test
 that is still running after 660 s also has the stack of every thread written to
 stderr (`faulthandler_timeout` in `pyproject.toml`), so a hang that the per-test
 limit cannot interrupt still shows where it is stuck.

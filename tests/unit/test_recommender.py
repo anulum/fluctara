@@ -215,9 +215,9 @@ class TestRecommenderPerformance:
     def test_recommend_and_insights_budget(self) -> None:
         rec = ProtocolRecommender()
         history = [_make_outcome("A", evs_peak=80.0, hrv={"rmssd": 60.0 - i}) for i in range(5)]
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(20_000):
             rec.recommend(history)
             rec.session_insights(history[0])
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"recommend+insights too slow: {elapsed:.3f}s"

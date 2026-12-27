@@ -332,16 +332,16 @@ class TestGammaFrequency:
 
 
 class TestProtocolEnginePerformance:
-    """Short-buffer generation stays within a wall-clock budget on the NumPy path."""
+    """Short-buffer generation stays within a processor-time budget on the NumPy path."""
 
     def test_numpy_generation_budget(self) -> None:
-        """400 short NumPy gamma and HRV buffers stay within the wall-clock budget."""
+        """400 short NumPy gamma and HRV buffers stay within the processor-time budget."""
         engine = _numpy_engine(sample_rate=4410)
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(200):
             engine.generate_gamma(0.05)
             engine.generate_hrv_guide(0.05)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(4.5), (
             f"numpy generation too slow: {elapsed:.3f}s for 400 buffers"
         )

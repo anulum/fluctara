@@ -441,14 +441,14 @@ class TestCrossModalPerformance:
     """tick() runs the PLL across modalities at 50 Hz; keep it cheap."""
 
     def test_tick_budget(self) -> None:
-        """5,000 three-modality ticks finish within the wall-clock budget."""
+        """5,000 three-modality ticks finish within the processor-time budget."""
         engine = CrossModalSynchronizer()
         for mid in ("audio", "visual", "haptic"):
             engine.register(mid, frequency=10.0)
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(5_000):
             engine.tick()
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(3.0), (
             f"tick too slow: {elapsed:.3f}s for 5k ticks (3 modalities)"
         )

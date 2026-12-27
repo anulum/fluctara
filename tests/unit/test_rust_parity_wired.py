@@ -189,11 +189,11 @@ class TestWashoutPerformance:
         peak = 100.0
         times = [float(i) for i in range(1, 101)]
         effects = [peak * math.exp(-0.05 * t) for t in times]
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(1000):
             py_estimate_half_life(peak, times, effects)
-        elapsed = (time.perf_counter() - start) / 1000
-        assert elapsed < 0.003
+        elapsed = (time.thread_time() - start) / 1000
+        assert elapsed < 0.003  # processor time per call
 
 
 # ======================================================================

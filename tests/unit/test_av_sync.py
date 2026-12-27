@@ -165,13 +165,13 @@ class TestSyncConfig:
 
 
 class TestPerformance:
-    """Verify bounded wall-clock generation latency for 60-second audiovisual streams."""
+    """Verify the bounded processor time of generating 60-second audiovisual streams."""
 
     def test_bulk_frame_generation(self) -> None:
         """Generating 3600 audiovisual frames completes within the test performance budget."""
         gen = AudioVisualGenerator()
-        start = time.perf_counter()
+        start = time.thread_time()
         frames = gen.generate_frames(10.0, 60.0, fps=60.0)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert len(frames) >= 3500
         assert elapsed < perf_budget(3.0), f"~3600-frame generation took {elapsed:.3f}s"

@@ -18,13 +18,14 @@ a specifically named disposable PostgreSQL database under explicit qualification
 from __future__ import annotations
 
 import os
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session
 
 from fluctara.db.engine import sqlite_url_for_path
@@ -142,14 +143,29 @@ class TestORMSleepPerformance:
     """Stage updates persist on the live sleep-tracking path."""
 
     def test_stage_update_budget(self, store: ORMSleepStore) -> None:
+        """300 updates keep their processor budget and write to the disk once each.
+
+        The time of the disk is not judged, so the number of commits is counted instead.
+        """
         eng = store
         s = eng.start_sleep_session()
         sid = s["session_id"]
-        start = time.perf_counter()
-        for i in range(300):
-            eng.update_stage(sid, "n3", float(i % 90))
-        elapsed = time.perf_counter() - start
+        commits: list[int] = []
+
+        def note_commit(_connection: object) -> None:
+            """Keep the thread of each commit; another test may have left one that writes."""
+            commits.append(threading.get_ident())
+
+        event.listen(Engine, "commit", note_commit)
+        try:
+            start = time.thread_time()
+            for i in range(300):
+                eng.update_stage(sid, "n3", float(i % 90))
+            elapsed = time.thread_time() - start
+        finally:
+            event.remove(Engine, "commit", note_commit)
         assert elapsed < perf_budget(6.0), f"sleep orm too slow: {elapsed:.3f}s"
+        assert commits.count(threading.get_ident()) == 300
 
 
 def _external_report(database_url: str, sid: str) -> None:
@@ -170,8 +186,6 @@ def test_real_worker_compare_and_swap_preserves_the_winning_report(tmp_path: Pat
     controls scheduling only; both writes use the public store against real SQL.
     """
     import multiprocessing
-
-    from sqlalchemy import event
 
     from fluctara.sleep.observations import SleepRecordConflict
 

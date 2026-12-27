@@ -267,8 +267,8 @@ class TestChronotypePerformance:
 
     def test_estimate_state_budget(self) -> None:
         p = profile_from_meq(50)
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(20_000):
             estimate_state(p, float(i % 24), sleep_debt_h=1.0)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(3.0), f"estimate_state too slow: {elapsed:.3f}s for 20k calls"

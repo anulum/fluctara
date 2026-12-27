@@ -16,7 +16,7 @@ offset, all six optimisation goals, time-of-day rationale and multipliers
 driven by a patched clock across every band, modality recommendation,
 alternative suggestion, and insights with and without history and without
 modality data. The engine is pure in-memory learning with no Rust path. A
-wall-clock budget guards bulk recording and optimisation.
+processor-time budget guards bulk recording and optimisation.
 """
 
 from __future__ import annotations
@@ -405,16 +405,16 @@ class TestPerformance:
     """Bulk recording and optimisation timing guard."""
 
     def test_bulk_record_and_optimize(self) -> None:
-        """500 records and 100 optimisations complete within the wall-clock budget."""
+        """500 records and 100 optimisations complete within the processor-time budget."""
         engine = AdaptiveProtocolTuner()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(500):
             engine.record_session(
                 _record("u1", "deep_relaxation", 60.0 + (i % 30), parameters={"intensity": 0.5})
             )
         for _ in range(100):
             engine.optimize("u1", "deep_relaxation")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"bulk record+optimize took {elapsed:.3f}s"
 
 

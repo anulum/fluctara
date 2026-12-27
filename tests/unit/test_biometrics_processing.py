@@ -303,10 +303,10 @@ class TestBiometricsPerformance:
     def test_hrv_ingest_and_eeg_budget(self) -> None:
         eng = BiometricsAnalyzer(eeg_sample_rate=256.0, eeg_window=256)
         signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(5_000):
             eng.add_rr_interval(800.0 + (i % 50))
         for _ in range(200):
             eng.eeg_band_powers(signal)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"hrv+eeg too slow: {elapsed:.3f}s"

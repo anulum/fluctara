@@ -15,7 +15,7 @@ index with its zero-denominator and saturation guards, and the Rust
 delegation contract for ``score_session``, ``_hrv_improvement``,
 ``_stress_reduction`` and ``neural_efficiency`` exercised by injecting stand-in
 kernels (the module runs the NumPy path because ``fluctara_engine`` ships no
-``py_score_effectiveness`` family). A wall-clock budget guards the scorer.
+``py_score_effectiveness`` family). A processor-time budget guards the scorer.
 """
 
 from __future__ import annotations
@@ -342,10 +342,10 @@ class TestRustDelegation:
 class TestPerformance:
     def test_score_session_throughput(self) -> None:
         baseline, measurements = _strong()
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(2000):
             score_session(baseline, measurements, goal="focus")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(3.0), f"2000 scorings took {elapsed:.3f}s"
 
 

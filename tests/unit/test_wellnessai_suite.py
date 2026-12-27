@@ -548,9 +548,9 @@ class TestWellnessAIPerformance:
     def test_record_and_predict_budget(self) -> None:
         """Recording and scoring stay within the timing budget."""
         engine = WellnessAI()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(2_000):
             engine.record_data("perf", "mood", float(i % 10))
             engine.get_predictions("perf", ["mood"], {"sleep_quality": 7.0})
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(4.5), f"record+predict too slow: {elapsed:.3f}s for 2k cycles"

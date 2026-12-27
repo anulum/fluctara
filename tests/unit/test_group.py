@@ -16,7 +16,7 @@ and partially-scored cases. The manager persists through
 ``PersistentEngineMixin``; these tests exercise its no-database in-memory
 fallback and pin the value-snapshot contract — reads reconstruct state from
 the store rather than aliasing live objects, so mutations are observed by
-re-fetching. A wall-clock budget guards bulk room creation and joins.
+re-fetching. A processor-time budget guards bulk room creation and joins.
 """
 
 from __future__ import annotations
@@ -1588,9 +1588,9 @@ class TestHasMember:
 class TestPerformance:
     def test_bulk_create_and_join(self) -> None:
         mgr = GroupRoomManager()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(1000):
             room = mgr.create_room(f"host{i}")
             mgr.join_room(room.room_id, f"u{i}", "X")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(3.0), f"1000 create+join took {elapsed:.3f}s"

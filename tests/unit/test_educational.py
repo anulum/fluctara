@@ -176,9 +176,9 @@ class TestEducationalPerformance:
         """Keep the existing budget for 20,000 filtered lists and recommendations."""
         eng = LessonLibrary()
         eng.complete_lesson("u1", "intro_brainwaves")
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(20_000):
             eng.list_lessons(category="brainwaves")
             eng.next_lesson("u1")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"list+next too slow: {elapsed:.3f}s"

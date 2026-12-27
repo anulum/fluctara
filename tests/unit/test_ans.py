@@ -134,11 +134,11 @@ class TestANSPerformance:
 
     def test_select_protocol_budget(self) -> None:
         hrv = HRVMetrics(rmssd_ms=30, sdnn_ms=40, lf_power=3.0, hf_power=1.5)
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(50_000):
             select_protocol(hrv=hrv)
             select_protocol(goal="calm")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(3.0), (
             f"select_protocol too slow: {elapsed:.3f}s for 100k calls"
         )

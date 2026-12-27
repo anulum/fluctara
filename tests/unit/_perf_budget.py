@@ -5,13 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Performance Budget Helper
-"""Instrumentation- and hosted-CI-aware budgets for wall-clock timing tests.
+"""Budgets for the processor time that the product may spend on one piece of work.
 
-Underscore-prefixed so pytest does not collect it. Coverage tracing inflates
-wall-clock time several-fold, so a budget tuned for an uninstrumented run
-spuriously fails under ``pytest --cov``. Hosted runners can also deschedule the
-test process for seconds at a time. The measured operation is still exercised;
-only the timing threshold is calibrated for those two explicit environments.
+Underscore-prefixed so pytest does not collect it. A budget is compared with the
+processor time the work used, never with the time that passed: on a busy computer
+the same work takes many times longer although it costs the same.
+
+- Work that stays in the calling thread is measured with :func:`time.thread_time`.
+  That includes native code which releases the interpreter lock but starts no thread.
+- A request through the test client runs in threads of its own. Measure it with
+  :func:`tests.request_cost_support.request_cost`, which also names what it waited for.
+
+Coverage tracing makes the same work several times more expensive, and the processors
+of hosted runners are slower and shared. The budget grows for those two environments;
+the measured operation stays the same.
 """
 
 from __future__ import annotations
@@ -20,7 +27,7 @@ import os
 
 #: Multiplier applied to a budget when a coverage tracer is active.
 _COVERAGE_MULTIPLIER = 4.0
-#: Multiplier for wall-clock checks on variably scheduled hosted CI runners.
+#: Multiplier for the slower, shared processors of hosted CI runners.
 _CI_MULTIPLIER = 2.0
 
 
@@ -49,11 +56,11 @@ def perf_budget(
     Parameters
     ----------
     base_seconds:
-        The wall-clock budget for an uninstrumented run.
+        The processor time allowed in an uninstrumented run.
     coverage_multiplier:
         Factor the budget is multiplied by when coverage is active.
     ci_multiplier:
-        Factor applied on variably scheduled hosted CI runners. Coverage and CI
+        Factor applied on hosted CI runners. Coverage and CI
         factors are alternatives; the larger one wins rather than compounding.
     """
     multiplier = max(

@@ -1048,9 +1048,9 @@ class TestWavMonoAndPerformance:
         if not audio_engine_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         engine = AudioSynthesizer(sample_rate=44100)
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(50):
             left, right = engine.binaural(BinauralParams(), 0.1)
             stereo_to_wav_bytes(left, right, 44100)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"binaural+encode too slow: {elapsed:.3f}s"

@@ -118,9 +118,9 @@ class TestORMUserStorePerformance:
     def test_lookup_budget(self) -> None:
         store = _store()
         users = [store.create_user(f"u{i}@b.com", f"User{i}", "pass") for i in range(20)]
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(2_000):
             store.get_user(users[0].id)
             store.get_by_email("u0@b.com")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"orm user store lookup too slow: {elapsed:.3f}s"

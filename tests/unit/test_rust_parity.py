@@ -809,7 +809,7 @@ class TestRoundtrip:
 
 
 class TestPerformanceBudgets:
-    """Dimension 6: wall-clock performance budgets for Rust hot paths."""
+    """Dimension 6: processor-time budgets for Rust hot paths."""
 
     @needs_rust
     def test_pearson_1k_under_1ms(self) -> None:
@@ -817,11 +817,11 @@ class TestPerformanceBudgets:
 
         x = [float(i) for i in range(1000)]
         y = [v * 2.0 for v in x]
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(100):
             py_pearson_r(x, y)
-        elapsed = (time.perf_counter() - start) / 100
-        assert elapsed < 0.003  # < 1ms per call
+        elapsed = (time.thread_time() - start) / 100
+        assert elapsed < 0.003  # processor time per call
 
     @needs_rust
     def test_voice_match_32_patterns_under_10ms(self) -> None:
@@ -833,19 +833,19 @@ class TestPerformanceBudgets:
             r"volume\s+(\d+)",
             r"frequency\s+(\d+)",
         ] * 8
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(100):
             py_voice_match("set volume to 50", patterns)
-        elapsed = (time.perf_counter() - start) / 100
-        assert elapsed < 0.03  # < 10ms (CI overhead)
+        elapsed = (time.thread_time() - start) / 100
+        assert elapsed < 0.03  # processor time per call
 
     @needs_rust
     def test_contains_suspicious_under_1ms(self) -> None:
         import time
 
         text = "Normal request body with some JSON data and parameters"
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(1000):
             py_contains_suspicious(text)
-        elapsed = (time.perf_counter() - start) / 1000
-        assert elapsed < 0.003  # < 1ms (CI overhead)
+        elapsed = (time.thread_time() - start) / 1000
+        assert elapsed < 0.003  # processor time per call

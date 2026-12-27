@@ -244,7 +244,7 @@ asyncio_default_fixture_loop_scope = "function"
 # silently into its step limit (15 minutes at the shortest).
 faulthandler_timeout = 660
 markers = [
-    "perf: wall-clock performance budget (flaky under machine load; run a quiet box or `-m \"not perf\"`)",
+    "perf: processor-time budget of a repeated operation (leave these out with `-m \"not perf\"`)",
 ]
 
 [tool.interrogate]

@@ -331,12 +331,12 @@ class TestAnalyticsPerformance:
 
     def test_record_and_metrics_budget(self) -> None:
         eng = SessionAnalytics()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(5_000):
             eng.record_session(_rec(duration=600 + i % 100))
         eng.get_metrics("u1", "all_time")
         eng.get_trends("u1", "duration")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"record+metrics too slow: {elapsed:.3f}s"
 
 

@@ -565,8 +565,8 @@ class TestBreathPacerPerformance:
         engine = BreathPacer()
         session = engine.create_session("coherence", duration_min=30)
         session.start_time = time.monotonic() - 3.0
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(20_000):
             engine.get_phase(session.session_id)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(1.5), f"get_phase too slow: {elapsed:.3f}s for 20k polls"

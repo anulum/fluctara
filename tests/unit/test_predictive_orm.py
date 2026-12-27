@@ -282,9 +282,9 @@ class TestORMPredictivePerformance:
     def test_record_and_assess_budget(self) -> None:
         """Three hundred readings and a trend stay within budget."""
         eng = _engine()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(300):
             eng.record_metric("u1", "hrv_rmssd", 40.0 + i % 20)
         eng.compute_trend("u1", "hrv_rmssd")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"predictive orm too slow: {elapsed:.3f}s"

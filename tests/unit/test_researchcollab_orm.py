@@ -150,10 +150,10 @@ class TestORMResearchCollabPerformance:
 
     def test_create_and_list_budget(self) -> None:
         eng = _engine()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(300):
             c = eng.create_collaboration(f"C{i}", "u1", "s1")
             eng.get_collaboration(c["collab_id"])
         eng.list_collaborations(limit=50)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"researchcollab orm too slow: {elapsed:.3f}s"

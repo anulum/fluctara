@@ -193,9 +193,9 @@ class TestPlatformStorePerformance:
     def test_lookup_budget(self) -> None:
         store = UserStore()
         users = [store.create_user(f"u{i}@b.com", f"U{i}", "pass") for i in range(10)]
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(5_000):
             store.get_user(users[0].id)
             store.get_by_email("u0@b.com")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"platform store lookup too slow: {elapsed:.3f}s"

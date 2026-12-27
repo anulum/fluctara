@@ -419,9 +419,9 @@ class TestORMMarketplacePerformance:
         eng = _engine()
         d = must(eng.register_developer("u1", "Dev"))
         did = d["developer_id"]
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(200):
             eng.publish_plugin(did, f"Plugin {i}", "desc")
         eng.search_plugins(query="plugin", limit=20)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"marketplace orm too slow: {elapsed:.3f}s"

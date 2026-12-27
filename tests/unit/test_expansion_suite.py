@@ -275,11 +275,11 @@ class TestExpansionPerformance:
     def test_start_and_params_budget(self) -> None:
         """Measure the combined cost of 5,000 session starts and parameter calculations."""
         engine = ExpansionSuite()
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(5_000):
             engine.start_session("pain_gate")
             engine.generate_audio_params("pain_gate", intensity=0.5)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         # Coarse regression guard, not a precise benchmark: CI runs this under
         # coverage instrumentation (~10x line-tracing overhead), so the ceiling
         # must clear that, not the ~0.5 s un-instrumented local time. A genuine

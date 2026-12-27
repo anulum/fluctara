@@ -208,12 +208,10 @@ class TestAdaptivePerformance:
     def test_record_budget(self) -> None:
         # add_observation is O(1) per call; ingest must stay cheap at scale.
         eng = EntrainmentOptimizer()
-        # Match the wall-clock contract used by perf_budget. process_time() is
-        # not a stable cross-runner clock on the Python 3.13 Actions image.
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(10_000):
             eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5))
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"record too slow: {elapsed:.3f}s"
 
     def test_suggest_budget(self) -> None:
@@ -221,10 +219,10 @@ class TestAdaptivePerformance:
         eng = EntrainmentOptimizer()
         for i in range(30):
             eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5 + i * 0.01))
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(50):
             eng.suggest_next()
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"suggest too slow: {elapsed:.3f}s"
 
 

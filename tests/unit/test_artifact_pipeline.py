@@ -544,11 +544,17 @@ const runBlock = (pipe, nCh, b) => {{
   }};
 }};
 
+// Processor time of this process: a busy computer stretches the time that passes, not this.
+const usedMs = (since) => {{
+  const used = process.cpuUsage(since);
+  return (used.user + used.system) / 1000;
+}};
+
 const pipe8 = WasmArtifactPipeline.default_for(data.fs, 8, 3);
 pipe8.calibrate_asr_flat(new Float64Array(data.cal_flat), data.cal_len);
-const t0 = performance.now();
+const t0 = process.cpuUsage();
 const out8 = data.blocks8.map((b) => runBlock(pipe8, 8, b));
-const elapsed8Ms = (performance.now() - t0) / data.blocks8.length;
+const cpu8Ms = usedMs(t0) / data.blocks8.length;
 
 const pipe4 = WasmArtifactPipeline.default_for(data.fs, 4, 3);
 let refused4 = false;
@@ -558,9 +564,9 @@ try {{
 }} catch (_err) {{
   refused4 = true;
 }}
-const t1 = performance.now();
+const t1 = process.cpuUsage();
 const out4 = data.blocks4.map((b) => runBlock(pipe4, 4, b));
-const elapsed4Ms = (performance.now() - t1) / data.blocks4.length;
+const cpu4Ms = usedMs(t1) / data.blocks4.length;
 
 // Verify fail-closed WASM telemetry reset on NonFiniteInput error (no stale clean report!).
 let wasmErrCaught = false;
@@ -578,8 +584,8 @@ process.stdout.write(JSON.stringify({{
   mode8: pipe8.active_mode(),
   mode4: pipe4.active_mode(),
   refused4,
-  elapsed8Ms,
-  elapsed4Ms,
+  cpu8Ms,
+  cpu4Ms,
   wasmErrCaught,
   wasmVetoedAfterError,
   wasmMaskAfterError,
@@ -599,10 +605,9 @@ process.stdout.write(JSON.stringify({{
     assert wasm_res["wasmErrCaught"] is True
     assert wasm_res["wasmVetoedAfterError"] is True
     assert wasm_res["wasmMaskAfterError"] == 0b1111
-    # Bounded real-time WASM latency sanity: 128 samples at 256 Hz = 500 ms window;
-    # WASM execution must complete in well under 50 ms per block.
-    assert wasm_res["elapsed8Ms"] < 50.0, f"WASM 8-ch block too slow: {wasm_res['elapsed8Ms']} ms"
-    assert wasm_res["elapsed4Ms"] < 50.0, f"WASM 4-ch block too slow: {wasm_res['elapsed4Ms']} ms"
+    # 128 samples at 256 Hz are a window of 500 ms; one block may use 50 ms of processor time.
+    assert wasm_res["cpu8Ms"] < 50.0, f"WASM 8-ch block used {wasm_res['cpu8Ms']} ms"
+    assert wasm_res["cpu4Ms"] < 50.0, f"WASM 4-ch block used {wasm_res['cpu4Ms']} ms"
 
     for blk_idx, ((py_eeg, py_rep), w_blk) in enumerate(
         zip(py_blocks8, wasm_res["out8"], strict=True)

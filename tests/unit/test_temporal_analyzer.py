@@ -491,12 +491,12 @@ class TestTemporalPerformance:
 
     def test_ingest_and_detect_budget(self) -> None:
         eng = TemporalAnalyzer()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(10_000):
             eng.ingest("hot", math.sin(2 * math.pi * i / 32), float(i))
         eng.detect_cycles("hot")
         eng.detect_trend("hot")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"ingest+detect too slow: {elapsed:.3f}s for 10k samples"
 
 

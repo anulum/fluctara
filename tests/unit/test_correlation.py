@@ -251,8 +251,8 @@ class TestCorrelationPerformance:
         eng = CorrelationAnalyzer()
         for m in range(6):
             eng.add_data("u1", f"m{m}", [float(x + m) for x in range(30)])
-        start = time.perf_counter()
+        start = time.thread_time()
         for _ in range(2_000):
             eng.compute_matrix("u1")
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"correlation too slow: {elapsed:.3f}s"

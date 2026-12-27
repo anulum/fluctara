@@ -410,7 +410,7 @@ def test_a_malformed_tag_is_refused(token: str) -> None:
 
 def test_a_tag_with_a_long_run_of_spaces_is_parsed_without_rescanning() -> None:
     """The former pattern took quadratic time on this input; one pass does not."""
-    started = time.perf_counter()
+    started = time.thread_time()
     assert lsl_profiles._parse_xml_tag("<A" + " " * 400_000 + "x") is None
     assert lsl_profiles._parse_xml_tag("<A" + " " * 400_000 + ">") == (False, "A", False)
-    assert time.perf_counter() - started < 2.0
+    assert time.thread_time() - started < 2.0
