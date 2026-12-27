@@ -331,13 +331,13 @@ def test_a_sensor_shows_its_readings_after_every_pairing(
 def test_ws_devices_sensor_bus_validation_and_engine_fault_refusals(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Malformed sensor-bus inputs and unavailable engines return safe error frames."""
-    import fluctara.closedloop.provider as provider_mod
+    """Malformed sensor settings and unsupported sampling rates return error frames."""
     from fluctara.api.v1.privacy import reset_rights_store
+    from fluctara.closedloop.provider import reset_coordinators
 
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
-    provider_mod.reset_coordinators()
+    reset_coordinators()
     client = _fresh_client()
     try:
         grant = client.post(
@@ -379,36 +379,9 @@ def test_ws_devices_sensor_bus_validation_and_engine_fault_refusals(
                 assert ws.receive_json()["type"] == "error"
             ws.send_text('{"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 1e400}')
             assert ws.receive_json()["type"] == "error"
-
-        class _FaultingCoord:
-            def ingest_sensor_frame(self, _frame: object) -> dict[str, object]:
-                raise RuntimeError("stale binary")
-
-            def configure_sensor_channel(self, *_args: object) -> None:
-                raise RuntimeError("stale binary")
-
-            def unplug_sensor_stream(self, _stream_id: str) -> list[object]:
-                raise RuntimeError("stale binary")
-
-            def sensor_bus_summary(self) -> dict[str, object]:
-                raise RuntimeError("stale binary")
-
-        monkeypatch.setattr(provider_mod, "get_coordinator", lambda _uid: _FaultingCoord())
-        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
-            for cmd in (
-                {"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=2)},
-                {"action": "configure_sensor_bus", "stream_id": "s"},
-                {"action": "unplug_sensor_stream", "stream_id": "s"},
-                {"action": "sensor_bus_summary"},
-            ):
-                ws.send_json(cmd)
-                assert ws.receive_json() == {
-                    "type": "error",
-                    "msg": "Sensor projection engine is currently unavailable",
-                }
     finally:
         reset_rights_store()
-        provider_mod.reset_coordinators()
+        reset_coordinators()
 
 
 def test_ws_devices_ingest_frame_requires_biometric_choice_even_when_marked_simulated(

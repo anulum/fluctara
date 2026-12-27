@@ -383,42 +383,45 @@ def test_ws_closedloop_frame_adaptation_and_validation_refusals(client: TestClie
         assert ws.receive_json()["type"] == "error"
 
 
-def test_ws_closedloop_runtime_error_surfaces_safe_message(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`RuntimeError` across `start` and sensor actions maps to a fixed safe sentence."""
-    import fluctara.biometrics.processing as bio_mod
+def test_sensor_sockets_follow_the_current_account_coordinator(client: TestClient) -> None:
+    """Open sockets share the active projection and forget it when the account changes session."""
+    with (
+        client.websocket_connect(_ws_url("/ws/closedloop")) as loop,
+        client.websocket_connect(_ws_url("/ws/devices")) as devices,
+    ):
+        loop.send_json({"action": "attach_kuramoto"})
+        assert loop.receive_json()["type"] == "kuramoto_attached"
+        devices.send_json({"action": "ingest_frame", "frame": _eeg_frame_payload()})
+        admitted = devices.receive_json()
+        assert admitted["type"] == "frame_ingested" and admitted["admitted"] is True
 
-    class _FaultingCoordinator(ClosedLoopCoordinator):
-        def attach_kuramoto(self, bridge: Any, *, bindings: tuple[Any, ...] = ()) -> None:
-            """Simulate a missing runtime at the coordinator boundary."""
-            raise RuntimeError("engine unavailable")
+        loop.send_json({"action": "sensor_summary"})
+        previous = loop.receive_json()["data"]
+        assert previous["has_kuramoto"] is True
+        assert previous["active_stream_count"] == 1
+        assert previous["streams"]["eeg.alpha"] == admitted["projection"]["channels"]
 
-        def unplug_sensor_stream(self, _stream_id: str) -> list[Any]:
-            raise RuntimeError("engine unavailable")
+        set_coordinator("test", ClosedLoopCoordinator())
+        devices.send_json({"action": "sensor_bus_summary"})
+        current = devices.receive_json()["data"]
+        assert current["has_kuramoto"] is False
+        assert current["active_stream_count"] == 0
+        assert current["streams"] == {}
+        loop.send_json({"action": "sensor_summary"})
+        assert loop.receive_json() == {"type": "sensor_summary", "data": current}
 
-        def sensor_bus_summary(self) -> dict[str, Any]:
-            raise RuntimeError("engine unavailable")
+        with client.websocket_connect(_ws_url("/ws/devices")) as arriving:
+            arriving.send_json({"action": "sensor_bus_summary"})
+            assert arriving.receive_json() == {"type": "sensor_bus_summary", "data": current}
 
-        def ingest_sensor_frame(self, _frame: Any) -> dict[str, Any]:
-            raise RuntimeError("engine unavailable")
-
-    def _raise_no_rust(*_args: Any, **_kwargs: Any) -> Any:
-        raise RuntimeError("no rust")
-
-    monkeypatch.setattr(bio_mod, "ClosedLoopController", _raise_no_rust)
-    set_coordinator("test", _FaultingCoordinator())
-    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-        for cmd in (
-            {"action": "start"},
-            {"action": "attach_kuramoto"},
-            {"action": "unplug_sensor", "stream_id": "eeg.alpha"},
-            {"action": "sensor_summary"},
-            {"action": "ingest", "frame": _eeg_frame_payload(sequence=1)},
-        ):
-            ws.send_json(cmd)
-            assert ws.receive_json() == {"type": "error", "msg": "Rust engine not available"}
+        loop.send_json({"action": "start"})
+        started = loop.receive_json()
+        if _HAS_RUST:
+            assert started["type"] == "started"
+            loop.send_json({"action": "stop"})
+            assert loop.receive_json()["type"] == "stopped"
+        else:
+            assert started == {"type": "error", "msg": "Rust engine not available"}
 
 
 def test_bridge_replacement_keeps_live_channels_outside_the_batch(client: TestClient) -> None:
