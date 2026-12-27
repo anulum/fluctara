@@ -169,7 +169,7 @@ PARITY: dict[str, tuple[str, ...]] = {
 #: Modules that refuse to run without the engine, with tests that prove the refusal.
 ENGINE_REQUIRED: dict[str, tuple[str, ...]] = {
     "fluctara.biometrics.processing": (
-        "tests/unit/test_biometrics_processing.py::TestRequireRustGuard::"
+        "tests/unit/test_biometric_engine_installation.py::TestRequireRustGuard::"
         "test_require_rust_raises_when_unavailable",
     ),
     "fluctara.entrainment.runner": (
