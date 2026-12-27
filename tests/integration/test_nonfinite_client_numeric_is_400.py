@@ -5,8 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Non-Finite Client Numerics Are 400
-"""A non-finite client numeric (JSON ``NaN``/``Infinity``) is a 400, never a 500
-or silent state poisoning.
+"""Reject non-finite JSON numbers before a handler can store or score them.
 
 ``json.loads`` accepts the non-standard ``NaN``/``Infinity``/``-Infinity``
 literals, so a hostile client can land ``float("nan")``/``float("inf")`` inside
@@ -36,13 +35,13 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-import fluctara.api.v1.effectiveness_compat as eff_module
 import fluctara.api.v1.gamma_compat as gamma_module
 from fluctara.api.v1.chakrafreq import _coerce_answer_score, _coerce_score
 from fluctara.devices.wearables_compat import get_wearables_compat_service
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.effectiveness_accounts import isolated_scores
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -59,13 +58,11 @@ def client() -> TestClient:
     return c
 
 
-@pytest.fixture(autouse=True)
-def _reset_service_state() -> None:
-    # Gamma holds one session per token subject; effectiveness is a module
-    # singleton. Reset both so a session/start in one test cannot leak into
-    # another and no score persists across tests.
-    gamma_module._gamma_services.clear()
-    eff_module._effectiveness_service = None
+@pytest.fixture
+def numeric_history() -> Iterator[None]:
+    """Isolate the signed-in caller's gamma session and effectiveness history."""
+    with isolated_scores("nonfinite_user", clear_sessions=(gamma_module.erase_user_data,)):
+        yield
 
 
 def _post_nonfinite(
@@ -137,6 +134,7 @@ class TestAiProtocolNonFinite:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("numeric_history")
 class TestGammaNonFinite:
     """Gamma safety check and session start refuse non-finite configuration numbers."""
 
@@ -184,6 +182,7 @@ class TestGammaNonFinite:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("numeric_history")
 class TestEffectivenessNonFinite:
     """Effectiveness calculation refuses non-finite measurements and counts."""
 

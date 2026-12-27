@@ -15,26 +15,24 @@ other accounts keep theirs.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.api.v1 import effectiveness_compat
 from fluctara.api.v1.effectiveness_compat import (
     EffectivenessCompatibilityService,
     StoredBaseline,
-    forget_effectiveness,
 )
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
+from tests.effectiveness_accounts import isolated_scores
 
 _BASE = "/api/v2/effectiveness"
 _BASELINE = {
@@ -56,13 +54,15 @@ _CALCULATE = {
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A fresh service, a fresh rights store and a private database per test."""
+    """Keep rights and databases private and remove only the named histories."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
-    monkeypatch.setattr(effectiveness_compat, "_effectiveness_service", None)
-    yield
-    reset_rights_store()
+    try:
+        with isolated_scores("eff-consent", "eff-withdraw", "eff-other", "eff-values", "eff-known"):
+            yield
+    finally:
+        reset_rights_store()
 
 
 def _as(user_id: str) -> TestClient:
@@ -120,10 +120,49 @@ def test_withdrawal_drops_the_baseline_and_scores() -> None:
     assert bob.get(f"{_BASE}/session/eff-1").status_code == 200
 
 
+def test_cleanup_preserves_a_different_account_with_the_same_session() -> None:
+    """Read both accounts through the API after one test history ends."""
+    target, neighbour = "eff-withdraw", "eff-other"
+    for subject in (target, neighbour):
+        _grant(subject)
+    alice, bob = _as(target), _as(neighbour)
+    for caller in (alice, bob):
+        assert caller.post(f"{_BASE}/baseline", json=_BASELINE).status_code == 200
+        assert caller.post(f"{_BASE}/calculate", json=_CALCULATE).status_code == 200
+
+    session = f"{_BASE}/session/eff-1"
+    before = bob.get(session)
+    assert before.status_code == 200
+    with isolated_scores(target):
+        assert alice.get(session).status_code == 404
+        assert not alice.get(f"{_BASE}/baseline/{target}").json()["has_baseline"]
+        assert bob.get(session).json() == before.json()
+        assert alice.post(f"{_BASE}/calculate", json=_CALCULATE).status_code == 200
+    assert alice.get(session).status_code == 404
+    assert bob.get(session).json() == before.json()
+    assert bob.get(f"{_BASE}/baseline/{neighbour}").json()["has_baseline"]
+
+
 def test_forgetting_counts_records_and_creates_no_service() -> None:
-    """Forgetting before any use creates nothing; the count covers baseline and scores."""
-    assert forget_effectiveness("eff-nobody", cast("Session", None)) == 0
-    assert effectiveness_compat._effectiveness_service is None
+    """Verify first use in a clean interpreter and count real baseline and score removals."""
+    probe = """
+from sqlalchemy.orm import Session
+from fluctara.api.v1 import effectiveness_compat as scores
+
+with Session() as db:
+    print(scores._effectiveness_service is None)
+    print(scores.forget_effectiveness("eff-nobody", db))
+    print(scores._effectiveness_service is None)
+"""
+    fresh = subprocess.run(
+        [sys.executable, "-c", probe],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+        timeout=300,
+    )
+    assert fresh.stdout.splitlines() == ["True", "0", "True"]
     service = EffectivenessCompatibilityService()
     service.set_baseline("eff-mine", StoredBaseline())
     for session_id in ("s1", "s2"):

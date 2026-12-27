@@ -5,14 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Predictor, Gamma, EEG, and Effectiveness Compatibility Tests
-"""Happy-path coverage for the standalone predictor and the gamma, EEG, and
-effectiveness compatibility routes."""
+"""Exercise the predictor, gamma, EEG and effectiveness compatibility routes."""
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections.abc import Callable, Iterator
-from types import TracebackType
+from types import FrameType, TracebackType
 from typing import Any
 
 import pytest
@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 from fluctara.api.v1.genus import GENUS_PROTOCOL
+from tests.effectiveness_accounts import isolated_scores
 
 
 class _HoldTrackingRLock:
@@ -50,6 +51,7 @@ class _HoldTrackingRLock:
         self._raw.release()
 
     def assert_held(self) -> None:
+        """Check that the reading thread owns the lock."""
         assert self._depth > 0 and self._owner == threading.get_ident()
 
 
@@ -99,6 +101,7 @@ def test_eeg_session_flow(client: TestClient) -> None:
 
 
 def test_gamma_lifecycle_and_safety(client: TestClient) -> None:
+    """Check safety and follow a gamma session from start through pause to history."""
     presets = client.get("/api/v2/gamma/presets")
     assert presets.status_code == 200
     preset_ids = {item["id"] for item in presets.json()["presets"]}
@@ -145,16 +148,15 @@ def test_gamma_lifecycle_and_safety(client: TestClient) -> None:
 @pytest.fixture
 def empty_score_history() -> Iterator[None]:
     """Isolate the authenticated caller's baseline and scores between flows."""
-    service = effectiveness_compat._get_effectiveness_service()
-    service.forget("test_user")
-    yield
-    service.forget("test_user")
+    with isolated_scores("test_user"):
+        yield
 
 
 @pytest.mark.usefixtures("empty_score_history")
 def test_effectiveness_baseline_and_stats_flow(
     client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
+    """Score from the signed-in account's baseline and check its session statistics."""
     metrics = client.get("/api/v2/effectiveness/metrics")
     assert metrics.status_code == 200
     assert metrics.json()["metrics"]
@@ -275,6 +277,7 @@ def test_effectiveness_baseline_and_stats_flow(
 
 
 def test_gamma_static_catalogues(client: TestClient) -> None:
+    """List supported gamma options and distinguish a missing preset."""
     assert client.get("/api/v2/gamma/modalities").json()["modalities"]
     assert client.get("/api/v2/gamma/audio-methods").json()["methods"]
     assert client.get("/api/v2/gamma/visual-patterns").json()["patterns"]
@@ -290,6 +293,7 @@ def test_gamma_static_catalogues(client: TestClient) -> None:
 def test_gamma_custom_config_update_and_visual_frame(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Check preset overrides, live output and synchronised reads of session data."""
     gamma_compat._gamma_services.pop("test_user", None)
     # No active session: state/update/visual-frame/audio-params report inactive.
     assert client.get("/api/v2/gamma/session/state").json()["active_session"] is False
@@ -356,6 +360,7 @@ def test_gamma_custom_config_update_and_visual_frame(
 
 
 def test_gamma_start_blocked_by_contraindication(client: TestClient) -> None:
+    """Refuse to start a session with a reported contraindication."""
     gamma_compat._gamma_services.pop("test_user", None)
     blocked = client.post(
         "/api/v2/gamma/session/start",
@@ -365,6 +370,7 @@ def test_gamma_start_blocked_by_contraindication(client: TestClient) -> None:
 
 
 def test_eeg_bands_summary_and_disconnect(client: TestClient) -> None:
+    """Read band data and the final recording summary before disconnecting."""
     eeg_compat._eeg_services.pop("test_user", None)
     assert client.get("/api/v2/eeg/bands").json()["bands"]
     # No device connected: start is rejected and summary/stop report no session.
@@ -384,6 +390,7 @@ def test_eeg_bands_summary_and_disconnect(client: TestClient) -> None:
 
 
 def test_eeg_invalid_device_rejected(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject an unknown device and verify synchronised connection and recording checks."""
     eeg_compat._eeg_services.pop("test_user", None)
     assert (
         client.post("/api/v2/eeg/connect", json={"device_type": "nonexistent"}).status_code == 400
@@ -406,6 +413,7 @@ def test_eeg_invalid_device_rejected(client: TestClient, monkeypatch: pytest.Mon
 
 
 def test_effectiveness_levels_and_goals(client: TestClient) -> None:
+    """List both scoring levels and supported session goals."""
     assert client.get("/api/v2/effectiveness/levels").json()["levels"]
     assert client.get("/api/v2/effectiveness/goals").json()["goals"]
 
@@ -414,6 +422,7 @@ def test_effectiveness_levels_and_goals(client: TestClient) -> None:
 def test_effectiveness_trend_over_multiple_sessions(
     client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
+    """Check score history across multiple sessions and a repeated calculation."""
     # A caller with no stored baseline or sessions reads empty defaults.
     assert client.get("/api/v2/effectiveness/baseline/nobody").json()["has_baseline"] is False
     assert client.get("/api/v2/effectiveness/statistics/nobody").json()["session_count"] == 0
@@ -460,6 +469,7 @@ def test_effectiveness_trend_over_multiple_sessions(
 
 
 def test_gamma_pause_resume_edge_cases(client: TestClient) -> None:
+    """Check pause and resume requests outside a valid state transition."""
     gamma_compat._gamma_services.pop("test_user", None)
     client.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"})
     # Resume on a live (never-paused) session is a no-op reporting the live status.
@@ -472,6 +482,7 @@ def test_gamma_pause_resume_edge_cases(client: TestClient) -> None:
 
 
 def test_gamma_safety_warnings_and_unknown_preset(client: TestClient) -> None:
+    """Distinguish warnings about settings from an unknown preset."""
     gamma_compat._gamma_services.pop("test_user", None)
     # A contraindicated condition with visual stimulation is reported (not blocked
     # at the check stage) and flips ``safe`` to False.
@@ -495,6 +506,7 @@ def test_gamma_safety_warnings_and_unknown_preset(client: TestClient) -> None:
 
 
 def test_gamma_resume_without_paused_timestamp_is_safe() -> None:
+    """Resume without subtracting an unknown pause duration."""
     service = gamma_compat.GammaCompatibilityService()
     service.start_session(preset_id="genus_40hz")
     assert service._active_session is not None
@@ -506,6 +518,7 @@ def test_gamma_resume_without_paused_timestamp_is_safe() -> None:
 
 
 def test_gamma_contraindication_list_non_list_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Return no contraindications when the protocol entry is malformed."""
     # A malformed GENUS contraindications value degrades to an empty list rather
     # than raising.
     monkeypatch.setitem(GENUS_PROTOCOL, "contraindications", "not-a-list")
@@ -513,6 +526,7 @@ def test_gamma_contraindication_list_non_list_falls_back(monkeypatch: pytest.Mon
 
 
 def test_gamma_state_while_paused_reports_elapsed(client: TestClient) -> None:
+    """Read elapsed time while a gamma session remains paused."""
     gamma_compat._gamma_services.pop("test_user", None)
     client.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"})
     client.post("/api/v2/gamma/session/pause")
@@ -549,6 +563,7 @@ def _stats_for(values: list[float]) -> dict[str, Any]:
 
 
 def test_effectiveness_goal_key_and_data_quality_tiers() -> None:
+    """Map gamma to focus and classify data quality by measurement count."""
     svc = effectiveness_compat.EffectivenessCompatibilityService
     assert svc._goal_key("gamma") == "focus"
     assert svc._goal_key("focus") == "focus"
@@ -560,6 +575,7 @@ def test_effectiveness_goal_key_and_data_quality_tiers() -> None:
 
 
 def test_effectiveness_incomplete_session_scales_completion() -> None:
+    """Check the completion adjustment for an unfinished session of equal length."""
     aggregate = effectiveness_compat.EffectivenessCompatibilityService._aggregate_measurements
     complete = aggregate([], {"duration_s": 300, "target_duration_s": 600, "completed": True})
     incomplete = aggregate([], {"duration_s": 300, "target_duration_s": 600, "completed": False})
@@ -568,6 +584,7 @@ def test_effectiveness_incomplete_session_scales_completion() -> None:
 
 
 def test_effectiveness_statistics_trend_branches() -> None:
+    """Distinguish rising, falling, stable and insufficient score histories."""
     assert _stats_for([10.0, 10.0, 90.0, 90.0, 90.0])["trend"] == "improving"
     assert _stats_for([90.0, 90.0, 10.0, 10.0, 10.0])["trend"] == "declining"
     assert _stats_for([50.0, 50.0, 50.0])["trend"] == "stable"
@@ -579,36 +596,50 @@ def test_effectiveness_statistics_trend_branches() -> None:
     assert svc.get_user_statistics("trend_u", limit=1)["session_count"] == 1
 
 
-def test_effectiveness_set_baseline_preserves_existing_timestamp(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_effectiveness_set_baseline_preserves_existing_timestamp() -> None:
+    """Retain a caller's original time when it supplied a stamped baseline."""
     svc = effectiveness_compat.EffectivenessCompatibilityService()
     stamped = effectiveness_compat.StoredBaseline(timestamp=effectiveness_compat._now())
     original = stamped.timestamp
     svc.set_baseline("baseline_u", stamped)
-    # A baseline that already carries a timestamp keeps it (the None-branch that
-    # stamps ``_now()`` is skipped).
-    assert svc._user_baselines["baseline_u"].timestamp is original
+    stored = svc.get_baseline("baseline_u")
+    assert stored is not None and stored.timestamp is original
 
-    # Exercise forget_effectiveness when uninitialised and with multi-tenant state.
-    effectiveness_compat._effectiveness_service = None
-    assert effectiveness_compat.forget_effectiveness("nobody", Session()) == 0
-    global_svc = effectiveness_compat._get_effectiveness_service()
-    global_svc.set_baseline("forget_u", effectiveness_compat.StoredBaseline())
-    global_svc.calculate_session_effectiveness(
-        "s1", "forget_u", [{"hrv_rmssd": 50.0}], {"duration_s": 300}
-    )
-    global_svc.calculate_session_effectiveness(
-        "s2", "forget_u", [{"hrv_rmssd": 52.0}], {"duration_s": 300}
-    )
-    global_svc.calculate_session_effectiveness(
-        "keep_s1", "keep_u", [{"hrv_rmssd": 48.0}], {"duration_s": 300}
-    )
-    eff_lock = _HoldTrackingRLock()
-    monkeypatch.setattr(effectiveness_compat, "_SERVICE_LOCK", eff_lock)
-    assert effectiveness_compat.forget_effectiveness("forget_u", Session()) == 3
-    assert eff_lock.hold_count == 1
-    assert global_svc.get_baseline("forget_u") is None
-    assert global_svc.get_session_score("forget_u", "s1") is None
-    assert global_svc.get_session_score("keep_u", "keep_s1") is not None
-    assert effectiveness_compat.forget_effectiveness("forget_u", Session()) == 0
+
+def test_effectiveness_forgetting_reads_the_service_under_lock() -> None:
+    """Observe a single acquisition of the real service lock and preserve a second owner."""
+    operations: list[str] = []
+    forget = effectiveness_compat.forget_effectiveness
+
+    def observe(frame: FrameType, event: str, arg: object) -> None:
+        """Count completed context-manager operations on this lock in the caller."""
+        if (
+            frame.f_code is forget.__code__
+            and event == "c_return"
+            and getattr(arg, "__self__", None) is effectiveness_compat._SERVICE_LOCK
+        ):
+            operations.append(getattr(arg, "__name__", ""))
+
+    with isolated_scores("forget_u", "keep_u"), Session() as db:
+        service = effectiveness_compat._get_effectiveness_service()
+        service.set_baseline("forget_u", effectiveness_compat.StoredBaseline())
+        for owner, session, rmssd in (
+            ("forget_u", "s1", 50.0),
+            ("forget_u", "s2", 52.0),
+            ("keep_u", "keep_s1", 48.0),
+        ):
+            service.calculate_session_effectiveness(
+                session, owner, [{"hrv_rmssd": rmssd}], {"duration_s": 300}
+            )
+        previous = sys.getprofile()
+        sys.setprofile(observe)
+        try:
+            assert forget("forget_u", db) == 3
+        finally:
+            sys.setprofile(previous)
+        assert operations == ["__enter__", "__exit__"]
+        assert service.get_baseline("forget_u") is None
+        assert service.get_session_score("forget_u", "s1") is None
+        assert service.get_session_score("forget_u", "s2") is None
+        assert service.get_session_score("keep_u", "keep_s1") is not None
+        assert forget("forget_u", db) == 0

@@ -5,9 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Gamma/EEG/Effectiveness Compat Authorisation Tests
-"""Cross-tenant authorisation contract for the gamma, EEG, and effectiveness
-compatibility surfaces (``/api/v2/gamma``, ``/api/v2/eeg``,
-``/api/v2/effectiveness``).
+"""Verify account boundaries on gamma, EEG and effectiveness routes.
+
+Exercise ``/api/v2/gamma``, ``/api/v2/eeg`` and ``/api/v2/effectiveness``.
 
 These three routers share a compatibility service layer that held a user's
 biometric session state in process-global singletons. The tests below prove
@@ -26,6 +26,7 @@ from starlette.testclient import TestClient
 from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.effectiveness_accounts import isolated_scores
 
 _ALICE = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
 _BOB = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
@@ -66,24 +67,27 @@ def _calc_payload(session_id: str, *, stressed: bool) -> dict[str, object]:
 
 @pytest.fixture(scope="module")
 def api() -> TestClient:
+    """Create one HTTP client whose requests carry their own account tokens."""
     return TestClient(create_app())
 
 
 @pytest.fixture(autouse=True)
 def _reset_services() -> Iterator[None]:
-    """Each test starts from empty per-owner service maps and a fresh
-    effectiveness store so state cannot leak between tests."""
-    eeg_compat._eeg_services.clear()
-    gamma_compat._gamma_services.clear()
-    effectiveness_compat._effectiveness_service = None
-    yield
-    eeg_compat._eeg_services.clear()
-    gamma_compat._gamma_services.clear()
-    effectiveness_compat._effectiveness_service = None
+    """Clean up both test subjects without discarding other users' services."""
+    with isolated_scores(
+        "alice",
+        "bob",
+        "ignored-body-id",
+        clear_sessions=(eeg_compat.erase_user_data, gamma_compat.erase_user_data),
+    ):
+        yield
 
 
 class TestGammaOwnerScoping:
+    """Gamma session controls and history belong to the active account."""
+
     def test_foreign_cannot_read_running_session(self, api: TestClient) -> None:
+        """Report no active session for the other account."""
         started = api.post(
             "/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"}, headers=_ALICE
         )
@@ -94,6 +98,7 @@ class TestGammaOwnerScoping:
         assert state.json()["state"] is None
 
     def test_foreign_cannot_stop_or_pause_session(self, api: TestClient) -> None:
+        """Leave the active owner's session running after another caller's requests."""
         api.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"}, headers=_ALICE)
         assert api.post("/api/v2/gamma/session/pause", headers=_BOB).status_code == 400
         assert api.post("/api/v2/gamma/session/stop", headers=_BOB).status_code == 400
@@ -103,12 +108,14 @@ class TestGammaOwnerScoping:
         assert alice_state.json()["state"]["status"] == "active"
 
     def test_history_is_owner_scoped(self, api: TestClient) -> None:
+        """List the completed session only for the caller who started it."""
         api.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"}, headers=_ALICE)
         api.post("/api/v2/gamma/session/stop", headers=_ALICE)
         assert api.get("/api/v2/gamma/history", headers=_BOB).json()["sessions"] == []
         assert api.get("/api/v2/gamma/history", headers=_ALICE).json()["sessions"]
 
     def test_owner_drives_own_lifecycle(self, api: TestClient) -> None:
+        """Allow the owner to control and finish the session."""
         start = api.post(
             "/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"}, headers=_ALICE
         )
@@ -124,6 +131,7 @@ class TestGammaOwnerScoping:
         assert api.post("/api/v2/gamma/session/stop", headers=_ALICE).json()["success"] is True
 
     def test_two_owners_hold_independent_sessions(self, api: TestClient) -> None:
+        """Keep two active gamma sessions independent."""
         a = api.post(
             "/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"}, headers=_ALICE
         )
@@ -142,6 +150,8 @@ class TestGammaOwnerScoping:
 
 
 class TestEegOwnerScoping:
+    """An EEG recording and its device connection belong to one account."""
+
     def _connect_and_start(self, api: TestClient, headers: dict[str, str]) -> str:
         assert (
             api.post(
@@ -156,6 +166,7 @@ class TestEegOwnerScoping:
         return str(started.json()["session_id"])
 
     def test_foreign_cannot_read_recording(self, api: TestClient) -> None:
+        """Withhold recording state from the other account."""
         self._connect_and_start(api, _ALICE)
         state = api.get("/api/v2/eeg/session/state", headers=_BOB)
         assert state.status_code == 200
@@ -163,16 +174,19 @@ class TestEegOwnerScoping:
         assert state.json()["state"] is None
 
     def test_foreign_cannot_stop_recording(self, api: TestClient) -> None:
+        """Keep the owner's recording alive after a second caller tries to stop it."""
         self._connect_and_start(api, _ALICE)
         assert api.post("/api/v2/eeg/session/stop", headers=_BOB).status_code == 400
         assert api.get("/api/v2/eeg/session/state", headers=_ALICE).json()["recording"] is True
 
     def test_device_connection_is_owner_scoped(self, api: TestClient) -> None:
+        """Show a connected device only to the account that connected it."""
         api.post("/api/v2/eeg/connect", json={"device_type": "simulated"}, headers=_ALICE)
         assert api.get("/api/v2/eeg/devices", headers=_BOB).json()["connected"] is False
         assert api.get("/api/v2/eeg/devices", headers=_ALICE).json()["connected"] is True
 
     def test_owner_drives_own_recording(self, api: TestClient) -> None:
+        """Allow the account that started the recording to finish it."""
         session_id = self._connect_and_start(api, _ALICE)
         state = api.get("/api/v2/eeg/session/state", headers=_ALICE)
         assert state.json()["recording"] is True
@@ -182,9 +196,12 @@ class TestEegOwnerScoping:
 
 
 class TestEffectivenessOwnerScoping:
+    """Scores are keyed by account as well as session identifier."""
+
     def test_foreign_cannot_read_score(
         self, api: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        """Return a missing session when only the other account has a score."""
         grant_biometrics("alice")
         assert (
             api.post(
@@ -199,6 +216,7 @@ class TestEffectivenessOwnerScoping:
     def test_foreign_calculate_does_not_overwrite(
         self, api: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        """Preserve distinct scores for the same session identifier under two accounts."""
         grant_biometrics("alice")
         alice = api.post(
             "/api/v2/effectiveness/calculate",
@@ -230,6 +248,7 @@ class TestEffectivenessOwnerScoping:
     def test_owner_reads_own_score(
         self, api: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        """Fetch the score using the same account that calculated it."""
         grant_biometrics("alice")
         api.post(
             "/api/v2/effectiveness/calculate",
@@ -243,6 +262,7 @@ class TestEffectivenessOwnerScoping:
     def test_statistics_are_owner_scoped(
         self, api: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        """Count only the sessions stored for each caller."""
         grant_biometrics("alice")
         grant_biometrics("bob")
         api.post(
@@ -272,6 +292,7 @@ class TestEffectivenessOwnerScoping:
     def test_service_session_scores_keyed_by_owner(
         self, api: TestClient, grant_biometrics: Callable[[str], None]
     ) -> None:
+        """Store the result under the authenticated caller even with a different body ID."""
         grant_biometrics("bob")
         # A body user_id cannot smuggle a score under another owner's key: the
         # route derives the owner from the token, not the request body.
@@ -305,7 +326,10 @@ _STATEFUL_ROUTES = [
 
 
 class TestUnauthenticated:
+    """Stateful routes require an authenticated caller."""
+
     @pytest.mark.parametrize(("method", "path"), _STATEFUL_ROUTES)
     def test_anon_rejected(self, api: TestClient, method: str, path: str) -> None:
+        """Return HTTP 401 for an anonymous request to a stateful route."""
         resp = api.post(path, json={}) if method == "post" else api.get(path)
         assert resp.status_code == 401
