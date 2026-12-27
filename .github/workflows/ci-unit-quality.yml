@@ -606,8 +606,8 @@ jobs:
   # Studio's actual native renderer is present in every shard; native-absent
   # refusal probes isolate their imports. `coverage-gate` combines seventeen files
   # (including PostgreSQL and Studio) and enforces the 100.00 % floor on the union.
-  # No xdist: the perf budgets are inline wall-clock asserts and parallel workers
-  # would inflate them past even the coverage-aware multiplier. When the planner
+  # No xdist: the perf budgets count processor time, and that still grows when
+  # parallel workers share cores and caches. When the planner
   # warns that a shard outgrows its target, raise the matrix and the plan count.
   coverage:
     # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
