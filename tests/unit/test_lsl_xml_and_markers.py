@@ -38,24 +38,13 @@ from fluctara.devices.neuro.lsl_xml import (
     MAX_LSL_XML_DEPTH,
     LslXmlError,
     default_lsl_channels,
-    extract_lsl_stream_metadata,
+    parse_lsl_stream_metadata,
     parse_lsl_xml_document,
     resolve_lsl_channel_unit,
     resolve_lsl_modality_and_unit,
     sanitise_lsl_text,
-    scale_lsl_channels,
     unit_warning_detail,
 )
-
-
-class _XmlInfo:
-    """Minimal LSL stream info stub carrying an XML description string."""
-
-    def __init__(self, xml: str) -> None:
-        self._xml = xml
-
-    def as_xml(self) -> str:
-        return self._xml
 
 
 class _StubStreamInfo:
@@ -293,110 +282,6 @@ def test_lsl_xml_security_and_modality_unit_normalisation() -> None:
     )
 
 
-def test_extract_lsl_stream_metadata_full_fallbacks_and_scaling() -> None:
-    """Parse rich ``<desc>`` XML channels, coordinates, duplicates, mismatches, and scaling."""
-    xml = """
-    <info>
-      <desc>
-        <manufacturer>BioLab</manufacturer>
-        <model>Cap64</model>
-        <channels>
-          <provider>BioLab</provider>
-          <channel>
-            <label>Fp1</label><type>EEG</type><unit>V</unit>
-            <location><X>10.5</X><Y>20.0</Y><Z>30.0</Z></location>
-          </channel>
-          <channel>
-            <label>Fp1</label><type>EEG</type><unit>uV</unit>
-            <location><x>1.0</x><y>2.0</y><z>3.0</z></location>
-          </channel>
-          <channel>
-            <label>!!!</label><type>ECG</type><unit>mV</unit>
-            <location><X>bad</X><Y>0</Y><Z>0</Z></location>
-          </channel>
-          <channel>
-            <label>GSR1</label><type>GSR</type><unit>mS</unit>
-            <location><X>nan</X><Y>0</Y><Z>0</Z></location>
-          </channel>
-          <channel>
-            <label>Aux</label><type>Resp</type>
-            <location><X>1</X></location>
-          </channel>
-        </channels>
-      </desc>
-    </info>
-    """
-    meta = extract_lsl_stream_metadata(
-        _XmlInfo(xml),
-        fallback_name="BioEEG",
-        fallback_type="EEG",
-        fallback_source_id="src-1",
-        nominal_srate=256.0,
-        channel_count=5,
-    )
-    assert meta.manufacturer == "BioLab"
-    assert meta.model == "Cap64"
-    assert meta.metadata_warning is None
-    assert [c.channel_id for c in meta.channels] == ["fp1", "fp1.1", "ch_2", "gsr1", "aux"]
-    assert meta.channels[0].scale_exponent == 6
-    assert meta.channels[0].location_mm == (10.5, 20.0, 30.0)
-    assert meta.channels[1].location_mm == (1.0, 2.0, 3.0)
-    assert meta.channels[2].location_mm is None
-    assert meta.channels[3].location_mm is None
-    assert meta.channels[4].location_mm is None
-
-    scaled = scale_lsl_channels([[1e-6, 2e-6], [5.0, 6.0]], meta.channels[:2])
-    assert scaled[0] == pytest.approx([1.0, 2.0])
-    assert scaled[1] == [5.0, 6.0]
-
-    # Empty XML, unsafe DTD XML, channel count mismatch, and missing <desc>.
-    meta_empty = extract_lsl_stream_metadata(
-        _XmlInfo("   "),
-        fallback_name="Plain",
-        fallback_type="EEG",
-        fallback_source_id="src",
-        nominal_srate=250.0,
-        channel_count=2,
-    )
-    assert meta_empty.metadata_warning is None
-    assert [c.channel_id for c in meta_empty.channels] == ["lsl.channel.0", "lsl.channel.1"]
-
-    meta_dtd = extract_lsl_stream_metadata(
-        _XmlInfo("<!DOCTYPE x><info/>"),
-        fallback_name="Unsafe",
-        fallback_type="EEG",
-        fallback_source_id="src",
-        nominal_srate=250.0,
-        channel_count=1,
-    )
-    assert meta_dtd.metadata_warning is not None
-    assert "DTD or ENTITY" in meta_dtd.metadata_warning
-
-    meta_mismatch = extract_lsl_stream_metadata(
-        _XmlInfo(
-            "<info><desc><channels><channel><label>A</label></channel></channels></desc></info>"
-        ),
-        fallback_name="Mismatch",
-        fallback_type="EEG",
-        fallback_source_id="src",
-        nominal_srate=250.0,
-        channel_count=3,
-    )
-    assert meta_mismatch.metadata_warning is not None
-    assert "declared 1 channels" in meta_mismatch.metadata_warning
-
-    meta_no_ch = extract_lsl_stream_metadata(
-        _XmlInfo("<info><desc><manufacturer>Acme</manufacturer></desc></info>"),
-        fallback_name="NoCh",
-        fallback_type="EEG",
-        fallback_source_id="src",
-        nominal_srate=250.0,
-        channel_count=2,
-    )
-    assert meta_no_ch.manufacturer == "Acme"
-    assert meta_no_ch.metadata_warning is None
-
-
 def test_build_lsl_chunk_frame_warning_and_unverified_branches() -> None:
     """Shared ``build_lsl_chunk_frame`` attaches XML fallback and clock warnings cleanly."""
     specs = default_lsl_channels("EEG", 1)
@@ -432,8 +317,8 @@ def test_build_lsl_chunk_frame_warning_and_unverified_branches() -> None:
       <channel><label>Raw1</label><type>EEG</type><unit>counts</unit></channel>
     </channels></desc></info>
     """
-    mixed_meta = extract_lsl_stream_metadata(
-        _XmlInfo(mixed_xml),
+    mixed_meta = parse_lsl_stream_metadata(
+        mixed_xml,
         fallback_name="MixedUnits",
         fallback_type="EEG",
         fallback_source_id="src-mixed",

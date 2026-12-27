@@ -259,13 +259,14 @@ def _normalise_channel_id(label: str, index: int, used: set[str]) -> str:
     folded = _ID_UNSAFE_RE.sub("_", label.strip().lower()).strip("_.:/+-")
     base = folded if folded and (folded[0].islower() or folded[0].isdigit()) else f"ch_{index}"
     candidate = base[:96]
-    if candidate not in used:
-        used.add(candidate)
-        return candidate
-    suffix = f".{index}"
-    dedup = f"{candidate[: 96 - len(suffix)]}{suffix}"
-    used.add(dedup)
-    return dedup
+    attempt = 0
+    while candidate in used:
+        # The usual index suffix may itself be a label supplied by the device.
+        suffix = f".{index}" if attempt == 0 else f".{index}.{attempt}"
+        candidate = f"{base[: 96 - len(suffix)]}{suffix}"
+        attempt += 1
+    used.add(candidate)
+    return candidate
 
 
 def unit_warning_detail(
@@ -532,53 +533,20 @@ def extract_lsl_stream_metadata(
     """
     as_xml_fn = getattr(info, "as_xml", None)
     xml_raw = as_xml_fn() if callable(as_xml_fn) else None
-    if not isinstance(xml_raw, str) or not xml_raw.strip():
-        return LslStreamMetadata(
-            name=fallback_name,
-            stream_type=fallback_type,
-            source_id=fallback_source_id,
-            nominal_srate=nominal_srate,
-            channel_count=channel_count,
-            model=fallback_name,
-            channels=default_lsl_channels(fallback_type, channel_count),
-        )
+    return parse_lsl_stream_metadata(
+        xml_raw if isinstance(xml_raw, str) else "",
+        fallback_name=fallback_name,
+        fallback_type=fallback_type,
+        fallback_source_id=fallback_source_id,
+        nominal_srate=nominal_srate,
+        channel_count=channel_count,
+    )
 
-    try:
-        root = parse_lsl_xml_document(xml_raw)
-    except LslXmlError as exc:
-        return LslStreamMetadata(
-            name=fallback_name,
-            stream_type=fallback_type,
-            source_id=fallback_source_id,
-            nominal_srate=nominal_srate,
-            channel_count=channel_count,
-            model=fallback_name,
-            channels=default_lsl_channels(fallback_type, channel_count),
-            metadata_warning=str(exc),
-        )
 
-    desc = root.find("desc")
-    manufacturer = sanitise_lsl_text(desc.findtext("manufacturer")) if desc is not None else None
-    model = sanitise_lsl_text(desc.findtext("model")) if desc is not None else None
-    xml_channels = desc.find_children("channels", "channel") if desc is not None else ()
-    if not xml_channels or (channel_count > 0 and len(xml_channels) != channel_count):
-        warning = (
-            f"LSL XML declared {len(xml_channels)} channels for {channel_count}-channel stream"
-            if xml_channels and channel_count > 0
-            else None
-        )
-        return LslStreamMetadata(
-            name=fallback_name,
-            stream_type=fallback_type,
-            source_id=fallback_source_id,
-            nominal_srate=nominal_srate,
-            channel_count=channel_count,
-            manufacturer=manufacturer,
-            model=model or fallback_name,
-            channels=default_lsl_channels(fallback_type, channel_count),
-            metadata_warning=warning,
-        )
-
+def _channel_specs(
+    xml_channels: tuple[LslXmlNode, ...], stream_type: str
+) -> tuple[LslChannelSpec, ...]:
+    """Resolve ordered descriptors with identifiers unique to this stream."""
     used_ids: set[str] = set()
     specs: list[LslChannelSpec] = []
     for index, ch_el in enumerate(xml_channels):
@@ -586,7 +554,7 @@ def extract_lsl_stream_metadata(
         ch_type = sanitise_lsl_text(ch_el.findtext("type"), max_length=64)
         raw_unit = sanitise_lsl_text(ch_el.findtext("unit"), max_length=64)
         measure_id, unit_ucum, scale_exp, unit_warning = resolve_lsl_channel_unit(
-            fallback_type, ch_type, raw_unit
+            stream_type, ch_type, raw_unit
         )
         specs.append(
             LslChannelSpec(
@@ -601,16 +569,73 @@ def extract_lsl_stream_metadata(
                 unit_warning_code=unit_warning,
             )
         )
+    return tuple(specs)
 
+
+def parse_lsl_stream_metadata(
+    xml_text: str,
+    *,
+    fallback_name: str,
+    fallback_type: str,
+    fallback_source_id: str,
+    nominal_srate: float,
+    channel_count: int,
+) -> LslStreamMetadata:
+    """Resolve a saved or live LSL header using the stream's declared identity and width.
+
+    Parameters
+    ----------
+    xml_text : str
+        A complete LSL ``<info>`` document, or an empty string when no header is available.
+    fallback_name : str
+        Stream name to use as the model when none is declared.
+    fallback_type : str
+        Stream modality for channels that do not declare their own.
+    fallback_source_id : str
+        Source identifier supplied by the stream or recording.
+    nominal_srate : float
+        Nominal sampling rate in hertz, zero for irregular streams.
+    channel_count : int
+        Expected width. A zero width allows the header to supply it.
+
+    Returns
+    -------
+    LslStreamMetadata
+        Ordered channel descriptors or stream defaults. Invalid XML or a conflicting
+        channel count also supplies a warning for frames built from these defaults.
+    """
+    desc = None
+    warning = None
+    if xml_text.strip():
+        try:
+            desc = parse_lsl_xml_document(xml_text).find("desc")
+        except LslXmlError as exc:
+            warning = str(exc)
+
+    manufacturer = sanitise_lsl_text(desc.findtext("manufacturer")) if desc is not None else None
+    model = sanitise_lsl_text(desc.findtext("model")) if desc is not None else None
+    xml_channels = desc.find_children("channels", "channel") if desc is not None else ()
+    if xml_channels and channel_count > 0 and len(xml_channels) != channel_count:
+        warning = (
+            f"LSL XML declared {len(xml_channels)} channels for {channel_count}-channel stream"
+        )
+        xml_channels = ()
+
+    if xml_channels:
+        channels = _channel_specs(xml_channels, fallback_type)
+        channel_count = len(channels)
+    else:
+        channels = default_lsl_channels(fallback_type, channel_count)
     return LslStreamMetadata(
         name=fallback_name,
         stream_type=fallback_type,
         source_id=fallback_source_id,
         nominal_srate=nominal_srate,
-        channel_count=len(specs),
+        channel_count=channel_count,
         manufacturer=manufacturer,
         model=model or fallback_name,
-        channels=tuple(specs),
+        channels=channels,
+        metadata_warning=warning,
     )
 
 
