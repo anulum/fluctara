@@ -15,11 +15,12 @@ allowing DTD or XML entity expansion from untrusted local-network sources.
 
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass
 from typing import Any, Literal
 from xml.parsers import expat
+
+from fluctara.devices.neuro.lsl_locations import location_unit_scale_mm, scale_location_mm
 
 #: Upper bound in UTF-8 bytes accepted for one LSL XML descriptor payload.
 MAX_LSL_XML_BYTES = 262_144
@@ -476,9 +477,13 @@ def parse_lsl_xml_document(xml_text: str) -> LslXmlNode:
 
 
 def _parse_location_mm(channel_el: LslXmlNode) -> tuple[float, float, float] | None:
-    """Parse optional finite ``<location><X><Y><Z>`` coordinates from a channel element."""
+    """Omit incomplete or unsupported positions without discarding usable signal metadata."""
     loc = channel_el.find("location")
     if loc is None:
+        return None
+    unit = next((child.text for child in loc.children if child.tag.lower() == "unit"), "")
+    scale = location_unit_scale_mm(unit)
+    if scale is None:
         return None
     coords: list[float] = []
     for axis in ("X", "Y", "Z"):
@@ -488,13 +493,10 @@ def _parse_location_mm(channel_el: LslXmlNode) -> tuple[float, float, float] | N
         if text is None:
             return None
         try:
-            value = float(text.strip())
+            coords.append(float(text.strip()))
         except ValueError:
             return None
-        if not math.isfinite(value):
-            return None
-        coords.append(value)
-    return (coords[0], coords[1], coords[2])
+    return scale_location_mm((coords[0], coords[1], coords[2]), scale)
 
 
 def default_lsl_channels(stream_type: str, channel_count: int) -> tuple[LslChannelSpec, ...]:

@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
+from fluctara.devices.neuro.lsl_locations import location_unit_scale_mm, scale_location_mm
 from fluctara.refusals import RequestRefusal
 
 #: Maximum accepted LSL ``<info>`` / ``<desc>`` XML payload size in UTF-8 bytes.
@@ -159,31 +160,6 @@ _CHANNEL_TYPE_DIMENSIONS: dict[str, str] = {
     "accelerometer": "acceleration",
     "gyro": "angular_velocity",
     "gyroscope": "angular_velocity",
-}
-
-# Case-sensitive electrode <location><unit> symbol scales to millimetres.
-# Exact match ONLY (never case-folded) so miscased symbols like "M" or "CM" fail closed.
-_LOCATION_SYMBOL_SCALE_MM: dict[str, float] = {
-    "": 1.0,
-    "mm": 1.0,
-    "cm": 10.0,
-    "m": 1000.0,
-}
-
-# Case-insensitive spelled-out electrode <location><unit> names to millimetres.
-_LOCATION_SPELLED_SCALE_MM: dict[str, float] = {
-    "millimetre": 1.0,
-    "millimetres": 1.0,
-    "millimeter": 1.0,
-    "millimeters": 1.0,
-    "centimetre": 10.0,
-    "centimetres": 10.0,
-    "centimeter": 10.0,
-    "centimeters": 10.0,
-    "metre": 1000.0,
-    "metres": 1000.0,
-    "meter": 1000.0,
-    "meters": 1000.0,
 }
 
 
@@ -694,13 +670,9 @@ def resolve_lsl_location_unit_scale_mm(raw_unit: str) -> float:
     or ``CM``) and unsupported units (such as ``in``) fail closed with
     :class:`LslUnsupportedLocationUnitError`.
     """
-    token = raw_unit.strip()
-    symbol_scale = _LOCATION_SYMBOL_SCALE_MM.get(token)
-    if symbol_scale is not None:
-        return symbol_scale
-    spelled_scale = _LOCATION_SPELLED_SCALE_MM.get(token.casefold())
-    if spelled_scale is not None:
-        return spelled_scale
+    scale = location_unit_scale_mm(raw_unit)
+    if scale is not None:
+        return scale
     raise LslUnsupportedLocationUnitError(
         f"Unsupported LSL <location><unit> {raw_unit!r}; "
         "expected empty, mm, cm, m, or spelled-out metric length unit"
@@ -724,8 +696,8 @@ def _parse_location_mm(channel_node: _XmlNode) -> tuple[float, float, float] | N
     if not all(math.isfinite(val) for val in coords):
         raise RequestRefusal("LSL channel <location> coordinates must be finite")
     scale = resolve_lsl_location_unit_scale_mm(loc.child_text("unit"))
-    converted = (coords[0] * scale, coords[1] * scale, coords[2] * scale)
-    if not all(math.isfinite(val) for val in converted):
+    converted = scale_location_mm(coords, scale)
+    if converted is None:
         raise RequestRefusal("LSL channel <location> coordinates must be finite in millimetres")
     return converted
 
