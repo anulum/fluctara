@@ -146,6 +146,14 @@ The `device_type` value must be a valid `DeviceType` enum member (e.g., `synthet
 
 Connecting a physical device (`device_type` other than `synthetic_eeg` or `synthetic_hr`) requires the explicit `PUR-DEVICE` choice (since 2026-11-25); without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-DEVICE", "reason": "<reason>"}` (carrying the `ProcessingGate` denial code: `missing_grant`, `withdrawn`, `expired`, `restricted`, or `objected`) and stays open, and withdrawing `PUR-DEVICE` disconnects physical connections held by both the REST and WebSocket device managers (check-then-connect is non-atomic as on REST, and withdrawal disconnects established physical connections). Every `ingest_frame` payload targets the account's own closed-loop coordinator and requires the explicit `PUR-BIOMETRIC` choice regardless of client-supplied `frame.source.simulated` (since 2026-11-25); without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}` with the same gate denial code, updates nothing, and stays open (matching `/ws/closedloop`). Server-generated synthetic devices (`synthetic_eeg`, `synthetic_hr`) need no `PUR-DEVICE` choice.
 
+### Limits on sensor streams
+
+The loop of an account follows the frames of up to 128 stream names and projects up to 64 streams at a time. A frame
+beyond either number, over this socket or `/ws/closedloop`, is answered with `{"type": "error", "msg": "sensor stream
+name capacity (128) exhausted"}` or `{"type": "error", "msg": "sensor projector stream capacity (64) exhausted"}`. The
+socket stays open and the streams that are known already go on. Unplugging a stream makes room among the 64, not among
+the names, so give a sensor the same `stream_id` each time.
+
 ### Server-pushed frames
 
 Once a device is connected, the server continuously pushes data frames:

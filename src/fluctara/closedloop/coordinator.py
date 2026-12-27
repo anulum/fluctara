@@ -39,6 +39,7 @@ from fluctara.devices.sensor_projector import (
     KuramotoObsTuple,
     SensorBusRouter,
     SensorProjectorBridge,
+    SensorProjectorRefusalError,
 )
 from fluctara.protocols.breath_pacer import extend_rr_window, valid_rr_chunk, window_coherence
 
@@ -183,6 +184,9 @@ class ClosedLoopCoordinator:
     #: Maximum concurrent EEG streams retaining sliding windows (least recently used evicted).
     MAX_EEG_RING_STREAMS = 16
 
+    #: Names of sensor streams whose order of frames is followed. A further name is refused.
+    MAX_STREAM_NAMES = 128
+
     #: Session (data) time between adaptation ticks, in seconds.
     EEG_TICK_S = combo.TICK_S
 
@@ -223,7 +227,7 @@ class ClosedLoopCoordinator:
         self._history: deque[dict[str, Any]] = deque(maxlen=self.MAX_HISTORY)
         self._frequency_controller = FrequencyController(base_beat_hz=base_frequency)
         self._lock = threading.Lock()
-        self._acquisition = AcquisitionMonitor()
+        self._acquisition = AcquisitionMonitor(max_streams=self.MAX_STREAM_NAMES)
         self._trust = ControlTrustGate()
         self._trust_events: list[dict[str, Any]] = []
         self._replay_command_refusals = 0
@@ -355,7 +359,7 @@ class ClosedLoopCoordinator:
         self._reset_adaptation_unlocked()
         # Engine instances can hold physiological windows and learned baselines.
         self._evs = self._bio = self._loop = self._entrainment = None
-        self._acquisition = AcquisitionMonitor()
+        self._acquisition = AcquisitionMonitor(max_streams=self.MAX_STREAM_NAMES)
 
     def _reconcile_mirror_barrier(self, barrier: ClosedLoopBarrier | MirrorPublishResult) -> None:
         """Retire local data on withdrawal, even if another worker has already restarted."""
@@ -814,6 +818,11 @@ class ClosedLoopCoordinator:
         outcome names :data:`REPLAY_NOT_COMMANDABLE`. The rule reads the source kind, not the
         simulated flag, so offline shadow qualification of a replayed EDF recording
         (``replay.edf``) on its own coordinator still sees what the loop would command.
+
+        A frame that would be one stream too many (:data:`MAX_STREAM_NAMES` names, or the
+        active streams of the projector) raises
+        :class:`~fluctara.devices.sensor_projector.SensorProjectorRefusalError`, whose
+        text is safe for callers. The streams that are known already go on.
         """
         self._sync_mirror()
         admitted, decision = self._judge_frame(frame)
@@ -1501,13 +1510,19 @@ class ClosedLoopCoordinator:
         with self._lock:
             if not self._running:
                 self._trust.reset()
-        observation = self._acquisition.observe(
-            frame,
-            stream_key=frame.stream_id,
-            arrival_ns=time.monotonic_ns(),
-            arrival_epoch_id="host.monotonic",
-            retention_policy_ref=None,
-        )
+        try:
+            observation = self._acquisition.observe(
+                frame,
+                stream_key=frame.stream_id,
+                arrival_ns=time.monotonic_ns(),
+                arrival_epoch_id="host.monotonic",
+                retention_policy_ref=None,
+            )
+        except ValueError as exc:
+            # A valid frame names its stream within the bounds, so the names are used up.
+            raise SensorProjectorRefusalError(
+                f"sensor stream name capacity ({self.MAX_STREAM_NAMES}) exhausted"
+            ) from exc
         decision = self._trust.evaluate(observation)
         self._record_trust(decision, observation)
         return decision.admits_command, decision

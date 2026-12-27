@@ -281,6 +281,18 @@ socket answers the ``privacy_choice_required`` error frame for
 ``/ws/closedloop``). Server-generated synthetic devices (``synthetic_eeg``,
 ``synthetic_hr``) need no ``PUR-DEVICE`` choice.
 
+Limits on sensor streams
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The loop of an account follows the frames of up to 128 stream names and
+projects up to 64 streams at a time. A frame beyond either number, over this
+socket or ``/ws/closedloop``, is answered with
+``{"type": "error", "msg": "sensor stream name capacity (128) exhausted"}`` or
+``{"type": "error", "msg": "sensor projector stream capacity (64) exhausted"}``.
+The socket stays open and the streams that are known already go on. Unplugging
+a stream makes room among the 64, not among the names, so give a sensor the
+same ``stream_id`` each time.
+
 Server-pushed frames
 ~~~~~~~~~~~~~~~~~~~~
 
