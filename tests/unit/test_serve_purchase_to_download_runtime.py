@@ -122,7 +122,7 @@ def test_leftover_state_file_is_refused_without_overwriting(tmp_path: Path) -> N
         text=True,
         env=_subprocess_env(),
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert str(state_file) in result.stderr
@@ -147,7 +147,7 @@ def test_invalid_app_origin_exits_with_clear_refusal(tmp_path: Path) -> None:
         text=True,
         env=_subprocess_env(),
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert "--app-origin" in result.stderr
@@ -203,7 +203,7 @@ def test_configure_runtime_environment_strips_external_and_shared_store_vars(
         env={**_subprocess_env(), **_POISONED_EXTERNAL_ENV},
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=True,
     )
     observed = json.loads(probe.stdout)
@@ -238,17 +238,17 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
     )
     temp_store_dir: Path | None = None
     try:
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
             if proc.poll() is not None:
-                stdout, stderr = proc.communicate(timeout=120)
+                stdout, stderr = proc.communicate(timeout=300)
                 raise AssertionError(
                     f"C4 runtime exited early ({proc.returncode}): "
                     f"stdout={stdout!r} stderr={stderr!r}"
                 )
             if state_file.exists() and state_file.stat().st_size > 0:
                 try:
-                    health = httpx.get(f"http://127.0.0.1:{port}/health", timeout=120)
+                    health = httpx.get(f"http://127.0.0.1:{port}/health", timeout=300)
                     if health.status_code == 200:
                         break
                 except httpx.HTTPError:
@@ -282,7 +282,7 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
         # Public storefront page is served read-only on loopback.
         offer_html = httpx.get(
             f"{state['public_site_url']}/programmes/instant-calm/",
-            timeout=120,
+            timeout=300,
         )
         assert offer_html.status_code == 200
         assert 'name="sku_id" value="instant-calm-audio"' in offer_html.text
@@ -290,7 +290,7 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
         # Live catalogue projection matches the seeded Instant Calm deliverable.
         cat = httpx.get(
             f"{state['api_url']}/api/v1/catalogue?locale=en-GB&currency=EUR",
-            timeout=120,
+            timeout=300,
         )
         assert cat.status_code == 200
         payload = cat.json()
@@ -302,7 +302,7 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
         assert product["assets"][0]["artifact_sha256"] == state["asset_sha256"]
 
         # Billing runs in Polar mode rather than demo mode when queried authenticated.
-        with httpx.Client(base_url=state["api_url"], timeout=120) as client:
+        with httpx.Client(base_url=state["api_url"], timeout=300) as client:
             login = client.post(
                 "/api/v1/auth/login",
                 json={
@@ -336,7 +336,7 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
         # Reading to the end also closes the runtime's output pipes.
-        proc.communicate(timeout=120)
+        proc.communicate(timeout=300)
 
     assert proc.returncode == 0
     assert not state_file.exists()

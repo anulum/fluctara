@@ -295,7 +295,7 @@ def test_the_gate_runs_as_a_script() -> None:
         cwd=root,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
 

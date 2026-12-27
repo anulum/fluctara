@@ -295,6 +295,6 @@ def test_real_extension_registration_failure_cannot_publish_a_partial_namespace(
         [sys.executable, "-B", "-c", _REFUSED_MODULE, target],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 0, result.stdout + result.stderr

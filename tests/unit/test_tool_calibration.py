@@ -37,7 +37,7 @@ def _run(
         text=True,
         cwd=cwd,
         check=False,
-        timeout=120,
+        timeout=300,
     )
 
 

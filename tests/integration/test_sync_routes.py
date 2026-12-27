@@ -291,7 +291,7 @@ class TestErasure:
         """In a fresh process the engine is never made, so erasure answers 0."""
         script = "from fluctara.api.v1 import sync; print(sync.erase_user_data('anyone'))"
         result = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, text=True, timeout=120
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=300
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "0"

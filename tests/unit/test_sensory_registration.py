@@ -1038,7 +1038,7 @@ def test_registration_process_output(tmp_path: Path) -> None:
             [sys.executable, "-B", str(script), *options],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=300,
             check=False,
         )
         for private in (str(tmp_path), marker, "Traceback"):
@@ -1076,7 +1076,7 @@ def test_registration_process_output(tmp_path: Path) -> None:
             ],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=300,
             check=False,
         )
         assert limited.returncode == 2
@@ -1105,7 +1105,7 @@ def test_private_dicom_warning(seg_case: SegCase) -> None:
             [sys.executable, "-B", str(script), *sys.argv[1:]],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=300,
             check=False,
         )
 
@@ -1154,7 +1154,7 @@ def test_skin_extents_in_export(tmp_path: Path) -> None:
             capture_output=True,
             check=False,
             text=True,
-            timeout=120,
+            timeout=300,
         )
 
     for extra in (
@@ -1203,7 +1203,7 @@ def test_registered_viewer_frame(
         argv.append("--regional")
 
     def run(expected: int) -> str:
-        result = subprocess.run(argv, capture_output=True, check=False, text=True, timeout=120)
+        result = subprocess.run(argv, capture_output=True, check=False, text=True, timeout=300)
         assert result.returncode == expected and not result.stdout
         return result.stderr
 

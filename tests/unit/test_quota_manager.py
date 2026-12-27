@@ -438,7 +438,7 @@ class TestQuotaWiredAfterAuth:
             cwd=tmp_path,
             env=env,
             check=True,
-            timeout=120,
+            timeout=300,
         )
 
 

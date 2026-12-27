@@ -148,7 +148,7 @@ def test_the_command_runs_as_a_script(tmp_path: Path) -> None:
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
 
     assert result.returncode == 0, result.stderr

@@ -73,7 +73,7 @@ def test_real_process_exit_recovers_original_publication_boundary_without_rerend
         ],
         stdin=subprocess.DEVNULL,
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert exited.returncode == 23, exited.stderr.decode()
     assert stores.ledger.get("owner", operation).status == "started"

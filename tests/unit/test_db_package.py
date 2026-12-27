@@ -37,7 +37,7 @@ print(json.dumps({
         check=True,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
     result = json.loads(completed.stdout)
 

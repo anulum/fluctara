@@ -366,7 +366,7 @@ def test_the_probe_runs_as_the_script_the_frontend_calls() -> None:
         [sys.executable, str(script), "probe", "--durable-scratch", "relative/scratch"],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 1

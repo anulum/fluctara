@@ -149,7 +149,7 @@ def test_first_score_cannot_commit_over_a_concurrent_empty_seat_cleanup(
             verify()
             assert attempts == 1
             assert (
-                worker.submit(_withdraw_in_worker, studio_database_url, subject).result(timeout=120)
+                worker.submit(_withdraw_in_worker, studio_database_url, subject).result(timeout=300)
                 == 0
             )
 

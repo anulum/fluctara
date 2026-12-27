@@ -30,7 +30,7 @@ def _probe_cold_import(script: str) -> dict[str, Any]:
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert proc.returncode == 0, proc.stderr

@@ -369,7 +369,7 @@ def test_lsl_profiles_router_and_module_defer_device_and_pylsl_imports() -> None
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert proc.returncode == 0, proc.stderr

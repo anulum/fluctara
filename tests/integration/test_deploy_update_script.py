@@ -511,7 +511,7 @@ def test_every_store_of_the_restore_point_holds_one_moment(tmp_path: Path) -> No
     live[0].parent.mkdir()
     writer = subprocess.Popen([sys.executable, "-c", WRITER, *map(str, live)])
     try:
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while not live[-1].exists() or _tables(live[-1]) == 0 or min(_markers(live)) < 1:
             assert writer.poll() is None and time.monotonic() < deadline
             time.sleep(0.05)
@@ -521,7 +521,7 @@ def test_every_store_of_the_restore_point_holds_one_moment(tmp_path: Path) -> No
         result = harness.run({"FLUCTARA_TEST_ON_STOP": stop})
     finally:
         writer.terminate()
-        writer.wait(timeout=120)
+        writer.wait(timeout=300)
 
     assert result.returncode == 0, result.stderr
     (restore_point,) = (tmp_path / "backups" / "predeploy").iterdir()

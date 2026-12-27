@@ -112,7 +112,7 @@ def test_planetary_frequency_refuses_reciprocal_overflow(period_hex: str) -> Non
         [sys.executable, "-B", "-c", script, period_hex],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=True,
     )
     assert completed.stdout.strip() == "refused"

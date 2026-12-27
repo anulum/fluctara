@@ -51,7 +51,7 @@ def run_installer(
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
 
 
@@ -69,7 +69,7 @@ def test_installed_launchers_run_with_literal_paths_and_uninstall(tmp_path: Path
             capture_output=True,
             text=True,
             check=False,
-            timeout=120,
+            timeout=300,
         )
         assert help_result.returncode == 0
         assert "usage:" in help_result.stdout

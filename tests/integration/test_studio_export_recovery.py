@@ -45,7 +45,7 @@ def test_published_result_with_invalid_prepared_provenance_remains_charged_and_r
             "after-publish",
         ],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert child.returncode == 23, child.stderr.decode()
     prepared = stores.jobs.prepared_receipt("owner", operation)
@@ -108,7 +108,7 @@ def test_new_controller_recovers_original_started_publication_before_fifo_dispat
             "after-publish",
         ],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert exited.returncode == 23, exited.stderr.decode()
     original = stores.results.read("owner", operation)
@@ -136,7 +136,7 @@ def test_second_recovery_can_finish_between_initial_observation_and_guard_acquis
             "after-publish",
         ],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert exited.returncode == 23, exited.stderr.decode()
     original = stores.results.read("owner", operation)

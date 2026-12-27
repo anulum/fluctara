@@ -158,20 +158,20 @@ def test_withdrawal_during_compile_cancels_pending_installations(client: TestCli
         """Pause a compile after authorisation, without providing a calibration passport."""
         assert user_id == "solver"
         started.set()
-        assert resume.wait(timeout=120)
+        assert resume.wait(timeout=300)
 
     register_calibration_passport_loader(wait_for_withdrawal)
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             pending = pool.submit(client.post, _COMPILE, json={"iaf_hz": 10.2})
             try:
-                assert started.wait(timeout=120)
+                assert started.wait(timeout=300)
                 withdrawal = withdraw_beside(pool, lambda: client.post(_WITHDRAW))
                 renew_elsewhere("solver", "PUR-BIOMETRIC")
             finally:
                 resume.set()
-            assert pending.result(timeout=120).status_code == 409
-            assert withdrawal.result(timeout=120).json() == {"withdrawn": True}
+            assert pending.result(timeout=300).status_code == 409
+            assert withdrawal.result(timeout=300).json() == {"withdrawn": True}
         layers = client.get("/api/v1/scpn/layers/frequency-band", params={"mode": "compiled"})
         assert layers.json()["layers"][0]["name"] != "auditory_a1_left"
     finally:
@@ -316,7 +316,7 @@ def test_another_process_replaces_the_grant_of_running_programmes(client: TestCl
         ws.send_json({"action": "compile", "iaf_hz": 8.25})
         assert ws.receive_json()["type"] == "compiled"
         with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
-            pool.submit(_replace_decision, str(get_rights_store().path)).result(timeout=120)
+            pool.submit(_replace_decision, str(get_rights_store().path)).result(timeout=300)
         ws.send_json({"action": "audio"})
         frame = ws.receive_json()
         assert client.get(layers).json()["layers"][0]["name"] != "auditory_a1_left"

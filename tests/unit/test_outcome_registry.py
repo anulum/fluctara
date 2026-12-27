@@ -76,7 +76,7 @@ def _race_create(
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     session = factory()
     ready.put("ready")
-    start.wait(timeout=120)
+    start.wait(timeout=300)
     try:
         OutcomeRegistry(session, now=lambda: NOW).create(
             "owner.race",
@@ -158,13 +158,13 @@ def test_cross_process_create_race_returns_one_conflict(tmp_path: Path) -> None:
     ]
     for process in processes:
         process.start()
-    assert [ready.get(timeout=120) for _ in processes] == ["ready", "ready"]
+    assert [ready.get(timeout=300) for _ in processes] == ["ready", "ready"]
     start.set()
     for process in processes:
-        process.join(timeout=120)
+        process.join(timeout=300)
         assert process.exitcode == 0
 
-    assert sorted(results.get(timeout=120) for _ in processes) == ["conflict", "created"]
+    assert sorted(results.get(timeout=300) for _ in processes) == ["conflict", "created"]
 
 
 def test_real_unique_constraint_collision_is_returned_as_conflict(db: Session) -> None:

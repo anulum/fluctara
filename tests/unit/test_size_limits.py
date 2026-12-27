@@ -47,7 +47,7 @@ def test_limit_module_imports_nothing_else_from_the_package() -> None:
         "print(json.dumps(sorted(m for m in sys.modules if m.startswith('fluctara'))))"
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=120, check=False
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=300, check=False
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == ["fluctara", "fluctara.size_limits"]

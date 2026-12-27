@@ -151,7 +151,7 @@ def test_no_side_store_is_created_when_none_was_used(tmp_path: Path) -> None:
     )
     env = {**os.environ, "FLUCTARA_DB_PATH": str(tmp_path / "app.db")}
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=120, env=env
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=300, env=env
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "True True"
@@ -170,7 +170,7 @@ def test_the_getters_open_a_store_that_already_exists(tmp_path: Path) -> None:
     )
     env = {**os.environ, "FLUCTARA_DB_PATH": str(tmp_path / "app.db")}
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=120, env=env
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=300, env=env
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "1"

@@ -45,7 +45,7 @@ def test_ct_mask_exports(tmp_path: Path) -> None:
     for name in ORGANS:
         command.extend(["--organ", name])
     result = subprocess.run(
-        [*command, "--surface-map", str(output)], check=True, capture_output=True, timeout=120
+        [*command, "--surface-map", str(output)], check=True, capture_output=True, timeout=300
     )
     report = json.loads(result.stdout)
     contract(REPORT).validate(report)

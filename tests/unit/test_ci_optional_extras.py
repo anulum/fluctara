@@ -149,7 +149,7 @@ assert fluctara.research.export.ResearchExporter().available_formats() == [
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

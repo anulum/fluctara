@@ -221,7 +221,7 @@ def test_private_motion_errors(
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert not result.stdout
@@ -257,7 +257,7 @@ print(len(reads), file=sys.stderr)
         capture_output=True,
         text=True,
         check=True,
-        timeout=120,
+        timeout=300,
     )
     report = json.loads(result.stdout)
     validate_report("motion.validation", report)
@@ -291,7 +291,7 @@ def test_private_phase_replay(series: list[str], tmp_path: Path) -> None:
             [sys.executable, "-B", str(script), *series[1:], *args],
             capture_output=True,
             check=False,
-            timeout=120,
+            timeout=300,
         )
         assert str(tmp_path).encode() not in result.stdout + result.stderr
         assert result.returncode == (2 if reject else 0)

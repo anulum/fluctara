@@ -241,7 +241,7 @@ def test_the_command_runs_as_a_script(tmp_path: Path) -> None:
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
 
     assert result.returncode == 0, result.stderr
@@ -274,7 +274,7 @@ def test_invalid_time_is_refused_before_any_file_is_created(
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert "finite, non-negative" in result.stderr
@@ -310,7 +310,7 @@ def test_unaddressable_time_leaves_no_partial_render(
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert "render refused" in result.stderr

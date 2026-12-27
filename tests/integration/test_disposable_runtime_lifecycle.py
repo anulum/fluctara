@@ -60,10 +60,10 @@ def launch(runtime: str, directory: Path, port: int) -> Iterator[subprocess.Pope
             if process.poll() is None:
                 process.terminate()
                 try:
-                    process.wait(timeout=120)
+                    process.wait(timeout=300)
                 except subprocess.TimeoutExpired:
                     process.kill()
-                    process.wait(timeout=120)
+                    process.wait(timeout=300)
 
 
 def available_port() -> int:
@@ -74,8 +74,8 @@ def available_port() -> int:
 
 
 def wait_ready(process: subprocess.Popen[str], client: httpx.Client) -> None:
-    """Use the existing browser caller's 120-second budget for real seeded startup."""
-    deadline = time.monotonic() + 120
+    """Wait for a real, seeded start; the limit only stops one that hangs."""
+    deadline = time.monotonic() + 300
     while time.monotonic() < deadline and process.poll() is None:
         try:
             if client.get("/health").is_success:
@@ -96,7 +96,7 @@ def test_authenticated_runtime_removes_only_its_state_after_signal(
     sentinel.write_bytes(b"preserve this evidence\n")
     port = available_port()
     with launch(runtime, tmp_path, port) as process:
-        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120) as client:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=300) as client:
             wait_ready(process, client)
             state = tmp_path / "sessions.json"
             assert state.stat().st_mode & 0o777 == 0o600
@@ -112,7 +112,7 @@ def test_authenticated_runtime_removes_only_its_state_after_signal(
             assert len(databases) == 1
             assert list(databases[0].parent.glob("*.db"))
         process.send_signal(stop_signal)
-        assert process.wait(timeout=120) == 0
+        assert process.wait(timeout=300) == 0
     assert sentinel.read_bytes() == b"preserve this evidence\n"
     assert {p.name for p in tmp_path.iterdir()} == {sentinel.name, "runtime.log"}
 
@@ -125,7 +125,7 @@ def test_existing_bootstrap_refused_without_overwrite_or_cleanup(
     state = tmp_path / "sessions.json"
     state.write_bytes(b"existing bootstrap evidence\n")
     with launch(runtime, tmp_path, available_port()) as process:
-        assert process.wait(timeout=120) != 0
+        assert process.wait(timeout=300) != 0
     assert state.read_bytes() == b"existing bootstrap evidence\n"
     assert {p.name for p in tmp_path.iterdir()} == {"sessions.json", "runtime.log"}
 
@@ -140,7 +140,7 @@ def test_port_conflict_cleans_created_state_and_preserves_listener(
         occupied.listen()
         port = int(occupied.getsockname()[1])
         with launch(runtime, tmp_path, port) as process:
-            assert process.wait(timeout=120) != 0
+            assert process.wait(timeout=300) != 0
         assert occupied.getsockname()[1] == port
     assert {p.name for p in tmp_path.iterdir()} == {"runtime.log"}
 

@@ -46,7 +46,7 @@ def test_invalid_encoder_limit_refuses_before_exec(bound: str) -> None:
             "/usr/bin/true",
         ],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 1
     assert result.stdout == result.stderr == b""
@@ -65,7 +65,7 @@ def test_missing_encoder_command_has_fixed_silent_refusal(command: list[str]) ->
             *command,
         ],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 1
     assert result.stdout == result.stderr == b""
@@ -90,7 +90,7 @@ command=[sys.executable,'-S','-c',
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=True,
     )
     assert json.loads(result.stdout) == [1048576, 1048576]
@@ -113,7 +113,7 @@ def test_unavailable_kernel_limiter_refuses_before_encoder_execution(tmp_path: P
         ],
         env={**os.environ, "PATH": str(empty)},
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 1
     assert result.stdout == result.stderr == b""

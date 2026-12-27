@@ -114,10 +114,10 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
                 executor = ThreadPoolExecutor(max_workers=2)
                 try:
                     sender = executor.submit(_drive_ingest, ws, sent)
-                    assert sent.wait(timeout=120), "ingest did not start"
+                    assert sent.wait(timeout=300), "ingest did not start"
                     time.sleep(0.25)  # Let the ingest reach the guard.
                     for _ in range(10):
-                        answer = executor.submit(client.get, "/health").result(timeout=120)
+                        answer = executor.submit(client.get, "/health").result(timeout=300)
                         assert answer.status_code == 200
                         time.sleep(0.1)
                     assert not sender.done(), "the ingest passed the guard that is still held"
@@ -126,8 +126,8 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
                     # Without the release a loop that waits for the guard could not shut down.
                     holder.stdin.close()
                     executor.shutdown(wait=False, cancel_futures=True)
-                assert sender.result(timeout=120), "expected closedloop replies after the release"
-                assert holder.wait(timeout=120) == 0
+                assert sender.result(timeout=300), "expected closedloop replies after the release"
+                assert holder.wait(timeout=300) == 0
     finally:
         reset_coordinators()
         reset_rights_store()

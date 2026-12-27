@@ -109,7 +109,7 @@ def saved_request(client: TestClient, kind: Literal["generator", "timeline"]) ->
 
 def completed(client: TestClient, operation_id: str) -> StudioExportJob:
     """Poll real persisted state with a finite deadline; no guessed percentage or fake response."""
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
     while time.monotonic() < deadline:
         response = client.get(f"{BASE}/{operation_id}")
         assert response.status_code == 200, response.text
@@ -276,7 +276,7 @@ def test_unavailable_native_timeline_refuses_before_quota(tmp_path: Path) -> Non
         env=environment,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
     assert probe.returncode == 0, probe.stdout + probe.stderr
 

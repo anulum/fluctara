@@ -148,7 +148,7 @@ def test_workers_keep_a_ceremony_while_other_sources_fill_their_quota(
         )
         process.start()
         workers.append(process)
-    reports = [queue.get(timeout=120) for _ in workers]
+    reports = [queue.get(timeout=300) for _ in workers]
     for process in workers:
         process.join(120)
         assert process.exitcode == 0

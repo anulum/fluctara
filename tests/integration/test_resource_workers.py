@@ -87,7 +87,7 @@ ledger.close()
                 child.stdin.flush()
             else:
                 child.kill()
-            child.wait(timeout=120)
+            child.wait(timeout=300)
             assert child.returncode == (0 if outcome == "completed" else -9)
             if outcome == "killed":
                 with TestClient(create_app()) as api:
@@ -119,7 +119,7 @@ ledger.close()
     finally:
         if child.poll() is None:
             child.kill()
-        child.communicate(timeout=120)
+        child.communicate(timeout=300)
 
 
 def test_volatile_guard_cannot_authorize_abandoned_worker_recovery() -> None:

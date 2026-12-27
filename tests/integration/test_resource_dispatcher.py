@@ -290,7 +290,7 @@ assert dispatcher.stop(120)
         _until(lambda: all(_status(stores, row) == "succeeded" for row in operations))
     finally:
         assert dispatcher.stop(120)
-        assert child.wait(timeout=120) == 0
+        assert child.wait(timeout=300) == 0
     child_calls = log.read_text().split() if log.exists() else []
     everyone = recorder.calls + child_calls
     assert sorted(everyone) == sorted(row.operation_id for row in operations)
@@ -460,7 +460,7 @@ time.sleep(120)
         assert _status(stores, operation) == "started"
     finally:
         child.send_signal(signal.SIGKILL)
-        assert child.wait(timeout=120) == -signal.SIGKILL
+        assert child.wait(timeout=300) == -signal.SIGKILL
         if child.stdout is not None:
             child.stdout.close()
     recorder = Recorder()

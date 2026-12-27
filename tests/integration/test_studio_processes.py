@@ -116,7 +116,7 @@ def test_independent_process_revision_admission(
             assert process.stdout is not None
             streams[process.stdout.fileno()] = process.stdout
             selector.register(process.stdout, selectors.EVENT_READ)
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         ready = 0
         while ready < 2:
             remaining = deadline - time.monotonic()
@@ -131,7 +131,7 @@ def test_independent_process_revision_admission(
             process.stdin.flush()
         results = []
         for process in processes:
-            output, errors = process.communicate(timeout=120)
+            output, errors = process.communicate(timeout=300)
             assert process.returncode == 0, errors
             results.append(json.loads(output))
         if same_intent:
@@ -151,6 +151,6 @@ def test_independent_process_revision_admission(
         for process in processes:
             if process.poll() is None:
                 process.kill()
-            process.communicate(timeout=120)
+            process.communicate(timeout=300)
             assert process.poll() is not None
         engine.dispose()

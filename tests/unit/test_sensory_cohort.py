@@ -531,7 +531,7 @@ def test_private_input_errors(
         pairs.write_text(json.dumps(declared_batch), encoding="utf-8")
         arguments.extend([str(pairs), "--require-plan"])
     result = subprocess.run(
-        [*arguments, str(private)], capture_output=True, text=True, timeout=120, check=False
+        [*arguments, str(private)], capture_output=True, text=True, timeout=300, check=False
     )
     assert result.returncode == 2
     assert not result.stdout

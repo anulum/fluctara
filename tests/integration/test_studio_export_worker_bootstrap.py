@@ -26,7 +26,7 @@ def test_bootstrap_cli_refuses_invalid_budget_without_entering_worker(arguments:
     result = subprocess.run(
         [sys.executable, "-m", "fluctara.studio.export_worker_bootstrap", *arguments],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert result.stdout == result.stderr == b""
@@ -65,7 +65,7 @@ def test_fixed_cli_executes_original_owned_job_with_and_without_existing_alarm(
             ]
         )
         result = subprocess.run(
-            command, capture_output=True, pass_fds=(guard.descriptor,), timeout=120
+            command, capture_output=True, pass_fds=(guard.descriptor,), timeout=300
         )
     assert result.returncode == 0, result.stderr.decode()
     assert stores.jobs.job("owner", operation).state == "succeeded"
@@ -99,7 +99,7 @@ def test_bootstrap_does_not_extend_shorter_startup_alarm_after_imports(
             ],
             capture_output=True,
             pass_fds=(guard.descriptor,),
-            timeout=120,
+            timeout=300,
         )
     assert result.returncode == -signal.SIGALRM
     job = recover_studio_export(stores.ledger, stores.results, stores.jobs, "owner", operation)

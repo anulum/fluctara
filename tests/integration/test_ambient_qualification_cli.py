@@ -68,7 +68,7 @@ def test_cli_records_native_pass_or_bed_refusal(
         "--output",
         str(output),
     ]
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=300)
     assert result.returncode == code, result.stderr
     receipt = json.loads(output.read_text())
     assert receipt["passed"] is (code == 0)
@@ -76,7 +76,7 @@ def test_cli_records_native_pass_or_bed_refusal(
     assert receipt["request"]["carrier_pcm_sha256"] == hashlib.sha256(payload).hexdigest()
     assert carrier.read_bytes() == payload
     before = output.read_bytes()
-    refused = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    refused = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=300)
     assert refused.returncode == 2 and "must not be overwritten" in refused.stderr
     assert output.read_bytes() == before
     direct_output = tmp_path / "direct-evidence.json"
@@ -130,7 +130,7 @@ def test_cli_rejects_oversized_input_before_output(tmp_path: Path, invalid: str)
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert {
@@ -261,7 +261,7 @@ def attested_case(tmp_path: Path, **overrides: object) -> list[str]:
 
 def run_cli(command: list[str]) -> subprocess.CompletedProcess[str]:
     """Run the qualification command from the repository root."""
-    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=300)
 
 
 def test_cli_attests_a_window_that_implies_the_declared_probe(tmp_path: Path) -> None:

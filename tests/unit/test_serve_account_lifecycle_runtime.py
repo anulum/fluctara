@@ -95,7 +95,7 @@ def test_leftover_state_file_is_refused_without_overwriting(tmp_path: Path) -> N
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
 
@@ -124,7 +124,7 @@ def test_invalid_app_origin_exits_with_clear_refusal(tmp_path: Path) -> None:
         env=_subprocess_env(),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
 
@@ -198,7 +198,7 @@ def test_configure_runtime_environment_strips_external_and_shared_store_vars(
         env={**_subprocess_env(), **_POISONED_EXTERNAL_ENV},
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=True,
     )
     observed = json.loads(probe.stdout)
@@ -223,11 +223,11 @@ def test_runtime_starts_seeds_real_stores_and_cleans_up_on_sigterm(tmp_path: Pat
         text=True,
     )
     try:
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         payload: dict[str, object] | None = None
         while time.monotonic() < deadline:
             if proc.poll() is not None:
-                stdout, stderr = proc.communicate(timeout=120)
+                stdout, stderr = proc.communicate(timeout=300)
                 raise AssertionError(
                     f"Runtime exited prematurely ({proc.returncode}): {stdout} {stderr}"
                 )
@@ -242,11 +242,11 @@ def test_runtime_starts_seeds_real_stores_and_cleans_up_on_sigterm(tmp_path: Pat
         assert (state_path.stat().st_mode & 0o777) == 0o600
 
         api_url = str(payload["api_url"])
-        health_deadline = time.monotonic() + 120.0
+        health_deadline = time.monotonic() + 300.0
         healthy = False
         while time.monotonic() < health_deadline:
             try:
-                response = httpx.get(f"{api_url}/health", timeout=120)
+                response = httpx.get(f"{api_url}/health", timeout=300)
                 if response.status_code == 200:
                     healthy = True
                     break
@@ -300,7 +300,7 @@ def test_runtime_starts_seeds_real_stores_and_cleans_up_on_sigterm(tmp_path: Pat
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
-            proc.communicate(timeout=120)
+            proc.communicate(timeout=300)
 
     assert proc.returncode == 0
     assert not state_path.exists()

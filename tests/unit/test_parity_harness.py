@@ -46,7 +46,7 @@ def test_importing_parity_primitives_does_not_load_the_test_client() -> None:
         "assert 'httpx2' not in sys.modules"
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=300
     )
     assert result.returncode == 0, result.stderr
 

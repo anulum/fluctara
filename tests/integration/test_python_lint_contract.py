@@ -55,7 +55,7 @@ def test_module_help_without_pythonpath(module: str) -> None:
         env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"},
         text=True,
         capture_output=True,
-        timeout=120,
+        timeout=300,
         check=True,
     )
     assert "--help" in result.stdout

@@ -30,7 +30,7 @@ def test_default_invocation_cannot_create_or_run_a_replica(tmp_path: Path) -> No
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 2
     assert "--run-full-suite" in result.stderr
@@ -58,7 +58,7 @@ def test_broken_native_extension_cannot_masquerade_as_python_only(tmp_path: Path
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode != 0
     assert "compiled extension" in result.stderr

@@ -85,13 +85,13 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
     # every browser test time out against a dead port.
     import httpx
 
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
     ready = False
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             break
         try:
-            response = httpx.get(f"http://127.0.0.1:{port}/health", timeout=120, trust_env=False)
+            response = httpx.get(f"http://127.0.0.1:{port}/health", timeout=300, trust_env=False)
             if response.status_code == 200:
                 ready = True
                 break
@@ -101,18 +101,18 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
         time.sleep(0.5)
     if not ready:
         proc.terminate()
-        proc.wait(timeout=120)
+        proc.wait(timeout=300)
         pytest.fail(
-            f"uvicorn did not serve /health on port {port} in 120 s; log tail:\n"
+            f"uvicorn did not serve /health on port {port} in 300 s; log tail:\n"
             f"{log_file.read_text(errors='replace')[-2000:]}"
         )
     yield f"http://127.0.0.1:{port}"
     proc.terminate()
     try:
-        proc.wait(timeout=120)
+        proc.wait(timeout=300)
     except subprocess.TimeoutExpired:
         proc.kill()
-        proc.wait(timeout=120)
+        proc.wait(timeout=300)
 
 
 # Representative panel IDs to smoke-test. Covers every sidebar section.

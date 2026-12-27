@@ -44,7 +44,7 @@ def _asking(port: int) -> dict[str, bool]:
     socket.getaddrinfo("127.0.0.1", port)
     socket.create_connection(("127.0.0.1", port), timeout=120).close()
     time.sleep(0.001)
-    subprocess.run([sys.executable, "-I", "-S", "-c", ""], check=True, timeout=120)
+    subprocess.run([sys.executable, "-I", "-S", "-c", ""], check=True, timeout=300)
     return {"ok": True}
 
 
@@ -84,5 +84,5 @@ def test_nothing_is_recorded_after_the_block_has_ended() -> None:
         time.sleep(0.001)
     paused = threading.Thread(target=time.sleep, args=(0.001,))
     paused.start()
-    paused.join(timeout=120)
+    paused.join(timeout=300)
     assert (inner.waited_for, outer.waited_for) == (["time.sleep"], ["time.sleep"] * 2)

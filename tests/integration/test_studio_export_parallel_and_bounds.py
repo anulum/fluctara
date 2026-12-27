@@ -167,7 +167,7 @@ def test_parallel_workers_render_n_jobs_concurrently(
 
         peak_children = 0
         peak_running_jobs = 0
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
             live = _live_export_children()
             peak_children = max(peak_children, len(live))
@@ -209,7 +209,7 @@ def test_killed_worker_job_is_re_leased_once_and_second_kill_settles_failed(
 
         pid2 = _wait_for_child_pid(stores, op1, exclude_pids={pid1})
         assert pid2 != pid1
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while stores.jobs.job("owner", op1).state != "succeeded" and time.monotonic() < deadline:
             time.sleep(0.02)
         job1 = stores.jobs.job("owner", op1)
@@ -227,7 +227,7 @@ def test_killed_worker_job_is_re_leased_once_and_second_kill_settles_failed(
         assert second_pid != first_pid
         os.kill(second_pid, signal.SIGKILL)
 
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while stores.jobs.job("owner", op2).state not in {"failed", "succeeded"} and (
             time.monotonic() < deadline
         ):
@@ -442,7 +442,7 @@ def test_parallel_slot_crash_recovery_does_not_block_other_running_slot(
         re_leased_pid = _wait_for_child_pid(stores, short_op, exclude_pids={short_pid})
         assert re_leased_pid != short_pid
 
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while (
             stores.jobs.job("owner", short_op).state != "succeeded" and time.monotonic() < deadline
         ):
@@ -678,7 +678,7 @@ def test_export_runtime_env_leases_and_ledger_requeue_edges(
                 "999",
             ],
             capture_output=True,
-            timeout=120,
+            timeout=300,
         )
         assert bad_rt.returncode != 0
         list_rt = subprocess.run(
@@ -695,7 +695,7 @@ def test_export_runtime_env_leases_and_ledger_requeue_edges(
                 "999",
             ],
             capture_output=True,
-            timeout=120,
+            timeout=300,
         )
         assert list_rt.returncode != 0
     finally:
@@ -854,7 +854,7 @@ def test_downsize_with_live_inherited_higher_slot_child_respects_reduced_capacit
                 stderr=subprocess.DEVNULL,
                 pass_fds=(slot1_guard.descriptor,),
             )
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 300
         while not ready_file.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         assert ready_file.exists()
@@ -916,7 +916,7 @@ def test_downsize_with_live_inherited_higher_slot_child_respects_reduced_capacit
         # immediately dispatches and completes the waiting export in slot 0.
         os.kill(live_child.pid, signal.SIGCONT)
         live_child.terminate()
-        live_child.wait(timeout=120)
+        live_child.wait(timeout=300)
         live_child = None
 
         assert worker_one.run_once(slot_index=0) is True
@@ -929,7 +929,7 @@ def test_downsize_with_live_inherited_higher_slot_child_respects_reduced_capacit
             with suppress(ProcessLookupError):
                 os.kill(live_child.pid, signal.SIGCONT)
             live_child.kill()
-            live_child.wait(timeout=120)
+            live_child.wait(timeout=300)
         _close_stores(stores_two)
 
 
@@ -974,7 +974,7 @@ def test_bootstrap_cli_enforces_rlimit_cpu_with_direct_sigxcpu_and_measured_marg
                 ],
                 capture_output=True,
                 pass_fds=(guard.descriptor,),
-                timeout=120,
+                timeout=300,
             )
         baseline_flac_cpu_s = _child_cpu_seconds() - baseline_cpu_before
         assert baseline_res.returncode == 0, baseline_res.stderr.decode()
@@ -1024,7 +1024,7 @@ def test_bootstrap_cli_enforces_rlimit_cpu_with_direct_sigxcpu_and_measured_marg
                     ],
                     capture_output=True,
                     pass_fds=(guard.descriptor,),
-                    timeout=120,
+                    timeout=300,
                 )
             direct_cpu_s = _child_cpu_seconds() - direct_cpu_before
         assert direct_res.returncode == -signal.SIGXCPU

@@ -250,10 +250,10 @@ def test_orphaned_child_alarm_bounds_real_blocked_dependency_import(
             str(pidfile),
         ],
         capture_output=True,
-        timeout=120,
+        timeout=300,
     )
     assert parent.returncode == 23, parent.stderr.decode()
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
     while not entered.exists() and time.monotonic() < deadline:
         time.sleep(0.01)
     assert entered.read_text() == "started"

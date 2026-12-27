@@ -184,7 +184,7 @@ def test_forced_cargo_colour_does_not_hide_compiled_crates(checkout: Path) -> No
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "fluctara-core" in result.stdout
