@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
@@ -1159,6 +1159,8 @@ def _descriptor_rate(
 
 def _descriptor_sites(board_id: int | None, descr: Mapping[str, Any]) -> dict[int, str]:
     """Check the original row list and names before labelling any EEG channel."""
+    if board_id is None or board_id not in FIXED_MONTAGE_EEG_SITES:
+        return {}
     raw = descr.get("eeg_channels")
     rows = _extract_channel_rows(raw)
     sites = fixed_montage_sites(board_id, rows)
@@ -1193,14 +1195,17 @@ def _preset_rows(
     return descr, _BRAINFLOW_MODALITIES
 
 
-def _claim_rows(descr: Mapping[str, Any], key: str, seen_rows: set[int]) -> list[int]:
+def _claim_rows(descr: Mapping[str, Any], key: str, seen_rows: set[int]) -> tuple[int, ...]:
     """Reserve each physical row for its first key, even if its unit is refused."""
+    raw = descr.get(key)
+    if raw is None:
+        return ()
     rows = []
-    for row in _extract_channel_rows(descr.get(key)):
+    for row in _extract_channel_rows(raw):
         if row not in seen_rows:
             seen_rows.add(row)
             rows.append(row)
-    return rows
+    return tuple(rows)
 
 
 def _preset_refusals(
@@ -1219,7 +1224,7 @@ def _preset_refusals(
             "magnetometer_channels",
         ):
             refused.append(
-                RefusedRows(preset, key, tuple(_claim_rows(descr, key, seen_rows)), UNIT_NOT_CITED)
+                RefusedRows(preset, key, _claim_rows(descr, key, seen_rows), UNIT_NOT_CITED)
             )
     if board_id in SHIELD_RECORDINGS:
         # Analog mode stores ADC counts without an engineering unit.
@@ -1227,7 +1232,7 @@ def _preset_refusals(
             RefusedRows(
                 preset,
                 "analog_channels",
-                tuple(_claim_rows(descr, "analog_channels", seen_rows)),
+                _claim_rows(descr, "analog_channels", seen_rows),
                 RAW_COUNTS_UNCALIBRATED,
             )
         )
@@ -1237,11 +1242,88 @@ def _preset_refusals(
             RefusedRows(
                 preset,
                 "rotation_channels",
-                tuple(_claim_rows(descr, "rotation_channels", seen_rows)),
+                _claim_rows(descr, "rotation_channels", seen_rows),
                 UNIT_NOT_CITED,
             )
         )
     return refused
+
+
+class _ChannelRows(NamedTuple):
+    """Physical rows admitted together under the same measurement and unit policy."""
+
+    rows: tuple[int, ...]
+    modality: str
+    measure_id: str
+    unit_ucum: str
+    not_reported: float | None = None
+
+
+def _select_channel_rows(
+    board_id: int | None,
+    preset: int,
+    descr: Mapping[str, Any],
+    preset_rows: Sequence[tuple[str, str, str, str]],
+) -> tuple[list[_ChannelRows], list[RefusedRows]]:
+    """Assign each physical row once, before any channel or montage label is created."""
+    admitted: list[_ChannelRows] = []
+    refused: list[RefusedRows] = []
+    seen_rows: set[int] = set()
+    audited = _audited_rows(board_id, preset)
+
+    for key, modality, measure_id, unit in preset_rows:
+        rows = _claim_rows(descr, key, seen_rows)
+        if not rows:
+            continue
+        if audited is None:
+            admitted.append(_ChannelRows(rows, modality, measure_id, unit))
+            continue
+        citation = audited.get(key)
+        if citation is None:
+            refused.append(RefusedRows(preset, key, rows, RAW_COUNTS_UNCALIBRATED))
+            continue
+        admitted.append(
+            _ChannelRows(rows, modality, measure_id, citation.unit_ucum, citation.not_reported)
+        )
+
+    # Preset exclusions take precedence over any later impedance or battery alias.
+    refused.extend(_preset_refusals(board_id, preset, descr, seen_rows))
+    for key in _BOARD_SPECIFIC_KEYS:
+        rows = _claim_rows(descr, key, seen_rows)
+        if not rows:
+            continue
+        source = SOURCED_ROW_UNITS.get((board_id, key)) if board_id is not None else None
+        if source is None:
+            refused.append(RefusedRows(preset, key, rows, UNIT_NOT_CITED))
+            continue
+        admitted.append(
+            _ChannelRows(
+                rows, source.modality, source.measure_id, source.unit_ucum, source.not_reported
+            )
+        )
+    return admitted, refused
+
+
+def _assemble_channels(
+    groups: Sequence[_ChannelRows], sites: Mapping[int, str]
+) -> tuple[list[int], list[SignalChannel], list[float | None]]:
+    """Keep row indices, channel metadata and placeholder values in lockstep."""
+    row_indices: list[int] = []
+    channels: list[SignalChannel] = []
+    placeholders: list[float | None] = []
+    for rows, modality, measure_id, unit, placeholder in groups:
+        for row in rows:
+            row_indices.append(row)
+            channels.append(
+                SignalChannel(
+                    channel_id=f"{modality}.channel.{row}",
+                    measure_id=measure_id,
+                    unit_ucum=unit,
+                    body_site=sites.get(row) if modality == "eeg" else None,
+                )
+            )
+            placeholders.append(placeholder)
+    return row_indices, channels, placeholders
 
 
 def parse_brainflow_descriptor(
@@ -1274,60 +1356,11 @@ def parse_brainflow_descriptor(
         return None
 
     descr, preset_rows = _preset_rows(board_id, preset, descr)
-    row_indices: list[int] = []
-    channels: list[SignalChannel] = []
-    modalities: list[str] = []
-    placeholders: list[float | None] = []
-    refused: list[RefusedRows] = []
-    seen_rows: set[int] = set()
-
     sites = _descriptor_sites(board_id, descr)
+    groups, refused = _select_channel_rows(board_id, preset, descr, preset_rows)
+    row_indices, channels, placeholders = _assemble_channels(groups, sites)
 
-    def take(
-        rows: list[int], modality: str, measure_id: str, unit_ucum: str, placeholder: float | None
-    ) -> None:
-        """Register the selected board rows with their channel descriptors and modalities."""
-        for row in rows:
-            row_indices.append(row)
-            channels.append(
-                SignalChannel(
-                    channel_id=f"{modality}.channel.{row}",
-                    measure_id=measure_id,
-                    unit_ucum=unit_ucum,
-                    body_site=sites.get(row) if modality == "eeg" else None,
-                )
-            )
-            placeholders.append(placeholder)
-        if rows and modality not in modalities:
-            modalities.append(modality)
-
-    audited = _audited_rows(board_id, preset)
-    for descr_key, modality, measure_id, unit_ucum in preset_rows:
-        rows = _claim_rows(descr, descr_key, seen_rows)
-        placeholder: float | None = None
-        if audited is not None:
-            # An audited board streams a row only in the unit its citation proves.
-            cited = audited.get(descr_key)
-            if cited is None:
-                if rows:
-                    refused.append(
-                        RefusedRows(preset, descr_key, tuple(rows), RAW_COUNTS_UNCALIBRATED)
-                    )
-                continue
-            unit_ucum = cited.unit_ucum
-            placeholder = cited.not_reported
-        take(rows, modality, measure_id, unit_ucum, placeholder)
-    refused.extend(_preset_refusals(board_id, preset, descr, seen_rows))
-    for descr_key in _BOARD_SPECIFIC_KEYS:
-        rows = _claim_rows(descr, descr_key, seen_rows)
-        if not rows:
-            continue
-        sourced = SOURCED_ROW_UNITS.get((board_id, descr_key)) if board_id is not None else None
-        if sourced is None:
-            refused.append(RefusedRows(preset, descr_key, tuple(rows), UNIT_NOT_CITED))
-            continue
-        take(rows, sourced.modality, sourced.measure_id, sourced.unit_ucum, sourced.not_reported)
-
+    # Validate a requested montage even when the unit audit admitted no rows.
     if exg_montage:
         advertised_rows: dict[ExgModality, list[int]] = {
             modality: _extract_channel_rows(descr.get(key))
@@ -1336,9 +1369,11 @@ def parse_brainflow_descriptor(
         channels = apply_brainflow_exg_montage(
             row_indices, channels, exg_montage, advertised_rows, sites
         )
-        modalities = list(
+        modalities = tuple(
             dict.fromkeys(channel.channel_id.split(".", 1)[0] for channel in channels)
         )
+    else:
+        modalities = tuple(dict.fromkeys(group.modality for group in groups))
     if not row_indices:
         return None
 
@@ -1350,7 +1385,7 @@ def parse_brainflow_descriptor(
         sample_rate_hz=rate_hz,
         row_indices=tuple(row_indices),
         channels=tuple(channels),
-        modalities=tuple(modalities),
+        modalities=modalities,
         timestamp_channel=timestamp_channel,
         refused=tuple(refused),
         not_reported=(tuple(placeholders) if any(p is not None for p in placeholders) else ()),

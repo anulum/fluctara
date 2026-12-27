@@ -76,8 +76,6 @@
   "src/fluctara/devices/edge_sync.py:_ingest": 11,
   "src/fluctara/devices/frames.py:signal_frame_to_device_data": 11,
   "src/fluctara/devices/myography/baropodometry.py:analyse_baropodometry": 11,
-  "src/fluctara/devices/neuro/brainflow_adapter.py:BrainFlowAdapter.connect": 11,
-  "src/fluctara/devices/neuro/brainflow_adapter.py:parse_brainflow_descriptor": 15,
   "src/fluctara/devices/neuro/lsl_profiles.py:_parse_bounded_xml": 15,
   "src/fluctara/devices/neuro/lsl_profiles.py:acquire_lsl_profile_window": 11,
   "src/fluctara/devices/neuro/lsl_profiles.py:parse_lsl_desc_xml": 12,
