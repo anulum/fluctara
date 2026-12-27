@@ -618,42 +618,7 @@ class SessionOrchestrator:
         # SpaceWeather: conditions measured at session start are recorded; they do not steer it.
         sw_conditions = self._spaceweather_at_start
 
-        # CGM: glucose-aware session adaptation
-        cgm_adaptation = None
-        if self._cgm is not None:
-            try:
-                readings = device_data.get("cgm_readings", [])
-                if readings:
-                    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-                    glucose_objs = [
-                        GlucoseReading(
-                            r["value_mg_dl"],
-                            r.get("timestamp", ""),
-                            r.get("device", "unknown"),
-                        )
-                        for r in readings
-                    ]
-                    summary = self._cgm.summarize(glucose_objs)
-                    if summary is not None:
-                        cgm_adaptation = {
-                            "mean_glucose": summary.mean_mg_dl,
-                            "time_in_range_pct": summary.time_in_range_pct,
-                            "action": (
-                                "pause"
-                                if summary.min_mg_dl < 54
-                                else "shift_alpha"
-                                if summary.max_mg_dl > 250
-                                else "continue"
-                            ),
-                        }
-            except (KeyError, TypeError) as exc:
-                # A reading missing value_mg_dl, or a summary over non-numeric values.
-                logger.warning(
-                    "session_cgm_adaptation_unavailable",
-                    subsystem="cgm",
-                    error_type=type(exc).__name__,
-                )
+        cgm_adaptation = self._glucose_adaptation(device_data)
 
         # Vibrana: sync visual parameters to current entrainment frequency
         vibrana_sync = None
@@ -687,6 +652,45 @@ class SessionOrchestrator:
             spaceweather=sw_conditions,
             cgm=cgm_adaptation,
         )
+
+    def _glucose_adaptation(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+        """Summarise the glucose readings of a packet and name the action that they suggest."""
+        readings = device_data.get("cgm_readings")
+        if self._cgm is None or not readings:
+            return None
+        from fluctara.devices.metabolic.cgm_reports import GlucoseReading
+
+        try:
+            glucose_objs = [
+                GlucoseReading(
+                    r["value_mg_dl"],
+                    r.get("timestamp", ""),
+                    r.get("device", "unknown"),
+                )
+                for r in readings
+            ]
+            summary = self._cgm.summarize(glucose_objs)
+            if summary is None:
+                return None
+            return {
+                "mean_glucose": summary.mean_mg_dl,
+                "time_in_range_pct": summary.time_in_range_pct,
+                "action": (
+                    "pause"
+                    if summary.min_mg_dl < 54
+                    else "shift_alpha"
+                    if summary.max_mg_dl > 250
+                    else "continue"
+                ),
+            }
+        except (KeyError, TypeError) as exc:
+            # A reading missing value_mg_dl, or a summary over non-numeric values.
+            logger.warning(
+                "session_cgm_adaptation_unavailable",
+                subsystem="cgm",
+                error_type=type(exc).__name__,
+            )
+            return None
 
     def _begin_cooldown(self) -> bool:
         """Stop the loop and cool down, or do nothing when the session has just ended."""

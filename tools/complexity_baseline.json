@@ -154,7 +154,6 @@
   "src/fluctara/scpn/kuramoto_compiler.py:KuramotoProtocolCompiler._extract_prior_matrices": 15,
   "src/fluctara/scpn/kuramoto_compiler.py:KuramotoProtocolCompiler.compile": 24,
   "src/fluctara/server.py:create_app": 16,
-  "src/fluctara/sessions/orchestrator.py:SessionOrchestrator._tick_entraining": 11,
   "src/fluctara/sessions/registry.py:_subsystems": 15,
   "src/fluctara/sleep/sleep_audio.py:render_sleep_audio_slice": 23,
   "src/fluctara/studio/experience_archive.py:read_experience_archive": 15,
