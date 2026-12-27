@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from importlib import invalidate_caches
 from importlib.util import find_spec
@@ -20,31 +19,15 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
 
-def _without_engine(folder: Path) -> str:
-    """Keep the interpreter's installed packages except the optional native engine."""
-    paths = [str(folder)]
-    for index, entry in enumerate(sys.path):
-        root = Path(entry).resolve()
-        if any(root.glob("fluctara_engine*")):
-            dependencies = folder / f"packages-{index}"
-            dependencies.mkdir()
-            for item in root.iterdir():
-                if not item.name.startswith(("fluctara_engine", "fluctara_python-")):
-                    (dependencies / item.name).symlink_to(item, target_is_directory=item.is_dir())
-            root = dependencies
-        paths.append(str(root))
-    return os.pathsep.join(paths)
-
-
 def test_partial_engine_installation_preserves_the_live_projector(tmp_path: Path) -> None:
     """Isolate the installation change from the test runner and the user's environment."""
     from fluctara.db.engine import sqlite_url_for_path
-    from tests.device_python import run_device_python
+    from tests.device_python import device_path_without_engine, run_device_python
 
     result = run_device_python(
         __file__,
         str(tmp_path),
-        pythonpath=_without_engine(tmp_path),
+        pythonpath=device_path_without_engine(tmp_path),
         FLUCTARA_AUTH_DB_PATH=str(tmp_path / "auth.db"),
         FLUCTARA_DB_URL=sqlite_url_for_path(tmp_path / "app.db"),
         FLUCTARA_RIGHTS_DB_PATH=str(tmp_path / "rights.db"),

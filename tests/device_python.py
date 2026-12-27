@@ -12,8 +12,25 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import coverage
+
+
+def device_path_without_engine(folder: Path) -> str:
+    """Keep the interpreter's installed packages except the optional native engine."""
+    paths = [str(folder)]
+    for index, entry in enumerate(sys.path):
+        root = Path(entry).resolve()
+        if any(root.glob("fluctara_engine*")):
+            dependencies = folder / f"packages-{index}"
+            dependencies.mkdir()
+            for item in root.iterdir():
+                if not item.name.startswith(("fluctara_engine", "fluctara_python-")):
+                    (dependencies / item.name).symlink_to(item, target_is_directory=item.is_dir())
+            root = dependencies
+        paths.append(str(root))
+    return os.pathsep.join(paths)
 
 
 def run_device_python(
