@@ -21,10 +21,12 @@ import json
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
+from types import CodeType
 from typing import Any
 
 import pytest
 
+from fluctara.clinicalvalidation import research_export_archive as archive_io
 from fluctara.clinicalvalidation.research_export_compat import (
     RECORD_TYPES,
     ConsentManager,
@@ -37,15 +39,16 @@ from fluctara.clinicalvalidation.research_export_compat import (
     ExportFormat,
     ResearchExportCompatibilityService,
     ResearchExportRefusal,
-    _iso,
-    _parse_datetime,
-    _stringify_cell,
 )
+from fluctara.clinicalvalidation.research_export_dictionary import select_variables
+from fluctara.clinicalvalidation.research_export_model import _parse_datetime
 from fluctara.research import pseudonymise_bids_subject_id, read_brainvision_eeg
+from tests.unit._device_events import at_entry
 
 
 @pytest.fixture
 def service(tmp_path: Path) -> ResearchExportCompatibilityService:
+    """Keep the consent records, audit history and export directory private to each test."""
     return ResearchExportCompatibilityService(base_dir=tmp_path / "export_root")
 
 
@@ -62,6 +65,7 @@ def _member_text(result: dict[str, Any], suffix: str) -> str:
 
 
 def test_parse_datetime_handles_every_input_kind() -> None:
+    """Normalise dates, timestamps and ISO text to UTC and decline unusable values."""
     assert _parse_datetime(None) is None
     naive = _parse_datetime(datetime(2026, 4, 8, 10))
     assert naive is not None and naive.tzinfo is UTC
@@ -77,16 +81,27 @@ def test_parse_datetime_handles_every_input_kind() -> None:
     assert _parse_datetime(["unsupported"]) is None
 
 
-def test_stringify_cell_covers_scalar_json_and_none() -> None:
-    assert _stringify_cell(None) == ""
-    assert _stringify_cell({"b": 2, "a": 1}) == json.dumps({"b": 2, "a": 1}, sort_keys=True)
-    assert _stringify_cell([1, 2]) == "[1, 2]"
-    assert _stringify_cell(7) == "7"
+def test_stringify_cell_covers_scalar_json_and_none(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """Read empty, structured and scalar cells from the delivered CSV file."""
+    cells = {"empty": None, "object": {"b": 2, "a": 1}, "array": [1, 2], "score": 7}
+    result = service.export_data(ExportConfig(), {"sessions": [cells]}, user_id="researcher")
+    (row,) = csv.DictReader(io.StringIO(_member_text(result, "sessions.csv")))
+    assert row == {
+        "empty": "",
+        "object": '{"a": 1, "b": 2}',
+        "array": "[1, 2]",
+        "score": "7",
+    }
 
 
 def test_iso_returns_none_for_none() -> None:
-    assert _iso(None) is None
-    assert _iso(datetime(2026, 4, 8, tzinfo=UTC)) == "2026-04-08T00:00:00+00:00"
+    """Preserve an open time bound and the UTC offset of a known date in both views."""
+    config = ExportConfig(date_range_end=datetime(2026, 4, 8, tzinfo=UTC))
+    for options in (config.to_dict(), config.delivery_options()):
+        assert options["date_range_start"] is None
+        assert options["date_range_end"] == "2026-04-08T00:00:00+00:00"
 
 
 # ---------------------------------------------------------------------------
@@ -95,6 +110,7 @@ def test_iso_returns_none_for_none() -> None:
 
 
 def test_data_dictionary_all_and_specific() -> None:
+    """Compare the six available tables with a sessions-only selection."""
     full = DataDictionary.generate([DataType.ALL])
     assert set(full["variables"]) == {
         "sessions",
@@ -109,20 +125,27 @@ def test_data_dictionary_all_and_specific() -> None:
 
 
 def test_data_dictionary_to_csv_rows() -> None:
+    """Keep the column order and the session identifier type in the CSV dictionary."""
     text = DataDictionary.to_csv([DataType.SESSIONS])
     lines = text.strip().splitlines()
     assert lines[0] == "Data Type,Variable Name,Type,Description"
     assert any(line.startswith("sessions,session_id,string,") for line in lines)
 
 
-def test_data_dictionary_skips_type_without_entry(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Defensive guard: a requested type absent from the dictionary is dropped,
-    # not stored as a null entry.
-    import fluctara.clinicalvalidation.research_export_compat as module
-
-    monkeypatch.setattr(module, "_DATA_DICTIONARY", {})
-    result = DataDictionary.generate([DataType.SESSIONS])
-    assert result["variables"] == {}
+def test_data_dictionary_skips_type_without_entry(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """Selecting a type absent from an archived dictionary adds no empty table."""
+    config = ExportConfig(data_types=[DataType.SESSIONS])
+    result = service.export_data(config, _sessions_payload(), user_id="researcher")
+    tables = json.loads(_member_text(result, "data_dictionary.json"))["variables"]
+    assert list(tables) == ["sessions"]
+    assert select_variables(tables, [DataType.BIOMETRICS]) == {}
+    selected = select_variables(tables, [DataType.BIOMETRICS, DataType.SESSIONS])
+    assert selected == tables
+    selected["sessions"]["session_id"]["description"] = "private note"
+    assert tables["sessions"]["session_id"]["description"] == "Session identifier"
+    assert select_variables(tables, [DataType.ALL]) == tables
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +154,7 @@ def test_data_dictionary_skips_type_without_entry(monkeypatch: pytest.MonkeyPatc
 
 
 def test_pseudonymize_id_is_cached_and_stable() -> None:
+    """Use one participant label for repeated identifiers with the same key."""
     deid = Deidentifier(key=b"unit-key")
     first = deid.pseudonymize_id("participant-1")
     second = deid.pseudonymize_id("participant-1")
@@ -139,6 +163,7 @@ def test_pseudonymize_id_is_cached_and_stable() -> None:
 
 
 def test_deidentify_record_none_level_returns_copy() -> None:
+    """Keep the supplied fields intact in a separate record at level none."""
     deid = Deidentifier(key=b"unit-key")
     record = {"participant_id": "p1", "email": "a@b.c"}
     result = deid.deidentify_record(record, DeidentificationLevel.NONE)
@@ -147,6 +172,7 @@ def test_deidentify_record_none_level_returns_copy() -> None:
 
 
 def test_deidentify_record_full_removes_identifiers_and_generalizes() -> None:
+    """Drop contact details and retain the month, participant label and free text."""
     deid = Deidentifier(key=b"unit-key")
     record = {
         "participant_id": "p1",
@@ -162,6 +188,7 @@ def test_deidentify_record_full_removes_identifiers_and_generalizes() -> None:
 
 
 def test_deidentify_pseudonymized_skips_empty_and_generalize_passthrough() -> None:
+    """Preserve blank participant IDs and unrecognised dates."""
     deid = Deidentifier(key=b"unit-key")
     record = {"participant_id": "", "timestamp": "not-a-date"}
     result = deid.deidentify_record(record, DeidentificationLevel.PSEUDONYMIZED)
@@ -178,6 +205,7 @@ def test_deidentify_pseudonymized_skips_empty_and_generalize_passthrough() -> No
 
 
 def test_consent_manager_full_lifecycle() -> None:
+    """Distinguish an absent grant, a missing purpose and a recorded withdrawal."""
     manager = ConsentManager()
     manager.record_consent("p1", "s1", "1.0", ["export", "analysis"])
     valid, record = manager.check_consent("p1", "s1", "export")
@@ -201,6 +229,7 @@ def test_consent_manager_full_lifecycle() -> None:
 
 
 def test_get_consented_participants_filters_and_sorts() -> None:
+    """List eligible participants in order for the requested study and purpose."""
     manager = ConsentManager()
     manager.record_consent("p-b", "s1", "1.0", ["export"])
     manager.record_consent("p-a", "s1", "1.0", ["export"])
@@ -267,6 +296,7 @@ def _sessions_payload() -> dict[str, list[dict[str, Any]]]:
 def test_export_csv_writes_files_and_metadata(
     service: ResearchExportCompatibilityService,
 ) -> None:
+    """Keep session rows and metadata while omitting an empty biometrics table."""
     config = ExportConfig(
         format=ExportFormat.CSV,
         data_types=[DataType.SESSIONS, DataType.BIOMETRICS],
@@ -285,6 +315,7 @@ def test_export_csv_writes_files_and_metadata(
 
 
 def test_export_csv_without_metadata(service: ResearchExportCompatibilityService) -> None:
+    """Leave the metadata file out of the archive when the caller opts out."""
     config = ExportConfig(
         format=ExportFormat.CSV,
         data_types=[DataType.SESSIONS],
@@ -297,28 +328,25 @@ def test_export_csv_without_metadata(service: ResearchExportCompatibilityService
     assert not any(p.endswith("export_metadata.json") for p in result["files"])
 
 
-def test_archive_skips_missing_files(
-    service: ResearchExportCompatibilityService, tmp_path: Path
-) -> None:
+def test_archive_skips_missing_files(tmp_path: Path) -> None:
+    """Archive only the members that exist on disk."""
     export_path = tmp_path / "manual"
     export_path.mkdir()
     real = export_path / "real.txt"
     real.write_text("data", encoding="utf-8")
     missing = export_path / "missing.txt"
-    archived = service._archive(export_path, [str(real), str(missing)], compress=True)
+    archived = archive_io._archive(export_path, [str(real), str(missing)], compress=True)
     with zipfile.ZipFile(io.BytesIO(archived)) as archive:
         assert archive.namelist() == ["real.txt"]
 
 
-def test_archive_names_members_by_their_resolved_path(
-    service: ResearchExportCompatibilityService, tmp_path: Path
-) -> None:
+def test_archive_names_members_by_their_resolved_path(tmp_path: Path) -> None:
     """An inner ``sub/..`` segment does not reach a member name."""
     export_path = tmp_path / "manual"
     (export_path / "sub").mkdir(parents=True)
     (export_path / "real.txt").write_text("data", encoding="utf-8")
     roundabout = export_path / "sub" / ".." / "real.txt"
-    archived = service._archive(export_path, [str(roundabout)], compress=True)
+    archived = archive_io._archive(export_path, [str(roundabout)], compress=True)
     with zipfile.ZipFile(io.BytesIO(archived)) as archive:
         assert archive.namelist() == ["real.txt"]
 
@@ -326,6 +354,7 @@ def test_archive_names_members_by_their_resolved_path(
 def test_export_excel_falls_back_to_csv(
     service: ResearchExportCompatibilityService,
 ) -> None:
+    """Bundle CSV tables and both dictionaries for an Excel request."""
     config = ExportConfig(
         format=ExportFormat.EXCEL,
         data_types=[DataType.SESSIONS],
@@ -358,22 +387,40 @@ def test_export_keeps_no_file(
     assert list((tmp_path / "export_root").iterdir()) == []
 
 
+@pytest.mark.parametrize("member", ["data_dictionary.json", "data_dictionary.csv"])
 def test_export_keeps_no_file_when_writing_fails(
-    service: ResearchExportCompatibilityService,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    service: ResearchExportCompatibilityService, tmp_path: Path, member: str
 ) -> None:
-    """A failure while writing still removes the directory of the call."""
+    """A dictionary write failure removes partial tables without recording a delivery."""
+    root = tmp_path / "export_root"
+    collisions: list[Path] = []
 
-    def broken(cls: type[DataDictionary], data_types: list[DataType]) -> dict[str, Any]:
-        """Stand-in dictionary builder that fails."""
-        raise RuntimeError("dictionary unavailable")
+    def occupy_destination(_code: CodeType) -> None:
+        """Occupy the destination when the tables are already on disk."""
+        if collisions:
+            return
+        (table,) = root.glob("*/*/sessions.csv")
+        assert table.stat().st_size > 0
+        assert table.with_name("export_metadata.json").is_file()
+        destination = table.with_name(member)
+        destination.mkdir()
+        collisions.append(destination)
 
-    monkeypatch.setattr(DataDictionary, "generate", classmethod(broken))
     config = ExportConfig(format=ExportFormat.CSV, include_data_dictionary=True)
-    with pytest.raises(RuntimeError, match="dictionary unavailable"):
+    with (
+        at_entry(occupy_destination, DataDictionary.generate.__code__),
+        pytest.raises((IsADirectoryError, PermissionError)) as failure,
+    ):
         service.export_data(config, _sessions_payload(), user_id="u1")
-    assert list((tmp_path / "export_root").iterdir()) == []
+    assert len(collisions) == 1
+    assert failure.value.filename == str(collisions[0])
+    assert list(root.iterdir()) == []
+    assert service.get_audit_log() == []
+
+    result = service.export_data(config, _sessions_payload(), user_id="u1")
+    assert _member_text(result, member)
+    assert len(service.get_audit_log()) == 1
+    assert list(root.iterdir()) == []
 
 
 @pytest.mark.parametrize("export_format", list(ExportFormat))
@@ -400,27 +447,23 @@ def test_record_types_are_the_data_types_but_all() -> None:
     assert {item.value for item in DataType} - RECORD_TYPES == {"all"}
 
 
-def test_csv_writer_refuses_a_path_outside_its_directory(
-    service: ResearchExportCompatibilityService, tmp_path: Path
-) -> None:
+def test_csv_writer_refuses_a_path_outside_its_directory(tmp_path: Path) -> None:
     """Even reached directly, the CSV writer opens no file outside the export directory."""
     export_path = tmp_path / "export"
     export_path.mkdir()
     with pytest.raises(RuntimeError, match="research export file outside its directory"):
-        service._export_csv({"../escaped": [{"a": 1}]}, export_path, ExportConfig())
+        archive_io._export_csv({"../escaped": [{"a": 1}]}, export_path, ExportConfig())
     assert not (tmp_path / "escaped.csv").exists()
 
 
-def test_archive_refuses_a_member_outside_its_directory(
-    service: ResearchExportCompatibilityService, tmp_path: Path
-) -> None:
+def test_archive_refuses_a_member_outside_its_directory(tmp_path: Path) -> None:
     """The archive takes no file from outside the export directory."""
     export_path = tmp_path / "export"
     export_path.mkdir()
     outside = tmp_path / "outside.txt"
     outside.write_text("secret", encoding="utf-8")
     with pytest.raises(RuntimeError, match="research export file outside its directory"):
-        service._archive(export_path, [str(export_path / ".." / "outside.txt")], compress=True)
+        archive_io._archive(export_path, [str(export_path / ".." / "outside.txt")], compress=True)
 
 
 @pytest.mark.parametrize(
@@ -443,6 +486,7 @@ def test_compress_chooses_how_members_are_stored(
 
 
 def test_export_filters_by_date_range(service: ResearchExportCompatibilityService) -> None:
+    """Retain undated sessions alongside the sessions inside the selected interval."""
     data = {
         "sessions": [
             {"session_id": "early", "start_time": "2026-01-01T00:00:00+00:00"},
@@ -495,6 +539,47 @@ def _withdrawn_service(service: ResearchExportCompatibilityService) -> None:
 def _exported_session_ids(result: dict[str, Any]) -> set[str]:
     exported = json.loads(_member_text(result, "data.json"))
     return {record["session_id"] for record in exported["data"]["sessions"]}
+
+
+@pytest.mark.parametrize("export_format", list(ExportFormat))
+@pytest.mark.parametrize("level", list(DeidentificationLevel))
+def test_only_authorised_records_reach_the_archive(
+    service: ResearchExportCompatibilityService,
+    export_format: ExportFormat,
+    level: DeidentificationLevel,
+) -> None:
+    """Select before withholding and audit only the withdrawals within the selection."""
+    _withdrawn_service(service)
+    settings = ExportConfig(
+        format=export_format,
+        deidentification_level=level,
+        study_id="s1",
+        participant_ids=["p-granted", "p-out"],
+    )
+    data = _consent_payload()
+    data["sessions"].append(
+        {"participant_id": "p-granted", "Subject_ID": "p-out", "session_id": "mixed"}
+    )
+    result = service.export_data(settings, data, user_id="researcher")
+    assert result["record_counts"] == {"sessions": 1, "biometrics": 0}
+    assert result["withheld_records"] == 5
+    with zipfile.ZipFile(io.BytesIO(result["archive"])) as archive:
+        assert archive.testzip() is None
+        if export_format is ExportFormat.BIDS:
+            table = archive.read("participants.tsv").decode().splitlines()
+            assert len(table) == 2 and table[1].startswith("sub-")
+        elif export_format is ExportFormat.JSON:
+            assert _exported_session_ids(result) == {"kept"}
+        else:
+            rows = csv.DictReader(io.StringIO(archive.read("sessions.csv").decode()))
+            assert [row["session_id"] for row in rows] == ["kept"]
+        for name in archive.namelist():
+            assert b"p-out" not in archive.read(name)
+    entry = service.get_audit_log(limit=1)[0]
+    assert entry["user_id"] == "researcher"
+    assert entry["participant_ids"] == ["p-granted", "p-out"]
+    assert entry["details"]["withheld_participants"] == ["p-out"]
+    assert entry["details"]["record_counts"] == result["record_counts"]
 
 
 def test_export_withholds_participants_who_withdrew_from_the_study(
@@ -591,6 +676,7 @@ def test_consent_recorded_again_lets_the_records_through(
 
 
 def test_export_filters_by_participant(service: ResearchExportCompatibilityService) -> None:
+    """Apply the participant selection to all three supported identifier fields."""
     data = {
         "sessions": [
             {"session_id": "s1", "participant_id": "keep"},
@@ -621,6 +707,7 @@ def test_export_filters_by_participant(service: ResearchExportCompatibilityServi
 def test_export_bids_with_nested_channels_and_participant_age(
     service: ResearchExportCompatibilityService,
 ) -> None:
+    """Preserve a participant age and nested EEG channels in a BrainVision export."""
     data = {
         "eeg": [
             {
@@ -662,9 +749,7 @@ def test_export_bids_with_nested_channels_and_participant_age(
 def test_export_bids_uses_a_declared_rate_for_a_single_plain_channel_sample(
     service: ResearchExportCompatibilityService,
 ) -> None:
-    """One declared-rate sample exports with that rate and the identified classification at
-    ``none``.
-    """
+    """Keep the declared rate and identified classification for a single EEG sample."""
     data = {
         "eeg": [
             {
@@ -710,9 +795,7 @@ def test_export_bids_refuses_a_single_sample_without_a_declared_rate(
 def test_export_bids_refuses_eeg_rows_that_name_no_participant(
     service: ResearchExportCompatibilityService,
 ) -> None:
-    """EEG rows naming no participant are refused, since consent cannot be checked (v2 invented a
-    subject).
-    """
+    """Refuse EEG rows without a participant because consent cannot be checked."""
     data = {"eeg": [{"session_id": "sess-z", "voltage": 1.0, "channel": "Cz"}]}
     config = ExportConfig(
         format=ExportFormat.BIDS,
@@ -873,6 +956,7 @@ def test_a_bids_export_without_eeg_rows_writes_the_description_and_named_partici
 def test_audit_log_records_exports_with_limit(
     service: ResearchExportCompatibilityService,
 ) -> None:
+    """Return the last export and its account when the audit limit is one."""
     config = ExportConfig(
         format=ExportFormat.JSON,
         data_types=[DataType.SESSIONS],
