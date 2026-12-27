@@ -63,7 +63,7 @@ and domain separated by one @ without spaces. Branding, widget settings
 and usage metadata accept only finite JSON numbers, including inside lists.
 
 To verify the dashboard locally with the browser extra and Chromium, run
-``python -m pytest tests/e2e/qualify_sdk_admin.py --timeout=300``.
+``python -m pytest tests/e2e/qualify_sdk_admin.py --timeout=600``.
 
 License Tiers
 ~~~~~~~~~~~~~

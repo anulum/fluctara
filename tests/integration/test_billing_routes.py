@@ -1122,7 +1122,7 @@ def test_polar_retry_after_a_failed_process_succeeds_once(
 # The holder starts a TestClient. Its lifespan runs before process(), and a loaded
 # CI shard (many pytest processes) can spend longer than a few seconds there. A
 # short wait then reports a missed rendezvous. Sixty seconds stays under the
-# 300 s per-test ceiling.
+# per-test limit.
 _POLAR_IN_FLIGHT_SYNC_S = 60
 
 

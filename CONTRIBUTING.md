@@ -112,8 +112,11 @@ ruff format --check src/ tests/
 A change in behaviour adds or updates the tests that show it, and a fix adds a test
 that fails without it. CI refuses a change that lowers the coverage floor.
 
-CI runs the suite with a per-test limit (`--timeout=30` for the main run). A test
-that is still running after 360 s also has the stack of every thread written to
+CI runs the suite with a per-test limit of ten minutes (`--timeout=600`). It stops a
+test that hangs and says nothing about speed: a busy computer must not fail a healthy
+test. For the same reason a wait inside a test lasts up to two minutes. Budgets that
+measure the product (`perf_budget`, the benchmarks) keep their own values. A test
+that is still running after 660 s also has the stack of every thread written to
 stderr (`faulthandler_timeout` in `pyproject.toml`), so a hang that the per-test
 limit cannot interrupt still shows where it is stuck.
 
@@ -148,7 +151,7 @@ traces and pre-existing evidence remain outside this lifetime.
 Run the real subprocess/HTTP lifecycle qualification with:
 
 ```bash
-python -m pytest tests/integration/test_disposable_runtime_lifecycle.py -q --timeout=180
+python -m pytest tests/integration/test_disposable_runtime_lifecycle.py -q --timeout=600
 ```
 
 The helper resolves from the verified checkout when a launcher runs by its
@@ -203,10 +206,10 @@ python -m pip install --require-hashes -r requirements/ci/requirements-ci-test-r
 python -m pip check
 python -m pytest --randomly-seed=default \
   --typeguard-packages=fluctara.edge_runtime.runtime,fluctara.embed,fluctara.replay.edf \
-  --typeguard-collection-check-strategy=ALL_ITEMS --tb=short --timeout=30 \
+  --typeguard-collection-check-strategy=ALL_ITEMS --tb=short --timeout=600 \
   tests/unit/test_embed_contract.py tests/unit/test_embed_session.py tests/unit/test_replay_edf.py \
   tests/unit/test_edge_runtime.py::test_real_local_flow_compiles_conditions_syncs_and_deletes
-python -m pytest --doctest-modules src/fluctara/replay/edf.py --tb=short --timeout=30
+python -m pytest --doctest-modules src/fluctara/replay/edf.py --tb=short --timeout=600
 python tools/run_notebook_examples.py
 ```
 

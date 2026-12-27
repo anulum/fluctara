@@ -16,6 +16,7 @@ permissions:
 jobs:
   security-python:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -47,6 +48,7 @@ jobs:
 
   security-rust:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -62,6 +64,7 @@ jobs:
 
   rust-dependency-policy:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -88,6 +91,7 @@ jobs:
 
   osv-scan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -147,6 +151,7 @@ jobs:
 
   secret-scan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -174,6 +179,7 @@ jobs:
     # Treat an absent repository visibility in the event as private.
     if: toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     permissions:
       contents: read
       security-events: write
@@ -215,6 +221,7 @@ jobs:
     # Treat an absent repository visibility in the event as private.
     if: toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:

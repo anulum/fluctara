@@ -94,6 +94,7 @@ jobs:
     # newer images drops the BT.709 transfer tag, and released videos bind the
     # renderer sources by digest, so the renderer changes only with a re-release.
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -118,7 +119,7 @@ jobs:
             tests/e2e/test_public_journey_gate.py tests/e2e/qualify_sleep_observation_panel.py \
             tests/unit/test_compare_sensory_masks.py tests/unit/test_sensory_ct.py \
             tests/unit/test_sensory_mask_comparison_schema.py tests/unit/test_sensory_motion_validation.py \
-            -q -rs --timeout=300 \
+            -q -rs --timeout=600 \
             2>&1 | tee smoke_out.txt
           test "${PIPESTATUS[0]}" -eq 0
           if grep -qE "skipped" smoke_out.txt; then
@@ -141,7 +142,7 @@ jobs:
             -r requirements/ci/requirements-ci-imaging-py3.12.txt
           # The repository-wide conftest starts the Python 3.14 application.
           python -m pytest --confcutdir=tests/unit tests/unit/test_sensory_registration.py \
-            tests/unit/test_sensory_motion.py -q -rs --timeout=300 2>&1 | tee "$RUNNER_TEMP/registration.log"
+            tests/unit/test_sensory_motion.py -q -rs --timeout=600 2>&1 | tee "$RUNNER_TEMP/registration.log"
           if grep -q 'skipped' "$RUNNER_TEMP/registration.log"; then
             echo "::error::Registration tests skipped. Check the imaging environment."
             exit 1

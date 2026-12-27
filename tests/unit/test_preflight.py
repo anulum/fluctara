@@ -116,7 +116,7 @@ class TestGateRoster:
         joined = " ".join(cmd)
         assert "tests/" in cmd
         assert "--ignore=tests/e2e/" not in cmd
-        assert "--timeout=30" in joined
+        assert "--timeout=600" in joined
         for gate in (preflight.PYTEST_GATE, preflight.COVERAGE_GATE):
             ignored = [
                 part.removeprefix("--ignore=") for part in gate[1] if part.startswith("--ignore=")
@@ -136,8 +136,8 @@ class TestGateRoster:
         ]
         assert re.findall(r"tests/(?:e2e|unit)/\w+\.py", command) == files
         _, cmd, _ = preflight.BROWSER_GATE
-        assert cmd[3:] == [*files, "-q", "-rs", "--timeout=300"]
-        assert "--timeout=300" in command and "-rs" in command
+        assert cmd[3:] == [*files, "-q", "-rs", "--timeout=600"]
+        assert "--timeout=600" in command and "-rs" in command
 
     def test_browser_files_are_the_e2e_files_that_drive_a_browser(self) -> None:
         """A new browser test must join the list; a TestClient e2e file must not."""
@@ -355,7 +355,7 @@ class TestMain:
         assert "ALL CLEAR" in capsys.readouterr().out
         # Static and focused gates followed by the plain pytest and browser gates.
         assert len(record) == len(preflight.STATIC_GATES) + len(preflight.PYTHON_RIGOUR_GATES) + 2
-        assert record[-1]["cmd"].endswith("--timeout=300")
+        assert record[-1]["cmd"].endswith("--timeout=600")
 
     def test_first_failure_blocks_and_stops_the_chain(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -386,7 +386,7 @@ class TestMain:
         assert "--randomly-seed=default" in pytest_calls[0]
         assert "--doctest-modules" in pytest_calls[1]
         assert "--cov-fail-under=99.81" in pytest_calls[2]
-        assert pytest_calls[3].endswith("--timeout=300")
+        assert pytest_calls[3].endswith("--timeout=600")
 
     def test_cargo_present_appends_the_rust_gates(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

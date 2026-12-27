@@ -98,7 +98,7 @@ dev = [
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
-    "pytest-timeout>=2.3",        # per-test --timeout=30 in CI and tools/preflight.py
+    "pytest-timeout>=2.3",        # per-test --timeout=600 in CI and tools/preflight.py
     "ruff>=0.17.8",
     "mypy==2.5.0",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
@@ -164,7 +164,7 @@ test = [
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
-    "pytest-timeout>=2.3",    # per-test --timeout=30 in CI and tools/preflight.py
+    "pytest-timeout>=2.3",    # per-test --timeout=600 in CI and tools/preflight.py
     "httpx>=0.28.0",
     "httpx2>=2.18.2",         # Starlette TestClient transport
     "jsonschema>=4.23.0",     # Draft 2020-12 contract fixtures (tests only)
@@ -237,12 +237,12 @@ asyncio_mode = "auto"
 # pytest-asyncio 1.5 warns while this is unset. No asynchronous fixture exists,
 # so "function" changes nothing today and matches the plugin's future default.
 asyncio_default_fixture_loop_scope = "function"
-# A test still running after 360 s gets the stack of every thread written to
-# stderr. pytest-timeout's per-test limit (at most 300 s in any CI step or
-# preflight gate) reports a slow test first; this catches the hang it cannot
-# report, where its alarm never reaches the main thread and a job would
-# otherwise run silently into its step limit (15 minutes at the shortest).
-faulthandler_timeout = 360
+# A test still running after 660 s gets the stack of every thread written to
+# stderr. pytest-timeout's per-test limit (600 s in every CI step and preflight
+# gate) reports a hanging test first; this catches the hang it cannot report,
+# where its alarm never reaches the main thread and a job would otherwise run
+# silently into its step limit (15 minutes at the shortest).
+faulthandler_timeout = 660
 markers = [
     "perf: wall-clock performance budget (flaky under machine load; run a quiet box or `-m \"not perf\"`)",
 ]

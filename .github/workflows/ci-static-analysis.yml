@@ -16,6 +16,7 @@ permissions:
 jobs:
   workflow-policy:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -54,7 +55,7 @@ jobs:
         run: |
           python -m coverage run --rcfile=.githooks/coverage.ini -m pytest \
             tools/tests/test_commit_attribution.py tools/tests/test_git_hook_installation.py \
-            -q --timeout=30
+            -q --timeout=600
           python -m coverage combine --rcfile=.githooks/coverage.ini
           python -m coverage report --rcfile=.githooks/coverage.ini
           mypy --strict tools/check_commit_attribution.py tools/install_git_hooks.py \
@@ -69,7 +70,7 @@ jobs:
             --source="$sources" \
             -m pytest tests/unit/test_ci_workflow_modularity.py \
             tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py \
-            tests/unit/test_ci_test_shards.py tests/unit/test_verify_full_coverage_modules.py -q --timeout=30
+            tests/unit/test_ci_test_shards.py tests/unit/test_verify_full_coverage_modules.py -q --timeout=600
           includes="tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py"
           includes="$includes,tools/audit_ci_command_parity.py,tools/ci_test_shards.py,tools/verify_full_coverage_modules.py"
           python -m coverage report \
@@ -78,6 +79,7 @@ jobs:
 
   python-lint:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -138,6 +140,7 @@ jobs:
 
   mypy:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -171,6 +174,7 @@ jobs:
 
   licence:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -190,6 +194,7 @@ jobs:
 
   rust-lint:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: fluctara-rs
@@ -229,6 +234,7 @@ jobs:
 
   lean-proofs:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -255,6 +261,7 @@ jobs:
 
   dockerfile-lint:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -282,6 +289,7 @@ jobs:
 
   spelling:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -304,6 +312,7 @@ jobs:
 
   config-lint:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'

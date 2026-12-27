@@ -159,7 +159,7 @@ directory boundary keeps the server fixtures out of the standalone run.
     -r requirements/ci/requirements-ci-imaging-py3.12.txt
   python -m pip check
   python -m pytest --confcutdir=tests/unit tests/unit/test_sensory_registration.py \
-    tests/unit/test_sensory_motion.py -q -rs --timeout=300 2>&1 | tee "$work/registration.log"
+    tests/unit/test_sensory_motion.py -q -rs --timeout=600 2>&1 | tee "$work/registration.log"
   if grep -q 'skipped' "$work/registration.log"; then
     exit 1
   fi

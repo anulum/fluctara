@@ -22,6 +22,7 @@ jobs:
   # consumer from succeeding and is also rejected by the global required gate.
   coverage-gate:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'

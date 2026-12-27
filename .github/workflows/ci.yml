@@ -64,6 +64,7 @@ jobs:
       - security
       - coverage-evidence
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     if: always()
     steps:
       - name: Audit runner egress

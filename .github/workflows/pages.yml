@@ -60,6 +60,7 @@ jobs:
   # Only the deploy job may write, and it runs none of the build's third-party packages.
   site-build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'

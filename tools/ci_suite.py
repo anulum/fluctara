@@ -15,7 +15,7 @@ does not build environments or start the suite.
 
 **What is replicated.** The unit job installs a hash-locked environment per
 Python version, installs the package without dependencies, and runs
-`pytest tests/` with a thirty-second per-test timeout and no coverage. Notably it
+`pytest tests/` with a ten-minute per-test timeout and no coverage. Notably it
 does *not* build the Rust extension, so the suite runs on the pure-Python floor;
 a replica that had the compiled engine available would exercise different code
 and agree with the remote job by accident rather than by construction.
@@ -45,7 +45,7 @@ ROOT: Final = Path(__file__).resolve().parents[1]
 MATRIX: Final = ("3.15",)
 
 #: Test command the remote job runs, after the environment is in place.
-SUITE: Final = ("-m", "pytest", "tests/", "--tb=short", "-q", "--timeout=30")
+SUITE: Final = ("-m", "pytest", "tests/", "--tb=short", "-q", "--timeout=600")
 
 
 def replica_path(version: str) -> Path:

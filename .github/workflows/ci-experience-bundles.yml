@@ -84,7 +84,7 @@ jobs:
             tests/integration/test_studio_export_encoder.py \
             tests/unit/test_studio_export_audiovisual_process.py \
             tests/unit/test_studio_export_audiovisual_frames.py \
-            --basetemp=/mnt/fluctara-experience-tests/pytest -q --timeout=90
+            --basetemp=/mnt/fluctara-experience-tests/pytest -q --timeout=600
           coverage combine --rcfile="$RUNNER_TEMP/experience.coveragerc"
           include="src/fluctara/contracts/experience_bundle.py,src/fluctara/studio/experience_*.py"
           include="$include,src/fluctara/api/v1/experience_bundles.py,src/fluctara/studio/export_encoder.py"

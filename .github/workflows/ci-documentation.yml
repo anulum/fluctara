@@ -17,6 +17,7 @@ jobs:
   native-docs:
     name: native documentation
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -55,6 +56,7 @@ jobs:
   manual:
     name: product manual
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -110,6 +112,7 @@ jobs:
     needs: manual
     name: sphinx reference
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
