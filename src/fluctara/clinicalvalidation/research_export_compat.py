@@ -35,6 +35,12 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+from fluctara.clinicalvalidation.research_export_fields import (
+    ALL_MEASUREMENTS,
+    TIME_FIELDS,
+    keep_scalar,
+    measurement_fields,
+)
 from fluctara.config import require_privacy_hmac_key
 from fluctara.refusals import refusal_detail
 
@@ -435,20 +441,42 @@ class Deidentifier:
         """Return a copy with ``participant_id``/``user_id``/``subject_id`` pseudonymised.
 
         At ``FULL`` also drop every field whose name contains a listed identifier (name, email,
-        phone, …) and move every date to the first of its month at midnight; ``NONE`` copies.
+        phone, …) and move dates to the first of the month at midnight. Keep flags
+        and numeric readings known to any table. ``NONE`` copies the record.
         """
+        return self._deidentify_record(record, level, ALL_MEASUREMENTS)
+
+    def deidentify_table(
+        self,
+        data_type: str,
+        records: list[dict[str, Any]],
+        level: DeidentificationLevel,
+    ) -> list[dict[str, Any]]:
+        """Apply the requested level using only measurements declared for this table."""
+        measurements = measurement_fields(data_type)
+        return [self._deidentify_record(record, level, measurements) for record in records]
+
+    def _deidentify_record(
+        self,
+        record: dict[str, Any],
+        level: DeidentificationLevel,
+        measurements: frozenset[str],
+    ) -> dict[str, Any]:
+        """Pseudonymise participants and check direct identifiers before keeping readings."""
         if level is DeidentificationLevel.NONE:
             return dict(record)
 
         result: dict[str, Any] = {}
         for key, value in record.items():
-            normalized_key = key.lower()
+            normalised_key = key.lower()
             current = value
-            if normalized_key in PARTICIPANT_FIELDS and value is not None and value != "":
+            if normalised_key in PARTICIPANT_FIELDS and value is not None and value != "":
                 current = self.pseudonymize_id(str(value))
-            if level is DeidentificationLevel.FULL and self._should_remove_field(normalized_key):
+            if level is DeidentificationLevel.FULL and self._should_remove_field(normalised_key):
                 continue
-            if level is DeidentificationLevel.FULL:
+            if level is DeidentificationLevel.FULL and not keep_scalar(
+                normalised_key, current, measurements
+            ):
                 current = self._generalize_datetime(current)
             result[key] = current
         return result
@@ -613,7 +641,10 @@ class ResearchExportCompatibilityService:
             {
                 "id": DeidentificationLevel.FULL.value,
                 "name": "Full",
-                "description": "Direct identifiers removed and dates generalized",
+                "description": (
+                    "Direct identifiers removed, dates reduced to the first of the month, "
+                    "declared measurements and flags retained"
+                ),
             },
         ]
 
@@ -850,14 +881,7 @@ class ResearchExportCompatibilityService:
 
     def _extract_timestamp(self, record: dict[str, Any]) -> datetime | None:
         """Return the first readable timestamp in field priority order."""
-        for field_name in (
-            "timestamp",
-            "start_time",
-            "end_time",
-            "created_at",
-            "recorded_at",
-            "date",
-        ):
+        for field_name in TIME_FIELDS:
             parsed = _parse_datetime(record.get(field_name))
             if parsed is not None:
                 return parsed
@@ -872,7 +896,7 @@ class ResearchExportCompatibilityService:
         if level is DeidentificationLevel.NONE:
             return data
         return {
-            data_type: [self.deidentifier.deidentify_record(record, level) for record in records]
+            data_type: self.deidentifier.deidentify_table(data_type, records, level)
             for data_type, records in data.items()
         }
 

@@ -315,6 +315,16 @@ object. Mixing the two shapes or nesting `data` inside `request` returns
 An explicit empty list returns 400. If a selection contains no participants,
 stop before requesting the export.
 
+At `deidentification_level: full`, the service pseudonymises participant
+IDs, removes direct identifiers and reduces dates to midnight on the
+first day of the month. This includes EEG timestamps in seconds. Numeric
+measurements declared for the selected table, including questionnaire
+scores and EEG sampling rates, keep their values. Boolean flags remain
+intact outside time and identifier fields. The service still treats other
+numbers as possible times in seconds and recognisable date strings as
+dates. For example, `heart_rate: 72` stays 72 in `biometrics` but becomes
+a date in January 1970 in an unrelated table.
+
 When you select participants, every ID on a row must belong to your
 selection. Rows without an ID are left out. The filter reads
 `participant_id`, `user_id` and `subject_id` in any letter case. It

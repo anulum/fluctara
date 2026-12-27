@@ -32,13 +32,11 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from fluctara.clinicalvalidation.research_export_fields import RATE_KEYS as RATE_KEYS
 from fluctara.research.bids_model import BidsChannelSpec, BidsEegRecording, BidsEventRecord
 
 PARTICIPANT_KEYS = ("participant_id", "user_id", "subject_id")
 """Case-insensitive row keys that must agree on a single participant."""
-
-RATE_KEYS = ("sampling_frequency_hz", "sampling_rate_hz", "sampling_frequency", "sampling_rate")
-"""Row keys that declare a sampling rate in hertz."""
 
 INTERVAL_TOLERANCE = 0.01
 """Largest relative deviation of one sample interval from the median interval."""
