@@ -6,18 +6,18 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Research Export
 
+"""Check research exports in installations with and without HDF5 support."""
+
 from __future__ import annotations
 
 import io
 import json
 import math
-import sys
+from pathlib import Path
 from typing import Any
 
-import h5py
-import pytest
-
 from fluctara.research.export import ResearchExporter
+from tests.device_driver_installation import absent_package_folder, check_installation
 
 
 def _sample_records() -> list[dict[str, Any]]:
@@ -53,6 +53,7 @@ def _sample_records() -> list[dict[str, Any]]:
 
 
 def test_export_csv() -> None:
+    """Include the headers and a recorded value in a named CSV file."""
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="csv", study_id="study-001")
     assert result.format == "csv"
@@ -65,6 +66,7 @@ def test_export_csv() -> None:
 
 
 def test_export_csv_empty() -> None:
+    """Return a zero-byte CSV for an empty study."""
     exporter = ResearchExporter()
     result = exporter.export([], fmt="csv", study_id="empty")
     assert result.record_count == 0
@@ -72,6 +74,7 @@ def test_export_csv_empty() -> None:
 
 
 def test_export_json() -> None:
+    """Retain the study identifier and every JSON record."""
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="json", study_id="study-002")
     assert result.format == "json"
@@ -83,40 +86,15 @@ def test_export_json() -> None:
 
 
 def test_export_metric_filter() -> None:
+    """Count only the records for the requested metric."""
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="csv", metric="evs_avg")
     assert result.record_count == 2
 
 
-def test_hdf5_export_falls_back_to_json_when_dependency_is_absent(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setitem(sys.modules, "h5py", None)
-    exporter = ResearchExporter()
-    result = exporter.export(_sample_records(), fmt="hdf5", study_id="study-003")
-
-    assert result.format == "hdf5_fallback"
-    assert result.record_count == 3
-    assert result.filename == "study-003.h5.json"
-    payload = json.loads(result.content.decode("utf-8"))
-    assert payload["study_id"] == "study-003"
-    assert payload["record_count"] == 3
-
-
-def test_available_formats_reports_hdf5_fallback_when_dependency_is_absent(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setitem(sys.modules, "h5py", None)
-    exporter = ResearchExporter()
-    fmts = exporter.available_formats()
-
-    assert fmts == ["csv", "json", "hdf5_fallback"]
-
-
-# ---------------------------------------------------------------------------
-# HDF5 real path + h5py-absent fallback (dedicated coverage for _to_hdf5 /
-# _to_hdf5_fallback / available_formats). Relocated from the coverage bucket.
-# ---------------------------------------------------------------------------
+def test_hdf5_export_falls_back_to_json_when_dependency_is_absent(tmp_path: Path) -> None:
+    """Verify the advertised alternative and its complete payload without h5py."""
+    check_installation(tmp_path, "absent", __file__, driver="h5py")
 
 
 def _hdf5_records() -> list[dict[str, Any]]:
@@ -129,6 +107,8 @@ def _hdf5_records() -> list[dict[str, Any]]:
 
 def test_export_hdf5_with_h5py() -> None:
     """Real HDF5 write — numeric + string datasets."""
+    import h5py
+
     exporter = ResearchExporter()
     result = exporter.export(_hdf5_records(), fmt="hdf5", study_id="study_h5")
 
@@ -145,6 +125,8 @@ def test_export_hdf5_with_h5py() -> None:
 
 def test_export_hdf5_empty_with_h5py() -> None:
     """An empty export remains a valid HDF5 file with an empty study group."""
+    import h5py
+
     exporter = ResearchExporter()
     result = exporter.export([], fmt="hdf5", study_id="empty_h5")
 
@@ -158,6 +140,8 @@ def test_export_hdf5_empty_with_h5py() -> None:
 
 def test_export_hdf5_string_columns_with_h5py() -> None:
     """All-string columns exercise the h5py string-dtype dataset branch."""
+    import h5py
+
     exporter = ResearchExporter()
     records = [{"name": "Alice", "group": "A"}, {"name": "Bob", "group": "B"}]
     result = exporter.export(records, fmt="hdf5", study_id="strings")
@@ -171,6 +155,8 @@ def test_export_hdf5_string_columns_with_h5py() -> None:
 
 def test_export_hdf5_none_values_numeric_with_h5py() -> None:
     """None entries in a numeric column are substituted with NaN."""
+    import h5py
+
     exporter = ResearchExporter()
     records = [{"x": 1.0, "y": None}, {"x": None, "y": 3.0}]
     result = exporter.export(records, fmt="hdf5", study_id="nulls")
@@ -189,3 +175,21 @@ def test_available_formats_reports_real_hdf5_when_dependency_is_installed() -> N
     exporter = ResearchExporter()
 
     assert exporter.available_formats() == ["csv", "json", "hdf5"]
+
+
+if __name__ == "__main__":
+    absent_package_folder("h5py")
+    exporter = ResearchExporter()
+    assert exporter.available_formats() == ["csv", "json", "hdf5_fallback"]
+    records = _sample_records()
+    result = exporter.export(records, fmt="hdf5", study_id="study-003")
+    assert result.format == "hdf5_fallback"
+    assert result.record_count == 3
+    assert result.filename == "study-003.h5.json"
+    assert result.byte_size == len(result.content)
+    assert json.loads(result.content.decode("utf-8")) == {
+        "study_id": "study-003",
+        "record_count": 3,
+        "data": _sample_records(),
+    }
+    assert result.content == exporter.export(records, fmt="json", study_id="study-003").content

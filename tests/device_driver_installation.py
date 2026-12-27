@@ -19,7 +19,7 @@ from typing import Literal
 
 from tests.device_python import run_device_python
 
-Driver = Literal["bleak", "brainflow", "h5py", "pylsl"]
+Driver = Literal["bleak", "brainflow", "h5py", "pyarrow", "pylsl"]
 INSTALLATIONS = ("absent", "metadata-only", "missing-library", "unversioned")
 
 
@@ -55,7 +55,7 @@ def check_installation(
     folder: Path,
     installation: str,
     script: str,
-    *,
+    *arguments: str,
     driver: Driver,
     **settings: str,
 ) -> str:
@@ -66,6 +66,7 @@ def check_installation(
         script,
         installation,
         str(folder),
+        *arguments,
         pythonpath=_search_path(folder, driver, installation),
         **settings,
     )
