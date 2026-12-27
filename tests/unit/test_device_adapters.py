@@ -11,26 +11,36 @@ from __future__ import annotations
 
 import sys
 import time
-from typing import Any
+import weakref
+from queue import Queue
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from fluctara.devices.catalog import DeviceCategory, DeviceInfo, DeviceType
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+
+if TYPE_CHECKING:
+    from fluctara.devices._normaliser import NormaliserSession
 
 
-def _make_info(dtype: DeviceType = DeviceType.SYNTHETIC_EEG, **kw: object) -> DeviceInfo:
-    defaults: dict[str, Any] = {
-        "device_type": dtype,
-        "category": DeviceCategory.EEG,
-        "board_id": -1,
-        "sample_rate": 256,
-        "eeg_channels": (1, 2),
-        "display_name": "Test Device",
-    }
-    defaults.update(kw)
-    return DeviceInfo(**defaults)
+def _check_stream_lifetime(adapter: NormaliserSession) -> None:
+    """The adapter owns the only remaining reference until stop or session close."""
+    adapter.open_session()
+    for close in (False, True):
+        receiver: Queue[dict[str, Any]] = Queue()
+        reference = weakref.ref(receiver)
+        adapter.start_stream(receiver.put_nowait)
+        del receiver
+        assert reference() is not None
+        if close:
+            adapter.close_session()
+            assert not adapter.session_open
+        else:
+            adapter.stop_stream()
+            assert adapter.session_open
+        assert reference() is None
 
 
 def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
@@ -92,7 +102,7 @@ class TestApolloNeuro:
         """A fresh adapter reports no connection, because none can exist."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
-        a = ApolloNeuroAdapter(_make_info())
+        a = ApolloNeuroAdapter(DEVICE_CATALOG[DeviceType.APOLLO_NEURO])
         assert a.is_connected is False
 
     def test_connect_is_refused_with_the_catalogue_requirement(self) -> None:
@@ -100,7 +110,7 @@ class TestApolloNeuro:
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
         from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
-        a = ApolloNeuroAdapter(_make_info())
+        a = ApolloNeuroAdapter(DEVICE_CATALOG[DeviceType.APOLLO_NEURO])
         with pytest.raises(ProviderIntegrationUnavailable) as refusal:
             a.connect()
         assert refusal.value.provider == "apollo_neuro"
@@ -117,7 +127,7 @@ class TestApolloNeuro:
         )
         from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
-        a = ApolloNeuroAdapter(_make_info())
+        a = ApolloNeuroAdapter(DEVICE_CATALOG[DeviceType.APOLLO_NEURO])
         assert a.modes() == APOLLO_MODES
         for mode in APOLLO_MODES:
             with pytest.raises(ProviderIntegrationUnavailable):
@@ -127,7 +137,7 @@ class TestApolloNeuro:
         """An unknown mode is refused as unknown before the integration refusal."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
-        a = ApolloNeuroAdapter(_make_info())
+        a = ApolloNeuroAdapter(DEVICE_CATALOG[DeviceType.APOLLO_NEURO])
         with pytest.raises(ValueError, match="Unknown mode"):
             a.start_mode("nonexistent")
 
@@ -135,7 +145,7 @@ class TestApolloNeuro:
         """Stopping is accepted and does nothing; no mode can be running."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
-        a = ApolloNeuroAdapter(_make_info())
+        a = ApolloNeuroAdapter(DEVICE_CATALOG[DeviceType.APOLLO_NEURO])
         a.stop_mode()
 
 
@@ -149,7 +159,6 @@ class TestBrainFlowCatalogueGuard:
         BrainFlow reads board ``-1`` as its synthetic board, so opening one for a device whose
         catalogue entry carries no board would stream generated samples under that device's name.
         """
-        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
         from fluctara.devices.errors import DeviceNotIntegratedError
         from fluctara.devices.neuro.focuscalm import FocusCalmAdapter
 
@@ -169,13 +178,13 @@ class TestEmotiBit:
     def test_init_state(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
         assert e.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
         e.open_session()
         assert e.session_open is True
         e.close_session()
@@ -184,64 +193,82 @@ class TestEmotiBit:
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
-        assert e._callback is cb
-        e.stop_stream()
-        assert e._callback is None
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        _check_stream_lifetime(e)
+
+    def test_restart_requires_a_new_listener(self) -> None:
+        """Closing and reopening must never resume delivery to the previous receiver."""
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        adapter = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        first: list[dict[str, Any]] = []
+        second: list[dict[str, Any]] = []
+        adapter.open_session()
+        adapter.start_stream(first.append)
+        adapter.ingest({"eda": 2.3})
+        adapter.close_session()
+        adapter.ingest({"eda": 2.3})
+        adapter.open_session()
+        adapter.ingest({"eda": 2.3})
+        adapter.start_stream(second.append)
+        adapter.ingest({"eda": 2.3})
+        adapter.stop_stream()
+        adapter.ingest({"eda": 2.3})
+        adapter.close_session()
+        assert first == [{"eda_us": 2.3}]
+        assert second == [{"eda_us": 2.3}]
 
     def test_ingest_no_callback(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
         e.ingest({"eda": 1.5})  # should not raise
 
     def test_ingest_eda(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        received: list[dict[str, Any]] = []
+        e.start_stream(received.append)
         e.ingest({"eda": 2.3})
-        cb.assert_called_once_with({"eda_us": 2.3})
+        assert received == [{"eda_us": 2.3}]
 
     def test_ingest_ppg(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        received: list[dict[str, Any]] = []
+        e.start_stream(received.append)
         e.ingest({"ppg_ir": 1000})
-        cb.assert_called_once_with({"ppg_ir": 1000})
+        assert received == [{"ppg_ir": 1000}]
 
     def test_ingest_temp(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        received: list[dict[str, Any]] = []
+        e.start_stream(received.append)
         e.ingest({"temp_c": 36.5})
-        cb.assert_called_once_with({"skin_temp_c": 36.5})
+        assert received == [{"skin_temp_c": 36.5}]
 
     def test_ingest_accel(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        received: list[dict[str, Any]] = []
+        e.start_stream(received.append)
         e.ingest({"accel": [0.1, 0.2, 9.8]})
-        cb.assert_called_once_with({"accel_g": [0.1, 0.2, 9.8]})
+        assert received == [{"accel_g": [0.1, 0.2, 9.8]}]
 
     def test_ingest_multi(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        received: list[dict[str, Any]] = []
+        e.start_stream(received.append)
         e.ingest({"eda": 1.0, "ppg_ir": 500, "temp_c": 35.0, "accel": [0, 0, 1]})
-        cb.assert_called_once()
-        data = cb.call_args[0][0]
+        assert len(received) == 1
+        data = received[0]
         assert data["eda_us"] == 1.0
         assert data["ppg_ir"] == 500
         assert data["skin_temp_c"] == 35.0
@@ -250,11 +277,11 @@ class TestEmotiBit:
     def test_ingest_empty_payload(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
-        e = EmotiBitAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
+        e = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
+        received: list[dict[str, Any]] = []
+        e.start_stream(received.append)
         e.ingest({"unknown_key": 42})
-        cb.assert_not_called()
+        assert received == []
 
 
 # ---------------------------------------------------------------------------
@@ -265,7 +292,7 @@ class TestHeartMath:
         """Unmeasured coherence starts as None rather than a fabricated 0.0."""
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
 
-        h = HeartMathAdapter(_make_info())
+        h = HeartMathAdapter(DEVICE_CATALOG[DeviceType.HEARTMATH])
         assert h.is_connected is False
         assert h.coherence is None
 
@@ -278,14 +305,14 @@ class TestHeartMath:
     def test_on_notification_no_callback(self) -> None:
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
 
-        h = HeartMathAdapter(_make_info())
+        h = HeartMathAdapter(DEVICE_CATALOG[DeviceType.HEARTMATH])
         h._on_notification(None, bytes([0x00, 72]))  # should not raise
 
     def test_on_notification_omits_coherence_for_hr_and_rr(self) -> None:
         """Heart-rate and R-R payloads omit coherence instead of fabricating 0.0."""
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
 
-        h = HeartMathAdapter(_make_info())
+        h = HeartMathAdapter(DEVICE_CATALOG[DeviceType.HEARTMATH])
         received: list[dict[str, Any]] = []
         h.start_stream(received.append)
 
@@ -310,36 +337,36 @@ class TestLief:
     def test_init(self) -> None:
         from fluctara.devices.biofeedback.lief import LiefAdapter
 
-        a = LiefAdapter(_make_info())
+        a = LiefAdapter(DEVICE_CATALOG[DeviceType.LIEF])
         assert a.is_connected is False
 
     def test_on_notification_no_callback(self) -> None:
         from fluctara.devices.biofeedback.lief import LiefAdapter
 
-        a = LiefAdapter(_make_info())
+        a = LiefAdapter(DEVICE_CATALOG[DeviceType.LIEF])
         a._on_notification(None, bytes([0x00, 70]))
 
     def test_on_notification_hr(self) -> None:
         from fluctara.devices.biofeedback.lief import LiefAdapter
 
-        a = LiefAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
+        a = LiefAdapter(DEVICE_CATALOG[DeviceType.LIEF])
+        received: list[dict[str, Any]] = []
+        a.start_stream(received.append)
         a._on_notification(None, bytes([0x00, 80]))
-        cb.assert_called_once()
-        assert cb.call_args[0][0]["hr_bpm"] == 80
+        assert len(received) == 1
+        assert received[0]["hr_bpm"] == 80
 
     def test_on_notification_with_rr(self) -> None:
         from fluctara.devices.biofeedback.lief import LiefAdapter
 
-        a = LiefAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
+        a = LiefAdapter(DEVICE_CATALOG[DeviceType.LIEF])
+        received: list[dict[str, Any]] = []
+        a.start_stream(received.append)
         rr_raw = int(750 * 1024 / 1000)
         data = bytes([0x10, 72, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
         a._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
+        assert len(received) == 1
+        result = received[0]
         assert result["hr_bpm"] == 72
         assert "hr_rr_ms" in result
 
@@ -351,13 +378,13 @@ class TestSpire:
     def test_init_state(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
         assert s.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
         s.open_session()
         assert s.session_open is True
         s.close_session()
@@ -366,56 +393,75 @@ class TestSpire:
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
-        cb = Mock()
-        s.start_stream(cb)
-        s.stop_stream()
-        assert s._callback is None
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
+        _check_stream_lifetime(s)
+
+    def test_restart_requires_a_new_listener(self) -> None:
+        """Closing and reopening must never resume delivery to the previous receiver."""
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        adapter = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
+        first: list[dict[str, Any]] = []
+        second: list[dict[str, Any]] = []
+        adapter.open_session()
+        adapter.start_stream(first.append)
+        adapter.ingest({"breath_rate": 14})
+        adapter.close_session()
+        adapter.ingest({"breath_rate": 14})
+        adapter.open_session()
+        adapter.ingest({"breath_rate": 14})
+        adapter.start_stream(second.append)
+        adapter.ingest({"breath_rate": 14})
+        adapter.stop_stream()
+        adapter.ingest({"breath_rate": 14})
+        adapter.close_session()
+        assert first == [{"breath_rate_bpm": 14}]
+        assert second == [{"breath_rate_bpm": 14}]
 
     def test_ingest_no_callback(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
         s.ingest({"breath_rate": 14})
 
     def test_ingest_breath_rate(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
-        cb = Mock()
-        s.start_stream(cb)
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
+        received: list[dict[str, Any]] = []
+        s.start_stream(received.append)
         s.ingest({"breath_rate": 14})
-        cb.assert_called_once_with({"breath_rate_bpm": 14})
+        assert received == [{"breath_rate_bpm": 14}]
 
     def test_ingest_state(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
-        cb = Mock()
-        s.start_stream(cb)
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
+        received: list[dict[str, Any]] = []
+        s.start_stream(received.append)
         s.ingest({"state": "calm"})
-        cb.assert_called_once_with({"breath_state": "calm"})
+        assert received == [{"breath_state": "calm"}]
 
     def test_ingest_both(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
-        cb = Mock()
-        s.start_stream(cb)
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
+        received: list[dict[str, Any]] = []
+        s.start_stream(received.append)
         s.ingest({"breath_rate": 12, "state": "focus"})
-        cb.assert_called_once()
-        data = cb.call_args[0][0]
+        assert len(received) == 1
+        data = received[0]
         assert data["breath_rate_bpm"] == 12
         assert data["breath_state"] == "focus"
 
     def test_ingest_empty(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
-        s = SpireAdapter(_make_info())
-        cb = Mock()
-        s.start_stream(cb)
+        s = SpireAdapter(DEVICE_CATALOG[DeviceType.SPIRE])
+        received: list[dict[str, Any]] = []
+        s.start_stream(received.append)
         s.ingest({"unknown": 1})
-        cb.assert_not_called()
+        assert received == []
 
 
 # ---------------------------------------------------------------------------
@@ -427,7 +473,7 @@ class TestEmotiv:
         monkeypatch.setenv("EMOTIV_CLIENT_SECRET", "test_secret")
         from fluctara.devices.neuro.emotiv import EmotivAdapter
 
-        e = EmotivAdapter(_make_info())
+        e = EmotivAdapter(DEVICE_CATALOG[DeviceType.EMOTIV_EPOC_X])
         assert e._client_id == "test_id"
         assert e._client_secret == "test_secret"
 
@@ -436,14 +482,14 @@ class TestEmotiv:
         monkeypatch.delenv("EMOTIV_CLIENT_SECRET", raising=False)
         from fluctara.devices.neuro.emotiv import EmotivAdapter
 
-        e = EmotivAdapter(_make_info())
+        e = EmotivAdapter(DEVICE_CATALOG[DeviceType.EMOTIV_EPOC_X])
         assert e._client_id == ""
         assert e._client_secret == ""
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.neuro.emotiv import EmotivAdapter
 
-        e = EmotivAdapter(_make_info())
+        e = EmotivAdapter(DEVICE_CATALOG[DeviceType.EMOTIV_EPOC_X])
         assert e.session_open is False
         e.open_session()
         assert e.session_open is True
@@ -453,12 +499,8 @@ class TestEmotiv:
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.neuro.emotiv import EmotivAdapter
 
-        e = EmotivAdapter(_make_info())
-        cb = Mock()
-        e.start_stream(cb)
-        assert e._callback is cb
-        e.stop_stream()
-        assert e._callback is None
+        e = EmotivAdapter(DEVICE_CATALOG[DeviceType.EMOTIV_EPOC_X])
+        _check_stream_lifetime(e)
 
 
 # ---------------------------------------------------------------------------
@@ -468,7 +510,7 @@ class TestFocusCalm:
     def test_init(self) -> None:
         from fluctara.devices.neuro.focuscalm import FocusCalmAdapter
 
-        f = FocusCalmAdapter(_make_info())
+        f = FocusCalmAdapter(DEVICE_CATALOG[DeviceType.FOCUSCALM])
         assert f.is_connected is False
         assert f.samples_received == 0
 
@@ -486,13 +528,13 @@ class TestMendi:
     def test_init_state(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
-        m = MendiAdapter(_make_info())
+        m = MendiAdapter(DEVICE_CATALOG[DeviceType.MENDI_FNIRS])
         assert m.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
-        m = MendiAdapter(_make_info())
+        m = MendiAdapter(DEVICE_CATALOG[DeviceType.MENDI_FNIRS])
         m.open_session()
         assert m.session_open is True
         m.open_session(mac_address="AA:BB:CC:DD:EE:FF")
@@ -503,12 +545,8 @@ class TestMendi:
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
-        m = MendiAdapter(_make_info())
-        cb = Mock()
-        m.start_stream(cb)
-        assert m._callback is cb
-        m.stop_stream()
-        assert m._callback is None
+        m = MendiAdapter(DEVICE_CATALOG[DeviceType.MENDI_FNIRS])
+        _check_stream_lifetime(m)
 
     def test_fnirs_service_uuid(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
@@ -523,53 +561,53 @@ class TestAppleWatch:
     def test_init(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
-        a = AppleWatchAdapter(_make_info())
+        a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
         assert a.is_connected is False
 
     def test_ingest_no_callback(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
-        a = AppleWatchAdapter(_make_info())
+        a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
         a.ingest({"hr_bpm": 72})
 
     def test_ingest_hr(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
-        a = AppleWatchAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
+        a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
+        received: list[dict[str, Any]] = []
+        a.start_stream(received.append)
         a.ingest({"hr_bpm": 72})
-        cb.assert_called_once_with({"hr_bpm": 72})
+        assert received == [{"hr_bpm": 72}]
 
     def test_ingest_rr(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
-        a = AppleWatchAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
+        a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
+        received: list[dict[str, Any]] = []
+        a.start_stream(received.append)
         a.ingest({"hr_rr_ms": 850})
-        cb.assert_called_once_with({"hr_rr_ms": 850})
+        assert received == [{"hr_rr_ms": 850}]
 
     def test_ingest_both(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
-        a = AppleWatchAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
+        a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
+        received: list[dict[str, Any]] = []
+        a.start_stream(received.append)
         a.ingest({"hr_bpm": 65, "hr_rr_ms": 920})
-        cb.assert_called_once()
-        data = cb.call_args[0][0]
+        assert len(received) == 1
+        data = received[0]
         assert data["hr_bpm"] == 65
         assert data["hr_rr_ms"] == 920
 
     def test_ingest_empty(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
-        a = AppleWatchAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
+        a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
+        received: list[dict[str, Any]] = []
+        a.start_stream(received.append)
         a.ingest({"steps": 5000})
-        cb.assert_not_called()
+        assert received == []
 
 
 # ---------------------------------------------------------------------------
@@ -654,36 +692,36 @@ class TestPolarBLE:
     def test_init(self) -> None:
         from fluctara.devices.wearables.polar import PolarAdapter
 
-        p = PolarAdapter(_make_info())
+        p = PolarAdapter(DEVICE_CATALOG[DeviceType.POLAR_H10])
         assert p.is_connected is False
 
     def test_on_notification_no_callback(self) -> None:
         from fluctara.devices.wearables.polar import PolarAdapter
 
-        p = PolarAdapter(_make_info())
+        p = PolarAdapter(DEVICE_CATALOG[DeviceType.POLAR_H10])
         p._on_notification(None, bytes([0x00, 60]))
 
     def test_on_notification_hr(self) -> None:
         from fluctara.devices.wearables.polar import PolarAdapter
 
-        p = PolarAdapter(_make_info())
-        cb = Mock()
-        p.start_stream(cb)
+        p = PolarAdapter(DEVICE_CATALOG[DeviceType.POLAR_H10])
+        received: list[dict[str, Any]] = []
+        p.start_stream(received.append)
         p._on_notification(None, bytes([0x00, 68]))
-        cb.assert_called_once()
-        assert cb.call_args[0][0]["hr_bpm"] == 68
+        assert len(received) == 1
+        assert received[0]["hr_bpm"] == 68
 
     def test_on_notification_with_rr(self) -> None:
         from fluctara.devices.wearables.polar import PolarAdapter
 
-        p = PolarAdapter(_make_info())
-        cb = Mock()
-        p.start_stream(cb)
+        p = PolarAdapter(DEVICE_CATALOG[DeviceType.POLAR_H10])
+        received: list[dict[str, Any]] = []
+        p.start_stream(received.append)
         rr_raw = int(900 * 1024 / 1000)
         data = bytes([0x10, 70, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
         p._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
+        assert len(received) == 1
+        result = received[0]
         assert result["hr_bpm"] == 70
         assert "hr_rr_ms" in result
 
@@ -861,14 +899,15 @@ class TestWearableAdapterBase:
     def test_stream_lifecycle(self) -> None:
         from fluctara.devices.wearables.base import WearableAdapter
 
-        w = WearableAdapter(_make_info())
+        w = WearableAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
         assert w.is_connected is False
         assert w.device_info is not None
-        cb = Mock()
-        w.start_stream(cb)
-        assert w._callback is cb
+        received: list[dict[str, Any]] = []
+        w.start_stream(received.append)
+        w.deliver_hr_notification(bytes([0, 72]))
         w.stop_stream()
-        assert w._callback is None
+        w.deliver_hr_notification(bytes([0, 80]))
+        assert received == [{"hr_bpm": 72}]
 
 
 # ===================================================================
@@ -1052,14 +1091,20 @@ class TestHeartRateDelivery:
         return bytes(body)
 
     @staticmethod
-    def _adapters() -> list[Any]:
+    def _adapters() -> list[tuple[Any, DeviceType]]:
         from fluctara.devices.biofeedback.lief import LiefAdapter
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
         from fluctara.devices.wearables.oura import OuraAdapter
         from fluctara.devices.wearables.polar import PolarAdapter
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
-        return [PolarAdapter, WHOOPAdapter, OuraAdapter, GenericHRAdapter, LiefAdapter]
+        return [
+            (PolarAdapter, DeviceType.POLAR_H10),
+            (WHOOPAdapter, DeviceType.WHOOP_BAND),
+            (OuraAdapter, DeviceType.OURA_RING),
+            (GenericHRAdapter, DeviceType.GENERIC_BLE_HR),
+            (LiefAdapter, DeviceType.LIEF),
+        ]
 
     def test_every_interval_in_one_packet_is_delivered(self) -> None:
         """A packet carrying three intervals yields three payloads from every heart-rate adapter.
@@ -1067,8 +1112,8 @@ class TestHeartRateDelivery:
         Keeping only the last interval of a packet shortens the beat-to-beat series that every
         HRV measure is computed from, and nothing downstream could tell the samples were lost.
         """
-        for adapter_class in self._adapters():
-            adapter = adapter_class(_make_info())
+        for adapter_class, kind in self._adapters():
+            adapter = adapter_class(DEVICE_CATALOG[kind])
             received: list[dict[str, Any]] = []
             adapter.start_stream(received.append)
             adapter._on_notification(None, self._packet(72, 1024, 512, 1536))
@@ -1079,7 +1124,7 @@ class TestHeartRateDelivery:
         """Without R-R data one payload carries the heart rate and no interval."""
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
-        adapter = GenericHRAdapter(_make_info())
+        adapter = GenericHRAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
         received: list[dict[str, Any]] = []
         adapter.start_stream(received.append)
         adapter._on_notification(None, self._packet(64))
@@ -1089,7 +1134,7 @@ class TestHeartRateDelivery:
         """Extra device fields passed to deliver_hr_notification ride on every interval."""
         from fluctara.devices.wearables.base import WearableAdapter
 
-        adapter = WearableAdapter(_make_info())
+        adapter = WearableAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
         received: list[dict[str, Any]] = []
         adapter.start_stream(received.append)
         adapter.deliver_hr_notification(self._packet(80, 1024, 512), quality=0.9)
@@ -1100,5 +1145,5 @@ class TestHeartRateDelivery:
         """A notification before any stream started is dropped without error."""
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
-        adapter = WHOOPAdapter(_make_info())
+        adapter = WHOOPAdapter(DEVICE_CATALOG[DeviceType.WHOOP_BAND])
         adapter._on_notification(None, self._packet(70, 1024))
