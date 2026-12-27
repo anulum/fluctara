@@ -57,11 +57,13 @@ Failure classes
    Keep access closed. Reconcile the sandbox product mapping and local SKU;
    never adjust the already-created order snapshot.
 
+``payment transition pending->refunded is not allowed`` or ``captured order entitlement is missing``
+   A full or a partial refund arrived before its payment and was retained for
+   retry. The payment of the same order applies it when it arrives.
+
 ``provider event did not reach its required state``
-   An out-of-order refund or stale event was retained for retry. The payment of
-   the same order applies a waiting refund when it arrives. Every other event
-   waits for the recovery endpoint and reaches dead-letter custody after its
-   last retry.
+   A stale event was retained for retry. It waits for the recovery endpoint and
+   reaches dead-letter custody after its last retry.
 
 Rollback and provider outage
 ----------------------------
