@@ -10,18 +10,18 @@
 from __future__ import annotations
 
 import inspect
-from contextlib import closing
 
 import pytest
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session
+from sqlalchemy import text
 
-from fluctara.privacy import biometric_retention
+from fluctara.db.sessions import RecordingSample
 from fluctara.privacy.biometric_retention import (
     BIOMETRIC_FORGETTERS,
     forget_biometric_data,
     resolve_forgetter,
 )
+from tests.biometric_storage import BiometricStores
+from tests.biometric_storage import biometric_stores as biometric_stores
 
 
 def test_every_declared_forgetter_resolves_to_a_user_and_db_callable() -> None:
@@ -47,31 +47,35 @@ def test_a_malformed_or_missing_forgetter_is_refused(entry: str, error: type[Exc
         resolve_forgetter(entry)
 
 
-def removes_two(user_id: str, db: Session) -> int:
-    """A stand-in forgetter that reports two removed records."""
-    del user_id, db
-    return 2
-
-
-def removes_none(user_id: str, db: Session) -> int:
-    """A stand-in forgetter that finds nothing."""
-    del user_id, db
-    return 0
-
-
 def test_forgetting_runs_every_declared_forgetter_and_reports_each(
-    monkeypatch: pytest.MonkeyPatch,
+    biometric_stores: BiometricStores,
 ) -> None:
-    """The report names each forgetter with what it removed, and no transaction stays open."""
-    stand_ins = {"store:removes_two": removes_two, "store:removes_none": removes_none}
-    monkeypatch.setattr(biometric_retention, "BIOMETRIC_FORGETTERS", tuple(stand_ins))
-    monkeypatch.setattr(biometric_retention, "resolve_forgetter", stand_ins.__getitem__)
-    engine = create_engine("sqlite://")
-    with closing(engine.connect()) as connection, Session(connection) as db:
-        db.execute(text("SELECT 1"))
-        assert forget_biometric_data("someone", db) == {
-            "store:removes_two": 2,
-            "store:removes_none": 0,
-        }
-        assert not db.in_transaction()
-    engine.dispose()
+    """Report every registered store in order and finish the caller's transaction."""
+    db = biometric_stores.db
+    db.execute(text("SELECT 1"))
+    assert db.in_transaction()
+    report = forget_biometric_data("retention-owner", db)
+    assert not db.in_transaction()
+    expected = dict.fromkeys(BIOMETRIC_FORGETTERS, 0)
+    expected["fluctara.api.v1.sessions:forget_session_recordings"] = 1
+    expected["fluctara.personalization.orm_questionnaire:forget_questionnaire_responses"] = 2
+    assert tuple(report) == BIOMETRIC_FORGETTERS
+    assert report == expected
+    assert biometric_stores.counts("retention-owner") == (0, 0)
+    assert biometric_stores.counts("retention-neighbour") == (1, 2)
+
+    assert forget_biometric_data("retention-owner", db) == dict.fromkeys(BIOMETRIC_FORGETTERS, 0)
+    assert not db.in_transaction()
+    biometric_stores.recordings.add_recording_batch(
+        biometric_stores.recordings.list_recent_for_user("retention-owner")[0].id,
+        [RecordingSample(t_s=2.0, heart_rate=67.0)],
+    )
+    repeated = forget_biometric_data("retention-owner", db)
+    assert not db.in_transaction()
+    assert (
+        repeated["fluctara.api.v1.sessions:forget_session_recordings"]
+        == sum(repeated.values())
+        == 1
+    )
+    assert biometric_stores.counts("retention-owner") == (0, 0)
+    assert biometric_stores.counts("retention-neighbour") == (1, 2)
