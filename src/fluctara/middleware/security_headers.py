@@ -48,6 +48,9 @@ CSP_DOCS = (
 )
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
+#: The headers of a page that is answered before the request reaches the middleware below.
+PAGE_HEADERS = {**SECURITY_HEADERS, HSTS_HEADER: HSTS_VALUE, CSP_HEADER: CSP_DEFAULT}
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Inject security headers into every response."""

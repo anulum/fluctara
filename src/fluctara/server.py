@@ -307,8 +307,11 @@ def _float_env(name: str, default: float) -> float:
 def _withdrawal_refusal() -> Response:
     """Answer a crowded withdrawal form with the page that names the way by email."""
     from fluctara.api.v1.withdrawal_pages import withdrawal_unavailable
+    from fluctara.middleware.security_headers import PAGE_HEADERS
 
-    return withdrawal_unavailable(status_code=429)
+    page = withdrawal_unavailable(status_code=429)
+    page.headers.update(PAGE_HEADERS)
+    return page
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:

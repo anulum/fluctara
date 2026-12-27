@@ -410,6 +410,9 @@ def test_buyers_and_a_crowd_leave_a_way_to_withdraw(site: TestClient) -> None:
     refused = office.post(WITHDRAWAL_PATH, data=FORM)
     assert (refused.status_code, refused.headers["x-ratelimit-scope"]) == (429, "client")
     assert 1 <= int(refused.headers["retry-after"]) <= 301
+    page = office.get("/health").headers
+    for name in ("content-security-policy", "strict-transport-security", "x-frame-options"):
+        assert refused.headers[name] == page[name]
     [alert] = read_page(refused.text).every(role="alert")
     [mail] = alert.every("a")
     assert mail["href"] == f"mailto:{mail.text}"
