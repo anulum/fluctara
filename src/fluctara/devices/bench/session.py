@@ -227,7 +227,7 @@ def record_brainflow_session(
     if not runtime_version:
         raise RuntimeError(
             "A BrainFlow distribution version is required to record a bench session. "
-            "Reinstall fluctara[devices]."
+            f"{INSTALL_DEVICE_PACKAGES}"
         )
     info = catalog[device_type]
     if synthetic:

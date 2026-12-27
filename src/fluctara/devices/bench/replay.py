@@ -43,6 +43,7 @@ from fluctara.devices.bench.lsl_codec import (
 )
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.conformance import run_conformance_suite
+from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, require_brainflow_runtime
 from fluctara.devices.neuro.lsl_frames import build_lsl_chunk_frame
@@ -174,7 +175,9 @@ def replay_brainflow_capture(capture: DeviceSessionCapture, info: DeviceInfo) ->
         )
     if capture.target.device_type != info.device_type.value:
         raise ValueError("capture device does not match the catalogue entry")
-    require_brainflow_runtime("brainflow is required to replay BrainFlow captures")
+    require_brainflow_runtime(
+        f"brainflow is required to replay BrainFlow captures. {INSTALL_DEVICE_PACKAGES}"
+    )
     from brainflow.board_shim import BoardShim
 
     adapter = BrainFlowAdapter(info)

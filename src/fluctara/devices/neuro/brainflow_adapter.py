@@ -1395,8 +1395,8 @@ def _loading_controller() -> Iterator[None]:
         yield
     except (ImportError, OSError) as exc:
         raise RuntimeError(
-            "brainflow unusable in this environment. Reinstall fluctara[devices] "
-            "with the native BoardController library."
+            "brainflow unusable in this environment. The native BoardController library "
+            f"could not load. {INSTALL_DEVICE_PACKAGES}"
         ) from exc
 
 

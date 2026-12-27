@@ -67,6 +67,12 @@ def _check_devices(installation: str) -> None:
     )
     assert cyton["reason"] == f"{reason} Playback requires {sdk.AUDITED_BRAINFLOW_VERSION}."
 
+    def check_guidance(error: RuntimeError) -> None:
+        """Give one command to install this checkout's optional packages."""
+        text = str(error)
+        assert text.count("pip install") == 1
+        assert text.endswith("pip install -e '.[devices]'")
+
     def message(absent: str) -> str:
         return "brainflow unusable" if missing_library else absent
 
@@ -93,25 +99,27 @@ def _check_devices(installation: str) -> None:
         with pytest.raises(RuntimeError, match=message("brainflow not installed")) as failure:
             adapter.connect(serial_port="/dev/null")
         assert not isinstance(failure.value, DeviceNotIntegratedError)
-        assert "fluctara[devices]" in str(failure.value)
+        check_guidance(failure.value)
         if missing_library:
             assert isinstance(failure.value.__cause__, FileNotFoundError)
             assert "BoardController" in str(failure.value.__cause__)
             assert str(failure.value.__cause__) not in str(failure.value)
-        with pytest.raises(RuntimeError, match=message("brainflow not installed")):
+        with pytest.raises(RuntimeError, match=message("brainflow not installed")) as managed:
             manager.connect(
                 info.device_type,
                 owner="alice",
                 capability_device_id="device_alpha",
                 serial_port="/dev/null",
             )
+        check_guidance(managed.value)
         bench_error = message("brainflow is required for bench sessions")
-        with pytest.raises(RuntimeError, match=bench_error):
+        with pytest.raises(RuntimeError, match=bench_error) as stand_in:
             synthetic_board_stand_in(info)
+        check_guidance(stand_in.value)
     assert adapter.is_connected is False
     assert adapter.is_streaming is False
     assert manager.status()["connections"] == {}
-    with pytest.raises(RuntimeError, match=bench_error):
+    with pytest.raises(RuntimeError, match=bench_error) as session:
         record_brainflow_session(
             info.device_type,
             synthetic=True,
@@ -122,6 +130,7 @@ def _check_devices(installation: str) -> None:
             firmware_version="v3.1.2",
             site_id="bench.unit-test",
         )
+    check_guidance(session.value)
     fixture = Path(__file__).parents[1] / "fixtures" / "device_session_capture_v1.json"
     capture = DeviceSessionCapture.model_validate_json(fixture.read_bytes())
     if unversioned:
@@ -129,8 +138,11 @@ def _check_devices(installation: str) -> None:
         with pytest.raises(BrainFlowVersionUnauditedError):
             replay_brainflow_capture(capture, info)
     else:
-        with pytest.raises(RuntimeError, match=message("brainflow is required to replay")):
+        with pytest.raises(
+            RuntimeError, match=message("brainflow is required to replay")
+        ) as replay:
             replay_brainflow_capture(capture, info)
+        check_guidance(replay.value)
 
 
 if __name__ == "__main__":

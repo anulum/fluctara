@@ -53,7 +53,8 @@ def test_driver_refusals_through_both_interfaces(tmp_path: Path, installation: s
         for record in logs:
             assert record["level"] == "warning"
             assert reason in record["event"]
-            assert "fluctara[devices]" in record["event"]
+            assert record["event"].count("pip install") == 1
+            assert "pip install -e '.[devices]'" in record["event"]
             assert str(tmp_path) not in record["event"]
 
 
