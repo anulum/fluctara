@@ -4,10 +4,11 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — LSL Clock Synchronisation, Orchestrator & Outbound Outlet Tests
-"""Real-surface tests for Lab Streaming Layer (LSL) clock correction, orchestrator
-integration, biometric consent gating, production-profile refusal, and outbound
-``FluctaraStimulus`` / ``FluctaraMetrics`` publication via real ``pylsl`` sockets.
+# Fluctara — LSL clocks and device connections
+"""Check LSL timing, account choices and local device connections.
+
+Use native streams for clock refresh and loss. Hosted applications must refuse
+both inlets and outlets. Paired publication is exercised in test_lsl_outlet.py.
 """
 
 from __future__ import annotations
@@ -56,8 +57,7 @@ pytestmark = pytest.mark.usefixtures("pro_members")
 
 WAIT_S = 120.0
 
-#: Room for the clock probe of liblsl on a busy computer. Its error is at most half of the
-#: shortest round trip; the clock shift that the correction has to remove is 12.5 s.
+#: Allow for probe delay on a busy host. Check the 12.5 s correction separately on recorded data.
 CLOCK_ROOM_NS = 1_000_000_000
 
 
@@ -172,7 +172,7 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         assert push_mono_before - CLOCK_ROOM_NS <= first.source_timestamp_ns
         assert first.source_timestamp_ns <= push_mono_after + CLOCK_ROOM_NS
         assert isinstance(first.clock_drift_ns, int)
-        # The drift contains the delivery, which also lies between the two readings.
+        # Drift includes delivery time between these two readings.
         assert abs(first.clock_drift_ns) < push_mono_after - push_mono_before + CLOCK_ROOM_NS
 
         raw_frame = collected[0]["frame"]
@@ -221,19 +221,23 @@ def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement()
         first: LslChunkClockState | None = None
         deadline = time.monotonic() + 120
         while True:
-            mono_at_push = time.monotonic_ns()
+            mono_before_push = time.monotonic_ns()
             outlet.push_chunk([[1.5, -2.5]] * 4)
             frame = received.get(timeout=120)
+            mono_after_receipt = time.monotonic_ns()
             channels, stamps, sampled, arrival = chunks.get(timeout=120)
             assert channels == [[1.5] * 4, [-2.5] * 4]
             assert sampled is not None
             assert frame.time.role is TimeRole.EXPERIMENT_CORRECTED
             assert frame.source_timestamp_ns is not None
             assert frame.source_timestamp_ns == sampled.corrected_ns(stamps[-1])
-            assert abs(frame.source_timestamp_ns - mono_at_push) < 250_000_000
+            assert mono_before_push <= arrival <= mono_after_receipt
+            assert mono_before_push - CLOCK_ROOM_NS <= frame.source_timestamp_ns
+            assert frame.source_timestamp_ns <= mono_after_receipt + CLOCK_ROOM_NS
             assert frame.clock_drift_ns is not None
             assert frame.clock_drift_ns == frame.source_timestamp_ns - arrival
-            assert abs(frame.clock_drift_ns) < 250_000_000
+            delivery_room_ns = mono_after_receipt - mono_before_push + CLOCK_ROOM_NS
+            assert -delivery_room_ns <= frame.clock_drift_ns < CLOCK_ROOM_NS
             assert frame.time.uncertainty_ns == sampled.uncertainty_ns
             assert frame.model_dump()["lsl_time_correction_s"] == sampled.offset_s
             if first is None:

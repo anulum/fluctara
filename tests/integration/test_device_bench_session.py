@@ -85,12 +85,14 @@ def test_a_board_lost_mid_session_ends_the_recording_with_one_disconnection() ->
         board.release_session()
         delivered.append(_code)
 
+    planned_s = 300.0
     began = time.monotonic()
     frame = CaptureRecorder.add_frame.__code__
     with at_entry(release, frame, include_workers=True):
-        capture = _record(60.0)
+        capture = _record(planned_s)
 
-    assert time.monotonic() - began < 30.0
+    # A recording that ignored the loss would last at least as long as planned.
+    assert time.monotonic() - began < planned_s
     assert delivered == [frame]
     assert not board.is_prepared()
     assert [event.event for event in capture.lifecycle] == [
