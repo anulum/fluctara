@@ -447,6 +447,11 @@ class _XmlNode:
                 return child
         return None
 
+    def child_text(self, tag: str) -> str:
+        """Return the first matching direct child's text, or an empty string if absent."""
+        child = self.find_child(tag)
+        return child.text() if child is not None else ""
+
     def find_children(self, tag: str) -> list[_XmlNode]:
         """Return all direct children matching ``tag`` case-insensitively."""
         target = tag.lower()
@@ -700,10 +705,49 @@ def _parse_location_mm(channel_node: _XmlNode) -> tuple[float, float, float] | N
         raise RequestRefusal("LSL channel <location> coordinates must be numeric") from exc
     if not all(math.isfinite(val) for val in coords):
         raise RequestRefusal("LSL channel <location> coordinates must be finite")
-    unit_node = loc.find_child("unit")
-    unit_raw = unit_node.text() if unit_node is not None else ""
-    scale = resolve_lsl_location_unit_scale_mm(unit_raw)
-    return (coords[0] * scale, coords[1] * scale, coords[2] * scale)
+    scale = resolve_lsl_location_unit_scale_mm(loc.child_text("unit"))
+    converted = (coords[0] * scale, coords[1] * scale, coords[2] * scale)
+    if not all(math.isfinite(val) for val in converted):
+        raise RequestRefusal("LSL channel <location> coordinates must be finite in millimetres")
+    return converted
+
+
+def _header_rate_hz(info: _XmlNode, override_hz: float) -> float:
+    """Prefer the caller's positive rate, otherwise validate the optional stream rate."""
+    if override_hz > 0.0:
+        return override_hz
+    raw = info.child_text("nominal_srate")
+    if not raw:
+        return 0.0
+    try:
+        rate = float(raw)
+    except ValueError as exc:
+        raise RequestRefusal("LSL <nominal_srate> must be numeric") from exc
+    if not math.isfinite(rate) or rate < 0.0:
+        raise RequestRefusal("LSL <nominal_srate> must be finite and non-negative")
+    return rate
+
+
+def _channel_descriptor(index: int, channel: _XmlNode, default_type: str) -> LslChannelDescriptor:
+    """Resolve the units, modality and electrode position of one channel in stream order."""
+    label = channel.child_text("label")
+    if not label:
+        raise RequestRefusal(f"LSL channel {index} is missing a non-empty <label>")
+    raw_unit = channel.child_text("unit")
+    ucum_unit, scale, offset, dimension = resolve_lsl_unit(raw_unit)
+    channel_type = channel.child_text("type") or default_type
+    validate_lsl_channel_unit_dimension(channel_type, raw_unit, dimension)
+    return LslChannelDescriptor(
+        index=index,
+        label=label,
+        channel_type=channel_type,
+        raw_unit=raw_unit,
+        ucum_unit=ucum_unit,
+        physical_dimension=dimension,
+        scale_to_ucum=scale,
+        offset_to_ucum=offset,
+        location_mm=_parse_location_mm(channel),
+    )
 
 
 def parse_lsl_desc_xml(
@@ -735,80 +779,40 @@ def parse_lsl_desc_xml(
     Raises
     ------
     RequestRefusal
-        The nominal sampling rate is negative or non-finite.
+        The XML, sampling rate, channel metadata or electrode coordinates are invalid.
     """
     if not math.isfinite(nominal_srate_hz) or nominal_srate_hz < 0.0:
         raise RequestRefusal("nominal_srate_hz must be finite and non-negative")
     root = _parse_bounded_xml(xml_text)
 
+    resolved_name = stream_name.strip()
+    resolved_type = stream_type.strip()
+    resolved_srate = nominal_srate_hz
     if root.tag.lower() == "info":
         desc = root.find_child("desc")
         if desc is None:
             raise RequestRefusal("LSL <info> element is missing required <desc> child")
-        name_node = root.find_child("name")
-        type_node = root.find_child("type")
-        srate_node = root.find_child("nominal_srate")
-        resolved_name = stream_name.strip() or (name_node.text() if name_node is not None else "")
-        resolved_type = stream_type.strip() or (type_node.text() if type_node is not None else "")
-        if nominal_srate_hz > 0.0:
-            resolved_srate = nominal_srate_hz
-        elif srate_node is not None and srate_node.text():
-            try:
-                resolved_srate = float(srate_node.text())
-            except ValueError as exc:
-                raise RequestRefusal("LSL <nominal_srate> must be numeric") from exc
-            if not math.isfinite(resolved_srate) or resolved_srate < 0.0:
-                raise RequestRefusal("LSL <nominal_srate> must be finite and non-negative")
-        else:
-            resolved_srate = 0.0
+        resolved_name = resolved_name or root.child_text("name")
+        resolved_type = resolved_type or root.child_text("type")
+        resolved_srate = _header_rate_hz(root, nominal_srate_hz)
     elif root.tag.lower() == "desc":
         desc = root
-        resolved_name = stream_name.strip()
-        resolved_type = stream_type.strip()
-        resolved_srate = nominal_srate_hz
     else:
         raise RequestRefusal(f"Expected <info> or <desc> root element, got <{root.tag}>")
 
-    mfr_node = desc.find_child("manufacturer")
-    manufacturer = mfr_node.text() if mfr_node is not None else ""
-    cap_node = desc.find_child("cap")
-    scheme_node = cap_node.find_child("labelscheme") if cap_node is not None else None
-    montage_scheme = scheme_node.text() if scheme_node is not None else ""
+    manufacturer = desc.child_text("manufacturer")
+    cap = desc.find_child("cap")
+    montage_scheme = cap.child_text("labelscheme") if cap is not None else ""
 
     channels_node = desc.find_child("channels")
     channel_nodes = channels_node.find_children("channel") if channels_node is not None else []
     if not channel_nodes:
         raise RequestRefusal("LSL <desc> must declare at least one <channels><channel> entry")
 
-    descriptors: list[LslChannelDescriptor] = []
-    for idx, ch_node in enumerate(channel_nodes):
-        label_node = ch_node.find_child("label")
-        label = label_node.text() if label_node is not None else ""
-        if not label:
-            raise RequestRefusal(f"LSL channel {idx} is missing a non-empty <label>")
-        unit_node = ch_node.find_child("unit")
-        raw_unit = unit_node.text() if unit_node is not None else ""
-        ucum_unit, scale, offset, dimension = resolve_lsl_unit(raw_unit)
-        ch_type_node = ch_node.find_child("type")
-        ch_type = (
-            ch_type_node.text() if ch_type_node is not None and ch_type_node.text() else ""
-        ) or (resolved_type or "EEG")
-        validate_lsl_channel_unit_dimension(ch_type, raw_unit, dimension)
-        location_mm = _parse_location_mm(ch_node)
-        descriptors.append(
-            LslChannelDescriptor(
-                index=idx,
-                label=label,
-                channel_type=ch_type,
-                raw_unit=raw_unit,
-                ucum_unit=ucum_unit,
-                physical_dimension=dimension,
-                scale_to_ucum=scale,
-                offset_to_ucum=offset,
-                location_mm=location_mm,
-            )
-        )
-
+    default_type = resolved_type or "EEG"
+    descriptors = tuple(
+        _channel_descriptor(index, node, default_type) for index, node in enumerate(channel_nodes)
+    )
     matched_profile_id = _match_profile_id(manufacturer, resolved_name)
     return LslAutoMappedStream(
         stream_name=resolved_name,
@@ -817,7 +821,7 @@ def parse_lsl_desc_xml(
         manufacturer=manufacturer,
         montage_scheme=montage_scheme,
         matched_profile_id=matched_profile_id,
-        channels=tuple(descriptors),
+        channels=descriptors,
     )
 
 

@@ -240,6 +240,65 @@ def test_parse_lsl_desc_xml_coordinates_overrides_and_generic_fallback() -> None
     assert generic.channels[0].location_mm is None
 
 
+def test_profile_overrides_apply_to_the_stream_and_only_fill_missing_channel_types() -> None:
+    """Use the requested rate even if the vendor rate is invalid and preserve explicit types."""
+    xml = (
+        "<info><name>LiveAmp</name><type>EEG</type><nominal_srate>bad</nominal_srate>"
+        "<desc><manufacturer>Lab &amp; Co</manufacturer><cap><labelscheme>cap</labelscheme></cap>"
+        "<channels><channel><label> S1 </label><type> </type><unit>mS</unit></channel>"
+        "<channel><label>Cz</label><type>EEG</type><unit>mV</unit></channel>"
+        "</channels></desc></info>"
+    )
+    profile = parse_lsl_desc_xml(
+        xml, stream_name="  local  ", stream_type=" EDA ", nominal_srate_hz=25.5
+    )
+    assert (profile.stream_name, profile.stream_type, profile.nominal_srate_hz) == (
+        "local",
+        "EDA",
+        25.5,
+    )
+    assert profile.manufacturer == "Lab & Co"
+    assert profile.montage_scheme == "cap"
+    assert profile.matched_profile_id is None
+    assert [(c.index, c.label, c.channel_type, c.ucum_unit) for c in profile.channels] == [
+        (0, "S1", "EDA", "uS"),
+        (1, "Cz", "EEG", "uV"),
+    ]
+    with pytest.raises(ValueError, match="nominal_srate> must be numeric"):
+        parse_lsl_desc_xml(xml)
+
+
+def test_profile_header_uses_the_first_direct_element_and_ignores_blank_overrides() -> None:
+    """Read fields by case-insensitive name without treating nested metadata as a stream field."""
+    xml = (
+        "<Info><Name> source </Name><name>ignored</name><type>EDA</type>"
+        "<Nominal_Srate> </Nominal_Srate><Desc><cap/><channels><channel>"
+        "<label>first</label><label>ignored</label><unit>uS</unit>"
+        "</channel></channels></Desc></Info>"
+    )
+    profile = parse_lsl_desc_xml(xml, stream_name=" ", stream_type=" ")
+    assert profile.stream_name == "source"
+    assert profile.stream_type == "EDA"
+    assert profile.nominal_srate_hz == 0.0
+    assert profile.montage_scheme == ""
+    assert [(c.label, c.channel_type) for c in profile.channels] == [("first", "EDA")]
+
+
+@pytest.mark.parametrize(("unit", "axis", "sign"), [("cm", 0, 1), ("m", 1, -1), ("metres", 2, 1)])
+def test_location_must_remain_finite_after_conversion(unit: str, axis: int, sign: int) -> None:
+    """Allow finite coordinates at the numeric limit only if they also fit in millimetres."""
+    xyz = [0.5, -0.25, 0.0]
+    xyz[axis] = sign * sys.float_info.max
+    xml = (
+        "<desc><channels><channel><label>Cz</label><unit>uV</unit>"
+        f"<location><X>{xyz[0]}</X><Y>{xyz[1]}</Y><Z>{xyz[2]}</Z><unit>mm</unit></location>"
+        "</channel></channels></desc>"
+    )
+    assert parse_lsl_desc_xml(xml).channels[0].location_mm == tuple(xyz)
+    with pytest.raises(ValueError, match="finite in millimetres"):
+        parse_lsl_desc_xml(xml.replace("<unit>mm</unit>", f"<unit>{unit}</unit>"))
+
+
 def test_parse_lsl_location_units_scale_and_fail_closed() -> None:
     """Electrode <location><unit> scales mm/cm/m and spelled names, and refuses miscased/unknown."""
 

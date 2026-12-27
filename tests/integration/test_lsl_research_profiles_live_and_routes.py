@@ -239,6 +239,17 @@ def test_lsl_profiles_rest_routes_auth_automap_and_refusals() -> None:
     assert body["channels"][0]["scale_to_ucum"] == pytest.approx(1000.0)
     assert body["channels"][0]["location_mm"] == pytest.approx([-65.0, -12.0, 18.0])
 
+    overflow = client.post(
+        "/api/v1/self-tracking-studies/lsl-profiles/auto-map",
+        headers=headers,
+        json={"xml_desc": xml_doc.replace("<X>-0.065</X>", "<X>1e308</X>")},
+    )
+    assert overflow.status_code == 422
+    assert (
+        overflow.json()["detail"]
+        == "LSL channel <location> coordinates must be finite in millimetres"
+    )
+
     # Hostile DTD XML rejected with 422
     resp_dtd = client.post(
         "/api/v1/self-tracking-studies/lsl-profiles/auto-map",
