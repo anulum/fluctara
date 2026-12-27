@@ -10,7 +10,9 @@
 The start of the loop asks for the plan, and :func:`remember_paid_loop` keeps that run.
 Readings reach the loop over two sockets and may come many times a second, so
 :func:`loop_refusal` asks again at most every ten seconds and beside the readings: none of
-them waits for the payment provider. A guided session runs the same coordinator without this
+them waits for the payment provider. An answer waits for the next reading, and the member may
+have renewed the plan by then, so a refusal that has waited long is asked for once more before
+it ends anything. A guided session runs the same coordinator without this
 plan and is never refused here. When it takes over the coordinator of a paid loop, it keeps the
 rule engine of that loop only as long as the plan lasts: its own readings ask through
 :func:`end_rules_with_plan`.
@@ -44,7 +46,9 @@ class _PaidRun:
 
     generation: int
     asked_at: float
-    asked: Future[dict[str, str] | None] | None = None
+    asked: Future[tuple[dict[str, str] | None, float]] | None = None
+    refused: bool = False
+    """The last answer was a refusal that had waited too long to act on it."""
 
 
 _runs: WeakKeyDictionary[ClosedLoopCoordinator, _PaidRun] = WeakKeyDictionary()
@@ -64,13 +68,14 @@ def remember_paid_loop(coordinator: ClosedLoopCoordinator) -> None:
         _runs[coordinator] = run
 
 
-def _ask(user_id: str) -> dict[str, str] | None:
-    """Read the plan of the account as it is now."""
-    return refusal_frame(lambda: plan_refusal(_FEATURE, account_tier(user_id)))
+def _ask(user_id: str) -> tuple[dict[str, str] | None, float]:
+    """Read the plan of the account as it is now, and say when the answer arrived."""
+    answer = refusal_frame(lambda: plan_refusal(_FEATURE, account_tier(user_id)))
+    return answer, time.monotonic()
 
 
-def _last_answer(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, str] | None:
-    """Return an answer that has arrived since the last reading, or ask when it is time."""
+def _refusal_to_act_on(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, str] | None:
+    """Return a refusal that has arrived since the last reading, or ask when it is time."""
     now = time.monotonic()
     with _lock:
         run = _runs.get(coordinator)
@@ -83,9 +88,17 @@ def _last_answer(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, 
         if not run.asked.done():
             return None
         asked, run.asked = run.asked, None
-    failure = asked.exception()
-    if failure is None:
-        return asked.result()
+        failure = asked.exception()
+        if failure is None:
+            answer, arrived = asked.result()
+            if answer is None:
+                run.refused = False
+            elif answer["code"] == "membership_required":
+                if run.refused or now - arrived < ASK_AGAIN_S:
+                    return answer
+                run.refused = True
+                run.asked_at, run.asked = now, _CHECKS.submit(_ask, user_id)
+            return None
     logger.warning("the plan of a running loop could not be read: %s", type(failure).__name__)
     return None
 
@@ -94,8 +107,8 @@ def _stop_unpaid(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, 
     """Take the rules of an ended plan from a coordinator, and stop the run the plan opened."""
     if not coordinator.is_running:
         return None
-    answer = _last_answer(user_id, coordinator)
-    if answer is None or answer["code"] != "membership_required":
+    refusal = _refusal_to_act_on(user_id, coordinator)
+    if refusal is None:
         return None
     with _lock:
         run = _runs.pop(coordinator, None)
@@ -105,7 +118,7 @@ def _stop_unpaid(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, 
         # A guided session runs the coordinator now. It goes on as on every other plan.
         return None
     coordinator.stop()
-    return answer
+    return refusal
 
 
 def end_rules_with_plan(user_id: str, coordinator: ClosedLoopCoordinator | None) -> None:

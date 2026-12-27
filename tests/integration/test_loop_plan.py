@@ -101,6 +101,44 @@ def test_a_running_loop_ends_with_its_plan(member: TestClient, tmp_path: Path, p
     assert (refused["code"], refused["feature"]) == ("membership_required", "tab:biofeedback")
 
 
+def test_a_plan_renewed_between_two_readings_keeps_the_loop(
+    member: TestClient, tmp_path: Path
+) -> None:
+    """A refusal that has waited for the next reading is asked for again, and the loop goes on."""
+    path = "/ws/closedloop"
+    join_plan(ACCOUNT)
+    ended = tmp_path / "ended"
+    ended.mkdir()
+    assert member.post("/api/v1/closedloop/start").status_code == 200
+    with _socket(member, path) as socket:
+        time.sleep(ASK_AGAIN_S + 0.5)
+        with own_billing(ended):
+            assert _read(socket, path)["type"] == "ingested"  # asks, and the plan is over
+            time.sleep(ASK_AGAIN_S + 2.0)
+        # The plan is renewed now. This reading finds the old refusal and asks again.
+        assert _read(socket, path)["type"] == "ingested"
+        enough = time.monotonic() + 3.0
+        _read_until(socket, path, lambda _: time.monotonic() > enough)
+    assert get_coordinator(ACCOUNT).is_running
+
+
+def test_a_loop_with_rare_readings_ends_with_its_plan(member: TestClient, tmp_path: Path) -> None:
+    """Every answer is old when the next reading comes, and the second refusal ends the loop."""
+    path = "/ws/closedloop"
+    join_plan(ACCOUNT)
+    ended = tmp_path / "ended"
+    ended.mkdir()
+    assert member.post("/api/v1/closedloop/start").status_code == 200
+    answers = []
+    with _socket(member, path) as socket, own_billing(ended):
+        for _ in range(3):
+            time.sleep(ASK_AGAIN_S + 2.0)
+            answers.append(_read(socket, path))
+    assert [answer["type"] for answer in answers] == ["ingested", "ingested", "error"]
+    assert answers[-1]["code"] == "membership_required"
+    assert not get_coordinator(ACCOUNT).is_running
+
+
 def test_a_loop_that_no_plan_opened_is_not_ended_by_it(member: TestClient) -> None:
     """A guided session runs the same coordinator on every plan."""
     get_coordinator(ACCOUNT).start()

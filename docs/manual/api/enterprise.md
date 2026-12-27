@@ -270,7 +270,9 @@ Without the plan a route answers 402:
 A socket accepts, sends the same fields in an `error` frame and closes with
 code 1008. `/ws/closedloop` refuses the start of the own loop and stays
 open; it asks again every ten seconds while the loop runs, so the loop ends with
-the plan, also when its readings arrive over `/ws/devices`. When the payment provider cannot confirm the plan, a route answers
+the plan, also when its readings arrive over `/ws/devices`. An answer that has
+waited longer for the next reading is asked for once more before it ends the
+loop. When the payment provider cannot confirm the plan, a route answers
 503 and a socket sends `membership_unavailable` and closes with 1013. An
 unknown plan is never treated as Free.
 
