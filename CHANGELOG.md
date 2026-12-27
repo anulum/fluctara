@@ -47,6 +47,11 @@ adapter; none of them has been verified on a physical device yet.
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
 
+### Changed (2026-12-27 — FastAPI)
+
+- The server runs on FastAPI 0.169.0. This release adds a method for the Model
+  Context Protocol, which Fluctara does not call.
+
 ### Security (2026-12-27 — limits of sign-in attempts)
 
 - Guesses of a password or of a second-factor code that are sent at the same
@@ -452,8 +457,8 @@ adapter; none of them has been verified on a physical device yet.
 ### Changed (2026-12-25 — newest releases of libraries and tools)
 
 - Every Python lock was resolved again without a date limit. The runtime moves
-  to FastAPI 0.168.5, Uvicorn 0.58.0, WebAuthn 3.1.0, boto3 1.45.8,
-  Prometheus client 0.27.0, OpenTelemetry 1.46.2 and psycopg 3.3.11. The checks
+  to Uvicorn 0.58.0, WebAuthn 3.1.0, boto3 1.45.8, Prometheus client 0.27.0,
+  OpenTelemetry 1.46.2 and psycopg 3.3.11. The checks
   move to mypy 2.5.0, Ruff 0.17.8, ShellCheck 0.12.0 and PyMarkdown 0.9.43, the
   engine build to maturin 1.17.1.
 - Registration with a passkey now offers ES384 before the algorithms offered
