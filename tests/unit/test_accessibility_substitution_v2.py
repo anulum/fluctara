@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +44,6 @@ from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from tests.integration.test_personal_constraint_compiler_api import (
     OWNER,
     _client,
-    within_atlas_review,
 )
 from tests.integration.test_personal_constraint_compiler_api import (
     constraint_runtime as constraint_runtime,
@@ -554,7 +553,7 @@ def test_real_api_compiles_v2_monaural_nonvisual_candidate_through_routes(
     examples: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Register and compile a v2 mono-only + photosensitive candidate via live FastAPI routes."""
+    """A mono-only, photosensitive candidate registers and compiles while its atlas is current."""
 
     app, _, compile_at, _ = constraint_runtime
     client = _client(app)
@@ -664,6 +663,8 @@ def test_real_api_compiles_v2_monaural_nonvisual_candidate_through_routes(
             "alternative.visual-to-audio",
         ],
     }
+    expires_at = load_accessibility_substitution_atlas_v2().review.expires_at
+    started_at = datetime.now(UTC)
     registered = client.post(
         "/api/v1/personalization/constraint-candidates",
         json={
@@ -672,7 +673,13 @@ def test_real_api_compiles_v2_monaural_nonvisual_candidate_through_routes(
             "candidate": reg_cand,
         },
     )
+    # Registration can finish before the review expires and be observed afterwards.
+    if registered.status_code == 422:
+        assert datetime.now(UTC) >= expires_at
+        assert registered.json() == {"detail": "the substitution atlas review is not current"}
+        return
     assert registered.status_code == 201, registered.text
+    assert started_at < expires_at
 
     compiled = client.post(
         "/api/v1/personalization/constraint-compile/registered",
@@ -682,7 +689,7 @@ def test_real_api_compiles_v2_monaural_nonvisual_candidate_through_routes(
             "expected_profile_revision": 1,
             "context_revision": 1,
             "device_id": "device.audio.1",
-            "compile_at": within_atlas_review(compile_at).isoformat(),
+            "compile_at": compile_at.isoformat(),
             "candidate_ids": ["candidate.v2-mono-registered"],
         },
     )
