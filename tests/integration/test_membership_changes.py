@@ -30,6 +30,8 @@ from httpx2 import Response
 
 from fluctara.api.v1 import billing
 from fluctara.api.v1.commerce_unavailable import MEMBERSHIP_EXISTS, MEMBERSHIP_UNAVAILABLE
+from fluctara.billing.provider_contracts import BillingProviderError
+from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.config import app_base_url
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
@@ -263,6 +265,23 @@ def test_a_slow_provider_does_not_stop_the_other_requests(member: Member) -> Non
         assert not refund.done(), "the other request had to wait for the provider"
         member.polar.answers.set()
         assert refund.result(timeout=120).json()["action"] == "refunded_membership_ended"
+
+
+def test_an_outage_brings_no_older_answer_back(member: Member) -> None:
+    """One question is lost while another one learns that the membership has ended."""
+    polar, engine = member.polar, SubscriptionBilling(subscription_cache_ttl_s=1e-6)
+    held = engine.get_subscription(member.user_id)
+    assert held is not None and held["subscription_id"] == polar.subscription_id
+    polar.lost = polar.reads + 1
+    polar.answers.clear()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        lost = pool.submit(engine.get_subscription, member.user_id)
+        assert polar.asked.wait(timeout=120)
+        polar.ended = True
+        assert engine.get_subscription(member.user_id) is None
+        polar.answers.set()
+        with pytest.raises(BillingProviderError):
+            lost.result(timeout=120)
 
 
 @pytest.mark.parametrize(

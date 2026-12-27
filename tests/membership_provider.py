@@ -48,6 +48,8 @@ class PolarState:
     reads: int = 0
     readable: Event = field(default_factory=Event)
     unreadable: bool = False
+    #: The question with this number waits for ``answers`` and is lost then.
+    lost: int = 0
     changes: list[dict[str, object]] = field(default_factory=list)
 
     def subscription(self) -> dict[str, object]:
@@ -77,8 +79,12 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
         def do_GET(self) -> None:
             polar = customers[self.path.split("/")[4]]
             polar.reads += 1
+            lost = polar.reads == polar.lost
+            if lost:
+                polar.asked.set()
+                polar.answers.wait(timeout=120)
             polar.readable.wait(timeout=120)
-            if polar.unreadable:
+            if lost or polar.unreadable:
                 self._answer(503, {"error": "ServerError"})
                 return
             active = polar.known and not polar.ended
