@@ -48,6 +48,7 @@ from fluctara.devices.neuro.lsl_xml import (
     extract_lsl_stream_metadata,
     sanitise_lsl_text,
 )
+from fluctara.devices.neuro.stream_polling import InletPolling
 
 if TYPE_CHECKING:
     import pylsl
@@ -186,9 +187,7 @@ class LslMarkersAdapter:
         self._time_correction_interval_s = time_correction_interval_s
         self._inlet: Any = None
         self._connected = False
-        self._streaming = False
-        self._stop_event = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._polling = InletPolling()
         self._events_received = 0
         self._session = 0
         self._sequence = 0
@@ -211,7 +210,7 @@ class LslMarkersAdapter:
     @property
     def is_streaming(self) -> bool:
         """Return whether the background marker polling thread is active."""
-        return self._streaming
+        return self._polling.active
 
     @property
     def events_received(self) -> int:
@@ -313,24 +312,18 @@ class LslMarkersAdapter:
         self._inlet = None
 
     def start_stream(self, callback: MarkerEventSink, on_lost: LossSink | None = None) -> None:
-        """Start pulling irregular LSL marker events on a background daemon thread."""
-        if not self._connected or self._inlet is None:
+        """Start a marker receiver and discard the previous receiver's pending events."""
+        inlet = self._inlet
+        if not self._connected or inlet is None:
             raise RuntimeError("Not connected")
-        self._streaming = True
-        self._stop_event.clear()
-        self._thread = threading.Thread(
-            target=self._poll_loop, args=(callback, on_lost), daemon=True
+        self._polling.start(
+            lambda stopped: self._poll_loop(inlet, stopped, callback),
+            lambda reason: self._mark_lost(reason, on_lost),
         )
-        self._thread.start()
 
     def stop_stream(self) -> None:
         """Signal the marker poll thread to stop and join it."""
-        self._stop_event.set()
-        if self._thread is not None:
-            if self._thread is not threading.current_thread():
-                self._thread.join(timeout=2.0)
-            self._thread = None
-        self._streaming = False
+        self._polling.stop()
 
     def build_marker_event(
         self,
@@ -434,27 +427,31 @@ class LslMarkersAdapter:
         """Mark the marker stream lost and invoke ``on_lost`` once."""
         self._lost_reason = reason
         self._connected = False
-        self._streaming = False
         if on_lost is not None:
             on_lost(reason)
 
-    def _poll_loop(self, callback: MarkerEventSink, on_lost: LossSink | None) -> None:
+    def _poll_loop(
+        self,
+        inlet: Any,
+        stopped: threading.Event,
+        callback: MarkerEventSink,
+    ) -> str | None:
         """Poll irregular marker samples without stalling on quiet intervals."""
-        inlet = self._inlet
-        assert inlet is not None
-        while not self._stop_event.is_set():
+        while not stopped.is_set():
             try:
                 now = time.monotonic()
                 if now - self._last_clock_sync_mono >= self._time_correction_interval_s:
                     self._refresh_time_correction(inlet, timeout_s=0.1)
                 chunk, timestamps = inlet.pull_chunk(timeout=0.0)
             except _TRANSPORT_ERRORS:
-                self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
-                return
+                return STREAM_LOST_TRANSPORT_ERROR
             for idx, sample in enumerate(chunk):
+                if stopped.is_set():
+                    return None
                 if not sample:
                     continue
                 remote_ts = float(timestamps[idx]) if idx < len(timestamps) else None
                 self._events_received += 1
                 callback(self.build_marker_event(list(sample), remote_ts))
-            self._stop_event.wait(_POLL_INTERVAL_S)
+            stopped.wait(_POLL_INTERVAL_S)
+        return None

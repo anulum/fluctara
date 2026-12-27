@@ -62,6 +62,7 @@ from fluctara.devices.neuro.lsl_xml import (
     extract_lsl_stream_metadata,
     resolve_lsl_modality_and_unit,
 )
+from fluctara.devices.neuro.stream_polling import InletPolling
 
 if TYPE_CHECKING:
     import pylsl
@@ -233,9 +234,7 @@ class LslAdapter:
         self._inlet: Any = None
         self._sample_rate = 0.0
         self._connected = False
-        self._streaming = False
-        self._stop_event = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._polling = InletPolling()
         self._samples_received = 0
         self._session = 0
         self._sequence = 0
@@ -259,7 +258,7 @@ class LslAdapter:
     @property
     def is_streaming(self) -> bool:
         """Return whether the poll thread is active."""
-        return self._streaming
+        return self._polling.active
 
     @property
     def samples_received(self) -> int:
@@ -439,21 +438,21 @@ class LslAdapter:
         on_chunk : LslChunkSink | None
             Optional bench capture hook invoked with each raw channel-major chunk,
             its LSL remote timestamps, active :class:`LslChunkClockState`, and host
-            monotonic arrival time in nanoseconds.
+            monotonic arrival time in nanoseconds. Stopping or replacing the
+            receiver inside this hook cancels delivery of the pending frame.
 
         Raises
         ------
         RuntimeError
             If called before a successful :meth:`connect`.
         """
-        if not self._connected or self._inlet is None:
+        inlet = self._inlet
+        if not self._connected or inlet is None:
             raise RuntimeError("Not connected")
-        self._streaming = True
-        self._stop_event.clear()
-        self._thread = threading.Thread(
-            target=self._poll_loop, args=(callback, on_lost, on_chunk), daemon=True
+        self._polling.start(
+            lambda stopped: self._poll_loop(inlet, stopped, callback, on_chunk),
+            lambda reason: self._mark_lost(reason, on_lost),
         )
-        self._thread.start()
 
     def stop_stream(self) -> None:
         """Signal the poll thread to stop and wait briefly for it to finish.
@@ -461,18 +460,12 @@ class LslAdapter:
         Called from ``on_lost`` on the polling thread itself, it does not wait for that
         thread, which is already ending.
         """
-        self._stop_event.set()
-        if self._thread is not None:
-            if self._thread is not threading.current_thread():
-                self._thread.join(timeout=2.0)
-            self._thread = None
-        self._streaming = False
+        self._polling.stop()
 
     def _mark_lost(self, reason: str, on_lost: LossSink | None) -> None:
         """End the stream as lost, record why, and report it to ``on_lost`` once."""
         self._lost_reason = reason
         self._connected = False
-        self._streaming = False
         if on_lost is not None:
             on_lost(reason)
 
@@ -503,15 +496,14 @@ class LslAdapter:
 
     def _poll_loop(
         self,
+        inlet: Any,
+        stopped: threading.Event,
         callback: DeviceSink,
-        on_lost: LossSink | None,
-        on_chunk: LslChunkSink | None = None,
-    ) -> None:
+        on_chunk: LslChunkSink | None,
+    ) -> str | None:
         """Pull chunks, refresh clock correction periodically, and emit frames."""
-        inlet = self._inlet
-        assert inlet is not None
         last_sample = time.monotonic()
-        while not self._stop_event.is_set():
+        while not stopped.is_set():
             try:
                 now = time.monotonic()
                 if now - self._last_clock_sync_mono >= self._time_correction_interval_s:
@@ -521,12 +513,10 @@ class LslAdapter:
                     )
                 chunk, timestamps = inlet.pull_chunk(timeout=_PULL_TIMEOUT_S)
             except _TRANSPORT_ERRORS:
-                self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
-                return
+                return STREAM_LOST_TRANSPORT_ERROR
             now = time.monotonic()
             if not chunk and now - last_sample > self._stall_timeout:
-                self._mark_lost(STREAM_LOST_STALLED, on_lost)
-                return
+                return STREAM_LOST_STALLED
             if chunk:
                 last_sample = now
                 arrival_mono_ns = time.monotonic_ns()
@@ -564,8 +554,10 @@ class LslAdapter:
                     )
                     self._frame_factory = factory
                 clock_state = self._current_clock_state()
-                if on_chunk is not None:
+                if on_chunk is not None and not stopped.is_set():
                     on_chunk(channels, list(timestamps), clock_state, arrival_mono_ns)
+                if stopped.is_set():
+                    return None
                 callback(
                     self._build_frame(
                         factory,
@@ -575,7 +567,8 @@ class LslAdapter:
                         clock_state=clock_state,
                     )
                 )
-            self._stop_event.wait(_POLL_INTERVAL_S)
+            stopped.wait(_POLL_INTERVAL_S)
+        return None
 
 
 class LslStimulusOutlet:
