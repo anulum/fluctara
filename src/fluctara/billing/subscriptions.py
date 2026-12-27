@@ -554,14 +554,15 @@ class SubscriptionBilling:
         try:
             answer = self._polar().customer_subscription(user_id)
         except BillingProviderError:
-            # A webhook or cancellation that invalidated the entry while Polar was being
-            # asked wins: the entry read before the call is no longer served.
+            # A webhook, a cancellation or another request that Polar answered meanwhile wins:
+            # only the entry that is kept now is served, never the one read before the call.
             with self._subscription_cache_lock:
                 still_current = self._subscription_generation.get(user_id, 0) == generation
-                if still_current and cached is not None and _paid_period_lasts(cached[1]):
+                kept = self._subscription_cache.get(user_id)
+                if still_current and kept is not None and _paid_period_lasts(kept[1]):
                     # Keep it for the usual time, so that not every read waits for the outage.
-                    self._subscription_cache[user_id] = (time.monotonic(), cached[1])
-                    return cached[1]
+                    self._subscription_cache[user_id] = (time.monotonic(), kept[1])
+                    return kept[1]
             raise
         with self._subscription_cache_lock:
             if answer is None:
