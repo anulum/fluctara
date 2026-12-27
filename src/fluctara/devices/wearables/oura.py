@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
@@ -20,14 +19,6 @@ from fluctara.devices.wearables.base import WearableAdapter
 
 class OuraAdapter(WearableAdapter):
     """Oura ring over the standard Bluetooth Heart Rate Service."""
-
-    def __init__(self, device_info: DeviceInfo) -> None:
-        """Prepare the adapter for ``device_info``."""
-        super().__init__(device_info)
-
-    def _on_notification(self, _sender: Any, data: bytes) -> None:
-        """Deliver every R-R interval the packet carries."""
-        self.deliver_hr_notification(data)
 
 
 class OuraCloudClient(OAuthClient):

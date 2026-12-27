@@ -14,22 +14,19 @@ This adapter receives that relayed data.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.wearables.base import WearableAdapter
 
 
 class AppleWatchAdapter(WearableAdapter):
     """Receives HR / HRV / activity data relayed from HealthKit."""
 
-    def __init__(self, device_info: DeviceInfo):
-        """Prepare the adapter for ``device_info``."""
-        super().__init__(device_info)
-
-    def ingest(self, payload: dict[str, Any]) -> None:
+    def ingest(self, payload: Mapping[str, Any]) -> None:
         """Receive HealthKit samples from the companion app relay."""
-        if self._callback is None:
+        subscription = self._subscription
+        if subscription is None:
             return
         hr = payload.get("hr_bpm")
         rr = payload.get("hr_rr_ms")
@@ -39,4 +36,4 @@ class AppleWatchAdapter(WearableAdapter):
         if rr is not None:
             out["hr_rr_ms"] = rr
         if out:
-            self._callback(out)
+            self._deliver(subscription, out)

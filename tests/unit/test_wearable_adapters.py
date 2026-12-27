@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -19,26 +21,13 @@ import pytest
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceCategory,
-    DeviceInfo,
     DeviceType,
 )
 from fluctara.devices.wearables.base import WearableAdapter
 from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 from fluctara.devices.wearables.oura import OuraAdapter
 from fluctara.devices.wearables.whoop import WHOOPAdapter
-
-
-def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> DeviceInfo:
-    defaults: dict[str, Any] = {
-        "device_type": dtype,
-        "category": DeviceCategory.EEG,
-        "board_id": 0,
-        "sample_rate": 250,
-        "eeg_channels": (1, 2, 3, 4),
-        "display_name": "Test Device",
-    }
-    defaults.update(kw)
-    return DeviceInfo(**defaults)
+from tests.unit._device_events import at_entry
 
 
 def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
@@ -187,172 +176,109 @@ def test_base_adapter_properties() -> None:
     assert adapter.device_info is info
 
 
-# ===================================================================
-# 4. GenericHRAdapter
-# ===================================================================
+@pytest.mark.parametrize(
+    ("adapter_type", "device", "bpm", "rr_bpm", "rr_ms"),
+    [
+        (GenericHRAdapter, DeviceType.GENERIC_BLE_HR, 72, 65, 800),
+        (OuraAdapter, DeviceType.OURA_RING, 60, 72, 750),
+        (WHOOPAdapter, DeviceType.WHOOP_BAND, 80, 75, 850),
+    ],
+)
+def test_ble_stream(
+    adapter_type: type[WearableAdapter], device: DeviceType, bpm: int, rr_bpm: int, rr_ms: int
+) -> None:
+    """Only an active subscription receives the heart rate and every interval in order."""
+    adapter = adapter_type(DEVICE_CATALOG[device])
+    assert not adapter.is_connected
+    received: list[dict[str, Any]] = []
+    hr = bytes([0, bpm])
+    adapter.on_notification(None, hr)
+    adapter.start_stream(received.append)
+    adapter.on_notification(None, hr)
+    single = rr_ms * 1024 // 1000
+    adapter.on_notification(None, bytes([0x10, rr_bpm, *_le16(single)]))
+    first, second = 800 * 1024 // 1000, 900 * 1024 // 1000
+    adapter.on_notification(None, bytes([0x10, 70, *_le16(first), *_le16(second)]))
+    adapter.stop_stream()
+    adapter.on_notification(None, hr)
+    assert received == [
+        {"hr_bpm": bpm},
+        {"hr_bpm": rr_bpm, "hr_rr_ms": single * 1000 / 1024},
+        {"hr_bpm": 70, "hr_rr_ms": first * 1000 / 1024},
+        {"hr_bpm": 70, "hr_rr_ms": second * 1000 / 1024},
+    ]
 
 
-class TestGenericHRAdapter:
-    """Notification delivery tests for GenericHRAdapter."""
+@pytest.mark.parametrize("change", ["stop", "replace", "restart"])
+def test_subscription_change_inside_callback(change: str) -> None:
+    """The first beat may end the subscription, even if the same receiver signs up again."""
+    adapter = GenericHRAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
+    original: list[dict[str, Any]] = []
+    replacement: list[dict[str, Any]] = []
 
-    def test_init(self) -> None:
-        """GenericHRAdapter initialises in the disconnected state."""
-        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
+    def receive(reading: dict[str, Any]) -> None:
+        original.append(reading)
+        if len(original) != 1:
+            return
+        if change == "replace":
+            adapter.start_stream(replacement.append)
+        else:
+            adapter.stop_stream()
+            if change == "restart":
+                adapter.start_stream(receive)
 
-        info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
-        a = GenericHRAdapter(info)
-        assert a.is_connected is False
-
-    def test_on_notification_no_callback(self) -> None:
-        """Notifications arriving before streaming starts are ignored safely."""
-        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
-
-        a = GenericHRAdapter(_make_info())
-        a._on_notification(None, bytes([0x00, 72]))  # should not raise
-
-    def test_on_notification_hr_only(self) -> None:
-        """HR-only BLE notifications forward heart-rate BPM to the stream callback."""
-        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
-
-        a = GenericHRAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        a._on_notification(None, bytes([0x00, 72]))
-        cb.assert_called_once()
-        data = cb.call_args[0][0]
-        assert data["hr_bpm"] == 72
-
-    def test_on_notification_with_rr(self) -> None:
-        """BLE notifications carrying an R-R interval include hr_rr_ms in the payload."""
-        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
-
-        a = GenericHRAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        rr_raw = int(800 * 1024 / 1000)
-        data = bytes([0x10, 65, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
-        a._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
-        assert result["hr_bpm"] == 65
-        assert "hr_rr_ms" in result
-
-    def test_on_notification_multiple_rr(self) -> None:
-        """Both intervals in the packet are delivered; HRV is computed from all of them."""
-        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
-
-        a = GenericHRAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        rr1 = int(800 * 1024 / 1000)
-        rr2 = int(900 * 1024 / 1000)
-        data = bytes([0x10, 70, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF])
-        a._on_notification(None, data)
-        assert cb.call_count == 2
-        delivered = [call[0][0]["hr_rr_ms"] for call in cb.call_args_list]
-        # 1/1024 s resolution, so each value is the packet's raw count converted back.
-        assert delivered == [rr1 * 1000.0 / 1024.0, rr2 * 1000.0 / 1024.0]
-        assert {call[0][0]["hr_bpm"] for call in cb.call_args_list} == {70}
+    adapter.start_stream(receive)
+    adapter.deliver_hr_notification(bytes([0x10, 72, *_le16(1024), *_le16(512)]))
+    first = {"hr_bpm": 72, "hr_rr_ms": 1000.0}
+    assert original == [first]
+    assert replacement == []
+    adapter.deliver_hr_notification(bytes([0, 60]))
+    assert original == ([first, {"hr_bpm": 60}] if change == "restart" else [first])
+    assert replacement == ([{"hr_bpm": 60}] if change == "replace" else [])
 
 
-# ===================================================================
-# 5. OuraAdapter
-# ===================================================================
+def test_subscription_change_while_a_beat_is_in_flight() -> None:
+    """Stopping does not have to wait for user code, and the next stream starts clean."""
+    adapter = OuraAdapter(DEVICE_CATALOG[DeviceType.OURA_RING])
+    original: list[dict[str, Any]] = []
+    replacement: list[dict[str, Any]] = []
+    entered, release = Event(), Event()
+
+    def receive(reading: dict[str, Any]) -> None:
+        original.append(reading)
+        entered.set()
+        assert release.wait(120)
+
+    adapter.start_stream(receive)
+    packet = bytes([0x10, 70, *_le16(512), *_le16(1024)])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        delivery = pool.submit(adapter.deliver_hr_notification, packet)
+        try:
+            assert entered.wait(120)
+            adapter.stop_stream()
+            adapter.start_stream(replacement.append)
+            adapter.deliver_hr_notification(bytes([0, 61]))
+        finally:
+            release.set()
+        delivery.result(timeout=120)
+    assert original == [{"hr_bpm": 70, "hr_rr_ms": 500.0}]
+    assert replacement == [{"hr_bpm": 61}]
 
 
-class TestOuraAdapter:
-    """Notification delivery tests for OuraAdapter."""
-
-    def test_init(self) -> None:
-        """OuraAdapter initialises in the disconnected state."""
-        from fluctara.devices.wearables.oura import OuraAdapter
-
-        info = DEVICE_CATALOG[DeviceType.OURA_RING]
-        a = OuraAdapter(info)
-        assert a.is_connected is False
-
-    def test_on_notification_no_callback(self) -> None:
-        """Notifications arriving without a registered callback do not raise."""
-        from fluctara.devices.wearables.oura import OuraAdapter
-
-        a = OuraAdapter(_make_info())
-        a._on_notification(None, bytes([0x00, 60]))
-
-    def test_on_notification_hr_only(self) -> None:
-        """HR-only Oura BLE notifications forward hr_bpm to the callback."""
-        from fluctara.devices.wearables.oura import OuraAdapter
-
-        a = OuraAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        a._on_notification(None, bytes([0x00, 60]))
-        cb.assert_called_once()
-        assert cb.call_args[0][0]["hr_bpm"] == 60
-
-    def test_on_notification_with_rr(self) -> None:
-        """Oura BLE notifications carrying R-R data forward both hr_bpm and hr_rr_ms."""
-        from fluctara.devices.wearables.oura import OuraAdapter
-
-        a = OuraAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        rr_raw = int(750 * 1024 / 1000)
-        data = bytes([0x10, 72, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
-        a._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
-        assert result["hr_bpm"] == 72
-        assert "hr_rr_ms" in result
-
-
-# ===================================================================
-# 6. WHOOPAdapter
-# ===================================================================
-
-
-class TestWHOOPAdapter:
-    """Notification delivery tests for WHOOPAdapter."""
-
-    def test_init(self) -> None:
-        """WHOOPAdapter initialises in the disconnected state."""
-        from fluctara.devices.wearables.whoop import WHOOPAdapter
-
-        info = DEVICE_CATALOG[DeviceType.WHOOP_BAND]
-        a = WHOOPAdapter(info)
-        assert a.is_connected is False
-
-    def test_on_notification_no_callback(self) -> None:
-        """Notifications arriving without a registered callback do not raise."""
-        from fluctara.devices.wearables.whoop import WHOOPAdapter
-
-        a = WHOOPAdapter(_make_info())
-        a._on_notification(None, bytes([0x00, 80]))
-
-    def test_on_notification_hr_only(self) -> None:
-        """HR-only WHOOP BLE notifications forward hr_bpm to the callback."""
-        from fluctara.devices.wearables.whoop import WHOOPAdapter
-
-        a = WHOOPAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        a._on_notification(None, bytes([0x00, 80]))
-        cb.assert_called_once()
-        assert cb.call_args[0][0]["hr_bpm"] == 80
-
-    def test_on_notification_with_rr(self) -> None:
-        """WHOOP BLE notifications carrying R-R data forward both hr_bpm and hr_rr_ms."""
-        from fluctara.devices.wearables.whoop import WHOOPAdapter
-
-        a = WHOOPAdapter(_make_info())
-        cb = Mock()
-        a.start_stream(cb)
-        rr_raw = int(850 * 1024 / 1000)
-        data = bytes([0x10, 75, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
-        a._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
-        assert result["hr_bpm"] == 75
-        assert "hr_rr_ms" in result
+def test_subscription_change_during_heart_rate_parsing() -> None:
+    """A rate without intervals also belongs to the subscriber present at packet entry."""
+    adapter = WHOOPAdapter(DEVICE_CATALOG[DeviceType.WHOOP_BAND])
+    original: list[dict[str, Any]] = []
+    replacement: list[dict[str, Any]] = []
+    adapter.start_stream(original.append)
+    with at_entry(
+        lambda _: adapter.start_stream(replacement.append),
+        WearableAdapter.parse_hr_notification.__code__,
+    ):
+        adapter.deliver_hr_notification(bytes([0, 70]))
+    adapter.deliver_hr_notification(bytes([0, 71]))
+    assert original == []
+    assert replacement == [{"hr_bpm": 71}]
 
 
 # ===================================================================

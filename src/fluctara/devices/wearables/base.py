@@ -9,17 +9,24 @@
 
 A Bluetooth heart-rate notification carries as many R-R intervals as fit in the packet, and each
 one is a separate beat-to-beat measurement. :meth:`WearableAdapter.deliver_hr_notification`
-delivers one payload per interval so none is dropped; HRV is computed from the intervals, so
-keeping only the last of a packet silently shortens the series every measure rests on.
+delivers every interval in order while the subscription is active. Keeping only the last
+interval would silently shorten the series used to compute heart rate variability.
 """
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Subscription:
+    """Identify one registration even if the same receiver subscribes twice."""
+
+    callback: Callable[[dict[str, Any]], None]
 
 
 class WearableAdapter:
@@ -28,12 +35,11 @@ class WearableAdapter:
     HR_SERVICE = "0000180d-0000-1000-8000-00805f9b34fb"
     HR_CHAR = "00002a37-0000-1000-8000-00805f9b34fb"
 
-    def __init__(self, device_info: DeviceInfo):
+    def __init__(self, device_info: DeviceInfo) -> None:
         """Prepare an unconnected adapter for ``device_info`` with no stream callback."""
         self._info = device_info
         self._connected = False
-        self._stop_event = threading.Event()
-        self._callback: Callable[[dict[str, Any]], None] | None = None
+        self._subscription: _Subscription | None = None
 
     @property
     def is_connected(self) -> bool:
@@ -46,16 +52,32 @@ class WearableAdapter:
         return self._info
 
     def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
-        """Deliver every parsed reading to ``callback`` from now on."""
-        self._callback = callback
+        """Begin a new subscription with the next packet, even for a returning receiver."""
+        self._subscription = _Subscription(callback)
 
     def stop_stream(self) -> None:
-        """Signal the stream to stop and drop the callback."""
-        self._stop_event.set()
-        self._callback = None
+        """Discard pending readings without waiting for a callback already in progress."""
+        self._subscription = None
+
+    def _deliver(self, subscription: _Subscription, reading: dict[str, Any]) -> bool:
+        """Send a reading only to the subscription that was active at packet entry."""
+        if self._subscription is not subscription:
+            return False
+        subscription.callback(reading)
+        return True
+
+    def on_notification(self, _sender: object, data: bytes) -> None:
+        """Receive a Bluetooth Heart Rate Measurement from the characteristic callback."""
+        self.deliver_hr_notification(data)
+
+    # Retain the callback name used by existing Bluetooth registrations.
+    _on_notification = on_notification
 
     def deliver_hr_notification(self, data: bytes, **extra: Any) -> None:
-        """Deliver one payload per R-R interval in the packet, or one without any.
+        """Deliver one reading per R-R interval, or just the heart rate if there are none.
+
+        Stopping or replacing the subscription discards any remaining intervals in
+        this packet. A receiver may do either from inside its callback.
 
         Parameters
         ----------
@@ -64,16 +86,18 @@ class WearableAdapter:
         **extra : Any
             Fields to add to every payload, such as a device's own coherence reading.
         """
-        if self._callback is None:
+        subscription = self._subscription
+        if subscription is None:
             return
         parsed = self.parse_hr_notification(data)
         base: dict[str, Any] = {"hr_bpm": parsed["hr_bpm"], **extra}
         intervals = parsed["rr_intervals_ms"]
         if not intervals:
-            self._callback(dict(base))
+            self._deliver(subscription, base)
             return
         for interval in intervals:
-            self._callback({**base, "hr_rr_ms": interval})
+            if not self._deliver(subscription, {**base, "hr_rr_ms": interval}):
+                break
 
     @staticmethod
     def parse_hr_notification(data: bytes) -> dict[str, Any]:

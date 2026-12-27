@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.wearables.base import WearableAdapter
 
@@ -35,7 +33,3 @@ class HeartMathAdapter(WearableAdapter):
     def coherence(self) -> float | None:
         """Always ``None`` until ``COHERENCE_CHAR`` is subscribed and verified."""
         return self._coherence
-
-    def _on_notification(self, _sender: Any, data: bytes) -> None:
-        """Deliver every R-R interval the packet carries without unmeasured coherence."""
-        self.deliver_hr_notification(data)

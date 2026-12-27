@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 import weakref
+from collections import ChainMap
 from queue import Queue
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
@@ -18,9 +19,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from tests.unit._device_events import at_entry
 
 if TYPE_CHECKING:
     from fluctara.devices._normaliser import NormaliserSession
+    from fluctara.devices.wearables.base import WearableAdapter
 
 
 def _check_stream_lifetime(adapter: NormaliserSession) -> None:
@@ -279,7 +282,7 @@ class TestHeartMath:
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
 
         h = HeartMathAdapter(DEVICE_CATALOG[DeviceType.HEARTMATH])
-        h._on_notification(None, bytes([0x00, 72]))  # should not raise
+        h.on_notification(None, bytes([0x00, 72]))  # should not raise
 
     def test_on_notification_omits_coherence_for_hr_and_rr(self) -> None:
         """Heart-rate and R-R payloads omit coherence instead of fabricating 0.0."""
@@ -290,13 +293,13 @@ class TestHeartMath:
         h.start_stream(received.append)
 
         # HR-only packet (flags=0x00, HR=72)
-        h._on_notification(None, bytes([0x00, 72]))
+        h.on_notification(None, bytes([0x00, 72]))
         assert received == [{"hr_bpm": 72}]
 
         # HR + R-R packet (flags=0x10, HR=65, RR~800 ms)
         rr_raw = int(800 * 1024 / 1000)
         data = bytes([0x10, 65, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
-        h._on_notification(None, data)
+        h.on_notification(None, data)
         assert len(received) == 2
         assert received[1]["hr_bpm"] == 65
         assert "hr_rr_ms" in received[1]
@@ -317,7 +320,7 @@ class TestLief:
         from fluctara.devices.biofeedback.lief import LiefAdapter
 
         a = LiefAdapter(DEVICE_CATALOG[DeviceType.LIEF])
-        a._on_notification(None, bytes([0x00, 70]))
+        a.on_notification(None, bytes([0x00, 70]))
 
     def test_on_notification_hr(self) -> None:
         from fluctara.devices.biofeedback.lief import LiefAdapter
@@ -325,7 +328,7 @@ class TestLief:
         a = LiefAdapter(DEVICE_CATALOG[DeviceType.LIEF])
         received: list[dict[str, Any]] = []
         a.start_stream(received.append)
-        a._on_notification(None, bytes([0x00, 80]))
+        a.on_notification(None, bytes([0x00, 80]))
         assert len(received) == 1
         assert received[0]["hr_bpm"] == 80
 
@@ -337,7 +340,7 @@ class TestLief:
         a.start_stream(received.append)
         rr_raw = int(750 * 1024 / 1000)
         data = bytes([0x10, 72, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
-        a._on_notification(None, data)
+        a.on_notification(None, data)
         assert len(received) == 1
         result = received[0]
         assert result["hr_bpm"] == 72
@@ -543,6 +546,23 @@ class TestAppleWatch:
         a = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
         a.ingest({"hr_bpm": 72})
 
+    def test_subscription_change_during_ingest(self) -> None:
+        """Replacing the receiver as a sample is read cannot redirect that sample."""
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        adapter = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
+        original: list[dict[str, Any]] = []
+        replacement: list[dict[str, Any]] = []
+        sample = ChainMap({"hr_bpm": 65}, {"hr_rr_ms": 920})
+        adapter.start_stream(original.append)
+        with at_entry(
+            lambda _: adapter.start_stream(replacement.append), sample.__getitem__.__code__
+        ):
+            adapter.ingest(sample)
+        adapter.ingest({"hr_bpm": 64})
+        assert original == []
+        assert replacement == [{"hr_bpm": 64}]
+
     def test_ingest_hr(self) -> None:
         from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 
@@ -672,7 +692,7 @@ class TestPolarBLE:
         from fluctara.devices.wearables.polar import PolarAdapter
 
         p = PolarAdapter(DEVICE_CATALOG[DeviceType.POLAR_H10])
-        p._on_notification(None, bytes([0x00, 60]))
+        p.on_notification(None, bytes([0x00, 60]))
 
     def test_on_notification_hr(self) -> None:
         from fluctara.devices.wearables.polar import PolarAdapter
@@ -680,7 +700,7 @@ class TestPolarBLE:
         p = PolarAdapter(DEVICE_CATALOG[DeviceType.POLAR_H10])
         received: list[dict[str, Any]] = []
         p.start_stream(received.append)
-        p._on_notification(None, bytes([0x00, 68]))
+        p.on_notification(None, bytes([0x00, 68]))
         assert len(received) == 1
         assert received[0]["hr_bpm"] == 68
 
@@ -692,7 +712,7 @@ class TestPolarBLE:
         p.start_stream(received.append)
         rr_raw = int(900 * 1024 / 1000)
         data = bytes([0x10, 70, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
-        p._on_notification(None, data)
+        p.on_notification(None, data)
         assert len(received) == 1
         result = received[0]
         assert result["hr_bpm"] == 70
@@ -896,7 +916,8 @@ class TestHeartRateDelivery:
         return bytes(body)
 
     @staticmethod
-    def _adapters() -> list[tuple[Any, DeviceType]]:
+    def _adapters() -> list[tuple[type[WearableAdapter], DeviceType]]:
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
         from fluctara.devices.biofeedback.lief import LiefAdapter
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
         from fluctara.devices.wearables.oura import OuraAdapter
@@ -909,6 +930,7 @@ class TestHeartRateDelivery:
             (OuraAdapter, DeviceType.OURA_RING),
             (GenericHRAdapter, DeviceType.GENERIC_BLE_HR),
             (LiefAdapter, DeviceType.LIEF),
+            (HeartMathAdapter, DeviceType.HEARTMATH),
         ]
 
     def test_every_interval_in_one_packet_is_delivered(self) -> None:
@@ -921,7 +943,7 @@ class TestHeartRateDelivery:
             adapter = adapter_class(DEVICE_CATALOG[kind])
             received: list[dict[str, Any]] = []
             adapter.start_stream(received.append)
-            adapter._on_notification(None, self._packet(72, 1024, 512, 1536))
+            adapter.on_notification(None, self._packet(72, 1024, 512, 1536))
             assert [round(p["hr_rr_ms"]) for p in received] == [1000, 500, 1500], adapter_class
             assert {p["hr_bpm"] for p in received} == {72}
 
@@ -932,7 +954,7 @@ class TestHeartRateDelivery:
         adapter = GenericHRAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
         received: list[dict[str, Any]] = []
         adapter.start_stream(received.append)
-        adapter._on_notification(None, self._packet(64))
+        adapter.on_notification(None, self._packet(64))
         assert received == [{"hr_bpm": 64}]
 
     def test_extra_fields_ride_on_every_payload(self) -> None:
@@ -951,4 +973,4 @@ class TestHeartRateDelivery:
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         adapter = WHOOPAdapter(DEVICE_CATALOG[DeviceType.WHOOP_BAND])
-        adapter._on_notification(None, self._packet(70, 1024))
+        adapter.on_notification(None, self._packet(70, 1024))
