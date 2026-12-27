@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -20,6 +19,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from fluctara.commerce.order_turns import order_turn
 from fluctara.commerce.provider import CommerceProvider, CommerceProviderError
 from fluctara.commerce.purchase_access import PurchaseAccessError
 from fluctara.commerce.store import (
@@ -77,9 +77,6 @@ class PurchaseAccessEvents(Protocol):
 
 class CommerceFulfilment:
     """Bind environment-selected Polar checkouts to the commerce authority."""
-
-    _LOCK_COUNT = 64
-    _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(
         self,
@@ -158,7 +155,7 @@ class CommerceFulfilment:
         ).hexdigest()[:32]
         checkout_id = f"checkout-{identity}"
         attempt_id = f"attempt-{identity}"
-        with self._lock(checkout_id):
+        with order_turn(self._db, checkout_id):
             existing = self._checkout_row(merchant_id, checkout_id)
             if existing is not None:
                 if existing.customer_id != customer_id or existing.order_id != order.order_id:
@@ -275,8 +272,8 @@ class CommerceFulfilment:
         """Verify, journal, and apply one provider event exactly once."""
         event = self._provider.verify_event(payload, headers)
         digest = hashlib.sha256(payload).hexdigest()
-        # The payment and the refund of one order can arrive together, so they take turns.
-        with self._lock(event.order_id):
+        # The payment and the refund of one order can arrive together, in different processes.
+        with order_turn(self._db, event.order_id):
             existing = self._event_row(event.event_id)
             if existing is not None and existing.payload_sha256 != digest:
                 raise CommerceConflictError("provider event identity has different bytes")
@@ -289,7 +286,7 @@ class CommerceFulfilment:
             if state is JournalState.PROCESSED and event.event_type == "order.paid":
                 # A first delivery may have stopped before it reached these.
                 for refund in self._waiting_refunds(merchant_id, event.order_id):
-                    self._finish_entry(refund, reconcile=False)
+                    self._finish_in_turn(refund, self._message(refund, reconcile=False))
             return WebhookResult(
                 event_id=event.event_id, state=state, duplicate=existing is not None
             )
@@ -489,33 +486,45 @@ class CommerceFulfilment:
         return state
 
     def _finish_entry(self, row: CommerceProviderEventRecord, *, reconcile: bool) -> JournalState:
-        """Process one stored entry; an entry that cannot be finished is deferred on its own.
+        """Process one stored entry in the turn of its order.
 
-        ``reconcile`` asks the provider for the present state of the order instead of the
-        stored event, before the lock is taken, so that a slow answer holds up no delivery.
         Another delivery can have finished or deferred the entry since it was chosen. It is
-        therefore read again under the lock, and left alone when it has moved on.
+        read again in the turn, and left alone when it has moved on.
         """
         tries = row.retry_count
-        event: ProviderEvent | Exception
-        try:
-            event = ProviderEvent.model_validate_json(row.event_json)
-            if reconcile:
-                event = self._provider.get_order(event.provider_order_id)
-        except (CommerceProviderError, ValueError) as exc:
-            event = exc
-        with self._lock(row.order_id):
-            self._db.expire_all()
+        # A slow answer of the provider holds up no delivery, because the turn begins after it.
+        event = self._message(row, reconcile=reconcile)
+        with order_turn(self._db, row.order_id):
             state = JournalState(row.state)
             if state not in _UNFINISHED or row.retry_count != tries:
                 return state
-            if isinstance(event, Exception):
-                return self._defer(row, self._reason(event))
-            try:
-                return self._process_row(row, event)
-            except (PurchaseAccessError, SQLAlchemyError, sqlite3.Error, ValueError) as exc:
-                self._db.rollback()
-                return self._defer(row, self._reason(exc))
+            return self._finish_in_turn(row, event)
+
+    def _message(
+        self, row: CommerceProviderEventRecord, *, reconcile: bool
+    ) -> ProviderEvent | Exception:
+        """Return the message to apply for an entry, or why there is none.
+
+        ``reconcile`` asks the provider for the present state of the order instead of the
+        stored event.
+        """
+        try:
+            event = ProviderEvent.model_validate_json(row.event_json)
+            return self._provider.get_order(event.provider_order_id) if reconcile else event
+        except (CommerceProviderError, ValueError) as exc:
+            return exc
+
+    def _finish_in_turn(
+        self, row: CommerceProviderEventRecord, event: ProviderEvent | Exception
+    ) -> JournalState:
+        """Apply a message to its order; one that cannot be applied is deferred on its own."""
+        if isinstance(event, Exception):
+            return self._defer(row, self._reason(event))
+        try:
+            return self._process_row(row, event)
+        except (PurchaseAccessError, SQLAlchemyError, sqlite3.Error, ValueError) as exc:
+            self._db.rollback()
+            return self._defer(row, self._reason(exc))
 
     @staticmethod
     def _reason(exc: Exception) -> str:
@@ -751,10 +760,6 @@ class CommerceFulfilment:
             next_retry_at=None if row.next_retry_at is None else self._utc(row.next_retry_at),
             processed_at=None if row.processed_at is None else self._utc(row.processed_at),
         )
-
-    def _lock(self, identity: str) -> threading.RLock:
-        """Select the shared lock for the identity of a checkout or an order."""
-        return self._locks[hash(identity) % self._LOCK_COUNT]
 
     def _utcnow(self) -> datetime:
         """Read the configured clock and return the time in UTC."""

@@ -99,7 +99,7 @@ class CommerceStore(CommerceGrantStore):
         action = "order.create"
         replay_input = {"purchaser_user_id": purchaser_user_id, "request": request}
         token = self._token("order-claim", merchant_id, request.idempotency_key)
-        with self._lock(merchant_id, request.idempotency_key):
+        with self._change(merchant_id, request.idempotency_key):
             replay = self._replay(
                 merchant_id,
                 request.idempotency_key,
@@ -163,7 +163,7 @@ class CommerceStore(CommerceGrantStore):
     ) -> OrderView:
         """Open one attempt without contacting or naming a provider."""
         action = f"payment-attempt.create:{order_id}"
-        with self._lock(merchant_id, order_id):
+        with self._change(merchant_id, order_id):
             replay = self._replay(merchant_id, request.idempotency_key, action, request, OrderView)
             if replay is not None:
                 return replay
@@ -225,7 +225,7 @@ class CommerceStore(CommerceGrantStore):
         """Apply one verified event with duplicate and stale-order protection."""
         key = f"provider:{request.event_id}"
         action = f"payment-event:{attempt_id}"
-        with self._lock(merchant_id, order_id):
+        with self._change(merchant_id, order_id):
             replay = self._replay(merchant_id, key, action, request, OrderView)
             if replay is not None:
                 return replay
@@ -345,7 +345,7 @@ class CommerceStore(CommerceGrantStore):
         """
         key = f"provider:{request.event_id}"
         action = f"partial-refund:{order_id}"
-        with self._lock(merchant_id, order_id):
+        with self._change(merchant_id, order_id):
             replay = self._replay(merchant_id, key, action, request, OrderView)
             if replay is not None:
                 return replay
@@ -371,7 +371,7 @@ class CommerceStore(CommerceGrantStore):
         """Consume a digest-only guest or gift claim and bind the account once."""
         action = f"order.claim:{request.order_id}"
         replay_input = {"user_id": user_id, "request": request}
-        with self._lock(merchant_id, request.order_id):
+        with self._change(merchant_id, request.order_id):
             replay = self._replay(
                 merchant_id,
                 request.idempotency_key,

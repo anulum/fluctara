@@ -166,5 +166,8 @@ Python API
 .. automodule:: fluctara.commerce.fulfilment
    :members:
 
+.. automodule:: fluctara.commerce.order_turns
+   :members:
+
 .. automodule:: fluctara.api.v1.order_checkout
    :members:

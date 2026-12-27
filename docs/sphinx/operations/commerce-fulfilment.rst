@@ -65,6 +65,17 @@ Failure classes
    A stale event was retained for retry. It waits for the recovery endpoint and
    reaches dead-letter custody after its last retry.
 
+Several server processes
+------------------------
+
+Payment messages, claims, revocations and download grants of one order take
+turns, also between server processes that share the database. So do two requests
+for one checkout. A process that ends gives its turn back. PostgreSQL holds the
+turns as advisory locks. Beside a SQLite database lie up to 64 empty files whose
+names end in ``.order-00.lock`` to ``.order-63.lock``. They must stay on a local
+POSIX filesystem and must never be removed or replaced while a server process
+uses the database.
+
 Rollback and provider outage
 ----------------------------
 

@@ -54,7 +54,7 @@ class CommerceGrantStore(CommercePersistence):
         entitlement = Entitlement.model_validate_json(
             self._entitlement_row(merchant_id, entitlement_id).snapshot_json
         )
-        with self._lock(merchant_id, entitlement.order_id):
+        with self._change(merchant_id, entitlement.order_id):
             return self._revoke_entitlement_locked(merchant_id, actor_id, entitlement_id, request)
 
     def _revoke_entitlement_locked(
@@ -125,7 +125,7 @@ class CommerceGrantStore(CommercePersistence):
         entitlement = Entitlement.model_validate_json(
             self._entitlement_row(merchant_id, request.entitlement_id).snapshot_json
         )
-        with self._lock(merchant_id, entitlement.order_id):
+        with self._change(merchant_id, entitlement.order_id):
             return self._issue_download_grant_locked(merchant_id, user_id, request)
 
     def _issue_download_grant_locked(
@@ -217,7 +217,7 @@ class CommerceGrantStore(CommercePersistence):
             return replay
         digest = self._secret_digest(request.secret)
         order_id = self._grant_order_id(merchant_id, user_id, digest)
-        with self._lock(merchant_id, order_id):
+        with self._change(merchant_id, order_id):
             return self._redeem_download_grant_locked(merchant_id, user_id, request)
 
     def _redeem_download_grant_locked(

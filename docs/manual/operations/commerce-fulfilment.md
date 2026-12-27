@@ -31,6 +31,10 @@ A full or a partial refund arrived before its payment and was retained for retry
 `provider event did not reach its required state`  
 A stale event was retained for retry. It waits for the recovery endpoint and reaches dead-letter custody after its last retry.
 
+## Several server processes
+
+Payment messages, claims, revocations and download grants of one order take turns, also between server processes that share the database. So do two requests for one checkout. A process that ends gives its turn back. PostgreSQL holds the turns as advisory locks. Beside a SQLite database lie up to 64 empty files whose names end in `.order-00.lock` to `.order-63.lock`. They must stay on a local POSIX filesystem and must never be removed or replaced while a server process uses the database.
+
 ## Rollback and provider outage
 
 Disable checkout creation by removing the sandbox product mapping or sandbox token from the protected service environment and restart the service. Existing orders, checkouts, journal rows, and entitlements remain in the main database. The order API continues to expose already-earned access. Never delete journal rows as an outage response. Restore the database and protected configuration, run `alembic upgrade head`, then use the recovery endpoint to reconcile.

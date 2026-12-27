@@ -12,9 +12,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import threading
 import uuid
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from typing import TypeVar
 
@@ -40,6 +40,8 @@ from fluctara.db.models import (
     CommerceReplayRecord,
 )
 
+from .order_turns import order_transaction
+
 
 class CommerceNotFoundError(LookupError):
     """A commerce object is absent or outside the caller's scope."""
@@ -63,9 +65,6 @@ def _utc(value: datetime) -> datetime:
 
 class CommercePersistence:
     """Shared transactional persistence for one-time commerce operations."""
-
-    _LOCK_COUNT = 64
-    _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(
         self,
@@ -98,9 +97,9 @@ class CommercePersistence:
         self._token_key = token_key
         self._now = now or (lambda: datetime.now(UTC))
 
-    def _lock(self, merchant_id: str, identity: str) -> threading.RLock:
-        """Select a shared lock using both the merchant and the record identity."""
-        return self._locks[hash(f"{merchant_id}:{identity}") % self._LOCK_COUNT]
+    def _change(self, merchant_id: str, identity: str) -> AbstractContextManager[None]:
+        """Open a transaction in which no other worker changes the same record."""
+        return order_transaction(self._db, f"{merchant_id}:{identity}")
 
     def list_orders(self, merchant_id: str, user_id: str) -> tuple[OrderView, ...]:
         """List purchased or claimed orders visible to one account."""

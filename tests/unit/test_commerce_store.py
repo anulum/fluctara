@@ -956,23 +956,18 @@ def test_commit_integrity_failure_rolls_back_and_returns_domain_conflict(
     existing = _create_order(store).order
     with factory() as db:
         writer = CommerceStore(db, token_key=TOKEN_KEY)
-        # Keep the duplicate pending until commit, past the catalogue and replay reads.
-        db.add(
-            CommerceOrderRecord(
-                merchant_id=MERCHANT,
-                order_id=existing.order_id,
-                customer_id=existing.purchaser_user_id,
-                sku_id=existing.sku_id,
-                snapshot_json=existing.model_dump_json(),
-                revision=existing.revision,
+        # The new order is written at the commit and brings the duplicate with it.
+        columns = "merchant_id, order_id, sku_id, snapshot_json, revision, created_at, updated_at"
+        db.execute(
+            text(
+                "CREATE TRIGGER duplicate AFTER INSERT ON commerce_orders BEGIN "
+                f"INSERT INTO commerce_orders ({columns}) SELECT {columns} "
+                f"FROM commerce_orders WHERE order_id = '{existing.order_id}'; END"
             )
         )
-        with (
-            db.no_autoflush,
-            pytest.raises(
-                CommerceConflictError, match="order or idempotency identity already exists"
-            ) as conflict,
-        ):
+        with pytest.raises(
+            CommerceConflictError, match="order or idempotency identity already exists"
+        ) as conflict:
             _create_order(writer, "bob")
 
         assert isinstance(conflict.value.__cause__, IntegrityError)
@@ -980,6 +975,7 @@ def test_commit_integrity_failure_rolls_back_and_returns_domain_conflict(
         assert db.is_active and not db.in_transaction()
         assert writer.list_orders(MERCHANT, "bob") == ()
         assert writer.get_order(MERCHANT, "alice", existing.order_id).order == existing
+        db.execute(text("DROP TRIGGER duplicate"))
         retry = _create_order(writer, "bob")
         assert writer.get_order(MERCHANT, "bob", retry.order.order_id).order == retry.order
         assert _create_order(writer, "bob") == retry
