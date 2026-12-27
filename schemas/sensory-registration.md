@@ -652,10 +652,24 @@ pending import. No profile data is added to the section link.
 ### Check portability across viewers
 
 The shared [reference profiles](../tests/fixtures/sensory/calibration-v1.json)
-contain three separate v1 objects keyed by `bp3d`, `female` and `male`.
-Load an individual object, not the enclosing test collection. The 57
-positions were exported from Sensory by placing the probe on each
-simplified reference skin. These are software test inputs only. See the
+contain three separate v1 objects. Choose the matching reference skin
+and load only the object under its profile key. The viewer rejects the
+enclosing collection.
+
+| Profile key | Viewer identity | Current sites | Sites before surface EMG |
+| --- | --- | ---: | ---: |
+| `bp3d` | `bp3d-v1` | 20 | 19 |
+| `female` | `female-v1` | 20 | 19 |
+| `male` | `male-v1` | 20 | 19 |
+| All profiles | | 60 | 57 |
+
+To check backward compatibility, remove `surface-emg` from the `sites`
+object in a copy of one profile. Import it and check the restored count
+against the last column. Load the full profile on the same skin and
+check the current count. A personal calibration may contain fewer sites.
+
+The test positions come from the probe on each simplified reference
+skin in Sensory. They are software test inputs only. See the
 [attribution](../tests/fixtures/sensory/calibration-v1.json.license) for
 the BodyParts3D and HuBMAP sources.
 
