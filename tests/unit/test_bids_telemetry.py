@@ -21,6 +21,7 @@ from fluctara.research import (
     export_bids_eeg_dataset,
     read_telemetry_parquet,
 )
+from tests.bids_support import dataset_snapshot
 from tests.bids_support import sample_recording as _sample_recording
 from tests.device_driver_installation import absent_package_folder, check_installation
 
@@ -96,14 +97,6 @@ def test_bids_hdf5_roundtrip(tmp_path: Path) -> None:
         ]
 
 
-def _snapshot(folder: Path) -> dict[Path, bytes | None]:
-    """Include empty directories to catch abandoned staging or backup paths."""
-    return {
-        path.relative_to(folder): path.read_bytes() if path.is_file() else None
-        for path in folder.rglob("*")
-    }
-
-
 @pytest.mark.parametrize(("fmt", "driver"), [("parquet", "pyarrow"), ("hdf5", "h5py")])
 def test_bids_telemetry_refuses_missing_writer(
     tmp_path: Path,
@@ -116,9 +109,9 @@ def test_bids_telemetry_refuses_missing_writer(
     installed = _export(destination, fmt)
     assert installed.validation.valid
     assert (destination / installed.telemetry_path).is_file()
-    before = _snapshot(exports)
+    before = dataset_snapshot(exports)
     check_installation(tmp_path, "absent", __file__, fmt, installed.telemetry_path, driver=driver)
-    assert _snapshot(exports) == before
+    assert dataset_snapshot(exports) == before
 
 
 if __name__ == "__main__":

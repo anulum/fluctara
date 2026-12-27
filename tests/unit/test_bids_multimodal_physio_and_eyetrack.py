@@ -661,44 +661,32 @@ def test_multimodal_bids_export_eeg_physio_eyetrack_hed_and_version_rules(
         )
 
 
-def test_eyetrack_under_bids_1_9_0_refused_early_before_staging(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Eye tracking under BIDSVersion 1.9.0 raises ValueError before staging begins."""
-    import fluctara.research.bids_export as bids_export_mod
-
-    monkeypatch.setenv("FLUCTARA_ENV", "development")
-
-    def _forbid_staging(*_args: object, **_kwargs: object) -> list[str]:
-        raise AssertionError("staging must not start when eye-tracking is refused under 1.9.0")
-
-    monkeypatch.setattr(bids_export_mod, "_write_dataset_header", _forbid_staging)
+def test_eyetrack_under_bids_1_9_0_refused_early_before_staging(tmp_path: Path) -> None:
+    """Reject both entry points before creating even the parent of the staging area."""
     policy_190 = BidsExportPolicy(study_name="Legacy 1.9.0", bids_version=BIDS_SPEC_VERSION)
 
-    out_multi = tmp_path / "early_refusal_multi"
+    out_multi = tmp_path / "multi" / "study"
     with pytest.raises(ValueError, match="predates BIDS eye-tracking support") as exc_multi:
         export_bids_multimodal_dataset(
             out_multi,
             policy=policy_190,
-            consent_checker=lambda _pid: True,
+            consent_checker={"p1"}.__contains__,
             eyetrack_recordings=[_sample_eyetrack("p1")],
         )
     assert type(exc_multi.value) is ValueError
-    assert not out_multi.exists()
-    assert not list(tmp_path.glob(".bids-staging-*"))
+    assert not out_multi.parent.exists()
 
-    out_eeg = tmp_path / "early_refusal_eeg"
+    out_eeg = tmp_path / "eeg" / "study"
     with pytest.raises(ValueError, match="predates BIDS eye-tracking support") as exc_eeg:
         export_bids_eeg_dataset(
             [_sample_eeg("p1")],
             out_eeg,
             policy=policy_190,
-            consent_checker=lambda _pid: True,
+            consent_checker={"p1"}.__contains__,
             eyetrack_recordings=[_sample_eyetrack("p1")],
         )
     assert type(exc_eeg.value) is ValueError
-    assert not out_eeg.exists()
-    assert not list(tmp_path.glob(".bids-staging-*"))
+    assert not out_eeg.parent.exists()
 
 
 def test_multimodal_blink_sidecar_hed_and_zero_hed_warnings(

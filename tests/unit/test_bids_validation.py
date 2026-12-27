@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import shutil
@@ -33,6 +32,7 @@ from fluctara.research import (
     write_brainvision_eeg,
 )
 from tests.bids_support import sample_recording as _sample_recording
+from tests.device_driver_installation import absent_package_folder, check_installation
 
 
 def _dataset(tmp_path: Path) -> Path:
@@ -77,9 +77,7 @@ def test_a_validator_that_times_out_is_a_run_with_an_error(
 def test_a_validator_that_cannot_start_its_main_run_is_a_run_with_an_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """An OSError from the validation run itself is an error, not an exception (v2 caught it only
-    for ``--version``).
-    """
+    """Report a launch error even when the version command succeeded."""
 
     def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         if args[1] == "--json":
@@ -487,13 +485,8 @@ def test_brainvision_reader_and_official_validator_error_branches(
     assert any("raw string error" in err for err in rep_official.errors)
 
 
-def test_validator_structural_matrix_and_optional_companion_paths(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Cover remaining structural validator errors, rollback restore, and companion codecs."""
-    monkeypatch.setenv("FLUCTARA_ENV", "development")
-
+def test_validator_rejects_incomplete_brainvision_datasets(tmp_path: Path) -> None:
+    """Reject malformed descriptions, orphaned sidecars and missing binary recordings."""
     # Empty/corrupt dataset_description.json & participants.tsv & orphan/missing sub dirs
     bad_root = tmp_path / "bad_root"
     bad_root.mkdir()
@@ -549,45 +542,16 @@ def test_validator_structural_matrix_and_optional_companion_paths(
     assert any("Missing BrainVision binary file" in e for e in rep4.errors)
     assert any("missing required column" in e for e in rep4.errors)
 
-    # Atomic publish rename failure restores prior valid backup cleanly
-    target = tmp_path / "atomic_target"
+
+def test_bids_validation_requires_a_readable_parquet_companion(tmp_path: Path) -> None:
+    """Check privacy scan refusal on a validated dataset in an installation without PyArrow."""
     rec = _sample_recording("atomic-subj")
-    export_bids_eeg_dataset(
-        [rec],
-        target,
-        policy=BidsExportPolicy(study_name="Initial Study"),
-        consent_checker=lambda _pid: True,
-        telemetry_format="jsonl",
-    )
-    real_rename = Path.rename
-
-    def _fail_staging_rename(self: Path, dst: Path) -> Path:
-        if self.name.startswith(".bids-staging-"):
-            raise OSError("simulated rename failure")
-        return real_rename(self, dst)
-
-    monkeypatch.setattr(Path, "rename", _fail_staging_rename)
-    with pytest.raises(OSError, match="simulated rename failure"):
-        export_bids_eeg_dataset(
-            [rec],
-            target,
-            policy=BidsExportPolicy(study_name="Replacement Study"),
-            consent_checker=lambda _pid: True,
-            telemetry_format="jsonl",
-        )
-    monkeypatch.setattr(Path, "rename", real_rename)
-    assert json.loads((target / "dataset_description.json").read_text(encoding="utf-8"))[
-        "Name"
-    ] == ("Initial Study")
-
-    # Exercise real Parquet and HDF5 companion code paths + Parquet PII scan and
-    # fail-closed unscannable refusal when pyarrow is blocked.
     pq_out = tmp_path / "real_pq"
     m_pq = export_bids_eeg_dataset(
         [rec],
         pq_out,
         policy=BidsExportPolicy(study_name="Real Parquet"),
-        consent_checker=lambda _pid: True,
+        consent_checker={rec.participant_id}.__contains__,
         telemetry_format="parquet",
     )
     assert m_pq.validation.valid
@@ -595,25 +559,33 @@ def test_validator_structural_matrix_and_optional_companion_paths(
     assert schema_types["sample_index"] == "int64"
     assert len(pq_rows) == 6
 
-    real_import = importlib.import_module
+    check_installation(tmp_path, "absent", __file__, m_pq.telemetry_path, driver="pyarrow")
+    assert validate_bids_eeg_dataset(pq_out).valid
 
-    def _block_pyarrow(name: str, package: str | None = None) -> Any:
-        if name in {"pyarrow", "pyarrow.parquet"}:
-            raise ImportError(f"blocked {name}")
-        return real_import(name, package)
 
-    monkeypatch.setattr(importlib, "import_module", _block_pyarrow)
-    unscanned = validate_bids_eeg_dataset(pq_out)
-    monkeypatch.setattr(importlib, "import_module", real_import)
-    assert not unscanned.valid
-    assert any("could not be scanned" in finding for finding in unscanned.pii_findings)
-
+def test_bids_validation_accepts_hdf5_companion(tmp_path: Path) -> None:
+    """Validate a complete HDF5 dataset using the installed writer."""
+    rec = _sample_recording("atomic-subj")
     h5_out = tmp_path / "real_h5"
     m_h5 = export_bids_eeg_dataset(
         [rec],
         h5_out,
         policy=BidsExportPolicy(study_name="Real HDF5"),
-        consent_checker=lambda _pid: True,
+        consent_checker={rec.participant_id}.__contains__,
         telemetry_format="hdf5",
     )
     assert m_h5.validation.valid
+
+
+if __name__ == "__main__":
+    import sys
+
+    dataset = absent_package_folder("pyarrow") / "real_pq"
+    relative = sys.argv[3]
+    assert (dataset / relative).is_file()
+    unscanned = validate_bids_eeg_dataset(dataset)
+    assert not unscanned.valid
+    assert not unscanned.errors
+    assert unscanned.pii_findings == (
+        f"Parquet file {relative} could not be scanned without pyarrow.",
+    )

@@ -10,8 +10,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
-from typing import Any
+from types import CodeType, FunctionType
 
 import pytest
 
@@ -25,7 +26,9 @@ from fluctara.research import (
     pseudonymise_bids_subject_id,
     read_brainvision_eeg,
 )
+from tests.bids_support import dataset_snapshot
 from tests.bids_support import sample_recording as _sample_recording
+from tests.unit._device_events import at_entry
 
 
 def test_bids_export_excludes_withdrawn_consents_brainvision_roundtrip_and_pii(
@@ -256,9 +259,7 @@ def test_an_identified_export_must_be_classified_as_identified_and_the_reverse(
 
 
 def test_identified_labels_never_merge_two_participants_or_invent_one(tmp_path: Path) -> None:
-    """Two ids that clean to one label are refused, and an id with no letter or digit is refused
-    (v2 merged them and invented ``sub-001``).
-    """
+    """Reject identifiers that would collapse into one subject or an empty label."""
     policy = BidsExportPolicy(
         study_name="Identified",
         classification=ExportPrivacyClassification.PERSONAL_DATA_IDENTIFIED,
@@ -301,27 +302,50 @@ def test_two_recordings_of_one_participant_share_one_subject(
     assert len([f for f in manifest.files if f.endswith("_eeg.vhdr")]) == 2
 
 
-def test_a_failed_publication_to_a_new_destination_leaves_nothing_behind(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """When the staged dataset cannot be moved into a new destination, neither it nor staging
-    remains.
-    """
-    monkeypatch.setenv("FLUCTARA_ENV", "development")
-    real_rename = Path.rename
-
-    def _fail_staging_rename(self: Path, target: Any) -> Path:
-        if self.name.startswith(".bids-staging-"):
-            raise OSError("simulated publication failure")
-        return real_rename(self, target)
-
-    monkeypatch.setattr(Path, "rename", _fail_staging_rename)
-    with pytest.raises(OSError, match="simulated publication failure"):
-        export_bids_eeg_dataset(
-            [_sample_recording("p-fresh")],
-            tmp_path / "fresh",
-            policy=BidsExportPolicy(study_name="Fresh"),
-            consent_checker=lambda _pid: True,
+@pytest.mark.parametrize("replace", [False, True], ids=["new", "replacement"])
+def test_failed_eeg_publication_restores_destination(tmp_path: Path, replace: bool) -> None:
+    """Lose the validated directory during publication and verify rollback byte for byte."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    target = root / "study"
+    if replace:
+        initial = export_bids_eeg_dataset(
+            [_sample_recording("initial-subject")],
+            target,
+            policy=BidsExportPolicy(study_name="Initial Study"),
+            consent_checker={"initial-subject"}.__contains__,
         )
-    assert not (tmp_path / "fresh").exists()
-    assert not list(tmp_path.glob(".bids-*"))
+        assert initial.validation.valid
+    original = dataset_snapshot(root)
+    held = tmp_path / "held"
+    attempts: list[Path] = []
+    cleanup = shutil.rmtree
+    assert isinstance(cleanup, FunctionType)
+    cleanup_entry = cleanup.__code__
+
+    def displace_staging(code: CodeType) -> None:
+        """Move real files out of reach of rename, then return them for normal cleanup."""
+        if code is cleanup_entry:
+            if held.exists():
+                held.rename(attempts[0])
+        elif not target.exists() and not held.exists():
+            # On replacement the old study has already moved into its backup.
+            (staging,) = root.glob(".bids-staging-*")
+            assert len(list(root.glob(".bids-backup-*"))) == int(replace)
+            attempts.append(staging)
+            staging.rename(held)
+
+    with (
+        at_entry(displace_staging, Path.rename.__code__, cleanup_entry),
+        pytest.raises(FileNotFoundError) as failure,
+    ):
+        export_bids_eeg_dataset(
+            [_sample_recording("new-subject")],
+            target,
+            policy=BidsExportPolicy(study_name="New Study"),
+            consent_checker={"new-subject"}.__contains__,
+        )
+    assert len(attempts) == 1
+    assert failure.value.filename == str(attempts[0])
+    assert not held.exists()
+    assert dataset_snapshot(root) == original

@@ -5,10 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — BIDS-EEG test support
-"""A small valid EEG recording shared by the BIDS-EEG export tests."""
+"""Share EEG recordings and byte comparisons across BIDS export tests."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fluctara.research import BidsChannelSpec, BidsEegRecording, BidsEventRecord
@@ -42,3 +43,11 @@ def sample_recording(
         session_label=session_label,
         run_label=run_label,
     )
+
+
+def dataset_snapshot(folder: Path) -> dict[Path, bytes | None]:
+    """Include empty directories to catch abandoned staging or backup paths."""
+    return {
+        path.relative_to(folder): path.read_bytes() if path.is_file() else None
+        for path in folder.rglob("*")
+    }
