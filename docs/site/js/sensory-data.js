@@ -28468,6 +28468,27 @@
           "a2dp_wireless": false
         },
         {
+          "id": "acoustic_breath",
+          "label": "Local Microphone (Breath Phase)",
+          "source": "runtime",
+          "role": "breath_input",
+          "site_ids": [
+            "mouth-breath"
+          ],
+          "site_labels": [
+            "Mouth & Nose"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Microphone with permission · local Web Audio"
+          ],
+          "platforms": [
+            "Secure browser with microphone access and AudioWorklet"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-breathphase_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
           "id": "screen_visual",
           "label": "Screen Visual Pacer (<= 80% brightness)",
           "source": "runtime",

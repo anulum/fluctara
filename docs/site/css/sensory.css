@@ -2645,6 +2645,21 @@
   color: var(--text-secondary);
 }
 
+.rig-item-btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.rig-item-btn:disabled,
+.rig-item-btn[aria-pressed="false"]:disabled:not(:hover) {
+  cursor: not-allowed;
+  color: var(--sensory-muted);
+  border-color: var(--border-subtle);
+  border-style: dashed;
+}
+
 .rig-item-btn[aria-pressed="true"] {
   border-color: var(--dir-loop);
   background: var(--dir-loop-soft);

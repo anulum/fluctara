@@ -509,7 +509,10 @@
         },
         "bids_file": {"type": "string", "minLength": 1, "pattern": "\\S"},
         "a2dp_wireless": {"type": "boolean"}
-      }
+      },
+      "if": {"properties": {"source": {"const": "catalog"}}},
+      "then": {"required": ["loop_site_ids"]},
+      "else": {"not": {"required": ["loop_site_ids"]}}
     },
     "rule": {
       "type": "object",
@@ -546,8 +549,13 @@
       "additionalProperties": false,
       "required": ["max_selection", "items", "presets", "loop_rules", "bids_standard"],
       "properties": {
-        "max_selection": {"type": "integer", "minimum": 1},
-        "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}},
+        "max_selection": {"const": 6},
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/item"}
+        },
         "presets": {
           "type": "array",
           "minItems": 3,
@@ -561,7 +569,8 @@
               "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
               "items": {
                 "type": "array",
-                "minItems": 1,
+                "minItems": 2,
+                "maxItems": 6,
                 "uniqueItems": true,
                 "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
               }

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.contracts.measure_qualification import MEASURE_QUALIFICATION_SCHEMA_V1
@@ -24,10 +25,12 @@ from tools.public_sensory.lab_catalog import (
     MECHANORECEPTORS,
     RIG_CATALOG_DEVICES,
     RIG_PRESETS,
+    RIG_SELECTION_LIMIT,
     RUNTIME_RIG_COMPONENTS,
     SAFETY_BOUNDARIES,
 )
 from tools.public_sensory_content import (
+    INTERFACE_SPECS,
     QUALIFICATION_RECORDS,
     SHARED_EEG_MODELS,
     TRANSPORT_LABELS,
@@ -180,14 +183,19 @@ def _sites_by_device(
     return sites_by_device
 
 
-def build_rig_builder_payload(
+def build_rig_items(
     catalog: Mapping[DeviceType, DeviceInfo],
-    interfaces: Sequence[Mapping[str, object]],
-    loops: Sequence[Mapping[str, object]],
-) -> dict[str, object]:
-    """Build selectable components, starter presets, and BIDS metadata for the rig builder."""
+    interfaces: Sequence[Mapping[str, object]] | None = None,
+) -> list[dict[str, object]]:
+    """Project selectable components from the supplied map or the authored site bindings."""
 
-    sites_by_device = _sites_by_device(interfaces)
+    if interfaces is None:
+        sites_by_device: dict[str, list[tuple[str, str]]] = {}
+        for spec in INTERFACE_SPECS:
+            for device in spec.catalog_devices:
+                sites_by_device.setdefault(device.value, []).append((spec.id, spec.site))
+    else:
+        sites_by_device = _sites_by_device(interfaces)
     items: list[dict[str, object]] = []
     for dt in RIG_CATALOG_DEVICES:
         info = catalog[dt]
@@ -233,13 +241,21 @@ def build_rig_builder_payload(
             }
         )
 
-    for rt in RUNTIME_RIG_COMPONENTS:
-        items.append(rt.to_dict())
+    items.extend(rt.to_dict() for rt in RUNTIME_RIG_COMPONENTS)
+    return items
+
+
+def build_rig_builder_payload(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    interfaces: Sequence[Mapping[str, object]],
+    loops: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Build selectable components, independent starter presets and illustrative file names."""
 
     return {
-        "max_selection": 6,
-        "items": items,
-        "presets": [dict(preset) for preset in RIG_PRESETS],
+        "max_selection": RIG_SELECTION_LIMIT,
+        "items": build_rig_items(catalog, interfaces),
+        "presets": deepcopy(list(RIG_PRESETS)),
         "loop_rules": build_rig_loop_rules(loops),
         "bids_standard": "BIDS v1.9.0 + LSL (Lab Streaming Layer)",
     }

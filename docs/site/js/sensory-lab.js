@@ -811,6 +811,45 @@
     highlightOnMap: false,
   };
   var rigEls = {};
+  var rigLabels = Object.create(null);
+  snapshot.interfaces.forEach(function (site) {
+    rigLabels[site.id] = site.short_label;
+  });
+
+  function rigOutcome(rule, activeSites, hasWiredAudio) {
+    var inputs = [rule.source_site, rule.secondary_source_site].filter(Boolean);
+    var outputs = [rule.target_site, rule.secondary_target_site].filter(Boolean);
+    var missing = [];
+    outputs.forEach(function (id) {
+      if (id === 'ears-audio' && rule.requires_wired_audio) {
+        if (!hasWiredAudio) missing.push('wired audio');
+      } else if (!activeSites.has(id)) {
+        missing.push(rigLabels[id]);
+      }
+    });
+    if (!inputs.some(function (id) { return activeSites.has(id); })) {
+      var label = inputs.map(function (id) { return rigLabels[id]; }).join(' or ');
+      missing.unshift(inputs.length > 1 && missing.length ? '(' + label + ')' : label);
+    }
+    var reason = 'Components match the illustration';
+    if (missing.length) {
+      reason = 'Needs ' + missing.join(' + ');
+    } else if (rule.requires_somatic_screen) {
+      reason = 'Components match · 4/4 somatic screen still required in the app';
+    } else if (inputs.length > 1) {
+      reason = 'Components match · use one breathing input at a time';
+    }
+    return {
+      id: rule.id,
+      name: rule.name,
+      unlocked: !missing.length && !rule.requires_somatic_screen,
+      reason: reason,
+    };
+  }
+
+  function isCallibri(id) {
+    return id.indexOf('callibri_') === 0;
+  }
 
   function evaluateRig() {
     var chosen = rigState.selected
@@ -827,13 +866,14 @@
     var hasWiredAudio = false;
     var hasBtA2dp = false;
     var hasTactile = false;
+    var activeSites = new Set();
     var bidsLines = [
       '# BIDS v1.9.0 + LSL Session Manifest (Illustrative Rig Plan)',
       'sub-01/ses-01/',
     ];
 
     chosen.forEach(function (item) {
-      if (item.id.indexOf('callibri_') === 0) {
+      if (isCallibri(item.id)) {
         warnings.push('Callibri uses one mode at a time. Selecting another mode replaces it.');
       }
       if (['freeeeg32', 'freeeeg128', 'ironbci_32'].indexOf(item.id) !== -1) {
@@ -842,8 +882,20 @@
       if (item.role === 'eeg') {
         eegCount += 1;
       }
-      if (item.role === 'audio_wired') {
-        hasWiredAudio = true;
+      if (item.public_status === 'works_today') {
+        var routes = item.source === 'catalog' ? item.loop_site_ids : item.site_ids;
+        routes.forEach(function (site) {
+          activeSites.add(site);
+        });
+        if (item.role === 'audio_wired' && !item.a2dp_wireless) {
+          hasWiredAudio = true;
+        }
+      }
+      if (item.id === 'acoustic_breath') {
+        warnings.push(
+          'The app asks for microphone permission and estimates breath phase locally. ' +
+            'This plan includes phase only. The page does not open the microphone.'
+        );
       }
       if (item.a2dp_wireless) {
         hasBtA2dp = true;
@@ -893,45 +945,8 @@
       );
     }
 
-    var activeSites = [];
-    chosen.forEach(function (item) {
-      if (item.public_status === 'works_today') {
-        (item.loop_site_ids || item.site_ids).forEach(function (sid) {
-          if (activeSites.indexOf(sid) === -1) {
-            activeSites.push(sid);
-          }
-        });
-      }
-    });
-
     var loopOutcomes = rigCfg.loop_rules.map(function (rule) {
-      var hasSource =
-        activeSites.indexOf(rule.source_site) !== -1 ||
-        (rule.secondary_source_site && activeSites.indexOf(rule.secondary_source_site) !== -1);
-      var hasTarget =
-        activeSites.indexOf(rule.target_site) !== -1 ||
-        (rule.secondary_target_site && activeSites.indexOf(rule.secondary_target_site) !== -1);
-      if (!hasSource || !hasTarget) {
-        return {
-          name: rule.name,
-          unlocked: false,
-          reason: 'Needs ' + rule.source_site + ' + ' + rule.target_site,
-        };
-      }
-      if (rule.requires_wired_audio && hasBtA2dp && !hasWiredAudio) {
-        return {
-          name: rule.name,
-          unlocked: false,
-          reason: 'Refused on Bluetooth A2DP (wired <40 ms audio required)',
-        };
-      }
-      return {
-        name: rule.name,
-        unlocked: true,
-        reason: rule.requires_somatic_screen
-          ? 'Unlocked (requires 4/4 somatic screen)'
-          : 'Unlocked with selected rig',
-      };
+      return rigOutcome(rule, activeSites, hasWiredAudio);
     });
 
     return {
@@ -948,9 +963,21 @@
     if (!rigEls.root) {
       return;
     }
+    var count = rigState.selected.length;
+    var full = count >= rigCfg.max_selection;
+    var canSwitch = rigState.selected.some(isCallibri);
+    var summary =
+      count + ' of ' + rigCfg.max_selection + ' selected' +
+      (full ? ' · Remove a component to add another.' : '');
+    if (rigEls.selection.textContent !== summary) rigEls.selection.textContent = summary;
     rigEls.root.querySelectorAll('[data-rig-item]').forEach(function (btn) {
       var id = btn.getAttribute('data-rig-item');
-      btn.setAttribute('aria-pressed', rigState.selected.indexOf(id) !== -1 ? 'true' : 'false');
+      var selected = rigState.selected.indexOf(id) !== -1;
+      var disabled = full && !selected && !(canSwitch && isCallibri(id));
+      if (btn.getAttribute('aria-pressed') !== String(selected)) {
+        btn.setAttribute('aria-pressed', String(selected));
+      }
+      if (btn.disabled !== disabled) btn.disabled = disabled;
     });
     var result = evaluateRig();
 
@@ -966,7 +993,9 @@
     }
     if (rigEls.warningsOut) {
       rigEls.warningsOut.textContent = '';
-      if (result.warnings.length === 0) {
+      if (!count) {
+        rigEls.warningsOut.appendChild(el('li', 'rig-warn-ok', 'Select a component to check it.'));
+      } else if (result.warnings.length === 0) {
         rigEls.warningsOut.appendChild(
           el('li', 'rig-warn-ok', 'No transport conflicts detected for the active selection.')
         );
@@ -980,6 +1009,7 @@
       rigEls.loopsOut.textContent = '';
       result.loopOutcomes.forEach(function (lp) {
         var li = el('li', 'rig-loop-row ' + (lp.unlocked ? 'is-unlocked' : 'is-gated'));
+        li.setAttribute('data-rig-loop', lp.id);
         li.appendChild(
           el('span', 'rig-loop-badge', lp.unlocked ? '✓ ' + lp.name : '○ ' + lp.name)
         );
@@ -1019,8 +1049,9 @@
       el(
         'p',
         'rig-lede',
-        'Combine 2–6 sensors and outputs to highlight active body sites simultaneously, check ' +
-          'closed-loop compatibility, and generate a BIDS v1.9.0 / LSL session manifest.'
+        'Combine 2–6 sensors and outputs to highlight body sites, check pathways and preview ' +
+          'a BIDS v1.9.0 / LSL manifest. This illustration neither connects devices nor ' +
+          'completes session checks.'
       )
     );
     wrap.appendChild(head);
@@ -1060,9 +1091,16 @@
     presetBar.appendChild(clrBtn);
     wrap.appendChild(presetBar);
 
+    var selection = el('p', 'rig-val');
+    selection.id = 'rig-selection';
+    selection.setAttribute('role', 'status');
+    selection.setAttribute('aria-atomic', 'true');
+    wrap.appendChild(selection);
+
     var picker = el('div', 'rig-picker');
     picker.setAttribute('role', 'group');
     picker.setAttribute('aria-label', 'Selectable rig components');
+    picker.setAttribute('aria-describedby', selection.id);
     rigCfg.items.forEach(function (item) {
       var badge = item.public_status === 'planned' ? ' ○' : ' ✓';
       var btn = el('button', 'seg-btn rig-item-btn', item.label + badge);
@@ -1074,9 +1112,9 @@
         if (idx !== -1) {
           rigState.selected.splice(idx, 1);
         } else {
-          if (item.id.indexOf('callibri_') === 0) {
+          if (isCallibri(item.id)) {
             rigState.selected = rigState.selected.filter(function (id) {
-              return id.indexOf('callibri_') !== 0;
+              return !isCallibri(id);
             });
           }
           if (rigState.selected.length < rigCfg.max_selection) rigState.selected.push(item.id);
@@ -1089,7 +1127,7 @@
 
     var summary = el('div', 'rig-summary-grid');
     var leftCol = el('div', 'rig-col');
-    leftCol.appendChild(el('h4', 'rig-subhead', 'Active body sites'));
+    leftCol.appendChild(el('h4', 'rig-subhead', 'Selected body sites'));
     var sitesOut = el('p', 'rig-val');
     sitesOut.id = 'rig-sites-out';
     leftCol.appendChild(sitesOut);
@@ -1143,6 +1181,7 @@
 
     rigEls = {
       root: wrap,
+      selection: selection,
       sitesOut: sitesOut,
       hostOut: hostOut,
       warningsOut: warningsOut,

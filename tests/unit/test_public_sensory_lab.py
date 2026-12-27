@@ -511,3 +511,79 @@ def test_dossiers_distinguish_receipts_from_published_records() -> None:
         assert row["bench_state"] == state
         assert "Pending physical bench unit" not in str(row["bench_status_label"])
         assert row["verified"] is False and row["measured"] is None
+
+
+def test_rig_covers_each_published_endpoint_and_offers_both_breath_inputs() -> None:
+    """Every illustrated branch has an eligible component, including local phase detection."""
+    rig = _fresh_lab()["rig_builder"]
+    eligible: dict[str, set[str]] = {}
+    for item in rig["items"]:
+        if item["public_status"] == "works_today":
+            for site in item.get("loop_site_ids", item["site_ids"]):
+                eligible.setdefault(site, set()).add(item["id"])
+    for rule in rig["loop_rules"]:
+        for key in ("source_site", "secondary_source_site", "target_site", "secondary_target_site"):
+            if rule[key] is not None:
+                assert eligible.get(rule[key]), (rule["id"], key)
+    assert eligible["mouth-breath"] == {"acoustic_breath"}
+    assert eligible["chest-breath"] == {"resp_belt_serial"}
+    assert eligible["chest-ecg"] == {"polar_h10"}
+    inputs = [row for row in rig["items"] if row["role"] == "breath_input"]
+    assert len({row["bids_file"] for row in inputs}) == 2
+    mic = next(row for row in inputs if row["id"] == "acoustic_breath")
+    assert "recording-breathphase_physio.tsv.gz" in mic["bids_file"]
+
+
+@pytest.mark.parametrize(
+    ("component", "key", "replacement"),
+    [
+        ("ears_bt_a2dp", "a2dp_wireless", False),
+        ("ears_wired_dac", "a2dp_wireless", 0),
+        ("ears_bt_a2dp", "role", "audio_wired"),
+        ("tactile_4ch", "public_status", "planned"),
+        ("resp_belt_serial", "site_ids", ["mouth-breath"]),
+        ("callibri_ecg", "loop_site_ids", ["chest-ecg"]),
+        ("emotibit", "source", "runtime"),
+        ("polar_h10", "site_labels", ["Scalp"]),
+        ("screen_visual", "id", "resp_belt_serial"),
+        ("screen_visual", "id", ["screen_visual"]),
+    ],
+)
+def test_rig_inventory_must_agree_with_its_source(
+    component: str, key: str, replacement: object
+) -> None:
+    """A renamed or redirected component must not satisfy a gate by changing its label or role."""
+    lab = _fresh_lab()
+    row = next(entry for entry in lab["rig_builder"]["items"] if entry["id"] == component)
+    row[key] = replacement
+    with pytest.raises(ValueError, match="rig_builder.items"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+
+
+def test_rig_inventory_and_defaults_are_complete_and_independent() -> None:
+    """Editing a returned combination cannot rewrite a future snapshot or its validation."""
+    data = build_snapshot()
+    lab = data["lab"]
+    assert isinstance(lab, dict)
+    rig = lab["rig_builder"]
+    selected = rig["presets"][0]["items"]
+    original = selected.copy()
+    try:
+        selected.append(selected[0])
+        assert _fresh_lab()["rig_builder"]["presets"][0]["items"] == original
+        with pytest.raises(ValueError, match="rig_builder.presets"):
+            validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+    finally:
+        selected[:] = original
+    rig["items"] = [row for row in rig["items"] if row["id"] != "ears_bt_a2dp"]
+    with pytest.raises(ValueError, match="rig_builder.items"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)
+
+
+@pytest.mark.parametrize("limit", [True, 0, 6.0, 7])
+def test_lab_rig_refuses_a_changed_selection_limit(limit: object) -> None:
+    """The check includes JSON number types that compare equal in Python."""
+    lab = _fresh_lab()
+    lab["rig_builder"]["max_selection"] = limit
+    with pytest.raises(ValueError, match="max_selection"):
+        validate_lab_payload(lab, catalog=DEVICE_CATALOG)

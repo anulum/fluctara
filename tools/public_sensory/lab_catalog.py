@@ -25,6 +25,7 @@ from tools.public_sensory_qualification import BENCH_GATES_BY_CATEGORY as BENCH_
 from tools.public_sensory_qualification import SHA256_RE as SHA256_RE
 
 LAB_SCHEMA_VERSION: Final[str] = "fluctara.sensory-lab.v1"
+RIG_SELECTION_LIMIT: Final[int] = 6
 
 QUALITY_ADMIT_THRESHOLD: Final[float] = 0.55
 TIER1_MAX_LATENCY_MS: Final[int] = 40
@@ -153,6 +154,17 @@ RUNTIME_RIG_COMPONENTS: Final[tuple[RuntimeRigComponent, ...]] = (
         transports=("Web Serial",),
         platforms=("Chromium desktop", "Firefox desktop (151+)"),
         bids_file="sub-01_ses-01_task-fluctara_recording-resp_physio.tsv.gz",
+    ),
+    RuntimeRigComponent(
+        id="acoustic_breath",
+        label="Local Microphone (Breath Phase)",
+        role="breath_input",
+        site_id="mouth-breath",
+        site_label="Mouth & Nose",
+        public_status="works_today",
+        transports=("Microphone with permission · local Web Audio",),
+        platforms=("Secure browser with microphone access and AudioWorklet",),
+        bids_file="sub-01_ses-01_task-fluctara_recording-breathphase_physio.tsv.gz",
     ),
     RuntimeRigComponent(
         id="screen_visual",

@@ -52,6 +52,27 @@ The map draws both paths and highlights the selected one. Each illustrated
 beat starts on a single path. A secondary output, such as the audio
 branch of the heart-rate loop, still accompanies the primary output.
 
+## Reading a rig plan
+
+The configurator accepts up to six components. A catalogue item's
+`site_ids` place it on the map. Only its `loop_site_ids` can complete a
+pathway, and an empty list deliberately enables no pathway. Runtime
+components use their own `site_ids`. Planned entries remain visible in
+the selection and file preview. Only implemented entries count towards
+the route.
+
+In `lab.rig_builder.loop_rules`, either source can satisfy the input.
+The plan must include every listed target. For example, the RSA path
+requires both the tactile output and wired audio. Selecting Bluetooth
+alone cannot satisfy the wired requirement. The somatic screen remains
+a separate check in the app even when the components match.
+
+The microphone option represents local breath phase. The preview lists
+an illustrative phase file and never requests microphone access. The
+page neither creates recordings nor starts a session.
+
+## Reading a qualification entry
+
 A `works_today` label on a catalogue device indicates an implemented
 adapter. Check the qualification entry separately for hardware evidence.
 The laboratory dossier is a public summary. Its `schema` field identifies

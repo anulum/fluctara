@@ -221,3 +221,22 @@ def test_bench_status_follows_the_evidence_stage(published: dict[str, Any]) -> N
         dossier["bench_state"] = state
         assert not validator.is_valid(lab), device
         dossier["bench_state"] = previous
+
+
+def test_rig_contract_preserves_eligibility_and_selection_bounds(
+    published: dict[str, Any],
+) -> None:
+    """Offline readers can distinguish a missing eligibility list from an empty one."""
+    lab = published["lab"]
+    rig = lab["rig_builder"]
+    validator = contract("sensory-lab")
+    validator.validate(lab)
+    item = next(entry for entry in rig["items"] if entry["id"] == "callibri_ecg")
+    assert item.pop("loop_site_ids") == []
+    assert not validator.is_valid(lab)
+    item["loop_site_ids"] = []
+    rig["max_selection"] = 7
+    assert not validator.is_valid(lab)
+    rig["max_selection"] = 6
+    rig["presets"][0]["items"] = [entry["id"] for entry in rig["items"][:7]]
+    assert not validator.is_valid(lab)

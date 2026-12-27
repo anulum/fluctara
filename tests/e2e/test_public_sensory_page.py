@@ -15,6 +15,7 @@ import re
 import struct
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from itertools import combinations
 from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING, Any, Literal
@@ -31,6 +32,7 @@ from tools.public_sensory_content import (
 )
 from tools.public_sensory_site import build
 
+from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
@@ -730,7 +732,7 @@ def test_receipts_and_bench_values_in_the_generated_site(public_page: Page, tmp_
         ),
     }
     build(tmp_path, records=records)
-    for folder in ("assets", "css"):
+    for folder in ("assets", "css", "fonts"):
         (tmp_path / folder).symlink_to(site / folder, target_is_directory=True)
     for script in (site / "js").iterdir():
         if script.name != "sensory-data.js":
@@ -1411,6 +1413,129 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
         mob_page.context.close()
 
 
+def test_sensory_rig_pathway_combinations(public_page: Page, public_site_url: str) -> None:
+    """Exercise every subset of the three independent equipment groups on the actual page."""
+    groups = (
+        ("screen_visual", "acoustic_breath", "resp_belt_serial"),
+        ("polar_h10", "tactile_4ch", "ears_wired_dac", "ears_bt_a2dp"),
+        ("openbci_cyton", "pieeg", "ears_wired_dac", "ears_bt_a2dp"),
+    )
+    plans = [
+        list(subset)
+        for group in groups
+        for size in range(len(group) + 1)
+        for subset in combinations(group, size)
+    ]
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        results = page.locator("#rig-builder").evaluate(
+            """(rig, plans) => plans.map(ids => {
+                rig.querySelector('#rig-clear-btn').click();
+                for (const id of ids) rig.querySelector('[data-rig-item="' + id + '"]').click();
+                return Array.from(rig.querySelectorAll('[data-rig-loop]'))
+                    .filter(row => row.textContent.includes('Components match'))
+                    .map(row => row.dataset.rigLoop);
+            })""",
+            plans,
+        )
+        for plan, matches in zip(plans, results, strict=True):
+            wired = "ears_wired_dac" in plan
+            breathing = "acoustic_breath" in plan or "resp_belt_serial" in plan
+            pacing = "screen_visual" in plan and breathing
+            audio = wired or "ears_bt_a2dp" in plan
+            phase_lock = wired and "openbci_cyton" in plan
+            cardiac = "polar_h10" in plan
+            assert ("breath-pacer" in matches) == pacing, plan
+            assert ("sws-plas" in matches) == phase_lock, plan
+            assert ("theta-gamma" in matches) == phase_lock, plan
+            assert ("server-macro" in matches) == (cardiac and audio), plan
+            assert ("rsa-01hz" in matches) == (cardiac and wired and "tactile_4ch" in plan), plan
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_sensory_rig_source_alternatives_and_paired_outputs(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Check both breathing inputs, the two RSA outputs and the remaining session gate."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator("#rig-clear-btn").click()
+        breath = page.locator('[data-rig-loop="breath-pacer"]')
+        screen = page.locator('[data-rig-item="screen_visual"]')
+        mic = page.locator('[data-rig-item="acoustic_breath"]')
+        reason = breath.locator(".rig-loop-reason")
+        assert reason.inner_text() == "Needs (Breath Belt or Acoustic Breath) + Visual Stimuli"
+        screen.click()
+        assert reason.inner_text() == "Needs Breath Belt or Acoustic Breath"
+        mic.press("Space")
+        assert "Components match" in reason.inner_text()
+        assert "phase only" in page.locator("#rig-warnings").inner_text()
+        assert "recording-breathphase" in page.locator("#rig-bids-manifest").inner_text()
+        screen.click()
+        assert reason.inner_text() == "Needs Visual Stimuli"
+        page.locator('[data-rig-item="resp_belt_serial"]').click()
+        screen.click()
+        assert "one breathing input" in reason.inner_text()
+        mic.click()
+        assert "Components match" in reason.inner_text()
+        assert "recording-breathphase" not in page.locator("#rig-bids-manifest").inner_text()
+
+        page.locator("#rig-clear-btn").click()
+        page.locator('[data-rig-item="polar_h10"]').click()
+        rsa = page.locator('[data-rig-loop="rsa-01hz"]')
+        tactile = page.locator('[data-rig-item="tactile_4ch"]')
+        tactile.click()
+        assert "Needs wired audio" in rsa.inner_text()
+        page.locator('[data-rig-item="ears_bt_a2dp"]').click()
+        assert "Needs wired audio" in rsa.inner_text()
+        assert "Components match" in page.locator('[data-rig-loop="server-macro"]').inner_text()
+        tactile.click()
+        page.locator('[data-rig-item="ears_wired_dac"]').click()
+        assert "Needs Tactile Stem" in rsa.inner_text()
+        tactile.click()
+        assert "4/4 somatic screen still required" in rsa.inner_text()
+        assert "is-gated" in (rsa.get_attribute("class") or "")
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_sensory_rig_limit_keeps_replacement_modes_available(
+    public_page: Page, public_site_url: str
+) -> None:
+    """A full plan blocks an extra component but permits a Callibri mode change."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator('[data-rig-preset="home_hrv"]').click()
+        mode = page.locator('[data-rig-item="callibri_emg"]')
+        mode.click()
+        selected = page.locator('[data-rig-item][aria-pressed="true"]')
+        extra = page.locator('[data-rig-item="acoustic_breath"]')
+        status = page.locator("#rig-selection")
+        assert selected.count() == 6 and extra.is_disabled()
+        assert status.get_attribute("role") == "status"
+        assert "Remove a component" in status.inner_text()
+        replacement = page.locator('[data-rig-item="callibri_ecg"]')
+        replacement.press("Enter")
+        assert mode.get_attribute("aria-pressed") == "false"
+        assert replacement.get_attribute("aria-pressed") == "true"
+        assert selected.count() == 6 and extra.is_disabled()
+        replacement.click()
+        assert selected.count() == 5 and extra.is_enabled()
+        assert "Remove a component" not in status.inner_text()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
 def test_sensory_interactive_lab_all_five_features(public_page: Page, public_site_url: str) -> None:
     """Verify all 5 interactive /sensory/ lab capabilities, strict CSP, and mobile height."""
 
@@ -1519,7 +1644,10 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
         assert "60–300 Hz" in mech_text and "Bolanowski" in mech_text
         assert page.locator("#safety-supervisor-grid .safety-rule-card").count() == 6
         safety_text = page.locator("#safety-supervisor-grid").text_content() or ""
-        assert "0.85" in safety_text and "EU MDR" in safety_text and "taVNS" in safety_text
+        visual = page.locator('[data-safety-rule="visual_photosensitivity"]').inner_text()
+        cap = MAXIMUM_VISUAL_BRIGHTNESS
+        assert f"Max brightness {cap:.0%} ({cap:g})" in visual
+        assert "EU MDR" in safety_text and "taVNS" in safety_text
         tactile_safety_link = page.locator(
             '#safety-supervisor-grid [data-safety-rule="tactile_safe_zero"] a[href="/safety/"]'
         )

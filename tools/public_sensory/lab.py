@@ -12,15 +12,18 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
-from fluctara.devices.catalog import DeviceInfo, DeviceType, IntegrationStatus
+from fluctara.devices.catalog import DeviceInfo, DeviceType
 from tools.public_sensory.lab_catalog import (
     LAB_SCHEMA_VERSION,
+    RIG_PRESETS,
+    RIG_SELECTION_LIMIT,
     TIER1_MAX_LATENCY_MS,
 )
 from tools.public_sensory.lab_dossiers_rigs import (
     build_haptics_and_safety_payload,
     build_qualification_dossiers,
     build_rig_builder_payload,
+    build_rig_items,
     build_rig_loop_rules,
 )
 from tools.public_sensory.lab_views import (
@@ -47,7 +50,9 @@ def build_lab_payload(
         "rig_builder": build_rig_builder_payload(catalog, interfaces, loops),
         "haptics_and_safety": build_haptics_and_safety_payload(),
     }
-    validate_lab_payload(payload, catalog=catalog, records=records, loops=loops)
+    validate_lab_payload(
+        payload, catalog=catalog, records=records, loops=loops, interfaces=interfaces
+    )
     return payload
 
 
@@ -136,34 +141,42 @@ def _validate_rig(
     lab: Mapping[str, object],
     catalog: Mapping[DeviceType, DeviceInfo],
     loops: Sequence[Mapping[str, object]],
+    interfaces: Sequence[Mapping[str, object]] | None,
 ) -> None:
     """Validate rig builder items and check every preset against the inventory."""
 
     rig = lab.get("rig_builder")
     if not isinstance(rig, Mapping):
         raise ValueError("lab.rig_builder must be a mapping")
+    limit = rig.get("max_selection")
+    if type(limit) is not int or limit != RIG_SELECTION_LIMIT:
+        raise ValueError("lab.rig_builder.max_selection drifted from the selection limit")
     _validate_rig_routes(rig.get("loop_rules"), loops)
-    items = rig.get("items")
-    presets = rig.get("presets")
+    inventory = {str(row["id"]): row for row in build_rig_items(catalog, interfaces)}
+    _validate_rig_items(rig.get("items"), inventory)
+    _validate_presets(rig.get("presets"), set(inventory))
+
+
+def _validate_rig_items(items: object, inventory: Mapping[str, Mapping[str, object]]) -> None:
+    """Check the eligibility, role and bindings of every advertised component exactly once."""
     if not isinstance(items, Sequence) or isinstance(items, str) or not items:
         raise ValueError("lab.rig_builder.items must be a non-empty sequence")
-    item_ids: set[str] = set()
+    remaining = dict(inventory)
     for item in items:
         if not isinstance(item, Mapping):
             raise ValueError("every lab.rig_builder.items entry must be a mapping")
-        iid = str(item.get("id", ""))
-        item_ids.add(iid)
-        if item.get("source") == "catalog":
-            dt = DeviceType(iid)
-            info = catalog[dt]
-            expected_status = (
-                "works_today"
-                if info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
-                else "planned"
+        iid = item.get("id")
+        if not isinstance(iid, str) or iid not in remaining:
+            raise ValueError(f"lab.rig_builder.items has an unknown or duplicate ID {iid!r}")
+        expected = remaining.pop(iid)
+        if item.get("public_status") != expected["public_status"]:
+            raise ValueError(
+                f"lab.rig_builder.items[{iid!r}] public_status drifted from {expected['source']}"
             )
-            if item.get("public_status") != expected_status:
-                raise ValueError(f"lab rig item {iid!r} public_status drifted from catalog")
-    _validate_presets(presets, item_ids)
+        if not _same_fields(item, expected):
+            raise ValueError(f"lab.rig_builder.items[{iid!r}] must match its source")
+    if remaining:
+        raise ValueError(f"lab.rig_builder.items missing components {sorted(remaining)}")
 
 
 def _validate_presets(presets: object, item_ids: set[str]) -> None:
@@ -179,6 +192,8 @@ def _validate_presets(presets: object, item_ids: set[str]) -> None:
         for ref in p_items:
             if str(ref) not in item_ids:
                 raise ValueError(f"rig preset references unknown item {ref!r}")
+    if presets != list(RIG_PRESETS):
+        raise ValueError("lab.rig_builder.presets must match the published combinations")
 
 
 def _validate_safety(lab: Mapping[str, object]) -> None:
@@ -236,6 +251,7 @@ def validate_lab_payload(
     catalog: Mapping[DeviceType, DeviceInfo],
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
     loops: Sequence[Mapping[str, object]] | None = None,
+    interfaces: Sequence[Mapping[str, object]] | None = None,
 ) -> None:
     """Refuse malformed lab schemas, unverified bench claims, or missing citations/boundaries."""
 
@@ -259,5 +275,5 @@ def validate_lab_payload(
 
     _validate_cranial_views(lab.get("cranial_views"))
     _validate_dossiers_section(lab.get("qualification_dossiers"), catalog, records)
-    _validate_rig(lab, catalog, loops)
+    _validate_rig(lab, catalog, loops, interfaces)
     _validate_safety(lab)

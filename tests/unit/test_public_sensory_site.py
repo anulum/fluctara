@@ -77,6 +77,7 @@ DIRECTORY = SITE / "sensory" / "devices"
 SENSORY_CSS = SITE / "css" / "sensory.css"
 SENSORY_DATA_JS = SITE / "js" / "sensory-data.js"
 SENSORY_MAP_JS = SITE / "js" / "sensory-map.js"
+SENSORY_LAB_JS = SITE / "js" / "sensory-lab.js"
 
 
 def _published_inventory() -> str:
@@ -769,10 +770,14 @@ def test_sensory_html_enforces_strict_csp_and_forbids_inline_code_and_styles() -
 
 
 def test_sensory_scripts_make_no_network_calls_and_avoid_unsafe_dom_sinks() -> None:
-    """Client scripts obey ``connect-src 'none'`` and avoid raw HTML injection sinks."""
+    """Also check the rig and lazy 3D scripts for device requests and network calls."""
 
-    for script_path in (SENSORY_DATA_JS, SENSORY_MAP_JS):
+    scripts = set((SITE / "js").glob("sensory-*.js"))
+    assert {SENSORY_DATA_JS, SENSORY_MAP_JS, SENSORY_LAB_JS} <= scripts
+    request = re.compile(r"\b(?:getUserMedia|getDisplayMedia|requestDevice|requestPort)\s*\(")
+    for script_path in sorted(scripts):
         source = script_path.read_text(encoding="utf-8")
+        assert request.search(source) is None, script_path.name
         assert "fetch(" not in source
         assert "XMLHttpRequest" not in source
         assert "WebSocket" not in source
@@ -852,7 +857,7 @@ def test_sensory_boundary_and_copy_forbid_medical_or_stale_claims() -> None:
     assert "What this page does not claim" in html
     assert "not a medical device" in html.lower()
 
-    for path in (SENSORY_HTML, SENSORY_DATA_JS, SENSORY_MAP_JS):
+    for path in (SENSORY_HTML, SENSORY_DATA_JS, SENSORY_MAP_JS, SENSORY_LAB_JS):
         lowered = path.read_text(encoding="utf-8").lower()
         for phrase in STALE_OR_UNSAFE_COPY:
             assert phrase not in lowered, f"{path.name} contains forbidden copy {phrase!r}"
