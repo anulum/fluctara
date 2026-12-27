@@ -74,7 +74,7 @@ LSL_MODALITY_MAP: dict[str, tuple[str, str]] = {
     "event": ("event.marker", "1"),
 }
 
-_VOLTAGE_SYMBOLS: dict[str, int] = {"V": 6, "mV": 3, "uV": 0, "nV": -3}
+_VOLTAGE_SYMBOLS: dict[str, int] = {"V": 6, "mV": 3, "nV": -3}
 _VOLTAGE_WORDS: dict[str, int] = {
     "volt": 6,
     "volts": 6,
@@ -86,7 +86,7 @@ _VOLTAGE_WORDS: dict[str, int] = {
     "nanovolts": -3,
 }
 
-_CONDUCTANCE_SYMBOLS: dict[str, int] = {"S": 6, "mS": 3, "uS": 0, "nS": -3}
+_CONDUCTANCE_SYMBOLS: dict[str, int] = {"S": 6, "mS": 3, "nS": -3}
 _CONDUCTANCE_WORDS: dict[str, int] = {
     "siemens": 6,
     "millisiemens": 3,
@@ -94,7 +94,7 @@ _CONDUCTANCE_WORDS: dict[str, int] = {
     "nanosiemens": -3,
 }
 
-_LENGTH_MM_SYMBOLS: dict[str, int] = {"m": 3, "cm": 1, "mm": 0, "um": -3}
+_LENGTH_MM_SYMBOLS: dict[str, int] = {"m": 3, "cm": 1, "um": -3}
 _LENGTH_MM_WORDS: dict[str, int] = {
     "meter": 3,
     "metre": 3,
@@ -102,6 +102,28 @@ _LENGTH_MM_WORDS: dict[str, int] = {
     "metres": 3,
     "micrometer": -3,
     "micrometre": -3,
+}
+
+
+type _Conversions = dict[str, tuple[str, int]]
+
+
+def _scales(unit: str, exponents: dict[str, int]) -> _Conversions:
+    """Pair each prefix or word with its resulting unit and power of ten."""
+    return {label: (unit, exponent) for label, exponent in exponents.items()}
+
+
+# Only alternatives to the canonical symbol need lookup. Each dimension has
+# a case-sensitive symbol table and a table of full names in lowercase.
+_UNIT_ALIASES: dict[str, tuple[_Conversions, _Conversions]] = {
+    "uV": (_scales("uV", _VOLTAGE_SYMBOLS), _scales("uV", _VOLTAGE_WORDS)),
+    "uS": (_scales("uS", _CONDUCTANCE_SYMBOLS), _scales("uS", _CONDUCTANCE_WORDS)),
+    "mm": (_scales("mm", _LENGTH_MM_SYMBOLS), _scales("mm", _LENGTH_MM_WORDS)),
+    "Cel": (dict.fromkeys(("C", "degC", "°C"), ("Cel", 0)), {"celsius": ("Cel", 0)}),
+    "g": (dict.fromkeys(("m/s2", "m/s^2", "m/s²"), ("m/s2", 0)), {}),
+    "deg/s": ({"dps": ("deg/s", 0), "rad/s": ("rad/s", 0)}, {}),
+    "deg": ({"rad": ("rad", 0)}, {"degree": ("deg", 0), "degrees": ("deg", 0)}),
+    "1": ({"%": ("%", 0)}, {"percent": ("%", 0)}),
 }
 
 
@@ -224,19 +246,11 @@ def sanitise_lsl_text(value: str | None, *, max_length: int = 96) -> str | None:
 
 
 def _normalise_unit_symbol(raw_unit: str) -> str:
-    """Fold Unicode micro signs to ASCII ``u`` while preserving UCUM symbol case."""
-    return raw_unit.strip().replace("\u00b5", "u").replace("\u03bc", "u")
-
-
-def _lookup_exponent(
-    symbol: str,
-    symbols: dict[str, int],
-    words: dict[str, int],
-) -> int | None:
-    """Match UCUM unit symbols case-sensitively and spelled-out names case-insensitively."""
-    if symbol in symbols:
-        return symbols[symbol]
-    return words.get(symbol.lower())
+    """Strip whitespace and fold both micro signs without changing the case of SI prefixes."""
+    symbol = raw_unit.strip()
+    if symbol.isascii():
+        return symbol
+    return symbol.replace("\u00b5", "u").replace("\u03bc", "u")
 
 
 def _normalise_channel_id(label: str, index: int, used: set[str]) -> str:
@@ -287,6 +301,30 @@ def unit_warning_detail(
     )
 
 
+def _channel_measure(stream_type: str, channel_type: str | None) -> tuple[str, str]:
+    """Prefer a recognised channel type, then the stream type, then a generic sample."""
+    channel = LSL_MODALITY_MAP.get((channel_type or "").strip().lower())
+    if channel is not None:
+        return channel
+    stream = stream_type.strip().lower()
+    default = LSL_MODALITY_MAP.get(stream)
+    if default is not None:
+        return default
+    kind = _ID_UNSAFE_RE.sub("_", stream).strip("_.:/+-") or "lsl"
+    return f"{kind}.sample", "1"
+
+
+def _alternate_unit(measure_id: str, canonical_unit: str, symbol: str) -> tuple[str, int] | None:
+    """Resolve a declared alternative within the physical dimension of this measurement."""
+    if canonical_unit == "1":
+        if measure_id == "optical.fnirs" and symbol in {"umol/L", "mmol/L"}:
+            return symbol, 0
+        if measure_id.endswith(".sample") and symbol in {"Hz", "rad"}:
+            return symbol, 0
+    symbols, words = _UNIT_ALIASES[canonical_unit]
+    return symbols.get(symbol) or words.get(symbol.lower())
+
+
 def resolve_lsl_channel_unit(
     stream_type: str,
     channel_type: str | None = None,
@@ -318,62 +356,20 @@ def resolve_lsl_channel_unit(
         physical unit: it returns dimensionless raw ``"1"`` unscaled with
         :data:`LSL_UNIT_UNRECOGNISED_QUALITY_CODE`.
     """
-    ch_key = (channel_type or "").strip().lower()
-    st_key = stream_type.strip().lower()
-    if ch_key in LSL_MODALITY_MAP:
-        measure_id, canonical_unit = LSL_MODALITY_MAP[ch_key]
-    elif st_key in LSL_MODALITY_MAP:
-        measure_id, canonical_unit = LSL_MODALITY_MAP[st_key]
-    else:
-        safe_kind = _ID_UNSAFE_RE.sub("_", st_key).strip("_.:/+-") or "lsl"
-        measure_id, canonical_unit = (f"{safe_kind}.sample", "1")
-
-    if not raw_unit or not raw_unit.strip():
+    measure_id, canonical_unit = _channel_measure(stream_type, channel_type)
+    symbol = _normalise_unit_symbol(raw_unit) if raw_unit else ""
+    if not symbol:
         warning: LslUnitWarningCode | None = (
             None if measure_id == "event.marker" else LSL_UNIT_NOT_DECLARED_QUALITY_CODE
         )
         return (measure_id, canonical_unit, 0, warning)
 
-    symbol = _normalise_unit_symbol(raw_unit)
-    lower = symbol.lower()
-    if canonical_unit == "uV":
-        exp = _lookup_exponent(symbol, _VOLTAGE_SYMBOLS, _VOLTAGE_WORDS)
-        if exp is not None:
-            return (measure_id, "uV", exp, None)
-    if canonical_unit == "uS":
-        exp = _lookup_exponent(symbol, _CONDUCTANCE_SYMBOLS, _CONDUCTANCE_WORDS)
-        if exp is not None:
-            return (measure_id, "uS", exp, None)
-    if canonical_unit == "mm":
-        exp = _lookup_exponent(symbol, _LENGTH_MM_SYMBOLS, _LENGTH_MM_WORDS)
-        if exp is not None:
-            return (measure_id, "mm", exp, None)
-    if canonical_unit == "Cel" and (symbol in {"C", "Cel", "degC", "°C"} or lower == "celsius"):
-        return (measure_id, "Cel", 0, None)
-    if canonical_unit == "g":
-        if symbol == "g":
-            return (measure_id, "g", 0, None)
-        if symbol in {"m/s2", "m/s^2", "m/s²"}:
-            return (measure_id, "m/s2", 0, None)
-    if canonical_unit == "deg/s":
-        if symbol in {"deg/s", "dps"}:
-            return (measure_id, "deg/s", 0, None)
-        if symbol == "rad/s":
-            return (measure_id, "rad/s", 0, None)
-    if canonical_unit == "deg":
-        if symbol == "deg" or lower in {"degree", "degrees"}:
-            return (measure_id, "deg", 0, None)
-        if symbol == "rad":
-            return (measure_id, "rad", 0, None)
-    if measure_id == "optical.fnirs" and symbol in {"umol/L", "mmol/L"}:
-        return (measure_id, symbol, 0, None)
-    if canonical_unit == "1":
-        if symbol == "1":
-            return (measure_id, "1", 0, None)
-        if symbol == "%" or lower == "percent":
-            return (measure_id, "%", 0, None)
-        if measure_id.endswith(".sample") and symbol in {"Hz", "rad"}:
-            return (measure_id, symbol, 0, None)
+    if symbol == canonical_unit:
+        return (measure_id, canonical_unit, 0, None)
+    conversion = _alternate_unit(measure_id, canonical_unit, symbol)
+    if conversion is not None:
+        unit, exponent = conversion
+        return (measure_id, unit, exponent, None)
     return (measure_id, "1", 0, LSL_UNIT_UNRECOGNISED_QUALITY_CODE)
 
 
