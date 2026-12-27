@@ -198,8 +198,8 @@ class SubscriptionBilling:
         self._subscription_cache_ttl_s = subscription_cache_ttl_s
         # Per account: when the answer was asked for, and the subscription Polar named.
         self._subscription_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-        # Per account: bumped by every invalidation, so an answer that was in flight when
-        # a webhook arrived is not stored over the invalidation.
+        # Per account: bumped by every invalidation and by every answer that names no
+        # subscription, so an answer that was in flight meanwhile is not stored over them.
         self._subscription_generation: dict[str, int] = {}
         self._subscription_cache_lock = threading.Lock()
         self._store = SQLiteBillingStore(billing_db_path())
@@ -538,10 +538,12 @@ class SubscriptionBilling:
         cancellation made here.
         """
         with self._subscription_cache_lock:
-            self._subscription_cache.pop(user_id, None)
-            self._subscription_generation[user_id] = (
-                self._subscription_generation.get(user_id, 0) + 1
-            )
+            self._forget_subscription(user_id)
+
+    def _forget_subscription(self, user_id: str) -> None:
+        """Drop the cached answer and refuse those under way; the caller holds the lock."""
+        self._subscription_cache.pop(user_id, None)
+        self._subscription_generation[user_id] = self._subscription_generation.get(user_id, 0) + 1
 
     def _polar_subscription(self, user_id: str) -> dict[str, Any] | None:
         """Return Polar's answer for ``user_id``: cached, fresh, or kept through an outage."""
@@ -566,9 +568,9 @@ class SubscriptionBilling:
             raise
         with self._subscription_cache_lock:
             if answer is None:
-                # Polar names no subscription: forget any older one, so a later outage
-                # cannot serve it.
-                self._subscription_cache.pop(user_id, None)
+                # Polar names no subscription: forget any older one, also one that a slower
+                # question still brings, so a later outage cannot serve it.
+                self._forget_subscription(user_id)
             elif self._subscription_generation.get(user_id, 0) == generation:
                 self._subscription_cache[user_id] = (now, answer)
         return answer

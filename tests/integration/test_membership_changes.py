@@ -286,6 +286,24 @@ def test_an_outage_brings_no_older_answer_back(member: Member) -> None:
             lost.result(timeout=120)
 
 
+def test_a_slow_answer_does_not_bring_an_ended_membership_back(member: Member) -> None:
+    """The provider has said that there is no membership, so an outage serves none."""
+    engine = SubscriptionBilling()
+    polar = member.polar
+    polar.slow = polar.reads + 1
+    polar.answers.clear()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        earlier = pool.submit(engine.get_subscription, member.user_id)
+        assert polar.asked.wait(timeout=120)
+        polar.ended = True
+        assert engine.get_subscription(member.user_id) is None
+        polar.answers.set()
+        assert earlier.result(timeout=120) is not None
+    polar.unreadable = True
+    with pytest.raises(BillingProviderError):
+        engine.get_subscription(member.user_id)
+
+
 @pytest.mark.parametrize(
     ("minutes_ago", "scheduled", "tier"),
     [(5, False, "PREMIUM"), (5, True, "FREE"), (120, False, "FREE")],

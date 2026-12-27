@@ -50,6 +50,9 @@ class PolarState:
     unreadable: bool = False
     #: The question with this number waits for ``answers`` and is lost then.
     lost: int = 0
+    #: The question with this number is answered as things stand when it is asked, but only
+    #: after ``answers``.
+    slow: int = 0
     changes: list[dict[str, object]] = field(default_factory=list)
 
     def subscription(self) -> dict[str, object]:
@@ -79,17 +82,21 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
         def do_GET(self) -> None:
             polar = customers[self.path.split("/")[4]]
             polar.reads += 1
-            lost = polar.reads == polar.lost
-            if lost:
+            lost, slow = polar.reads == polar.lost, polar.reads == polar.slow
+            then = self._customer(polar)
+            if lost or slow:
                 polar.asked.set()
                 polar.answers.wait(timeout=120)
             polar.readable.wait(timeout=120)
             if lost or polar.unreadable:
                 self._answer(503, {"error": "ServerError"})
                 return
+            self._answer(200, then if slow else self._customer(polar))
+
+        def _customer(self, polar: PolarState) -> dict[str, object]:
             active = polar.known and not polar.ended
             subscriptions = [polar.subscription()] if active else []
-            self._answer(200, {"id": "customer-1", "active_subscriptions": subscriptions})
+            return {"id": "customer-1", "active_subscriptions": subscriptions}
 
         def do_PATCH(self) -> None:
             polar = self._subscriber()
