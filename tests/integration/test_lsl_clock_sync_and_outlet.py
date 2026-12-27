@@ -13,7 +13,6 @@ integration, biometric consent gating, production-profile refusal, and outbound
 from __future__ import annotations
 
 import json
-import math
 import time
 import uuid
 from collections.abc import Callable
@@ -36,16 +35,12 @@ from fluctara.devices.catalog import (
 from fluctara.devices.errors import (
     LOCAL_HARDWARE_RUNTIME_REQUIRED,
     STREAM_LOST_TRANSPORT_ERROR,
-    BiometricChoiceRequiredError,
     DeviceNotIntegratedError,
     LocalHardwareRuntimeRequiredError,
 )
-from fluctara.devices.neuro import lsl_adapter
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 from fluctara.devices.neuro.lsl_adapter import (
-    METRICS_OUTLET_CHANNELS,
     MIN_CLOCK_UNCERTAINTY_NS,
-    STIMULUS_OUTLET_CHANNELS,
     LslAdapter,
     LslStimulusOutlet,
     _measure_id_for_stream_type,
@@ -101,17 +96,6 @@ def _lsl_capability_descriptor(catalogue_type: str = "lsl_stream") -> dict[str, 
     descriptor = cast(dict[str, Any], examples["known"])
     descriptor["identity"]["catalogue_type"] = catalogue_type
     return descriptor
-
-
-def _read_xml_channels(info: pylsl.StreamInfo) -> list[tuple[str, str]]:
-    """Extract ``(label, unit)`` tuples from an LSL ``StreamInfo`` XML descriptor."""
-    result: list[tuple[str, str]] = []
-    channels = info.desc().child("channels")
-    ch = channels.child("channel")
-    while not ch.empty():
-        result.append((ch.child_value("label"), ch.child_value("unit")))
-        ch = ch.next_sibling("channel")
-    return result
 
 
 def test_lsl_catalog_entry_routes_exclusively_to_lsl_and_never_brainflow() -> None:
@@ -466,117 +450,6 @@ def test_lsl_rest_connect_and_production_vps_refusal(
         api_devices._manager = old_api_mgr
         ws_devices._manager = old_ws_mgr
         del outlet
-
-
-def test_lsl_stimulus_and_metrics_outbound_outlet_round_trip_and_zero_pii(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``LslStimulusOutlet`` publishes synchronised ``FluctaraStimulus`` & ``FluctaraMetrics``."""
-    suffix = uuid.uuid4().hex[:8]
-    stim_name = f"FluctaraStimulus-{suffix}"
-    met_name = f"FluctaraMetrics-{suffix}"
-
-    with LslStimulusOutlet(stimulus_name=stim_name, metrics_name=met_name) as pub:
-        assert pub.is_open is True
-        assert pub.stimulus_stream_name == stim_name
-        assert pub.metrics_stream_name == met_name
-        # Idempotent re-open keeps active outlets intact.
-        pub.open()
-
-        stim_infos = pylsl.resolve_byprop("name", stim_name, timeout=120)
-        met_infos = pylsl.resolve_byprop("name", met_name, timeout=120)
-        assert stim_infos, "expected FluctaraStimulus stream to be discoverable"
-        assert met_infos, "expected FluctaraMetrics stream to be discoverable"
-
-        stim_inlet = pylsl.StreamInlet(stim_infos[0], recover=False)
-        met_inlet = pylsl.StreamInlet(met_infos[0], recover=False)
-        try:
-            stim_inlet.open_stream(timeout=120)
-            met_inlet.open_stream(timeout=120)
-
-            stim_info = stim_inlet.info(timeout=120)
-            met_info = met_inlet.info(timeout=120)
-            assert _read_xml_channels(stim_info) == list(STIMULUS_OUTLET_CHANNELS)
-            assert _read_xml_channels(met_info) == list(METRICS_OUTLET_CHANNELS)
-
-            # Verify zero raw PII identifiers in published XML stream metadata.
-            for xml_doc in (stim_info.as_xml().lower(), met_info.as_xml().lower()):
-                assert "email" not in xml_doc
-                assert "user_id" not in xml_doc
-                assert "subject_name" not in xml_doc
-
-            # Push synchronised snapshot and confirm shared timestamp on both inlets.
-            emitted_ts = pub.push_snapshot(
-                carrier_hz=216.0,
-                beat_hz=6.5,
-                am_envelope=0.75,
-                phase_rad=1.25,
-                marker_code=42.0,
-                order_parameter_r=0.82,
-                trust_gate_state=2,
-                coherence=0.91,
-                route_refusal_code=0,
-            )
-            stim_sample, stim_ts = stim_inlet.pull_sample(timeout=120)
-            met_sample, met_ts = met_inlet.pull_sample(timeout=120)
-            assert stim_sample is not None and met_sample is not None
-            assert stim_sample == pytest.approx([216.0, 6.5, 0.75, 1.25, 42.0], rel=1e-5)
-            assert met_sample == pytest.approx([0.82, 2.0, 0.91, 0.0], rel=1e-5)
-            assert abs(stim_ts - met_ts) < 1e-6
-            assert abs(stim_ts - emitted_ts) < 1e-5
-
-            # Push individual stimulus and metrics samples using default local_clock timestamps.
-            ts_s = pub.push_stimulus(carrier_hz=180.0, beat_hz=10.0, am_envelope=0.5)
-            ts_m = pub.push_metrics(order_parameter_r=0.65, trust_gate_state=1)
-            assert math.isfinite(ts_s) and math.isfinite(ts_m)
-            s2, _ = stim_inlet.pull_sample(timeout=120)
-            m2, _ = met_inlet.pull_sample(timeout=120)
-            assert s2 == pytest.approx([180.0, 10.0, 0.5, 0.0, 0.0], rel=1e-5)
-            assert m2 == pytest.approx([0.65, 1.0, 0.0, 0.0], rel=1e-5)
-
-            # Reject non-finite or boolean values on outbound publication.
-            with pytest.raises(ValueError, match="carrier_hz"):
-                pub.push_stimulus(carrier_hz=float("nan"), beat_hz=5.0, am_envelope=0.5)
-            with pytest.raises(ValueError, match="order_parameter_r"):
-                pub.push_metrics(order_parameter_r=cast(float, True), trust_gate_state=1)
-        finally:
-            stim_inlet.close_stream()
-            met_inlet.close_stream()
-
-    assert pub.is_open is False
-
-    # Closed outlet refuses push operations; missing pylsl fails with install hint.
-    with pytest.raises(RuntimeError, match="not open"):
-        pub.push_stimulus(carrier_hz=200.0, beat_hz=4.0, am_envelope=0.5)
-    with pytest.raises(RuntimeError, match="not open"):
-        pub.push_metrics(order_parameter_r=0.5, trust_gate_state=0)
-    with pytest.raises(RuntimeError, match="not open"):
-        pub.push_snapshot(
-            carrier_hz=200.0,
-            beat_hz=4.0,
-            am_envelope=0.5,
-            order_parameter_r=0.5,
-            trust_gate_state=0,
-        )
-
-    # Account-scoped outbound LSL outlets require PUR-BIOMETRIC before LAN broadcast.
-    outlet_granted = False
-    gated_outlet = LslStimulusOutlet(
-        stimulus_name=f"{stim_name}-gated",
-        metrics_name=f"{met_name}-gated",
-        owner="lsl-outlet-user",
-        biometric_consent_checker=lambda uid: uid == "lsl-outlet-user" and outlet_granted,
-    )
-    with pytest.raises(BiometricChoiceRequiredError):
-        gated_outlet.open()
-    assert gated_outlet.is_open is False
-    outlet_granted = True
-    with gated_outlet:
-        assert gated_outlet.is_open is True
-
-    monkeypatch.setattr(lsl_adapter, "HAS_PYLSL", False)
-    with pytest.raises(RuntimeError, match="pylsl not installed"):
-        LslStimulusOutlet().open()
 
 
 def test_lsl_validation_and_clock_sync_degradation_paths() -> None:

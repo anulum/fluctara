@@ -12,11 +12,12 @@ from __future__ import annotations
 from importlib.util import find_spec
 from pathlib import Path
 
+from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
 from fluctara.devices.neuro import lsl_adapter, lsl_markers
 
 
 def test_missing_pylsl_refuses_inlets(tmp_path: Path) -> None:
-    """Neither kind of inlet should claim a connection without the optional driver."""
+    """Both inlets and the paired outlet must refuse a missing driver."""
     import numpy
 
     from tests.device_frame_installation import run_frame_script
@@ -40,3 +41,12 @@ if __name__ == "__main__":
         inlet.disconnect()
         assert not inlet.is_connected
         assert not inlet.is_streaming
+
+    publisher = lsl_adapter.LslStimulusOutlet()
+    try:
+        publisher.open()
+    except RuntimeError as exc:
+        assert str(exc) == f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}"
+    else:
+        raise AssertionError("The outlet accepted a missing driver")
+    assert not publisher.is_open

@@ -27,7 +27,7 @@ its bound marks itself disconnected and reports the loss once. Outbound
 :class:`LslStimulusOutlet` publishes synchronised ``FluctaraStimulus`` and
 ``FluctaraMetrics`` streams on the local LAN (no raw identity fields, though
 ``FluctaraMetrics`` carries biometric-derived ``coherence`` and
-``order_parameter_r``; account-scoped callers must hold ``PUR-BIOMETRIC``).
+``order_parameter_r``; account-scoped callers must hold ``PUR-BIOMETRIC`` for each publication).
 """
 
 from __future__ import annotations
@@ -45,7 +45,6 @@ from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.errors import (
     STREAM_LOST_STALLED,
     STREAM_LOST_TRANSPORT_ERROR,
-    BiometricChoiceRequiredError,
     LocalHardwareRuntimeRequiredError,
 )
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
@@ -63,6 +62,9 @@ from fluctara.devices.neuro.lsl_frames import (
     LslChunkSink,
     build_lsl_chunk_frame,
 )
+from fluctara.devices.neuro.lsl_outlet import METRICS_OUTLET_CHANNELS as METRICS_OUTLET_CHANNELS
+from fluctara.devices.neuro.lsl_outlet import STIMULUS_OUTLET_CHANNELS as STIMULUS_OUTLET_CHANNELS
+from fluctara.devices.neuro.lsl_outlet import LslStimulusOutlet as LslStimulusOutlet
 from fluctara.devices.neuro.lsl_runtime import HAS_PYLSL as HAS_PYLSL
 from fluctara.devices.neuro.lsl_runtime import TRANSPORT_ERRORS
 from fluctara.devices.neuro.lsl_runtime import pylsl as pylsl
@@ -86,35 +88,12 @@ _POLL_INTERVAL_S = 0.01
 _PULL_TIMEOUT_S = 0.0
 #: Default seconds a regular-rate stream may stay silent before it counts as stalled.
 _DEFAULT_STALL_TIMEOUT_S = 2.0
-#: Channel specification for the outbound ``FluctaraStimulus`` LSL stream.
-STIMULUS_OUTLET_CHANNELS: tuple[tuple[str, str], ...] = (
-    ("carrier_hz", "Hz"),
-    ("beat_hz", "Hz"),
-    ("am_envelope", "1"),
-    ("phase_rad", "rad"),
-    ("marker_code", "1"),
-)
-
-#: Channel specification for the outbound ``FluctaraMetrics`` LSL stream (zero raw PII).
-METRICS_OUTLET_CHANNELS: tuple[tuple[str, str], ...] = (
-    ("order_parameter_r", "1"),
-    ("trust_gate_state", "1"),
-    ("coherence", "1"),
-    ("route_refusal_code", "1"),
-)
 
 
 def _measure_id_for_stream_type(stream_type: str) -> tuple[str, str]:
     """Return a canonical ``(measure_id, unit_ucum)`` pair for an LSL stream type."""
     measure_id, unit_ucum, _scale = resolve_lsl_modality_and_unit(stream_type)
     return (measure_id, unit_ucum)
-
-
-def _finite_float(value: float, name: str) -> float:
-    """Validate that an outbound LSL numeric sample field is finite."""
-    if isinstance(value, bool) or not math.isfinite(float(value)):
-        raise ValueError(f"{name} must be a finite number")
-    return float(value)
 
 
 class LslAdapter:
@@ -433,283 +412,6 @@ class LslAdapter:
                 )
             stopped.wait(_POLL_INTERVAL_S)
         return None
-
-
-class LslStimulusOutlet:
-    """Opt-in local-runtime LSL publisher emitting ``FluctaraStimulus`` and ``FluctaraMetrics``.
-
-    Publishes two synchronised LSL streams on the local LAN for research rigs
-    (LabRecorder, PsychoPy, BCI2000) strictly on a user-local runtime. LSL
-    outlets are discoverable by any host on the local network: although the
-    streams omit raw identity fields (no email, user ID or raw traces),
-    ``FluctaraMetrics`` carries biometric-derived session metrics
-    (``coherence`` and ``order_parameter_r``). When wired for an authenticated
-    account, pass ``owner`` and ``biometric_consent_checker`` so :meth:`open`
-    enforces an active ``PUR-BIOMETRIC`` grant before broadcasting on the LAN:
-
-    - ``FluctaraStimulus``: ``carrier_hz``, ``beat_hz``, ``am_envelope``,
-      ``phase_rad``, ``marker_code``.
-    - ``FluctaraMetrics``: ``order_parameter_r``, ``trust_gate_state``
-      (``0`` off / ``1`` hold / ``2`` admit), ``coherence``, ``route_refusal_code``.
-    """
-
-    def __init__(
-        self,
-        *,
-        stimulus_name: str = "FluctaraStimulus",
-        metrics_name: str = "FluctaraMetrics",
-        nominal_srate: float = 0.0,
-        source_prefix: str = "fluctara-local",
-        owner: str | None = None,
-        biometric_consent_checker: Callable[[str], bool] | None = None,
-    ) -> None:
-        """Configure stream names, rate and optional ``PUR-BIOMETRIC`` consent check."""
-        if not stimulus_name or not metrics_name:
-            raise ValueError("LSL outlet stream names must be non-empty")
-        if not (math.isfinite(nominal_srate) and nominal_srate >= 0.0):
-            raise ValueError("nominal_srate must be finite and non-negative")
-        self._stimulus_name = stimulus_name
-        self._metrics_name = metrics_name
-        self._nominal_srate = float(nominal_srate)
-        self._owner = owner
-        self._biometric_consent_checker = biometric_consent_checker
-        session_tag = uuid4().hex[:8]
-        self._stimulus_source_id = f"{source_prefix}-stimulus-{session_tag}"
-        self._metrics_source_id = f"{source_prefix}-metrics-{session_tag}"
-        self._stimulus_outlet: Any = None
-        self._metrics_outlet: Any = None
-
-    @property
-    def is_open(self) -> bool:
-        """Return whether both outbound LSL outlets are currently active."""
-        return self._stimulus_outlet is not None and self._metrics_outlet is not None
-
-    @property
-    def stimulus_stream_name(self) -> str:
-        """Return the published stimulus stream name."""
-        return self._stimulus_name
-
-    @property
-    def metrics_stream_name(self) -> str:
-        """Return the published metrics stream name."""
-        return self._metrics_name
-
-    def open(self) -> None:
-        """Create the ``FluctaraStimulus`` and ``FluctaraMetrics`` LSL outlets locally.
-
-        Raises
-        ------
-        LocalHardwareRuntimeRequiredError
-            If invoked under the hosted production profile.
-        BiometricChoiceRequiredError
-            If ``owner`` and ``biometric_consent_checker`` are configured and
-            the account lacks an active ``PUR-BIOMETRIC`` grant.
-        RuntimeError
-            If ``pylsl`` is unavailable in this environment.
-        """
-        if not local_hardware_transports_enabled():
-            raise LocalHardwareRuntimeRequiredError()
-        if (
-            self._biometric_consent_checker is not None
-            and self._owner is not None
-            and not self._biometric_consent_checker(self._owner)
-        ):
-            raise BiometricChoiceRequiredError()
-        if not HAS_PYLSL:
-            raise RuntimeError(f"pylsl not installed. {INSTALL_DEVICE_PACKAGES}")
-        if self.is_open:
-            return
-        self._stimulus_outlet = _create_lsl_outlet(
-            name=self._stimulus_name,
-            stream_type="Stimulus",
-            channels=STIMULUS_OUTLET_CHANNELS,
-            nominal_srate=self._nominal_srate,
-            source_id=self._stimulus_source_id,
-        )
-        self._metrics_outlet = _create_lsl_outlet(
-            name=self._metrics_name,
-            stream_type="Metrics",
-            channels=METRICS_OUTLET_CHANNELS,
-            nominal_srate=self._nominal_srate,
-            source_id=self._metrics_source_id,
-        )
-
-    def close(self) -> None:
-        """Release both outbound LSL outlets cleanly."""
-        self._stimulus_outlet = None
-        self._metrics_outlet = None
-
-    def __enter__(self) -> LslStimulusOutlet:
-        """Open the outbound LSL outlets for context-managed research sessions."""
-        self.open()
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        """Close both outbound LSL outlets on context exit."""
-        self.close()
-
-    def push_stimulus(
-        self,
-        *,
-        carrier_hz: float,
-        beat_hz: float,
-        am_envelope: float,
-        phase_rad: float = 0.0,
-        marker_code: float = 0.0,
-        timestamp: float | None = None,
-    ) -> float:
-        """Push one synchronised stimulus & marker sample on ``FluctaraStimulus``.
-
-        Parameters
-        ----------
-        carrier_hz : float
-            Carrier frequency in hertz.
-        beat_hz : float
-            Beat frequency in hertz.
-        am_envelope : float
-            Amplitude envelope at the stimulus timestamp.
-        phase_rad : float
-            Stimulus phase in radians.
-        marker_code : float
-            Event identifier sent with the stimulus.
-        timestamp : float | None
-            Acquisition time associated with the sample.
-
-        Returns
-        -------
-        float
-            The LSL clock timestamp (seconds) stamped on the emitted sample.
-
-        Raises
-        ------
-        RuntimeError
-            The stimulus outlet has not been opened.
-        """
-        if self._stimulus_outlet is None:
-            raise RuntimeError("LslStimulusOutlet is not open")
-        sample = [
-            _finite_float(carrier_hz, "carrier_hz"),
-            _finite_float(beat_hz, "beat_hz"),
-            _finite_float(am_envelope, "am_envelope"),
-            _finite_float(phase_rad, "phase_rad"),
-            _finite_float(marker_code, "marker_code"),
-        ]
-        ts = (
-            float(pylsl.local_clock())
-            if timestamp is None
-            else _finite_float(timestamp, "timestamp")
-        )
-        self._stimulus_outlet.push_sample(sample, ts)
-        return ts
-
-    def push_metrics(
-        self,
-        *,
-        order_parameter_r: float,
-        trust_gate_state: int,
-        coherence: float = 0.0,
-        route_refusal_code: int = 0,
-        timestamp: float | None = None,
-    ) -> float:
-        """Push one non-PII session metrics sample on ``FluctaraMetrics``.
-
-        Parameters
-        ----------
-        order_parameter_r : float
-            Phase synchronisation order parameter.
-        trust_gate_state : int
-            Current admission state of the trust check.
-        coherence : float
-            Coherence estimate at the time of the update.
-        route_refusal_code : int
-            Reason a route was refused for this metrics update.
-        timestamp : float | None
-            Acquisition time associated with the sample.
-
-        Returns
-        -------
-        float
-            The LSL clock timestamp (seconds) stamped on the emitted sample.
-
-        Raises
-        ------
-        RuntimeError
-            The metrics outlet has not been opened.
-        """
-        if self._metrics_outlet is None:
-            raise RuntimeError("LslStimulusOutlet is not open")
-        sample = [
-            _finite_float(order_parameter_r, "order_parameter_r"),
-            _finite_float(float(trust_gate_state), "trust_gate_state"),
-            _finite_float(coherence, "coherence"),
-            _finite_float(float(route_refusal_code), "route_refusal_code"),
-        ]
-        ts = (
-            float(pylsl.local_clock())
-            if timestamp is None
-            else _finite_float(timestamp, "timestamp")
-        )
-        self._metrics_outlet.push_sample(sample, ts)
-        return ts
-
-    def push_snapshot(
-        self,
-        *,
-        carrier_hz: float,
-        beat_hz: float,
-        am_envelope: float,
-        order_parameter_r: float,
-        trust_gate_state: int,
-        phase_rad: float = 0.0,
-        marker_code: float = 0.0,
-        coherence: float = 0.0,
-        route_refusal_code: int = 0,
-    ) -> float:
-        """Push synchronised stimulus and metrics samples sharing one LSL timestamp."""
-        if not self.is_open:
-            raise RuntimeError("LslStimulusOutlet is not open")
-        ts = float(pylsl.local_clock())
-        self.push_stimulus(
-            carrier_hz=carrier_hz,
-            beat_hz=beat_hz,
-            am_envelope=am_envelope,
-            phase_rad=phase_rad,
-            marker_code=marker_code,
-            timestamp=ts,
-        )
-        self.push_metrics(
-            order_parameter_r=order_parameter_r,
-            trust_gate_state=trust_gate_state,
-            coherence=coherence,
-            route_refusal_code=route_refusal_code,
-            timestamp=ts,
-        )
-        return ts
-
-
-def _create_lsl_outlet(
-    *,
-    name: str,
-    stream_type: str,
-    channels: tuple[tuple[str, str], ...],
-    nominal_srate: float,
-    source_id: str,
-) -> Any:
-    """Construct a ``pylsl.StreamOutlet`` with explicit channel labels and UCUM units."""
-    info = pylsl.StreamInfo(
-        name,
-        stream_type,
-        len(channels),
-        nominal_srate,
-        pylsl.cf_float32,
-        source_id,
-    )
-    xml_channels = info.desc().append_child("channels")
-    for label, unit in channels:
-        ch = xml_channels.append_child("channel")
-        ch.append_child_value("label", label)
-        ch.append_child_value("unit", unit)
-    return pylsl.StreamOutlet(info)
 
 
 def _to_channel_major(chunk: list[list[float]]) -> list[list[float]]:
