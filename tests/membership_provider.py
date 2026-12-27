@@ -35,6 +35,8 @@ class PolarState:
     scheduled: bool = False
     ended: bool = False
     outage: bool = False
+    #: A checkout that opens is paid at once, as one that the customer finishes elsewhere.
+    buys: bool = False
     subscription_id: str = "sub-1"
     portal: str = PORTAL
     product: str = "test-premium"
@@ -91,6 +93,7 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
             if polar.outage:
                 self._answer(500, {"error": "ServerError"})
             elif self.path == "/v1/checkouts/":
+                polar.known = polar.known or polar.buys
                 self._answer(201, {"url": CHECKOUT, "amount": 999, "currency": "chf"})
             elif polar.known:
                 self._answer(201, {"customer_portal_url": polar.portal})
