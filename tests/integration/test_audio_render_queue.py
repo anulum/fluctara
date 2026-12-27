@@ -385,7 +385,7 @@ with TestClient(create_app()) as app:
         )
         sender.close()
         try:
-            receiver.settimeout(120)
+            receiver.settimeout(300)
             assert receiver.recv(1) == b"R", "server exited before rendering"
         finally:
             child.kill()

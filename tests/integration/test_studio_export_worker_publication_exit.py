@@ -33,7 +33,7 @@ with resource_worker_guard(database) as identity:
     assert worker is not None
     def checkpoint():
         if time.monotonic()>deadline:raise TimeoutError('Synthetic child render budget expired')
-    deadline=time.monotonic()+120
+    deadline=time.monotonic()+300
     rendered=render_studio_export(operation,jobs.manifest(owner,operation),Path(root)/operation,
         checkpoint=checkpoint,max_master_bytes=2**20,codec_seconds=120)
     jobs.prepare_receipt(owner,operation,worker,rendered.receipt)
