@@ -354,16 +354,19 @@ class DataDictionary:
 
     @classmethod
     def generate(cls, data_types: list[DataType]) -> dict[str, Any]:
-        """Return the dictionary of the requested types (all of them for ``ALL``)."""
-        variables: dict[str, dict[str, dict[str, str]]] = {}
+        """Return an independent copy of the selected variables, or every type for ALL."""
         if DataType.ALL in data_types:
-            variables = dict(_DATA_DICTIONARY)
+            selected = _DATA_DICTIONARY
         else:
-            variables = {
+            selected = {
                 item.value: _DATA_DICTIONARY[item.value]
                 for item in data_types
                 if item.value in _DATA_DICTIONARY
             }
+        variables = {
+            kind: {name: details.copy() for name, details in fields.items()}
+            for kind, fields in selected.items()
+        }
         return {
             "title": "Fluctara Research Data Dictionary",
             "version": "1.0",

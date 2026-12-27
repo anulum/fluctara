@@ -289,6 +289,11 @@ A grant belongs to the exact pair of participant and study IDs. Colons in
 either ID are literal characters. Granting consent for another pair cannot
 restore records withheld after a withdrawal.
 
+With `include_data_dictionary` enabled, the ZIP contains the same variable
+definitions in `data_dictionary.json` and `data_dictionary.csv`. Python
+callers can annotate the result of `DataDictionary.generate([DataType.ALL])`.
+Those edits do not affect later exports or other accounts.
+
 In Python, omit `participant_ids` or use `None` to export all eligible
 participants. An empty list raises `ResearchExportRefusal` before the
 service creates a ZIP or logs an export.
