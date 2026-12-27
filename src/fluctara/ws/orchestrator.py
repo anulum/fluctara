@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
+from fluctara.api.v1.loop_plan import end_rules_with_plan
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
@@ -96,6 +97,7 @@ def _tick(orch: SessionOrchestrator, user_id: str, msg: dict[str, Any]) -> dict[
         refusal = biometric_choice_refusal_reason(user_id)
         if refusal is not None:
             return biometric_choice_required_frame(refusal)
+    end_rules_with_plan(user_id, orch.coordinator)
     try:
         event = orch.tick(data)
     except CgmReadingRejected:

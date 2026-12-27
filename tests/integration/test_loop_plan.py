@@ -86,12 +86,16 @@ def test_a_running_loop_ends_with_its_plan(member: TestClient, tmp_path: Path, p
     ended = tmp_path / "ended"
     ended.mkdir()
     assert member.post("/api/v1/closedloop/start").status_code == 200
+    coordinator = get_coordinator(ACCOUNT)
     with _socket(member, path) as socket:
         accepted = _read(socket, path)["type"]
         with own_billing(ended):  # the store of an account whose membership is over
             refused = _read_until(socket, path, lambda answer: answer["type"] == "error")
             assert not get_coordinator(ACCOUNT).is_running
             assert _read(socket, path)["type"] == accepted
+    # A guided session keeps this coordinator and may start it later, without the paid rules.
+    assert get_coordinator(ACCOUNT) is coordinator
+    assert not coordinator.status()["has_loop"]
     assert (refused["code"], refused["feature"]) == ("membership_required", "tab:biofeedback")
 
 
@@ -122,12 +126,51 @@ def test_a_guided_session_keeps_no_rules_of_an_ended_plan(
     assert coordinator.is_running
 
 
+@pytest.mark.parametrize("over_socket", [True, False])
+def test_the_readings_of_a_guided_session_ask_for_the_plan(
+    member: TestClient, tmp_path: Path, over_socket: bool
+) -> None:
+    """The rules end with the plan also when nothing but the session feeds the loop."""
+    join_plan(ACCOUNT)
+    ended = tmp_path / "ended"
+    ended.mkdir()
+    session = {"goal": "relax", "baseline_duration_s": 10.0}
+    assert member.post("/api/v1/orchestrator/start", json=session).status_code == 200
+    assert member.post("/api/v1/closedloop/start").status_code == 200
+    coordinator = get_coordinator(ACCOUNT)
+    paid_run = coordinator.command_generation
+
+    with _socket(member, "/ws/orchestrator") as socket:
+
+        def tick_until(reached: Callable[[], bool]) -> str:
+            hang = time.monotonic() + HANG_S
+            while time.monotonic() < hang:
+                if over_socket:
+                    socket.send_json({"action": "tick", "data": {}})
+                    state = str(socket.receive_json()["state"])
+                else:
+                    state = str(member.post("/api/v1/orchestrator/tick", json={}).json()["state"])
+                if reached():
+                    return state
+                time.sleep(0.1)
+            raise AssertionError("the session never came to the expected state")
+
+        tick_until(lambda: coordinator.command_generation != paid_run)
+        assert coordinator.status()["has_loop"]
+        with own_billing(ended):
+            assert tick_until(lambda: not coordinator.status()["has_loop"]) == "adapting"
+    assert coordinator.is_running
+    assert member.post("/api/v1/orchestrator/abort").status_code == 200
+
+
 def test_a_store_that_cannot_be_read_does_not_end_a_loop(
     member: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The question fails once, the readings go on, and the plan is asked for again."""
     path = "/ws/closedloop"
     join_plan(ACCOUNT)
+    ended = tmp_path / "ended"
+    ended.mkdir()
     assert member.post("/api/v1/closedloop/start").status_code == 200
     with (
         closing(sqlite3.connect(tmp_path / "billing.db")) as store,
@@ -139,7 +182,10 @@ def test_a_store_that_cannot_be_read_does_not_end_a_loop(
         store.execute("ALTER TABLE set_aside RENAME TO subscriptions")
         store.commit()
         assert [_read(socket, path)["type"] for _ in range(20)] == ["ingested"] * 20
-    assert get_coordinator(ACCOUNT).is_running
+        assert get_coordinator(ACCOUNT).is_running
+        with own_billing(ended):
+            refused = _read_until(socket, path, lambda answer: answer["type"] == "error")
+    assert refused["code"] == "membership_required"
 
 
 def test_no_reading_waits_for_a_silent_provider(member: TestClient, tmp_path: Path) -> None:

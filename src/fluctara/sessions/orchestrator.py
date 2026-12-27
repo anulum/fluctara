@@ -30,7 +30,7 @@ from typing import Any
 from sqlalchemy.exc import SQLAlchemyError
 
 from fluctara.biometrics.processing import LEGACY_EEG_SAMPLE_RATE_HZ, declared_eeg_rate
-from fluctara.closedloop.coordinator import eeg_stream_key
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator, eeg_stream_key
 from fluctara.db.field_seal import PHISealError
 from fluctara.logging import get_logger
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
@@ -186,6 +186,11 @@ class SessionOrchestrator:
     def session_id(self) -> str | None:
         """Return the active session's identifier, or ``None`` when idle."""
         return self._session_id
+
+    @property
+    def coordinator(self) -> ClosedLoopCoordinator | None:
+        """Return the loop coordinator that this session drives, or ``None`` without one."""
+        return self._coordinator
 
     def configure(self, **kwargs: Any) -> None:
         """Inject subsystem references.

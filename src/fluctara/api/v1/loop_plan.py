@@ -12,7 +12,8 @@ Readings reach the loop over two sockets and may come many times a second, so
 :func:`loop_refusal` asks again at most every ten seconds and beside the readings: none of
 them waits for the payment provider. A guided session runs the same coordinator without this
 plan and is never refused here. When it takes over the coordinator of a paid loop, it keeps the
-rule engine of that loop only as long as the plan lasts.
+rule engine of that loop only as long as the plan lasts: its own readings ask through
+:func:`end_rules_with_plan`.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from weakref import WeakKeyDictionary
 
 from fluctara.api.v1.plan_access import account_tier, plan_refusal, refusal_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
-from fluctara.closedloop.provider import discard_coordinator, get_coordinator
+from fluctara.closedloop.provider import get_coordinator
 from fluctara.platform.paid_routes import PAID_ROUTES
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,41 @@ def _last_answer(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, 
     return None
 
 
+def _stop_unpaid(user_id: str, coordinator: ClosedLoopCoordinator) -> dict[str, str] | None:
+    """Take the rules of an ended plan from a coordinator, and stop the run the plan opened."""
+    if not coordinator.is_running:
+        return None
+    answer = _last_answer(user_id, coordinator)
+    if answer is None or answer["code"] != "membership_required":
+        return None
+    with _lock:
+        run = _runs.pop(coordinator, None)
+    # Whoever starts this coordinator next must not find the rules that the plan had opened.
+    coordinator.remove_rules()
+    if run is not None and run.generation != coordinator.command_generation:
+        # A guided session runs the coordinator now. It goes on as on every other plan.
+        return None
+    coordinator.stop()
+    return answer
+
+
+def end_rules_with_plan(user_id: str, coordinator: ClosedLoopCoordinator | None) -> None:
+    """Ask for the plan behind the rules that a guided session has taken over from a paid loop.
+
+    The session itself is open on every plan: it goes on and is told nothing. A paid loop that
+    was started over the session ends here as it does on its own sockets.
+
+    Parameters
+    ----------
+    user_id : str
+        Account whose guided session has received a reading.
+    coordinator : ClosedLoopCoordinator | None
+        The coordinator that the session drives, or None when it has none.
+    """
+    if coordinator is not None:
+        _stop_unpaid(user_id, coordinator)
+
+
 def loop_refusal(user_id: str) -> dict[str, str] | None:
     """Stop the paid loop of an account whose plan has ended, and say so once.
 
@@ -106,19 +142,4 @@ def loop_refusal(user_id: str) -> dict[str, str] | None:
         The ``membership_required`` error frame when the loop was stopped now, or None
         when the reading may go on, also into a guided session that has taken the loop over.
     """
-    coordinator = get_coordinator(user_id)
-    if not coordinator.is_running:
-        return None
-    answer = _last_answer(user_id, coordinator)
-    if answer is None or answer["code"] != "membership_required":
-        return None
-    with _lock:
-        run = _runs.pop(coordinator, None)
-    if run is not None and run.generation != coordinator.command_generation:
-        # A guided session runs the coordinator now. It goes on as on every other plan.
-        coordinator.remove_rules()
-        return None
-    coordinator.stop()
-    # Nothing may start this run again with the engines that the plan had opened.
-    discard_coordinator(user_id)
-    return answer
+    return _stop_unpaid(user_id, get_coordinator(user_id))
