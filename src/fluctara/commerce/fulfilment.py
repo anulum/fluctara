@@ -58,6 +58,8 @@ from fluctara.db.models import (
 MAX_RETRIES = 5
 # An entry still marked as received after this time belongs to an interrupted delivery.
 INTERRUPTED_AFTER = timedelta(minutes=5)
+# States of an entry that still has to be finished.
+_UNFINISHED = frozenset({JournalState.RECEIVED, JournalState.RETRY, JournalState.DEAD_LETTER})
 
 
 class PurchaseAccessEvents(Protocol):
@@ -276,41 +278,46 @@ class CommerceFulfilment:
         # The payment and the refund of one order can arrive together, so they take turns.
         with self._lock(event.order_id):
             existing = self._event_row(event.event_id)
-            if existing is not None:
-                if existing.payload_sha256 != digest:
-                    raise CommerceConflictError("provider event identity has different bytes")
-                state = JournalState(existing.state)
-                if state is JournalState.RECEIVED:
-                    # The first delivery stopped between the journal entry and its processing,
-                    # so the provider sent the event again: finish it now.
-                    state = self._process_row(existing, event)
-                elif state is JournalState.PROCESSED and event.event_type == "order.paid":
-                    # The first delivery may have stopped before it reached these.
-                    self._apply_waiting_refunds(merchant_id, event.order_id)
-                return WebhookResult(event_id=event.event_id, state=state, duplicate=True)
-            self._validate_binding(merchant_id, event)
-            if self._purchase_access is not None:
-                self._purchase_access.capture_payer(merchant_id, event)
-            now = self._utcnow()
-            journal_event = event.model_copy(update={"customer_email": None})
-            row = CommerceProviderEventRecord(
-                merchant_id=merchant_id,
-                provider="polar",
-                event_id=event.event_id,
-                event_type=event.event_type,
-                order_id=event.order_id,
-                attempt_id=event.attempt_id,
-                payload_sha256=digest,
-                event_json=journal_event.model_dump_json(),
-                state=JournalState.RECEIVED,
-                retry_count=0,
-                last_error="",
-                received_at=now,
+            if existing is not None and existing.payload_sha256 != digest:
+                raise CommerceConflictError("provider event identity has different bytes")
+            row = existing or self._journal_event(merchant_id, event, digest)
+            state = JournalState(row.state)
+            if state is JournalState.RECEIVED:
+                # An entry in this state is new, or its first delivery stopped before it was
+                # processed and the provider sent the event again.
+                state = self._process_row(row, event)
+            if state is JournalState.PROCESSED and event.event_type == "order.paid":
+                # A first delivery may have stopped before it reached these.
+                for refund in self._waiting_refunds(merchant_id, event.order_id):
+                    self._finish_entry(refund, reconcile=False)
+            return WebhookResult(
+                event_id=event.event_id, state=state, duplicate=existing is not None
             )
-            self._db.add(row)
-            self._db.commit()
-            state = self._process_row(row, event)
-            return WebhookResult(event_id=event.event_id, state=state, duplicate=False)
+
+    def _journal_event(
+        self, merchant_id: str, event: ProviderEvent, digest: str
+    ) -> CommerceProviderEventRecord:
+        """Check a new event against its checkout and store it before anything is changed."""
+        self._validate_binding(merchant_id, event)
+        if self._purchase_access is not None:
+            self._purchase_access.capture_payer(merchant_id, event)
+        row = CommerceProviderEventRecord(
+            merchant_id=merchant_id,
+            provider="polar",
+            event_id=event.event_id,
+            event_type=event.event_type,
+            order_id=event.order_id,
+            attempt_id=event.attempt_id,
+            payload_sha256=digest,
+            event_json=event.model_copy(update={"customer_email": None}).model_dump_json(),
+            state=JournalState.RECEIVED,
+            retry_count=0,
+            last_error="",
+            received_at=self._utcnow(),
+        )
+        self._db.add(row)
+        self._db.commit()
+        return row
 
     def recover(self, merchant_id: str, limit: int) -> RecoveryResult:
         """Finish interrupted events, retry transient ones and reconcile dead letters from Polar."""
@@ -341,7 +348,10 @@ class CommerceFulfilment:
                 and self._utc(row.next_retry_at) > now
             ):
                 continue
-            state = self._finish_entry(row, reconcile=row.state == JournalState.DEAD_LETTER)
+            state = self._recover_entry(row, reconcile=row.state == JournalState.DEAD_LETTER)
+            if state is JournalState.PROCESSED and row.event_type == "order.paid":
+                for refund in self._waiting_refunds(merchant_id, row.order_id):
+                    self._recover_entry(refund, reconcile=False)
             if state is JournalState.PROCESSED or state is JournalState.IGNORED:
                 processed += 1
             elif state is JournalState.RETRY:
@@ -414,12 +424,9 @@ class CommerceFulfilment:
                 else:
                     self._purchase_access.revoke_from_refund(row.merchant_id, event)
             self._mark_checkout_succeeded(row.merchant_id, event.provider_checkout_id)
-            state = self._finish(row, JournalState.PROCESSED)
+            return self._finish(row, JournalState.PROCESSED)
         except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
             return self._defer(row, str(exc))
-        if target is PaymentState.CAPTURED:
-            self._apply_waiting_refunds(row.merchant_id, event.order_id)
-        return state
 
     def _recorded_partial_refund(
         self, merchant_id: str, event: ProviderEvent, expected_total: int
@@ -446,13 +453,15 @@ class CommerceFulfilment:
         )
         return True
 
-    def _apply_waiting_refunds(self, merchant_id: str, order_id: str) -> None:
-        """Apply the refunds of an order that arrived before its payment was recorded.
+    def _waiting_refunds(
+        self, merchant_id: str, order_id: str
+    ) -> list[CommerceProviderEventRecord]:
+        """Find the refunds of an order that arrived before its payment was recorded.
 
-        The provider has its answer for them and does not send them again, so without this the
-        buyer would keep the access until an operator finishes the entries.
+        The provider has its answer for them and does not send them again, so whoever finishes
+        the payment has to finish them, or the buyer would keep the access.
         """
-        waiting = (
+        return (
             self._db.query(CommerceProviderEventRecord)
             .filter(
                 CommerceProviderEventRecord.merchant_id == merchant_id,
@@ -465,29 +474,58 @@ class CommerceFulfilment:
             .order_by(CommerceProviderEventRecord.received_at)
             .all()
         )
-        for row in waiting:
-            self._finish_entry(row, reconcile=False)
+
+    def _recover_entry(self, row: CommerceProviderEventRecord, *, reconcile: bool) -> JournalState:
+        """Finish one entry of a recovery without stopping the others.
+
+        A database that refuses even the note about a failure leaves the entry as it was, so
+        the next recovery takes it again.
+        """
+        state = JournalState.DEAD_LETTER if reconcile else JournalState.RETRY
+        try:
+            state = self._finish_entry(row, reconcile=reconcile)
+        except SQLAlchemyError, sqlite3.Error:
+            self._db.rollback()
+        return state
 
     def _finish_entry(self, row: CommerceProviderEventRecord, *, reconcile: bool) -> JournalState:
         """Process one stored entry; an entry that cannot be finished is deferred on its own.
 
         ``reconcile`` asks the provider for the present state of the order instead of the
-        stored event.
+        stored event, before the lock is taken, so that a slow answer holds up no delivery.
+        Another delivery can have finished or deferred the entry since it was chosen. It is
+        therefore read again under the lock, and left alone when it has moved on.
         """
+        tries = row.retry_count
+        event: ProviderEvent | Exception
         try:
             event = ProviderEvent.model_validate_json(row.event_json)
             if reconcile:
                 event = self._provider.get_order(event.provider_order_id)
-            with self._lock(row.order_id):
+        except (CommerceProviderError, ValueError) as exc:
+            event = exc
+        with self._lock(row.order_id):
+            self._db.expire_all()
+            state = JournalState(row.state)
+            if state not in _UNFINISHED or row.retry_count != tries:
+                return state
+            if isinstance(event, Exception):
+                return self._defer(row, self._reason(event))
+            try:
                 return self._process_row(row, event)
-        except (CommerceProviderError, PurchaseAccessError) as exc:
-            self._db.rollback()
-            return self._defer(row, str(exc))
-        except (SQLAlchemyError, sqlite3.Error, ValueError) as exc:
-            # An entry that the database or a contract refuses does not stop the others. The
-            # text of such an error can name values of the customer, so only its kind is kept.
-            self._db.rollback()
-            return self._defer(row, type(exc).__name__)
+            except (PurchaseAccessError, SQLAlchemyError, sqlite3.Error, ValueError) as exc:
+                self._db.rollback()
+                return self._defer(row, self._reason(exc))
+
+    @staticmethod
+    def _reason(exc: Exception) -> str:
+        """Describe a refusal for the journal.
+
+        The text of an error of the database or of a contract can name values of the customer,
+        so only its kind is kept.
+        """
+        spoken = isinstance(exc, (CommerceProviderError, PurchaseAccessError))
+        return str(exc) if spoken else type(exc).__name__
 
     def _defer(self, row: CommerceProviderEventRecord, reason: str) -> JournalState:
         """Record the failure and schedule a retry or move the exhausted event to dead letters."""
