@@ -11,6 +11,9 @@
 :data:`fluctara.platform.paid_routes.PAID_ROUTES`. The sockets ask :func:`plan_frame`
 after they have authenticated. Both read the tier from the same resolution as listening
 admission: a paid period, an operator grant or the Enterprise allowlist.
+
+An answer of the payment provider may take many seconds in an outage, so the questions wait
+in threads of their own (:mod:`fluctara.platform.waiting_threads`).
 """
 
 from __future__ import annotations
@@ -20,7 +23,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, HTTPException
-from fastapi.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection, Request
 
 from fluctara.api.v1.billing import _get_engine
@@ -31,6 +33,7 @@ from fluctara.billing.subscriptions import BillingProviderError
 from fluctara.middleware.auth import enterprise_allowlisted
 from fluctara.platform.membership import PLAN_FEATURES, Tier, get_limits
 from fluctara.platform.paid_routes import paid_feature
+from fluctara.platform.waiting_threads import ask_in_turn
 
 
 def account_tier(user_id: str) -> Tier:
@@ -94,12 +97,12 @@ async def require_plan(connection: HTTPConnection) -> None:
     if feature is None:
         return
     user_id = get_current_user_id(Request(connection.scope))
-    refusal = plan_refusal(feature, await run_in_threadpool(account_tier, user_id))
+    refusal = plan_refusal(feature, await ask_in_turn(user_id, account_tier, user_id))
     if refusal is not None:
         raise HTTPException(402, detail=refusal, headers={"Cache-Control": "no-store"})
 
 
-def visible_since(user_id: str = Depends(get_current_user_id)) -> datetime | None:
+async def visible_since(user_id: str = Depends(get_current_user_id)) -> datetime | None:
     """Return the start of the history that the plan of an account shows.
 
     The window hides older entries of a list. It never deletes them, and exports, single
@@ -117,9 +120,10 @@ def visible_since(user_id: str = Depends(get_current_user_id)) -> datetime | Non
         Aware UTC moment, or None when everything is shown.
     """
     try:
-        days = get_limits(account_tier(user_id)).history_days
+        tier = await ask_in_turn(user_id, account_tier, user_id)
     except HTTPException:
         return None
+    days = get_limits(tier).history_days
     return None if days is None else datetime.now(UTC) - timedelta(days=days)
 
 
@@ -198,6 +202,6 @@ async def plan_frame(socket: HTTPConnection, user_id: str) -> dict[str, str] | N
     feature = paid_feature("WS", path)
     if feature is None:
         raise LookupError(f"{path} is not in the table of paid routes")
-    return await run_in_threadpool(
-        refusal_frame, lambda: plan_refusal(feature, account_tier(user_id))
+    return await ask_in_turn(
+        user_id, refusal_frame, lambda: plan_refusal(feature, account_tier(user_id))
     )

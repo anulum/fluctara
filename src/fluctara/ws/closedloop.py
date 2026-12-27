@@ -22,14 +22,15 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from fluctara.api.v1.device_allowance import SensorSources
 from fluctara.api.v1.loop_plan import loop_refusal, remember_paid_loop
 from fluctara.api.v1.plan_access import plan_frame
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
-from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.auth import biometric_choice_required_frame
+from fluctara.ws.sensor_socket import SensorAccount
+from fluctara.ws.socket_sensors import SocketSensors
 
 router = APIRouter()
 
@@ -373,7 +374,7 @@ def _ingest_refusal(user_id: str, msg: dict[str, Any]) -> dict[str, Any] | None:
 
 
 @router.websocket("/ws/closedloop")
-async def closedloop_stream(ws: WebSocket) -> None:
+async def closedloop_stream(ws: WebSocket, user_id: SensorAccount = None) -> None:
     """Drive the caller's own closed loop, or a demonstration loop; the account owns both.
 
     The coordinator is resolved for every message, so a withdrawn biometric choice, which
@@ -383,13 +384,12 @@ async def closedloop_stream(ws: WebSocket) -> None:
     plan again while it runs (:func:`~fluctara.api.v1.loop_plan.loop_refusal`), so it ends with
     the membership.
     """
-    user_id = await authenticate_ws(ws)
     if user_id is None:
         return
 
     demo = False
     generation_protocol = False
-    sources = SensorSources(user_id)
+    sources = SocketSensors(user_id)
     try:
         while True:
             msg = await ws.receive_json()
@@ -546,7 +546,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                     except ValidationError, ValueError, TypeError:
                         await ws.send_json({"type": "error", "msg": "invalid signal frame"})
                         continue
-                    unplanned = await _offload(sources.refusal, parsed_frame.source)
+                    unplanned = await sources.refusal_beside(parsed_frame.source)
                     if unplanned is not None:
                         await ws.send_json({**unplanned, "stream_id": parsed_frame.stream_id})
                         continue

@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import socket
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 import uvicorn
@@ -56,6 +57,53 @@ def served(app: FastAPI) -> Iterator[str]:
             assert not thread.is_alive()
 
 
+@asynccontextmanager
+async def serving(app: FastAPI) -> AsyncIterator[str]:
+    """Serve an application on the running event loop, whose threads the test can then set.
+
+    Parameters
+    ----------
+    app : FastAPI
+        Application that is built already; its lifespan is not run.
+
+    Yields
+    ------
+    str
+        Address without a path, for example ``ws://127.0.0.1:43210``.
+    """
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_config=None))
+        running = asyncio.create_task(server.serve([listener]))
+        try:
+            async with asyncio.timeout(HANG_S):
+                while not server.started:
+                    await asyncio.sleep(0.01)
+            yield f"ws://127.0.0.1:{listener.getsockname()[1]}"
+        finally:
+            server.should_exit = True
+            await running
+
+
+def socket_url(address: str, account: str, path: str) -> str:
+    """Return the address of a socket with the token of an account.
+
+    Parameters
+    ----------
+    address : str
+        Address from :func:`served` or :func:`serving`.
+    account : str
+        Account that signs in.
+    path : str
+        Path of the socket.
+
+    Returns
+    -------
+    str
+        Address with the token.
+    """
+    return f"{address}{path}?token={create_token(account, get_auth_secret())}"
+
+
 def open_socket(address: str, account: str, path: str) -> ClientConnection:
     """Open one socket of an account.
 
@@ -73,8 +121,7 @@ def open_socket(address: str, account: str, path: str) -> ClientConnection:
     ClientConnection
         Open connection; use it as a context manager.
     """
-    token = create_token(account, get_auth_secret())
-    return connect(f"{address}{path}?token={token}", open_timeout=HANG_S)
+    return connect(socket_url(address, account, path), open_timeout=HANG_S)
 
 
 def answer(connection: ClientConnection) -> dict[str, Any]:

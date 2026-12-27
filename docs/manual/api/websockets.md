@@ -48,6 +48,21 @@ frame. `start` with `demo: true` is open. A frame `membership_unavailable`
 with close code 1013 means that the plan could not be confirmed; try again
 later.
 
+## Number of sensor sockets
+
+An account may hold 20 sockets of `/ws/devices` and `/ws/closedloop` open at a
+time, counted together. The web client opens at most two in a tab, and one
+socket carries all sensors of its tab. One more socket receives this frame and
+closes with 1013:
+
+``` json
+{"type": "error", "code": "socket_limit_reached", "limit": 20, "msg": "..."}
+```
+
+`msg` is a sentence for the person. A place is free again when a socket has
+closed and its devices are disconnected. The server counts in its own process;
+a deployment with several processes allows 20 in each.
+
 ## Compatibility sockets
 
 The compatibility sockets retain settings by signed-in account and

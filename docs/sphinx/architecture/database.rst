@@ -661,6 +661,13 @@ without ``QueuePool`` sizing parameters or WAL, whereas file-backed SQLite URLs
 (including ordinary filenames containing substrings such as ``mode=memory``) and
 PostgreSQL URLs keep ``QueuePool`` with the configured pool limits.
 
+Calls that may wait long have 32 threads of their own
+(``fluctara.platform.waiting_threads``): connecting and disconnecting a device over
+``/ws/devices``, the first frame of a sensor, and the plan check of the paid routes, the
+paid sockets and the history lists. While they wait for a device or for the payment
+provider, the request threads stay free. Of the plan checks of one account eight wait at
+a time; the next ones take turns.
+
 The ``/health`` route runs on the worker threadpool (``def health``) rather than the
 asyncio event loop, and ``fluctara.ops.service_health.database_state`` probes
 ``QueuePool``-backed engines over a dedicated single-use ``NullPool`` connection

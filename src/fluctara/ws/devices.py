@@ -14,7 +14,6 @@ import contextlib
 import json
 import logging
 import math
-from queue import Queue
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
@@ -27,11 +26,11 @@ from fluctara.api.v1.privacy import (
     biometric_choice_refusal_reason,
     device_choice_refusal_reason,
 )
-from fluctara.ws.auth import (
-    authenticate_ws,
-    biometric_choice_required_frame,
-    device_choice_required_frame,
-)
+from fluctara.platform.waiting_threads import run_waiting
+from fluctara.ws.auth import biometric_choice_required_frame, device_choice_required_frame
+from fluctara.ws.device_samples import SampleQueue
+from fluctara.ws.sensor_socket import SensorAccount
+from fluctara.ws.socket_sensors import SocketSensors
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -467,8 +466,17 @@ async def _receive_command(ws: WebSocket) -> dict[str, Any] | None:
     return None
 
 
+def _release_devices(mgr: DeviceOrchestrator, device_ids: set[str]) -> None:
+    """Disconnect the devices of an ended socket that a withdrawal has not disconnected yet."""
+    # The stack calls every step even when one of them fails, and raises the failure after.
+    with contextlib.ExitStack() as steps:
+        for device_id in device_ids:
+            steps.enter_context(contextlib.suppress(KeyError))
+            steps.callback(mgr.disconnect, device_id)
+
+
 @router.websocket("/ws/devices")
-async def devices_stream(ws: WebSocket) -> None:
+async def devices_stream(ws: WebSocket, user_id: SensorAccount = None) -> None:
     """Serve owner-scoped device actions and forward the owner's samples.
 
     Physical device ``connect`` actions require the explicit ``PUR-DEVICE``
@@ -484,24 +492,19 @@ async def devices_stream(ws: WebSocket) -> None:
     coordinator, matching ``/ws/closedloop``). Server-generated synthetic
     devices (``synthetic_eeg``, ``synthetic_hr``) need no ``PUR-DEVICE`` choice.
     """
-    user_id = await authenticate_ws(ws)
     if user_id is None:
         return
     mgr = await asyncio.to_thread(_lazy_manager)
-    queue: Queue[dict[str, Any]] = Queue(maxsize=100)
+    queue = SampleQueue(maxsize=100)
     mgr.add_listener(queue, owner=user_id)
-    loop = asyncio.get_running_loop()
     owned_device_ids: set[str] = set()
-    sources = SensorSources(user_id)
+    sources = SocketSensors(user_id)
 
     async def _drain_queue() -> None:
         """Recheck ownership because a device can disconnect while its samples wait."""
         while True:
             try:
-                data = await asyncio.wait_for(
-                    loop.run_in_executor(None, queue.get, True, 0.5),
-                    timeout=1.0,
-                )
+                data = await queue.next()
                 if mgr.owner_of(data.get("device_id", "")) == user_id:
                     await ws.send_json({"type": "eeg_data", **data})
             except Exception:
@@ -514,8 +517,8 @@ async def devices_stream(ws: WebSocket) -> None:
             msg = await _receive_command(ws)
             if msg is None:
                 continue
-            # A device, the database or the payment provider may answer slowly.
-            responses, start_drain = await asyncio.to_thread(
+            in_thread = run_waiting if sources.may_wait(msg) else asyncio.to_thread
+            responses, start_drain = await in_thread(
                 _answer_command, mgr, user_id, msg, owned_device_ids, sources
             )
             for response in responses:
@@ -527,7 +530,6 @@ async def devices_stream(ws: WebSocket) -> None:
     finally:
         if drain_task is not None:
             drain_task.cancel()
-        for device_id in tuple(owned_device_ids):
-            with contextlib.suppress(KeyError):
-                mgr.disconnect(device_id)
         mgr.remove_listener(queue)
+        if owned_device_ids:
+            await asyncio.shield(run_waiting(_release_devices, mgr, owned_device_ids))
