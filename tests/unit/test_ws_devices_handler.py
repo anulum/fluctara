@@ -4,106 +4,121 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — WS Devices Handler Unit Tests
-"""Synchronous unit tests for the `/ws/devices` message dispatch.
-
-`_handle_action` is exercised directly (main thread), so every connect /
-disconnect / status branch and the owner-scoping arguments are covered
-deterministically without the WebSocket portal thread."""
+# Fluctara — Device message dispatch
+"""Check synchronous socket decisions and observe the resulting devices and signals."""
 
 from __future__ import annotations
 
+import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
+from queue import Queue
+from typing import Any
 
+import numpy as np
 import pytest
 
 import fluctara.ws.devices as ws_devices
+from fluctara.devices.catalog import DeviceType
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.ws.devices import _handle_action
+from tests.device_choices import device_choices
+from tests.unit._freeeeg32 import freeeeg32_port
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
 
-class _StubManager:
-    """Records the owner-scoped calls `_handle_action` makes."""
-
-    def __init__(self) -> None:
-        self.ids: list[str] = []
-        self.disconnected: list[tuple[str, str | None]] = []
-        self.status_owner: str | None = None
-        self.raise_on_connect: Exception | None = None
-        self.last_connect_kwargs: dict[str, Any] = {}
-
-    def connect(self, **kwargs: Any) -> dict[str, Any]:
-        """Record the connect arguments and return a new device id."""
-        if self.raise_on_connect is not None:
-            raise self.raise_on_connect
-        self.last_connect_kwargs = kwargs
-        did = f"dev{len(self.ids)}"
-        self.ids.append(did)
-        return {"device_id": did, "device_type": "x", "status": "connected"}
-
-    def disconnect(self, device_id: str, owner: str | None = None) -> None:
-        """Remove a recorded device or raise KeyError."""
-        if device_id not in self.ids:
-            raise KeyError(device_id)
-        self.ids.remove(device_id)
-        self.disconnected.append((device_id, owner))
-
-    def status(self, owner: str | None = None) -> dict[str, Any]:
-        """Record the owner and return no connections."""
-        self.status_owner = owner
-        return {"connections": {}}
+@pytest.fixture
+def mgr() -> Iterator[DeviceOrchestrator]:
+    """Use the socket's regular consent-aware manager and release every generator."""
+    ws_devices._manager = None
+    manager = ws_devices._lazy_manager()
+    try:
+        yield manager
+    finally:
+        for device_id in manager.status()["connections"]:
+            manager.disconnect(device_id)
 
 
-def test_connect_returns_connected_and_requests_drain() -> None:
-    """A connect answers connected and asks for the data drain."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
+@pytest.fixture
+def samples(mgr: DeviceOrchestrator) -> Iterator[Queue[dict[str, Any]]]:
+    """Receive the same account-scoped batches as the socket worker."""
+    queue: Queue[dict[str, Any]] = Queue(maxsize=100)
+    mgr.add_listener(queue, owner="alice")
+    try:
+        yield queue
+    finally:
+        mgr.remove_listener(queue)
+
+
+def _readings(samples: Queue[dict[str, Any]], device_id: str) -> Iterator[dict[str, Any]]:
+    """Bound the wait for enough samples from the requested connection."""
+    deadline = time.monotonic() + 10
+    while (remaining := deadline - time.monotonic()) > 0:
+        reading = samples.get(timeout=remaining)
+        assert reading["device_id"] == device_id
+        yield reading
+    raise AssertionError("insufficient signal within ten seconds")
+
+
+def test_connect_returns_connected_and_requests_drain(mgr: DeviceOrchestrator) -> None:
+    """A successful connect binds the new source to the account and requests delivery."""
     owned: set[str] = set()
     responses, start_drain = _handle_action(
         mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned
     )
     assert responses[0]["type"] == "connected"
     assert start_drain is True
-    assert owned == {"dev0"}
-    # the caller identity is threaded through as the device owner
-    assert stub.last_connect_kwargs["owner"] == "alice"
+    device_id = responses[0]["device_id"]
+    assert owned == {device_id}
+    assert mgr.owner_of(device_id) == "alice"
 
 
-def test_connect_with_eeg_frequency_builds_config() -> None:
-    """An EEG frequency becomes the synthetic configuration."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
-    responses, _ = _handle_action(
+def test_connect_with_eeg_frequency_builds_config(
+    mgr: DeviceOrchestrator, samples: Queue[dict[str, Any]]
+) -> None:
+    """The generated EEG peaks at the requested nondefault frequency."""
+    requested = 16.0
+    responses, start_drain = _handle_action(
         mgr,
         "alice",
-        {"action": "connect", "device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0},
+        {"action": "connect", "device_type": "synthetic_eeg", "eeg_frequency_hz": requested},
         set(),
     )
     assert responses[0]["type"] == "connected"
-    assert stub.last_connect_kwargs["eeg_config"] is not None
+    assert start_drain is True
+    readings = _readings(samples, responses[0]["device_id"])
+    first = next(readings)
+    rate = first["sample_rate"]
+    assert rate == 256
+    values: list[float] = list(first["eeg_channels"][0])
+    while len(values) < rate:
+        values.extend(next(readings)["eeg_channels"][0])
+    # Exactly one second of data puts adjacent Fourier bins one hertz apart.
+    spectrum = np.abs(np.fft.rfft(values[:rate]))
+    assert np.argmax(spectrum) == requested
 
 
-def test_connect_with_hr_bpm_builds_config() -> None:
-    """A heart rate becomes the synthetic configuration."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
-    responses, _ = _handle_action(
+def test_connect_with_hr_bpm_builds_config(
+    mgr: DeviceOrchestrator, samples: Queue[dict[str, Any]]
+) -> None:
+    """The requested 120 bpm produces an interval near 500 ms with the generator's jitter."""
+    responses, start_drain = _handle_action(
         mgr,
         "alice",
-        {"action": "connect", "device_type": "synthetic_hr", "hr_bpm": 65.0},
+        {"action": "connect", "device_type": "synthetic_hr", "hr_bpm": 120.0},
         set(),
     )
     assert responses[0]["type"] == "connected"
-    assert stub.last_connect_kwargs["hr_config"] is not None
+    assert start_drain is True
+    readings = _readings(samples, responses[0]["device_id"])
+    first = next(reading for reading in readings if "hr_rr_ms" in reading)
+    assert "eeg_channels" not in first
+    assert 400 < first["hr_rr_ms"] < 600
 
 
-def test_connect_unknown_type_returns_error() -> None:
+def test_connect_unknown_type_returns_error(mgr: DeviceOrchestrator) -> None:
     """An unknown device type answers an error without a drain."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(
         mgr, "alice", {"action": "connect", "device_type": "nope"}, set()
     )
@@ -113,21 +128,16 @@ def test_connect_unknown_type_returns_error() -> None:
 
 
 def test_connect_physical_requires_device_choice_and_discovered_descriptor(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mgr: DeviceOrchestrator, tmp_path: Path
 ) -> None:
     """A physical device requires PUR-DEVICE before checking for a discovery id."""
     from datetime import UTC, datetime, timedelta
 
-    from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
     from fluctara.privacy.registry import notice_version_for
     from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED
 
-    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-    reset_rights_store()
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
     uid = "alice-ws-unit-purpose"
-    try:
+    with device_choices(tmp_path / "rights.db") as choices:
         responses, start_drain = _handle_action(
             mgr,
             uid,
@@ -137,7 +147,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         assert responses == [DEVICE_CHOICE_REQUIRED]
         assert start_drain is False
 
-        get_rights_store().record_grant(
+        choices.record_grant(
             uid,
             "PUR-DEVICE",
             notice_version_for("PUR-DEVICE"),
@@ -158,7 +168,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         assert start_drain is False
 
         # Withdrawing PUR-DEVICE surfaces the coded ``withdrawn`` reason.
-        get_rights_store().record_grant(
+        choices.record_grant(
             uid,
             "PUR-DEVICE",
             notice_version_for("PUR-DEVICE"),
@@ -184,7 +194,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         assert start_drain is False
 
         # An expired PUR-DEVICE grant surfaces ``expired``.
-        get_rights_store().record_grant(
+        choices.record_grant(
             uid,
             "PUR-DEVICE",
             notice_version_for("PUR-DEVICE"),
@@ -221,7 +231,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
             .build([[812.0]], ticks=0, sequence=1)
             .model_dump(mode="json")
         )
-        get_rights_store().record_grant(
+        choices.record_grant(
             uid,
             "PUR-BIOMETRIC",
             notice_version_for("PUR-BIOMETRIC"),
@@ -240,28 +250,33 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         assert responses == [biometric_choice_required_frame("withdrawn")]
         assert responses[0]["reason"] == "withdrawn"
         assert start_drain is False
-    finally:
-        reset_rights_store()
 
 
 def test_disconnect_physical_devices_handles_uninitialised_and_active_manager() -> None:
-    """Withdrawal helper returns 0 when no socket manager exists and delegates when active."""
-    previous = ws_devices._manager
-    try:
-        ws_devices._manager = None
-        assert ws_devices.disconnect_physical_devices("alice") == 0
+    """A withdrawal releases only that account's open serial session."""
+    ws_devices._manager = None
+    assert ws_devices.disconnect_physical_devices("alice") == 0
+    assert ws_devices._manager is None
 
-        orch = DeviceOrchestrator()
-        ws_devices._manager = orch
-        assert ws_devices.disconnect_physical_devices("alice") == 0
-    finally:
-        ws_devices._manager = previous
+    manager = ws_devices._lazy_manager()
+    with freeeeg32_port() as port:
+        connection = manager.connect(DeviceType.FREEEEG32, serial_port=port.path, owner="alice")
+        try:
+            assert port.board.is_prepared()
+            assert ws_devices.disconnect_physical_devices("bob") == 0
+            assert port.board.is_prepared()
+            assert ws_devices.disconnect_physical_devices("alice") == 1
+            assert not port.board.is_prepared()
+            assert manager.owner_of(connection["device_id"]) is None
+            assert ws_devices.disconnect_physical_devices("alice") == 0
+        finally:
+            manager.disconnect_physical("alice")
 
 
-def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> None:
+def test_connect_physical_without_an_adapter_is_refused_before_discovery(
+    mgr: DeviceOrchestrator,
+) -> None:
     """A physical device without an adapter is refused before the descriptor check."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(
         mgr,
         "alice",
@@ -276,63 +291,77 @@ def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> No
     assert start_drain is False
 
 
-def test_connect_physical_without_a_capability_service_is_refused() -> None:
+def test_connect_physical_without_a_capability_service_is_refused(
+    mgr: DeviceOrchestrator, tmp_path: Path
+) -> None:
     """A connectable device and a granted choice do not suffice without the discovery records."""
-    from fluctara.api.v1.privacy import get_rights_store
     from fluctara.privacy.registry import notice_version_for
 
     account = "no-capability-records"
-    get_rights_store().record_grant(
-        account,
-        "PUR-DEVICE",
-        notice_version_for("PUR-DEVICE"),
-        granted=True,
-        decision_code="test.granted",
-    )
-    owned: set[str] = set()
-    responses, start_drain = _handle_action(
-        DeviceOrchestrator(),
-        account,
-        {"action": "connect", "device_type": "muse_2", "discovery_device_id": "device_alpha"},
-        owned,
-    )
+    with device_choices(tmp_path / "rights.db") as choices:
+        choices.record_grant(
+            account,
+            "PUR-DEVICE",
+            notice_version_for("PUR-DEVICE"),
+            granted=True,
+            decision_code="test.granted",
+        )
+        owned: set[str] = set()
+        responses, start_drain = _handle_action(
+            mgr,
+            account,
+            {"action": "connect", "device_type": "muse_2", "discovery_device_id": "device_alpha"},
+            owned,
+        )
     assert responses == [{"type": "error", "msg": "capability service unavailable"}]
     assert start_drain is False
     assert owned == set()
 
 
-def test_connect_manager_error_returns_error() -> None:
-    """A manager error becomes an error answer."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
-    stub.raise_on_connect = ValueError("bad config")
-    responses, start_drain = _handle_action(
-        mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, set()
-    )
-    assert responses[0]["type"] == "error"
-    assert responses[0]["msg"] == "bad config"
-    assert start_drain is False
-
-
-def test_disconnect_owned_device() -> None:
-    """The socket's own device is disconnected with its owner."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
+def test_connect_manager_error_returns_error(mgr: DeviceOrchestrator) -> None:
+    """A local board montage cannot be applied to a generated EEG source."""
     owned: set[str] = set()
-    _handle_action(mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned)
     responses, start_drain = _handle_action(
-        mgr, "alice", {"action": "disconnect", "device_id": "dev0"}, owned
+        mgr,
+        "alice",
+        {
+            "action": "connect",
+            "device_type": "synthetic_eeg",
+            "brainflow_exg_montage": [{"row": 1, "modality": "ecg"}],
+        },
+        owned,
     )
-    assert responses[0] == {"type": "disconnected", "device_id": "dev0"}
+    assert responses == [
+        {"type": "error", "msg": "BrainFlow ExG montage requires a local BrainFlow device"}
+    ]
     assert start_drain is False
-    assert owned == set()
-    assert stub.disconnected == [("dev0", "alice")]
+    assert not owned
+    assert mgr.status() == {"connections": {}}
 
 
-def test_disconnect_unknown_device_returns_error() -> None:
+def test_disconnect_owned_device(mgr: DeviceOrchestrator) -> None:
+    """Only the account that owns the generator can disconnect it."""
+    owned: set[str] = set()
+    responses, _ = _handle_action(
+        mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned
+    )
+    device_id = responses[0]["device_id"]
+    request = {"action": "disconnect", "device_id": device_id}
+    denied, drain = _handle_action(mgr, "bob", request, set())
+    assert denied == [{"type": "error", "msg": f"Not found: {device_id}"}]
+    assert drain is False
+    assert mgr.owner_of(device_id) == "alice"
+    assert owned == {device_id}
+
+    responses, start_drain = _handle_action(mgr, "alice", request, owned)
+    assert responses == [{"type": "disconnected", "device_id": device_id}]
+    assert start_drain is False
+    assert not owned
+    assert mgr.owner_of(device_id) is None
+
+
+def test_disconnect_unknown_device_returns_error(mgr: DeviceOrchestrator) -> None:
     """Disconnecting an unknown device answers not found."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
         mgr, "alice", {"action": "disconnect", "device_id": "ghost"}, set()
     )
@@ -340,20 +369,20 @@ def test_disconnect_unknown_device_returns_error() -> None:
     assert "Not found" in responses[0]["msg"]
 
 
-def test_status_is_owner_scoped() -> None:
-    """Status is requested for the socket's account."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
-    responses, start_drain = _handle_action(mgr, "alice", {"action": "status"}, set())
-    assert responses[0]["type"] == "status"
-    assert start_drain is False
-    assert stub.status_owner == "alice"
+def test_status_is_owner_scoped(mgr: DeviceOrchestrator) -> None:
+    """Two active accounts each see just their own generator."""
+    alice = mgr.connect(DeviceType.SYNTHETIC_EEG, owner="alice")
+    bob = mgr.connect(DeviceType.SYNTHETIC_HR, owner="bob")
+    assert alice["device_id"] != bob["device_id"]
+    for account, connection in (("alice", alice), ("bob", bob)):
+        responses, start_drain = _handle_action(mgr, account, {"action": "status"}, set())
+        assert responses[0]["type"] == "status"
+        assert start_drain is False
+        assert list(responses[0]["connections"]) == [connection["device_id"]]
 
 
-def test_unknown_action_returns_error() -> None:
+def test_unknown_action_returns_error(mgr: DeviceOrchestrator) -> None:
     """An unknown action answers an error."""
-    stub = _StubManager()
-    mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(mgr, "alice", {"action": "bogus"}, set())
     assert responses[0]["type"] == "error"
     assert "Unknown action" in responses[0]["msg"]

@@ -20,20 +20,22 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from brainflow.board_shim import BoardShim
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 import fluctara.api.v1.devices as native_mod
 import fluctara.ws.devices as ws_mod
-from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.device_choices import device_choices
+from tests.integration.device_stream_checks import assert_eeg_sample
 from tests.unit._freeeeg32 import freeeeg32_port
 
 pytestmark = pytest.mark.usefixtures("pro_members")
@@ -44,20 +46,20 @@ _MALLORY = create_token("mallory", _AUTH_SECRET)
 
 @pytest.fixture
 def app_client() -> Iterator[TestClient]:
-    """Return a client with fresh REST and WebSocket orchestrators.
+    """Let each interface create its normal manager and release all devices on exit.
 
-    Afterwards every device either orchestrator still holds is disconnected, so no
-    synthetic generator thread outlives the test, and the previous orchestrators return.
+    The suite restores both module references after the test.
     """
-    previous = native_mod._manager, ws_mod._manager
-    native_mod._manager = DeviceOrchestrator()
-    ws_mod._manager = DeviceOrchestrator()
-    yield TestClient(create_app())
-    for manager in (native_mod._manager, ws_mod._manager):
-        if manager is not None:
-            for device_id in list(manager.status()["connections"]):
-                manager.disconnect(device_id)
-    native_mod._manager, ws_mod._manager = previous
+    native_mod._manager = None
+    ws_mod._manager = None
+    with closing(TestClient(create_app())) as client:
+        try:
+            yield client
+        finally:
+            for manager in (native_mod._manager, ws_mod._manager):
+                if manager is not None:
+                    for device_id in manager.status()["connections"]:
+                        manager.disconnect(device_id)
 
 
 def _auth(client: TestClient, token: str) -> dict[str, str]:
@@ -133,7 +135,15 @@ class TestNativeRestAuthz:
         )
         assert r.status_code == 200
         dev_id = r.json()["device_id"]
-        time.sleep(0.4)
+        deadline = time.monotonic() + 10
+        while True:
+            sample = client.get("/api/v1/devices/data", headers=_auth(client, _ALICE))
+            assert sample.status_code == 200
+            if sample.json()["timestamp"] is not None:
+                break
+            assert time.monotonic() < deadline, "Alice has not received an EEG batch"
+            time.sleep(0.02)
+        assert_eeg_sample(sample.json(), dev_id)
 
         # mallory sees neither the live stream nor the connection —
         # she gets the empty default, not alice's device blob
@@ -153,7 +163,7 @@ class TestNativeRestAuthz:
         r = client.get("/api/v1/devices/status", headers=_auth(client, _ALICE))
         assert dev_id in r.json()["connections"]
         r = client.get("/api/v1/devices/data", headers=_auth(client, _ALICE))
-        assert r.json()["device_id"] == dev_id
+        assert_eeg_sample(r.json(), dev_id)
 
     def test_owner_disconnects_own_device(self, app_client: TestClient) -> None:
         """The owner can disconnect their own device."""
@@ -295,6 +305,35 @@ class TestNativeRestAuthz:
 # ===========================================================================
 
 
+def _connect_eeg(ws: WebSocketTestSession) -> str:
+    """Start a synthetic source and return the ID assigned by the server."""
+    ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
+    reply = ws.receive_json()
+    assert reply["type"] == "connected"
+    device_id = reply["device_id"]
+    assert isinstance(device_id, str) and device_id
+    return device_id
+
+
+def _require_eeg(ws: WebSocketTestSession, device_id: str, count: int) -> None:
+    """Check every batch up to a status reply, including any queued before the request."""
+    deadline = time.monotonic() + 10
+    received = 0
+    while received < count:
+        ws.send_json({"action": "status"})
+        while True:
+            frame = ws.receive_json()
+            assert time.monotonic() < deadline, f"received {received} of {count} EEG batches"
+            if frame["type"] == "status":
+                assert list(frame["connections"]) == [device_id]
+                break
+            assert frame["type"] == "eeg_data"
+            assert_eeg_sample(frame, device_id)
+            received += 1
+        if received < count:
+            time.sleep(0.05)
+
+
 class TestNativeWsAuthz:
     """The device WebSocket confines status, control and data to the socket's account."""
 
@@ -327,35 +366,33 @@ class TestNativeWsAuthz:
             assert alice_dev in resp["connections"]
 
     def test_drain_only_forwards_own_devices(self, app_client: TestClient) -> None:
-        """A socket's data drain forwards only its own account's devices."""
-        client = app_client
-        mgr = ws_mod._manager
-        assert mgr is not None
-        # a foreign (alice-owned) device present in the same manager
-        info = DEVICE_CATALOG[DeviceType.SYNTHETIC_EEG]
-        mgr._connections["alice_dev_ws"] = DeviceConnection(
-            device_info=info, device_id="alice_dev_ws", owner="alice"
-        )
-        with client.websocket_connect(f"/ws/devices?token={_MALLORY}") as m_ws:
-            m_ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
-            resp = m_ws.receive_json()
-            assert resp["type"] == "connected"
-            mine = resp["device_id"]
+        """Two accounts stream at the same time and receive only their own batches."""
+        with (
+            app_client.websocket_connect(f"/ws/devices?token={_ALICE}") as alice,
+            app_client.websocket_connect(f"/ws/devices?token={_MALLORY}") as mallory,
+        ):
+            first = _connect_eeg(alice)
+            second = _connect_eeg(mallory)
+            assert first != second
+            _require_eeg(alice, first, 15)
+            _require_eeg(mallory, second, 15)
 
-            # broadcast several foreign samples into every listener's queue
-            for _ in range(10):
-                mgr._on_device_data(
-                    "alice_dev_ws", {"eeg_channels": [[0.0] * 10], "hr_rr_ms": None}
-                )
-            time.sleep(0.3)
-
-            seen: set[str] = set()
-            for _ in range(15):
-                resp = m_ws.receive_json()
-                if resp["type"] == "eeg_data":
-                    seen.add(resp["device_id"])
-            assert mine in seen  # own stream forwarded (True branch)
-            assert "alice_dev_ws" not in seen  # foreign stream filtered (False branch)
+    def test_drain_drops_samples_queued_before_disconnect(self, app_client: TestClient) -> None:
+        """A second socket must discard readings queued while the first source was active."""
+        url = f"/ws/devices?token={_ALICE}"
+        with app_client.websocket_connect(url) as waiting:
+            # Register this listener without starting its drain.
+            waiting.send_json({"action": "status"})
+            assert waiting.receive_json() == {"type": "status", "connections": {}}
+            with app_client.websocket_connect(url) as source:
+                old = _connect_eeg(source)
+                # Both listeners belong to Alice. Only the source has started reading.
+                _require_eeg(source, old, 1)
+            waiting.send_json({"action": "status"})
+            assert waiting.receive_json() == {"type": "status", "connections": {}}
+            current = _connect_eeg(waiting)
+            assert current != old
+            _require_eeg(waiting, current, 1)
 
     def test_unauthenticated_socket_is_closed(self, app_client: TestClient) -> None:
         """A socket without a token is closed."""
@@ -481,6 +518,12 @@ def serial_endpoint() -> Iterator[tuple[str, BoardShim]]:
 class TestPhysicalConnectThroughDescriptor:
     """The REST and WebSocket paths the app uses for a physical device, end to end."""
 
+    @pytest.fixture(autouse=True, params=["memory", "file"])
+    def _journal(self, request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[None]:
+        """Run grants and withdrawals with both process-local and file-backed coordination."""
+        with device_choices(":memory:" if request.param == "memory" else tmp_path / "rights.db"):
+            yield
+
     def _grant_devices(self, client: TestClient, token: str) -> None:
         """Grant the connected-device purpose for one account."""
         response = client.post(
@@ -567,16 +610,11 @@ class TestPhysicalConnectThroughDescriptor:
     def test_websocket_connects_a_discovered_device(
         self,
         app_client: TestClient,
-        monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         serial_endpoint: tuple[str, BoardShim],
     ) -> None:
         """WebSocket physical connect requires PUR-DEVICE and stops on withdrawal."""
-        from fluctara.api.v1.privacy import reset_rights_store
         from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED, device_choice_required_frame
-
-        monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-        reset_rights_store()
 
         client = app_client
         port, board = serial_endpoint
@@ -586,76 +624,73 @@ class TestPhysicalConnectThroughDescriptor:
             "discovery_device_id": "device_alpha",
             "serial_port": port,
         }
-        try:
-            self._register(client)
-            with client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
-                # Without PUR-DEVICE, physical connect is refused with privacy_choice_required.
-                ws.send_json(request)
-                assert ws.receive_json() == DEVICE_CHOICE_REQUIRED
-                assert not board.is_prepared()
+        self._register(client)
+        with client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
+            # Without PUR-DEVICE, physical connect is refused with privacy_choice_required.
+            ws.send_json(request)
+            assert ws.receive_json() == DEVICE_CHOICE_REQUIRED
+            assert not board.is_prepared()
 
-                # Grant PUR-DEVICE and verify unknown descriptor refusal + valid connect.
-                self._grant_devices(client, _ALICE)
-                # A text flag must never open a discovered device, even with consent.
-                ws.send_json(
-                    {
-                        **request,
-                        "allow_unqualified_device": "false",
-                    }
-                )
-                assert ws.receive_json() == {
-                    "type": "error",
-                    "msg": "Invalid connection field: allow_unqualified_device",
+            # Grant PUR-DEVICE and verify unknown descriptor refusal + valid connect.
+            self._grant_devices(client, _ALICE)
+            # A text flag must never open a discovered device, even with consent.
+            ws.send_json(
+                {
+                    **request,
+                    "allow_unqualified_device": "false",
                 }
-                assert not board.is_prepared()
-                ws.send_json({**request, "discovery_device_id": "device_nope"})
-                assert ws.receive_json()["type"] == "error"
-                ws.send_json({**request, "serial_port": str(tmp_path / "missing")})
-                assert ws.receive_json() == {
-                    "type": "error",
-                    "msg": "The device could not be connected right now. Please try again later.",
-                }
-                ws.send_json({"action": "status"})
-                assert ws.receive_json()["connections"] == {}
-                assert not board.is_prepared()
-                ws.send_json(request)
-                reply = ws.receive_json()
-                assert reply["type"] == "connected"
-                assert reply["qualification"] == "adapter_implemented_unqualified"
-                assert reply["capability_device_id"] == "device_alpha"
-                assert board.is_prepared()
-                physical_id = reply["device_id"]
+            )
+            assert ws.receive_json() == {
+                "type": "error",
+                "msg": "Invalid connection field: allow_unqualified_device",
+            }
+            assert not board.is_prepared()
+            ws.send_json({**request, "discovery_device_id": "device_nope"})
+            assert ws.receive_json()["type"] == "error"
+            ws.send_json({**request, "serial_port": str(tmp_path / "missing")})
+            assert ws.receive_json() == {
+                "type": "error",
+                "msg": "The device could not be connected right now. Please try again later.",
+            }
+            ws.send_json({"action": "status"})
+            assert ws.receive_json()["connections"] == {}
+            assert not board.is_prepared()
+            ws.send_json(request)
+            reply = ws.receive_json()
+            assert reply["type"] == "connected"
+            assert reply["qualification"] == "adapter_implemented_unqualified"
+            assert reply["capability_device_id"] == "device_alpha"
+            assert board.is_prepared()
+            physical_id = reply["device_id"]
 
-                # Connect a synthetic device on the same socket so withdrawal must spare it.
-                ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
+            # Connect a synthetic device on the same socket so withdrawal must spare it.
+            ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
+            syn_reply = ws.receive_json()
+            while syn_reply["type"] != "connected":
                 syn_reply = ws.receive_json()
-                while syn_reply["type"] != "connected":
-                    syn_reply = ws.receive_json()
-                synthetic_id = syn_reply["device_id"]
+            synthetic_id = syn_reply["device_id"]
 
-                # Withdrawing PUR-DEVICE stops the WebSocket manager's physical connection only.
-                withdrawn = client.post(
-                    "/api/v1/privacy/consent/withdraw/PUR-DEVICE",
-                    headers=_auth(client, _ALICE),
-                )
-                assert withdrawn.status_code == 200
-                assert withdrawn.json() == {"withdrawn": True}
-                assert not board.is_prepared()
+            # Withdrawing PUR-DEVICE stops the WebSocket manager's physical connection only.
+            withdrawn = client.post(
+                "/api/v1/privacy/consent/withdraw/PUR-DEVICE",
+                headers=_auth(client, _ALICE),
+            )
+            assert withdrawn.status_code == 200
+            assert withdrawn.json() == {"withdrawn": True}
+            assert not board.is_prepared()
 
-                ws.send_json({"action": "status"})
+            ws.send_json({"action": "status"})
+            status_reply = ws.receive_json()
+            while status_reply["type"] != "status":
                 status_reply = ws.receive_json()
-                while status_reply["type"] != "status":
-                    status_reply = ws.receive_json()
-                assert physical_id not in status_reply["connections"]
-                assert synthetic_id in status_reply["connections"]
+            assert physical_id not in status_reply["connections"]
+            assert synthetic_id in status_reply["connections"]
 
-                # Re-connecting a physical device after withdrawal reports the withdrawn reason.
-                ws.send_json(request)
+            # Re-connecting a physical device after withdrawal reports the withdrawn reason.
+            ws.send_json(request)
+            refused_after = ws.receive_json()
+            while refused_after["type"] == "eeg_data":
                 refused_after = ws.receive_json()
-                while refused_after["type"] == "eeg_data":
-                    refused_after = ws.receive_json()
-                assert refused_after == device_choice_required_frame("withdrawn")
-                assert refused_after["reason"] == "withdrawn"
-                assert not board.is_prepared()
-        finally:
-            reset_rights_store()
+            assert refused_after == device_choice_required_frame("withdrawn")
+            assert refused_after["reason"] == "withdrawn"
+            assert not board.is_prepared()
