@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import Any
@@ -31,6 +30,9 @@ from fluctara.research.bids_nirs import (
     validate_bids_nirs_dataset,
 )
 from fluctara.research.bids_nirs_validation import _entities_follow_order, _parse_entities
+from tests.device_driver_installation import absent_package_folder, check_installation
+
+_DATASET = "bids_nirs_out"
 
 
 def _sample_snirf(
@@ -149,7 +151,7 @@ def test_bids_nirs_export_validation_consent_replacement_and_pii(
     monkeypatch.setenv("FLUCTARA_ENV", "development")
     consented_id = "alice.opt@example.org"
     withdrawn_id = "bob.opt@example.org"
-    out_dir = tmp_path / "bids_nirs_out"
+    out_dir = tmp_path / _DATASET
 
     manifest = export_bids_nirs_dataset(
         [
@@ -185,6 +187,9 @@ def test_bids_nirs_export_validation_consent_replacement_and_pii(
     )
     assert manifest.bids_version == BIDS_SPEC_VERSION
     assert manifest.validation.valid is True
+    # Inspect the same known-good files before introducing any validation faults.
+    check_installation(tmp_path, "absent", __file__, driver="h5py")
+    assert validate_bids_nirs_dataset(out_dir).valid
     assert manifest.excluded_without_consent == 1
     assert len(manifest.exported_subjects) == 1
     assert manifest.telemetry_format == "snirf"
@@ -347,21 +352,6 @@ def test_bids_nirs_export_validation_consent_replacement_and_pii(
     orig_coord = nirs_coord.read_text(encoding="utf-8")
     orig_chan = nirs_chan.read_text(encoding="utf-8")
 
-    # Blocked h5py during validation fails closed across both SNIRF read and PII scan
-    real_import = importlib.import_module
-
-    def _block_h5py(name: str, package: str | None = None) -> Any:
-        if name == "h5py":
-            raise ImportError("blocked h5py during validation")
-        return real_import(name, package)
-
-    monkeypatch.setattr(importlib, "import_module", _block_h5py)
-    r_no_h5 = validate_bids_nirs_dataset(out_dir)
-    monkeypatch.setattr(importlib, "import_module", real_import)
-    assert not r_no_h5.valid
-    assert any("Invalid SNIRF" in e for e in r_no_h5.errors)
-    assert any("could not be scanned" in f for f in r_no_h5.pii_findings)
-
     # Disallowed optodes task- and coordsystem run- filenames fail validation
     bad_opt_file = nirs_json.with_name(f"{nirs_json.name[:-10]}_optodes.tsv")
     bad_coord_file = nirs_json.with_name(f"{nirs_json.name[:-10]}_coordsystem.json")
@@ -436,3 +426,20 @@ def test_bids_nirs_export_validation_consent_replacement_and_pii(
     assert any("Email pattern detected" in f for f in r_pii.pii_findings)
     assert any("Forbidden raw participant identifier" in f for f in r_pii.pii_findings)
     assert any("sub-orphan01" in e and "absent from participants.tsv" in e for e in r_pii.errors)
+
+
+if __name__ == "__main__":
+    dataset = absent_package_folder("h5py") / _DATASET
+    result = validate_bids_nirs_dataset(dataset)
+    assert not result.valid
+    recordings = list(dataset.rglob("*_nirs.snirf"))
+    assert len(recordings) == 3
+    for recording in recordings:
+        assert any(
+            recording.name in error and "Invalid SNIRF" in error and "h5py" in error
+            for error in result.errors
+        )
+        assert any(
+            recording.name in finding and "could not be scanned" in finding and "h5py" in finding
+            for finding in result.pii_findings
+        )

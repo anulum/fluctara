@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import importlib
 import io
 import json
 import math
@@ -18,6 +17,7 @@ import threading
 import time
 import zipfile
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ from fluctara.devices.optical import (
     convert_lsl_samples_to_mbll,
     read_snirf,
 )
+from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import create_app
 from tests.paid_membership import join_plan
@@ -303,9 +304,11 @@ def test_optical_profiles_and_mbll_route_auth_privacy_and_regression(
 def test_optical_bids_nirs_export_route_503_when_h5py_absent(
     optical_client: TestClient,
     temp_root: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """BIDS-NIRS route enforces auth/PUR-BIOMETRIC and returns 503 releasing unit if h5py absent."""
+    """Check authentication and consent, then refuse export without charging the account."""
+    from tests.device_driver_installation import check_installation
+
     anon = TestClient(create_app())
     assert (
         anon.post("/api/v1/optical/bids-nirs-export", json=_valid_bids_nirs_payload()).status_code
@@ -320,20 +323,15 @@ def test_optical_bids_nirs_export_route_503_when_h5py_absent(
     assert _usage() == (0, 0, 0)
 
     _grant_biometric()
-    real_import = importlib.import_module
-
-    def _block_h5py(name: str, package: str | None = None) -> Any:
-        if name == "h5py":
-            raise ImportError("blocked h5py for route 503 test")
-        return real_import(name, package)
-
-    monkeypatch.setattr(importlib, "import_module", _block_h5py)
-    unavailable = optical_client.post(
-        "/api/v1/optical/bids-nirs-export", json=_valid_bids_nirs_payload()
+    check_installation(
+        tmp_path,
+        "absent",
+        __file__,
+        driver="h5py",
+        TMPDIR=str(temp_root),
+        TEMP=str(temp_root),
+        TMP=str(temp_root),
     )
-    monkeypatch.setattr(importlib, "import_module", real_import)
-    assert unavailable.status_code == 503
-    assert "h5py" in unavailable.json()["detail"]
     assert _usage() == (0, 0, 0)
     assert list(temp_root.iterdir()) == []
 
@@ -414,3 +412,26 @@ def test_optical_bids_nirs_export_route_zip_accounting_and_refusals(
         assert "leak@example.org" not in r.json()["detail"]
         assert list(temp_root.iterdir()) == []
     assert _usage() == (0, 0, 1)
+
+
+if __name__ == "__main__":
+    from fluctara.api.v1.optical import get_optical_profiles
+    from tests.device_driver_installation import absent_package_folder
+
+    folder = absent_package_folder("h5py")
+    assert Path(tempfile.gettempdir()).samefile(folder / "staging")
+    assert Path(billing_db_path()).samefile(folder / "billing.db")
+    with closing(TestClient(create_app())) as member:
+        assert len(get_optical_profiles()["profiles"]) == 6
+        assert member.get("/health").status_code == 200
+        assert member.get("/api/v1/optical/profiles").status_code == 401
+        member.headers["Authorization"] = f"Bearer {create_token(_OWNER, get_auth_secret())}"
+        assert member.get("/api/v1/optical/profiles").status_code == 200
+        assert _usage() == (0, 0, 0)
+        unavailable = member.post(
+            "/api/v1/optical/bids-nirs-export", json=_valid_bids_nirs_payload()
+        )
+        assert unavailable.status_code == 503, unavailable.status_code
+        assert "h5py" in unavailable.json()["detail"]
+        assert _usage() == (0, 0, 0)
+    reset_rights_store()

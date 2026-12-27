@@ -12,12 +12,14 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from importlib.metadata import PackageNotFoundError, distribution
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Literal
 
 from tests.device_python import run_device_python
 
-Driver = Literal["bleak", "brainflow", "pylsl"]
+Driver = Literal["bleak", "brainflow", "h5py", "pylsl"]
 INSTALLATIONS = ("absent", "metadata-only", "missing-library", "unversioned")
 
 
@@ -38,6 +40,8 @@ def _search_path(folder: Path, driver: Driver, installation: str) -> str:
                         package.mkdir()
                         for source in item.glob("*.py"):
                             shutil.copyfile(source, package / source.name)
+                    continue
+                if installation == "absent" and item.name == f"{driver}.libs":
                     continue
                 if installation in {"absent", "unversioned"} and item.match(metadata):
                     continue
@@ -68,3 +72,14 @@ def check_installation(
     assert "Exception ignored" not in result.stderr
     assert str(folder) not in result.stderr
     return result.stdout
+
+
+def absent_package_folder(driver: Driver) -> Path:
+    """Verify the child cannot resolve the package or its distribution metadata."""
+    assert sys.argv[1] == "absent"
+    assert find_spec(driver) is None
+    try:
+        distribution(driver)
+    except PackageNotFoundError:
+        return Path(sys.argv[2])
+    raise AssertionError(f"Unexpected distribution metadata for {driver}")

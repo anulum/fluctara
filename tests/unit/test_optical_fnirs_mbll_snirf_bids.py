@@ -12,8 +12,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import math
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +39,7 @@ from fluctara.devices.optical import (
     regress_short_separation,
     write_snirf,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests.device_driver_installation import absent_package_folder, check_installation
 
 
 def _default_snirf_tags(subject_id: str = "raw-subject-1") -> dict[str, str]:
@@ -283,59 +280,9 @@ def test_optical_device_profiles_catalogue_and_lookup() -> None:
         get_optical_device_profile("nonexistent_device")
 
 
-def test_snirf_missing_h5py_refusals_and_create_app_without_h5py(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """create_app() and non-HDF5 optical code work without h5py; SNIRF I/O refuses cleanly."""
-    probe = """
-import sys
-
-class _BlockH5py:
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname == "h5py" or fullname.startswith("h5py."):
-            raise ModuleNotFoundError(f"blocked optional dependency: {fullname}")
-        return None
-
-sys.meta_path.insert(0, _BlockH5py())
-
-from fastapi.testclient import TestClient
-import fluctara.devices.optical
-import fluctara.research.bids_nirs
-import fluctara.api.v1.optical
-from fluctara.server import create_app
-
-app = create_app()
-assert app is not None
-assert len(fluctara.api.v1.optical.get_optical_profiles()["profiles"]) == 6
-client = TestClient(app)
-assert client.get("/health").status_code == 200
-assert client.get("/api/v1/optical/profiles").status_code == 401
-"""
-    proc = subprocess.run(
-        [sys.executable, "-c", probe],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-
-    real_import = importlib.import_module
-
-    def _block_h5py(name: str, package: str | None = None) -> Any:
-        if name == "h5py":
-            raise ImportError("blocked h5py for unit refusal test")
-        return real_import(name, package)
-
-    rec = _sample_snirf()
-    monkeypatch.setattr(importlib, "import_module", _block_h5py)
-    with pytest.raises(SnirfHdf5UnavailableError, match="h5py"):
-        write_snirf(tmp_path / "blocked.snirf", rec)
-    with pytest.raises(SnirfHdf5UnavailableError, match="h5py"):
-        read_snirf(tmp_path / "blocked.snirf")
-    with pytest.raises(SnirfHdf5UnavailableError, match="h5py"):
-        extract_snirf_metadata_strings(tmp_path / "blocked.snirf")
+def test_snirf_file_operations_without_h5py(tmp_path: Path) -> None:
+    """A machine without the HDF5 binding can still construct the optical recording."""
+    check_installation(tmp_path, "absent", __file__, driver="h5py")
 
 
 def test_snirf_metadata_tags_and_constructor_refusals() -> None:
@@ -604,3 +551,15 @@ def test_snirf_v1_1_hdf5_roundtrip_and_corrupt_file_refusals(tmp_path: Path) -> 
     with h5py.File(int_meta, "r+") as h:
         h["nirs/metaDataTags"].create_dataset("NumericTag", data=np.int64(42))
     assert extract_snirf_metadata_strings(int_meta)["NumericTag"] == "42"
+
+
+if __name__ == "__main__":
+    output = absent_package_folder("h5py") / "recording.snirf"
+    recording = _sample_snirf()
+    with pytest.raises(SnirfHdf5UnavailableError, match="h5py"):
+        write_snirf(output, recording)
+    assert not output.exists()
+    with pytest.raises(SnirfHdf5UnavailableError, match="h5py"):
+        read_snirf(output)
+    with pytest.raises(SnirfHdf5UnavailableError, match="h5py"):
+        extract_snirf_metadata_strings(output)
