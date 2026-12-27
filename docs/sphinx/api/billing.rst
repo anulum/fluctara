@@ -248,8 +248,9 @@ running period also ends a subscription:
   returns the money and keeps the subscription. Its own events then announce the
   end. A partial refund, a refund of an earlier period and a refund of an upgrade
   keep access. A change from monthly to yearly payment starts a new period, so a
-  full refund of its order (``subscription_update``) ends the subscription too. When Polar cannot be reached the route answers ``503``, so the
-  event is sent again.
+  full refund of its order (``subscription_update``) ends the subscription too,
+  and a refund of the monthly order before it keeps access. When Polar cannot be
+  reached the route answers ``503``, so the event is sent again.
 - All other events — acknowledged with ``{"action": "ignored"}``.
 
 Each Polar event is audited under its Standard Webhooks message id with the Polar

@@ -208,6 +208,14 @@ def test_a_full_refund_of_the_running_period_ends_the_membership(
         {"billing_reason": "purchase"},
         {"created_at": "2026-11-01T00:00:00Z"},
         {"billing_reason": "subscription_create", "created_at": "2026-11-30T19:00:00Z"},
+        {
+            "billing_reason": "subscription_create",
+            "product": {"recurring_interval": "month"},
+            "subscription": {
+                "current_period_start": "2026-12-01T00:00:00Z",
+                "recurring_interval": "year",
+            },
+        },
     ],
     ids=[
         "partial",
@@ -217,6 +225,7 @@ def test_a_full_refund_of_the_running_period_ends_the_membership(
         "purchase beside a membership",
         "earlier period",
         "monthly order of the day of a change to yearly payment",
+        "monthly order two minutes before a change to yearly payment",
     ],
 )
 def test_every_other_refund_keeps_the_membership(
@@ -233,6 +242,22 @@ def test_a_full_refund_of_a_change_to_yearly_payment_ends_the_membership(member:
     change: dict[str, object] = {
         "billing_reason": "subscription_update",
         "created_at": "2026-12-01T00:00:20Z",
+    }
+    assert _refund(member, change).json()["action"] == "refunded_membership_ended"
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}
+
+
+@pytest.mark.parametrize(("ordered", "running"), [("month", "month"), ("year", "month")])
+def test_a_refund_of_the_same_or_a_longer_interval_ends_the_membership(
+    member: Member, ordered: str, running: str
+) -> None:
+    """A yearly order also paid for the months that a change to monthly payment left."""
+    change: dict[str, object] = {
+        "product": {"recurring_interval": ordered},
+        "subscription": {
+            "current_period_start": "2026-12-01T00:00:00Z",
+            "recurring_interval": running,
+        },
     }
     assert _refund(member, change).json()["action"] == "refunded_membership_ended"
     assert member.client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}

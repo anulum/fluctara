@@ -48,6 +48,8 @@ PLAN_CHANGE_REASON = "subscription_update"
 #: An order is written in one step with the start of the period it pays for, not exactly at
 #: it. Two periods can begin on the same day, so the difference is minutes.
 PERIOD_START_TOLERANCE = timedelta(minutes=5)
+#: Billing intervals of a product and of a subscription, from the shortest to the longest.
+BILLING_INTERVALS = ("day", "week", "month", "year")
 
 
 class PolarWebhookError(RuntimeError):
@@ -212,6 +214,20 @@ def _has_ended(event_type: str, data: Any) -> bool:
     return _attr(data, "status", "") == "canceled" or bool(_attr(data, "ended_at", None))
 
 
+def _paid_a_shorter_interval(data: Any) -> bool:
+    """Whether the order paid for a shorter interval than the subscription has now.
+
+    A change from monthly to yearly payment starts a new period, and an order of its own pays
+    for it. When both follow within minutes, only the interval tells the two orders apart. The
+    other way round the longer order also pays for what follows, so its refund still counts.
+    """
+    order = _attr(_attr(data, "product", None), "recurring_interval", None)
+    running = _attr(_attr(data, "subscription", None), "recurring_interval", None)
+    if order not in BILLING_INTERVALS or running not in BILLING_INTERVALS:
+        return False
+    return BILLING_INTERVALS.index(order) < BILLING_INTERVALS.index(running)
+
+
 def _refunds_the_running_period(data: Any) -> bool:
     """Whether a refunded order paid for the period the subscription is in now.
 
@@ -223,6 +239,8 @@ def _refunds_the_running_period(data: Any) -> bool:
     """
     reason = _attr(data, "billing_reason", "")
     if reason not in PERIOD_BILLING_REASONS | {PLAN_CHANGE_REASON}:
+        return False
+    if _paid_a_shorter_interval(data):
         return False
     changed = reason == PLAN_CHANGE_REASON
     period = _attr(data, "subscription", None)
