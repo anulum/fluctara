@@ -10,13 +10,15 @@
 A companion app registers watches, records sessions and pushes HealthKit samples, all per
 account. Heart rates and RR intervals are biometric. The routes ask for the explicit
 biometric choice before samples are pushed or a session starts, and withdrawing that
-choice drops the samples and sessions (:meth:`AppleWatchBridge.forget_readings`). Daily
-means use the compiled engine when it is installed and the same plain mean otherwise.
+choice drops the samples and sessions (:meth:`AppleWatchBridge.forget_readings`). Session
+and daily means use the compiled engine when available, with an exact sum for
+overflow or cancellation across signs.
 """
 
 from __future__ import annotations
 
 import math
+import statistics
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -51,8 +53,14 @@ def _mean(values: list[float]) -> float:
     if not values:
         return 0.0
     if _HAS_RUST:
-        return float(_rust_mean(values, [1.0] * len(values)))
-    return sum(values) / len(values)
+        result = float(_rust_mean(values, [1.0] * len(values)))
+    else:
+        result = sum(values) / len(values)
+    # A finite sample batch can overflow its intermediate sum or lose a small
+    # remainder when large opposite signs cancel.
+    if not math.isfinite(result) or min(values) < 0.0 < max(values):
+        return statistics.mean(values)
+    return result
 
 
 def _numeric_sample_value(value: Any, field: str) -> float:

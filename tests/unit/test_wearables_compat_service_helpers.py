@@ -5,13 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Wearables Compatibility Service Helper Tests
-"""Direct branch coverage for the pure helpers of the wearables compat service.
-
-The route tests exercise the connected happy paths; these unit tests pin the
-classifier / parser boundaries and the module-level coercers that the routes
-reach only obliquely, so every branch (rest/low/medium/high, unsupported
-provider, reversed date range, empty mean) is asserted directly.
-"""
+"""Check watch summaries, numeric inputs and provider boundaries in the wearables service."""
 
 from __future__ import annotations
 
@@ -20,6 +14,8 @@ import json
 import time
 from datetime import date
 from hashlib import sha256
+from importlib.util import find_spec
+from pathlib import Path
 
 import pytest
 
@@ -33,12 +29,53 @@ from fluctara.devices.wearables_compat_bridges.terra import (
     WebhookConfigurationError,
 )
 from fluctara.webhooks.replay_store import TERRA_PROCESSED_RETENTION_S
+from tests.device_python import device_path_without_engine, run_device_python
 
 
 @pytest.fixture
 def service() -> WearablesCompatibilityService:
     """Return a fresh compatibility service."""
     return WearablesCompatibilityService()
+
+
+_WATCH_DAY = date(2026, 12, 27)
+_WATCH_TIME = "2026-12-27T12:00:00Z"
+
+
+def _check_watch_averages() -> None:
+    """Exercise the session and day summaries using the same pushed samples."""
+    for values, expected in (
+        ([2.0, 4.0], 3.0),
+        ([1e308, 1e308], 1e308),
+        ([1e308, 1e308, -1e308, -1e308], 0.0),
+        ([1e308, 1.0, -1e308], 0.333),
+    ):
+        watch = apple_watch.AppleWatchBridge()
+        user = "watch-summary"
+        device = watch.register_device(user, {"device_id": "companion"})
+        session = watch.start_session(user, device["device_id"], "run")
+        session_id = session["session_id"]
+        assert session["metrics"] == {"heart_rate_avg": None, "hrv_rr_ms_avg": None}
+        for kind, field in (("hr", "hr_bpm"), ("rr", "rr_ms")):
+            receipt = watch.push_data(
+                user, kind, [{field: v, "timestamp": _WATCH_TIME} for v in values]
+            )
+            assert receipt == {"status": "received", "count": len(values)}
+        state = watch.get_session_state(user, session_id)
+        summary = watch.daily_summary(user, _WATCH_DAY)
+        stopped = watch.stop_session(user, session_id)
+        metrics = {"heart_rate_avg": expected, "hrv_rr_ms_avg": expected}
+        assert state["metrics"] == stopped["metrics"] == metrics
+        assert state["sample_count"] == 2 * len(values)
+        assert summary == {
+            "valid": True,
+            "date": _WATCH_DAY.isoformat(),
+            "heart_rate_samples": len(values),
+            "hrv_samples": len(values),
+            **metrics,
+        }
+        json.dumps([state, stopped, summary], allow_nan=False)
+        watch.purge_subject(user)
 
 
 class TestModuleLevelHelpers:
@@ -48,23 +85,22 @@ class TestModuleLevelHelpers:
         """The mean of no values is zero."""
         assert _mean([]) == 0.0
 
-    def test_mean_python_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The pure-Python mean matches the expected value."""
-        # Force the non-accelerated path so the pure-Python branch is covered
-        # even when the Rust engine is installed.
-        monkeypatch.setattr(apple_watch, "_HAS_RUST", False)
-        assert _mean([2.0, 4.0]) == 3.0
+    def test_mean_python_fallback(self, tmp_path: Path) -> None:
+        """Check public summaries in an installation without the native engine."""
+        run_device_python(__file__, pythonpath=device_path_without_engine(tmp_path))
 
     def test_mean_compiled_engine(self) -> None:
-        """An installed native engine computes the same non-empty aggregate."""
+        """Check the same watch sessions with the native engine present."""
         pytest.importorskip("fluctara_engine")
         assert apple_watch._HAS_RUST
-        assert _mean([2.0, 4.0]) == 3.0
+        _check_watch_averages()
 
     @pytest.mark.parametrize("good", ["88", 72, 99.5, "120.5"])
     def test_numeric_sample_value_valid(self, good: str | int | float) -> None:
         """Valid values convert to float."""
-        assert _numeric_sample_value(good, "hr_bpm") == float(good)
+        watch = apple_watch.AppleWatchBridge()
+        watch.push_data("numeric", "hr", [{"hr_bpm": good, "timestamp": _WATCH_TIME}])
+        assert watch.daily_summary("numeric", _WATCH_DAY)["heart_rate_avg"] == float(good)
 
     @pytest.mark.parametrize("bad", ["abc", None, [1], {"x": 1}])
     def test_numeric_sample_value_bad_raises(self, bad: object) -> None:
@@ -139,9 +175,15 @@ class TestProviderAndDateGuards:
 
     def test_canonical_apple_data_type(self, service: WearablesCompatibilityService) -> None:
         """Heart-rate and RR aliases map to canonical names."""
-        assert service.apple_watch._canonical_data_type("hr") == "heart_rate"
-        assert service.apple_watch._canonical_data_type("rr") == "hrv"
-        assert service.apple_watch._canonical_data_type("steps") == "steps"
+        watch = service.apple_watch
+        for kind, value in (("hr", 75), ("rr", 800), ("steps", 100)):
+            watch.push_data("aliases", kind, [{"timestamp": _WATCH_TIME, "value": value}])
+        samples = watch.export_subject("aliases")["apple_samples"]
+        assert {name: batch[0]["value"] for name, batch in samples.items()} == {
+            "heart_rate": 75,
+            "hrv": 800,
+            "steps": 100,
+        }
 
     def test_new_wearable_client_supported(self, service: WearablesCompatibilityService) -> None:
         """Each supported provider selects its actual cloud-client implementation."""
@@ -484,3 +526,9 @@ class TestTerraWebhookFailClosed:
         ).hexdigest()
         result = service.terra.process_webhook(payload, f"t={timestamp},v1={digest}")
         assert result["event_type"] == "ping"
+
+
+if __name__ == "__main__":
+    assert find_spec("fluctara_engine") is None
+    assert not apple_watch._HAS_RUST
+    _check_watch_averages()

@@ -233,6 +233,11 @@ A refusal has status 501 and this body; it names no credential or user value:
 
 Without a connection, Garmin stress and WHOOP strain, the Huawei data routes and the EmotiBit views answer 400, while recovery, sleep and activity return an empty list. Sessions, Terra users and EmotiBit devices of another account answer exactly like missing ones.
 
+**Apple Watch averages.** Session and daily reports use the same mean for
+heart rate and RR intervals. When the sum overflows or the values have
+opposite signs, the service recomputes the mean using an exact sum.
+Missing readings still produce `null` for the corresponding average.
+
 **Apple Watch erasure.** While biometric erasure is pending for the signed-in
 account, watch status, HealthKit sync, session state, session stop and the
 daily summary return HTTP 503 with `consent_cleanup_pending`. Retry after
