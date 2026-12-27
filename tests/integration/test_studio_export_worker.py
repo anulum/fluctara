@@ -52,7 +52,7 @@ class WorkerStores:
 
 @pytest.fixture
 def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[WorkerStores]:
-    """Own isolated Samsung storage and stop the controller before closing stores."""
+    """Own isolated storage and stop the controller before closing stores."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-export-process-key")
     runtime = StudioExportRuntime(
         billing_path=str(tmp_path / "billing.db"),

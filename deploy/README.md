@@ -365,15 +365,15 @@ report.
    monitored inbox and capture the received headers (`Authentication-Results`
    with `dmarc=pass` and `dkim=pass` or `spf=pass`, plus the message ID) into an
    internal evidence file (gitignored, e.g.
-   `docs/internal/seed_send_evidence_<date>.md`).
+   `<private folder>/seed_send_evidence_<date>.md`).
 3. **Readiness report.** Generate the deploy gate report:
 
    ```bash
    FLUCTARA_MAIL_ALLOW_REAL_SEND=true \
    fluctara ops mail-readiness \
-     --seed-evidence docs/internal/seed_send_evidence_<date>.md \
-     --role-mailbox-inventory docs/internal/role_mailbox_inventory_<date>.json \
-     --legal-review docs/internal/legal_compliance_record_<date>.md \
+     --seed-evidence <private folder>/seed_send_evidence_<date>.md \
+     --role-mailbox-inventory <private folder>/role_mailbox_inventory_<date>.json \
+     --legal-review <private folder>/legal_compliance_record_<date>.md \
      --require-real-send-ready \
      --output /var/backups/fluctara/evidence/mail-readiness.json --json
    ```

@@ -129,9 +129,7 @@ def measure_studio_stream_cost(*, repeats: int = 5, frames: int = 48000) -> dict
     return {
         "schema_version": "fluctara.studio-stream-cost.v1",
         "measured_at": datetime.now(UTC).isoformat(),
-        "host_context": (
-            "Shared Samsung workstation; no CPU isolation; production cost acceptance pending"
-        ),
+        "host_context": "Shared workstation; no CPU isolation; production cost acceptance pending",
         "python": platform.python_version(),
         "platform": platform.platform(),
         "host_load_average": os.getloadavg(),

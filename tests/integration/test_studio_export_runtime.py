@@ -22,7 +22,7 @@ from tests.integration.test_studio_export_render import manifest
 
 
 def runtime(tmp_path: Path, **settings: object) -> StudioExportRuntime:
-    """Validate finite operator settings on the test's private Samsung allocation."""
+    """Validate finite operator settings on the test's private allocation."""
     return StudioExportRuntime.model_validate(
         {
             "billing_path": str(tmp_path / "billing.db"),

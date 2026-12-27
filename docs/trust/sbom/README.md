@@ -72,7 +72,7 @@ Dependabot does not update the root Python locks (they are `uv pip compile`
 output it cannot rewrite), and CI's `pip-audit` runs only when a push reaches
 the hosted runners. The locks are therefore maintained by hand:
 
-- **Owner:** the FLUCTARA project manager seat.
+- **Owner:** the maintainers of FLUCTARA.
 - **Same day:** when `pip-audit` reports a finding, locally or in CI, re-run the
   affected lock's recorded command with the fixed version allowed, then audit again.
 - **Before every push:** compare every pin of the repository with the newest

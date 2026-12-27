@@ -43,7 +43,7 @@ def test_complete_local_pipeline_cost(
     export_client : TestClient
         Genuine mounted authentication, SQL, membership and Studio lifecycle.
     tmp_path : Path
-        Private Samsung fixture directory for this observation's metadata.
+        Private fixture directory for this observation's metadata.
     duration : int
         Authored seconds, up to the current default 300-second admission limit.
     format_name : str
@@ -164,7 +164,7 @@ def _observe_complete_pipeline(
         "renderer": job.manifest.renderer.model_dump(mode="json"),
         "media_observations": media,
         "basis": (
-            "Shared Samsung host, no CPU isolation; testclient HTTP, "
+            "Shared host, no CPU isolation; testclient HTTP, "
             "actual native child/codec/custody; no hosted SLA"
         ),
         "duration_seconds": duration,

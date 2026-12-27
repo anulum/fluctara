@@ -217,7 +217,7 @@ values without conversion or a physical-effect assertion.
 Local runtime comparison, 3 October 2026
 ----------------------------------------
 
-These are local wall-time observations from 3 October on a shared Samsung
+These are local wall-time observations from 3 October on a shared
 workstation, Python 3.12.14 and the corrected compiled native kernel. The
 recorded Python wrapper comes from commit
 50822e7c901268ad5be8e2c4d0945d605a5f3555. It is compared with the current

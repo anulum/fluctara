@@ -324,8 +324,8 @@ jobs:
           python-version: "3.14.11"
       - run: pip install --require-hashes -r requirements/ci/requirements-ci-lint-py3.14.txt
       - name: Install taplo 0.10.0 at its pinned checksum
-        # The release publishes no digest; the SHA-256 is the one recorded at first download for the
-        # Tier 0 lint bundle, the same binary every development machine runs.
+        # The release publishes no digest; the SHA-256 is the one recorded at first download, of
+        # the same binary every development machine runs.
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/taplo.gz" \
             https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86_64.gz

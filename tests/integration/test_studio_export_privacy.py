@@ -54,7 +54,7 @@ class PrivacyStores:
 
 @pytest.fixture
 def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PrivacyStores]:
-    """Keep private Samsung custody open until its real worker has confirmed shutdown."""
+    """Keep private custody open until its real worker has confirmed shutdown."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-export-privacy-key")
     runtime = StudioExportRuntime(
         billing_path=str(tmp_path / "billing.db"),

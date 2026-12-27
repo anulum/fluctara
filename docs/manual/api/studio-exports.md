@@ -90,7 +90,7 @@ current source, plus current 640×360, 30 FPS audiovisual output. Median times
 from admission through verified download, decode and controller cleanup were
 2.647 s, 2.265 s and 9.662 s respectively. All nine original PCM hashes matched;
 WAV files were 264644 bytes and audiovisual packages 1432501 bytes. These are
-observations on a shared Intel i5-11600K Samsung workstation, Python 3.12.14,
+observations on a shared Intel i5-11600K workstation, Python 3.12.14,
 without CPU isolation, using the default 256 MiB package ceiling and corrected
 working-space admission. Concurrent load prevents attributing the WAV difference
 to a speedup. They establish neither production capacity nor a duration SLA.

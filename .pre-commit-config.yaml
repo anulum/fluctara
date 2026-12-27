@@ -45,7 +45,7 @@ repos:
   - repo: local
     hooks:
       # taplo has no pinned pre-commit release here; the machines carry the release CI installs
-      # (taplo 0.10.0, the Tier 0 lint bundle), and the hook checks formatting without rewriting.
+      # (taplo 0.10.0), and the hook checks formatting without rewriting.
       - id: taplo
         name: taplo (TOML formatting)
         entry: taplo fmt --check
