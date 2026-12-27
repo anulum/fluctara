@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import time
 
 import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 
@@ -132,12 +132,12 @@ def test_module_performance_budget(client: TestClient) -> None:
         "/api/v1/iaf/quick-estimate?age=35&cognitive_state=memory",
     )
     # Warm the module's lazily-imported route stack once so the budget measures
-    # steady-state latency — not one-time import cost on a cold coverage shard.
+    # a steady request — not one-time import cost on a cold coverage shard.
     for path in paths:
         client.get(path)
     for path in paths:
-        start = time.perf_counter()
-        response = client.get(path)
-        elapsed = time.perf_counter() - start
+        with request_cost() as cost:
+            response = client.get(path)
         assert response.status_code == 200
-        assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+        assert cost.waited_for == [], path
+        assert cost.processor_seconds < budget_s, f"{path} used {cost.processor_seconds:.2f}s"

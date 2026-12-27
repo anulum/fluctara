@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -22,6 +21,7 @@ import fluctara.api.v1.ans as ans_module
 from fluctara.platform.auth import create_token
 from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
 from fluctara.server import _AUTH_SECRET
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 
@@ -267,18 +267,18 @@ def test_module_performance_budget(
     )
     classify = {"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
     # Warm the module's lazily-imported route stack once so the budget measures
-    # steady-state latency — not one-time import cost on a cold coverage shard.
+    # a steady request — not one-time import cost on a cold coverage shard.
     for path in paths:
         client.get(path)
     for path in paths:
-        start = time.perf_counter()
-        response = client.get(path)
-        elapsed = time.perf_counter() - start
+        with request_cost() as cost:
+            response = client.get(path)
         assert response.status_code == 200
-        assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+        assert cost.waited_for == [], path
+        assert cost.processor_seconds < budget_s, f"{path} used {cost.processor_seconds:.2f}s"
     client.post("/api/v1/ans/classify", json=classify)
-    start = time.perf_counter()
-    response = client.post("/api/v1/ans/classify", json=classify)
-    elapsed = time.perf_counter() - start
+    with request_cost() as cost:
+        response = client.post("/api/v1/ans/classify", json=classify)
     assert response.status_code == 200
-    assert elapsed < budget_s, f"classify took {elapsed:.2f}s"
+    assert cost.waited_for == []
+    assert cost.processor_seconds < budget_s, f"classify used {cost.processor_seconds:.2f}s"

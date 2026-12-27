@@ -8,13 +8,12 @@
 """Integration tests for the theta-gamma parity module.
 
 Six dimensions are covered: empty inputs, error handling, negative
-cases, pipeline roundtrips, and wall-clock budget.
+cases, pipeline roundtrips, and processor-time budget.
 """
 
 from __future__ import annotations
 
 import re
-import time
 from collections.abc import Callable
 from datetime import UTC
 
@@ -32,6 +31,7 @@ from fluctara.api.v1.thetagamma import (
 )
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 _SESSION_ID_RE = re.compile(r"^tgc_[0-9a-f]{24}$")
@@ -366,12 +366,12 @@ def test_theta_gamma_protocols_performance_budget(client: TestClient) -> None:
         "/api/v1/theta-gamma/calculate-gamma?theta_freq=6&items=7",
     ]
     # Warm the module's lazily-imported route stack once so the budget measures
-    # steady-state latency — not one-time import cost on a cold coverage shard.
+    # a steady request — not one-time import cost on a cold coverage shard.
     for path in probes:
         client.get(path)
     for path in probes:
-        start = time.perf_counter()
-        response = client.get(path)
-        elapsed = time.perf_counter() - start
+        with request_cost() as cost:
+            response = client.get(path)
         assert response.status_code == 200
-        assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+        assert cost.waited_for == [], path
+        assert cost.processor_seconds < budget_s, f"{path} used {cost.processor_seconds:.2f}s"

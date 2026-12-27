@@ -21,6 +21,7 @@ from fluctara.platform.auth import create_token
 from fluctara.scpn.bridge import StochasticSCPNBridge
 from fluctara.scpn.knowledge import KnowledgeStore
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 pytestmark = pytest.mark.usefixtures("pro_members")
@@ -160,12 +161,14 @@ def test_frequency_routes_finish_within_budget() -> None:
         "/api/v1/scpn/schumann-resonance",
         "/api/v1/scpn/layers/frequency-band",
     )
-    # Warm the routes once so the budget measures steady-state latency, not the
+    # Warm the routes once so the budget measures steady requests, not the
     # one-time import/cache cost on a cold, slow CI runner.
     for path in paths:
         c.get(path)
-    start = time.perf_counter()
-    for path in paths:
-        c.get(path)
-    elapsed = time.perf_counter() - start
-    assert elapsed < perf_budget(3.0), f"frequency routes took {elapsed:.2f}s"
+    with request_cost() as cost:
+        answers = [c.get(path) for path in paths]
+    assert [answer.status_code for answer in answers] == [200, 200, 200]
+    assert cost.waited_for == []
+    assert cost.processor_seconds < perf_budget(3.0), (
+        f"frequency routes used {cost.processor_seconds:.2f}s"
+    )

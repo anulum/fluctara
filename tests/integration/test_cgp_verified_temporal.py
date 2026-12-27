@@ -9,12 +9,12 @@
 
 from __future__ import annotations
 
-import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 
@@ -406,32 +406,35 @@ class TestTemporalPipeline:
         assert isinstance(transits.json()["transits"], list)
 
     def test_temporal_routes_finish_within_budget(self, client: TestClient) -> None:
-        """The temporal routes answer within the time budget."""
-        start = time.perf_counter()
-        client.post(
-            "/api/v1/cgp/temporal/natal-chart",
-            json={
-                "natal_datetime": _iso(NATAL),
-                "latitude": 46.95,
-                "longitude": 7.45,
-                "house_system": "whole_sign",
-            },
+        """The temporal routes answer within the processor-time budget and ask nobody else."""
+        with request_cost() as cost:
+            natal = client.post(
+                "/api/v1/cgp/temporal/natal-chart",
+                json={
+                    "natal_datetime": _iso(NATAL),
+                    "latitude": 46.95,
+                    "longitude": 7.45,
+                    "house_system": "whole_sign",
+                },
+            )
+            returns = client.post(
+                "/api/v1/cgp/temporal/returns",
+                json={
+                    "natal_datetime": _iso(BIRTH),
+                    "scan_days": 366,
+                    "step_hours": 12,
+                },
+            )
+            aspects = client.get(
+                "/api/v1/cgp/temporal/future-aspects",
+                params={
+                    "start_datetime": _iso(START),
+                    "horizon_days": 30,
+                    "step_hours": 12,
+                },
+            )
+        assert [answer.status_code for answer in (natal, returns, aspects)] == [200, 200, 200]
+        assert cost.waited_for == []
+        assert cost.processor_seconds < perf_budget(24.0), (
+            f"temporal routes used {cost.processor_seconds:.2f}s"
         )
-        client.post(
-            "/api/v1/cgp/temporal/returns",
-            json={
-                "natal_datetime": _iso(BIRTH),
-                "scan_days": 366,
-                "step_hours": 12,
-            },
-        )
-        client.get(
-            "/api/v1/cgp/temporal/future-aspects",
-            params={
-                "start_datetime": _iso(START),
-                "horizon_days": 30,
-                "step_hours": 12,
-            },
-        )
-        elapsed = time.perf_counter() - start
-        assert elapsed < perf_budget(24.0), f"temporal routes took {elapsed:.2f}s"

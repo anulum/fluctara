@@ -17,7 +17,7 @@ Covers the six mandatory test dimensions from
 3. Negative cases — wrong types, unknown entries
 4. Pipeline integration — cross-module call chain
 5. Roundtrip — create → read, post → persisted-readback
-6. Performance — wall-clock budget per endpoint
+6. Performance — processor-time budget per endpoint
 
 Route paths are unchanged by the split; the tests double as a
 regression suite for the refactor.
@@ -25,7 +25,6 @@ regression suite for the refactor.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -39,6 +38,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 
@@ -466,12 +466,11 @@ def test_cgm_csv_export_roundtrip() -> None:
 
 
 @pytest.mark.usefixtures("reading_consent")
-def test_split_endpoints_respect_wall_clock_budget() -> None:
-    """Every split endpoint must respond in < 500 ms on warm cache.
+def test_split_endpoints_respect_the_request_budget() -> None:
+    """Every split endpoint answers from a warm cache with 500 ms of processor time.
 
-    The budget is deliberately generous so local CPU jitter does not
-    flake the suite; it still catches a regression that pushes the
-    thin passthroughs into multi-second territory."""
+    None of them asks another service or pauses, so a thin passthrough
+    that starts to compute or to wait for somebody is caught."""
     c = _client()
     budget_s = perf_budget(0.5)
 
@@ -482,19 +481,13 @@ def test_split_endpoints_respect_wall_clock_budget() -> None:
         ("POST", "/api/v1/cgm/adaptation", {"glucose_mg_dl": 95, "trend": "stable"}),
     ]
     # Warm lazily-loaded resources (skyfield ephemeris, catalogue caches) once so
-    # the budget measures steady-state latency on a warm cache — as the docstring
+    # the budget measures a steady request on a warm cache — as the docstring
     # states — not one-time cold-start cost on a slow CI runner.
     for method, path, body in probes:
         c.get(path) if method == "GET" else c.post(path, json=body or {})
     for method, path, body in probes:
-        elapsed_samples = []
-        for _ in range(3):
-            start = time.perf_counter()
+        with request_cost() as cost:
             r = c.get(path) if method == "GET" else c.post(path, json=body or {})
-            elapsed_samples.append(time.perf_counter() - start)
-            assert r.status_code == 200, f"{path} returned {r.status_code}"
-        elapsed = min(elapsed_samples)
-        assert elapsed < budget_s, (
-            f"{path} took {elapsed:.2f}s fastest warm sample "
-            f"(budget {budget_s}s, samples {[round(item, 2) for item in elapsed_samples]})"
-        )
+        assert r.status_code == 200, f"{path} returned {r.status_code}"
+        assert cost.waited_for == [], path
+        assert cost.processor_seconds < budget_s, f"{path} used {cost.processor_seconds:.2f}s"

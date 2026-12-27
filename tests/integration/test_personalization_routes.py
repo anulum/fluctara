@@ -16,7 +16,6 @@ never module state.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -30,6 +29,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 _test_token = create_token("test", _AUTH_SECRET)
@@ -622,14 +622,16 @@ def test_questionnaire_responses_rejects_invalid_limit() -> None:
 def test_questionnaire_responses_finish_within_budget(questionnaire_client: TestClient) -> None:
     """Both authorised reads must succeed within the combined budget."""
     client = questionnaire_client
-    start = time.perf_counter()
-    history = client.get("/api/v1/personalization/questionnaires/responses")
-    battery = client.get("/api/v1/personalization/questionnaires/recommended-battery")
-    elapsed = time.perf_counter() - start
+    with request_cost() as cost:
+        history = client.get("/api/v1/personalization/questionnaires/responses")
+        battery = client.get("/api/v1/personalization/questionnaires/recommended-battery")
     assert history.status_code == battery.status_code == 200
     assert history.json() == {"count": 0, "responses": []}
     assert battery.json()["response_count"] == 0
-    assert elapsed < perf_budget(3.0), f"questionnaire routes took {elapsed:.2f}s"
+    assert cost.waited_for == []
+    assert cost.processor_seconds < perf_budget(3.0), (
+        f"questionnaire routes used {cost.processor_seconds:.2f}s"
+    )
 
 
 _BASE = "/api/v1/personalization"

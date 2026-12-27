@@ -9,14 +9,12 @@
 
 from __future__ import annotations
 
-import time
-from statistics import median
-
 import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 
@@ -191,18 +189,15 @@ def test_module_performance_budget(client: TestClient) -> None:
         "/api/v1/chakra/4/frequency",
     ]
     # Warm the module's lazily-imported route stack once so the budget measures
-    # steady-state latency — not one-time import cost on a cold coverage shard.
+    # a steady request — not one-time import cost on a cold coverage shard.
     for path in probes:
         client.get(path)
     for path in probes:
-        elapsed_samples = []
-        for _ in range(3):
-            start = time.perf_counter()
+        with request_cost() as cost:
             response = client.get(path)
-            elapsed_samples.append(time.perf_counter() - start)
-            assert response.status_code == 200
-        elapsed = median(elapsed_samples)
-        assert elapsed < budget_s, f"{path} median took {elapsed:.2f}s"
+        assert response.status_code == 200
+        assert cost.waited_for == [], path
+        assert cost.processor_seconds < budget_s, f"{path} used {cost.processor_seconds:.2f}s"
 
 
 # ---------------------------------------------------------------------------

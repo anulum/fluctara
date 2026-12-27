@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 
 import pytest
@@ -26,6 +25,7 @@ from scipy import stats
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
+from tests.request_cost_support import request_cost
 from tests.unit._perf_budget import perf_budget
 
 
@@ -148,13 +148,13 @@ def test_module_import_defers_spaceweather_stack(grant_biometrics: Callable[[str
 def test_scan_performance_budget(
     client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
-    """A warm scan answers within the per-request budget."""
+    """A warm scan stays within the processor time of a request and waits for nobody."""
     grant_biometrics("hrv_extras_test")
     budget_s = perf_budget(0.5)
     payload = {"samples": _samples()}
     client.post("/api/v1/hrv/scan", json=payload)
-    start = time.perf_counter()
-    response = client.post("/api/v1/hrv/scan", json=payload)
-    elapsed = time.perf_counter() - start
+    with request_cost() as cost:
+        response = client.post("/api/v1/hrv/scan", json=payload)
     assert response.status_code == 200
-    assert elapsed < budget_s, f"scan took {elapsed:.2f}s"
+    assert cost.waited_for == []
+    assert cost.processor_seconds < budget_s, f"scan used {cost.processor_seconds:.2f}s"
