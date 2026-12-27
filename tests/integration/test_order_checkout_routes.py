@@ -404,9 +404,18 @@ def test_an_entry_that_the_database_refuses_does_not_stop_the_recovery() -> None
         assert (row.state, row.last_error) == ("retry", "OperationalError")
 
 
+def _plan_retry(when: datetime) -> None:
+    """Move the next attempt of the only entry, so that no test depends on two real seconds."""
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).one()
+        row.next_retry_at = when
+        db.commit()
+
+
 def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
     alice = _as("alice")
     order_id, _ = _start(alice)
+    before = datetime.now(UTC)
     result = _signed_post(
         alice,
         _event(
@@ -417,6 +426,7 @@ def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
             total=9999,
         ),
     )
+    after = datetime.now(UTC)
     assert result.status_code == 200
     assert result.json()["state"] == "retry"
     assert alice.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
@@ -424,6 +434,9 @@ def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
     assert events[0]["state"] == "retry"
     assert events[0]["payload_sha256"]
     assert "customer" not in json.dumps(events[0]).lower()
+    planned = datetime.fromisoformat(events[0]["next_retry_at"])
+    assert before <= planned - timedelta(seconds=2) <= after
+    _plan_retry(datetime.now(UTC) + timedelta(hours=1))
     not_due = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
     assert not_due.json() == {
         "examined": 1,
@@ -431,10 +444,7 @@ def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
         "retried": 0,
         "dead_lettered": 0,
     }
-    with _Session() as db:
-        row = db.query(CommerceProviderEventRecord).one()
-        row.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
-        db.commit()
+    _plan_retry(datetime.now(UTC) - timedelta(seconds=1))
     retried = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
     assert retried.json()["retried"] == 1
 
