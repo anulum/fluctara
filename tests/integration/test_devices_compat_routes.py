@@ -13,7 +13,11 @@ are empty, ids are 404, and the catalogue-derived and library routes report real
 
 from __future__ import annotations
 
-from importlib import metadata
+import json
+from collections.abc import Iterator
+from contextlib import closing
+from importlib.metadata import distributions
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,18 +25,20 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devicescompat as devices_module
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.platform.auth import create_token, get_auth_secret
+from tests.device_driver_installation import Driver, check_installation
 
 _BRIDGE = {"integration": "not_integrated", "requirement": devices_module.BRIDGE_REQUIREMENT}
 
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
-    """Return a client authenticated as ``test_user``."""
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
+def client() -> Iterator[TestClient]:
+    """Open a client authenticated as ``test_user`` for these routes."""
+    from fluctara.server import _AUTH_SECRET, create_app
+
+    with closing(TestClient(create_app())) as client:
+        client.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+        yield client
 
 
 def _assert_refused(response: Any) -> None:
@@ -188,21 +194,56 @@ class TestDevicesV3:
             | _BRIDGE
         )
 
-    def test_libraries_status_reports_installed_packages(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An installed package reports its version; a missing one reports not installed."""
+    def test_libraries_status_reports_installed_packages(self, client: TestClient) -> None:
+        """The full application reports the versions in the installed distributions."""
+        response = client.get("/api/v3/devices/libraries/status")
+        assert response.status_code == 200
+        assert response.json() == {"libraries": _installed_libraries()}
 
-        def fake_version(name: str) -> str:
-            """Pretend BrainFlow is installed and bleak is not."""
-            if name == "brainflow":
-                return "9.9.9"
-            raise metadata.PackageNotFoundError(name)
 
-        monkeypatch.setattr(metadata, "version", fake_version)
-        assert client.get("/api/v3/devices/libraries/status").json() == {
-            "libraries": {
-                "brainflow": {"installed": True, "version": "9.9.9"},
-                "bleak": {"installed": False, "version": None},
-            }
+def _installed_libraries() -> dict[str, dict[str, bool | str | None]]:
+    """Read the package records in the parent before isolating either driver."""
+    libraries = {}
+    for name in ("brainflow", "bleak"):
+        package = next(iter(distributions(name=name)), None)
+        libraries[name] = {
+            "installed": package is not None,
+            "version": package.metadata["Version"] if package is not None else None,
         }
+    return libraries
+
+
+@pytest.mark.parametrize("absent", ["bleak", "brainflow"])
+def test_missing_library_leaves_the_other_version_intact(tmp_path: Path, absent: Driver) -> None:
+    """Remove one distribution from the child and compare the other with the parent."""
+    from fluctara.db.engine import sqlite_url_for_path
+
+    expected = _installed_libraries()
+    expected[absent] = {"installed": False, "version": None}
+    output = check_installation(
+        tmp_path,
+        "absent",
+        __file__,
+        driver=absent,
+        timeout=300,
+        FLUCTARA_AUTH_DB_PATH=str(tmp_path / "auth.db"),
+        FLUCTARA_DB_URL=sqlite_url_for_path(tmp_path / "service.db"),
+    )
+    assert json.loads(output) == {"libraries": expected}
+
+
+if __name__ == "__main__":
+    from fastapi import FastAPI
+
+    from fluctara.middleware.auth import AuthMiddleware
+
+    app = FastAPI()
+    app.add_middleware(AuthMiddleware, secret=get_auth_secret())
+    app.include_router(devices_module.router_v3)
+    with TestClient(app) as isolated:
+        url = "/api/v3/devices/libraries/status"
+        assert isolated.get(url).status_code == 401
+        token = create_token("library-reader", get_auth_secret())
+        result = isolated.get(url, headers={"Authorization": f"Bearer {token}"})
+        assert result.status_code == 200
+        print(result.text)

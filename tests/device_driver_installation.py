@@ -18,7 +18,7 @@ from typing import Literal
 
 import coverage
 
-Driver = Literal["brainflow", "pylsl"]
+Driver = Literal["bleak", "brainflow", "pylsl"]
 INSTALLATIONS = ("absent", "metadata-only", "missing-library", "unversioned")
 
 
