@@ -148,8 +148,6 @@
   "src/fluctara/research/bids_nirs.py:export_bids_nirs_dataset": 11,
   "src/fluctara/research/bids_nirs_validation.py:_validate_nirs_companions": 15,
   "src/fluctara/research/bids_nirs_validation.py:_validate_top_level": 11,
-  "src/fluctara/research/bids_validation.py:_scan_for_personal_data": 11,
-  "src/fluctara/research/bids_validation.py:validate_bids_eeg_dataset": 13,
   "src/fluctara/research/brainvision.py:read_brainvision_eeg": 21,
   "src/fluctara/rewards/listening.py:reconcile_time_zone": 15,
   "src/fluctara/safety/flight_recorder.py:verify_flight_record_bundle": 13,

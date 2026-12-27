@@ -19,7 +19,6 @@ import csv
 import json
 import math
 import os
-import re
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -33,19 +32,16 @@ from fluctara.research.bids_model import (
     SUPPORTED_BIDS_SPEC_VERSIONS,
     BidsValidationReport,
 )
-from fluctara.research.bids_multimodal_io import read_bounded_gzip_text
+from fluctara.research.bids_multimodal_io import read_bounded_gzip_text as read_bounded_gzip_text
 from fluctara.research.bids_multimodal_validation import (
     check_physio_and_eyetrack_files,
     extract_official_validator_errors,
     validate_bids_filename_entities,
 )
-from fluctara.research.bids_telemetry import read_telemetry_parquet
+from fluctara.research.bids_privacy import scan_for_personal_data
+from fluctara.research.bids_telemetry import read_telemetry_parquet as read_telemetry_parquet
 from fluctara.research.brainvision import read_brainvision_eeg
 
-_EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
-_PHONE_RE = re.compile(
-    r"(?<!\d)(?:\+\d{1,3}(?:[\s-]\d{2,4}){2,4}|(?:\(?\d{3}\)?[\s-])\d{3}[\s-]\d{4})(?!\d)"
-)
 _REQUIRED_EEG_JSON_KEYS = (
     "TaskName",
     "SamplingFrequency",
@@ -56,7 +52,6 @@ _REQUIRED_EEG_JSON_KEYS = (
 )
 _REQUIRED_CHANNELS_COLS = ("name", "type", "units")
 _REQUIRED_EVENTS_COLS = ("onset", "duration", "trial_type")
-_SCAN_TEXT_SUFFIXES = {".json", ".tsv", ".jsonl", ".vhdr", ".vmrk", ".md"}
 _VERSION_TIMEOUT_S = 15
 _RUN_TIMEOUT_S = 60
 
@@ -406,55 +401,38 @@ def _check_events(root: Path, events_path: Path, errors: list[str], checked: lis
             prev_onset = onset
 
 
-def _scan_for_personal_data(root: Path, forbidden_raw_ids: Sequence[str]) -> list[str]:
-    """Scan every text, gzipped TSV and Parquet file for e-mail, phone and forbidden identifiers.
-
-    Parameters
-    ----------
-    root : Path
-        The dataset root.
-    forbidden_raw_ids : Sequence[str]
-        Raw identifiers that must not appear as a whole token anywhere.
-
-    Returns
-    -------
-    list[str]
-        One finding per pattern and file.
-    """
-    patterns = [
-        re.compile(rf"(?<![A-Za-z0-9]){re.escape(rid)}(?![A-Za-z0-9])")
-        for rid in forbidden_raw_ids
-        if rid.strip()
-    ]
-    findings: list[str] = []
-    for file_path in sorted(root.rglob("*")):
-        if not file_path.is_file():
+def _check_eeg_recordings(
+    root: Path, listed_subjects: set[str], errors: list[str], checked: list[str]
+) -> tuple[bool, bool]:
+    """Check EEG sidecars and their recordings and report whether any use HED."""
+    uses_hed = False
+    eeg_json_files = sorted(root.glob("sub-*/**/eeg/*_eeg.json"))
+    for eeg_json_path in eeg_json_files:
+        rel_json = eeg_json_path.relative_to(root).as_posix()
+        checked.append(rel_json)
+        sub_dir = eeg_json_path.relative_to(root).parts[0]
+        if listed_subjects and sub_dir not in listed_subjects:
+            errors.append(f"Subject directory {sub_dir!r} is absent from participants.tsv.")
+        try:
+            meta = json.loads(eeg_json_path.read_text(encoding="utf-8"))
+        except ValueError:
+            errors.append(f"{rel_json} is not valid JSON.")
             continue
-        rel = file_path.relative_to(root).as_posix()
-        if file_path.suffix in _SCAN_TEXT_SUFFIXES or file_path.name == "README":
-            content = file_path.read_text(encoding="utf-8")
-        elif file_path.name.endswith(".tsv.gz"):
-            try:
-                content = read_bounded_gzip_text(file_path)
-            except ValueError as exc:
-                findings.append(f"Gzipped TSV file {rel} could not be scanned: {exc}")
-                continue
-        elif file_path.suffix == ".parquet":
-            try:
-                _schema, rows = read_telemetry_parquet(file_path)
-            except RuntimeError:
-                findings.append(f"Parquet file {rel} could not be scanned without pyarrow.")
-                continue
-            content = json.dumps(rows, separators=(",", ":"))
-        else:
-            continue
-        if _EMAIL_RE.search(content):
-            findings.append(f"Email pattern detected in {rel}.")
-        if _PHONE_RE.search(content):
-            findings.append(f"Phone pattern detected in {rel}.")
-        if any(pattern.search(content) for pattern in patterns):
-            findings.append(f"Forbidden raw participant identifier leaked into {rel}.")
-    return findings
+        _check_sidecar(meta, rel_json, errors)
+        prefix = eeg_json_path.name[: -len("_eeg.json")]
+        bv_channels = _check_primary_recording(root, eeg_json_path, prefix, errors, checked)
+        _check_channels(
+            root, eeg_json_path.with_name(f"{prefix}_channels.tsv"), bv_channels, errors, checked
+        )
+        events_path = eeg_json_path.with_name(f"{prefix}_events.tsv")
+        _check_events(root, events_path, errors, checked)
+        if events_path.is_file():
+            ev_uses_hed, hed_errors = validate_events_hed_files(
+                events_path, eeg_json_path.with_name(f"{prefix}_events.json")
+            )
+            uses_hed = uses_hed or ev_uses_hed
+            errors.extend(hed_errors)
+    return bool(eeg_json_files), uses_hed
 
 
 def validate_bids_eeg_dataset(
@@ -502,34 +480,7 @@ def validate_bids_eeg_dataset(
     desc = _check_description(root, errors, checked)
     listed_subjects = _check_participants(root, errors, checked)
 
-    uses_hed = False
-    eeg_json_files = sorted(root.glob("sub-*/**/eeg/*_eeg.json"))
-    for eeg_json_path in eeg_json_files:
-        rel_json = eeg_json_path.relative_to(root).as_posix()
-        checked.append(rel_json)
-        sub_dir = eeg_json_path.relative_to(root).parts[0]
-        if listed_subjects and sub_dir not in listed_subjects:
-            errors.append(f"Subject directory {sub_dir!r} is absent from participants.tsv.")
-        try:
-            meta = json.loads(eeg_json_path.read_text(encoding="utf-8"))
-        except ValueError:
-            errors.append(f"{rel_json} is not valid JSON.")
-            continue
-        _check_sidecar(meta, rel_json, errors)
-        prefix = eeg_json_path.name[: -len("_eeg.json")]
-        bv_channels = _check_primary_recording(root, eeg_json_path, prefix, errors, checked)
-        _check_channels(
-            root, eeg_json_path.with_name(f"{prefix}_channels.tsv"), bv_channels, errors, checked
-        )
-        events_path = eeg_json_path.with_name(f"{prefix}_events.tsv")
-        _check_events(root, events_path, errors, checked)
-        if events_path.is_file():
-            ev_uses_hed, hed_errors = validate_events_hed_files(
-                events_path, eeg_json_path.with_name(f"{prefix}_events.json")
-            )
-            uses_hed = uses_hed or ev_uses_hed
-            errors.extend(hed_errors)
-
+    has_eeg, uses_hed = _check_eeg_recordings(root, listed_subjects, errors, checked)
     validate_bids_filename_entities(root, errors)
     physio_count, eyetrack_count, beh_uses_hed = check_physio_and_eyetrack_files(
         root,
@@ -546,7 +497,7 @@ def validate_bids_eeg_dataset(
             "eye-tracking recordings are present, got '1.9.0'."
         )
 
-    if not eeg_json_files:
+    if not has_eeg:
         if not allow_non_eeg_modalities:
             errors.append("Dataset contains no BIDS-EEG '*_eeg.json' sidecar files.")
         elif physio_count == 0 and eyetrack_count == 0:
@@ -559,7 +510,7 @@ def validate_bids_eeg_dataset(
                 "dataset_description.json missing required 'HEDVersion' for HED annotations."
             )
 
-    pii_findings = _scan_for_personal_data(root, forbidden_raw_ids)
+    pii_findings = scan_for_personal_data(root, forbidden_raw_ids)
 
     must_run_official = require_official_validator or (
         os.environ.get("FLUCTARA_BIDS_REQUIRE_OFFICIAL_VALIDATOR", "").strip().lower()
