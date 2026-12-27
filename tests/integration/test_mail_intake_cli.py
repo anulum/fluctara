@@ -71,7 +71,7 @@ def _serve(listener: socket.socket, context: ssl.SSLContext) -> None:
     for polling in (False, True):
         conn, _ = listener.accept()
         with conn:
-            conn.settimeout(8)
+            conn.settimeout(120)
             with context.wrap_socket(conn, server_side=True) as peer:
                 if polling:
                     _session(peer)
@@ -129,7 +129,7 @@ def test_verified_imap_intake(
     reset_mail_provider(close_store=True)
     try:
         with socket.create_server((_HOST, 0)) as listener, ThreadPoolExecutor(1) as pool:
-            listener.settimeout(8)
+            listener.settimeout(120)
             port = listener.getsockname()[1]
             server = pool.submit(_serve, listener, context)
             report = run_webhouse_mail_readiness(

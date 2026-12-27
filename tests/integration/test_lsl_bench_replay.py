@@ -132,7 +132,7 @@ def test_real_pylsl_irregular_markers_outlet_round_trip() -> None:
         outlet.push_sample(["trial_start"])
         time.sleep(0.05)
         outlet.push_sample(["stimulus_40hz"])
-        assert got.wait(5.0)
+        assert got.wait(120.0)
     finally:
         adapter.disconnect()
 

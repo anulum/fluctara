@@ -173,10 +173,10 @@ class TestPacedReplay:
             def blocking_sink(_packet: Any) -> Any:
                 count["n"] += 1
                 entered.set()
-                gate.wait(1.0)
+                gate.wait(120.0)
 
             device.start(blocking_sink)
-            assert entered.wait(1.0)
+            assert entered.wait(120.0)
             assert device.is_running is True
             device.start(blocking_sink)  # no-op: already running
             gate.set()

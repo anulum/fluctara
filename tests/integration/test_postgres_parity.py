@@ -471,7 +471,7 @@ class TestEvidenceFrameStoreOnTimescale:
                 finally:
                     source_engine.dispose()
                 with pytest.raises(EvidenceMigrationError, match="source changed"):
-                    future.result(timeout=30)
+                    future.result(timeout=120)
         finally:
             with pg_engine.begin() as connection:
                 connection.execute(

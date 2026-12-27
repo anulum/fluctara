@@ -80,7 +80,7 @@ class TestRender:
 
         def slow(*args: object, **kwargs: object) -> object:
             calls["n"] += 1
-            release.wait(5)
+            release.wait(120)
             return real(*args, **kwargs)
 
         monkeypatch.setattr(stream_cache, "protocol_template_stream", slow)

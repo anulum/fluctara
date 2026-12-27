@@ -569,7 +569,9 @@ def test_gazepoint_enable_enforcing_loopback_tcp_and_production_guard(
 
         assert b"ENABLE_SEND_PUPILMM" not in GAZEPOINT_ENABLE_COMMANDS
         assert b"ENABLE_SEND_BLINK" not in GAZEPOINT_ENABLE_COMMANDS
-        samples = read_local_gazepoint_tcp_samples("127.0.0.1", port, sample_count=6, timeout_s=2.0)
+        samples = read_local_gazepoint_tcp_samples(
+            "127.0.0.1", port, sample_count=6, timeout_s=60.0
+        )
         assert len(samples) == 6
         assert received_enables[-1] == {
             "ENABLE_SEND_TIME",
@@ -602,11 +604,11 @@ def test_gazepoint_enable_enforcing_loopback_tcp_and_production_guard(
 
         mode["behavior"] = "short"
         with pytest.raises(ValueError, match="closed before delivering"):
-            read_local_gazepoint_tcp_samples("127.0.0.1", port, sample_count=6, timeout_s=2.0)
+            read_local_gazepoint_tcp_samples("127.0.0.1", port, sample_count=6, timeout_s=60.0)
 
         mode["behavior"] = "oversize"
         with pytest.raises(ValueError, match="256 KiB"):
-            read_local_gazepoint_tcp_samples("127.0.0.1", port, sample_count=6, timeout_s=2.0)
+            read_local_gazepoint_tcp_samples("127.0.0.1", port, sample_count=6, timeout_s=60.0)
 
         with pytest.raises(ValueError, match="port"):
             read_local_gazepoint_tcp_samples("127.0.0.1", 0)

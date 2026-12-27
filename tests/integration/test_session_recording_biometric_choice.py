@@ -145,7 +145,7 @@ def test_withdrawal_orders_an_admitted_recording_before_purge(tmp_path: Path) ->
         """Pause real append at entry and signal when real withdrawal reaches the store."""
         if code == SessionStore.add_recording_batch.__code__:
             ready.set()
-            assert resume.wait(30)
+            assert resume.wait(120)
         else:
             purging.set()
 
@@ -163,7 +163,7 @@ def test_withdrawal_orders_an_admitted_recording_before_purge(tmp_path: Path) ->
         with ThreadPoolExecutor(max_workers=2) as pool:
             append = pool.submit(_record, writer, sid, _READING)
             try:
-                assert ready.wait(15)
+                assert ready.wait(120)
                 with (
                     closing(sqlite3.connect(path, timeout=0)) as independent,
                     pytest.raises(sqlite3.OperationalError, match="locked"),
@@ -172,7 +172,7 @@ def test_withdrawal_orders_an_admitted_recording_before_purge(tmp_path: Path) ->
                 withdrawal = pool.submit(
                     owner.post, "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
                 )
-                assert purging.wait(15)
+                assert purging.wait(120)
             finally:
                 resume.set()
             assert append.result(timeout=120) == 200

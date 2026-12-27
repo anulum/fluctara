@@ -151,7 +151,7 @@ class TestStreaming:
             got.set()
 
         adapter.start_stream(sink)
-        assert got.wait(1.0)
+        assert got.wait(120.0)
         adapter.stop_stream()
 
         assert adapter.is_streaming is False

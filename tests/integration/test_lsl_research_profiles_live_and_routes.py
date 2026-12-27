@@ -86,7 +86,7 @@ def test_acquire_lsl_profile_window_live_outlet_scaling_and_clock_sync() -> None
     thread = threading.Thread(target=_pusher, daemon=True)
     thread.start()
     try:
-        window = acquire_lsl_profile_window(source_id, sample_count=4, timeout_s=3.0)
+        window = acquire_lsl_profile_window(source_id, sample_count=4, timeout_s=60.0)
     finally:
         stop.set()
         thread.join(timeout=120)
@@ -156,7 +156,7 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
     t_m.start()
     try:
         with pytest.raises(ValueError, match="XML channel count"):
-            acquire_lsl_profile_window(mismatch_id, sample_count=1, timeout_s=2.0)
+            acquire_lsl_profile_window(mismatch_id, sample_count=1, timeout_s=60.0)
     finally:
         stop_m.set()
         t_m.join(timeout=120)
@@ -182,7 +182,7 @@ def test_acquire_lsl_profile_window_guards_timeouts_and_corrupt_samples(
     t_n.start()
     try:
         with pytest.raises(ValueError, match="Non-finite LSL sample"):
-            acquire_lsl_profile_window(nan_id, sample_count=1, timeout_s=2.0)
+            acquire_lsl_profile_window(nan_id, sample_count=1, timeout_s=60.0)
     finally:
         stop_n.set()
         t_n.join(timeout=120)

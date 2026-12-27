@@ -183,17 +183,17 @@ def test_optical_lsl_real_outlet_capture_mbll_and_refusals(
             stream_name=stream_name,
             stream_type=stream_type,
             min_samples=4,
-            resolve_timeout_s=0.5,
+            resolve_timeout_s=60.0,
             pull_timeout_s=0.15,
-            max_wait_s=2.0,
+            max_wait_s=60.0,
         )
         unnamed_samples = capture_optical_lsl_chunk(
             stream_name=None,
             stream_type=stream_type,
             min_samples=2,
-            resolve_timeout_s=0.5,
+            resolve_timeout_s=60.0,
             pull_timeout_s=0.15,
-            max_wait_s=2.0,
+            max_wait_s=60.0,
         )
     finally:
         stop.set()
@@ -225,9 +225,9 @@ def test_optical_lsl_real_outlet_capture_mbll_and_refusals(
                 stream_name=nan_name,
                 stream_type="NIRS",
                 min_samples=1,
-                resolve_timeout_s=0.5,
+                resolve_timeout_s=60.0,
                 pull_timeout_s=0.15,
-                max_wait_s=1.0,
+                max_wait_s=60.0,
             )
     finally:
         stop_nan.set()

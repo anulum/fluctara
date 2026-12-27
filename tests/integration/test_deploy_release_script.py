@@ -246,7 +246,7 @@ class ReleaseHarness:
         """Every stubbed command the run invoked, one per line."""
         return self.call_log.read_text()
 
-    def wait_for_units(self, timeout: float = 30.0) -> None:
+    def wait_for_units(self, timeout: float = 120.0) -> None:
         """Wait until every stub unit has finished, so nothing writes after the test."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:

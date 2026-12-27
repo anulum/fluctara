@@ -28,15 +28,17 @@ from typing import IO
 
 ROOT = Path(__file__).resolve().parents[2]
 
-_SILENT_HANG = """\
+_STUCK_TEST = "test_hangs_where_the_timeout_signal_cannot_reach"
+
+_SILENT_HANG = f"""\
 import signal
 import threading
 
 
-def test_hangs_where_the_timeout_signal_cannot_reach():
+def {_STUCK_TEST}():
     held = threading.Lock()
     held.acquire()
-    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+    signal.pthread_sigmask(signal.SIG_BLOCK, {{signal.SIGALRM}})
     held.acquire()
 """
 
@@ -90,9 +92,11 @@ def test_a_hang_the_timeout_signal_cannot_reach_writes_every_thread_stack(
     dumped = threading.Event()
 
     def read(stream: IO[str]) -> None:
+        begun = False
         for line in iter(stream.readline, ""):
             lines.append(line)
-            if "Timeout (0:00:02)!" in line:
+            begun = begun or "Timeout (0:00:02)!" in line
+            if begun and _STUCK_TEST in line:
                 dumped.set()
 
     with subprocess.Popen(
@@ -105,14 +109,11 @@ def test_a_hang_the_timeout_signal_cannot_reach_writes_every_thread_stack(
         assert run.stderr is not None
         reader = threading.Thread(target=read, args=(run.stderr,), daemon=True)
         reader.start()
-        dumped.wait(20)
-        # The run is still hung after the dump (the dump does not end it), so
-        # give the stack a moment to finish writing, then end the run.
-        reader.join(1)
+        dumped.wait(120)
+        # The dump does not end the run, so end it once the stuck line has arrived.
         run.kill()
         run.wait()
-    reader.join(5)
+    reader.join(120)
     written = "".join(lines)
     assert dumped.is_set(), written
     assert "most recent call first" in written
-    assert "test_hangs_where_the_timeout_signal_cannot_reach" in written

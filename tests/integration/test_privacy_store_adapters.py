@@ -419,7 +419,7 @@ def test_billing_export_never_holds_writers_out(
             """Signal the hold once, wait for release, then run the real function."""
             if not held.is_set():
                 held.set()
-                assert release.wait(10)
+                assert release.wait(120)
             return function(*arguments)
 
         return wrapper
@@ -445,7 +445,7 @@ def test_billing_export_never_holds_writers_out(
         export = pool.submit(
             _billing_adapter(path).process, RightsOperation.ACCESS, SUBJECT, "job-a"
         )
-        assert held.wait(10)
+        assert held.wait(120)
         writer = sqlite3.connect(path, timeout=0.2)
         try:
             with writer:

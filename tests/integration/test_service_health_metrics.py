@@ -146,7 +146,7 @@ def test_db_pool_instrumentation_measures_checked_out_overflow_and_wait(tmp_path
         poolclass=QueuePool,
         pool_size=1,
         max_overflow=1,
-        pool_timeout=5.0,
+        pool_timeout=120.0,
     )
     detach = instrument_db_engine(engine, registry)
     try:

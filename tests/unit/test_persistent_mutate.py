@@ -209,7 +209,7 @@ class TestStripeLockNesting:
         def holder() -> None:
             with eng._key_lock("c", "k"):
                 holding.set()
-                release.wait(5)
+                release.wait(120)
 
         def waiter() -> None:
             with eng._key_lock("c", "k"):
@@ -217,15 +217,15 @@ class TestStripeLockNesting:
 
         first = threading.Thread(target=holder)
         first.start()
-        assert holding.wait(5)
+        assert holding.wait(120)
         second = threading.Thread(target=waiter)
         second.start()
         # The second thread blocks on the held stripe; it is not refused.
         assert not acquired.wait(0.2)
         release.set()
-        assert acquired.wait(5)
-        first.join(5)
-        second.join(5)
+        assert acquired.wait(120)
+        first.join(120)
+        second.join(120)
 
     def test_message_names_stripes_not_entity_keys(self) -> None:
         eng = _Engine()

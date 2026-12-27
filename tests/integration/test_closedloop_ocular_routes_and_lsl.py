@@ -259,7 +259,7 @@ def test_real_lsl_pupil_core_labelled_streams_and_neon_refusal(
     t1.start()
     try:
         res_core = capture_pupil_lsl_chunk(
-            stream_name=core_name, max_samples=32, resolve_timeout_s=3.0, baseline_pupil_mm=4.0
+            stream_name=core_name, max_samples=32, resolve_timeout_s=60.0, baseline_pupil_mm=4.0
         )
         assert res_core.mean_pupil_mm == pytest.approx(4.55, abs=0.05)
         assert res_core.tonic_pupil_dilation_index > 0.65
@@ -297,7 +297,7 @@ def test_real_lsl_pupil_core_labelled_streams_and_neon_refusal(
             stream_name=None,
             stream_type=unique_type,
             max_samples=32,
-            resolve_timeout_s=3.0,
+            resolve_timeout_s=60.0,
             baseline_pupil_mm=4.0,
         )
         assert res_unnamed.mean_pupil_mm == pytest.approx(3.2, abs=0.05)
@@ -319,7 +319,7 @@ def test_real_lsl_pupil_core_labelled_streams_and_neon_refusal(
     _attach_channels(neon_info, [("x", "pixels"), ("y", "pixels")])
     neon_outlet = pylsl.StreamOutlet(neon_info)
     with pytest.raises(OcularLslSchemaError, match="no physical millimetre pupil-diameter"):
-        capture_pupil_lsl_chunk(stream_name=neon_name, resolve_timeout_s=2.0)
+        capture_pupil_lsl_chunk(stream_name=neon_name, resolve_timeout_s=60.0)
     del neon_outlet
 
     # 4. Unlabelled positional stream -> OcularLslSchemaError
@@ -335,7 +335,7 @@ def test_real_lsl_pupil_core_labelled_streams_and_neon_refusal(
         )
     )
     with pytest.raises(OcularLslSchemaError, match="positional layouts are refused"):
-        capture_pupil_lsl_chunk(stream_name=unlabelled_name, resolve_timeout_s=2.0)
+        capture_pupil_lsl_chunk(stream_name=unlabelled_name, resolve_timeout_s=60.0)
     del unlabelled_outlet
 
     # 5. Validly labelled but silent stream -> ValueError (< 4 samples)

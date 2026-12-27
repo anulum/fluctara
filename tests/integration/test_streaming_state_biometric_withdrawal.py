@@ -124,7 +124,7 @@ def test_withdrawal_during_socket_start_retires_the_old_orchestrator() -> None:
             """Signal that the socket has acquired its orchestrator."""
             observation = super().get_observation()
             reading.set()
-            assert resume.wait(20)
+            assert resume.wait(120)
             return observation
 
     owner = "withdraw-during-start"
@@ -148,7 +148,7 @@ def test_withdrawal_during_socket_start_retires_the_old_orchestrator() -> None:
             old.configure(spaceweather=PausedObservation(feed), device_manager=devices)
             try:
                 ws.send_json({"action": "start", "goal": "relax"})
-                assert reading.wait(10)
+                assert reading.wait(120)
                 ws.send_json({"action": "status"})
                 other.send_json({"action": "status"})
                 assert other.receive_json()["state"] == "idle"

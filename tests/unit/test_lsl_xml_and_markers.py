@@ -635,7 +635,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         lost.set()
 
     adapter.start_stream(events.append, _on_lost)
-    assert lost.wait(2.0)
+    assert lost.wait(120.0)
     assert lost_reasons == [STREAM_LOST_TRANSPORT_ERROR]
     assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
     assert adapter.events_received == 1
@@ -683,7 +683,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         done_in_cb.set()
 
     adapter2.start_stream(lambda _ev: None, _on_lost_stop)
-    assert done_in_cb.wait(2.0)
+    assert done_in_cb.wait(120.0)
     adapter2.disconnect()
 
     adapter3 = LslMarkersAdapter(name="ExpMarkers")

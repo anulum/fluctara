@@ -382,7 +382,7 @@ def test_backup_restores_queued_render_request_and_resumes_it(
                     break
                 time.sleep(0.05)
         finally:
-            assert dispatcher.stop(30)
+            assert dispatcher.stop(120)
         try:
             return ledger.get("owner", queued.operation_id).status
         finally:

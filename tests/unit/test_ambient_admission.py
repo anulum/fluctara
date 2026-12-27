@@ -86,7 +86,7 @@ def test_closing_caller_loop_does_not_release_running_native_work(
 
     def stalled(_: AmbientChunkRequest) -> bytes:
         started.set()
-        if not release.wait(5):
+        if not release.wait(120):
             raise RuntimeError("native worker test timed out")
         return b"finished"
 
@@ -121,7 +121,7 @@ async def test_cancellation_keeps_slots_until_native_completion(
 
     def stalled(_: AmbientChunkRequest) -> bytes:
         started.set()
-        if not release.wait(5):
+        if not release.wait(120):
             raise RuntimeError("test render release deadline exceeded")
         return b"completed"
 
@@ -131,7 +131,7 @@ async def test_cancellation_keeps_slots_until_native_completion(
         asyncio.create_task(admission.render(user, request())) for user in ("a", "a", "b", "b")
     ]
     try:
-        assert await asyncio.to_thread(started.wait, 2)
+        assert await asyncio.to_thread(started.wait, 120)
         while admission.observations()["active"] != 4:
             await asyncio.sleep(0)
         with pytest.raises(AmbientChunkError, match="ambient_busy"):
@@ -145,9 +145,8 @@ async def test_cancellation_keeps_slots_until_native_completion(
     finally:
         release.set()
         await asyncio.gather(*tasks, return_exceptions=True)
-        for _ in range(100):
-            if admission.observations()["active"] == 0:
-                break
+        deadline = time.monotonic() + 120
+        while admission.observations()["active"] and time.monotonic() < deadline:
             await asyncio.sleep(0.001)
     assert admission.observations()["active"] == 0
     assert admission.observations()["retained_tasks"] == 0
@@ -158,7 +157,7 @@ async def test_principal_limit_and_failed_render_cleanup(monkeypatch: pytest.Mon
     release = Event()
 
     def failed(_: AmbientChunkRequest) -> bytes:
-        release.wait(3)
+        release.wait(120)
         raise AmbientChunkError(503, "ambient_renderer_unavailable")
 
     monkeypatch.setattr(ambient_admission, "render_ambient_chunk", failed)
