@@ -12,11 +12,13 @@ from __future__ import annotations
 import ipaddress
 import time
 import weakref
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 if TYPE_CHECKING:
@@ -85,7 +87,10 @@ def resolve_client_network(request: Request, trusted_proxies: frozenset[str]) ->
 
 @dataclass(frozen=True)
 class RateLimitPolicy:
-    """One sliding-window budget inside the single process limiter."""
+    """One sliding-window budget inside the single process limiter.
+
+    ``refusal`` builds the answer of a page that people read; other routes answer with JSON.
+    """
 
     requests_per_window: int
     window_seconds: int
@@ -95,6 +100,7 @@ class RateLimitPolicy:
     exact_paths: frozenset[str] = field(default_factory=frozenset)
     excluded_paths: frozenset[str] = field(default_factory=frozenset)
     methods: frozenset[str] = field(default_factory=frozenset)
+    refusal: Callable[[], Response] | None = None
 
 
 class RateLimiterMiddleware:
@@ -212,22 +218,18 @@ class RateLimiterMiddleware:
             return False
         return not policy.methods or request.method.upper() in policy.methods
 
-    async def _reject(self, send: Send, retry_after: int, scope_name: str) -> None:
-        """Send a complete 429 response with the retry delay and exhausted limit scope."""
-        body = b'{"detail":"Rate limit exceeded"}'
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 429,
-                "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(body)).encode()),
-                    (b"retry-after", str(retry_after).encode()),
-                    (b"x-ratelimit-scope", scope_name.encode()),
-                ],
-            }
+    @staticmethod
+    def _refusal(policy: RateLimitPolicy, retry_after: int, scope_name: str) -> Response:
+        """Build the 429 answer with the retry delay and the exhausted limit scope."""
+        response = (
+            JSONResponse({"detail": "Rate limit exceeded"})
+            if policy.refusal is None
+            else policy.refusal()
         )
-        await send({"type": "http.response.body", "body": body})
+        response.status_code = 429
+        response.headers["retry-after"] = str(retry_after)
+        response.headers["x-ratelimit-scope"] = scope_name
+        return response
 
     def _memory_decision(
         self, policy: RateLimitPolicy, ip: str
@@ -310,7 +312,10 @@ class RateLimiterMiddleware:
                 window_seconds=chosen.window_seconds,
             )
             if not decision.allowed:
-                await self._reject(send, decision.retry_after, decision.limited_scope or "client")
+                refused = self._refusal(
+                    chosen, decision.retry_after, decision.limited_scope or "client"
+                )
+                await refused(scope, receive, send)
                 return
             extra = [
                 (b"x-ratelimit-limit", str(chosen.requests_per_window).encode()),
@@ -329,7 +334,7 @@ class RateLimiterMiddleware:
         else:
             allowed, retry_after, scope_name, extra = self._memory_decision(chosen, ip)
             if not allowed:
-                await self._reject(send, retry_after, scope_name)
+                await self._refusal(chosen, retry_after, scope_name)(scope, receive, send)
                 return
 
         async def send_limited(message: Message) -> None:

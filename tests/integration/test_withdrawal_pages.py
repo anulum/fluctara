@@ -396,6 +396,29 @@ def test_a_request_that_is_not_the_form_is_refused(
     assert get_mail_store().list_outbox() == []
 
 
+def test_buyers_and_a_crowd_leave_a_way_to_withdraw(site: TestClient) -> None:
+    """Refused purchases do not close the form, and its own refusal names the way by mail."""
+    office = TestClient(site.app, client=("198.51.100.7", 50_000))
+    purchase = "/api/v1/public-purchases/recovery"
+    assert {office.post(purchase, json={}).status_code for _ in range(9)} == {422}
+    assert office.post(RECOVERY_PATH, data={}).status_code != 429
+    assert office.post(RECOVERY_PATH, data={}).status_code == 429
+    assert office.post(purchase, json={}).status_code == 429
+
+    unfinished = {**FORM, "email": ""}
+    assert {office.post(WITHDRAWAL_PATH, data=unfinished).status_code for _ in range(60)} == {400}
+    refused = office.post(WITHDRAWAL_PATH, data=FORM)
+    assert (refused.status_code, refused.headers["x-ratelimit-scope"]) == (429, "client")
+    assert 1 <= int(refused.headers["retry-after"]) <= 301
+    [alert] = read_page(refused.text).every(role="alert")
+    [mail] = alert.every("a")
+    assert mail["href"] == f"mailto:{mail.text}"
+    assert "counts just the same" in alert.text
+
+    home = TestClient(site.app, client=("203.0.113.9", 50_000))
+    assert home.post(WITHDRAWAL_PATH, data=FORM).status_code == 200
+
+
 def test_a_closed_shop_still_names_the_way_by_mail(site: TestClient) -> None:
     """Without a shop key the form opens, and sending it says what counts just the same."""
     del os.environ["FLUCTARA_COMMERCE_TOKEN_SECRET"]

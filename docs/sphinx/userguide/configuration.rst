@@ -348,11 +348,13 @@ overridden with the named server-only environment variables:
      - Applied to ``/api/v1/audio/*`` endpoints
    * - ``FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS``
      - 10 req/300s per client
-     - Shared by guest checkout creation, form checkout, recovery, and the
-       withdrawal form
+     - Shared by guest checkout creation, form checkout and recovery
    * - ``FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS``
      - 100 req/300s per process
      - Aggregate guest checkout and recovery budget
+   * - Withdrawal form
+     - 60 req/300s per client
+     - Fixed; no budget is shared with purchases or other clients
    * - ``FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS``
      - 60 req/60s per client
      - Shared by passwordless download authorisation and byte delivery

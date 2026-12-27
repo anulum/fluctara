@@ -90,9 +90,10 @@ _PURCHASE_INITIATION_PATHS = frozenset(
         "/api/v1/public-purchases",
         "/api/v1/public-purchases/checkout",
         "/api/v1/public-purchases/recovery",
-        "/api/v1/public-purchases/withdraw",
+        "/api/v1/public-purchases/recover",
     }
 )
+_WITHDRAWAL_PATH = "/api/v1/public-purchases/withdraw"
 _PURCHASE_DELIVERY_PATHS = (
     "/api/v1/public-purchases/access/assets/",
     "/api/v1/public-purchases/vault/assets/",
@@ -303,6 +304,13 @@ def _float_env(name: str, default: float) -> float:
     return value if value > 0 else default
 
 
+def _withdrawal_refusal() -> Response:
+    """Answer a crowded withdrawal form with the page that names the way by email."""
+    from fluctara.api.v1.withdrawal_pages import withdrawal_unavailable
+
+    return withdrawal_unavailable(status_code=429)
+
+
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     """Build the configured Fluctara ASGI application.
 
@@ -435,6 +443,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     vote_rate_limit_default = 1000 if dev_mode else 30
     purchase_rate_limit_default = 1000 if dev_mode else 10
     purchase_global_rate_limit_default = 10000 if dev_mode else 100
+    withdrawal_rate_limit_default = 1000 if dev_mode else 60
     purchase_delivery_rate_limit_default = 1000 if dev_mode else 60
     purchase_delivery_global_rate_limit_default = 10000 if dev_mode else 600
 
@@ -525,6 +534,16 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
                 exact_paths=_PURCHASE_INITIATION_PATHS,
                 methods=frozenset({"POST"}),
                 namespace="purchase_initiation",
+            ),
+            # The law gives the consumer this form. Neither purchases of others nor a crowd of
+            # clients may close it, so it has a budget of its own and none for all clients.
+            RateLimitPolicy(
+                requests_per_window=withdrawal_rate_limit_default,
+                window_seconds=300,
+                exact_paths=frozenset({_WITHDRAWAL_PATH}),
+                methods=frozenset({"POST"}),
+                namespace="withdrawal",
+                refusal=_withdrawal_refusal,
             ),
             RateLimitPolicy(
                 requests_per_window=_int_env(
