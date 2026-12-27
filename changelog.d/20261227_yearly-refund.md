@@ -12,3 +12,4 @@ Fluctara — Refund of a change to yearly payment
 
 - A full refund of the order that changed a membership from monthly to yearly
   payment ends the access, as every other full refund of the running period does.
+- A refund of the monthly order of the same day keeps the yearly membership.

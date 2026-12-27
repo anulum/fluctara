@@ -45,10 +45,9 @@ PERIOD_BILLING_REASONS = frozenset({"subscription_create", "subscription_cycle"}
 #: A change of the plan pays the difference for the rest of the period, except when another
 #: billing interval starts a new period with it.
 PLAN_CHANGE_REASON = "subscription_update"
-#: An order is written close to the start of the period it pays for, not exactly at it.
-PERIOD_START_TOLERANCE = timedelta(days=1)
-#: A change of the billing interval writes its order and starts the period in one step.
-PLAN_CHANGE_TOLERANCE = timedelta(minutes=5)
+#: An order is written in one step with the start of the period it pays for, not exactly at
+#: it. Two periods can begin on the same day, so the difference is minutes.
+PERIOD_START_TOLERANCE = timedelta(minutes=5)
 
 
 class PolarWebhookError(RuntimeError):
@@ -231,7 +230,7 @@ def _refunds_the_running_period(data: Any) -> bool:
         written = datetime.fromisoformat(_iso(_attr(data, "created_at", None)))
         started = datetime.fromisoformat(_iso(_attr(period, "current_period_start", None)))
         if changed:
-            return abs(written - started) <= PLAN_CHANGE_TOLERANCE
+            return abs(written - started) <= PERIOD_START_TOLERANCE
         return written + PERIOD_START_TOLERANCE >= started
     except TypeError, ValueError:
         return not changed

@@ -204,8 +204,16 @@ def test_a_full_refund_of_the_running_period_ends_the_membership(
         {"billing_reason": "subscription_update", "created_at": None},
         {"billing_reason": "purchase", "subscription_id": None},
         {"created_at": "2026-11-01T00:00:00Z"},
+        {"billing_reason": "subscription_create", "created_at": "2026-11-30T19:00:00Z"},
     ],
-    ids=["partial", "upgrade", "change without a time", "no membership", "earlier period"],
+    ids=[
+        "partial",
+        "upgrade",
+        "change without a time",
+        "no membership",
+        "earlier period",
+        "monthly order of the day of a change to yearly payment",
+    ],
 )
 def test_every_other_refund_keeps_the_membership(
     member: Member, changes: dict[str, object]
