@@ -15,7 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.5.0] — 2026-12-26
+## [0.5.0] — 2026-12-27
 
 A release about memberships, purchases and measuring devices. One table decides which tools belong to a
 plan, and the server checks it. A consumer can withdraw from a contract on the website, and the terms of
@@ -43,6 +43,72 @@ adapter; none of them has been verified on a physical device yet.
   data of the Fitbit Web API have ended, because Google has retired it.
 - Eight public Python names of the membership code are gone, among them `API_GATES` and `expert_mode`.
   `tools/python_api_removals.toml` names each with its reason.
+
+### Fixed (2026-12-27 — end of access to a claimed purchase)
+
+- A purchase that was claimed into an account can be downloaded for ninety
+  days, as the terms of sale say. The account kept the files without an end.
+
+### Fixed (2026-12-27 — refund before its payment)
+
+- A refund that the provider reports before the payment could be recorded ends
+  the access together with the payment. Until now an operator had to finish it.
+- One entry that cannot be finished no longer stops the recovery of the others.
+
+### Fixed (2026-12-27 — install command of the device packages)
+
+- Messages about missing device packages name a command that works in the
+  source folder. They named a package that is on no index.
+
+### Fixed (2026-12-27 — interrupted payments)
+
+- A payment whose processing stopped, for example at a restart of the
+  server, is finished when the provider sends the event again. An operator
+  can finish it after five minutes. Until now the second delivery counted as
+  a duplicate, and the buyer got no access.
+
+### Fixed (2026-12-27 — end of a plan during a session)
+
+- A running closed loop on own readings ends when its membership ends, also
+  when the readings arrive over the device socket. Until now the plan was
+  checked only at the start. The check runs beside the readings, and an
+  outage at the payment provider does not end a running loop.
+- A guided session that takes over a loop of an ended plan goes on without the
+  adaptation rules, as on every other plan.
+
+### Fixed (2026-12-27 — renewal of a membership)
+
+- A membership that renews keeps its plan while the provider charges for the
+  next period, for at most one hour. A cancelled membership ends on time.
+
+### Fixed (2026-12-27 — membership notices)
+
+- A notice of the payment provider is handled beside the other requests. A
+  refund during an outage of the provider could stop the whole server for up
+  to ten seconds.
+
+### Fixed (2026-12-27 — request budget of the withdrawal form)
+
+- The withdrawal form has a request budget of its own, so buyers and other
+  clients cannot close it to a consumer. A refusal is a page that names the
+  way by email.
+- The form that recovers access to purchases shares the budget of the other
+  purchase requests. It had none.
+
+### Fixed (2026-12-27 — statements of withdrawal)
+
+- Every statement of withdrawal is stored and reported to the support
+  address. Five invented statements could stop the sixth, real one of the
+  same address; now only the confirmations by email are limited, also across
+  upper and lower case.
+- The notice to the support address counts a download through an account,
+  and says that no download is recorded instead of that none happened.
+
+### Fixed (2026-12-27 — refund of a change to yearly payment)
+
+- A full refund of the order that changed a membership from monthly to yearly
+  payment ends the access, as every other full refund of the running period does.
+- A refund of the monthly order of the same day keeps the yearly membership.
 
 ### Added (2026-12-26 — Atlas import limits)
 
