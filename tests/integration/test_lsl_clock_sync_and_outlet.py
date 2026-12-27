@@ -14,19 +14,20 @@ both inlets and outlets. Paired publication is exercised in test_lsl_outlet.py.
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
-from queue import Empty, Queue
+from queue import Queue
 from typing import Any, cast
 
 import pylsl
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.api.v1 import devices as api_devices
-from fluctara.api.v1.privacy import biometric_choice_given, reset_rights_store
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.contracts.frames import SignalFrame, TimeOrigin, TimeRole
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -39,19 +40,19 @@ from fluctara.devices.errors import (
     DeviceNotIntegratedError,
     LocalHardwareRuntimeRequiredError,
 )
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 from fluctara.devices.neuro.lsl_adapter import (
     MIN_CLOCK_UNCERTAINTY_NS,
     LslAdapter,
     LslStimulusOutlet,
-    _measure_id_for_stream_type,
 )
 from fluctara.devices.neuro.lsl_frames import LslChunkClockState
 from fluctara.devices.neuro.lsl_xml import LSL_UNIT_NOT_DECLARED_QUALITY_CODE
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
-from fluctara.ws import devices as ws_devices
+from tests.device_choices import device_choices, record_biometric_choice
 
 pytestmark = pytest.mark.usefixtures("pro_members")
 
@@ -62,6 +63,7 @@ CLOCK_ROOM_NS = 1_000_000_000
 
 
 def _eventually(condition: Callable[[], bool], timeout_s: float = WAIT_S) -> bool:
+    """Observe an asynchronous state change without sending another sample."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         if condition():
@@ -90,6 +92,7 @@ def _make_lsl_outlet(
 
 
 def _lsl_capability_descriptor(catalogue_type: str = "lsl_stream") -> dict[str, Any]:
+    """Read a complete capability record with the requested catalogue type."""
     examples = json.loads(
         Path("tests/fixtures/capability_descriptor_v1_examples.json").read_text(encoding="utf-8")
     )
@@ -124,7 +127,7 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         owner="lsl-researcher",
         lsl_stream_type="EEG",
         lsl_stream_name=name,
-        lsl_resolve_timeout_s=5.0,
+        lsl_resolve_timeout_s=WAIT_S,
         lsl_stall_timeout_s=60.0,
         lsl_time_correction_interval_s=0.05,
     )
@@ -135,29 +138,20 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         assert orchestrator.status()["connections"][device_id]["simulated"] is False
         assert conn["status"] == "connected"
 
-        adapter = orchestrator._connections[device_id].adapter
-        assert isinstance(adapter, LslAdapter)
-        assert adapter.stream_id == f"lsl:{name}"
-        assert adapter.stream_ids == (f"lsl:{name}",)
-        assert adapter.last_time_correction_s is not None
-        assert abs(adapter.last_time_correction_s) * 1e9 < CLOCK_ROOM_NS
-        assert adapter.last_clock_uncertainty_ns is not None
-        assert adapter.last_clock_uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS
-
-        # Push samples across two periodic time_correction refresh intervals.
+        assert outlet.wait_for_consumers(WAIT_S)
         collected: list[dict[str, Any]] = []
         push_mono_before = time.monotonic_ns()
-        deadline = time.monotonic() + WAIT_S
-        while len(collected) < 3 and time.monotonic() < deadline:
-            outlet.push_chunk([[10.0, 20.0, 30.0, 40.0]] * 8)
-            try:
-                collected.append(queue.get(timeout=0.08))
-            except Empty:
-                continue
+        for sequence in range(3):
+            outlet.push_chunk([[10.0 + sequence, 20.0, 30.0, 40.0]] * 8)
+            collected.append(queue.get(timeout=WAIT_S))
         push_mono_after = time.monotonic_ns()
 
-        assert len(collected) >= 3, "expected at least three clock-corrected LSL frames"
         frames = [SignalFrame.model_validate(item["frame"]) for item in collected]
+        assert [item["device_id"] for item in collected] == [device_id] * 3
+        assert {frame.stream_id for frame in frames} == {f"lsl:{name}"}
+        assert [signal_frame_channels(frame)[0] for frame in frames] == [
+            [10.0 + i] * 8 for i in range(3)
+        ]
         first = frames[0]
         assert first.time.role is TimeRole.EXPERIMENT_CORRECTED
         assert first.time.origin is TimeOrigin.CORRECTED_ESTIMATE
@@ -177,6 +171,7 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
 
         raw_frame = collected[0]["frame"]
         assert isinstance(raw_frame["lsl_time_correction_s"], float)
+        assert abs(raw_frame["lsl_time_correction_s"]) * 1e9 < CLOCK_ROOM_NS
         assert raw_frame["lsl_clock_uncertainty_ns"] >= MIN_CLOCK_UNCERTAINTY_NS
 
         latest = orchestrator.latest_data(owner="lsl-researcher")
@@ -194,8 +189,8 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         )
         assert device_id not in orchestrator.status(owner="lsl-researcher")["connections"]
     finally:
-        for cid in list(orchestrator.status()["connections"]):
-            orchestrator.disconnect(cid)
+        orchestrator.disconnect_physical("lsl-researcher")
+        orchestrator.remove_listener(queue)
 
 
 def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement() -> None:
@@ -216,6 +211,12 @@ def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement()
 
     try:
         adapter.connect()
+        assert adapter.stream_id == f"lsl:{name}"
+        assert adapter.stream_ids == (f"lsl:{name}",)
+        assert adapter.last_time_correction_s is not None
+        assert abs(adapter.last_time_correction_s) * 1e9 < CLOCK_ROOM_NS
+        assert adapter.last_clock_uncertainty_ns is not None
+        assert adapter.last_clock_uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS
         adapter.start_stream(received.put, on_chunk=receive_chunk)
         assert outlet.wait_for_consumers(120)
         first: LslChunkClockState | None = None
@@ -253,207 +254,184 @@ def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement()
         del outlet
 
 
+@pytest.mark.parametrize(
+    ("kind", "measure", "unit", "view"),
+    [
+        ("EEG", "eeg.potential", "uV", "eeg_channels"),
+        ("PPG", "ppg.optical", "1", "ppg_channels"),
+        ("EDA", "eda.conductance", "uS", "eda_channels"),
+        ("Markers", "event.marker", "1", "marker_channels"),
+        ("CustomBio", "custombio.sample", "1", None),
+        ("ExG", "exg.sample", "1", None),
+    ],
+)
 def test_lsl_stream_types_and_biometric_consent_and_withdrawal(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+    kind: str, measure: str, unit: str, view: str | None
 ) -> None:
-    """PPG/EDA/EEG LSL streams map canonical measures and enforce ``PUR-BIOMETRIC`` + withdrawal."""
-    assert _measure_id_for_stream_type("EEG") == ("eeg.potential", "uV")
-    assert _measure_id_for_stream_type("PPG") == ("ppg.optical", "1")
-    assert _measure_id_for_stream_type("EDA") == ("eda.conductance", "uS")
-    assert _measure_id_for_stream_type("Markers") == ("event.marker", "1")
-    assert _measure_id_for_stream_type("CustomBio") == ("custombio.sample", "1")
-
-    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-    reset_rights_store()
-
-    consent_granted = False
-
-    def consent_checker(user_id: str) -> bool:
-        return user_id == "lsl-consent-user" and consent_granted
-
-    outlet, name = _make_lsl_outlet(stream_type="PPG", channel_count=2, rate_hz=100.0)
-    orchestrator = DeviceOrchestrator(biometric_consent_checker=consent_checker)
-    queue: Queue[dict[str, Any]] = Queue(maxsize=64)
-    orchestrator.add_listener(queue)
-
-    conn = orchestrator.connect(
-        DeviceType.LSL_STREAM,
-        owner="lsl-consent-user",
-        lsl_stream_type="PPG",
-        lsl_stream_name=name,
-        lsl_resolve_timeout_s=5.0,
-    )
-    device_id = conn["device_id"]
-    try:
-        # Without PUR-BIOMETRIC consent, incoming PPG frames are refused and dropped.
-        deadline = time.monotonic() + WAIT_S
-        while orchestrator.biometric_refusals == 0 and time.monotonic() < deadline:
-            outlet.push_chunk([[0.42, 0.84]] * 4)
-            time.sleep(0.03)
-        assert orchestrator.biometric_refusals >= 1
-        assert orchestrator.latest_data(owner="lsl-consent-user") is None
-        assert queue.empty()
-
-        # Grant PUR-BIOMETRIC consent and confirm PPG frames now flow cleanly.
-        consent_granted = True
-        admitted: dict[str, Any] | None = None
-        deadline = time.monotonic() + WAIT_S
-        while admitted is None and time.monotonic() < deadline:
-            outlet.push_chunk([[0.55, 0.91]] * 4)
-            try:
-                admitted = queue.get(timeout=0.05)
-            except Empty:
-                continue
-        assert admitted is not None
-        latest = orchestrator.latest_data(owner="lsl-consent-user")
-        assert latest is not None
-        assert len(latest["ppg_channels"]) == 2
-
-        # Withdrawing consent stops the live LSL connection and clears buffered data.
-        orchestrator.forget_biometrics("lsl-consent-user")
-        assert device_id not in orchestrator.status(owner="lsl-consent-user")["connections"]
-        assert orchestrator.latest_data(owner="lsl-consent-user") is None
-
-        # Non-EEG/non-PPG LSL stream types (e.g. ExG -> exg.sample, NIRS -> nirs.sample)
-        # must ALSO be refused without PUR-BIOMETRIC and admitted once granted.
-        consent_granted = False
-        exg_outlet, exg_name = _make_lsl_outlet(stream_type="ExG", channel_count=2, rate_hz=100.0)
+    """Verify a real account decision and the delivered channel contract for each type."""
+    owner = f"lsl-{uuid.uuid4().hex}"
+    outlet, name = _make_lsl_outlet(stream_type=kind, channel_count=2, rate_hz=100.0)
+    manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
+    events: Queue[dict[str, Any]] = Queue()
+    manager.add_listener(events, owner=owner)
+    with device_choices(":memory:") as journal:
+        record_biometric_choice(journal, "another", granted=True)
+        key = manager.connect(
+            DeviceType.LSL_STREAM,
+            owner=owner,
+            lsl_stream_type=kind,
+            lsl_stream_name=name,
+            lsl_resolve_timeout_s=WAIT_S,
+            lsl_stall_timeout_s=WAIT_S,
+        )["device_id"]
         try:
-            exg_conn = orchestrator.connect(
-                DeviceType.LSL_STREAM,
-                owner="lsl-consent-user",
-                lsl_stream_type="ExG",
-                lsl_stream_name=exg_name,
-                lsl_resolve_timeout_s=5.0,
-            )
-            exg_did = exg_conn["device_id"]
-            while not queue.empty():
-                queue.get_nowait()
-            before_refusals = orchestrator.biometric_refusals
-            deadline = time.monotonic() + WAIT_S
-            while (
-                orchestrator.biometric_refusals == before_refusals and time.monotonic() < deadline
-            ):
-                exg_outlet.push_chunk([[1.2, -0.8]] * 4)
-                time.sleep(0.03)
-            assert orchestrator.biometric_refusals > before_refusals
-            assert orchestrator.latest_data(owner="lsl-consent-user") is None
-            assert queue.empty()
+            assert outlet.wait_for_consumers(WAIT_S)
+            outlet.push_chunk([[10.0, 20.0]] * 4)
+            assert _eventually(lambda: manager.biometric_refusals > 0)
+            assert manager.latest_data(owner=owner) is None
+            assert events.empty()
 
-            consent_granted = True
-            exg_admitted: dict[str, Any] | None = None
-            deadline = time.monotonic() + WAIT_S
-            while exg_admitted is None and time.monotonic() < deadline:
-                exg_outlet.push_chunk([[2.3, -1.4]] * 4)
-                try:
-                    exg_admitted = queue.get(timeout=0.05)
-                except Empty:
-                    continue
-            assert exg_admitted is not None
-            assert exg_admitted["frame"]["channels"][0]["measure_id"] == "exg.sample"
-            orchestrator.disconnect(exg_did, owner="lsl-consent-user")
+            record_biometric_choice(journal, owner, granted=True)
+            outlet.push_chunk([[0.5, -0.25], [0.75, -0.5], [0.25, -0.75], [1.0, -1.0]])
+            sample = events.get(timeout=WAIT_S)
+            assert sample["device_id"] == key
+            frame = SignalFrame.model_validate(sample["frame"])
+            assert frame.stream_id == f"lsl:{name}"
+            assert [(ch.measure_id, ch.unit_ucum) for ch in frame.channels] == [(measure, unit)] * 2
+            expected = [[0.5, 0.75, 0.25, 1.0], [-0.25, -0.5, -0.75, -1.0]]
+            assert signal_frame_channels(frame) == expected
+            if view is not None:
+                assert sample[view] == expected
+            if view != "eeg_channels":
+                assert sample["eeg_channels"] == []
+            warnings = [
+                q.channel_index
+                for q in frame.quality
+                if q.code == LSL_UNIT_NOT_DECLARED_QUALITY_CODE
+            ]
+            assert warnings == ([] if kind == "Markers" else [0, 1])
+            assert manager.latest_data(owner=owner) == sample
+            assert manager.latest_data(owner="another") is None
+
+            previous = manager.biometric_refusals
+            record_biometric_choice(journal, owner, granted=False)
+            outlet.push_chunk([[30.0, 40.0]] * 4)
+            assert _eventually(lambda: manager.biometric_refusals > previous)
+            assert events.empty()
+            assert manager.forget_biometrics(owner) == 1
+            assert key not in manager.status(owner=owner)["connections"]
+            assert manager.latest_data(owner=owner) is None
         finally:
-            del exg_outlet
-    finally:
-        for cid in list(orchestrator.status()["connections"]):
-            orchestrator.disconnect(cid)
-        del outlet
+            manager.disconnect_physical(owner)
+            manager.remove_listener(events)
 
 
-def test_lsl_rest_connect_and_production_vps_refusal(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+def _check_live_withdrawal(
+    client: TestClient, request: dict[str, Any], outlet: pylsl.StreamOutlet
 ) -> None:
-    """REST ``/api/v1/devices/connect`` connects LSL locally and returns 409 under production."""
-    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
-    reset_rights_store()
-
-    outlet, name = _make_lsl_outlet(stream_type="EEG", channel_count=2, rate_hz=128.0)
-    old_api_mgr = api_devices._manager
-    old_ws_mgr = ws_devices._manager
-    api_devices._manager = None
-    ws_devices._manager = None
+    """Read the actual EEG packet, withdraw while connected and check the public views."""
+    result = client.post("/api/v1/devices/connect", json=request)
+    assert result.status_code == 200, result.text
+    key = result.json()["device_id"]
     try:
-        app = create_app()
-        client = TestClient(app)
-        token = create_token("lsl-rest-user", get_auth_secret())
-        headers = {"Authorization": f"Bearer {token}"}
+        assert outlet.wait_for_consumers(WAIT_S)
+        outlet.push_chunk([[0.25, 0.5], [0.75, 1.0]])
 
-        cap_resp = client.post(
-            "/api/v1/capabilities/devices",
-            json=_lsl_capability_descriptor("lsl_stream"),
-            headers=headers,
-        )
-        assert cap_resp.status_code == 200
-        cap_id = "device_alpha"
+        def received() -> bool:
+            """Wait for the authenticated account to see this connection's first packet."""
+            response = client.get("/api/v1/devices/data")
+            assert response.status_code == 200
+            data = response.json()
+            if data.get("device_id") != key:
+                return False
+            assert data["eeg_channels"] == [[0.25, 0.75], [0.5, 1.0]]
+            return True
 
-        for purpose in ("PUR-DEVICE", "PUR-BIOMETRIC"):
-            choice_resp = client.post(
-                "/api/v1/privacy/consent",
-                json={"purpose": purpose, "granted": True},
-                headers=headers,
+        assert _eventually(received)
+        observer = f"lsl-rest-{uuid.uuid4().hex}"
+        headers = {"Authorization": f"Bearer {create_token(observer, get_auth_secret())}"}
+        other = client.get("/api/v1/devices/data", headers=headers)
+        assert other.status_code == 200
+        assert other.json() == {"eeg_channels": None, "hr_rr_ms": None, "timestamp": None}
+        assert received()
+        withdrawal = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert withdrawal.status_code == 200, withdrawal.text
+        status = client.get("/api/v1/devices/status")
+        assert status.status_code == 200 and status.json()["connections"] == {}
+        latest = client.get("/api/v1/devices/data")
+        assert latest.status_code == 200
+        assert latest.json() == {"eeg_channels": None, "hr_rr_ms": None, "timestamp": None}
+    finally:
+        closed = client.post("/api/v1/devices/disconnect", json={"device_id": key})
+    assert closed.status_code == 404
+
+
+@contextmanager
+def _local_device_api(folder: Path) -> Iterator[TestClient]:
+    """Start with local storage and restore both settings after the hosted refusal."""
+    local = {"FLUCTARA_DB_PATH": str(folder / "app.db"), "FLUCTARA_PRODUCTION": "false"}
+    previous = {name: os.environ.get(name) for name in local}
+    try:
+        os.environ.update(local)
+        with device_choices(folder / "rights.db"), closing(TestClient(create_app())) as client:
+            yield client
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def test_lsl_rest_connect_and_production_vps_refusal(tmp_path: Path) -> None:
+    """Check manual disconnect, withdrawal and the hosted refusal on the same account."""
+    owner = "lsl-rest-user"
+    outlet, name = _make_lsl_outlet(stream_type="EEG", channel_count=2, rate_hz=128.0)
+    request = {
+        "device_type": "lsl_stream",
+        "discovery_device_id": "device_alpha",
+        "allow_unqualified_device": True,
+        "lsl_stream_type": "EEG",
+        "lsl_stream_name": name,
+    }
+    with _local_device_api(tmp_path) as client:
+        client.headers["Authorization"] = f"Bearer {create_token(owner, get_auth_secret())}"
+        cap = client.post("/api/v1/capabilities/devices", json=_lsl_capability_descriptor())
+        assert cap.status_code == 200, cap.text
+
+        def grant(purpose: str) -> None:
+            """Apply the decision through the account's privacy settings."""
+            choice = client.post(
+                "/api/v1/privacy/consent", json={"purpose": purpose, "granted": True}
             )
-            assert choice_resp.status_code == 200
-        assert biometric_choice_given("lsl-rest-user") is True
+            assert choice.status_code == 200, choice.text
 
-        # Local runtime connect & disconnect succeed via REST.
-        connect_resp = client.post(
-            "/api/v1/devices/connect",
-            json={
-                "device_type": "lsl_stream",
-                "discovery_device_id": cap_id,
-                "allow_unqualified_device": True,
-                "lsl_stream_type": "EEG",
-                "lsl_stream_name": name,
-            },
-            headers=headers,
-        )
-        assert connect_resp.status_code == 200, connect_resp.text
-        device_id = connect_resp.json()["device_id"]
+        grant("PUR-DEVICE")
+        grant("PUR-BIOMETRIC")
+        assert biometric_choice_given(owner)
+        connected = client.post("/api/v1/devices/connect", json=request)
+        assert connected.status_code == 200, connected.text
+        key = connected.json()["device_id"]
+        manual = client.post("/api/v1/devices/disconnect", json={"device_id": key})
+        assert manual.status_code == 200
+        _check_live_withdrawal(client, request, outlet)
+        assert not biometric_choice_given(owner)
+        grant("PUR-BIOMETRIC")
+        assert biometric_choice_given(owner)
 
-        disc_resp = client.post(
-            "/api/v1/devices/disconnect",
-            json={"device_id": device_id},
-            headers=headers,
-        )
-        assert disc_resp.status_code == 200
-
-        # Under hosted production profile, LSL inbound & outbound transports are refused.
-        monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+        # The same grants and available local stream cannot override production mode.
+        os.environ["FLUCTARA_PRODUCTION"] = "true"
         with pytest.raises(LocalHardwareRuntimeRequiredError):
             LslAdapter(stream_type="EEG", name=name).connect()
         with pytest.raises(LocalHardwareRuntimeRequiredError):
             DeviceOrchestrator().connect(
-                DeviceType.LSL_STREAM,
-                owner="vps-user",
-                lsl_stream_type="EEG",
-                lsl_stream_name=name,
+                DeviceType.LSL_STREAM, owner=owner, lsl_stream_type="EEG", lsl_stream_name=name
             )
         with pytest.raises(LocalHardwareRuntimeRequiredError):
             LslStimulusOutlet().open()
-
-        vps_resp = client.post(
-            "/api/v1/devices/connect",
-            json={
-                "device_type": "lsl_stream",
-                "discovery_device_id": cap_id,
-                "allow_unqualified_device": True,
-                "lsl_stream_type": "EEG",
-                "lsl_stream_name": name,
-            },
-            headers=headers,
-        )
-        assert vps_resp.status_code == 409
-        assert vps_resp.json() == {"detail": LOCAL_HARDWARE_RUNTIME_REQUIRED}
-    finally:
-        if api_devices._manager is not None:
-            for cid in list(api_devices._manager.status()["connections"]):
-                api_devices._manager.disconnect(cid)
-        api_devices._manager = old_api_mgr
-        ws_devices._manager = old_ws_mgr
-        del outlet
+        refusal = client.post("/api/v1/devices/connect", json=request)
+        assert refusal.status_code == 409
+        assert refusal.json() == {"detail": LOCAL_HARDWARE_RUNTIME_REQUIRED}
 
 
 def test_lsl_validation_and_clock_sync_degradation_paths() -> None:

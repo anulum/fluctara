@@ -71,7 +71,9 @@ from fluctara.devices.neuro.lsl_xml import (
     LslStreamMetadata,
     default_lsl_channels,
     extract_lsl_stream_metadata,
-    resolve_lsl_modality_and_unit,
+)
+from fluctara.devices.neuro.lsl_xml import (
+    resolve_lsl_modality_and_unit as resolve_lsl_modality_and_unit,
 )
 from fluctara.devices.neuro.stream_polling import InletPolling
 
@@ -84,12 +86,6 @@ _POLL_INTERVAL_S = 0.01
 _PULL_TIMEOUT_S = 0.0
 #: Default seconds a regular-rate stream may stay silent before it counts as stalled.
 _DEFAULT_STALL_TIMEOUT_S = 2.0
-
-
-def _measure_id_for_stream_type(stream_type: str) -> tuple[str, str]:
-    """Return a canonical ``(measure_id, unit_ucum)`` pair for an LSL stream type."""
-    measure_id, unit_ucum, _scale = resolve_lsl_modality_and_unit(stream_type)
-    return (measure_id, unit_ucum)
 
 
 class LslAdapter:
