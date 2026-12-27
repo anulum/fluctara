@@ -323,6 +323,8 @@ class PolarProvider:
             "stripe_customer_id": body.get("id"),
             "created_at": raw_sub.get("created_at", ""),
             "canceled_at": raw_sub.get("canceled_at"),
+            "renews": raw_sub.get("status") == "active"
+            and raw_sub.get("cancel_at_period_end") is False,
         }
 
     def customer_portal(self, user_id: str, return_url: str) -> str | None:

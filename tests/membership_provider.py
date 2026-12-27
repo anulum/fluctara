@@ -38,6 +38,7 @@ class PolarState:
     subscription_id: str = "sub-1"
     portal: str = PORTAL
     product: str = "test-premium"
+    period_end: datetime = PERIOD_END
     #: A change waits for this event, at most as long as the client of the application would.
     answers: Event = field(default_factory=Event)
     asked: Event = field(default_factory=Event)
@@ -50,10 +51,10 @@ class PolarState:
             "product_id": self.product,
             "status": "active",
             "current_period_start": "2026-12-01T00:00:00Z",
-            "current_period_end": PERIOD_END.isoformat(),
+            "current_period_end": self.period_end.isoformat(),
             "cancel_at_period_end": self.scheduled,
             "canceled_at": "2026-12-20T09:00:00Z" if self.scheduled else None,
-            "ends_at": PERIOD_END.isoformat() if self.scheduled else None,
+            "ends_at": self.period_end.isoformat() if self.scheduled else None,
         }
 
     def __post_init__(self) -> None:

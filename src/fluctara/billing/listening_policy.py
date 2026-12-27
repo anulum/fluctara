@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from fluctara.billing.subscriptions import BillingProviderError
@@ -18,6 +18,10 @@ from fluctara.platform.membership import Tier, get_limits
 
 if TYPE_CHECKING:
     from fluctara.billing.subscriptions import SubscriptionBilling
+
+#: A membership that renews keeps its plan so long after the end of the paid period, because
+#: the provider names the next period only when it has charged for it.
+RENEWAL_GRACE = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -43,7 +47,10 @@ def _active(record: dict[str, Any] | None, now: datetime) -> tuple[Tier, str | N
         except (ValueError, AttributeError) as exc:
             raise BillingProviderError("Membership expiry is unavailable") from exc
         if expiry <= now:
-            return Tier.FREE, None
+            expiry += RENEWAL_GRACE
+            if record.get("renews") is not True or expiry <= now:
+                return Tier.FREE, None
+            end = expiry.isoformat()
     elif record.get("source") != "granted_access":
         raise BillingProviderError("Membership period is unavailable")
     try:

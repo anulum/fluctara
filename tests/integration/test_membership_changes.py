@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -243,6 +244,20 @@ def test_a_slow_provider_does_not_stop_the_other_requests(member: Member) -> Non
         assert not refund.done(), "the other request had to wait for the provider"
         member.polar.answers.set()
         assert refund.result(timeout=60).json()["action"] == "refunded_membership_ended"
+
+
+@pytest.mark.parametrize(
+    ("minutes_ago", "scheduled", "tier"),
+    [(5, False, "PREMIUM"), (5, True, "FREE"), (120, False, "FREE")],
+    ids=["renewal under way", "cancelled", "renewal never came"],
+)
+def test_a_renewal_does_not_interrupt_the_plan(
+    member: Member, minutes_ago: int, scheduled: bool, tier: str
+) -> None:
+    """Polar names the next period after charging for it; until then the plan goes on."""
+    member.polar.period_end = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    member.polar.scheduled = scheduled
+    assert member.client.get("/api/v1/billing/tier").json() == {"tier": tier}
 
 
 def test_a_paying_member_changes_the_plan_at_the_provider(member: Member) -> None:
