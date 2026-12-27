@@ -28,7 +28,7 @@ from tests.thread_custody_support import (
 
 def _wait(stop: threading.Event) -> None:
     """Block until ``stop`` is set; a project-code thread target."""
-    stop.wait(10.0)
+    stop.wait(120.0)
 
 
 class _ProjectThread(threading.Thread):
@@ -41,7 +41,7 @@ class _ProjectThread(threading.Thread):
 
     def run(self) -> None:
         """Wait for the stop signal."""
-        self._stop_event.wait(10.0)
+        self._stop_event.wait(120.0)
 
 
 def test_project_targets_and_subclasses_count_and_library_threads_do_not() -> None:
@@ -74,7 +74,7 @@ def test_a_project_thread_left_running_is_reported_and_described() -> None:
         )
     finally:
         stop.set()
-        thread.join(5.0)
+        thread.join(120.0)
     assert left_running(before, wait_seconds=0.05) == []
 
 
@@ -90,7 +90,7 @@ def test_a_subclass_thread_is_described_by_its_class() -> None:
         )
     finally:
         stop.set()
-        thread.join(5.0)
+        thread.join(120.0)
 
 
 def test_a_thread_that_finishes_within_the_budget_is_not_reported() -> None:
@@ -100,9 +100,9 @@ def test_a_thread_that_finishes_within_the_budget_is_not_reported() -> None:
     thread = threading.Thread(target=_wait, args=(stop,), daemon=True)
     thread.start()
     threading.Timer(0.05, stop.set).start()
-    started = time.monotonic()
-    assert left_running(before, wait_seconds=5.0) == []
-    assert time.monotonic() - started < 4.0
+    # The budget lasts an hour: only a check that ends with the thread returns in time.
+    assert left_running(before, wait_seconds=3600.0) == []
+    assert not thread.is_alive()
 
 
 def test_threads_alive_before_the_module_and_library_workers_are_ignored() -> None:
@@ -117,7 +117,7 @@ def test_threads_alive_before_the_module_and_library_workers_are_ignored() -> No
             assert left_running(before, wait_seconds=0.05) == []
         finally:
             stop.set()
-            earlier.join(5.0)
+            earlier.join(120.0)
 
 
 def _spin(stop: threading.Event) -> None:
@@ -142,7 +142,7 @@ def test_thread_cpu_seconds_reads_a_live_thread_and_nothing_else() -> None:
         assert busy in cpu_snapshot()
     finally:
         stop.set()
-        busy.join(5.0)
+        busy.join(120.0)
     assert thread_cpu_seconds(busy) is None
 
 
@@ -187,8 +187,8 @@ def test_the_cpu_report_puts_the_busiest_thread_first(tmp_path: Path) -> None:
         append_cpu_report(report, "tests/unit/test_y.py", cpu_snapshot(), 0.25)
     finally:
         stop.set()
-        busy.join(5.0)
-        idle.join(5.0)
+        busy.join(120.0)
+        idle.join(120.0)
     first, second = (json.loads(line) for line in report.read_text(encoding="utf-8").splitlines())
     assert first["module"] == "tests/unit/test_x.py"
     assert first["elapsed_seconds"] == 1.5

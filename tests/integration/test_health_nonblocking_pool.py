@@ -41,6 +41,11 @@ from fluctara.db.engine import sqlite_url_for_path
 from fluctara.ops.service_health import database_state, service_health
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.request_cost_support import request_cost
+
+#: How long a request waits for a slot of the pool. The tests hold the slots on purpose, so
+#: the wait is far longer than any answer takes, also on a busy computer.
+POOL_WAIT_S = 120.0
 
 # Audited async routes whose dependency graph reaches ``get_db`` because they await
 # asynchronous I/O (request streaming / WebSocket broadcasts) and explicitly offload
@@ -108,7 +113,7 @@ def test_health_and_routes_stay_responsive_when_db_pool_is_exhausted(
     """Exhausting every QueuePool slot must not block ``/health`` or the event loop."""
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "2")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
-    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "5.0")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", str(POOL_WAIT_S))
     engine_mod.init_db(sqlite_url_for_path(tmp_path / "exhausted_pool.db"))
     engine = engine_mod.get_engine()
 
@@ -136,16 +141,17 @@ def test_health_and_routes_stay_responsive_when_db_pool_is_exhausted(
                 client.get("/health"),
                 client.get("/api/v1/genus/tests", headers=headers),
             )
-            elapsed = time.monotonic() - t0
-        return health_resp, other_resp, elapsed
+            answered = time.monotonic() - t0
+        return health_resp, other_resp, answered
 
     try:
-        health_resp, other_resp, elapsed = asyncio.run(_exercise())
+        health_resp, other_resp, answered = asyncio.run(_exercise())
     finally:
         for conn in held:
             conn.close()
 
-    assert elapsed < 2.0, f"Event loop stalled under exhausted DB pool ({elapsed:.2f}s)"
+    # Every slot stayed held, so a request that asked for one would have waited all this time.
+    assert answered < POOL_WAIT_S, f"a request waited for a slot ({answered:.2f}s)"
     assert health_resp.status_code == 200
     body = health_resp.json()
     assert body["api"] == "ok"
@@ -162,7 +168,7 @@ def test_health_and_waiting_pool_request_never_deadlock_event_loop(
     """A pooled request waiting on checkout alongside ``/health`` must complete cleanly."""
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "1")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
-    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "5.0")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", str(POOL_WAIT_S))
     engine_mod.init_db(sqlite_url_for_path(tmp_path / "release_midflight.db"))
     engine = engine_mod.get_engine()
     app = create_app()
@@ -171,10 +177,10 @@ def test_health_and_waiting_pool_request_never_deadlock_event_loop(
 
     held: list[Any] = []
 
-    async def _exercise() -> tuple[httpx.Response, httpx.Response, float]:
+    async def _exercise() -> tuple[httpx.Response, httpx.Response]:
         transport = httpx.ASGITransport(app=app)
         # ASGITransport omits startup. Run the server's route warm-up before
-        # exhausting the pool so the timed pair sees the same app as production.
+        # exhausting the pool so the pair sees the same app as production.
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=transport, base_url="http://testserver") as client,
@@ -183,29 +189,24 @@ def test_health_and_waiting_pool_request_never_deadlock_event_loop(
             assert warmup.status_code == 200
             conn = engine.connect()
             held.append(conn)
-            t0 = time.monotonic()
-
-            async def _release_soon() -> None:
-                await asyncio.sleep(0.15)
-                conn.close()
-
-            health_task = asyncio.create_task(client.get("/health"))
             db_task = asyncio.create_task(
                 client.get("/api/v1/personalization/profile", headers=headers)
             )
-            release_task = asyncio.create_task(_release_soon())
-            health_resp, db_resp, _ = await asyncio.gather(health_task, db_task, release_task)
-            elapsed = time.monotonic() - t0
-        return health_resp, db_resp, elapsed
+            await asyncio.sleep(0.15)  # Let the pooled request reach the checkout.
+            health_resp = await client.get("/health")
+            # The slot is given back only after the health answer, by the same event loop.
+            assert not db_task.done()
+            conn.close()
+            db_resp = await db_task
+        return health_resp, db_resp
 
     try:
-        health_resp, db_resp, elapsed = asyncio.run(_exercise())
+        health_resp, db_resp = asyncio.run(_exercise())
     finally:
         for conn in held:
             if not conn.closed:
                 conn.close()
 
-    assert elapsed < 3.0, f"Concurrent health + pooled DB request stalled ({elapsed:.2f}s)"
     assert health_resp.status_code == 200
     assert health_resp.json()["status"] == "ok"
     assert db_resp.status_code == 200
@@ -228,15 +229,15 @@ def test_unreachable_queue_pool_database_degrades_health_fast(
         pool_timeout=5.0,
     )
     monkeypatch.setattr(engine_mod, "get_engine", lambda: broken_engine)
-    t0 = time.monotonic()
     try:
-        state = database_state()
-        checks = service_health()
+        with request_cost() as cost:
+            state = database_state()
+            checks = service_health()
     finally:
         broken_engine.dispose()
-    elapsed = time.monotonic() - t0
 
-    assert elapsed < 2.0
+    # One attempt decides: nothing pauses and tries again.
+    assert cost.waited_for == []
     assert state == "unavailable"
     assert checks["database"] == "unavailable"
     assert checks["status"] == "degraded"
@@ -331,9 +332,8 @@ async def test_group_session_create_does_not_block_health_when_pool_is_held(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Holding a 1-slot file SQLite pool keeps WS room creation off-loop so /health stays fast."""
+    """A room creation that waits for the only slot of the pool does not hold the event loop."""
     import asyncio
-    import time
     from typing import cast
 
     from fastapi import WebSocket
@@ -346,11 +346,11 @@ async def test_group_session_create_does_not_block_health_when_pool_is_held(
     db_file = tmp_path / "ws_pool_starve.db"
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "1")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
-    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "5.0")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", str(POOL_WAIT_S))
     engine_mod.init_db(sqlite_url_for_path(db_file))
     Base.metadata.create_all(engine_mod.get_engine())
 
-    # Hold the sole pool connection on the test side for 0.25 s.
+    # Hold the sole pool connection on the test side until the event loop gives it back.
     held = engine_mod.get_engine().connect()
     sent: list[dict[str, object]] = []
     inbox: asyncio.Queue[dict[str, object] | None] = asyncio.Queue()
@@ -376,23 +376,15 @@ async def test_group_session_create_does_not_block_health_when_pool_is_held(
         async def send_json(self, data: dict[str, object]) -> None:
             sent.append(data)
 
-    async def _release_soon() -> None:
-        await asyncio.sleep(0.25)
-        held.close()
-
-    async def _probe_event_loop() -> float:
-        await asyncio.sleep(0.05)
-        t0 = time.perf_counter()
-        await asyncio.sleep(0.01)
-        return time.perf_counter() - t0
-
     monkeypatch.setattr(gs_mod, "authenticate_ws", _async_return("ws-pool-user"))
     ws_task = asyncio.create_task(gs_mod.group_session_stream(cast(WebSocket, _FakeWS())))
-    rel_task = asyncio.create_task(_release_soon())
-    loop_lag = await _probe_event_loop()
-    await asyncio.gather(ws_task, rel_task)
+    # Only this loop gives the slot back. A creation that waited for it on the loop would
+    # stop the loop, give up after the pool's own limit and never report a room.
+    await asyncio.sleep(0.25)
+    assert not any(msg.get("type") == "room_created" for msg in sent)
+    held.close()
+    await ws_task
 
-    assert loop_lag < 0.12, f"event loop stalled for {loop_lag:.3f}s while pool was held"
     assert any(msg.get("type") == "room_created" for msg in sent)
 
 

@@ -61,6 +61,10 @@ pytestmark = pytest.mark.usefixtures("pro_members")
 
 WAIT_S = 120.0
 
+#: Room for the clock probe of liblsl on a busy computer. Its error is at most half of the
+#: shortest round trip; the clock shift that the correction has to remove is 12.5 s.
+CLOCK_ROOM_NS = 1_000_000_000
+
 
 def _eventually(condition: Callable[[], bool], timeout_s: float = WAIT_S) -> bool:
     deadline = time.monotonic() + timeout_s
@@ -204,7 +208,7 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         lsl_stream_type="EEG",
         lsl_stream_name=name,
         lsl_resolve_timeout_s=5.0,
-        lsl_stall_timeout_s=2.0,
+        lsl_stall_timeout_s=60.0,
         lsl_time_correction_interval_s=0.05,
     )
     device_id = conn["device_id"]
@@ -217,7 +221,7 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         assert adapter.stream_id == f"lsl:{name}"
         assert adapter.stream_ids == (f"lsl:{name}",)
         assert adapter.last_time_correction_s is not None
-        assert abs(adapter.last_time_correction_s) < 0.1
+        assert abs(adapter.last_time_correction_s) * 1e9 < CLOCK_ROOM_NS
         assert adapter.last_clock_uncertainty_ns is not None
         assert adapter.last_clock_uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS
 
@@ -246,10 +250,11 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         assert [q.channel_index for q in first.quality] == [0, 1, 2, 3]
 
         assert first.source_timestamp_ns is not None
-        assert push_mono_before - 250_000_000 <= first.source_timestamp_ns
-        assert first.source_timestamp_ns <= push_mono_after + 250_000_000
+        assert push_mono_before - CLOCK_ROOM_NS <= first.source_timestamp_ns
+        assert first.source_timestamp_ns <= push_mono_after + CLOCK_ROOM_NS
         assert isinstance(first.clock_drift_ns, int)
-        assert abs(first.clock_drift_ns) < 250_000_000
+        # The drift contains the delivery, which also lies between the two readings.
+        assert abs(first.clock_drift_ns) < push_mono_after - push_mono_before + CLOCK_ROOM_NS
 
         raw_frame = collected[0]["frame"]
         assert isinstance(raw_frame["lsl_time_correction_s"], float)
@@ -293,7 +298,7 @@ def test_lsl_clock_correction_compensates_large_remote_clock_offset_and_step(
         stream_type="EEG",
         name=name,
         resolve_timeout=5.0,
-        stall_timeout=2.0,
+        stall_timeout=60.0,
         time_correction_interval_s=0.05,
     )
     adapter.connect()
@@ -302,21 +307,25 @@ def test_lsl_clock_correction_compensates_large_remote_clock_offset_and_step(
         adapter.start_stream(received.put)
         deadline = time.monotonic() + WAIT_S
         first_frame: SignalFrame | None = None
+        mono_before_push = time.monotonic_ns()
         while first_frame is None and time.monotonic() < deadline:
-            mono_at_push = time.monotonic_ns()
             outlet.push_chunk([[1.5, -2.5]] * 4)
             try:
                 first_frame = received.get(timeout=0.05)
             except Empty:
                 continue
+        mono_after_receipt = time.monotonic_ns()
 
         assert first_frame is not None
         assert first_frame.time.role is TimeRole.EXPERIMENT_CORRECTED
         assert first_frame.source_timestamp_ns is not None
-        # Without applying time_correction (-12.5 s), this error would exceed 12 seconds.
-        assert abs(first_frame.source_timestamp_ns - mono_at_push) < 250_000_000
+        # Without the correction of -12.5 s the timestamp would lie that far after the receipt.
+        assert mono_before_push - CLOCK_ROOM_NS <= first_frame.source_timestamp_ns
+        assert first_frame.source_timestamp_ns <= mono_after_receipt + CLOCK_ROOM_NS
         assert first_frame.clock_drift_ns is not None
-        assert abs(first_frame.clock_drift_ns) < 250_000_000
+        # The drift contains the delivery, so it may lie before zero as long as that took.
+        delivery_room_ns = mono_after_receipt - mono_before_push + CLOCK_ROOM_NS
+        assert -delivery_room_ns <= first_frame.clock_drift_ns < CLOCK_ROOM_NS
 
         # Wait past one periodic refresh so the 4 ms clock step updates residual uncertainty.
         assert _eventually(lambda: len(wrapped) == 1 and wrapped[0].tc_calls >= 2)

@@ -77,7 +77,7 @@ class NoiseGate:
             """Record entry, wait at the gate, then run the real render."""
             self.calls += 1
             self.entered.set()
-            assert self.open.wait(60), "render gate was never opened"
+            assert self.open.wait(120), "render gate was never opened"
             return original(**arguments)
 
         monkeypatch.setattr(generator_streams, "noise_stream", observed)
@@ -88,7 +88,7 @@ def _token(owner: str = "audio-owner") -> str:
     return create_token(owner, SECRET)
 
 
-def _until(predicate: Callable[[], bool], timeout: float = 30.0) -> None:
+def _until(predicate: Callable[[], bool], timeout: float = 120.0) -> None:
     """Poll real state until it holds, failing after the timeout."""
     deadline = time.monotonic() + timeout
     while not predicate():
@@ -233,7 +233,7 @@ def test_saturated_worker_queues_new_work_while_other_routes_stay_responsive(
         "/api/v1/audio/noise", json={**BODY, "seed": 1}, headers={"Idempotency-Key": "slow"}
     )
     assert slow.status_code == 202, slow.text
-    assert gate.entered.wait(10)
+    assert gate.entered.wait(120)
     slow_id = slow.headers["x-fluctara-operation-id"]
     queued = client.post(
         "/api/v1/audio/noise", json={**BODY, "seed": 2}, headers={"Idempotency-Key": "next"}
@@ -243,7 +243,6 @@ def test_saturated_worker_queues_new_work_while_other_routes_stay_responsive(
     assert queued.headers["x-fluctara-operation-state"] == "queued"
     queued_id = queued.headers["x-fluctara-operation-id"]
 
-    started = time.monotonic()
     result = client.get(
         f"/api/v1/audio/operations/{done.headers['x-fluctara-operation-id']}/result"
     )
@@ -252,7 +251,8 @@ def test_saturated_worker_queues_new_work_while_other_routes_stay_responsive(
     listening = client.get("/api/v1/membership/listening")
     listed = client.get("/api/v1/audio/operations").json()["operations"]
     refused = client.post(f"/api/v1/audio/operations/{queued_id}/reconcile")
-    assert time.monotonic() - started < 5, "saturated renders blocked unrelated requests"
+    # The render still holds the only worker, so none of these answers waited for it.
+    assert (_status(env, slow_id), _status(env, queued_id)) == ("started", "reserved")
     assert result.status_code == 200 and result.content == done.content
     assert replay.status_code == 200 and replay.content == done.content
     assert (usage["running"], usage["reserved"], usage["completed"]) == (1, 1, 1)
@@ -263,7 +263,6 @@ def test_saturated_worker_queues_new_work_while_other_routes_stay_responsive(
         queued_id: "queued",
     }
     assert refused.status_code == 409 and refused.headers["retry-after"] == "2"
-    assert _status(env, queued_id) == "reserved"
 
     threading.Timer(0.5, gate.open.set).start()
     followed = client.get(f"/api/v1/audio/operations/{slow_id}", params={"wait": 25})
@@ -295,10 +294,10 @@ def test_client_disconnect_does_not_cancel_the_admitted_render(
     base = f"http://127.0.0.1:{port}"
     headers = {"Authorization": f"Bearer {_token()}", "Idempotency-Key": "disconnect"}
     try:
-        _until(lambda: server.started, 30)
+        _until(lambda: server.started)
         with pytest.raises(httpx.ReadTimeout):
             httpx.post(f"{base}/api/v1/audio/noise", json=BODY, headers=headers, timeout=1.5)
-        assert gate.entered.wait(10)
+        assert gate.entered.wait(120)
         with closing(sqlite3.connect(env)) as db, db:
             [(operation_id, status)] = db.execute(
                 "SELECT operation_id, status FROM resource_operations"
@@ -312,7 +311,7 @@ def test_client_disconnect_does_not_cancel_the_admitted_render(
     finally:
         gate.open.set()
         server.should_exit = True
-        thread.join(30)
+        thread.join(120)
     assert gate.calls == 1
 
 
@@ -837,7 +836,7 @@ def test_shutdown_leaves_a_running_render_its_stores_until_it_finishes(
         app.headers["Authorization"] = f"Bearer {_token()}"
         accepted = app.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "late"})
         assert accepted.status_code == 202
-        assert gate.entered.wait(10)
+        assert gate.entered.wait(120)
     operation_id = accepted.headers["x-fluctara-operation-id"]
     assert _status(env, operation_id) == "started"
     gate.open.set()

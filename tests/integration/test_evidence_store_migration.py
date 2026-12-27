@@ -13,10 +13,11 @@ import json
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -590,8 +591,11 @@ def test_alembic_evidence_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -
 def test_sqlite_qualification_rate_and_indexed_query(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Qualify one thousand durable frames through the actual application SQLite profile."""
+    """One thousand durable frames keep their processor budget, one commit each and the index.
 
+    The time that passes is not judged: it is mostly the disk's, once per commit, so the
+    number of commits is counted instead. The query is shown to use the index it is made for.
+    """
     database = tmp_path / "rate.db"
     upgrade_database(_url(database))
     template = _examples()[3]
@@ -604,7 +608,10 @@ def test_sqlite_qualification_rate_and_indexed_query(
     with engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA journal_mode").scalar_one() == "wal"
         assert connection.exec_driver_sql("PRAGMA synchronous").scalar_one() == 2
-    started = time.perf_counter()
+    commits: list[object] = []
+    queries: list[tuple[str, Any]] = []
+    event.listen(engine, "commit", commits.append)
+    started = time.thread_time()
     try:
         with db_engine.get_session() as session:
             assert session.expire_on_commit is False
@@ -618,17 +625,30 @@ def test_sqlite_qualification_rate_and_indexed_query(
                     tenant_id="rate-tenant",
                     received_at=base + timedelta(microseconds=index),
                 )
-            inserted_at = time.perf_counter()
+            inserted_at = time.thread_time()
+
+            @event.listens_for(engine, "before_cursor_execute")
+            def _note_query(
+                _connection: object, _cursor: object, statement: str, parameters: Any, *_: object
+            ) -> None:
+                """Keep each statement of the listing with its parameters."""
+                queries.append((statement, parameters))
+
             rows = store.list_frames(
                 "rate-owner",
                 tenant_id="rate-tenant",
                 stream_id=template.stream_id,
                 limit=1_000,
             )
-            queried_at = time.perf_counter()
+            queried_at = time.thread_time()
+        event.remove(engine, "before_cursor_execute", _note_query)
+        [(statement, parameters)] = queries
+        with engine.connect() as connection:
+            plan = connection.exec_driver_sql(f"EXPLAIN QUERY PLAN {statement}", parameters).all()
     finally:
         engine.dispose()
-    assert len(rows) == 1_000
+    assert len(rows) == 1_000 and len(commits) == 1_000
+    assert "USING INDEX ix_evidence_frame_owner_stream_time" in str(plan[0])
     assert inserted_at - started < 30
     assert queried_at - inserted_at < 5
 

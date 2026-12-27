@@ -96,16 +96,18 @@ def test_a_board_lost_mid_session_ends_the_recording_with_one_disconnection(
             first.set()
 
         start_stream(self, deliver, on_lost, **kwargs)
-        assert first.wait(10.0)
+        assert first.wait(120.0)
         assert on_lost is not None
         on_lost("transport_error")
 
     monkeypatch.setattr(BrainFlowAdapter, "start_stream", start_then_lose)
+    planned_s = 300.0
     began = time.monotonic()
 
-    capture = _record(60.0)
+    capture = _record(planned_s)
 
-    assert time.monotonic() - began < 30.0
+    # A recording that ignored the loss would last at least as long as planned.
+    assert time.monotonic() - began < planned_s
     assert [event.event for event in capture.lifecycle] == [
         LifecycleKind.CONNECTED,
         LifecycleKind.DISCONNECTED,

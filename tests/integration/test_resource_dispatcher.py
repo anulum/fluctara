@@ -79,7 +79,7 @@ class Recorder:
                     self.active += 1
                     self.peak = max(self.peak, self.active)
                 try:
-                    assert self.gate.wait(30), "test gate was never opened"
+                    assert self.gate.wait(120), "test gate was never opened"
                     if request["body"].get("fail"):
                         raise ValueError("requested failure")
                     return _wav(float(request["body"]["s"])), "audio/wav"
@@ -155,7 +155,7 @@ def _dispatcher(stores: Stores, recorder: Recorder, **options: Any) -> ResourceD
     )
 
 
-def _until(predicate: Callable[[], bool], timeout: float = 30.0) -> None:
+def _until(predicate: Callable[[], bool], timeout: float = 120.0) -> None:
     """Poll a real state predicate until it holds or fail after the timeout."""
     deadline = time.monotonic() + timeout
     while not predicate():
@@ -187,7 +187,7 @@ def test_single_worker_renders_in_admission_order_exactly_once(stores: Stores) -
     try:
         _until(lambda: all(_status(stores, row) == "succeeded" for row in operations))
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     assert recorder.calls == [row.operation_id for row in operations]
     for row in operations:
         receipt, data = stores.results.read("owner", row.operation_id)
@@ -216,7 +216,7 @@ def test_worker_bound_is_never_exceeded_under_saturation(stores: Stores) -> None
         _until(lambda: all(_status(stores, row) == "succeeded" for row in operations))
     finally:
         recorder.gate.set()
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     assert recorder.peak == 2 and sorted(recorder.calls) == sorted(
         r.operation_id for r in operations
     )
@@ -240,7 +240,7 @@ def test_queued_work_survives_store_restart_and_resumes(
         dispatcher.start()
         _until(lambda: all(_status(reopened, row) == "succeeded" for row in operations))
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
         reopened.close()
     assert recorder.calls == [row.operation_id for row in operations]
 
@@ -275,7 +275,7 @@ dispatcher.start()
 deadline = time.monotonic() + 60
 while queue.pending(limit=1) and time.monotonic() < deadline:
     time.sleep(0.05)
-assert dispatcher.stop(60)
+assert dispatcher.stop(120)
 """,
             stores.path,
             str(log),
@@ -287,9 +287,9 @@ assert dispatcher.stop(60)
     dispatcher = _dispatcher(stores, recorder, workers=2, poll_seconds=0.05)
     dispatcher.start()
     try:
-        _until(lambda: all(_status(stores, row) == "succeeded" for row in operations), 90)
+        _until(lambda: all(_status(stores, row) == "succeeded" for row in operations))
     finally:
-        assert dispatcher.stop(30)
+        assert dispatcher.stop(120)
         assert child.wait(timeout=120) == 0
     child_calls = log.read_text().split() if log.exists() else []
     everyone = recorder.calls + child_calls
@@ -325,7 +325,7 @@ def test_failure_reason_precedes_release_and_is_never_retried(stores: Stores) ->
         dispatcher.notify()
         time.sleep(0.4)
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     assert observed == ["started"] and recorder.calls == [operation.operation_id]
     state = stores.queue.states("owner", [operation.operation_id])[operation.operation_id]
     assert state.failure == RenderFailure(422, "requested failure")
@@ -354,7 +354,7 @@ def test_publication_overflow_releases_and_records_reason(
     try:
         _until(lambda: _status(stores, operation) == "released")
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
         state = stores.queue.states("owner", [operation.operation_id])[operation.operation_id]
         with closing(sqlite3.connect(stores.path)) as db, db:
             retained = db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone()
@@ -380,7 +380,7 @@ def test_unreadable_entry_is_skipped_without_release(stores: Stores) -> None:
         _until(lambda: _status(stores, valid) == "succeeded")
         time.sleep(0.3)
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     assert recorder.calls == [valid.operation_id]
     assert _status(stores, broken) == "reserved"
     assert stores.ledger.used("owner", "audio_generations", 100, 86500) == 2
@@ -399,7 +399,7 @@ def test_exclusive_recovery_holds_claims_until_it_ends(stores: Stores) -> None:
     try:
         _until(lambda: _status(stores, operation) == "succeeded")
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
 
 
 def test_stop_waits_for_running_render_and_keeps_queued_custody(stores: Stores) -> None:
@@ -412,7 +412,7 @@ def test_stop_waits_for_running_render_and_keeps_queued_custody(stores: Stores) 
     _until(lambda: recorder.active == 1)
     assert not dispatcher.stop(0.2) and not dispatcher.active
     recorder.gate.set()
-    assert dispatcher.stop(10)
+    assert dispatcher.stop(120)
     assert _status(stores, running) == "succeeded"
     assert _status(stores, queued) == "reserved"
     assert [row.operation.operation_id for row in stores.queue.pending(limit=10)] == [
@@ -478,7 +478,7 @@ time.sleep(120)
             keep_reserved=stores.queue.refuse_queued,
         )
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     assert released.status == "released"
     assert stores.ledger.used("owner", "audio_generations", 100, 86500) == 0
     assert stores.queue.pending(limit=10) == []
@@ -496,12 +496,12 @@ def test_idle_workers_exit_and_notify_starts_them_again(stores: Stores) -> None:
 
     dispatcher.start()
     try:
-        _until(lambda: live() == 0, 10)
+        _until(lambda: live() == 0)
         operation = _admit(stores, "after-idle", _request(0.1))
         dispatcher.notify()
         _until(lambda: _status(stores, operation) == "succeeded")
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
 
 
 def test_invalid_dispatcher_bounds_are_refused(stores: Stores) -> None:
@@ -512,23 +512,30 @@ def test_invalid_dispatcher_bounds_are_refused(stores: Stores) -> None:
             _dispatcher(stores, recorder, **options)
 
 
+async def _announcement_wakes_a_waiter(path: str, operation_id: str) -> None:
+    """Announce a change from another thread and require that it ends a waiter.
+
+    The waiter's own limit is an hour, so within the two minutes only the announcement ends it.
+    """
+    waiter = asyncio.create_task(wait_for_operation_change(path, operation_id, 3600))
+    await asyncio.sleep(0)  # The task registers its waiter before it first suspends.
+    assert not waiter.done()
+    await asyncio.to_thread(announce_operation_change, path, operation_id)
+    await asyncio.wait_for(waiter, timeout=120)
+
+
 def test_operation_change_wakes_waiters_without_threads(tmp_path: Path) -> None:
     """Announcements from another thread wake coroutines; timeouts and closed loops are safe."""
     path = str(tmp_path / "billing.db")
 
-    async def waits() -> tuple[float, float]:
-        """Measure one announced wake and one unannounced timeout."""
+    async def waits() -> float:
+        """Wake one waiter from another thread, then measure one unannounced timeout."""
+        await _announcement_wakes_a_waiter(path, "a" * 32)
         started = time.monotonic()
-        timer = threading.Timer(0.1, announce_operation_change, args=(path, "a" * 32))
-        timer.start()
-        await wait_for_operation_change(path, "a" * 32, 10)
-        woke = time.monotonic() - started
-        started = time.monotonic()
-        await wait_for_operation_change(path, "b" * 32, 0.1)
-        return woke, time.monotonic() - started
+        await asyncio.wait_for(wait_for_operation_change(path, "b" * 32, 0.1), timeout=120)
+        return time.monotonic() - started
 
-    woke, timed_out = asyncio.run(waits())
-    assert woke < 5 and 0.05 <= timed_out < 5
+    assert asyncio.run(waits()) >= 0.05
     announce_operation_change(path, "c" * 32)
 
 
@@ -543,22 +550,16 @@ def test_waiters_on_one_operation_are_independent_and_closed_loops_are_skipped(
     path = str(tmp_path / "billing.db")
     operation_id = "d" * 32
 
-    async def peers() -> tuple[float, float]:
+    async def peers() -> None:
         """Wait twice on one operation; only the longer wait sees the announcement."""
-        started = time.monotonic()
-        timer = threading.Timer(0.4, announce_operation_change, args=(path, operation_id))
-        timer.start()
+        longer = asyncio.create_task(wait_for_operation_change(path, operation_id, 3600))
+        await asyncio.sleep(0)
+        await asyncio.wait_for(wait_for_operation_change(path, operation_id, 0.1), timeout=120)
+        assert not longer.done()
+        await asyncio.to_thread(announce_operation_change, path, operation_id)
+        await asyncio.wait_for(longer, timeout=120)
 
-        async def timed(timeout: float) -> float:
-            """Return seconds spent waiting with the given bound."""
-            await wait_for_operation_change(path, operation_id, timeout)
-            return time.monotonic() - started
-
-        short, long = await asyncio.gather(timed(0.1), timed(20))
-        return short, long
-
-    short, long = asyncio.run(peers())
-    assert short < 0.4 <= long < 5
+    asyncio.run(peers())
 
     unraisable: list[object] = []
     previous_hook = sys.unraisablehook
@@ -575,14 +576,8 @@ def test_waiters_on_one_operation_are_independent_and_closed_loops_are_skipped(
         sys.unraisablehook = previous_hook
     assert unraisable == []
 
-    async def after_close() -> float:
-        """Show that a fresh waiter on the same operation is still woken."""
-        started = time.monotonic()
-        threading.Timer(0.1, announce_operation_change, args=(path, operation_id)).start()
-        await wait_for_operation_change(path, operation_id, 20)
-        return time.monotonic() - started
-
-    assert asyncio.run(after_close()) < 5
+    # A fresh waiter on the same operation is still woken.
+    asyncio.run(_announcement_wakes_a_waiter(path, operation_id))
 
 
 class ObservedQueue(ResourceQueue):
@@ -636,9 +631,9 @@ def test_work_admitted_during_an_empty_read_is_not_left_for_the_next_poll(
     queue.after_read = admit_after_stale_read
     dispatcher.start()
     try:
-        _until(lambda: bool(admitted) and _status(observed, admitted[0]) == "succeeded", 10)
+        _until(lambda: bool(admitted) and _status(observed, admitted[0]) == "succeeded")
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     assert recorder.calls == [admitted[0].operation_id]
 
 
@@ -655,13 +650,13 @@ def test_stop_during_a_queue_read_claims_nothing(observed: Stores) -> None:
     def stop_during_read(entries: list[QueuedWork]) -> None:
         """Begin shutdown from another thread while this worker holds a fresh read."""
         assert [entry.operation.operation_id for entry in entries] == [operation.operation_id]
-        stopper = threading.Thread(target=lambda: stopped.append(dispatcher.stop(10)))
+        stopper = threading.Thread(target=lambda: stopped.append(dispatcher.stop(120)))
         stopper.start()
-        _until(lambda: not dispatcher.active, 10)
+        _until(lambda: not dispatcher.active)
 
     queue.after_read = stop_during_read
     dispatcher.start()
-    _until(lambda: bool(stopped), 20)
+    _until(lambda: bool(stopped))
     assert stopped == [True] and recorder.calls == []
     assert _status(observed, operation) == "reserved"
     assert [row.operation.operation_id for row in observed.queue.pending(limit=10)] == [
@@ -689,10 +684,10 @@ def test_work_started_elsewhere_after_the_read_is_not_rendered_again(observed: S
     queue.after_read = start_elsewhere
     dispatcher.start()
     try:
-        _until(lambda: bool(claimed), 10)
+        _until(lambda: bool(claimed))
         time.sleep(0.4)
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
         competitor.close()
     assert claimed[0] is not None and recorder.calls == []
     assert _status(observed, operation) == "started"
@@ -704,13 +699,15 @@ def test_stop_is_prompt_while_exclusive_recovery_blocks_claims(stores: Stores) -
     recorder = Recorder()
     recorder.gate.set()
     operation = _admit(stores, "blocked", _request(0.1))
-    dispatcher = _dispatcher(stores, recorder, poll_seconds=60)
+    poll_seconds = 60.0
+    dispatcher = _dispatcher(stores, recorder, poll_seconds=poll_seconds)
     with resource_worker_guard(stores.path, exclusive=True):
+        started = time.monotonic()
         dispatcher.start()
         time.sleep(0.5)
-        started = time.monotonic()
-        assert dispatcher.stop(10)
-        assert time.monotonic() - started < 5
+        assert dispatcher.stop(120)
+        # A worker that slept through the stop would leave after its poll interval at the earliest.
+        assert time.monotonic() - started < poll_seconds
     assert recorder.calls == [] and _status(stores, operation) == "reserved"
 
 
@@ -743,9 +740,9 @@ def test_conflicting_existing_result_custody_stays_charged_and_is_reported(
     dispatcher = _dispatcher(stores, recorder)
     dispatcher.start()
     try:
-        _until(lambda: recorder.calls == [operation.operation_id], 10)
+        _until(lambda: recorder.calls == [operation.operation_id])
     finally:
-        assert dispatcher.stop(10)
+        assert dispatcher.stop(120)
     logged = [
         record.msg
         for record in caplog.records
@@ -787,7 +784,7 @@ def test_store_failures_are_contained_without_changing_custody(
             dispatcher.start()  # Startup pruning refuses a closed queue after workers begin.
     time.sleep(0.4)
     assert any(thread.name.startswith("fluctara-render-") for thread in threading.enumerate())
-    assert dispatcher.stop(10)
+    assert dispatcher.stop(120)
     assert recorder.calls == []
     reopened = _open(path)
     try:

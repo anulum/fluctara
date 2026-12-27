@@ -154,6 +154,7 @@ class TestStoreRoundTrip:
         # fresh process, read a monotonic elapsed of ~100 s — not zero.
         engine = CoherenceHealingSimulator()
         session = engine.create_session("stress_reduction", owner="clk")
+        began = time.monotonic()
         session.started_at_wall = time.time() - 100.0
         phases = engine.phases_of("clk")
         assert phases is not None
@@ -162,7 +163,9 @@ class TestStoreRoundTrip:
         restored = _store_load("clk")
         assert restored is not None
         reloaded, _ = restored
-        assert time.monotonic() - reloaded.started_at == pytest.approx(100.0, abs=5.0)
+        elapsed = time.monotonic() - reloaded.started_at
+        # The time this test took is added; a second covers a correction of the wall clock.
+        assert 99.0 <= elapsed <= 101.0 + time.monotonic() - began
 
 
 class TestRestartSurvival:

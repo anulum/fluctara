@@ -97,11 +97,12 @@ class TestSimulatedStream:
     def test_chart_filters_by_hours(self, client: TestClient) -> None:
         """A 12-hour chart holds only readings from the last 12 hours."""
         client.post("/api/v2/cgm/connect/simulated")
+        asked = time.time()
         body = client.get("/api/v2/cgm/chart?hours=12").json()
         assert body["hours"] == 12
         assert body["simulated"] is True
         assert 140 <= len(body["points"]) <= 145
-        assert min(p["t"] for p in body["points"]) >= time.time() - 12 * 3600 - 5
+        assert min(p["t"] for p in body["points"]) >= asked - 12 * 3600 - 5
 
     def test_agp_is_computed_from_the_readings(self, client: TestClient) -> None:
         """Each hour's median and quartiles are those of that hour's readings."""
