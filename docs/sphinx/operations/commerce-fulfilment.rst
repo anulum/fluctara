@@ -58,8 +58,10 @@ Failure classes
    never adjust the already-created order snapshot.
 
 ``provider event did not reach its required state``
-   An out-of-order refund or stale event was retained for retry. Later paid
-   delivery may make it applicable; otherwise it reaches dead-letter custody.
+   An out-of-order refund or stale event was retained for retry. The payment of
+   the same order applies a waiting refund when it arrives. Every other event
+   waits for the recovery endpoint and reaches dead-letter custody after its
+   last retry.
 
 Rollback and provider outage
 ----------------------------

@@ -273,7 +273,8 @@ class CommerceFulfilment:
         """Verify, journal, and apply one provider event exactly once."""
         event = self._provider.verify_event(payload, headers)
         digest = hashlib.sha256(payload).hexdigest()
-        with self._lock(event.event_id):
+        # The payment and the refund of one order can arrive together, so they take turns.
+        with self._lock(event.order_id):
             existing = self._event_row(event.event_id)
             if existing is not None:
                 if existing.payload_sha256 != digest:
@@ -283,6 +284,9 @@ class CommerceFulfilment:
                     # The first delivery stopped between the journal entry and its processing,
                     # so the provider sent the event again: finish it now.
                     state = self._process_row(existing, event)
+                elif state is JournalState.PROCESSED and event.event_type == "order.paid":
+                    # The first delivery may have stopped before it reached these.
+                    self._apply_waiting_refunds(merchant_id, event.order_id)
                 return WebhookResult(event_id=event.event_id, state=state, duplicate=True)
             self._validate_binding(merchant_id, event)
             if self._purchase_access is not None:
@@ -337,23 +341,7 @@ class CommerceFulfilment:
                 and self._utc(row.next_retry_at) > now
             ):
                 continue
-            try:
-                event = (
-                    self._provider.get_order(
-                        ProviderEvent.model_validate_json(row.event_json).provider_order_id
-                    )
-                    if row.state == JournalState.DEAD_LETTER
-                    else ProviderEvent.model_validate_json(row.event_json)
-                )
-                state = self._process_row(row, event)
-            except (CommerceProviderError, PurchaseAccessError) as exc:
-                self._db.rollback()
-                state = self._defer(row, str(exc))
-            except (SQLAlchemyError, sqlite3.Error) as exc:
-                # One entry that the database refuses does not stop the others. The text of
-                # such an error can name values of the customer, so only its kind is kept.
-                self._db.rollback()
-                state = self._defer(row, type(exc).__name__)
+            state = self._finish_entry(row, reconcile=row.state == JournalState.DEAD_LETTER)
             if state is JournalState.PROCESSED or state is JournalState.IGNORED:
                 processed += 1
             elif state is JournalState.RETRY:
@@ -393,26 +381,10 @@ class CommerceFulfilment:
             if target is PaymentState.CAPTURED and not event.paid:
                 raise CommerceTransitionError("paid event does not report a paid order")
             expected_total = self._validate_terms(row.merchant_id, event)
-            if target is PaymentState.REFUNDED:
-                refunded = event.receipt.refunded_amount_minor
-                if not 0 < refunded <= expected_total:
-                    raise CommerceConflictError(
-                        "provider refund is outside the immutable order total"
-                    )
-                if refunded < expected_total:
-                    # A partial refund is recorded and keeps the access (decided on 2026-12-25),
-                    # so the order, the payment and the entitlement stay as they are.
-                    self._store.record_partial_refund(
-                        row.merchant_id,
-                        f"provider:polar:{self._provider.environment}",
-                        event.order_id,
-                        PartialRefundRecord(
-                            event_id=event.event_id,
-                            refunded_amount_minor=refunded,
-                            occurred_at=event.occurred_at,
-                        ),
-                    )
-                    return self._finish(row, JournalState.PROCESSED)
+            if target is PaymentState.REFUNDED and self._recorded_partial_refund(
+                row.merchant_id, event, expected_total
+            ):
+                return self._finish(row, JournalState.PROCESSED)
             sequence = max(2, int(event.occurred_at.timestamp() * 1_000_000))
             view = self._store.apply_payment_event(
                 row.merchant_id,
@@ -449,6 +421,31 @@ class CommerceFulfilment:
             self._apply_waiting_refunds(row.merchant_id, event.order_id)
         return state
 
+    def _recorded_partial_refund(
+        self, merchant_id: str, event: ProviderEvent, expected_total: int
+    ) -> bool:
+        """Record a refund of a part of the order; return ``False`` for a refund of the whole.
+
+        A partial refund keeps the access (decided on 2026-12-25), so the order, the payment and
+        the entitlement stay as they are.
+        """
+        refunded = event.receipt.refunded_amount_minor
+        if not 0 < refunded <= expected_total:
+            raise CommerceConflictError("provider refund is outside the immutable order total")
+        if refunded == expected_total:
+            return False
+        self._store.record_partial_refund(
+            merchant_id,
+            f"provider:polar:{self._provider.environment}",
+            event.order_id,
+            PartialRefundRecord(
+                event_id=event.event_id,
+                refunded_amount_minor=refunded,
+                occurred_at=event.occurred_at,
+            ),
+        )
+        return True
+
     def _apply_waiting_refunds(self, merchant_id: str, order_id: str) -> None:
         """Apply the refunds of an order that arrived before its payment was recorded.
 
@@ -469,7 +466,28 @@ class CommerceFulfilment:
             .all()
         )
         for row in waiting:
-            self._process_row(row, ProviderEvent.model_validate_json(row.event_json))
+            self._finish_entry(row, reconcile=False)
+
+    def _finish_entry(self, row: CommerceProviderEventRecord, *, reconcile: bool) -> JournalState:
+        """Process one stored entry; an entry that cannot be finished is deferred on its own.
+
+        ``reconcile`` asks the provider for the present state of the order instead of the
+        stored event.
+        """
+        try:
+            event = ProviderEvent.model_validate_json(row.event_json)
+            if reconcile:
+                event = self._provider.get_order(event.provider_order_id)
+            with self._lock(row.order_id):
+                return self._process_row(row, event)
+        except (CommerceProviderError, PurchaseAccessError) as exc:
+            self._db.rollback()
+            return self._defer(row, str(exc))
+        except (SQLAlchemyError, sqlite3.Error, ValueError) as exc:
+            # An entry that the database or a contract refuses does not stop the others. The
+            # text of such an error can name values of the customer, so only its kind is kept.
+            self._db.rollback()
+            return self._defer(row, type(exc).__name__)
 
     def _defer(self, row: CommerceProviderEventRecord, reason: str) -> JournalState:
         """Record the failure and schedule a retry or move the exhausted event to dead letters."""
@@ -697,7 +715,7 @@ class CommerceFulfilment:
         )
 
     def _lock(self, identity: str) -> threading.RLock:
-        """Select the shared lock for a checkout or provider event identity."""
+        """Select the shared lock for the identity of a checkout or an order."""
         return self._locks[hash(identity) % self._LOCK_COUNT]
 
     def _utcnow(self) -> datetime:

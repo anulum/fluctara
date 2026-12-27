@@ -322,6 +322,22 @@ def _database_refuses() -> Iterator[None]:
             connection.exec_driver_sql("ALTER TABLE set_aside RENAME TO commerce_entitlements")
 
 
+@contextmanager
+def _damaged_entry(event_id: str) -> Iterator[None]:
+    """Damage the stored event of a journal entry, so that nothing can read it."""
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).filter_by(event_id=event_id).one()
+        stored, row.event_json = row.event_json, "{}"
+        db.commit()
+    try:
+        yield
+    finally:
+        with _Session() as db:
+            row = db.query(CommerceProviderEventRecord).filter_by(event_id=event_id).one()
+            row.event_json = stored
+            db.commit()
+
+
 def _interrupted_payment(client: TestClient) -> tuple[str, dict[str, object]]:
     """Deliver a paid event that stops between its journal entry and its processing."""
     order_id, _ = _start(client)
@@ -448,6 +464,43 @@ def test_a_refund_delivered_before_the_payment_is_applied_with_it() -> None:
     with _Session() as db:
         row = db.query(CommerceProviderEventRecord).filter_by(event_id="evt-refund").one()
         assert (row.state, row.last_error) == ("processed", "")
+    view = alice.get(f"/api/v1/orders/{order_id}").json()
+    assert view["order"]["state"] == "refunded"
+    assert view["entitlements"][0]["state"] == "refunded"
+
+
+def test_a_waiting_refund_that_cannot_be_read_leaves_the_payment_alone() -> None:
+    """The refund is deferred on its own, and the payment sent again finishes it."""
+    alice = _as("alice")
+    order_id, _ = _start(alice)
+    paid_at = datetime.now(UTC)
+    refund = _event(
+        event_id="evt-refund",
+        event_type="order.refunded",
+        order_id=order_id,
+        paid=True,
+        refunded=4900,
+        occurred_at=paid_at + timedelta(seconds=1),
+    )
+    assert _signed_post(alice, refund).json()["state"] == "retry"
+    paid = _event(
+        event_id="evt-paid",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+        occurred_at=paid_at,
+    )
+    with _damaged_entry("evt-refund"):
+        assert _signed_post(alice, paid).json()["state"] == "processed"
+        with _Session() as db:
+            rows = db.query(CommerceProviderEventRecord).all()
+            states = {row.event_id: (row.state, row.last_error) for row in rows}
+    assert states == {"evt-paid": ("processed", ""), "evt-refund": ("retry", "ValidationError")}
+    assert alice.get(f"/api/v1/orders/{order_id}").json()["order"]["state"] == "fulfilled"
+
+    again = _signed_post(alice, paid).json()
+
+    assert again == {"event_id": "evt-paid", "state": "processed", "duplicate": True}
     view = alice.get(f"/api/v1/orders/{order_id}").json()
     assert view["order"]["state"] == "refunded"
     assert view["entitlements"][0]["state"] == "refunded"
