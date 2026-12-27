@@ -9,12 +9,11 @@
 
 from __future__ import annotations
 
-import sys
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -27,32 +26,8 @@ from fluctara.devices.wearables.base import WearableAdapter
 from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 from fluctara.devices.wearables.oura import OuraAdapter
 from fluctara.devices.wearables.whoop import WHOOPAdapter
+from tests.device_cloud_http import authorise, cloud_server, terra_client
 from tests.unit._device_events import at_entry
-
-
-def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
-    """Return a mock aiohttp module whose ClientSession works with async-with."""
-    if resp_json is None:
-        resp_json = {}
-
-    mock_resp = AsyncMock()
-    mock_resp.status = resp_status
-    mock_resp.json = AsyncMock(return_value=resp_json)
-    mock_resp.raise_for_status = Mock()
-
-    mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
-    mock_resp.__aexit__ = AsyncMock(return_value=False)
-
-    mock_session = AsyncMock()
-    mock_session.post = Mock(return_value=mock_resp)
-    mock_session.get = Mock(return_value=mock_resp)
-    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
-    mock_session.__aexit__ = AsyncMock(return_value=False)
-
-    mock_aiohttp = MagicMock()
-    mock_aiohttp.ClientSession = Mock(return_value=mock_session)
-
-    return mock_aiohttp, mock_resp
 
 
 def test_oura_adapter_init() -> None:
@@ -287,79 +262,71 @@ def test_subscription_change_during_heart_rate_parsing() -> None:
 
 
 class TestTerraClientAsync:
-    """Async REST client tests for TerraClient."""
+    """Terra uses its own application headers for widget requests and data reads."""
 
     @pytest.mark.asyncio
-    async def test_generate_widget_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Generating a Terra widget session returns the session payload."""
-        monkeypatch.setenv("TERRA_API_KEY", "key")
-        monkeypatch.setenv("TERRA_DEV_ID", "dev")
-        from fluctara.devices.wearables.terra import TerraClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"session_id": "sess123", "url": "https://widget.tryterra.co/sess123"}
-        )
-
-        c = TerraClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.generate_widget_session("user_ref_1")
-        assert result["session_id"] == "sess123"
-
-    @pytest.mark.asyncio
-    async def test_get_activity(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Fetching Terra activity returns the parsed step data."""
-        monkeypatch.setenv("TERRA_API_KEY", "key")
-        monkeypatch.setenv("TERRA_DEV_ID", "dev")
-        from fluctara.devices.wearables.terra import TerraClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"steps": 5000}]})
-
-        c = TerraClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_activity("uid", "2024-01-01", "2024-01-02")
-        assert result["data"][0]["steps"] == 5000
+    async def test_generate_widget_session(self) -> None:
+        """A widget request transmits the reference as JSON and returns the provider URL."""
+        path = "/auth/generateWidgetSession"
+        response = {"session_id": "sess123", "url": "https://widget.tryterra.co/sess123"}
+        async with cloud_server({path: response}) as (base, seen):
+            client = terra_client(base)
+            assert client.is_configured
+            assert await client.generate_widget_session("user_ref_1") == response
+        (request,) = seen
+        assert (request.method, request.path, request.query) == ("POST", path, {})
+        assert request.headers["x-api-key"] == "k-secret"
+        assert request.headers["dev-id"] == "d-ident"
+        assert request.headers["content-type"] == "application/json"
+        assert "authorization" not in request.headers
+        assert json.loads(request.body) == {"reference_id": "user_ref_1"}
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Fetching Terra sleep returns the parsed duration record."""
-        monkeypatch.setenv("TERRA_API_KEY", "key")
-        monkeypatch.setenv("TERRA_DEV_ID", "dev")
-        from fluctara.devices.wearables.terra import TerraClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"duration_s": 28800}]})
-
-        c = TerraClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep("uid", "2024-01-01", "2024-01-02")
-        assert result["data"][0]["duration_s"] == 28800
+    async def test_data_reads(self) -> None:
+        """Each endpoint receives the user and the complete range and returns its own record."""
+        responses = {
+            "/activity": {"data": [{"steps": 5000}]},
+            "/sleep": {"data": [{"duration_s": 28800}]},
+            "/body": {"data": [{"weight_kg": 75.0}]},
+            "/daily": {"data": [{"calories": 2200}]},
+        }
+        window = ("uid", "2024-01-01", "2024-01-02")
+        async with cloud_server(responses) as (base, seen):
+            client = terra_client(base)
+            assert await client.get_activity(*window) == responses["/activity"]
+            assert await client.get_sleep(*window) == responses["/sleep"]
+            assert await client.get_body(*window) == responses["/body"]
+            assert await client.get_daily(*window) == responses["/daily"]
+        assert [r.path for r in seen] == list(responses)
+        for request in seen:
+            assert request.method == "GET"
+            assert request.query == {
+                "user_id": "uid",
+                "start_date": "2024-01-01",
+                "end_date": "2024-01-02",
+            }
+            assert request.body == b""
+            assert "authorization" not in request.headers
+            assert request.headers["x-api-key"] == "k-secret"
+            assert request.headers["dev-id"] == "d-ident"
 
     @pytest.mark.asyncio
-    async def test_get_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Fetching Terra body metrics returns the parsed weight record."""
-        monkeypatch.setenv("TERRA_API_KEY", "key")
-        monkeypatch.setenv("TERRA_DEV_ID", "dev")
-        from fluctara.devices.wearables.terra import TerraClient
+    async def test_error_responses(self) -> None:
+        """A JSON response with a failing status must never be mistaken for a success."""
+        from aiohttp import ClientResponseError
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"weight_kg": 75.0}]})
-
-        c = TerraClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_body("uid", "2024-01-01", "2024-01-02")
-        assert result["data"][0]["weight_kg"] == 75.0
-
-    @pytest.mark.asyncio
-    async def test_get_daily(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Fetching Terra daily summaries returns the parsed calorie record."""
-        monkeypatch.setenv("TERRA_API_KEY", "key")
-        monkeypatch.setenv("TERRA_DEV_ID", "dev")
-        from fluctara.devices.wearables.terra import TerraClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"calories": 2200}]})
-
-        c = TerraClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_daily("uid", "2024-01-01", "2024-01-02")
-        assert result["data"][0]["calories"] == 2200
+        async with cloud_server(status=503) as (base, seen):
+            client = terra_client(base)
+            with pytest.raises(ClientResponseError) as widget:
+                await client.generate_widget_session("ref-1")
+            assert widget.value.status == 503
+            with pytest.raises(ClientResponseError) as activity:
+                await client.get_activity("uid", "2024-01-01", "2024-01-02")
+            assert activity.value.status == 503
+        assert [(r.method, r.path) for r in seen] == [
+            ("POST", "/auth/generateWidgetSession"),
+            ("GET", "/activity"),
+        ]
 
 
 # ===================================================================
@@ -493,33 +460,14 @@ class TestWithingsClient:
     @pytest.mark.asyncio
     async def test_get_measure_and_get_sleep_over_loopback_http(self) -> None:
         """Loopback HTTP requests carry encoded measure times and YYYY-MM-DD sleep days."""
-        import socket
         from datetime import UTC, date, datetime, timedelta, timezone
-
-        from aiohttp import web
 
         from fluctara.devices.wearables.withings import WithingsClient
 
-        seen: list[tuple[str, dict[str, str], str | None]] = []
-
-        async def _handler(request: web.Request) -> web.Response:
-            seen.append((request.path, dict(request.query), request.headers.get("Authorization")))
-            return web.json_response({"body": {"path": request.path}})
-
-        app = web.Application()
-        app.router.add_get("/{tail:.*}", _handler)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        site = web.SockSite(runner, sock)
-        await site.start()
-        try:
+        responses = {path: {"body": {"path": path}} for path in ("/measure", "/v2/sleep")}
+        async with cloud_server(responses) as (base, seen):
             c = WithingsClient()
-            c.API_BASE = f"http://127.0.0.1:{port}"
-            c.credentials.access_token = "tok"
-            c.credentials.expires_at = time.time() + 3600
+            authorise(c, base, "tok")
 
             assert await c.get_measure(1700000000, 1700086400, meas_type=1) == {
                 "body": {"path": "/measure"}
@@ -539,10 +487,9 @@ class TestWithingsClient:
             assert await c.get_sleep(datetime(2026, 11, 22, 0, 0, tzinfo=UTC), "2026-11-22") == {
                 "body": {"path": "/v2/sleep"}
             }
-        finally:
-            await runner.cleanup()
 
-        assert seen == [
+        assert all(r.method == "GET" and not r.body for r in seen)
+        assert [(r.path, r.query, r.headers["authorization"]) for r in seen] == [
             (
                 "/measure",
                 {
@@ -617,20 +564,23 @@ class TestWithingsClient:
     )
     async def test_get_sleep_refuses_invalid_dates_before_http(
         self,
-        monkeypatch: pytest.MonkeyPatch,
         start: Any,
         end: Any,
     ) -> None:
         """Invalid dates, floats, None, booleans, injections, and reversed ranges fail closed."""
         from fluctara.devices.wearables.withings import WithingsClient
 
-        async def _no_http(path: str) -> dict[str, Any]:
-            raise AssertionError(f"unexpected HTTP call: {path}")
-
-        c = WithingsClient()
-        monkeypatch.setattr(c, "api_get", _no_http)
-        with pytest.raises(ValueError):
-            await c.get_sleep(start, end)
+        async with cloud_server() as (base, seen):
+            c = WithingsClient()
+            authorise(c, base, "tok")
+            with pytest.raises(ValueError):
+                await c.get_sleep(start, end)
+            assert seen == []
+            assert await c.get_sleep("2026-11-22", "2026-11-23") == {
+                "ok": True,
+                "path": "/v2/sleep",
+            }
+        assert [(r.method, r.path) for r in seen] == [("GET", "/v2/sleep")]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -648,7 +598,6 @@ class TestWithingsClient:
     )
     async def test_get_measure_refuses_non_integers_and_reversed_ranges(
         self,
-        monkeypatch: pytest.MonkeyPatch,
         start: Any,
         end: Any,
         meas_type: Any,
@@ -656,13 +605,14 @@ class TestWithingsClient:
         """Measure requests refuse booleans, strings, floats, None, and reversed windows."""
         from fluctara.devices.wearables.withings import WithingsClient
 
-        async def _no_http(path: str) -> dict[str, Any]:
-            raise AssertionError(f"unexpected HTTP call: {path}")
-
-        c = WithingsClient()
-        monkeypatch.setattr(c, "api_get", _no_http)
-        with pytest.raises(ValueError):
-            await c.get_measure(start, end, meas_type=meas_type)
+        async with cloud_server() as (base, seen):
+            c = WithingsClient()
+            authorise(c, base, "tok")
+            with pytest.raises(ValueError):
+                await c.get_measure(start, end, meas_type=meas_type)
+            assert seen == []
+            assert await c.get_measure(10, 20, meas_type=1) == {"ok": True, "path": "/measure"}
+        assert [(r.method, r.path) for r in seen] == [("GET", "/measure")]
 
 
 # ===================================================================
@@ -700,52 +650,28 @@ class TestEightSleepClient:
 
 
 class TestHuaweiHealthClient:
-    """OAuth REST client tests for HuaweiHealthClient."""
+    """Huawei returns the signed-in user's record for each dated endpoint."""
 
     @pytest.mark.asyncio
-    async def test_get_activity(self) -> None:
-        """Fetching Huawei Health activity returns the parsed payload."""
+    async def test_dated_records(self) -> None:
+        """The three resources have distinct paths, payloads and one shared bearer."""
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"calories": 300})
-
-        c = HuaweiHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_activity("2024-01-15")
-        assert result == {"calories": 300}
-
-    @pytest.mark.asyncio
-    async def test_get_sleep(self) -> None:
-        """Fetching Huawei Health sleep returns the parsed payload."""
-        from fluctara.devices.wearables.huawei import HuaweiHealthClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep_h": 7.5})
-
-        c = HuaweiHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep("2024-01-15")
-        assert result == {"sleep_h": 7.5}
-
-    @pytest.mark.asyncio
-    async def test_get_heart_rate(self) -> None:
-        """Fetching Huawei Health heart rate returns the parsed payload."""
-        from fluctara.devices.wearables.huawei import HuaweiHealthClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"resting_hr": 62})
-
-        c = HuaweiHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_heart_rate("2024-01-15")
-        assert result == {"resting_hr": 62}
+        responses = {
+            "/activityRecord/2024-01-15": {"calories": 300},
+            "/sleepRecord/2024-01-15": {"sleep_h": 7.5},
+            "/heartRate/2024-01-15": {"resting_hr": 62},
+        }
+        async with cloud_server(responses) as (base, seen):
+            client = HuaweiHealthClient()
+            authorise(client, base, "tok")
+            assert await client.get_activity("2024-01-15") == {"calories": 300}
+            assert await client.get_sleep("2024-01-15") == {"sleep_h": 7.5}
+            assert await client.get_heart_rate("2024-01-15") == {"resting_hr": 62}
+        assert [r.path for r in seen] == list(responses)
+        for request in seen:
+            assert (request.method, request.query, request.body) == ("GET", {}, b"")
+            assert request.headers["authorization"] == "Bearer tok"
 
 
 # ===================================================================
@@ -775,41 +701,18 @@ class TestWhoopCloudClient:
     @pytest.mark.asyncio
     async def test_whoop_v2_endpoints_issue_authenticated_gets(self) -> None:
         """Each WHOOP v2 read requests its exact endpoint with Bearer auth over loopback HTTP."""
-        import socket
-
-        from aiohttp import web
-
         from fluctara.devices.wearables.whoop import WhoopCloudClient
 
-        seen: list[tuple[str, str | None]] = []
-
-        async def _handler(request: web.Request) -> web.Response:
-            seen.append((request.path, request.headers.get("Authorization")))
-            return web.json_response({"path": request.path})
-
-        app = web.Application()
-        app.router.add_get("/v2/{tail:.*}", _handler)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        site = web.SockSite(runner, sock)
-        await site.start()
-        try:
+        async with cloud_server() as (base, seen):
             client = WhoopCloudClient()
-            client.API_BASE = f"http://127.0.0.1:{port}/v2/"
-            client.credentials.access_token = "whoop-session-value"
-            client.credentials.expires_at = time.time() + 3600
+            authorise(client, base + "/v2/", "whoop-session-value")
+            assert await client.get_recovery() == {"ok": True, "path": "/v2/recovery"}
+            assert await client.get_cycle() == {"ok": True, "path": "/v2/cycle"}
+            assert await client.get_sleep() == {"ok": True, "path": "/v2/activity/sleep"}
+            assert await client.get_workout() == {"ok": True, "path": "/v2/activity/workout"}
 
-            assert await client.get_recovery() == {"path": "/v2/recovery"}
-            assert await client.get_cycle() == {"path": "/v2/cycle"}
-            assert await client.get_sleep() == {"path": "/v2/activity/sleep"}
-            assert await client.get_workout() == {"path": "/v2/activity/workout"}
-        finally:
-            await runner.cleanup()
-
-        assert seen == [
+        assert all(r.method == "GET" and not r.query and not r.body for r in seen)
+        assert [(r.path, r.headers["authorization"]) for r in seen] == [
             ("/v2/recovery", "Bearer whoop-session-value"),
             ("/v2/cycle", "Bearer whoop-session-value"),
             ("/v2/activity/sleep", "Bearer whoop-session-value"),
@@ -823,61 +726,27 @@ class TestPolarCloudClient:
     @pytest.mark.asyncio
     async def test_polar_cloud_endpoints_issue_authenticated_gets(self) -> None:
         """Each Polar cloud read requests its exact endpoint with Bearer auth over loopback HTTP."""
-        import socket
-
-        from aiohttp import web
-
         from fluctara.devices.wearables.polar import PolarCloudClient
 
-        seen: list[tuple[str, str | None]] = []
-
-        async def _handler(request: web.Request) -> web.Response:
-            seen.append((request.path, request.headers.get("Authorization")))
-            return web.json_response({"path": request.path})
-
-        app = web.Application()
-        app.router.add_get("/v3/{tail:.*}", _handler)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        site = web.SockSite(runner, sock)
-        await site.start()
-        try:
+        async with cloud_server() as (base, seen):
             client = PolarCloudClient()
-            client.API_BASE = f"http://127.0.0.1:{port}/v3"
-            client.credentials.access_token = "polar-session-value"
-            client.credentials.expires_at = time.time() + 3600
-
+            authorise(client, base + "/v3", "polar-session-value")
             assert await client.get_daily_activity("2026-12-07") == {
-                "path": "/v3/users/daily-activity/2026-12-07"
+                "ok": True,
+                "path": "/v3/users/daily-activity/2026-12-07",
             }
-            assert await client.get_sleep("2026-12-07") == {"path": "/v3/users/sleep/2026-12-07"}
+            assert await client.get_sleep("2026-12-07") == {
+                "ok": True,
+                "path": "/v3/users/sleep/2026-12-07",
+            }
             assert await client.get_heart_rate("2026-12-07") == {
-                "path": "/v3/users/continuous-heart-rate/2026-12-07"
+                "ok": True,
+                "path": "/v3/users/continuous-heart-rate/2026-12-07",
             }
-        finally:
-            await runner.cleanup()
 
-        assert seen == [
+        assert all(r.method == "GET" and not r.query and not r.body for r in seen)
+        assert [(r.path, r.headers["authorization"]) for r in seen] == [
             ("/v3/users/daily-activity/2026-12-07", "Bearer polar-session-value"),
             ("/v3/users/sleep/2026-12-07", "Bearer polar-session-value"),
             ("/v3/users/continuous-heart-rate/2026-12-07", "Bearer polar-session-value"),
         ]
-
-    @pytest.mark.asyncio
-    async def test_refresh_without_aiohttp_raises_runtime_error(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """OAuth token refresh fails closed with RuntimeError when aiohttp is absent."""
-        from fluctara.devices.wearables.polar import PolarCloudClient
-
-        client = PolarCloudClient()
-        client.credentials.access_token = "expired"
-        client.credentials.refresh_token = "rt-polar-1"
-        client.credentials.expires_at = 1.0
-
-        monkeypatch.setitem(sys.modules, "aiohttp", None)
-        with pytest.raises(RuntimeError, match="aiohttp required"):
-            await client._refresh()

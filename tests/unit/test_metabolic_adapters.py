@@ -5,50 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Metabolic (CGM) Adapters
-"""Unit tests for the metabolic continuous-glucose adapters (FreeStyle Libre,
-Dexcom). The real adapter logic is exercised against a mocked ``aiohttp``
-transport — the vendor clouds cannot be reached in CI.
-"""
+"""Verify Libre refusals and read Dexcom data over an ephemeral loopback server."""
 
 from __future__ import annotations
 
 import pathlib
-import sys
-import time
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
-
-def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
-    """Return a mock aiohttp module whose ClientSession works with async-with."""
-    if resp_json is None:
-        resp_json = {}
-
-    mock_resp = AsyncMock()
-    mock_resp.status = resp_status
-    mock_resp.json = AsyncMock(return_value=resp_json)
-    mock_resp.raise_for_status = Mock()
-
-    mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
-    mock_resp.__aexit__ = AsyncMock(return_value=False)
-
-    mock_session = AsyncMock()
-    mock_session.post = Mock(return_value=mock_resp)
-    mock_session.get = Mock(return_value=mock_resp)
-    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
-    mock_session.__aexit__ = AsyncMock(return_value=False)
-
-    mock_aiohttp = MagicMock()
-    mock_aiohttp.ClientSession = Mock(return_value=mock_session)
-
-    return mock_aiohttp, mock_resp
-
-
-# ===================================================================
-# FreeStyle Libre (LibreLinkUp)
-# ===================================================================
+from tests.device_cloud_http import authorise, cloud_server
 
 
 class TestLibreLinkClient:
@@ -95,44 +60,29 @@ class TestLibreLinkClient:
 
 
 class TestDexcomClient:
-    @pytest.mark.asyncio
-    async def test_get_egvs(self) -> None:
-        from fluctara.devices.metabolic.dexcom import DexcomClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"egvs": [{"value": 120}]})
-
-        c = DexcomClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_egvs("2024-01-01T00:00:00", "2024-01-02T00:00:00")
-        assert result == {"egvs": [{"value": 120}]}
+    """Check each Dexcom resource using the actual client transport."""
 
     @pytest.mark.asyncio
-    async def test_get_events(self) -> None:
+    async def test_glucose_events_and_devices(self) -> None:
+        """Only glucose and event queries carry the time range."""
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"events": []})
-
-        c = DexcomClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_events("2024-01-01T00:00:00", "2024-01-02T00:00:00")
-        assert result == {"events": []}
-
-    @pytest.mark.asyncio
-    async def test_get_devices(self) -> None:
-        from fluctara.devices.metabolic.dexcom import DexcomClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"devices": [{"model": "G7"}]})
-
-        c = DexcomClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_devices()
-        assert result == {"devices": [{"model": "G7"}]}
+        responses = {
+            "/users/self/egvs": {"egvs": [{"value": 120}]},
+            "/users/self/events": {"events": []},
+            "/users/self/devices": {"devices": [{"model": "G7"}]},
+        }
+        start, end = "2024-01-01T00:00:00", "2024-01-02T00:00:00"
+        async with cloud_server(responses) as (base, seen):
+            client = DexcomClient()
+            authorise(client, base, "tok")
+            assert await client.get_egvs(start, end) == {"egvs": [{"value": 120}]}
+            assert await client.get_events(start, end) == {"events": []}
+            assert await client.get_devices() == {"devices": [{"model": "G7"}]}
+        window = {"startDate": start, "endDate": end}
+        assert [r.path for r in seen] == list(responses)
+        assert [r.query for r in seen] == [window, window, {}]
+        for request in seen:
+            assert request.method == "GET"
+            assert request.body == b""
+            assert request.headers["authorization"] == "Bearer tok"

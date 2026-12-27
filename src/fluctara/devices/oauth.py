@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from fluctara.devices._http import require_http_session
+
 
 @dataclass
 class OAuthCredentials:
@@ -103,18 +105,15 @@ class OAuthClient:
         OAuthCredentials
             Provider credentials obtained from the authorisation code.
 
-        Raises
-        ------
-        RuntimeError
-            If ``aiohttp`` is not installed.
+        Notes
+        -----
+        Without ``aiohttp``, the session check raises ``RuntimeError`` before the code
+        or any application credentials leave the client.
         """
-        try:
-            import aiohttp
-        except ImportError as exc:
-            raise RuntimeError("aiohttp required for OAuth. pip install aiohttp") from exc
+        session_type = require_http_session("aiohttp required for OAuth. pip install aiohttp")
 
         async with (
-            aiohttp.ClientSession() as session,
+            session_type() as session,
             session.post(
                 self.TOKEN_URL,
                 data={
@@ -148,21 +147,18 @@ class OAuthClient:
         dict[str, Any]
             Decoded provider response for the requested resource.
 
-        Raises
-        ------
-        RuntimeError
-            If ``aiohttp`` is not installed, or the token expired with no refresh token.
+        Notes
+        -----
+        A missing ``aiohttp`` raises ``RuntimeError`` before renewal. An expired token
+        with no refresh token also causes a ``RuntimeError`` before the read.
         """
-        try:
-            import aiohttp
-        except ImportError as exc:
-            raise RuntimeError("aiohttp required") from exc
+        session_type = require_http_session()
 
         if self.credentials.is_expired:
             await self._refresh()
 
         async with (
-            aiohttp.ClientSession() as session,
+            session_type() as session,
             session.get(
                 f"{self.API_BASE}{endpoint}",
                 headers={"Authorization": f"Bearer {self.credentials.access_token}"},
@@ -183,13 +179,10 @@ class OAuthClient:
         if not self.credentials.refresh_token:
             raise RuntimeError("No refresh token")
 
-        try:
-            import aiohttp
-        except ImportError as exc:
-            raise RuntimeError("aiohttp required") from exc
+        session_type = require_http_session()
 
         async with (
-            aiohttp.ClientSession() as session,
+            session_type() as session,
             session.post(
                 self.TOKEN_URL,
                 data={

@@ -37,17 +37,10 @@ class _LocalClient(OAuthClient):
 
 def _client() -> OAuthClient:
     """Load synthetic application settings and restore the environment before any await."""
+    from tests.device_cloud_http import configured_client
+
     settings = {f"{_LocalClient.ENV_PREFIX}_{k.upper()}": v for k, v in _APPLICATION.items()}
-    previous = {k: os.environ.get(k) for k in settings}
-    try:
-        os.environ.update(settings)
-        return _LocalClient()
-    finally:
-        for key, value in previous.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
+    return configured_client(_LocalClient, **settings)
 
 
 @asynccontextmanager
@@ -208,31 +201,62 @@ async def test_read_rejection() -> None:
 
 
 async def _check_missing_dependency() -> None:
-    """Confirm both public operations report the missing package with its original cause."""
+    """Use public operations to verify the refusal and identify its original cause."""
+    from fluctara.devices.wearables.polar import PolarCloudClient
+    from fluctara.devices.wearables.terra import TerraClient
+
     assert find_spec("aiohttp") is None
-    client = _client()
-    for operation in (client.exchange_code(_CODE, _CALLBACK), client.api_get("/daily")):
+    oauth = OAuthClient()
+    terra = TerraClient()
+    polar = PolarCloudClient()
+    polar.credentials.access_token = "expired"
+    polar.credentials.refresh_token = "rt-polar-1"
+    polar.credentials.expires_at = 1.0
+    assert polar.credentials.is_expired
+    for operation, message in [
+        (oauth.exchange_code(_CODE, _CALLBACK), "aiohttp required for OAuth. pip install aiohttp"),
+        (oauth.api_get("/daily"), "aiohttp required"),
+        (terra.generate_widget_session("ref-1"), "aiohttp required"),
+        (terra.get_activity("u1", "2026-11-22", "2026-11-23"), "aiohttp required"),
+        (polar.get_daily_activity("2026-12-07"), "aiohttp required"),
+    ]:
         try:
             await operation
         except RuntimeError as error:
-            assert "aiohttp required" in str(error)
+            assert str(error) == message
             assert isinstance(error.__cause__, ModuleNotFoundError)
             assert error.__cause__.name == "aiohttp"
         else:
-            raise AssertionError("OAuth operation succeeded without aiohttp")
+            raise AssertionError("Device request succeeded without aiohttp")
+    assert polar.credentials.access_token == "expired"
+    assert polar.credentials.refresh_token == "rt-polar-1"
 
 
 def test_missing_dependency(tmp_path: Path) -> None:
-    """Use a fresh interpreter with only the source tree and optional coverage collector."""
+    """Run without site packages, exposing only the frame schema and coverage dependencies."""
     import coverage
 
-    source = Path(__file__).resolve().parents[2] / "src"
-    env = {**os.environ, "PYTHONPATH": str(source)}
+    # Polar also exports the signal frame converters, which require Pydantic.
+    for name in (
+        "pydantic",
+        "pydantic_core",
+        "typing_extensions",
+        "typing_inspection",
+        "annotated_types",
+    ):
+        spec = find_spec(name)
+        assert spec is not None and spec.origin is not None
+        source = Path(spec.origin)
+        if source.name == "__init__.py":
+            source = source.parent
+        (tmp_path / source.name).symlink_to(source, target_is_directory=source.is_dir())
+
+    source_root = Path(__file__).resolve().parents[2] / "src"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(source_root), str(tmp_path)))}
     command = [sys.executable, "-B", "-P", "-S"]
     measured = coverage.Coverage.current()
     if measured is not None:
         (tmp_path / "coverage").symlink_to(Path(coverage.__file__).parent, target_is_directory=True)
-        env["PYTHONPATH"] += os.pathsep + str(tmp_path)
         env["COVERAGE_FILE"] = str(measured.get_option("run:data_file"))
         command.extend(["-m", "coverage", "run", "--parallel-mode"])
     result = subprocess.run(

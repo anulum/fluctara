@@ -18,6 +18,8 @@ import os
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from fluctara.devices._http import require_http_session
+
 
 class TerraClient:
     """Terra REST client keyed by ``TERRA_API_KEY`` and ``TERRA_DEV_ID``; no route uses it yet.
@@ -50,13 +52,10 @@ class TerraClient:
 
         Raises ``RuntimeError`` without ``aiohttp``; an HTTP error status raises from ``aiohttp``.
         """
-        try:
-            import aiohttp
-        except ImportError as exc:
-            raise RuntimeError("aiohttp required") from exc
+        session_type = require_http_session()
 
         async with (
-            aiohttp.ClientSession() as session,
+            session_type() as session,
             session.post(
                 f"{self.API_BASE}/auth/generateWidgetSession",
                 headers=self._headers(),
@@ -93,13 +92,10 @@ class TerraClient:
 
     async def _get(self, endpoint: str) -> dict[str, Any]:
         """Issue an authenticated Terra GET request and decode the JSON response."""
-        try:
-            import aiohttp
-        except ImportError as exc:
-            raise RuntimeError("aiohttp required") from exc
+        session_type = require_http_session()
 
         async with (
-            aiohttp.ClientSession() as session,
+            session_type() as session,
             session.get(
                 f"{self.API_BASE}{endpoint}",
                 headers=self._headers(),
