@@ -13,6 +13,7 @@ sends readings for a little longer than that.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
@@ -29,6 +30,7 @@ from fluctara.api.v1 import billing
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.closedloop.provider import get_coordinator
 from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.sessions import registry
 from tests.integration.test_ws_devices import _live_ble_rr_frame_payload
 from tests.membership_provider import PolarState, membership_provider
 from tests.paid_membership import join_plan, own_billing
@@ -161,6 +163,25 @@ def test_the_readings_of_a_guided_session_ask_for_the_plan(
             assert tick_until(lambda: not coordinator.status()["has_loop"]) == "adapting"
     assert coordinator.is_running
     assert member.post("/api/v1/orchestrator/abort").status_code == 200
+
+
+def test_a_session_without_a_loop_asks_for_no_plan(member: TestClient, tmp_path: Path) -> None:
+    """A loop whose store cannot be opened is missing, and the session still answers a tick."""
+    name = "FLUCTARA_CLOSEDLOOP_STATE_DB_PATH"
+    before = os.environ.get(name)
+    registry.discard(ACCOUNT)
+    os.environ[name] = str(tmp_path)  # a folder is no database
+    try:
+        assert member.post("/api/v1/orchestrator/start", json={"goal": "relax"}).status_code == 503
+        assert member.post("/api/v1/orchestrator/tick", json={}).json() == {"state": "idle"}
+        with _socket(member, "/ws/orchestrator") as socket:
+            socket.send_json({"action": "tick", "data": {}})
+            assert socket.receive_json() == {"type": "tick_result", "state": "idle"}
+    finally:
+        registry.discard(ACCOUNT)
+        del os.environ[name]
+        if before is not None:
+            os.environ[name] = before
 
 
 def test_a_store_that_cannot_be_read_does_not_end_a_loop(
