@@ -44,6 +44,21 @@ adapter; none of them has been verified on a physical device yet.
 - Eight public Python names of the membership code are gone, among them `API_GATES` and `expert_mode`.
   `tools/python_api_removals.toml` names each with its reason.
 
+### Changed (2026-12-27 — tests that a busy computer does not fail)
+
+- The performance budgets of the test suite are compared with processor time
+  instead of the time that passes. Their values are unchanged. The budget of a
+  request also requires that the server waits for no other service meanwhile.
+- A wait inside a test only stops a test that hangs: up to two minutes, and up
+  to five for another program that has to start.
+
+### Fixed (2026-12-27 — tests that would have failed from a fixed day on)
+
+- The test suite no longer fails from March 2027 because a requested week lies
+  more than a year in the past, or from 30 July 2027 because example evidence
+  has expired. The dates follow the day of the run, and the limits themselves
+  have tests of their own.
+
 ### Fixed (2026-12-27 — end of access to a claimed purchase)
 
 - A purchase that was claimed into an account can be downloaded for ninety
