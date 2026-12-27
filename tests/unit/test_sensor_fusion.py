@@ -14,6 +14,7 @@ and rejected inputs, against the result from an engine-free installation.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import asdict
 from importlib.util import find_spec
@@ -90,7 +91,48 @@ def _fusion_cases() -> dict[str, FusedReading]:
     """Collect the same public results for either installation."""
     agg = SignatureAggregator()
     polar = SensorReading("polar", "heart_rate", 72.0)
+
+    def pair(first: float, second: float) -> FusedReading:
+        """Use equal priors for exact rounding boundaries."""
+        return agg.fuse_single(
+            "signal",
+            [SensorReading("generic", "signal", value) for value in (first, second)],
+        )
+
+    below = math.nextafter(0.00005, 0.0)
     return {
+        "positive": pair(72.03125, 72.03125),
+        "negative": pair(-72.03125, -72.03125),
+        "scaled": pair(0.00035, 0.00035),
+        "below": pair(below, below),
+        "above": pair(-below, -below),
+        "integer": pair(2.0**52, 2.0**52),
+        "spread": pair(9.0, 23.0),
+        "before_half": agg.fuse_single(
+            "hr",
+            [
+                SensorReading("apple_watch", "hr", 72.0),
+                SensorReading("apple_watch", "hr", 72.0, confidence=0.75),
+                SensorReading("garmin", "hr", 72.0),
+            ],
+        ),
+        "after_half": agg.fuse_single(
+            "hr",
+            [
+                SensorReading("garmin", "hr", 72.0, confidence=0.25),
+                SensorReading("polar", "hr", 72.0, confidence=0.25),
+                SensorReading("polar", "hr", 72.0, confidence=0.25),
+                SensorReading("apple_watch", "hr", 72.0, confidence=0.5),
+                SensorReading("polar", "hr", 72.0, confidence=0.25),
+            ],
+        ),
+        "reported": agg.fuse_single(
+            "heart_rate",
+            [
+                SensorReading("polar", "heart_rate", 80.0, confidence=0.75),
+                SensorReading("generic", "heart_rate", 80.0, confidence=0.625),
+            ],
+        ),
         "weighted": agg.fuse_single(
             "heart_rate", [polar, SensorReading("apple_watch", "heart_rate", 74.0)]
         ),
@@ -132,6 +174,40 @@ def python_fusion(tmp_path_factory: pytest.TempPathFactory) -> dict[str, FusedRe
 
 class TestNumpyFallback:
     """Pure-Python weighted fusion and outlier handling."""
+
+    @pytest.mark.parametrize(
+        ("case", "expected"),
+        [
+            ("positive", 72.0313),
+            ("negative", -72.0313),
+            ("scaled", 0.0004),
+            ("below", 0.0),
+            ("above", -0.0),
+            ("integer", 2.0**52),
+        ],
+    )
+    def test_value_rounding(
+        self, python_fusion: dict[str, FusedReading], case: str, expected: float
+    ) -> None:
+        """Round signed ties away from zero without moving their nearer neighbours."""
+        value = python_fusion[case].value
+        assert value == expected
+        assert math.copysign(1.0, value) == math.copysign(1.0, expected)
+
+    def test_confidence_rounding(self, python_fusion: dict[str, FusedReading]) -> None:
+        """Apply the three-place rule after combining both reported confidences."""
+        assert python_fusion["reported"].confidence == 0.543
+
+    def test_confidence_preserves_accumulation_order(
+        self, python_fusion: dict[str, FusedReading]
+    ) -> None:
+        """Keep sequential sums immediately below and above a scaled half step."""
+        assert python_fusion["before_half"].confidence == 0.822
+        assert python_fusion["after_half"].confidence == 0.368
+
+    def test_agreement_rounding(self, python_fusion: dict[str, FusedReading]) -> None:
+        """Round the exact agreement of 1 - 7/16 away from zero at the tie."""
+        assert python_fusion["spread"].device_agreement == 0.563
 
     def test_weighted_fusion(self, python_fusion: dict[str, FusedReading]) -> None:
         """Weight both readings by the device priors in a Python-only installation."""

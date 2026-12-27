@@ -510,6 +510,18 @@ authorisation is added by accepting a sample.
 drops the caller's adaptive sessions: a session can mix simulated and supplied snapshots, so the whole session goes.
 Until 2026-11-19 supplied EEG was taken without checking the choice.
 
+## Sensor fusion in Python
+
+`SignatureAggregator.fuse` groups measurements by metric.
+`fuse_single` accepts readings for one metric. With multiple readings, both
+the native engine and the Python implementation accumulate weights in
+input order. They round the fused value to four decimal places and
+confidence and device agreement to three.
+After scaling, an exact half rounds away from zero. For example,
+`72.03125` becomes `72.0313` and `-72.03125` becomes `-72.0313`.
+A single reading keeps its input value and its reported confidence or
+device prior.
+
 ## Source Files
 
 | Component                   | Location                                          |
@@ -518,6 +530,7 @@ Until 2026-11-19 supplied EEG was taken without checking the choice.
 | Protocol recommender        | `src/fluctara/intelligence/recommender.py`        |
 | Protocol optimiser          | `src/fluctara/intelligence/optimizer.py`          |
 | Effectiveness scorer        | `src/fluctara/intelligence/effectiveness.py`      |
+| Sensor fusion                | `src/fluctara/intelligence/sensor_fusion.py` |
 | Continuous monitor          | `src/fluctara/intelligence/monitor.py`            |
 | Monitor compatibility       | `src/fluctara/intelligence/continuous_monitor_compat.py` |
 | Advanced AI routes          | `src/fluctara/api/v1/advancedai.py`               |

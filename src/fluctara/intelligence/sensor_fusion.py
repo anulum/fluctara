@@ -69,6 +69,32 @@ class FusedReading:
     outliers_rejected: int
 
 
+def _weighted_moments(pairs: list[tuple[float, float]]) -> tuple[float, float, float]:
+    """Accumulate weight, mean and variance in the native kernel's input order."""
+    # Python's sum can move a scaled confidence across a half step.
+    total = weighted_sum = 0.0
+    for value, weight in pairs:
+        total += weight
+        weighted_sum += value * weight
+    denominator = max(total, 1e-9)
+    mean = weighted_sum / denominator
+    variance = 0.0
+    for value, weight in pairs:
+        variance += weight * (value - mean) ** 2
+    return total, mean, variance / denominator
+
+
+def _round_fused(value: float, scale: float) -> float:
+    """Match Rust's scaled ``f64::round``, including signed ties and signed zero."""
+    # Binary64 values at this magnitude already have no fractional part.
+    if abs(value) >= 2.0**52:
+        return value
+    fraction, whole = math.modf(value * scale)
+    if abs(fraction) >= 0.5:
+        whole += math.copysign(1.0, fraction)
+    return whole / scale
+
+
 class SignatureAggregator:
     """Fuses readings from multiple biometric devices into reliable estimates."""
 
@@ -119,16 +145,13 @@ class SignatureAggregator:
             val, conf, count, agree, rej = _rust_fuse(weighted, self._outlier_z)
             return FusedReading(metric, val, conf, count, agree, rej)
 
-        # Python fallback
-        weights = [w for _, w in weighted]
-        w_mean = sum(v * w for v, w in weighted) / max(sum(weights), 1e-9)
-        w_var = sum(w * (v - w_mean) ** 2 for v, w in weighted) / max(sum(weights), 1e-9)
-        w_std = math.sqrt(w_var) if w_var > 0 else 0.0
+        total_w, fused_val, variance = _weighted_moments(weighted)
+        w_std = math.sqrt(variance) if variance > 0 else 0.0
 
         kept: list[tuple[float, float]] = []
         rejected = 0
         for v, w in weighted:
-            if w_std > 0 and abs(v - w_mean) > self._outlier_z * w_std:
+            if w_std > 0 and abs(v - fused_val) > self._outlier_z * w_std:
                 rejected += 1
             else:
                 kept.append((v, w))
@@ -137,22 +160,21 @@ class SignatureAggregator:
             kept = weighted
             rejected = 0
 
-        total_w = sum(w for _, w in kept)
-        fused_val = sum(v * w for v, w in kept) / max(total_w, 1e-9)
-
-        spread = math.sqrt(sum(w * (v - fused_val) ** 2 for v, w in kept) / max(total_w, 1e-9))
+        if rejected:
+            total_w, fused_val, variance = _weighted_moments(kept)
+        spread = math.sqrt(variance)
         cv = spread / abs(fused_val) if abs(fused_val) > 1e-6 else 0.0
         agreement = max(0.0, min(1.0, 1.0 - cv))
 
-        mean_conf = total_w / len(kept) if kept else 0.0
+        mean_conf = total_w / len(kept)
         multi_device_bonus = min(0.1, 0.03 * (len(kept) - 1))
         confidence = min(0.99, mean_conf + multi_device_bonus)
 
         return FusedReading(
             metric=metric,
-            value=round(fused_val, 4),
-            confidence=round(confidence, 3),
+            value=_round_fused(fused_val, 10_000.0),
+            confidence=_round_fused(confidence, 1_000.0),
             source_count=len(kept),
-            device_agreement=round(agreement, 3),
+            device_agreement=_round_fused(agreement, 1_000.0),
             outliers_rejected=rejected,
         )
