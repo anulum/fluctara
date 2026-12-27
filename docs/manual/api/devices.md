@@ -755,8 +755,16 @@ the socket removes the listener and cancels its drain task.
 
 In Python, use `manager.add_listener(queue, owner=user_id)` for account
 data. Omitting `owner` subscribes a trusted local consumer to all accounts.
-Use a fresh queue for each account. Removing a listener stops future
-delivery and leaves previously delivered samples with the consumer.
+Use a fresh queue for each account. Call `manager.remove_listener(queue)`
+to stop delivery. Removal waits for a write already in progress and cancels
+pending writes to that subscription. Registering the same queue again starts
+a new subscription. Samples already in the queue stay with the consumer.
+
+A full queue drops its oldest sample to make room for the new one. The
+manager calls `task_done()` on the item it discards. Consumers that track
+work with `join()` must still call `task_done()` for each item they take.
+Closing one queue with `shutdown()` leaves other subscriptions running.
+The manager counts each failed delivery in `listener_drops`.
 
 ## Source Files
 

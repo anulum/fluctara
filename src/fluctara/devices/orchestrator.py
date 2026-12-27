@@ -31,7 +31,7 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from queue import Full, Queue
+from queue import Queue
 from typing import Any
 
 from fluctara.config import local_hardware_transports_enabled
@@ -51,6 +51,7 @@ from fluctara.devices.errors import (
 )
 from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_to_device_data
+from fluctara.devices.listeners import DeviceListeners
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
 from fluctara.devices.neuro.brainflow_inventory import recording_inventory, recording_sources
 from fluctara.devices.neuro.brainflow_knight import KNIGHT_BOARDS
@@ -182,14 +183,12 @@ class DeviceOrchestrator:
         self._losses: deque[dict[str, Any]] = deque(maxlen=MAX_RECORDED_LOSSES)
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
-        self._listeners: dict[Queue[Any], str | None] = {}
-        self._listener_groups: dict[str | None, dict[Queue[Any], None]] = {}
+        self._listeners = DeviceListeners()
         self._evs_engine: Any = None
         self._coordinator: Any = None
         self._latest_data: dict[str, Any] | None = None
         self._latest_data_owner: str | None = None
         self._owner_latest: dict[str, dict[str, Any]] = {}
-        self._listener_drops = 0
         self._biometric_refusals = 0
 
     def set_evs_engine(self, engine: Any) -> None:
@@ -203,34 +202,20 @@ class DeviceOrchestrator:
     def add_listener(self, queue: Queue[Any], *, owner: str | None = None) -> None:
         """Subscribe a queue to one account or to all samples for trusted local consumers.
 
+        Changing a registered queue's owner raises ``ValueError``. Remove the listener first.
+
         Parameters
         ----------
         queue : Queue[Any]
             Destination for projected samples. Registering it twice is idempotent.
         owner : str | None
             Receive only this account's connections. Omit for trusted in-process use.
-
-        Raises
-        ------
-        ValueError
-            The queue already belongs to a different subscription.
         """
-        with self._lock:
-            if queue in self._listeners and self._listeners[queue] != owner:
-                raise ValueError("Remove the listener before changing its owner")
-            self._listeners[queue] = owner
-            self._listener_groups.setdefault(owner, {})[queue] = None
+        self._listeners.add(queue, owner)
 
     def remove_listener(self, queue: Queue[Any]) -> None:
-        """Unregister a listener queue. Ignore an unknown queue."""
-        with self._lock:
-            if queue not in self._listeners:
-                return
-            owner = self._listeners.pop(queue)
-            group = self._listener_groups[owner]
-            del group[queue]
-            if not group:
-                del self._listener_groups[owner]
+        """Stop pending offers and leave already delivered samples with the consumer."""
+        self._listeners.remove(queue)
 
     def list_catalog(self) -> list[dict[str, Any]]:
         """Project the catalogue with each device's paths, status and server reachability."""
@@ -720,7 +705,7 @@ class DeviceOrchestrator:
     @property
     def listener_drops(self) -> int:
         """Return how many samples a full or failing listener could not accept."""
-        return self._listener_drops
+        return self._listeners.drops
 
     @property
     def biometric_refusals(self) -> int:
@@ -860,18 +845,4 @@ class DeviceOrchestrator:
         if self._coordinator is not None:
             self._coordinator.on_data(canonical if canonical is not None else projected)
 
-        with self._lock:
-            listeners = list(self._listener_groups.get(None, {}))
-            if conn.owner is not None:
-                listeners.extend(self._listener_groups.get(conn.owner, {}))
-        for q in listeners:
-            try:
-                q.put_nowait(projected)
-            except Full:
-                try:
-                    q.get_nowait()
-                    q.put_nowait(projected)
-                except Exception:
-                    # A misbehaving listener must not stop the fan-out to the others;
-                    # the lost sample is counted instead of disappearing silently.
-                    self._listener_drops += 1
+        self._listeners.publish(conn.owner, projected)

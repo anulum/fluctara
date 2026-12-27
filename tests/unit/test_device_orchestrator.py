@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator
 from contextlib import ExitStack
-from queue import Queue
+from queue import Queue, ShutDown
 from types import CodeType
 from typing import Any, cast
 
@@ -20,6 +20,7 @@ import pytest
 from brainflow.board_shim import BoardShim
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceTransport,
@@ -575,16 +576,50 @@ class TestDeviceOrchestratorExtended:
         assert previous.samples_added == 0
         assert current.samples_added == count
 
-    def test_add_remove_listener(self) -> None:
-        """A listener can be added and removed."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
+    def test_add_remove_listener(
+        self, serial_connection: tuple[DeviceOrchestrator, dict[str, Any], BoardShim]
+    ) -> None:
+        """Repeated registration delivers once and removal keeps the queued sample intact."""
+        mgr, device, _ = serial_connection
+        key = device["device_id"]
+        frame = SignalFrame.model_validate(must(mgr.latest_data(owner="alice"))["frame"])
+        frames: Queue[dict[str, Any]] = Queue(maxsize=10)
+        try:
+            mgr.add_listener(frames)
+            mgr.add_listener(frames)
+            delivered = mgr.ingest_frame(key, frame, owner="alice")
+            mgr.remove_listener(frames)
+            mgr.ingest_frame(key, frame, owner="alice")
+            assert frames.get_nowait() == delivered
+            assert frames.empty()
+        finally:
+            mgr.remove_listener(frames)
 
-        mgr = DeviceOrchestrator()
-        q: Queue[Any] = Queue(maxsize=10)
-        mgr.add_listener(q)
-        assert q in mgr._listeners
-        mgr.remove_listener(q)
-        assert q not in mgr._listeners
+    @pytest.mark.parametrize("immediate", [False, True])
+    def test_a_closed_queue_does_not_interrupt_other_listeners(
+        self,
+        serial_connection: tuple[DeviceOrchestrator, dict[str, Any], BoardShim],
+        immediate: bool,
+    ) -> None:
+        """A closed consumer cannot stop the next queue receiving a real serial frame."""
+        mgr, device, _ = serial_connection
+        frame = SignalFrame.model_validate(must(mgr.latest_data(owner="alice"))["frame"])
+        closed: Queue[Any] = Queue(maxsize=1)
+        closed.put_nowait("earlier")
+        closed.shutdown(immediate=immediate)
+        active: Queue[dict[str, Any]] = Queue()
+        with ExitStack() as cleanup:
+            for queue in (closed, active):
+                mgr.add_listener(queue, owner="alice")
+                cleanup.callback(mgr.remove_listener, queue)
+            delivered = mgr.ingest_frame(device["device_id"], frame, owner="alice")
+            assert active.get_nowait() == delivered
+            assert mgr.listener_drops == 1
+        if not immediate:
+            assert closed.get_nowait() == "earlier"
+            closed.task_done()
+        with pytest.raises(ShutDown):
+            closed.get_nowait()
 
     def test_remove_listener_not_present(self) -> None:
         """Removing an absent listener does not raise."""
@@ -683,21 +718,26 @@ class TestDeviceOrchestratorExtended:
         mgr.disconnect(r2["device_id"])
 
     def test_listener_full_queue_drops_and_retries(self) -> None:
-        """A full listener queue drops its oldest item and takes the new one."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
+        """Eviction replaces the old item and completes the work it removed."""
         mgr = DeviceOrchestrator()
-        q: Queue[Any] = Queue(maxsize=1)
-        q.put("old_data")  # Fill queue
-        mgr.add_listener(q)
+        full: Queue[Any] = Queue(maxsize=1)
+        full.put_nowait("earlier")
+        received: Queue[dict[str, Any]] = Queue()
+        with ExitStack() as cleanup:
+            for queue in (full, received):
+                mgr.add_listener(queue)
+                cleanup.callback(mgr.remove_listener, queue)
+            device = mgr.connect(DeviceType.SYNTHETIC_EEG)["device_id"]
+            cleanup.callback(mgr.disconnect, device)
+            assert received.get(timeout=120)["device_id"] == device
 
-        result = mgr.connect(DeviceType.SYNTHETIC_EEG)
-        time.sleep(0.3)
-        mgr.disconnect(result["device_id"])
-        mgr.remove_listener(q)
-
-        # Queue should have data (old was evicted, new was placed)
-        assert not q.empty()
+        assert full.get_nowait()["device_id"] == device
+        full.task_done()
+        # Any unacknowledged eviction would allow this extra completion and block join.
+        with pytest.raises(ValueError):
+            full.task_done()
+        full.join()
+        assert mgr.listener_drops == 0
 
     def test_disconnect_synthetic_device(self) -> None:
         """A synthetic device disappears from status after disconnect."""
