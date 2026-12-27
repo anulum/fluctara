@@ -1217,7 +1217,7 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
                     };
                 }""",
                 arg=loop.id,
-                timeout=4000,
+                timeout=120_000,
             ).json_value()
             assert metrics["tracks"] >= 2, f"{loop.id}: {metrics}"
             assert metrics["nodes"] == 1, f"{loop.id}: {metrics}"

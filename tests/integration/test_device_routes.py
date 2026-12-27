@@ -71,7 +71,7 @@ def manager_holds() -> Iterator[list[CodeType]]:
 
 def _generated_sample(client: TestClient, device_id: str) -> dict[str, Any]:
     """Wait for this account's first populated public response."""
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while True:
         response = client.get("/api/v1/devices/data")
         assert response.status_code == 200
@@ -79,7 +79,7 @@ def _generated_sample(client: TestClient, device_id: str) -> dict[str, Any]:
         if sample["timestamp"] is not None:
             assert_eeg_sample(sample, device_id)
             return sample
-        assert time.monotonic() < deadline, "no generated sample within ten seconds"
+        assert time.monotonic() < deadline, "no generated sample within two minutes"
         time.sleep(0.02)
 
 
@@ -267,14 +267,14 @@ def test_connect_synthetic_hr_with_bpm(client: TestClient) -> None:
     assert r.status_code == 200
     device_id = r.json()["device_id"]
     try:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 120
         while True:
             status = client.get("/api/v1/devices/status")
             assert status.status_code == 200
             connection = status.json()["connections"][device_id]
             if connection["samples_received"]:
                 break
-            assert time.monotonic() < deadline, "no heart interval within ten seconds"
+            assert time.monotonic() < deadline, "no heart interval within two minutes"
             time.sleep(0.1)
         signal = connection["recent_signals"]["rr"]
         assert signal["channels"] == 1

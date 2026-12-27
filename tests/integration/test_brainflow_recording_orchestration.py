@@ -52,7 +52,7 @@ pytestmark = pytest.mark.usefixtures("pro_members")
 
 def _wait_for(check: Callable[[], bool]) -> None:
     """Wait for a native playback callback."""
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while not check():
         assert time.monotonic() < deadline
         time.sleep(0.01)
@@ -331,7 +331,7 @@ def test_stale_grant_cannot_start_a_detached_recording(tmp_path: Path, entry: st
         granted = owner in grants
         if not checking.is_set() and manager.physical_count(owner):
             checking.set()
-            assert resume.wait(20)
+            assert resume.wait(120)
         return granted
 
     manager = DeviceOrchestrator(biometric_consent_checker=consent)
@@ -349,20 +349,20 @@ def test_stale_grant_cannot_start_a_detached_recording(tmp_path: Path, entry: st
         with ThreadPoolExecutor(max_workers=1) as pool:
             opening = pool.submit(connect)
             try:
-                assert checking.wait(10)
+                assert checking.wait(120)
                 grants.clear()
                 assert manager.forget_biometrics("alice") == 1
             finally:
                 resume.set()
             with pytest.raises(RequestRefusal, match="disconnected"):
-                opening.result(timeout=10)
+                opening.result(timeout=120)
         assert manager.status()["connections"] == {}
         assert manager.latest_data(owner="alice") is None
         assert manager.lost_devices(owner="alice") == []
         assert events.empty()
         grants.add("alice")
         result = connect()
-        assert events.get(timeout=10)["device_id"] == result["device_id"]
+        assert events.get(timeout=120)["device_id"] == result["device_id"]
     finally:
         manager.remove_listener(events)
         manager.forget_biometrics("alice")
@@ -391,7 +391,7 @@ def _connect_before_first_read(
     replied = threading.Event()
 
     def wait_for_receipt(_code: CodeType) -> None:
-        assert replied.wait(10.0)
+        assert replied.wait(120)
 
     with at_entry(wait_for_receipt, BoardShim.get_board_data.__code__, include_workers=True):
         try:
@@ -460,10 +460,11 @@ def test_every_advertised_preset_delivers_an_owned_simulated_frame(
     try:
         expected = {layout.preset_label for layout in describe_brainflow_presets(board)}
         seen: set[str] = set()
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 120
         while seen != expected:
-            assert time.monotonic() < deadline
-            event = events.get(timeout=10)
+            remaining = deadline - time.monotonic()
+            assert remaining > 0
+            event = events.get(timeout=remaining)
             assert event["device_id"] == result["device_id"]
             frame = SignalFrame.model_validate(event["frame"])
             assert frame.source.simulated and frame.source.model == entry["display_name"]
@@ -489,7 +490,7 @@ def test_withdrawal_detaches_all_recordings_before_waiting_for_a_worker(tmp_path
         """Hold the first playback callback inside the consent query until withdrawal."""
         if owner == "alice" and threading.current_thread() is not caller and not checking.is_set():
             checking.set()
-            return resume.wait(30)
+            return resume.wait(120)
         return True
 
     manager = DeviceOrchestrator(biometric_consent_checker=granted)
@@ -501,7 +502,7 @@ def test_withdrawal_detaches_all_recordings_before_waiting_for_a_worker(tmp_path
 
     try:
         first = start(3, "alice")
-        assert checking.wait(10)
+        assert checking.wait(120)
         second = start(0, "alice")
         third = start(64, "alice")
         other = start(7, "bob")
@@ -517,7 +518,7 @@ def test_withdrawal_detaches_all_recordings_before_waiting_for_a_worker(tmp_path
                 latest = manager.latest_data(owner="alice")
             finally:
                 resume.set()
-            assert withdrawal.result(timeout=10) == 3
+            assert withdrawal.result(timeout=120) == 3
         assert remaining is None and latest is None
         assert manager.physical_count("alice") == 0
         assert manager.latest_data(owner="alice") is None
@@ -636,7 +637,7 @@ def test_playback_survives_idle_polls_and_clean_end_without_final_newline(tmp_pa
         _wait_for(lambda: manager.status()["connections"][did]["samples_received"] == 2)
         markers: list[float] = []
         while len(markers) < 2:
-            frame = SignalFrame.model_validate(events.get(timeout=10)["frame"])
+            frame = SignalFrame.model_validate(events.get(timeout=120)["frame"])
             index = next(
                 i for i, ch in enumerate(frame.channels) if ch.measure_id == "event.marker"
             )

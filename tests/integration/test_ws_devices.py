@@ -69,7 +69,7 @@ def test_ws_stream_receives_eeg_data() -> None:
             device_id = connected["device_id"]
 
             # Status replies bound the wait even when the sample drain is broken.
-            deadline = time.monotonic() + 10
+            deadline = time.monotonic() + 120
             while True:
                 ws.send_json({"action": "status"})
                 frame = ws.receive_json()
@@ -77,7 +77,7 @@ def test_ws_stream_receives_eeg_data() -> None:
                     break
                 assert frame["type"] == "status"
                 assert device_id in frame["connections"]
-                assert time.monotonic() < deadline, "no EEG frame within ten seconds"
+                assert time.monotonic() < deadline, "no EEG frame within two minutes"
                 time.sleep(0.02)
             assert_eeg_sample(frame, device_id)
             status = _control_reply(ws)

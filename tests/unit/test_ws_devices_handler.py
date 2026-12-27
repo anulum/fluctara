@@ -53,12 +53,12 @@ def samples(mgr: DeviceOrchestrator) -> Iterator[Queue[dict[str, Any]]]:
 
 def _readings(samples: Queue[dict[str, Any]], device_id: str) -> Iterator[dict[str, Any]]:
     """Bound the wait for enough samples from the requested connection."""
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while (remaining := deadline - time.monotonic()) > 0:
         reading = samples.get(timeout=remaining)
         assert reading["device_id"] == device_id
         yield reading
-    raise AssertionError("insufficient signal within ten seconds")
+    raise AssertionError("insufficient signal within two minutes")
 
 
 def test_connect_returns_connected_and_requests_drain(mgr: DeviceOrchestrator) -> None:

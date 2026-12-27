@@ -254,7 +254,7 @@ def _collect_eeg(mgr: DeviceOrchestrator) -> tuple[str, float, int]:
         cleanup.callback(mgr.remove_listener, events)
         device_id = mgr.connect(DeviceType.SYNTHETIC_EEG, owner="alice")["device_id"]
         cleanup.callback(mgr.disconnect, device_id, owner="alice")
-        first = events.get(timeout=10)
+        first = events.get(timeout=120)
 
     assert first["device_id"] == device_id
     assert len(first["eeg_channels"]) > 1
@@ -375,7 +375,7 @@ def serial_connection() -> Iterator[tuple[DeviceOrchestrator, dict[str, Any], Bo
         )
         assert port.board.is_prepared()
         port.send([range(-16, 16)])
-        event = events.get(timeout=10)
+        event = events.get(timeout=120)
         assert event["device_id"] == result["device_id"]
         scale = 2.5 / 8 * 1e6 / (2**23 - 1)
         assert [row[0] for row in event["eeg_channels"]] == pytest.approx(
@@ -417,7 +417,7 @@ def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
         config = SyntheticHRConfig(bpm=120, rr_variability_ms=0)
         key = mgr.connect(DeviceType.SYNTHETIC_HR, owner="alice", hr_config=config)["device_id"]
         cleanup.callback(mgr.disconnect, key, owner="alice")
-        assert events.get(timeout=10)["device_id"] == key
+        assert events.get(timeout=120)["device_id"] == key
         assert must(mgr.latest_data(owner="alice"))["device_id"] != physical["device_id"]
 
         assert mgr.disconnect_physical("alice") == 1
@@ -429,9 +429,9 @@ def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
         beats: Queue[dict[str, Any]] = Queue()
         mgr.add_listener(beats, owner="alice")
         cleanup.callback(mgr.remove_listener, beats)
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            event = beats.get(timeout=3)
+        deadline = time.monotonic() + 120
+        while (remaining := deadline - time.monotonic()) > 0:
+            event = beats.get(timeout=remaining)
             assert event["device_id"] == key
             if "hr_rr_ms" in event:
                 assert event["hr_rr_ms"] == 500

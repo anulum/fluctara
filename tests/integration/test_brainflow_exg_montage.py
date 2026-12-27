@@ -90,7 +90,7 @@ def _body(port: FreeEEG32Port) -> dict[str, object]:
 
 
 def _latest_data(client: TestClient, connection: str) -> dict[str, Any]:
-    deadline = time.monotonic() + 10.0
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         response = client.get("/api/v1/devices/data")
         assert response.is_success

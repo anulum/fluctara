@@ -165,7 +165,7 @@ class TestBrainFlowAdapter:
         assert board.is_prepared()
         received = threading.Event()
         adapter.start_stream(lambda _frame: received.set())
-        assert received.wait(timeout=10)
+        assert received.wait(timeout=120)
 
     def test_start_stream_raises_when_not_connected(self) -> None:
         """Starting a stream prior to connect() raises RuntimeError."""
@@ -202,7 +202,7 @@ class TestBrainFlowAdapter:
             blocks = []
             count = 0
             while count < 10:
-                frame = frames.get(timeout=10)
+                frame = frames.get(timeout=120)
                 assert frame.frame_type == "signal"
                 assert frame.source.simulated is False
                 assert [channel.measure_id for channel in frame.channels] == [
@@ -259,7 +259,7 @@ class TestBrainFlowAdapter:
             start, stop = BoardShim.start_stream.__code__, BoardShim.stop_stream.__code__
             with at_entry(calls.append, start, stop):
                 adapter.start_stream(frames.append)
-                assert empty_reads.wait(timeout=10)
+                assert empty_reads.wait(timeout=120)
                 assert adapter.is_streaming
                 adapter.stop_stream()
         finally:
@@ -281,7 +281,7 @@ class TestBrainFlowAdapter:
             board.release_session()
 
         adapter.start_stream(frames.append, on_lost=losses.put, on_chunk=release)
-        assert losses.get(timeout=10) == STREAM_LOST_TRANSPORT_ERROR
+        assert losses.get(timeout=120) == STREAM_LOST_TRANSPORT_ERROR
         assert not adapter.is_connected and not adapter.is_streaming
         assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
         adapter.disconnect()

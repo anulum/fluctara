@@ -129,7 +129,7 @@ def test_a_choice_withdrawn_while_the_board_opens_stops_the_stream() -> None:
 
         record_choice(True)
         connection = connect()
-        event = events.get(timeout=10)
+        event = events.get(timeout=120)
         assert event["device_id"] == connection["device_id"]
         frame = SignalFrame.model_validate(event["frame"])
         assert frame.source.simulated

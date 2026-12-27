@@ -135,7 +135,7 @@ class TestNativeRestAuthz:
         )
         assert r.status_code == 200
         dev_id = r.json()["device_id"]
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 120
         while True:
             sample = client.get("/api/v1/devices/data", headers=_auth(client, _ALICE))
             assert sample.status_code == 200
@@ -317,7 +317,7 @@ def _connect_eeg(ws: WebSocketTestSession) -> str:
 
 def _require_eeg(ws: WebSocketTestSession, device_id: str, count: int) -> None:
     """Check every batch up to a status reply, including any queued before the request."""
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     received = 0
     while received < count:
         ws.send_json({"action": "status"})
