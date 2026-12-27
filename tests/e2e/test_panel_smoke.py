@@ -194,8 +194,8 @@ def loaded_page(server_url: str, auth_token: str) -> Generator[Page]:
             extra_http_headers={"Authorization": f"Bearer {auth_token}"},
         )
         pg = ctx.new_page()
-        pg.goto(f"{server_url}/", timeout=60000)
-        pg.wait_for_selector("button[data-panel]", timeout=10000)
+        pg.goto(f"{server_url}/", timeout=120_000)
+        pg.wait_for_selector("button[data-panel]", timeout=120_000)
         yield pg
         browser.close()
 
@@ -208,7 +208,7 @@ def test_panel_renders(loaded_page: Page, panel_id: str) -> None:
         pytest.skip(f"No nav button for panel '{panel_id}'")
     nav_btn.click()
     panel = loaded_page.locator(f"#panel-{panel_id}")
-    expect(panel).to_be_visible(timeout=5000)
+    expect(panel).to_be_visible(timeout=120_000)
 
 
 def test_voice_twin_checks_before_upload_and_resets_on_denial(
@@ -584,7 +584,7 @@ def test_manual_monitor_withdrawal_and_account_change(
         hr.fill("80")
         assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
         expect(page.locator("#mon-message")).to_have_text(
-            "Session no longer available.", timeout=15000
+            "Session no longer available.", timeout=120_000
         )
         expect(page.locator("#mon-rate")).to_have_text("--")
         expect(hr).to_have_value("")

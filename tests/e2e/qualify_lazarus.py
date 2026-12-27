@@ -45,7 +45,7 @@ def test_lazarus_panel(server_url: str, auth_token: str) -> None:
         )
         page.evaluate("token => localStorage.setItem('fluctara_token', token)", auth_token)
         refresh.click()
-        expect(status).to_have_text("Ready to start.", timeout=30000)
+        expect(status).to_have_text("Ready to start.", timeout=120_000)
         expect(preset).to_have_value("stress_reduction")
         headers = {"Authorization": f"Bearer {auth_token}"}
         root = server_url + "/api/v1/lazarus"

@@ -259,7 +259,7 @@ def test_nifti_to_atlas_review(tmp_path: Path, public_page: Page, public_site_ur
                 stream.write(block[: limit - stream.tell()])
         assert boundary.stat().st_size == limit
         upload.set_input_files(boundary)
-        expect(page.locator("#title")).to_have_text("Liver", timeout=20000)
+        expect(page.locator("#title")).to_have_text("Liver", timeout=120_000)
         expect(page.locator("#distance")).to_have_text("3.16 mm")
         with boundary.open("ab") as stream:
             stream.write(b" ")

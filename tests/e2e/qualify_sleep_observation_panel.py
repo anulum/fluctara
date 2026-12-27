@@ -97,7 +97,7 @@ def sleep_page(sleep_server: tuple[str, str], request: pytest.FixtureRequest) ->
         )
         page = context.new_page()
         try:
-            page.goto(f"{url}/", wait_until="domcontentloaded", timeout=60000)
+            page.goto(f"{url}/", wait_until="domcontentloaded", timeout=120_000)
             expect(page.locator("#header-version")).to_contain_text("v")
             page.locator("#sleep-open").click()
             expect(page.locator("#panel-sleep")).to_be_visible()

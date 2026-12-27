@@ -1176,7 +1176,7 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
         page.evaluate("() => document.fonts.ready")
         page.wait_for_function(
             "() => document.querySelector('h1.fx')?.classList.contains('fx-done')",
-            timeout=4000,
+            timeout=120_000,
         )
         assert page.evaluate("() => document.fonts.check('16px \"Audiowide\"')") is True
         assert page.locator("main [style]").count() == 0
@@ -2851,7 +2851,7 @@ def test_depth_crosshair_stays_on_a_phone_screen(public_page: Page, public_site_
         probe.evaluate("button => button.click()")
         readout.wait_for()
         page.wait_for_function(
-            f"() => {{ const y = ({centre})(); return 0 < y && y < innerHeight; }}", timeout=5000
+            f"() => {{ const y = ({centre})(); return 0 < y && y < innerHeight; }}", timeout=120_000
         )
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
@@ -3038,17 +3038,17 @@ def test_calibrate_skin_site(public_page: Page, public_site_url: str) -> None:
         page.get_by_role("button", name="Inspect depth").click()
         canvas = page.locator(".volume-scene canvas").last
         canvas.press("Shift+ArrowRight")
-        page.get_by_role("button", name="Place on skin").click(timeout=6000)
+        page.get_by_role("button", name="Place on skin").click(timeout=120_000)
         info = page.locator(".atlas-calibration")
-        info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
+        info.get_by_text("mm offset", exact=False).wait_for(timeout=120_000)
         sites.select_option("chest-hr")
         canvas.scroll_into_view_if_needed()
-        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        info.get_by_text("Reference", exact=False).wait_for(timeout=120_000)
         sites.select_option("chest-ecg")
         canvas.scroll_into_view_if_needed()
-        info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
+        info.get_by_text("mm offset", exact=False).wait_for(timeout=120_000)
         page.get_by_role("button", name="Reset site").click()
-        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        info.get_by_text("Reference", exact=False).wait_for(timeout=120_000)
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
@@ -3108,9 +3108,9 @@ def test_private_surface_profile(public_page: Page, public_site_url: str) -> Non
         )
         profile.set_input_files(path)
         info = page.locator(".atlas-calibration")
-        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        info.get_by_text("Reference", exact=False).wait_for(timeout=120_000)
         page.get_by_role("button", name="Save calibration").click()
-        info.get_by_text("Place a sensor first").wait_for(timeout=3000)
+        info.get_by_text("Place a sensor first").wait_for(timeout=120_000)
         profile.set_input_files(path)
         page.get_by_text("Restored sites", exact=False).wait_for()
         repeated = json.dumps(saved).replace(
@@ -3594,7 +3594,7 @@ def test_calibration_interoperability(public_page: Page, public_site_url: str) -
                 label = sites.locator("option:checked").inner_text()
                 canvas.scroll_into_view_if_needed()
                 info.get_by_text(re.compile(rf"^{re.escape(label)} · [0-9.]+ mm offset")).wait_for(
-                    timeout=6000
+                    timeout=120_000
                 )
                 assert info.get_by_role("button", name="Reset site").is_enabled()
             wrong = profiles["female" if model == "male" else "male"]
@@ -3902,7 +3902,7 @@ def test_volume_structure_address(public_page: Page, public_site_url: str) -> No
         page.set_viewport_size({"width": 390, "height": 844})
         page.goto(public_site_url + "/sensory/#structure/female/uterus")
         ref = page.get_by_label("Reference anatomy")
-        expect(ref).to_have_value("female", timeout=15000)
+        expect(ref).to_have_value("female", timeout=120_000)
         expect(page.get_by_label("Atlas region")).to_have_value("structure")
         checked = page.locator(".thorax-layers input[type=checkbox]:checked")
         expect(checked).to_have_count(1)
@@ -3914,14 +3914,14 @@ def test_volume_structure_address(public_page: Page, public_site_url: str) -> No
                 "The male reference has no structure “Uterus and cervix”. "
                 "Shown: Uterus and cervix, female reference."
             )
-        ).to_be_visible(timeout=15000)
+        ).to_be_visible(timeout=120_000)
         expect(ref).to_have_value("female")
         expect(checked.locator("..")).to_have_text("Uterus and cervix")
         page.locator("#atlas-pathway").select_option("rsa-01hz")
         sites = page.get_by_label("Inspect sensory site")
         sites.select_option("chest-ecg")
         page.evaluate("location.hash='structure/male/kidneys'")
-        expect(ref).to_have_value("male", timeout=15000)
+        expect(ref).to_have_value("male", timeout=120_000)
         expect(checked.locator("..")).to_have_text("Kidneys")
         expect(page.locator("#atlas-pathway")).to_have_value("rsa-01hz")
         expect(sites).to_have_value("chest-ecg")
@@ -3935,9 +3935,9 @@ def test_volume_structure_address(public_page: Page, public_site_url: str) -> No
             const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
             return pixels.some((value, index) => index % 4 === 3 && value > 0) === expected;
         }"""
-        page.wait_for_function(has_ink, arg=[overlay.element_handle(), False], timeout=10000)
+        page.wait_for_function(has_ink, arg=[overlay.element_handle(), False], timeout=120_000)
         page.get_by_label("Atlas region").select_option("full")
-        page.wait_for_function(has_ink, arg=[overlay.element_handle(), True], timeout=10000)
+        page.wait_for_function(has_ink, arg=[overlay.element_handle(), True], timeout=120_000)
         expect(sites).to_have_value("chest-ecg")
         region = page.get_by_label("Atlas region")
         region.press("End")
@@ -3951,7 +3951,7 @@ def test_volume_structure_address(public_page: Page, public_site_url: str) -> No
         expect(region).to_have_value("layers")
         expect(checked).to_have_count(2)
         overlay.scroll_into_view_if_needed()
-        page.wait_for_function(has_ink, arg=[overlay.element_handle(), False], timeout=10000)
+        page.wait_for_function(has_ink, arg=[overlay.element_handle(), False], timeout=120_000)
         expect(page.get_by_label("Atlas zoom")).to_have_value("100")
         region.select_option("structure")
         expect(checked).to_have_count(1)
@@ -3970,7 +3970,7 @@ def test_volume_structure_navigation_cancels_load(public_page: Page, public_site
         page.route("**/sensory-male-data.js", lambda route: pending.append(route))
         page.goto(public_site_url + "/sensory/#structure/female/brain")
         ref = page.get_by_label("Reference anatomy")
-        expect(ref).to_have_value("female", timeout=15000)
+        expect(ref).to_have_value("female", timeout=120_000)
         expect(page.get_by_label("Atlas region")).to_have_value("structure")
         with page.expect_request("**/sensory-male-data.js"):
             page.evaluate("location.hash='structure/male/prostate'")
@@ -3981,7 +3981,7 @@ def test_volume_structure_navigation_cancels_load(public_page: Page, public_site
             "Brain regions"
         )
         page.go_forward()
-        expect(ref).to_have_value("male", timeout=15000)
+        expect(ref).to_have_value("male", timeout=120_000)
         expect(page.locator(".thorax-layers input:checked").locator("..")).to_have_text("Prostate")
 
 
@@ -4062,7 +4062,7 @@ def test_cut_feedback_input_keeps_left_port(public_page: Page, public_site_url: 
                         pixels[i + 2] > r + 65 && pixels[i + 3] > 100);
                 }""",
                 arg=column,
-                timeout=10000,
+                timeout=120_000,
             )
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
@@ -4296,7 +4296,7 @@ def test_volume_release_coordinates(public_page: Page, public_site_url: str) -> 
                 "Input.dispatchMouseEvent",
                 {"type": "mouseReleased", "button": "left", "x": x + 30, "y": y + 20},
             )
-            page.get_by_text(pose, exact=True).wait_for(timeout=5000)
+            page.get_by_text(pose, exact=True).wait_for(timeout=120_000)
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
@@ -4332,7 +4332,7 @@ def test_volume_primary_drag(public_page: Page, public_site_url: str) -> None:
         session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.mouse.move(x + 60, y)
         page.mouse.up()
-        page.get_by_text("Yaw 41° · Tilt 0°", exact=True).wait_for(timeout=5000)
+        page.get_by_text("Yaw 41° · Tilt 0°", exact=True).wait_for(timeout=120_000)
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()

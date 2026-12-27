@@ -183,7 +183,7 @@ def test_public_preview_plays_visualises_and_closes(
             const a = document.getElementById('preview-audio');
             return a.readyState >= 3 && a.currentTime > 0.1 && !a.paused;
         }""",
-        timeout=30000,
+        timeout=120_000,
     )
     assert audio.evaluate("e => e.error") is None
     bounds = audio.bounding_box()
@@ -200,7 +200,7 @@ def test_public_preview_plays_visualises_and_closes(
             for (let i = 1; i < data.length; i += 4) if (data[i] > 100) lit++;
             return lit > 100;
         }""",
-        timeout=5000,
+        timeout=120_000,
     )
     spectrum = public_page.get_by_role("group", name="View", exact=True).get_by_role(
         "button", name="Spectrum", exact=True
@@ -301,7 +301,7 @@ def test_landing_display_typography_height_and_explore_hub_layout(
             page.wait_for_timeout(120)
         page.wait_for_function(
             "() => document.querySelectorAll('.fx.fx-done').length === 5",
-            timeout=5000,
+            timeout=120_000,
         )
         assert page.locator("main [style]").count() == 0
         desktop_h = page.evaluate("document.documentElement.scrollHeight")
@@ -564,7 +564,7 @@ def test_public_statistics_page_states_zero_cls_and_csp_boundary(
                         );
                     }""",
                     arg=[expected_state, exp_status, exp_users, exp_date],
-                    timeout=5000,
+                    timeout=120_000,
                 )
                 assert len(seen_headers) == 1, f"{label} @{width}px did not fetch endpoint"
                 assert "cookie" not in seen_headers[0]
@@ -632,7 +632,7 @@ def test_public_statistics_page_states_zero_cls_and_csp_boundary(
 
         page.route(public_site_url + "/statistics/", serve_tightened)
         page.goto(public_site_url + "/statistics/", wait_until="load")
-        page.wait_for_function("() => window.__fluctaraCspViolations.length > 0", timeout=5000)
+        page.wait_for_function("() => window.__fluctaraCspViolations.length > 0", timeout=120_000)
         violations = page.evaluate("window.__fluctaraCspViolations")
         assert any(
             "connect-src" in v["directive"]

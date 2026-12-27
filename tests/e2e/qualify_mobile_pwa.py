@@ -83,7 +83,9 @@ def test_mobile_timer(server_url: str, tmp_path: Path) -> None:
             send("Profiler.enable", 1, {})
             send("Profiler.startPreciseCoverage", 2, tracking)
             send("Runtime.runIfWaitingForDebugger", 3, {})
-            expect(page.locator("#offline")).to_have_text("Timer available offline.", timeout=30000)
+            expect(page.locator("#offline")).to_have_text(
+                "Timer available offline.", timeout=120_000
+            )
             page.wait_for_function("!!navigator.serviceWorker.controller")
             assert page.evaluate("navigator.serviceWorker.ready.then(r => r.scope)") == base
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

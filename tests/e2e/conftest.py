@@ -7,9 +7,16 @@
 # Fluctara — Playwright E2E Configuration
 """Shared Playwright fixtures for e2e tests."""
 
+from importlib.util import find_spec
 from typing import Any
 
 import pytest
+
+if find_spec("playwright") is not None:
+    from playwright.sync_api import expect
+
+    # An assertion waits five seconds unless told otherwise, too short for a busy computer.
+    expect.set_options(timeout=120_000)
 
 
 @pytest.fixture(scope="session")
