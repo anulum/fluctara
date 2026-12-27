@@ -237,7 +237,8 @@ def _worker_shared_rate_limit(
     os.environ["FLUCTARA_SHARED_COUNTERS_DB_PATH"] = counters_db_str
     os.environ["FLUCTARA_AUTH_RATE_LIMIT_REQUESTS"] = "4"
     os.environ["FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS"] = "6"
-    os.environ["FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS"] = "60"
+    # The second pair of processes has to start within the window that the first one filled.
+    os.environ["FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS"] = "3600"
     os.environ["FLUCTARA_TRUSTED_PROXIES"] = "testclient"
     os.environ.pop("FLUCTARA_DEV_MODE", None)
     barrier.wait(timeout=300)

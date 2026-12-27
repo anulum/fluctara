@@ -30,6 +30,7 @@ namespace are never read.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -319,6 +320,11 @@ class TestErasureFence:
         assert writing.wait(timeout=120)
         eraser = threading.Thread(target=erase_compat_memory_data, args=("alice",))
         eraser.start()
+        # Release the flush only after the fence stands: before it the batch would be stored whole.
+        deadline = time.monotonic() + 120
+        while _as("alice").get(f"{_BASE}/trend/sig").status_code != 410:
+            assert time.monotonic() < deadline, "the erasure never refused the account"
+            time.sleep(0.01)
         eraser.join(timeout=0.5)
         assert eraser.is_alive(), "the erasure hook must wait for the flush already writing"
         release.set()

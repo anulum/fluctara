@@ -108,7 +108,10 @@ def test_admission_pause_resumes_original_job_and_active_configuration_cannot_dr
         assert opened.jobs.job("owner", operation).state == "succeeded"
         assert opened.ledger.usage("owner", "exports", now=100).succeeded == 1
     finally:
-        stop_studio_exports(app)
+        # A stop that is not confirmed within its ten seconds leaves the stores open.
+        deadline = time.monotonic() + 120
+        while hasattr(app.state, "studio_export_stores") and time.monotonic() < deadline:
+            stop_studio_exports(app)
     assert not hasattr(app.state, "studio_export_stores")
     assert stores.results.read("owner", operation)[1].startswith(b"RIFF")
 

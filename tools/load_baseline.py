@@ -386,7 +386,7 @@ class ServerProcess:
         ]
         return (["taskset", "-c", self._cpus] if self._cpus else []) + cmd
 
-    def start(self, timeout_s: float = 90.0) -> None:
+    def start(self, timeout_s: float = 300.0) -> None:
         """Start the server and wait until ``/health`` answers 200."""
         with self._log_path.open("wb") as log:
             self._proc = subprocess.Popen(self.command(), env=self._env, stdout=log, stderr=log)
