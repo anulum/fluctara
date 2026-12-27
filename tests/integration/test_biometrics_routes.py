@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing
 from importlib.util import find_spec
 from typing import Any, cast
 from uuid import uuid4
@@ -18,10 +19,10 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from sqlalchemy.orm import Session
 
 import fluctara.api.v1.biometrics as biometrics_module
-from fluctara.platform.account_state import AccountState
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -29,18 +30,28 @@ pytestmark = pytest.mark.usefixtures("pro_members")
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
-    """Exercise signal processing with a real account grant."""
-    grant_biometrics("test")
+def _biometric_choice_given(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> Iterator[None]:
+    """Give each case its own account, grant and initially empty engines."""
+    user = str(uuid4())
+    grant_biometrics(user)
+    client.headers["Authorization"] = f"Bearer {create_token(user, _AUTH_SECRET)}"
+    try:
+        yield
+    finally:
+        with Session() as db:
+            biometrics_module.forget_biometric_buffers(user, db)
 
 
-@pytest.fixture
-def client() -> TestClient:
-    """Return a client signed in as the ``test`` account."""
-    c = TestClient(create_app())
-    _tok = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_tok}"
-    return c
+def _engine_answered(response: Response) -> bool:
+    """Require success with an installed engine and the exact refusal without one."""
+    if find_spec("fluctara_engine") is None:
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Rust engine not available"
+        return False
+    assert response.status_code == 200
+    return True
 
 
 def _registered_paths(app: FastAPI) -> set[str]:
@@ -79,29 +90,23 @@ def test_routes_registered(client: TestClient) -> None:
 def test_hrv_add_returns_buffer_len(client: TestClient) -> None:
     """Adding an R-R interval reports the caller's buffer length."""
     resp = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 900.0})
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert "buffer_len" in resp.json()
+    if _engine_answered(resp):
+        assert resp.json() == {"buffer_len": 1}
 
 
 def test_hrv_analyze_insufficient(client: TestClient) -> None:
-    """Analysing a short buffer answers 200."""
+    """An account has no intervals from earlier requests by other accounts."""
     resp = client.get("/api/v1/biometrics/hrv/analyze")
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
+    if _engine_answered(resp):
+        assert resp.json() == {"status": "insufficient_data", "buffer_len": 0}
 
 
 def test_eeg_band_powers(client: TestClient) -> None:
     """Band powers of a 10 Hz sinusoid include alpha."""
     signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
     resp = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": signal})
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "alpha" in data
+    if _engine_answered(resp):
+        assert "alpha" in resp.json()
 
 
 def test_coherence_endpoint(client: TestClient) -> None:
@@ -111,27 +116,41 @@ def test_coherence_endpoint(client: TestClient) -> None:
         "/api/v1/biometrics/coherence",
         json={"hrv_signal": s, "eeg_signal": s},
     )
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert resp.json()["coherence_index"] > 0.5
+    if _engine_answered(resp):
+        assert resp.json()["coherence_index"] > 0.5
 
 
 def test_loop_state_endpoint(client: TestClient) -> None:
     """A new account's closed loop is idle."""
     resp = client.get("/api/v1/biometrics/loop/state")
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert resp.json()["state"] == "idle"
+    if _engine_answered(resp):
+        assert resp.json()["state"] == "idle"
 
 
 def test_loop_start_endpoint(client: TestClient) -> None:
     """Starting the closed loop answers 200."""
     resp = client.post("/api/v1/biometrics/loop/start")
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
+    if _engine_answered(resp):
+        assert resp.json()["state"] == "calibrating"
+
+
+def test_same_account_keeps_its_loop_across_app_instances(client: TestClient) -> None:
+    """A second app in the same process sees the account's calibration and accepts updates."""
+    with closing(TestClient(create_app())) as other:
+        other.headers["Authorization"] = client.headers["Authorization"]
+        started = client.post("/api/v1/biometrics/loop/start")
+        updated = other.post(
+            "/api/v1/biometrics/loop/adapt", json={"metrics": [0.6], "time_s": 1.0}
+        )
+        state = other.get("/api/v1/biometrics/loop/state")
+        if _engine_answered(started):
+            assert _engine_answered(updated)
+            assert _engine_answered(state)
+            assert isinstance(updated.json()["outcomes"], list)
+            assert started.json() == state.json() == {"state": "calibrating"}
+        else:
+            assert not _engine_answered(updated)
+            assert not _engine_answered(state)
 
 
 def test_rr_validation_rejects_too_low(client: TestClient) -> None:
@@ -146,57 +165,42 @@ def test_eeg_validation_rejects_short(client: TestClient) -> None:
     assert resp.status_code == 422
 
 
-# The Rust HRV analyser returns ``None`` below ~10 buffered intervals (probed: None
-# at n<=8, populated from n>=10); feed a comfortable margin so ``analyze`` yields
-# real metrics regardless of what earlier tests left in the shared buffer.
-_HRV_MIN_INTERVALS = 12
-
-
 def test_hrv_analyze_returns_metrics(client: TestClient) -> None:
-    """Analyse HRV over a real, sufficiently long buffer → a populated metric dict.
-
-    Feeds enough R-R intervals through the live ``/hrv/add`` route for the Rust
-    analyser to produce a result, then reads the metrics back. Real engine, real
-    DSP output — no mock stands in for the analysis.
-    """
-    for i in range(_HRV_MIN_INTERVALS):
-        r = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 800.0 + (i % 7) * 20.0})
-        if r.status_code == 503:
-            pytest.skip("Rust engine not available")
+    """Twelve accepted intervals bring the new buffer above the ten-interval minimum."""
+    intervals = [800.0 + (i % 7) * 20.0 for i in range(12)]
+    for count, rr in enumerate(intervals, 1):
+        added = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": rr})
+        if not _engine_answered(added):
+            return
+        assert added.json()["buffer_len"] == count
     resp = client.get("/api/v1/biometrics/hrv/analyze")
     assert resp.status_code == 200
     body = resp.json()
     assert "rmssd_ms" in body
-    assert body["mean_rr_ms"] > 0
+    assert body["mean_rr_ms"] == pytest.approx(sum(intervals) / len(intervals))
 
 
 def test_eeg_peak_frequency(client: TestClient) -> None:
     """``/eeg/peak_frequency`` returns the dominant frequency of a real 10 Hz sinusoid."""
     signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
     resp = client.post("/api/v1/biometrics/eeg/peak_frequency", json={"signal": signal})
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert resp.json()["peak_hz"] == pytest.approx(10.0, abs=1.0)
+    if _engine_answered(resp):
+        assert resp.json()["peak_hz"] == pytest.approx(10.0, abs=1.0)
 
 
 def test_eeg_artifact_check(client: TestClient) -> None:
     """``/eeg/artifact_check`` flags a clean sinusoid as artifact-free (real classifier)."""
     signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
     resp = client.post("/api/v1/biometrics/eeg/artifact_check", json={"signal": signal})
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert resp.json()["has_artifact"] is False
+    if _engine_answered(resp):
+        assert resp.json()["has_artifact"] is False
 
 
 def test_loop_stop_endpoint(client: TestClient) -> None:
     """``/loop/stop`` halts the real closed-loop engine and returns its state."""
     resp = client.post("/api/v1/biometrics/loop/stop")
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert "state" in resp.json()
+    if _engine_answered(resp):
+        assert "state" in resp.json()
 
 
 def test_loop_adapt_endpoint(client: TestClient) -> None:
@@ -205,41 +209,8 @@ def test_loop_adapt_endpoint(client: TestClient) -> None:
         "/api/v1/biometrics/loop/adapt",
         json={"metrics": [0.5, 0.6], "time_s": 10.0},
     )
-    if resp.status_code == 503:
-        pytest.skip("Rust engine not available")
-    assert resp.status_code == 200
-    assert isinstance(resp.json()["outcomes"], list)
-
-
-def test_all_routes_503_without_rust(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every biometrics route answers 503 when the native engine is unavailable.
-
-    Real fault injection, not a mock: flip the real feature flag
-    ``fluctara.biometrics.processing._HAS_RUST`` to False and install empty per-account
-    registries with the production factories, so building the caller's analyzer and loop
-    hits the engine's own ``RuntimeError`` — exactly a no-Rust deployment.
-    """
-    monkeypatch.setattr("fluctara.biometrics.processing._HAS_RUST", False)
-    monkeypatch.setattr(biometrics_module, "_windows", AccountState(biometrics_module._Window))
-
-    sig = [0.0] * 64
-    pair = [0.0] * 4
-    calls = [
-        ("post", "/api/v1/biometrics/hrv/add", {"rr_ms": 800.0}),
-        ("get", "/api/v1/biometrics/hrv/analyze", None),
-        ("post", "/api/v1/biometrics/eeg/band_powers", {"signal": sig}),
-        ("post", "/api/v1/biometrics/eeg/peak_frequency", {"signal": sig}),
-        ("post", "/api/v1/biometrics/eeg/artifact_check", {"signal": sig}),
-        ("post", "/api/v1/biometrics/coherence", {"hrv_signal": pair, "eeg_signal": pair}),
-        ("get", "/api/v1/biometrics/loop/state", None),
-        ("post", "/api/v1/biometrics/loop/start", None),
-        ("post", "/api/v1/biometrics/loop/stop", None),
-        ("post", "/api/v1/biometrics/loop/adapt", {"metrics": [0.5], "time_s": 0.0}),
-    ]
-    for method, path, payload in calls:
-        resp = client.get(path) if method == "get" else client.post(path, json=payload)
-        assert resp.status_code == 503, f"{path} should 503 without Rust, got {resp.status_code}"
-        assert resp.json()["detail"] == "Rust engine not available"
+    if _engine_answered(resp):
+        assert isinstance(resp.json()["outcomes"], list)
 
 
 @pytest.fixture
