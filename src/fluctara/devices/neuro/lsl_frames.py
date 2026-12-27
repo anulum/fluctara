@@ -34,6 +34,8 @@ from fluctara.devices.neuro.lsl_xml import (
     unit_warning_detail,
 )
 
+_MAX_TIME_NS = 2**64 - 1
+
 
 @dataclass(frozen=True)
 class LslChunkClockState:
@@ -55,6 +57,15 @@ class LslChunkClockState:
     anchor_lsl_s: float
     anchor_mono_ns: int
     uncertainty_ns: int
+
+    def corrected_ns(self, remote_s: float) -> int | None:
+        """Project a source time only when the frame can carry the clock estimate."""
+        delta_ns = (remote_s + self.offset_s - self.anchor_lsl_s) * 1e9
+        if not math.isfinite(delta_ns) or not 0 <= self.uncertainty_ns <= _MAX_TIME_NS:
+            return None
+        # Keep the original lower bound for samples preceding the monotonic epoch.
+        ticks = max(0, self.anchor_mono_ns + round(delta_ns))
+        return ticks if ticks <= _MAX_TIME_NS else None
 
 
 LslChunkSink = Callable[[list[list[float]], list[float], LslChunkClockState | None, int], None]
@@ -107,20 +118,9 @@ def build_lsl_chunk_frame(
             )
     if timestamps and clock_state is not None:
         remote_last_s = float(timestamps[-1])
-        remote_first_s = float(timestamps[0])
-        if math.isfinite(remote_last_s) and math.isfinite(remote_first_s):
-            local_last_s = remote_last_s + clock_state.offset_s
-            local_first_s = remote_first_s + clock_state.offset_s
-            corrected_last_ns = max(
-                0,
-                clock_state.anchor_mono_ns
-                + int(round((local_last_s - clock_state.anchor_lsl_s) * 1e9)),
-            )
-            corrected_first_ns = max(
-                0,
-                clock_state.anchor_mono_ns
-                + int(round((local_first_s - clock_state.anchor_lsl_s) * 1e9)),
-            )
+        corrected_last_ns = clock_state.corrected_ns(remote_last_s)
+        corrected_first_ns = clock_state.corrected_ns(float(timestamps[0]))
+        if corrected_last_ns is not None and corrected_first_ns is not None:
             return factory.build(
                 scaled,
                 ticks=corrected_last_ns,

@@ -42,6 +42,7 @@ from fluctara.devices.errors import (
     LocalHardwareRuntimeRequiredError,
 )
 from fluctara.devices.extras import INSTALL_DEVICE_PACKAGES
+from fluctara.devices.neuro.lsl_frames import LslChunkClockState
 from fluctara.devices.neuro.lsl_xml import (
     LSL_XML_FALLBACK_QUALITY_CODE,
     LslStreamMetadata,
@@ -196,10 +197,7 @@ class LslMarkersAdapter:
         self._resolved_source_id = f"lsl:{self._resolved_name}"
         self._metadata: LslStreamMetadata | None = None
         self._lost_reason: str | None = None
-        self._clock_offset_s: float | None = None
-        self._anchor_lsl_s: float | None = None
-        self._anchor_mono_ns: int | None = None
-        self._clock_uncertainty_ns: int | None = None
+        self._clock: LslChunkClockState | None = None
         self._last_clock_sync_mono = 0.0
 
     @property
@@ -235,13 +233,10 @@ class LslMarkersAdapter:
     def _refresh_time_correction(self, inlet: Any, *, timeout_s: float) -> None:
         """Sample ``inlet.time_correction()`` and store the monotonic clock anchor."""
         self._last_clock_sync_mono = time.monotonic()
-        synced = _sample_marker_time_correction(inlet, timeout_s, self._clock_offset_s)
+        previous = self._clock.offset_s if self._clock is not None else None
+        synced = _sample_marker_time_correction(inlet, timeout_s, previous)
         if synced is not None:
-            offset_s, anchor_lsl_s, anchor_mono_ns, uncertainty_ns = synced
-            self._clock_offset_s = offset_s
-            self._anchor_lsl_s = anchor_lsl_s
-            self._anchor_mono_ns = anchor_mono_ns
-            self._clock_uncertainty_ns = uncertainty_ns
+            self._clock = LslChunkClockState(*synced)
 
     def connect(self) -> None:
         """Resolve a matching irregular LSL marker stream on a user-local runtime."""
@@ -288,10 +283,7 @@ class LslMarkersAdapter:
         self._sequence = 0
         self._epoch_id = f"lsl-markers-{self._session}-{uuid4().hex}"
         self._lost_reason = None
-        self._clock_offset_s = None
-        self._anchor_lsl_s = None
-        self._anchor_mono_ns = None
-        self._clock_uncertainty_ns = None
+        self._clock = None
         with contextlib.suppress(*_TRANSPORT_ERRORS):
             self._refresh_time_correction(
                 inlet,
@@ -347,19 +339,12 @@ class LslMarkersAdapter:
                 )
             )
         extensions: dict[str, Any] = {"arrival_monotonic_ns": arrival_ns}
+        clock = self._clock
         if (
             remote_timestamp_s is not None
-            and math.isfinite(remote_timestamp_s)
-            and self._clock_offset_s is not None
-            and self._anchor_lsl_s is not None
-            and self._anchor_mono_ns is not None
-            and self._clock_uncertainty_ns is not None
+            and clock is not None
+            and (corrected_ns := clock.corrected_ns(remote_timestamp_s)) is not None
         ):
-            local_s = float(remote_timestamp_s) + self._clock_offset_s
-            corrected_ns = max(
-                0,
-                self._anchor_mono_ns + int(round((local_s - self._anchor_lsl_s) * 1e9)),
-            )
             time_point = TimePoint(
                 schema="fluctara.scientific-time.v1",
                 role=TimeRole.EXPERIMENT_CORRECTED,
@@ -368,15 +353,15 @@ class LslMarkersAdapter:
                 epoch_id=self._epoch_id,
                 ticks=corrected_ns,
                 sequence=self._sequence,
-                uncertainty_ns=self._clock_uncertainty_ns,
+                uncertainty_ns=clock.uncertainty_ns,
             )
             extensions.update(
                 {
                     "source_timestamp_ns": corrected_ns,
                     "clock_drift_ns": corrected_ns - arrival_ns,
                     "lsl_remote_timestamp_s": float(remote_timestamp_s),
-                    "lsl_time_correction_s": self._clock_offset_s,
-                    "lsl_clock_uncertainty_ns": self._clock_uncertainty_ns,
+                    "lsl_time_correction_s": clock.offset_s,
+                    "lsl_clock_uncertainty_ns": clock.uncertainty_ns,
                 }
             )
         else:
