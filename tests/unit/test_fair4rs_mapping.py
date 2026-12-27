@@ -12,7 +12,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-MAPPING = Path(__file__).resolve().parents[2] / "docs" / "trust" / "fair4rs.md"
+ROOT = Path(__file__).resolve().parents[2]
+MAPPING = ROOT / "docs" / "trust" / "fair4rs.md"
 PRINCIPLES = (
     "F1", "F1.1", "F1.2", "F2", "F3", "F4",
     "A1", "A1.1", "A1.2", "A2",
@@ -31,3 +32,10 @@ def test_every_principle_appears_once_with_a_known_status() -> None:
     ]
     assert [row["id"] for row in rows] == list(PRINCIPLES)
     assert {row["status"] for row in rows} <= {"Met", "Partial", "Gap"}
+
+
+def test_the_number_of_json_schemas_is_the_number_in_the_repository() -> None:
+    """The mapping counts every file in ``schemas/`` that is a JSON Schema, and no other."""
+    named = re.findall(r"(\d+) JSON Schemas in `schemas/`", MAPPING.read_text(encoding="utf-8"))
+    schemas = [path for path in (ROOT / "schemas").rglob("*.json") if path.match("*.schema.json")]
+    assert named == [str(len(schemas))]
