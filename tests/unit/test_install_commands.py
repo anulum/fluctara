@@ -26,6 +26,10 @@ FROM_AN_INDEX = re.compile(
 )
 
 
+#: The package with its optional parts, as only an installer reads it.
+WITH_EXTRAS = re.compile(r"\bfluctara\[[a-z]")
+
+
 def _texts() -> list[Path]:
     """List the texts that a reader or a user of the program can meet now.
 
@@ -62,6 +66,7 @@ def test_no_text_installs_the_unregistered_name() -> None:
     found = [
         f"{path.relative_to(ROOT)}: {match.group()}"
         for path in texts
-        for match in FROM_AN_INDEX.finditer(path.read_text(encoding="utf-8"))
+        for pattern in (FROM_AN_INDEX, WITH_EXTRAS)
+        for match in pattern.finditer(path.read_text(encoding="utf-8"))
     ]
     assert found == []

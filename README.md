@@ -393,8 +393,9 @@ combined and gated at <!-- metric:coverage_floor -->100.00 %<!-- /metric -->; th
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 The Python test extra installs HTTPX2 for Starlette's `TestClient`. To run the
-optional SCPN comparison CLI outside a development installation, install
-`fluctara[all,parity]` and run `python -m fluctara.parity.scpn_slice --help`.
+optional SCPN comparison CLI outside a development installation, run
+`pip install '.[all,parity]'` in the source folder and then
+`python -m fluctara.parity.scpn_slice --help`.
 If `--standalone-python` selects another environment, install the comparison
 application and its own `TestClient` dependencies there.
 

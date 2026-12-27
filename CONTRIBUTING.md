@@ -260,8 +260,8 @@ interpreter details and the locks used for the run.
 
 ### Python dependency groups and locks
 
-`development` includes the PEP 735 `test` and `quality` groups. The published
-`fluctara[dev]` extra has the same dependency set so existing install commands
+`development` includes the PEP 735 `test` and `quality` groups. The `dev`
+extra of the package has the same dependency set so existing install commands
 continue to work. The CI text locks pin the development, full runtime and Rust
 builder dependencies with distribution hashes. Generate a text lock for the
 target Python version, then export its Linux x86-64 PEP 751 profile with uv
