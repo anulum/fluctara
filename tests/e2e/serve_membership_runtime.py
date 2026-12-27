@@ -8,8 +8,8 @@
 """Serve the real billing and membership routes beside a local payment provider.
 
 The accounts stand in this order: a member, a member whose page at the provider lies on
-another site, an account that never paid, a member during an outage of the provider, and an
-account that becomes a member with its first checkout.
+another site, an account that never paid, a member during an outage of the provider, and two
+accounts that become members with their first checkout.
 """
 
 from __future__ import annotations
@@ -83,6 +83,7 @@ def main() -> None:
             ("newcomer", PolarState(subscription_id="sub-3", known=False)),
             ("outage", PolarState(subscription_id="sub-4", outage=True)),
             ("buyer", PolarState(subscription_id="sub-5", known=False, buys=True)),
+            ("returner", PolarState(subscription_id="sub-6", known=False, buys=True)),
         ):
             user = get_user_store().create_user(
                 f"membership-{name}@fluctara.test", f"Membership {name}", secrets.token_urlsafe(32)
