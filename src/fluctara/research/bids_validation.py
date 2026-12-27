@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import csv
 import json
-import math
 import os
 import shutil
 import subprocess
@@ -27,7 +26,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from fluctara.research.bids_hed import validate_events_hed_files
+from fluctara.research.bids_hed import check_recording_events
 from fluctara.research.bids_model import (
     BIDS_SPEC_VERSION,
     SUBJECT_PATTERN,
@@ -53,7 +52,6 @@ _REQUIRED_EEG_JSON_KEYS = (
     "SoftwareFilters",
 )
 _REQUIRED_CHANNELS_COLS = ("name", "type", "units")
-_REQUIRED_EVENTS_COLS = ("onset", "duration", "trial_type")
 _VERSION_TIMEOUT_S = 15
 _RUN_TIMEOUT_S = 60
 
@@ -391,56 +389,6 @@ def _check_channels(
             )
 
 
-def _check_event_rows(reader: csv.DictReader[str], events_path: Path, errors: list[str]) -> None:
-    """Validate labels and compare onsets using only accepted timing values."""
-    prev_onset = -1.0
-    for index, row in enumerate(reader, start=2):
-        if not (row.get("trial_type") or "").strip():
-            errors.append(f"{events_path.name} row {index} has an empty trial_type.")
-        try:
-            onset = float(row["onset"])
-            duration = float(row["duration"])
-        except TypeError, ValueError:
-            errors.append(f"{events_path.name} contains non-numeric onset or duration.")
-            continue
-        if not math.isfinite(onset) or not math.isfinite(duration):
-            errors.append(f"{events_path.name} contains non-finite onset or duration.")
-            continue
-        if onset < prev_onset or onset < 0 or duration < 0:
-            errors.append(f"{events_path.name} contains non-monotonic or negative timing.")
-            continue
-        prev_onset = onset
-
-
-def _check_events(root: Path, events_path: Path, errors: list[str], checked: list[str]) -> None:
-    """Check a ``*_events.tsv`` file's columns and that its timing is numeric and ordered.
-
-    Parameters
-    ----------
-    root : Path
-        The dataset root.
-    events_path : Path
-        The events table.
-    errors : list[str]
-        Receives every violation.
-    checked : list[str]
-        Receives the inspected path.
-    """
-    if not events_path.is_file():
-        errors.append(f"Missing matching events TSV for {events_path.name}.")
-        return
-    checked.append(events_path.relative_to(root).as_posix())
-    with events_path.open("r", encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        fields = set(reader.fieldnames or ())
-        for col in _REQUIRED_EVENTS_COLS:
-            if col not in fields:
-                errors.append(f"{events_path.name} missing required column '{col}'.")
-        if not {"onset", "duration"} <= fields:
-            return
-        _check_event_rows(reader, events_path, errors)
-
-
 def _check_eeg_recordings(
     root: Path, listed_subjects: set[str], errors: list[str], checked: list[str]
 ) -> tuple[bool, bool]:
@@ -465,14 +413,8 @@ def _check_eeg_recordings(
             root, eeg_json_path.with_name(f"{prefix}_channels.tsv"), bv_channels, errors, checked
         )
         events_path = eeg_json_path.with_name(f"{prefix}_events.tsv")
-        with _report_table_errors(events_path, errors):
-            _check_events(root, events_path, errors, checked)
-            if events_path.is_file():
-                ev_uses_hed, hed_errors = validate_events_hed_files(
-                    events_path, eeg_json_path.with_name(f"{prefix}_events.json")
-                )
-                uses_hed = uses_hed or ev_uses_hed
-                errors.extend(hed_errors)
+        if check_recording_events(root, events_path, errors, checked):
+            uses_hed = True
     return bool(eeg_json_files), uses_hed
 
 
@@ -528,7 +470,6 @@ def validate_bids_eeg_dataset(
         listed_subjects,
         errors,
         checked,
-        check_events_fn=_check_events,
     )
     uses_hed = uses_hed or beh_uses_hed
 

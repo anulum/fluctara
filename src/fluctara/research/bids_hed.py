@@ -14,12 +14,13 @@ Fluctara experimental event categories.
 
 from __future__ import annotations
 
-import csv
 import json
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+
+from fluctara.research.bids_event_table import scan_event_table
 
 DEFAULT_HED_VERSION = "8.3.0"
 """Default HED schema version recorded in ``dataset_description.json``."""
@@ -270,103 +271,156 @@ def validate_events_hed_files(
     tuple[bool, list[str]]
         ``(uses_hed, errors)``, where ``uses_hed`` is ``True`` whenever either
         file declares HED annotations and ``errors`` lists all syntax or schema
-        violations found.
+        violations found. Unreadable files produce diagnostics. This check
+        does not impose the recording timing or trial label rules.
     """
-    uses_hed = False
-    errors: list[str] = []
+    return _validate_events(events_tsv_path, events_json_path, check_timing=False)
 
-    with events_tsv_path.open("r", encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        fields = set(reader.fieldnames or ())
-        tsv_rows = list(reader)
-        if "HED" in fields:
-            uses_hed = True
-            for row_idx, row in enumerate(tsv_rows, start=2):
-                raw_hed = (row.get("HED") or "").strip()
-                if not raw_hed or raw_hed == "n/a":
-                    continue
+
+def check_recording_events(
+    root: Path, events_path: Path, errors: list[str], checked: list[str]
+) -> bool:
+    """Check timing and HED declarations for one EEG or behavioural recording.
+
+    Parameters
+    ----------
+    root : Path
+        Dataset root.
+    events_path : Path
+        Recording event table.
+    errors : list[str]
+        Receives timing, file and annotation errors.
+    checked : list[str]
+        Receives the relative path of the inspected event table.
+
+    Returns
+    -------
+    bool
+        Whether the table or its JSON sidecar declares HED.
+    """
+    if not events_path.is_file():
+        errors.append(f"Missing matching events TSV for {events_path.name}.")
+        return False
+    checked.append(events_path.relative_to(root).as_posix())
+    uses_hed, issues = _validate_events(
+        events_path, events_path.with_suffix(".json"), check_timing=True
+    )
+    errors.extend(issues)
+    return uses_hed
+
+
+def _read_sidecar(path: Path | None, errors: list[str]) -> dict[str, Any]:
+    """Read optional HED metadata, distinguishing an absent file from a broken one."""
+    if path is None:
+        return {}
+    try:
+        sidecar = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        errors.append(f"{path.name} could not be read as a JSON sidecar.")
+        return {}
+    except ValueError:
+        errors.append(f"{path.name} is not valid JSON.")
+        return {}
+    if not isinstance(sidecar, dict):
+        errors.append(f"{path.name} must contain a JSON object.")
+        return {}
+    for key in ("HED", "n/a"):
+        if key in sidecar:
+            errors.append(
+                f"{path.name} must not use reserved key {key!r} "
+                "at top level (HED-BIDS SIDECAR_INVALID)."
+            )
+    return sidecar
+
+
+def _levels(spec: dict[str, Any], column: str, errors: list[str]) -> dict[str, str]:
+    """Collect only valid level annotations, retaining all diagnostics."""
+    levels: dict[str, str] = {}
+    for level, value in spec.items():
+        if not level.strip():
+            errors.append(f"{column} has blank HED level key.")
+        elif not isinstance(value, str):
+            errors.append(f"{column} HED level {level!r} must be a string.")
+        else:
+            try:
+                levels[level] = validate_hed_string(value, allow_placeholder=False)
+            except ValueError as exc:
+                errors.append(f"{column} HED level {level!r} invalid: {exc}")
+    return levels
+
+
+def _hed_columns(
+    sidecar: dict[str, Any], name: str, errors: list[str]
+) -> tuple[bool, dict[str, dict[str, str]]]:
+    """Validate annotation templates once and prepare categorical lookups."""
+    uses_hed = False
+    maps: dict[str, dict[str, str]] = {}
+    for column, meta in sidecar.items():
+        if not isinstance(meta, dict) or "HED" not in meta:
+            continue
+        uses_hed = True
+        spec = meta["HED"]
+        label = f"{name} column '{column}'"
+        if isinstance(spec, str):
+            try:
+                validate_hed_string(spec, allow_placeholder=True)
+            except ValueError as exc:
+                errors.append(f"{label} invalid HED: {exc}")
+        elif isinstance(spec, dict) and spec:
+            maps[column] = _levels(spec, label, errors)
+        else:
+            errors.append(f"{label} HED entry must be a string or a non-empty mapping.")
+    return uses_hed, maps
+
+
+def _validate_events(
+    path: Path, sidecar: Path | None, *, check_timing: bool
+) -> tuple[bool, list[str]]:
+    """Stream event rows and preserve diagnostic order by file and sidecar column."""
+    name = path.name
+    json_name = sidecar.name if sidecar is not None else ""
+    errors: list[str] = []
+    row_errors: list[str] = []
+    sidecar_errors: list[str] = []
+    metadata = _read_sidecar(sidecar, sidecar_errors)
+    uses_hed, maps = _hed_columns(metadata, json_name, sidecar_errors)
+    column_errors: dict[str, list[str]] = {column: [] for column in maps}
+
+    def inspect_rows(columns: Mapping[str, int], rows: Iterable[tuple[int, list[str]]]) -> None:
+        """Resolve the column positions once and check every row, including timing failures."""
+        hed = columns.get("HED")
+        categorical = [
+            (key, columns[key], levels) for key, levels in maps.items() if key in columns
+        ]
+        for index, row in rows:
+            raw_hed = row[hed].strip() if hed is not None else ""
+            annotated = raw_hed not in ("", "n/a")
+            if annotated:
                 try:
                     validate_hed_string(raw_hed, allow_placeholder=False)
                 except ValueError as exc:
-                    errors.append(f"{events_tsv_path.name} row {row_idx} invalid HED: {exc}")
-
-    if events_json_path is not None and events_json_path.is_file():
-        try:
-            sidecar = json.loads(events_json_path.read_text(encoding="utf-8"))
-        except ValueError:
-            errors.append(f"{events_json_path.name} is not valid JSON.")
-            return uses_hed, errors
-        if not isinstance(sidecar, dict):
-            errors.append(f"{events_json_path.name} must contain a JSON object.")
-            return uses_hed, errors
-        for reserved_key in ("HED", "n/a"):
-            if reserved_key in sidecar:
-                errors.append(
-                    f"{events_json_path.name} must not use reserved key {reserved_key!r} "
-                    "at top level (HED-BIDS SIDECAR_INVALID)."
-                )
-        categorical_maps: dict[str, dict[str, str]] = {}
-        for col_name, col_meta in sidecar.items():
-            if not isinstance(col_meta, dict) or "HED" not in col_meta:
-                continue
-            uses_hed = True
-            hed_spec = col_meta["HED"]
-            if isinstance(hed_spec, str):
-                try:
-                    validate_hed_string(hed_spec, allow_placeholder=True)
-                except ValueError as exc:
-                    errors.append(f"{events_json_path.name} column '{col_name}' invalid HED: {exc}")
-            elif isinstance(hed_spec, dict) and hed_spec:
-                valid_levels: dict[str, str] = {}
-                for level, tag_value in hed_spec.items():
-                    if not level.strip():
-                        errors.append(
-                            f"{events_json_path.name} column '{col_name}' has blank HED level key."
-                        )
-                        continue
-                    if not isinstance(tag_value, str):
-                        errors.append(
-                            f"{events_json_path.name} column '{col_name}' HED level "
-                            f"{level!r} must be a string."
-                        )
-                        continue
-                    try:
-                        valid_levels[level] = validate_hed_string(
-                            tag_value, allow_placeholder=False
-                        )
-                    except ValueError as exc:
-                        errors.append(
-                            f"{events_json_path.name} column '{col_name}' HED level "
-                            f"{level!r} invalid: {exc}"
-                        )
-                if col_name in fields:
-                    categorical_maps[col_name] = valid_levels
-            else:
-                errors.append(
-                    f"{events_json_path.name} column '{col_name}' HED entry must be a string "
-                    "or a non-empty mapping."
-                )
-
-        for col_name, level_map in categorical_maps.items():
-            for row_idx, row in enumerate(tsv_rows, start=2):
-                cell = (row.get(col_name) or "").strip()
+                    row_errors.append(f"{name} row {index} invalid HED: {exc}")
+            for column, position, levels in categorical:
+                cell = row[position].strip()
                 if not cell or cell == "n/a":
                     continue
-                mapped_tag = level_map.get(cell)
-                if mapped_tag is None:
-                    errors.append(
-                        f"{events_tsv_path.name} row {row_idx} column '{col_name}' value "
-                        f"{cell!r} missing from {events_json_path.name} HED sidecar "
-                        "(SIDECAR_KEY_MISSING)."
+                mapped = levels.get(cell)
+                if mapped is None:
+                    column_errors[column].append(
+                        f"{name} row {index} column '{column}' value {cell!r} missing from "
+                        f"{json_name} HED sidecar (SIDECAR_KEY_MISSING)."
                     )
-                    continue
-                if "HED" in fields:
-                    raw_hed = (row.get("HED") or "").strip()
-                    if raw_hed and raw_hed != "n/a" and raw_hed == mapped_tag:
-                        errors.append(
-                            f"{events_tsv_path.name} row {row_idx} repeats sidecar HED tag "
-                            f"{raw_hed!r} for column '{col_name}' value {cell!r} "
-                            "(TAG_EXPRESSION_REPEATED)."
-                        )
+                elif annotated and raw_hed == mapped:
+                    column_errors[column].append(
+                        f"{name} row {index} repeats sidecar HED tag {raw_hed!r} "
+                        f"for column '{column}' value {cell!r} (TAG_EXPRESSION_REPEATED)."
+                    )
 
-    return uses_hed, errors
+    fields = scan_event_table(path, errors, inspect_rows, check_timing=check_timing)
+    errors.extend(row_errors)
+    errors.extend(sidecar_errors)
+    for issues in column_errors.values():
+        errors.extend(issues)
+    return uses_hed or "HED" in fields, errors

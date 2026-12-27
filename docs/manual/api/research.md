@@ -601,6 +601,7 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 | Module | Responsibility |
 |---|---|
 | `src/fluctara/research/bids_model.py` | Recordings, channels, events (including optional HED strings), export policy (`BIDSVersion` v1.9.0 / v1.11.0 / v1.11.1), privacy classification, validation report, manifest, errors |
+| `src/fluctara/research/bids_event_table.py` | Shared reader for EEG and behavioural event rows, trial labels and timing |
 | `src/fluctara/research/bids_hed.py` | HED v8.3.0 syntax validation, `HED8.3.0.xml`-verified Fluctara trial-type HED map, and `*_events.json` sidecar builder/validator (including `StimulusPresentation`) |
 | `src/fluctara/research/bids_multimodal_io.py` | Canonical BIDS v1.11.1 entity stem builder (`run` before `recording`), deterministic `mtime=0` gzip writer, and bounded decompression |
 | `src/fluctara/research/bids_multimodal.py` | Continuous physiological (`*_physio.tsv.gz`, `PhysioType: "generic"`) records and codec (re-exporting eye-tracking symbols) |
@@ -661,7 +662,13 @@ EEG sidecars must contain a JSON object with a positive, finite numeric
 sampling frequency. Event rows require a nonempty trial type and finite,
 nonnegative onset and duration. Onsets can be equal. Invalid timing does
 not change the previous accepted onset. The validator reports malformed
-EEG tables in `errors` and continues inspecting the other files.
+EEG and behavioural tables in `errors` and continues inspecting the other files.
+
+Dataset validation checks timing and HED annotations in one pass through
+each event table. The privacy scan still reads each file separately.
+`validate_events_hed_files` checks annotations alone, so a table without
+timing columns can still be inspected. An unreadable table or sidecar
+produces a diagnostic. A missing optional JSON sidecar is allowed.
 
 **Multimodal physiological and eye-tracking details.** Continuous physiological and BIDS v1.11.1 eye-tracking streams are written as headerless deterministic `mtime=0` gzipped `*_physio.tsv.gz` files paired with `*_physio.json` sidecars inside `beh/` or `eeg/` (`run` preceding `recording`). Eye-tracking exports declare `PhysioType: "eyetrack"`, lowercase `RecordedEye` (`left`, `right`, or `cyclopean`), required initial columns `timestamp`, `x_coordinate`, and `y_coordinate` (plus optional `pupil_size`), and task-level `StimulusPresentation` in `*_events.json` whenever `SampleCoordinateSystem` is `gaze-on-screen`. Blink-occluded gaze or pupil cells use `"n/a"` and raw ocular video is never persisted.
 

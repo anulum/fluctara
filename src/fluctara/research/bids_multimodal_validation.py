@@ -33,7 +33,7 @@ from fluctara.research.bids_eyetrack import (
     SampleCoordinateSystem,
     read_bids_eyetrack,
 )
-from fluctara.research.bids_hed import validate_events_hed_files
+from fluctara.research.bids_hed import check_recording_events, validate_events_hed_files
 from fluctara.research.bids_multimodal import read_bids_physio
 from fluctara.research.bids_multimodal_io import BIDS_ENTITY_ORDER
 
@@ -291,13 +291,44 @@ def _check_eyetrack_physio_sidecar(
         errors.append(f"Invalid eye-tracking recording '{tsv_gz.name}': {exc}")
 
 
+def _check_physio_metadata(meta: dict[str, Any], rel_json: str, errors: list[str]) -> None:
+    """Validate the sampling and column declarations shared by both recording types."""
+    sfreq = meta.get("SamplingFrequency")
+    if not _is_finite_number(sfreq) or float(sfreq) <= 0:
+        errors.append(f"{rel_json} SamplingFrequency must be a positive finite number.")
+    if not _is_finite_number(meta.get("StartTime")):
+        errors.append(f"{rel_json} StartTime must be a finite number.")
+    cols = meta.get("Columns")
+    if not isinstance(cols, list) or not cols or not all(isinstance(c, str) for c in cols):
+        errors.append(f"{rel_json} Columns must be a non-empty list of strings.")
+
+
+def _check_behaviour_events(
+    root: Path,
+    errors: list[str],
+    checked: list[str],
+    check_events_fn: Callable[[Path, Path, list[str], list[str]], None] | None,
+) -> bool:
+    """Check every behavioural run and combine the HED declarations across runs."""
+    uses_hed = False
+    for table in sorted(root.glob("sub-*/**/beh/*_events.tsv")):
+        if check_events_fn is None:
+            declared = check_recording_events(root, table, errors, checked)
+        else:
+            check_events_fn(root, table, errors, checked)
+            declared, issues = validate_events_hed_files(table, table.with_suffix(".json"))
+            errors.extend(issues)
+        uses_hed = uses_hed or declared
+    return uses_hed
+
+
 def check_physio_and_eyetrack_files(
     root: Path,
     listed_subjects: set[str],
     errors: list[str],
     checked: list[str],
     *,
-    check_events_fn: Callable[[Path, Path, list[str], list[str]], None],
+    check_events_fn: Callable[[Path, Path, list[str], list[str]], None] | None = None,
 ) -> tuple[int, int, bool]:
     """Validate all ``*_physio.json`` (generic and eye-tracking) and standalone ``beh`` events.
 
@@ -311,8 +342,9 @@ def check_physio_and_eyetrack_files(
         Collection to which validation failures are appended.
     checked : list[str]
         Records the files already visited by validation.
-    check_events_fn : Callable[[Path, Path, list[str], list[str]], None]
-        Validator for the events associated with a recording.
+    check_events_fn : Callable[[Path, Path, list[str], list[str]], None] | None
+        Optional custom event validator in place of the default timing checks.
+        HED annotations are inspected with either policy.
 
     Returns
     -------
@@ -336,14 +368,7 @@ def check_physio_and_eyetrack_files(
         if not isinstance(meta, dict):
             errors.append(f"{rel_json} must contain a JSON object.")
             continue
-        sfreq = meta.get("SamplingFrequency")
-        if not _is_finite_number(sfreq) or float(sfreq) <= 0:
-            errors.append(f"{rel_json} SamplingFrequency must be a positive finite number.")
-        if not _is_finite_number(meta.get("StartTime")):
-            errors.append(f"{rel_json} StartTime must be a finite number.")
-        cols = meta.get("Columns")
-        if not isinstance(cols, list) or not cols or not all(isinstance(c, str) for c in cols):
-            errors.append(f"{rel_json} Columns must be a non-empty list of strings.")
+        _check_physio_metadata(meta, rel_json, errors)
 
         physio_type = meta.get("PhysioType", "generic")
         if physio_type == "eyetrack":
@@ -365,13 +390,5 @@ def check_physio_and_eyetrack_files(
                 f"{rel_json} PhysioType must be 'generic' or 'eyetrack', got {physio_type!r}."
             )
 
-    uses_hed = False
-    for events_tsv in sorted(root.glob("sub-*/**/beh/*_events.tsv")):
-        check_events_fn(root, events_tsv, errors, checked)
-        ev_uses_hed, hed_errors = validate_events_hed_files(
-            events_tsv, events_tsv.with_suffix(".json")
-        )
-        uses_hed = uses_hed or ev_uses_hed
-        errors.extend(hed_errors)
-
+    uses_hed = _check_behaviour_events(root, errors, checked, check_events_fn)
     return generic_count, eyetrack_count, uses_hed
