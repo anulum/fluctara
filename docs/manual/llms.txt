@@ -161,7 +161,7 @@
 
 ## Performance
 
-- [Benchmark Coverage](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/coverage.md): Which crates carry benchmarks, and why four do not.
+- [Benchmark Coverage](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/coverage.md): Which crates carry benchmarks, and why seven do not.
 - [Startup Performance](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/startup.md): The lazy router registry defers route imports until the first call to createapp().
 - [Audio Generation Performance](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/audio-generation.md): Measure the compiled native engine and the complete resource pipeline separately.
 - [Cosmic Kernel Backends](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/cosmic-backends.md): These measurements were taken on 2026-10-04 after adding finite-reciprocal validation to planetaryfrequencyhz.
