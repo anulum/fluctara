@@ -76,7 +76,6 @@
   "src/fluctara/devices/edge_sync.py:_ingest": 11,
   "src/fluctara/devices/frames.py:signal_frame_to_device_data": 11,
   "src/fluctara/devices/myography/baropodometry.py:analyse_baropodometry": 11,
-  "src/fluctara/devices/neuro/lsl_profiles.py:_parse_bounded_xml": 15,
   "src/fluctara/devices/ocular/eog_extractor.py:extract_eog_events": 11,
   "src/fluctara/devices/ocular/gazepoint_tcp.py:read_local_gazepoint_tcp_samples": 12,
   "src/fluctara/devices/ocular/pupil_lsl.py:analyse_pupillometry": 17,

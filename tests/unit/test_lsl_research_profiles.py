@@ -354,6 +354,79 @@ def test_parse_lsl_location_units_scale_and_fail_closed() -> None:
             parse_lsl_desc_xml(_loc_xml(f"<unit>{bad_unit}</unit>"))
 
 
+def test_profile_xml_byte_limit_counts_utf8_before_removing_comments() -> None:
+    """Accept the inclusive byte limit and count every original byte in the stream header."""
+    desc = "<desc><channels><channel><label>Ž1</label><unit>µV</unit></channel></channels></desc>"
+    header = '<?xml version="1.0"?><!--Ž-->'
+    remaining = MAX_LSL_XML_BYTES - len((header + desc).encode("utf-8"))
+    xml = header.replace("-->", " " * remaining + "-->") + desc
+    assert len(xml.encode("utf-8")) == MAX_LSL_XML_BYTES
+    channel = parse_lsl_desc_xml(xml).channels[0]
+    assert (channel.label, channel.ucum_unit) == ("Ž1", "uV")
+    with pytest.raises(ValueError, match="byte ceiling"):
+        parse_lsl_desc_xml(xml + " ")
+
+
+def test_profile_xml_depth_includes_empty_elements_and_releases_closed_siblings() -> None:
+    """Accept children at the depth limit and count an empty leaf like any other element."""
+    # desc, channels and channel occupy the first three levels.
+    outer = "<desc><channels><channel>"
+    tail = "<label>Cz</label><unit>uV</unit></channel></channels></desc>"
+    parents = MAX_XML_DEPTH - 4
+    prefix = outer + "<meta>" * parents
+    suffix = "</meta>" * parents + tail
+    leaves = "<leaf/><leaf></leaf>" * 3
+    assert parse_lsl_desc_xml(prefix + leaves + suffix).channels[0].label == "Cz"
+    with pytest.raises(ValueError, match="maximum depth"):
+        parse_lsl_desc_xml(prefix + "<meta><leaf/></meta>" + suffix)
+
+
+def test_profile_xml_maps_plain_and_annotated_channel_elements_identically() -> None:
+    """Attributes and alternate case must retain every field and the closing tag rules."""
+    plain = (
+        "<desc><channels><channel><label>Cz</label><unit>mV</unit><type>EEG</type>"
+        "<location><X>1</X><Y>-2</Y><Z>3</Z><unit>cm</unit></location>"
+        "</channel></channels></desc>"
+    )
+    annotated = (
+        '<desc><channels><channel id="c"><Label>Cz</Label><unit kind="si">mV</unit>'
+        "<Type>EEG</Type><location ><x>1</x><Y >-2</Y><z>3</z><unit >cm</unit></location>"
+        "</channel></channels></desc>"
+    )
+    expected = parse_lsl_desc_xml(plain)
+    assert expected.channels[0].location_mm == (10.0, -20.0, 30.0)
+    assert parse_lsl_desc_xml(annotated) == expected
+    with pytest.raises(ValueError, match="Mismatched closing XML tag"):
+        parse_lsl_desc_xml(annotated.replace("</Label>", "</label>"))
+
+
+def test_profile_xml_keeps_only_direct_text_in_document_order() -> None:
+    """Ignore nested values while preserving adjacent text and entity decoding."""
+    xml = (
+        '  <?xml version="1.0"?> <!--lead--> <desc><channels><channel>'
+        '<label>A<!--comment--><meta id="x">ignored</meta> &amp; B</label>'
+        "<unit>m<note/>V</unit></channel></channels></desc>  "
+    )
+    channel = parse_lsl_desc_xml(xml).channels[0]
+    assert channel.label == "A & B"
+    assert (channel.raw_unit, channel.scale_to_ucum) == ("mV", 1000.0)
+
+
+@pytest.mark.parametrize(
+    ("suffix", "reason"),
+    [
+        ("tail", "outside XML root"),
+        ("</desc>", "Mismatched closing XML tag"),
+        ("<next>", "multiple root elements"),
+        ("<", "Malformed XML tag"),
+    ],
+)
+def test_profile_reader_checks_the_whole_document_before_mapping(suffix: str, reason: str) -> None:
+    """Reject trailing structure before reporting a missing channel in the first root."""
+    with pytest.raises(ValueError, match=reason):
+        parse_lsl_desc_xml("<desc/>" + suffix)
+
+
 def test_parse_lsl_desc_xml_fails_closed_on_malformed_or_hostile_xml() -> None:
     """Oversized payloads, DTD/ENTITY declarations, malformed tags, and bad fields fail closed."""
     with pytest.raises(ValueError, match="nominal_srate_hz"):

@@ -36,7 +36,7 @@ import html
 import math
 import re
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
@@ -51,6 +51,7 @@ MIN_CLOCK_UNCERTAINTY_NS = 1_000_000
 
 _XML_DECL_RE = re.compile(r"^\s*<\?xml\b[^?]*\?>", re.IGNORECASE)
 _XML_NAME_RE = re.compile(r"[A-Za-z_][\w:.-]*")
+type _XmlTag = tuple[bool, str, bool]
 
 
 class LslUnsupportedUnitError(ValueError):
@@ -563,49 +564,96 @@ def _strip_xml_comments(text: str) -> str:
         position = end + 3
 
 
-def _xml_tokens(text: str) -> Iterator[tuple[str, None] | tuple[None, str]]:
-    """Yield ``(tag, None)`` and ``(None, character data)`` tokens in one pass.
+# Only fixed spellings from channel descriptors are shared across headers.
+# Other spellings, attributes and empty elements use the general tag reader.
+_CHANNEL_TAGS: dict[str, _XmlTag] = {
+    f"<{prefix}{name}>": (bool(prefix), name, False)
+    for name in ("channel", "label", "unit", "type", "location", "X", "Y", "Z")
+    for prefix in ("", "/")
+}
 
-    A ``<`` with no closing ``>`` is yielded as a tag token running to the end of the text,
-    which the tag pattern then refuses as malformed.
-    """
+
+def _xml_tokens(text: str) -> Iterator[_XmlTag | str]:
+    """Yield parsed tags and direct character data in document order."""
     position, length = 0, len(text)
     while position < length:
         if text[position] == "<":
             end = text.find(">", position + 1)
             stop = length if end < 0 else end + 1
-            yield text[position:stop], None
+            token = text[position:stop]
+            parsed = _CHANNEL_TAGS.get(token) or _parse_xml_tag(token)
+            if parsed is None:
+                raise RequestRefusal(f"Malformed XML tag in LSL header: {token[:48]!r}")
+            yield parsed
         else:
             next_tag = text.find("<", position)
             stop = length if next_tag < 0 else next_tag
-            yield None, text[position:stop]
+            yield text[position:stop]
         position = stop
 
 
-def _parse_xml_tag(token: str) -> tuple[bool, str, bool] | None:
+def _parse_xml_tag(token: str) -> _XmlTag | None:
     """Split one ``<…>`` token into closing flag, element name and self-closing flag.
 
     The token is read once from left to right. ``None`` marks a malformed tag: no closing
     ``>``, a nested angle bracket, no valid name, or text glued to the name.
     """
-    if len(token) < 3 or not token.endswith(">"):
+    if len(token) < 3 or token[-1] != ">":
         return None
-    body = token[1:-1]
-    if "<" in body or ">" in body:
-        return None
-    is_close = body.startswith("/")
-    if is_close:
-        body = body[1:]
-    is_self_close = body.endswith("/")
-    if is_self_close:
-        body = body[:-1]
-    name = _XML_NAME_RE.match(body)
+    is_close = token[1] == "/"
+    is_self_close = token[-2] == "/"
+    start = 2 if is_close else 1
+    end = len(token) - (2 if is_self_close else 1)
+    name = _XML_NAME_RE.match(token, start, end)
     if name is None:
         return None
-    rest = body[name.end() :]
-    if rest and not rest[0].isspace():
-        return None
+    if name.end() != end:
+        rest = token[name.end() : end]
+        if not rest[0].isspace() or "<" in rest or ">" in rest:
+            return None
     return is_close, name.group(), is_self_close
+
+
+@dataclass(slots=True)
+class _XmlTreeBuilder:
+    """Track the document root and its open ancestors while reading one LSL header."""
+
+    root: _XmlNode | None = None
+    stack: list[_XmlNode] = field(default_factory=list)
+
+    def add_text(self, text: str) -> None:
+        """Keep character data on the innermost open element and allow whitespace outside."""
+        if self.stack:
+            self.stack[-1].text_parts.append(text)
+        elif text.strip():
+            raise RequestRefusal("Unexpected character data outside XML root element")
+
+    def add_tag(self, tag: _XmlTag) -> None:
+        """Close the matching element or attach a new child within the depth limit."""
+        closing, name, self_closing = tag
+        if closing:
+            if not self.stack or self.stack[-1].tag != name:
+                raise RequestRefusal(f"Mismatched closing XML tag </{name}>")
+            self.stack.pop()
+            return
+
+        if len(self.stack) >= MAX_XML_DEPTH:
+            raise RequestRefusal(f"LSL XML nesting exceeds maximum depth {MAX_XML_DEPTH}")
+        node = _XmlNode(tag=name, text_parts=[], children=[])
+        if self.stack:
+            self.stack[-1].children.append(node)
+        elif self.root is None:
+            self.root = node
+        else:
+            raise RequestRefusal("LSL XML payload contains multiple root elements")
+        if not self_closing:
+            self.stack.append(node)
+
+    def finish(self) -> _XmlNode:
+        """Return the single root only once all elements have closed."""
+        if self.root is None or self.stack:
+            raise RequestRefusal("LSL XML payload is empty or has unclosed tags")
+        return self.root
 
 
 def _parse_bounded_xml(xml_text: str) -> _XmlNode:
@@ -618,43 +666,13 @@ def _parse_bounded_xml(xml_text: str) -> _XmlNode:
     cleaned = _XML_DECL_RE.sub("", xml_text, count=1)
     cleaned = _strip_xml_comments(cleaned)
 
-    stack: list[_XmlNode] = []
-    root: _XmlNode | None = None
-
-    for tag_tok, text_tok in _xml_tokens(cleaned):
-        if text_tok is not None:
-            if stack:
-                stack[-1].text_parts.append(text_tok)
-            elif text_tok.strip():
-                raise RequestRefusal("Unexpected character data outside XML root element")
-            continue
-
-        assert tag_tok is not None
-        parsed_tag = _parse_xml_tag(tag_tok)
-        if parsed_tag is None:
-            raise RequestRefusal(f"Malformed XML tag in LSL header: {tag_tok[:48]!r}")
-        is_close, name, is_self_close = parsed_tag
-        if is_close:
-            if not stack or stack[-1].tag != name:
-                raise RequestRefusal(f"Mismatched closing XML tag </{name}>")
-            stack.pop()
-            continue
-
-        node = _XmlNode(tag=name, text_parts=[], children=[])
-        if stack:
-            if len(stack) >= MAX_XML_DEPTH:
-                raise RequestRefusal(f"LSL XML nesting exceeds maximum depth {MAX_XML_DEPTH}")
-            stack[-1].children.append(node)
+    tree = _XmlTreeBuilder()
+    for token in _xml_tokens(cleaned):
+        if isinstance(token, str):
+            tree.add_text(token)
         else:
-            if root is not None:
-                raise RequestRefusal("LSL XML payload contains multiple root elements")
-            root = node
-        if not is_self_close:
-            stack.append(node)
-
-    if root is None or stack:
-        raise RequestRefusal("LSL XML payload is empty or has unclosed tags")
-    return root
+            tree.add_tag(token)
+    return tree.finish()
 
 
 def _match_profile_id(manufacturer: str, stream_name: str) -> str | None:
