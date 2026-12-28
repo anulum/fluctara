@@ -578,6 +578,8 @@ def test_completed_cohort(
     plan_cli(declared_batch, *verify, error="does not match the recorded run")
     path.write_text('{"schema":"unexpected",' + json.dumps(run)[1:], encoding="utf-8")
     plan_cli(declared_batch, *verify, error="Duplicate")
+    path.write_bytes(b'{"schema":')
+    plan_cli(declared_batch, *verify, error="Invalid landmark data or receipt")
     path.unlink()
     plan_cli(declared_batch, *verify, error="Cannot read")
     plan_cli(declared_batch, "--record-run", error="requires --require-plan")
