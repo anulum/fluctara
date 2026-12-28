@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.loop-choreography.v1.schema.json",
+  "title": "Fluctara Feedback loop choreography v1",
+  "description": "SVG routes and illustrative timing for the body map. A stage 0 trace ends at the decision node. Stage 2 traces leave it or branch from an output.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "rhythm", "loops"],
+  "properties": {
+    "schema": {"const": "fluctara.loop-choreography.v1"},
+    "rhythm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"],
+      "properties": {
+        "server-macro": {
+          "$ref": "#/$defs/rhythm",
+          "properties": {"wave_profile": {"const": "beat"}}
+        },
+        "sws-plas": {
+          "$ref": "#/$defs/rhythm",
+          "properties": {"wave_profile": {"const": "slow-wave"}}
+        },
+        "theta-gamma": {
+          "$ref": "#/$defs/rhythm",
+          "properties": {"wave_profile": {"const": "theta-gamma"}}
+        },
+        "rsa-01hz": {
+          "$ref": "#/$defs/rhythm",
+          "properties": {"wave_profile": {"const": "resonance"}}
+        },
+        "breath-pacer": {
+          "$ref": "#/$defs/rhythm",
+          "properties": {"wave_profile": {"const": "breath"}}
+        }
+      }
+    },
+    "loops": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"],
+      "properties": {
+        "server-macro": {"$ref": "#/$defs/route"},
+        "sws-plas": {"$ref": "#/$defs/route"},
+        "theta-gamma": {"$ref": "#/$defs/route"},
+        "rsa-01hz": {"$ref": "#/$defs/route"},
+        "breath-pacer": {"$ref": "#/$defs/route"}
+      }
+    }
+  },
+  "$defs": {
+    "rhythm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["period_ms", "mode", "wave_profile", "pulses", "caption"],
+      "properties": {
+        "period_ms": {"type": "integer", "minimum": 1},
+        "mode": {"enum": ["real", "symbolic"]},
+        "wave_profile": {"enum": ["beat", "slow-wave", "theta-gamma", "resonance", "breath"]},
+        "pulses": {"type": "object"},
+        "caption": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "wave_profile": {"const": "beat"},
+            "pulses": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["measure_every_ms", "decide_every", "act"],
+              "properties": {
+                "measure_every_ms": {"type": "integer", "minimum": 1},
+                "decide_every": {"type": "integer", "minimum": 1},
+                "act": {"const": "ramp"}
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "wave_profile": {"const": "slow-wave"},
+            "pulses": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "measure_every_ms",
+                "decide_every",
+                "act",
+                "burst_gap_ms",
+                "latency_ms"
+              ],
+              "properties": {
+                "measure_every_ms": {"type": "integer", "minimum": 1},
+                "decide_every": {"type": "integer", "minimum": 1},
+                "act": {"const": "burst-pair"},
+                "burst_gap_ms": {"type": "integer", "minimum": 1},
+                "latency_ms": {"type": "integer", "minimum": 1}
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "wave_profile": {"const": "theta-gamma"},
+            "pulses": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "measure_every_ms",
+                "decide_every",
+                "act",
+                "train",
+                "train_gap_ms",
+                "latency_ms"
+              ],
+              "properties": {
+                "measure_every_ms": {"type": "integer", "minimum": 1},
+                "decide_every": {"type": "integer", "minimum": 1},
+                "act": {"const": "gamma-train"},
+                "train": {"type": "integer", "minimum": 1},
+                "train_gap_ms": {"type": "integer", "minimum": 1},
+                "latency_ms": {"type": "integer", "minimum": 1}
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "wave_profile": {"const": "resonance"},
+            "pulses": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["act", "beat_ms_min", "beat_ms_max", "decide_every_ms"],
+              "properties": {
+                "act": {"const": "breath-wave"},
+                "beat_ms_min": {"type": "integer", "minimum": 1},
+                "beat_ms_max": {"type": "integer", "minimum": 1},
+                "decide_every_ms": {"type": "integer", "minimum": 1}
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "wave_profile": {"const": "breath"},
+            "pulses": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["measure_every_ms", "decide_every", "act"],
+              "properties": {
+                "measure_every_ms": {"type": "integer", "minimum": 1},
+                "decide_every": {"type": "integer", "minimum": 1},
+                "act": {"const": "cue"}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "prefixItems": [
+        {"type": "number", "minimum": -166, "maximum": 626},
+        {"type": "number", "minimum": 0, "maximum": 760}
+      ]
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "kind", "to", "pts", "arrow", "branch_from"],
+      "properties": {
+        "stage": {"enum": [0, 2]},
+        "kind": {"enum": ["measure", "act", "secondary"]},
+        "to": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "pts": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/point"}},
+        "arrow": {"const": true},
+        "branch_from": {"oneOf": [{"$ref": "#/$defs/point"}, {"type": "null"}]}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "stage": {"const": 0},
+            "kind": {"const": "measure"},
+            "to": {"const": "node"},
+            "branch_from": {"const": null}
+          }
+        },
+        {
+          "properties": {
+            "stage": {"const": 2},
+            "kind": {"enum": ["act", "secondary"]},
+            "to": {"not": {"const": "node"}}
+          }
+        }
+      ]
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision_pos", "node", "port", "segments"],
+      "properties": {
+        "decision_pos": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": {"type": "number", "minimum": -166, "maximum": 626},
+            "y": {"type": "number", "minimum": 0, "maximum": 760}
+          }
+        },
+        "node": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {"type": "number", "minimum": -166, "maximum": 626},
+            {"type": "number", "minimum": 0, "maximum": 760},
+            {"type": "number", "exclusiveMinimum": 0},
+            {"type": "number", "exclusiveMinimum": 0}
+          ]
+        },
+        "port": {"$ref": "#/$defs/point"},
+        "segments": {
+          "type": "array",
+          "minItems": 2,
+          "items": {"$ref": "#/$defs/segment"},
+          "allOf": [
+            {"contains": {"properties": {"kind": {"const": "measure"}}}},
+            {"contains": {"properties": {"kind": {"const": "act"}}}}
+          ]
+        }
+      }
+    },
+    "views": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["front"],
+      "properties": {"front": {"$ref": "#/$defs/state"}, "back": {"$ref": "#/$defs/state"}}
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["standard", "compact", "broad"],
+      "properties": {
+        "standard": {"$ref": "#/$defs/views"},
+        "compact": {"$ref": "#/$defs/views"},
+        "broad": {"$ref": "#/$defs/views"}
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "sub", "side", "from", "by_figure"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "sub": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "side": {"enum": ["left", "right"]},
+        "from": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "by_figure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["neutral", "female", "male"],
+          "properties": {
+            "neutral": {"$ref": "#/$defs/figure"},
+            "female": {"$ref": "#/$defs/figure"},
+            "male": {"$ref": "#/$defs/figure"}
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,622 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.sensory-lab.v1.schema.json",
+  "title": "Fluctara Sensory laboratory v1",
+  "description": "Synthetic loop controls, cranial diagrams, bench summaries, rig selection and explanatory limits. This payload contains no device commands.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "loop_simulator",
+    "cranial_views",
+    "qualification_dossiers",
+    "rig_builder",
+    "haptics_and_safety"
+  ],
+  "properties": {
+    "schema": {"const": "fluctara.sensory-lab.v1"},
+    "loop_simulator": {"$ref": "#/$defs/simulation"},
+    "cranial_views": {"$ref": "#/$defs/cranial"},
+    "qualification_dossiers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/$defs/dossier"}
+    },
+    "rig_builder": {"$ref": "#/$defs/rig"},
+    "haptics_and_safety": {"$ref": "#/$defs/safety"}
+  },
+  "$defs": {
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "routing_tier", "max_latency_ms", "refuses_a2dp"],
+      "properties": {
+        "id": {
+          "enum": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"]
+        },
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "routing_tier": {"enum": ["tier1_sub_cycle_phase_lock", "tier2_macro_control"]},
+        "max_latency_ms": {"oneOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+        "refuses_a2dp": {"type": "boolean"}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "routing_tier": {"const": "tier1_sub_cycle_phase_lock"},
+            "max_latency_ms": {"const": 40},
+            "refuses_a2dp": {"const": true}
+          }
+        },
+        {
+          "properties": {
+            "routing_tier": {"const": "tier2_macro_control"},
+            "max_latency_ms": {"const": null},
+            "refuses_a2dp": {"const": false}
+          }
+        }
+      ]
+    },
+    "simulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "disclaimer",
+        "quality_admit_threshold",
+        "min_active_quality",
+        "tier1_max_phase_uncertainty_rad",
+        "tier1_max_latency_ms",
+        "wired_latency_ms",
+        "a2dp_latency_ms",
+        "controls",
+        "loops"
+      ],
+      "properties": {
+        "disclaimer": {"type": "string", "minLength": 1, "pattern": "not live physiological"},
+        "quality_admit_threshold": {"type": "number", "minimum": 0, "maximum": 1},
+        "min_active_quality": {"type": "number", "minimum": 0, "maximum": 1},
+        "tier1_max_phase_uncertainty_rad": {"type": "number", "minimum": 0},
+        "tier1_max_latency_ms": {"const": 40},
+        "wired_latency_ms": {"type": "integer", "minimum": 0, "maximum": 40},
+        "a2dp_latency_ms": {"type": "integer", "minimum": 41},
+        "controls": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["breath_bpm", "signal_quality", "noise_level"],
+          "properties": {
+            "breath_bpm": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["min", "max", "step", "default", "unit"],
+              "properties": {
+                "min": {"type": "number", "exclusiveMinimum": 0},
+                "max": {"type": "number", "exclusiveMinimum": 0},
+                "step": {"type": "number", "exclusiveMinimum": 0},
+                "default": {"type": "number", "exclusiveMinimum": 0},
+                "unit": {"type": "string", "minLength": 1, "pattern": "\\S"}
+              }
+            },
+            "signal_quality": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["min", "max", "step", "default"],
+              "properties": {
+                "min": {"type": "number", "minimum": 0, "maximum": 1},
+                "max": {"type": "number", "minimum": 0, "maximum": 1},
+                "step": {"type": "number", "exclusiveMinimum": 0},
+                "default": {"type": "number", "minimum": 0, "maximum": 1}
+              }
+            },
+            "noise_level": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["min", "max", "step", "default"],
+              "properties": {
+                "min": {"type": "number", "minimum": 0, "maximum": 1},
+                "max": {"type": "number", "minimum": 0, "maximum": 1},
+                "step": {"type": "number", "exclusiveMinimum": 0},
+                "default": {"type": "number", "minimum": 0, "maximum": 1}
+              }
+            }
+          }
+        },
+        "loops": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"],
+          "properties": {
+            "server-macro": {
+              "$ref": "#/$defs/policy",
+              "properties": {"id": {"const": "server-macro"}}
+            },
+            "sws-plas": {"$ref": "#/$defs/policy", "properties": {"id": {"const": "sws-plas"}}},
+            "theta-gamma": {
+              "$ref": "#/$defs/policy",
+              "properties": {"id": {"const": "theta-gamma"}}
+            },
+            "rsa-01hz": {"$ref": "#/$defs/policy", "properties": {"id": {"const": "rsa-01hz"}}},
+            "breath-pacer": {
+              "$ref": "#/$defs/policy",
+              "properties": {"id": {"const": "breath-pacer"}}
+            }
+          }
+        }
+      }
+    },
+    "optodes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "status",
+        "status_label",
+        "wavelengths_nm",
+        "long_separation_mm",
+        "short_separation_mm",
+        "sources",
+        "detectors",
+        "arcs",
+        "summary",
+        "citations"
+      ],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "status": {"const": "planned"},
+        "status_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "wavelengths_nm": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "number", "exclusiveMinimum": 0}
+        },
+        "long_separation_mm": {"type": "number", "exclusiveMinimum": 0},
+        "short_separation_mm": {"type": "number", "exclusiveMinimum": 0},
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "x", "y", "role"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+              "x": {"type": "number"},
+              "y": {"type": "number"},
+              "role": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "detectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "x", "y", "short", "role"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+              "x": {"type": "number"},
+              "y": {"type": "number"},
+              "short": {"type": "boolean"},
+              "role": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "arcs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "short", "label"],
+            "properties": {
+              "from": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+              "to": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+              "short": {"type": "boolean"},
+              "label": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        }
+      }
+    },
+    "auricular": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "status", "status_label", "electrodes", "summary", "citations"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "status": {"const": "planned"},
+        "status_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "electrodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "x", "y", "side", "kind", "role"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+              "x": {"type": "number"},
+              "y": {"type": "number"},
+              "side": {"enum": ["L", "R"]},
+              "kind": {"enum": ["canal", "ref"]},
+              "role": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        }
+      }
+    },
+    "mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": {"enum": ["eeg_10_20", "fnirs_optodes", "in_ear_eeg"]},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "impedance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "range_kohm", "gate_outcome", "summary"],
+      "properties": {
+        "id": {"enum": ["off", "good", "marginal", "leadoff"]},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "range_kohm": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "gate_outcome": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "summary": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "cranial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modes",
+        "fnirs_optodes",
+        "in_ear_eeg",
+        "impedance_presets",
+        "impedance_citation"
+      ],
+      "properties": {
+        "modes": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"$ref": "#/$defs/mode"},
+          "allOf": [
+            {"contains": {"properties": {"id": {"const": "eeg_10_20"}}}},
+            {"contains": {"properties": {"id": {"const": "fnirs_optodes"}}}},
+            {"contains": {"properties": {"id": {"const": "in_ear_eeg"}}}}
+          ]
+        },
+        "fnirs_optodes": {"$ref": "#/$defs/optodes"},
+        "in_ear_eeg": {"$ref": "#/$defs/auricular"},
+        "impedance_presets": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/impedance"},
+          "allOf": [
+            {"contains": {"properties": {"id": {"const": "off"}}}},
+            {"contains": {"properties": {"id": {"const": "good"}}}},
+            {"contains": {"properties": {"id": {"const": "marginal"}}}},
+            {"contains": {"properties": {"id": {"const": "leadoff"}}}}
+          ]
+        },
+        "impedance_citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "measurements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latency_p50_ms",
+        "latency_p99_ms",
+        "jitter_ms",
+        "packet_loss_pct",
+        "tested_environment",
+        "firmware_version",
+        "evidence_sha256",
+        "record_url"
+      ],
+      "properties": {
+        "latency_p50_ms": {"oneOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "latency_p99_ms": {"oneOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "jitter_ms": {"oneOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "packet_loss_pct": {
+          "oneOf": [{"type": "number", "minimum": 0, "maximum": 100}, {"type": "null"}]
+        },
+        "tested_environment": {
+          "oneOf": [{"type": "string", "minLength": 1, "pattern": "\\S"}, {"type": "null"}]
+        },
+        "firmware_version": {
+          "oneOf": [{"type": "string", "minLength": 1, "pattern": "\\S"}, {"type": "null"}]
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "record_url": {"type": "string", "pattern": "^(?:https://[^/\\s]|/[^/\\s])\\S*$"}
+      }
+    },
+    "dossier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_type",
+        "display_name",
+        "schema",
+        "rung",
+        "rung_label",
+        "verified",
+        "bench_state",
+        "bench_status_label",
+        "v3_stage",
+        "acceptance_gates",
+        "measured",
+        "v3_citation"
+      ],
+      "properties": {
+        "device_type": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "display_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "schema": {
+          "const": "fluctara.measure-qualification.v1",
+          "description": "Contract named by this summary. The summary itself is a public projection and cannot serve as a qualification record."
+        },
+        "rung": {"type": "integer", "minimum": 0, "maximum": 4},
+        "rung_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "verified": {"type": "boolean"},
+        "bench_state": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "bench_status_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "v3_stage": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "acceptance_gates": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "latency_p99_max_ms",
+                "jitter_max_ms",
+                "packet_loss_max_pct",
+                "sample_rate_drift_max_ppm",
+                "target_tier"
+              ],
+              "properties": {
+                "latency_p99_max_ms": {"type": "number", "exclusiveMinimum": 0},
+                "jitter_max_ms": {"type": "number", "minimum": 0},
+                "packet_loss_max_pct": {"type": "number", "minimum": 0, "maximum": 100},
+                "sample_rate_drift_max_ppm": {"type": "number", "minimum": 0},
+                "target_tier": {"type": "string", "minLength": 1, "pattern": "\\S"}
+              }
+            },
+            {"type": "object", "maxProperties": 0}
+          ]
+        },
+        "measured": {"oneOf": [{"$ref": "#/$defs/measurements"}, {"type": "null"}]},
+        "v3_citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "verified": {"const": true},
+            "rung": {"const": 4},
+            "bench_state": {"const": "verified"},
+            "measured": {"$ref": "#/$defs/measurements"}
+          }
+        },
+        {
+          "properties": {
+            "verified": {"const": false},
+            "measured": {"const": null},
+            "rung": {"type": "integer", "minimum": 0, "maximum": 3},
+            "bench_state": {
+              "enum": [
+                "synthetic_reference",
+                "awaiting_physical_unit",
+                "adapter_not_built",
+                "saved_import",
+                "connection_disabled"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "source",
+        "role",
+        "site_ids",
+        "site_labels",
+        "public_status",
+        "transports",
+        "platforms",
+        "bids_file",
+        "a2dp_wireless"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "source": {"enum": ["runtime", "catalog"]},
+        "role": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "site_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        },
+        "site_labels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "public_status": {"enum": ["works_today", "planned"]},
+        "transports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "loop_site_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        },
+        "bids_file": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "a2dp_wireless": {"type": "boolean"}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "source_site",
+        "target_site",
+        "secondary_source_site",
+        "secondary_target_site",
+        "requires_wired_audio",
+        "requires_somatic_screen"
+      ],
+      "properties": {
+        "id": {
+          "enum": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"]
+        },
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "source_site": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "target_site": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "secondary_source_site": {
+          "oneOf": [{"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}, {"type": "null"}]
+        },
+        "secondary_target_site": {
+          "oneOf": [{"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}, {"type": "null"}]
+        },
+        "requires_wired_audio": {"type": "boolean"},
+        "requires_somatic_screen": {"type": "boolean"}
+      }
+    },
+    "rig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_selection", "items", "presets", "loop_rules", "bids_standard"],
+      "properties": {
+        "max_selection": {"type": "integer", "minimum": 1},
+        "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}},
+        "presets": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "summary", "items"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+              }
+            }
+          }
+        },
+        "loop_rules": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {"$ref": "#/$defs/rule"},
+          "allOf": [
+            {"contains": {"properties": {"id": {"const": "server-macro"}}}},
+            {"contains": {"properties": {"id": {"const": "sws-plas"}}}},
+            {"contains": {"properties": {"id": {"const": "theta-gamma"}}}},
+            {"contains": {"properties": {"id": {"const": "rsa-01hz"}}}},
+            {"contains": {"properties": {"id": {"const": "breath-pacer"}}}}
+          ]
+        },
+        "bids_standard": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visual_max_brightness", "mechanoreceptors", "safety_boundaries"],
+      "properties": {
+        "visual_max_brightness": {"const": 0.8},
+        "mechanoreceptors": {
+          "type": "array",
+          "minItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "band_hz",
+              "peak_hz",
+              "site_id",
+              "zones",
+              "role",
+              "citation"
+            ],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "band_hz": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "peak_hz": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "site_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "zones": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "role": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "safety_boundaries": {
+          "type": "array",
+          "minItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "site_id", "limit", "mechanism"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "site_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "limit": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "mechanism": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1019 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.body-map.v1.schema.json",
+  "title": "Fluctara Sensory body map v1",
+  "description": "The object exported as window.FLUCTARA_BODY_MAP. Resolve the five section schemas from the matching checkout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "generated_from",
+    "manufacturer_disclaimer",
+    "status_labels",
+    "visual_vocabulary",
+    "catalog_devices",
+    "interfaces",
+    "loops",
+    "loop_choreography",
+    "guide",
+    "anatomy",
+    "layers",
+    "insets",
+    "ecosystem",
+    "lab",
+    "live_scenarios"
+  ],
+  "properties": {
+    "schema": {"const": "fluctara.body-map.v1"},
+    "generated_from": {"const": "fluctara.devices.catalog"},
+    "manufacturer_disclaimer": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "status_labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["works_today", "simulated", "planned"],
+      "properties": {
+        "works_today": {
+          "$ref": "#/$defs/statusLabel",
+          "properties": {"catalog": {"const": "adapter_implemented_unqualified"}}
+        },
+        "simulated": {
+          "$ref": "#/$defs/statusLabel",
+          "properties": {"catalog": {"const": "simulated_unqualified"}}
+        },
+        "planned": {
+          "$ref": "#/$defs/statusLabel",
+          "properties": {"catalog": {"const": "not_integrated"}}
+        }
+      }
+    },
+    "visual_vocabulary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["figure_names", "max_brightness"],
+      "properties": {
+        "figure_names": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "max_brightness": {"const": 0.8}
+      }
+    },
+    "catalog_devices": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/$defs/catalogDevice"}
+    },
+    "interfaces": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/interface"}},
+    "loops": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {"$ref": "#/$defs/loop"},
+      "allOf": [
+        {"contains": {"properties": {"id": {"const": "server-macro"}}}},
+        {"contains": {"properties": {"id": {"const": "sws-plas"}}}},
+        {"contains": {"properties": {"id": {"const": "theta-gamma"}}}},
+        {"contains": {"properties": {"id": {"const": "rsa-01hz"}}}},
+        {"contains": {"properties": {"id": {"const": "breath-pacer"}}}}
+      ]
+    },
+    "loop_choreography": {
+      "$ref": "https://fluctara.com/schemas/fluctara.loop-choreography.v1.schema.json"
+    },
+    "guide": {"$ref": "#/$defs/guide"},
+    "anatomy": {"$ref": "#/$defs/anatomy"},
+    "layers": {"$ref": "https://fluctara.com/schemas/fluctara.sensory-layers.v1.schema.json"},
+    "insets": {"$ref": "https://fluctara.com/schemas/fluctara.sensory-insets.v1.schema.json"},
+    "ecosystem": {
+      "$ref": "https://fluctara.com/schemas/fluctara.sensory-ecosystem.v1.schema.json"
+    },
+    "lab": {"$ref": "https://fluctara.com/schemas/fluctara.sensory-lab.v1.schema.json"},
+    "live_scenarios": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rsa_active", "sws_active", "refusal", "sim_demo"],
+      "properties": {
+        "rsa_active": {"$ref": "#/$defs/scenario"},
+        "sws_active": {"$ref": "#/$defs/scenario"},
+        "refusal": {"$ref": "#/$defs/scenario"},
+        "sim_demo": {"$ref": "#/$defs/scenario"}
+      }
+    }
+  },
+  "$defs": {
+    "category": {
+      "enum": ["eeg", "biofeedback", "hr", "wearable", "fnirs", "haptic", "metabolic"]
+    },
+    "status": {"enum": ["works_today", "simulated", "planned"]},
+    "integration": {
+      "enum": ["adapter_implemented_unqualified", "simulated_unqualified", "not_integrated"]
+    },
+    "statusPair": {
+      "oneOf": [
+        {
+          "properties": {
+            "public_status": {"const": "works_today"},
+            "integration": {"const": "adapter_implemented_unqualified"}
+          }
+        },
+        {
+          "properties": {
+            "public_status": {"const": "simulated"},
+            "integration": {"const": "simulated_unqualified"}
+          }
+        },
+        {
+          "properties": {
+            "public_status": {"const": "planned"},
+            "integration": {"const": "not_integrated"}
+          }
+        }
+      ]
+    },
+    "statusLabel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "glyph", "catalog", "meaning"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "glyph": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "catalog": {"$ref": "#/$defs/integration"},
+        "meaning": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "manufacturer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manufacturer", "url", "hint"],
+      "properties": {
+        "manufacturer": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "url": {"type": "string", "pattern": "^https://[^/\\s]\\S*$"},
+        "hint": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "model_note": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "catalogDevice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_type",
+        "display_name",
+        "category",
+        "sample_rate",
+        "eeg_channel_count",
+        "integration",
+        "public_status",
+        "paths"
+      ],
+      "properties": {
+        "device_type": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "display_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "category": {"$ref": "#/$defs/category"},
+        "sample_rate": {"type": "number", "minimum": 0},
+        "eeg_channel_count": {"type": "integer", "minimum": 0},
+        "integration": {"$ref": "#/$defs/integration"},
+        "public_status": {"$ref": "#/$defs/status"},
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["transport", "status", "requirement"],
+            "properties": {
+              "transport": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "status": {"$ref": "#/$defs/integration"},
+              "requirement": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "manufacturer": {"$ref": "#/$defs/manufacturer"}
+      },
+      "allOf": [{"$ref": "#/$defs/statusPair"}]
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "display_name",
+        "source",
+        "device_type",
+        "integration",
+        "public_status",
+        "status_plain",
+        "detail",
+        "technical_detail"
+      ],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "display_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "source": {"enum": ["catalog", "runtime"]},
+        "device_type": {
+          "oneOf": [{"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}, {"type": "null"}]
+        },
+        "integration": {"$ref": "#/$defs/integration"},
+        "public_status": {"$ref": "#/$defs/status"},
+        "status_plain": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "transports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "detail": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "technical_detail": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "manufacturer": {"$ref": "#/$defs/manufacturer"},
+        "secondary_modality": {"type": "boolean"}
+      },
+      "allOf": [{"$ref": "#/$defs/statusPair"}],
+      "oneOf": [
+        {
+          "properties": {
+            "source": {"const": "catalog"},
+            "device_type": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+          },
+          "required": ["transports"]
+        },
+        {
+          "properties": {"source": {"const": "runtime"}, "device_type": {"const": null}}
+        }
+      ]
+    },
+    "marker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "lx", "ly", "align"],
+      "properties": {
+        "x": {"type": "number", "minimum": -166, "maximum": 626},
+        "y": {"type": "number", "minimum": 0, "maximum": 760},
+        "lx": {"type": "number", "minimum": -166, "maximum": 626},
+        "ly": {"type": "number", "minimum": 0, "maximum": 760},
+        "align": {"enum": ["start", "end"]},
+        "x2": {"type": "number", "minimum": -166, "maximum": 626},
+        "y2": {"type": "number", "minimum": 0, "maximum": 760},
+        "waypoints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {"type": "number", "minimum": -166, "maximum": 626},
+              {"type": "number", "minimum": 0, "maximum": 760}
+            ]
+          }
+        },
+        "scale": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "dependentRequired": {"x2": ["y2"], "y2": ["x2"]}
+    },
+    "positions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["front"],
+      "properties": {"front": {"$ref": "#/$defs/marker"}, "back": {"$ref": "#/$defs/marker"}}
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "site",
+        "modality",
+        "direction",
+        "status",
+        "catalog_status",
+        "status_counts",
+        "status_breakdown",
+        "callout_status",
+        "has_simulated",
+        "views",
+        "pos",
+        "short_label",
+        "wave_kind",
+        "summary",
+        "devices",
+        "note"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "site": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "modality": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "direction": {"enum": ["measures", "acts"]},
+        "status": {"$ref": "#/$defs/status"},
+        "catalog_status": {"$ref": "#/$defs/integration"},
+        "status_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["works_today", "simulated", "planned"],
+          "properties": {
+            "works_today": {"type": "integer", "minimum": 0},
+            "simulated": {"type": "integer", "minimum": 0},
+            "planned": {"type": "integer", "minimum": 0}
+          }
+        },
+        "status_breakdown": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "callout_status": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "has_simulated": {"type": "boolean"},
+        "views": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {"enum": ["front", "back"]}
+        },
+        "pos": {"$ref": "#/$defs/positions"},
+        "short_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "wave_kind": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "devices": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/device"}},
+        "note": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "pos_by_figure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["neutral", "female", "male"],
+          "properties": {
+            "neutral": {"$ref": "#/$defs/positions"},
+            "female": {"$ref": "#/$defs/positions"},
+            "male": {"$ref": "#/$defs/positions"}
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "status": {"const": "works_today"},
+            "catalog_status": {"const": "adapter_implemented_unqualified"}
+          }
+        },
+        {
+          "properties": {
+            "status": {"const": "simulated"},
+            "catalog_status": {"const": "simulated_unqualified"}
+          }
+        },
+        {
+          "properties": {
+            "status": {"const": "planned"},
+            "catalog_status": {"const": "not_integrated"}
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {"properties": {"views": {"contains": {"const": "back"}}}},
+          "then": {
+            "properties": {
+              "pos": {"required": ["back"]},
+              "pos_by_figure": {"additionalProperties": {"required": ["back"]}}
+            }
+          },
+          "else": {
+            "properties": {
+              "pos": {"not": {"required": ["back"]}},
+              "pos_by_figure": {"additionalProperties": {"not": {"required": ["back"]}}}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"has_simulated": {"const": true}}},
+          "then": {
+            "properties": {
+              "status_counts": {"properties": {"simulated": {"type": "integer", "minimum": 1}}}
+            }
+          },
+          "else": {
+            "properties": {"status_counts": {"properties": {"simulated": {"const": 0}}}}
+          }
+        }
+      ]
+    },
+    "loop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "badge",
+        "from",
+        "to",
+        "decision_pos",
+        "decision_title",
+        "decision_sub",
+        "gate",
+        "worklet_slot",
+        "worklet_mode",
+        "routing_tier",
+        "max_latency_ms",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "enum": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"]
+        },
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "badge": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "from": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "to": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "secondary_from": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "secondary_to": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "decision_pos": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {"x": {"type": "number"}, "y": {"type": "number"}}
+        },
+        "decision_title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "decision_sub": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "gate": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "worklet_slot": {
+          "oneOf": [{"type": "integer", "minimum": 0, "maximum": 3}, {"type": "null"}]
+        },
+        "worklet_mode": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "routing_tier": {"enum": ["tier1_sub_cycle_phase_lock", "tier2_macro_control"]},
+        "max_latency_ms": {"oneOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+        "steps": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "routing_tier": {"const": "tier1_sub_cycle_phase_lock"},
+            "max_latency_ms": {"const": 40}
+          }
+        },
+        {
+          "properties": {
+            "routing_tier": {"const": "tier2_macro_control"},
+            "max_latency_ms": {"const": null}
+          }
+        }
+      ]
+    },
+    "loopLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "anchor_id", "name", "role", "requirement"],
+      "properties": {
+        "id": {
+          "enum": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"]
+        },
+        "anchor_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "role": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "requirement": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transport",
+        "label",
+        "chromium_desktop",
+        "chrome_android",
+        "safari_ios",
+        "firefox",
+        "catalog_devices",
+        "implemented_devices",
+        "note"
+      ],
+      "properties": {
+        "transport": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "chromium_desktop": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "chrome_android": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "safari_ios": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "firefox": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "catalog_devices": {"type": "integer", "minimum": 0},
+        "implemented_devices": {"type": "integer", "minimum": 0},
+        "note": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "rung": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": {
+          "enum": [
+            "adapter_implemented",
+            "unit_received",
+            "record_published",
+            "hardware_qualified"
+          ]
+        },
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "qualification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rung",
+        "total_rungs",
+        "stage_id",
+        "label",
+        "unit_received_date",
+        "record_url"
+      ],
+      "properties": {
+        "rung": {"type": "integer", "minimum": 0, "maximum": 4},
+        "total_rungs": {"const": 4},
+        "stage_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "unit_received_date": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            {"type": "null"}
+          ]
+        },
+        "record_url": {
+          "oneOf": [
+            {"type": "string", "pattern": "^(?:https://[^/\\s]|/[^/\\s])\\S*$"},
+            {"type": "null"}
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "rung": {"const": 0},
+            "stage_id": {"enum": ["simulated", "not_integrated"]},
+            "unit_received_date": {"const": null},
+            "record_url": {"const": null}
+          }
+        },
+        {
+          "properties": {
+            "rung": {"const": 1},
+            "stage_id": {"const": "adapter_implemented"},
+            "record_url": {"const": null},
+            "unit_received_date": {"type": "null"}
+          }
+        },
+        {
+          "properties": {
+            "rung": {"const": 2},
+            "stage_id": {"const": "unit_received"},
+            "record_url": {"const": null},
+            "unit_received_date": {"type": "string"}
+          }
+        },
+        {
+          "properties": {
+            "rung": {"const": 3},
+            "stage_id": {"const": "record_published"},
+            "record_url": {"type": "string", "pattern": "^(?:https://[^/\\s]|/[^/\\s])\\S*$"}
+          }
+        },
+        {
+          "properties": {
+            "rung": {"const": 4},
+            "stage_id": {"const": "hardware_qualified"},
+            "record_url": {"type": "string", "pattern": "^(?:https://[^/\\s]|/[^/\\s])\\S*$"}
+          }
+        }
+      ]
+    },
+    "directoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_type",
+        "anchor_id",
+        "display_name",
+        "category",
+        "modality_label",
+        "site_ids",
+        "body_sites",
+        "primary_site_id",
+        "manufacturer_name",
+        "public_status",
+        "integration",
+        "status_plain",
+        "transports",
+        "transport_labels",
+        "platforms",
+        "price_class",
+        "price_label",
+        "goals",
+        "loops",
+        "qualification",
+        "detail",
+        "technical_detail"
+      ],
+      "properties": {
+        "device_type": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "anchor_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "display_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "category": {"$ref": "#/$defs/category"},
+        "modality_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "site_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        },
+        "body_sites": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "primary_site_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "manufacturer_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "public_status": {"$ref": "#/$defs/status"},
+        "integration": {"$ref": "#/$defs/integration"},
+        "status_plain": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "transports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "transport_labels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "price_class": {"enum": ["software", "low", "mid", "lab", "unknown"]},
+        "price_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "goals": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        },
+        "loops": {"type": "array", "items": {"$ref": "#/$defs/loopLink"}},
+        "qualification": {"$ref": "#/$defs/qualification"},
+        "detail": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "technical_detail": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "manufacturer": {"$ref": "#/$defs/manufacturer"}
+      },
+      "allOf": [{"$ref": "#/$defs/statusPair"}]
+    },
+    "guide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "compatibility",
+        "ios_ble_workaround_note",
+        "goals",
+        "qualification_rungs",
+        "device_directory",
+        "missing_device_mailto",
+        "research_mailto"
+      ],
+      "properties": {
+        "compatibility": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/compatibility"}},
+        "ios_ble_workaround_note": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "goals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "summary", "recommended", "planned"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "recommended": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+              },
+              "planned": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+              }
+            }
+          }
+        },
+        "qualification_rungs": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/rung",
+              "properties": {"id": {"const": "adapter_implemented"}}
+            },
+            {
+              "$ref": "#/$defs/rung",
+              "properties": {"id": {"const": "unit_received"}}
+            },
+            {
+              "$ref": "#/$defs/rung",
+              "properties": {"id": {"const": "record_published"}}
+            },
+            {
+              "$ref": "#/$defs/rung",
+              "properties": {"id": {"const": "hardware_qualified"}}
+            }
+          ]
+        },
+        "device_directory": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/directoryEntry"}
+        },
+        "missing_device_mailto": {"type": "string", "pattern": "^mailto:[^\\s@]+@\\S+$"},
+        "research_mailto": {"type": "string", "pattern": "^mailto:[^\\s@]+@\\S+$"}
+      }
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "short_label",
+        "strap_label",
+        "strap_y",
+        "strap_path",
+        "silhouette_path",
+        "silhouette_back_path",
+        "relief_front",
+        "relief_back",
+        "front_landmarks",
+        "back_landmarks",
+        "spine_back",
+        "internal_front",
+        "internal_back",
+        "tactile_zones",
+        "text_alternative"
+      ],
+      "properties": {
+        "id": {"enum": ["neutral", "female", "male"]},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "short_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "strap_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "strap_y": {"type": "number", "minimum": 0, "maximum": 760},
+        "strap_path": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "silhouette_path": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "silhouette_back_path": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "relief_front": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "relief_back": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "front_landmarks": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "back_landmarks": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "spine_back": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "internal_front": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "internal_back": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "tactile_zones": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["front", "back"],
+          "properties": {
+            "front": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "prefixItems": [
+                  {"type": "number"},
+                  {"type": "number"},
+                  {"type": "number", "exclusiveMinimum": 0},
+                  {"type": "number", "exclusiveMinimum": 0}
+                ]
+              }
+            },
+            "back": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "prefixItems": [
+                  {"type": "number"},
+                  {"type": "number"},
+                  {"type": "number", "exclusiveMinimum": 0},
+                  {"type": "number", "exclusiveMinimum": 0}
+                ]
+              }
+            }
+          }
+        },
+        "text_alternative": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "proportion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "scale_x", "description"],
+      "properties": {
+        "id": {"enum": ["standard", "compact", "broad"]},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "scale_x": {"type": "number", "exclusiveMinimum": 0},
+        "description": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "montage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_type",
+        "label",
+        "display_name",
+        "sample_rate",
+        "channel_count",
+        "electrodes",
+        "reference",
+        "reference_label",
+        "configurable",
+        "citation",
+        "note"
+      ],
+      "properties": {
+        "device_type": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "display_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "sample_rate": {"type": "number", "exclusiveMinimum": 0},
+        "channel_count": {"type": "integer", "minimum": 1},
+        "electrodes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "reference": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "reference_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "configurable": {"type": "boolean"},
+        "citation": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "note": {"type": "string"}
+      }
+    },
+    "anatomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "storage_key",
+        "default_figure",
+        "default_proportion",
+        "gdpr_note",
+        "figures",
+        "proportions",
+        "placement_notes",
+        "physiology_notes",
+        "eeg_10_20_coords",
+        "eeg_montages"
+      ],
+      "properties": {
+        "storage_key": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "default_figure": {"enum": ["neutral", "female", "male"]},
+        "default_proportion": {"enum": ["standard", "compact", "broad"]},
+        "gdpr_note": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "figures": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"$ref": "#/$defs/figure"},
+          "allOf": [
+            {"contains": {"properties": {"id": {"const": "neutral"}}}},
+            {"contains": {"properties": {"id": {"const": "female"}}}},
+            {"contains": {"properties": {"id": {"const": "male"}}}}
+          ]
+        },
+        "proportions": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"$ref": "#/$defs/proportion"},
+          "allOf": [
+            {"contains": {"properties": {"id": {"const": "standard"}}}},
+            {"contains": {"properties": {"id": {"const": "compact"}}}},
+            {"contains": {"properties": {"id": {"const": "broad"}}}}
+          ]
+        },
+        "placement_notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "site_id", "variants", "title", "summary", "citation"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "site_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "variants": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"enum": ["neutral", "female", "male"]}
+              },
+              "title": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "physiology_notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "topic", "summary", "citation"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+              "topic": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+            }
+          }
+        },
+        "eeg_10_20_coords": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y"],
+            "properties": {"x": {"type": "number"}, "y": {"type": "number"}}
+          }
+        },
+        "eeg_montages": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/montage"}}
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "active",
+        "refused",
+        "simulated",
+        "loop",
+        "bus",
+        "worklet",
+        "audio",
+        "tactile",
+        "classes"
+      ],
+      "properties": {
+        "active": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        },
+        "refused": {
+          "type": "object",
+          "propertyNames": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+          "additionalProperties": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "simulated": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        },
+        "loop": {
+          "enum": ["server-macro", "sws-plas", "theta-gamma", "rsa-01hz", "breath-pacer"]
+        },
+        "bus": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "worklet": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "audio": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "tactile": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "classes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bus", "worklet", "audio", "tactile"],
+          "properties": {
+            "bus": {"enum": ["", "is-active", "is-refused", "is-sim"]},
+            "worklet": {"enum": ["", "is-active", "is-refused", "is-sim"]},
+            "audio": {"enum": ["", "is-active", "is-refused", "is-sim"]},
+            "tactile": {"enum": ["", "is-active", "is-refused", "is-sim"]}
+          }
+        }
+      }
+    }
+  }
+}

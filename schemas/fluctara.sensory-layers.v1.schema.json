@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.sensory-layers.v1.schema.json",
+  "title": "Fluctara Sensory anatomical layers v1",
+  "description": "Illustrative front and back geometry in SVG coordinates. The dynamics describe animation defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "default_mode",
+    "disclaimer",
+    "dynamics",
+    "systems",
+    "modes",
+    "variants"
+  ],
+  "properties": {
+    "schema": {"const": "fluctara.sensory-layers.v1"},
+    "default_mode": {
+      "enum": [
+        "composite",
+        "cutaneous",
+        "nervous",
+        "cardiovascular",
+        "muscular",
+        "skeletal",
+        "all"
+      ]
+    },
+    "disclaimer": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "dynamics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default_breath_bpm",
+        "default_pulse_bpm",
+        "max_pulse_opacity",
+        "max_diaphragm_excursion"
+      ],
+      "properties": {
+        "default_breath_bpm": {"type": "number", "exclusiveMinimum": 0},
+        "default_pulse_bpm": {"type": "number", "exclusiveMinimum": 0},
+        "max_pulse_opacity": {"type": "number", "minimum": 0, "maximum": 1},
+        "max_diaphragm_excursion": {"type": "number", "minimum": 0}
+      }
+    },
+    "systems": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "prefixItems": [
+        {"$ref": "#/$defs/system", "properties": {"id": {"const": "cutaneous"}}},
+        {"$ref": "#/$defs/system", "properties": {"id": {"const": "nervous"}}},
+        {
+          "$ref": "#/$defs/system",
+          "properties": {"id": {"const": "cardiovascular"}}
+        },
+        {"$ref": "#/$defs/system", "properties": {"id": {"const": "muscular"}}},
+        {"$ref": "#/$defs/system", "properties": {"id": {"const": "skeletal"}}}
+      ]
+    },
+    "modes": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "prefixItems": [
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "composite"}}},
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "cutaneous"}}},
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "nervous"}}},
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "cardiovascular"}}},
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "muscular"}}},
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "skeletal"}}},
+        {"$ref": "#/$defs/mode", "properties": {"id": {"const": "all"}}}
+      ]
+    },
+    "variants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["neutral", "female", "male"],
+      "properties": {
+        "neutral": {"$ref": "#/$defs/figure"},
+        "female": {"$ref": "#/$defs/figure"},
+        "male": {"$ref": "#/$defs/figure"}
+      }
+    }
+  },
+  "$defs": {
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "short_label",
+        "label",
+        "summary",
+        "landmarks",
+        "sensor_note",
+        "citation"
+      ],
+      "properties": {
+        "id": {"enum": ["cutaneous", "nervous", "cardiovascular", "muscular", "skeletal"]},
+        "short_label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "landmarks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "sensor_note": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "active_systems",
+        "label",
+        "summary",
+        "landmarks",
+        "sensor_note",
+        "citation"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "composite",
+            "cutaneous",
+            "nervous",
+            "cardiovascular",
+            "muscular",
+            "skeletal",
+            "all"
+          ]
+        },
+        "active_systems": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["cutaneous", "nervous", "cardiovascular", "muscular", "skeletal"]
+          }
+        },
+        "label": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "summary": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "landmarks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        },
+        "sensor_note": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "citation": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "path": {"type": "string", "pattern": "^[Mm]"},
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "prefixItems": [{"type": "number"}, {"type": "number"}]
+    },
+    "cutaneous": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zones", "hotspots", "ppg_windows"],
+      "properties": {
+        "zones": {"$ref": "#/$defs/path"},
+        "hotspots": {"$ref": "#/$defs/path"},
+        "ppg_windows": {"$ref": "#/$defs/path"}
+      }
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["front", "back"],
+      "properties": {
+        "front": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cutaneous", "nervous", "cardiovascular", "muscular", "skeletal"],
+          "properties": {
+            "cutaneous": {"$ref": "#/$defs/cutaneous"},
+            "nervous": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["cns", "peripheral", "vagus"],
+              "properties": {
+                "cns": {"$ref": "#/$defs/path"},
+                "peripheral": {"$ref": "#/$defs/path"},
+                "vagus": {"$ref": "#/$defs/path"}
+              }
+            },
+            "cardiovascular": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "lungs",
+                "arteries",
+                "bronchi",
+                "diaphragm",
+                "heart",
+                "sa_node",
+                "pulse_tracks"
+              ],
+              "properties": {
+                "lungs": {"$ref": "#/$defs/path"},
+                "arteries": {"$ref": "#/$defs/path"},
+                "bronchi": {"$ref": "#/$defs/path"},
+                "diaphragm": {"$ref": "#/$defs/path"},
+                "heart": {"$ref": "#/$defs/path"},
+                "sa_node": {"$ref": "#/$defs/point"},
+                "pulse_tracks": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "array",
+                    "minItems": 3,
+                    "items": {"$ref": "#/$defs/point"}
+                  }
+                }
+              }
+            },
+            "muscular": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bellies", "fibers", "artefact_zones"],
+              "properties": {
+                "bellies": {"$ref": "#/$defs/path"},
+                "fibers": {"$ref": "#/$defs/path"},
+                "artefact_zones": {"$ref": "#/$defs/path"}
+              }
+            },
+            "skeletal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["axial", "ribs", "appendicular", "landmarks"],
+              "properties": {
+                "axial": {"$ref": "#/$defs/path"},
+                "ribs": {"$ref": "#/$defs/path"},
+                "appendicular": {"$ref": "#/$defs/path"},
+                "landmarks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "prefixItems": [
+                      {"type": "number"},
+                      {"type": "number"},
+                      {"type": "string", "minLength": 1, "pattern": "\\S"}
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "back": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cutaneous", "nervous", "cardiovascular", "muscular", "skeletal"],
+          "properties": {
+            "cutaneous": {"$ref": "#/$defs/cutaneous"},
+            "nervous": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["cns", "peripheral", "sympathetic"],
+              "properties": {
+                "cns": {"$ref": "#/$defs/path"},
+                "peripheral": {"$ref": "#/$defs/path"},
+                "sympathetic": {"$ref": "#/$defs/path"}
+              }
+            },
+            "cardiovascular": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["lungs", "arteries"],
+              "properties": {
+                "lungs": {"$ref": "#/$defs/path"},
+                "arteries": {"$ref": "#/$defs/path"}
+              }
+            },
+            "muscular": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bellies", "fibers"],
+              "properties": {
+                "bellies": {"$ref": "#/$defs/path"},
+                "fibers": {"$ref": "#/$defs/path"}
+              }
+            },
+            "skeletal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["axial", "ribs", "appendicular", "c7_ring"],
+              "properties": {
+                "axial": {"$ref": "#/$defs/path"},
+                "ribs": {"$ref": "#/$defs/path"},
+                "appendicular": {"$ref": "#/$defs/path"},
+                "c7_ring": {"$ref": "#/$defs/point"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
