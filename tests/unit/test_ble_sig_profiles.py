@@ -12,7 +12,9 @@ from __future__ import annotations
 import hashlib
 import math
 import struct
+from collections.abc import Callable
 
+import numpy as np
 import pytest
 
 from fluctara.contracts.frames import FRAME_SCHEMA_V1, PrivacyClass, QualitySeverity
@@ -25,6 +27,11 @@ from fluctara.devices.catalog import (
 from fluctara.devices.sensor_projector import (
     ChannelProjectionConfig,
     ReferenceSensorProjector,
+)
+from fluctara.devices.thermal import (
+    decode_ieee11073_float32,
+    decode_ieee11073_sfloat16,
+    parse_cosinuss_temperature_2a1c,
 )
 from fluctara.devices.wearables.ble_sig_frames import (
     BLE_BATTERY_SOURCE_KIND,
@@ -124,30 +131,85 @@ def test_ieee11073_sfloat_and_float_golden_vectors_and_sentinels() -> None:
         8.388606,
         abs_tol=1e-6,
     )
-    # Force OverflowError / non-finite guard in FLOAT decoder via monkeypatch.
-    with pytest.raises(BleSigProfileError, match="overflow|non-finite"):
-        # mantissa 1, exp 127 is finite in float64 (1e127), so test huge exp via monkeypatch below.
-        raise BleSigProfileError("overflow")
 
 
-def test_decode_ieee11073_float_overflow_and_non_finite_branches(
-    monkeypatch: pytest.MonkeyPatch,
+def test_unsigned_sensor_words_keep_both_signs() -> None:
+    """Decode integer scalars from little-endian arrays as the same bits as a packet."""
+    short = np.frombuffer(bytes.fromhex("f60f fff7"), dtype="<u2")
+    long = np.frombuffer(bytes.fromhex("f6ffff00 6d0100ff"), dtype="<u4")
+    for decode_short in (decode_ieee11073_sfloat, decode_ieee11073_sfloat16):
+        assert decode_short(short[0]) == -10.0
+        assert decode_short(short[1]) == pytest.approx(204.7)
+    for decode_long in (decode_ieee11073_float, decode_ieee11073_float32):
+        assert decode_long(long[0]) == -10.0
+        assert decode_long(long[1]) == 36.5
+
+    payload = b"\x00" + long[1:].tobytes()
+    assert parse_ble_temperature_measurement(payload).celsius == 36.5
+    assert parse_cosinuss_temperature_2a1c(payload).temperature_c == 36.5
+
+
+@pytest.mark.parametrize(
+    ("decode", "error"),
+    [
+        (decode_ieee11073_sfloat, BleSigProfileError),
+        (decode_ieee11073_float, BleSigProfileError),
+        (decode_ieee11073_sfloat16, ValueError),
+        (decode_ieee11073_float32, ValueError),
+    ],
+)
+def test_decimal_word_requires_an_integer(
+    decode: Callable[..., float], error: type[ValueError]
 ) -> None:
-    """Exercise float64 overflow and non-finite guards in decode_ieee11073_float."""
-    monkeypatch.setattr(
-        "fluctara.devices.wearables.ble_sig_profiles.math.isfinite", lambda _: False
-    )
-    with pytest.raises(BleSigProfileError, match="non-finite"):
-        decode_ieee11073_float(_encode_float(100, 0))
-    monkeypatch.undo()
+    """Reject non-integers, booleans and values outside either word size."""
+    for invalid in (False, True, np.bool_(True), 1.0, 1.5, None, b"1", "1", -1, 1 << 32):
+        with pytest.raises(error, match="requires"):
+            decode(invalid)
 
-    class _BoomFloat(float):
-        def __mul__(self, other: object) -> float:
-            raise OverflowError("float overflow")
 
-    monkeypatch.setattr("builtins.float", _BoomFloat)
-    with pytest.raises(BleSigProfileError, match="overflows finite float64"):
-        decode_ieee11073_float(_encode_float(100, 0))
+def test_every_sfloat_word_in_both_profiles() -> None:
+    """Check every 16-bit pattern against a signed decimal literal."""
+    for raw in range(1 << 16):
+        if 0x07FE <= raw <= 0x0802:
+            with pytest.raises(BleSigProfileError, match="reserved sentinel"):
+                decode_ieee11073_sfloat(raw)
+            with pytest.raises(ValueError, match=f"reserved sentinel 0x{raw:04x}"):
+                decode_ieee11073_sfloat16(raw)
+            continue
+        high, low = divmod(raw, 4096)
+        exponent = high if high < 8 else high - 16
+        mantissa = low if low < 2048 else low - 4096
+        expected = float(f"{mantissa}e{exponent}")
+        actual = decode_ieee11073_sfloat(raw)
+        assert abs(actual - expected) <= math.ulp(expected), hex(raw)
+        assert decode_ieee11073_sfloat16(raw) == actual
+
+
+def test_float_extremes_at_every_decimal_exponent() -> None:
+    """Check signed extremes, zero and the five special patterns at every exponent."""
+    edge = 1 << 23
+    mantissas = (-edge, -edge + 1, -edge + 2, -edge + 3, -1, 0, 1, edge - 3, edge - 2, edge - 1)
+    for exponent in range(-128, 128):
+        for mantissa in mantissas:
+            raw = _encode_float(mantissa, exponent)
+            if 0x007FFFFE <= raw <= 0x00800002:
+                with pytest.raises(BleSigProfileError, match="reserved sentinel"):
+                    decode_ieee11073_float(raw)
+                with pytest.raises(ValueError, match=f"reserved sentinel 0x{raw:08x}"):
+                    decode_ieee11073_float32(raw)
+                continue
+            expected = float(f"{mantissa}e{exponent}")
+            actual = decode_ieee11073_float(raw)
+            assert math.isfinite(actual)
+            assert abs(actual - expected) <= math.ulp(expected), hex(raw)
+            assert decode_ieee11073_float32(raw) == actual
+
+    for raw in (0x7F800000, 0x7F7FFFFF):
+        payload = b"\x00" + raw.to_bytes(4, "little")
+        with pytest.raises(BleSigProfileError, match="physical range"):
+            parse_ble_temperature_measurement(payload)
+        with pytest.raises(ValueError, match="temperature lies outside"):
+            parse_cosinuss_temperature_2a1c(payload)
 
 
 def test_parse_plx_continuous_and_spot_check_full_and_refusals() -> None:

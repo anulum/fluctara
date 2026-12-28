@@ -31,6 +31,7 @@ import struct
 from dataclasses import dataclass
 from typing import Literal
 
+from fluctara.devices import _ieee11073
 from fluctara.devices.thermal.core_temp import (
     HYPERTHERMIA_ALERT_C,
     HYPOTHERMIA_ALERT_C,
@@ -54,10 +55,6 @@ COSINUSS_HRS_SERVICE_UUID = 0x180D
 COSINUSS_HEART_RATE_CHAR_UUID = 0x2A37
 """Bluetooth SIG Heart Rate Measurement characteristic UUID."""
 
-_FLOAT32_RESERVED_MANTISSAS = frozenset(
-    {0x007FFFFE, 0x007FFFFF, 0x00800000, 0x00800001, 0x00800002}
-)
-_SFLOAT16_RESERVED_VALUES = frozenset({0x07FE, 0x07FF, 0x0800, 0x0801, 0x0802})
 _HTS_TEMPERATURE_TYPES: dict[int, str] = {
     1: "armpit",
     2: "body",
@@ -137,18 +134,16 @@ def decode_ieee11073_float32(raw_u32: int) -> float:
     Raises
     ------
     ValueError
-        When ``raw_u32`` is outside ``[0, 0xFFFFFFFF]`` or encodes a reserved sentinel
+        For booleans, non-integers, values outside
+        ``[0, 0xFFFFFFFF]`` or reserved sentinels
         (``NaN``, ``NRes``, ``±INFINITY``, ``RFU``).
     """
-    if not (0 <= raw_u32 <= 0xFFFFFFFF):
-        raise ValueError("IEEE-11073 FLOAT requires an unsigned 32-bit integer.")
-    raw_mantissa = raw_u32 & 0x00FFFFFF
-    raw_exponent = (raw_u32 >> 24) & 0xFF
-    if raw_exponent == 0 and raw_mantissa in _FLOAT32_RESERVED_MANTISSAS:
-        raise ValueError(f"IEEE-11073 FLOAT reserved sentinel 0x{raw_u32:08x}.")
-    mantissa = raw_mantissa - 0x01000000 if raw_mantissa >= 0x00800000 else raw_mantissa
-    exponent = raw_exponent - 0x100 if raw_exponent >= 0x80 else raw_exponent
-    return float(mantissa) * (10.0**exponent)
+    try:
+        return _ieee11073.decode_float(raw_u32)
+    except _ieee11073.ReservedWord as exc:
+        raise ValueError(f"IEEE-11073 FLOAT reserved sentinel 0x{raw_u32:08x}.") from exc
+    except ValueError as exc:
+        raise ValueError("IEEE-11073 FLOAT requires an unsigned 32-bit integer.") from exc
 
 
 def decode_ieee11073_sfloat16(raw_u16: int) -> float:
@@ -167,17 +162,15 @@ def decode_ieee11073_sfloat16(raw_u16: int) -> float:
     Raises
     ------
     ValueError
-        When ``raw_u16`` is outside ``[0, 0xFFFF]`` or encodes a reserved sentinel.
+        For booleans, non-integers, values outside
+        ``[0, 0xFFFF]`` or reserved sentinels.
     """
-    if not (0 <= raw_u16 <= 0xFFFF):
-        raise ValueError("IEEE-11073 SFLOAT requires an unsigned 16-bit integer.")
-    if raw_u16 in _SFLOAT16_RESERVED_VALUES:
-        raise ValueError(f"IEEE-11073 SFLOAT reserved sentinel 0x{raw_u16:04x}.")
-    raw_mantissa = raw_u16 & 0x0FFF
-    raw_exponent = (raw_u16 >> 12) & 0x0F
-    mantissa = raw_mantissa - 0x1000 if raw_mantissa >= 0x0800 else raw_mantissa
-    exponent = raw_exponent - 0x10 if raw_exponent >= 0x08 else raw_exponent
-    return float(mantissa) * (10.0**exponent)
+    try:
+        return _ieee11073.decode_sfloat(raw_u16)
+    except _ieee11073.ReservedWord as exc:
+        raise ValueError(f"IEEE-11073 SFLOAT reserved sentinel 0x{raw_u16:04x}.") from exc
+    except ValueError as exc:
+        raise ValueError("IEEE-11073 SFLOAT requires an unsigned 16-bit integer.") from exc
 
 
 def parse_cosinuss_temperature_2a1c(payload: bytes | bytearray) -> CosinussTemperatureReading:

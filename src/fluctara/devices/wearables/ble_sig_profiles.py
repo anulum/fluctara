@@ -35,9 +35,10 @@ physical readings fail closed with :class:`BleSigProfileError`.
 from __future__ import annotations
 
 import hashlib
-import math
 import struct
 from dataclasses import dataclass
+
+from fluctara.devices import _ieee11073
 
 #: Bluetooth SIG Pulse Oximeter Service UUID (16-bit ``0x1822``).
 BLE_PLX_SERVICE_UUID = 0x1822
@@ -95,22 +96,6 @@ BLE_TEMPERATURE_TYPES: dict[int, str] = {
     7: "rectum",
     8: "toe",
     9: "tympanum",
-}
-
-_SFLOAT_SENTINELS: dict[int, str] = {
-    0x07FE: "+INFINITY",
-    0x07FF: "NaN",
-    0x0800: "NRes",
-    0x0801: "RFU",
-    0x0802: "-INFINITY",
-}
-
-_FLOAT_SENTINELS: dict[int, str] = {
-    0x007FFFFE: "+INFINITY",
-    0x007FFFFF: "NaN",
-    0x00800000: "NRes",
-    0x00800001: "RFU",
-    0x00800002: "-INFINITY",
 }
 
 _MAX_DIS_TEXT_LEN = 256
@@ -239,48 +224,30 @@ class BleDeviceInformation:
 
 
 def decode_ieee11073_sfloat(raw_u16: int) -> float:
-    """Decode an unsigned 16-bit IEEE-11073-20601 SFLOAT value fail closed.
+    """Decode an unsigned 16-bit IEEE-11073-20601 SFLOAT word.
 
-    Rejects booleans, out-of-range integers, and all five IEEE-11073 special
-    sentinels (``+INFINITY``, ``NaN``, ``NRes``, ``RFU``, ``−INFINITY``).
+    Reject booleans, non-integers, out-of-range words and all five special values.
     """
-    if isinstance(raw_u16, bool) or not (0 <= raw_u16 <= 0xFFFF):
-        raise BleSigProfileError("IEEE-11073 SFLOAT requires a uint16 in 0..65535")
-    sentinel = _SFLOAT_SENTINELS.get(raw_u16)
-    if sentinel is not None:
-        raise BleSigProfileError(f"IEEE-11073 SFLOAT carries reserved sentinel {sentinel}")
-    mantissa = raw_u16 & 0x0FFF
-    if mantissa >= 0x0800:
-        mantissa -= 0x1000
-    exponent = (raw_u16 >> 12) & 0x0F
-    if exponent >= 0x08:
-        exponent -= 0x10
-    return float(mantissa) * (10.0**exponent)
+    try:
+        return _ieee11073.decode_sfloat(raw_u16)
+    except _ieee11073.ReservedWord as exc:
+        raise BleSigProfileError(f"IEEE-11073 SFLOAT carries reserved sentinel {exc}") from exc
+    except ValueError as exc:
+        raise BleSigProfileError("IEEE-11073 SFLOAT requires a uint16 in 0..65535") from exc
 
 
 def decode_ieee11073_float(raw_u32: int) -> float:
-    """Decode an unsigned 32-bit IEEE-11073-20601 FLOAT value fail closed.
+    """Decode an unsigned 32-bit IEEE-11073-20601 FLOAT word.
 
-    Rejects booleans, out-of-range integers, all five IEEE-11073 special
-    sentinels when exponent is zero, and exponents overflowing IEEE-754 float64.
+    A nonzero exponent permits every mantissa, including the five bit patterns
+    reserved for special values at exponent zero.
     """
-    if isinstance(raw_u32, bool) or not (0 <= raw_u32 <= 0xFFFFFFFF):
-        raise BleSigProfileError("IEEE-11073 FLOAT requires a uint32 in 0..4294967295")
-    raw_mantissa = raw_u32 & 0x00FFFFFF
-    raw_exp = (raw_u32 >> 24) & 0xFF
-    if raw_exp == 0:
-        sentinel = _FLOAT_SENTINELS.get(raw_mantissa)
-        if sentinel is not None:
-            raise BleSigProfileError(f"IEEE-11073 FLOAT carries reserved sentinel {sentinel}")
-    mantissa = raw_mantissa - 0x01000000 if raw_mantissa >= 0x00800000 else raw_mantissa
-    exponent = raw_exp - 0x100 if raw_exp >= 0x80 else raw_exp
     try:
-        value = float(mantissa) * (10.0**exponent)
-    except OverflowError as exc:
-        raise BleSigProfileError("IEEE-11073 FLOAT overflows finite float64") from exc
-    if not math.isfinite(value):
-        raise BleSigProfileError("IEEE-11073 FLOAT resolved to non-finite value")
-    return value
+        return _ieee11073.decode_float(raw_u32)
+    except _ieee11073.ReservedWord as exc:
+        raise BleSigProfileError(f"IEEE-11073 FLOAT carries reserved sentinel {exc}") from exc
+    except ValueError as exc:
+        raise BleSigProfileError("IEEE-11073 FLOAT requires a uint32 in 0..4294967295") from exc
 
 
 def _parse_gatt_date_time(raw: bytes, offset: int) -> tuple[BleGattDateTime, int]:
