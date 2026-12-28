@@ -8,8 +8,15 @@
 
 // @ts-check
 
-/** @typedef {{ positions: Float32Array, faces: Uint16Array | Uint32Array }} Mesh */
-/** @typedef {ReadonlyArray<number> | Float32Array} Vector */
+/**
+ * @typedef {object} Mesh A triangle mesh in world coordinates.
+ * @property {Float32Array} positions Vertex coordinates in centimetres, three for each vertex.
+ * @property {Uint16Array | Uint32Array} faces Vertex numbers, three for each triangle.
+ */
+/**
+ * @typedef {ReadonlyArray<number> | Float32Array} Vector A list of plain numbers, such as a
+ * point or the four camera factors.
+ */
 
 /**
  * Share a stock pack within one viewer, even while its meshes are decoding.
@@ -39,7 +46,10 @@ const blockSize = 24 * 3;
 /** @type {WeakMap<Mesh, Float64Array>} */
 const probeIndexes = new WeakMap();
 
-/** @param {Mesh} mesh */
+/**
+ * Return the bounding box of each block of triangles, computed once per mesh.
+ * @param {Mesh} mesh
+ */
 function probeIndex(mesh) {
 	const cached = probeIndexes.get(mesh);
 	if (cached) return cached;
@@ -206,9 +216,10 @@ export function surfaceSite(mesh, seed) {
 }
 
 /**
+ * Find the point of the surface nearest to the landmark within a radius.
  * @param {Mesh} mesh
- * @param {Vector} seed
- * @param {number} radius
+ * @param {Vector} seed World coordinates in centimetres.
+ * @param {number} radius Distance in centimetres; Infinity searches every block.
  */
 function closestPoint(mesh, seed, radius) {
 	const boxes = probeIndex(mesh);
@@ -218,6 +229,7 @@ function closestPoint(mesh, seed, radius) {
 	/** @type {number[] | undefined} */
 	let hit;
 	/**
+	 * Keep a candidate when it lies nearer than the best point so far.
 	 * @param {number} px
 	 * @param {number} py
 	 * @param {number} pz
@@ -230,8 +242,9 @@ function closestPoint(mesh, seed, radius) {
 		}
 	}
 	/**
-	 * @param {number} a
-	 * @param {number} b
+	 * Consider the nearest point of one edge, its two ends included.
+	 * @param {number} a Index of the first coordinate of the start.
+	 * @param {number} b Index of the first coordinate of the end.
 	 */
 	function edge(a, b) {
 		const dx = v[b] - v[a],
