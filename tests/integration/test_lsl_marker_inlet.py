@@ -89,3 +89,42 @@ def test_marker_loss_without_listener_retains_the_last_source() -> None:
         }
     finally:
         adapter.disconnect()
+
+
+@pytest.mark.parametrize("width", [1, 2], ids=["scalar", "vector"])
+def test_bad_numeric_marker_does_not_discard_the_rest_of_the_chunk(width: int) -> None:
+    """Keep valid event order and timestamp indices on either side of a rejected marker."""
+    name = f"numeric-{uuid4().hex}"
+    info = pylsl.StreamInfo(name, "Markers", width, 0.0, "double64", name)
+    outlet = pylsl.StreamOutlet(info, chunk_size=3)
+    adapter = LslMarkersAdapter(name=name, resolve_timeout=120.0)
+    events: Queue[EventFrame] = Queue()
+    lost: Queue[str] = Queue()
+
+    try:
+        adapter.connect()
+        adapter.start_stream(events.put, lost.put)
+        assert outlet.wait_for_consumers(120)
+        now = pylsl.local_clock()
+        stamps = [now - 0.02, now - 0.01, now]
+        samples = [[1.0] * width, [2.0] * (width - 1) + [float("nan")], [3.0] * width]
+        outlet.push_chunk(samples, timestamp=stamps)
+        first, third = events.get(timeout=120), events.get(timeout=120)
+        assert first.time.sequence == 1 and third.time.sequence == 2
+        assert first.time.epoch_id == third.time.epoch_id
+        for event, index in ((first, 0), (third, 2)):
+            if width == 1:
+                assert event.fields["marker"].value == samples[index][0]
+            else:
+                assert event.fields["values"].value == samples[index]
+            assert event.time.role is TimeRole.EXPERIMENT_CORRECTED
+            assert event.time.origin is TimeOrigin.CORRECTED_ESTIMATE
+            assert event.model_dump()["lsl_remote_timestamp_s"] == stamps[index]
+        assert adapter.events_received == 2
+        assert adapter.events_rejected == 1
+        assert adapter.is_connected and adapter.is_streaming
+        assert adapter.lost_reason is None and lost.empty()
+    finally:
+        adapter.disconnect()
+    assert events.empty()
+    assert lost.empty()

@@ -65,6 +65,10 @@ LossSink = Callable[[str], None]
 _POLL_INTERVAL_S = 0.01
 
 
+class LslMarkerSampleError(ValueError):
+    """A marker sample contains a value that cannot be emitted."""
+
+
 def _sample_to_event_fields(sample: list[Any]) -> dict[str, TypedValue]:
     """Convert one LSL marker sample (string or numeric vector) to bounded ``TypedValue`` fields."""
     if len(sample) == 1:
@@ -78,12 +82,14 @@ def _sample_to_event_fields(sample: list[Any]) -> dict[str, TypedValue]:
             return {"marker": TypedValue(kind="integer", value=item)}
         if isinstance(item, float) and math.isfinite(item):
             return {"marker": TypedValue(kind="number", value=item)}
-        raise ValueError("marker sample contains a non-finite or unsupported scalar value")
+        raise LslMarkerSampleError(
+            "marker sample contains a non-finite or unsupported scalar value"
+        )
 
     if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in sample):
         floats = [float(v) for v in sample]
         if not all(math.isfinite(v) for v in floats):
-            raise ValueError("numeric marker vector contains non-finite values")
+            raise LslMarkerSampleError("numeric marker vector contains non-finite values")
         return {"values": TypedValue(kind="number_vector", value=floats)}
 
     fields: dict[str, TypedValue] = {}
@@ -127,6 +133,7 @@ class LslMarkersAdapter:
         self._connected = False
         self._polling = InletPolling()
         self._events_received = 0
+        self._events_rejected = 0
         self._session = 0
         self._sequence = 0
         self._epoch_id = f"lsl-markers-0-{uuid4().hex}"
@@ -149,6 +156,11 @@ class LslMarkersAdapter:
     def events_received(self) -> int:
         """Return the number of marker events emitted on this adapter."""
         return self._events_received
+
+    @property
+    def events_rejected(self) -> int:
+        """Return the number of invalid samples skipped by the live receiver."""
+        return self._events_rejected
 
     @property
     def stream_id(self) -> str:
@@ -241,8 +253,8 @@ class LslMarkersAdapter:
     ) -> EventFrame:
         """Construct one canonical :class:`EventFrame` for an LSL marker sample."""
         arrival_ns = time.monotonic_ns() if arrival_mono_ns is None else arrival_mono_ns
-        self._sequence += 1
         fields = _sample_to_event_fields(sample)
+        self._sequence += 1
         quality: list[QualityAnnotation] = []
         if self._metadata is not None and self._metadata.metadata_warning is not None:
             quality.append(
@@ -347,9 +359,15 @@ class LslMarkersAdapter:
                 if stopped.is_set():
                     return None
                 if not sample:
+                    self._events_rejected += 1
                     continue
                 remote_ts = float(timestamps[idx]) if idx < len(timestamps) else None
+                try:
+                    event = self.build_marker_event(list(sample), remote_ts)
+                except LslMarkerSampleError:
+                    self._events_rejected += 1
+                    continue
                 self._events_received += 1
-                callback(self.build_marker_event(list(sample), remote_ts))
+                callback(event)
             stopped.wait(_POLL_INTERVAL_S)
         return None

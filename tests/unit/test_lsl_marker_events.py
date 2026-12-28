@@ -57,8 +57,11 @@ def test_vector_and_mixed_fields_retain_channel_order() -> None:
 @pytest.mark.parametrize("sample", [[float("nan")], [1.0, float("inf")]])
 def test_non_finite_markers_are_refused(sample: list[float]) -> None:
     """Reject both a non-finite scalar and a vector containing one invalid number."""
+    adapter = LslMarkersAdapter()
     with pytest.raises(ValueError, match="non-finite"):
-        LslMarkersAdapter().build_marker_event(sample, None)
+        adapter.build_marker_event(sample, None)
+    assert adapter.build_marker_event(["next"], None).time.sequence == 1
+    assert adapter.events_received == adapter.events_rejected == 0
 
 
 @pytest.mark.parametrize("stamp", [None, 100.0, float("nan")])
