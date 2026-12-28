@@ -12,6 +12,7 @@ from __future__ import annotations
 import unittest
 from importlib.util import find_spec
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -24,6 +25,7 @@ from fluctara.ws.closedloop import router
     find_spec("fluctara_engine") is not None,
     "requires a Python environment without fluctara_engine",
 )
+@pytest.mark.usefixtures("pro_members")
 class ClosedLoopWithoutRustRuntimeTests(unittest.TestCase):
     def test_start_returns_a_fail_closed_protocol_error(self) -> None:
         token = create_token("closed-loop-python-user", _AUTH_SECRET)

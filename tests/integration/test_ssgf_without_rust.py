@@ -30,6 +30,7 @@ def test_constructor_fails_closed_when_the_compiled_engine_is_absent() -> None:
         SSGFBridge()
 
 
+@pytest.mark.usefixtures("pro_members")
 def test_mounted_rest_reports_unavailable_without_fallback(runtime: SSGFRuntime) -> None:
     """Registered account calls receive authored503; reset needs no native engine."""
     client, headers = runtime.client, runtime.headers()
@@ -40,6 +41,7 @@ def test_mounted_rest_reports_unavailable_without_fallback(runtime: SSGFRuntime)
     assert client.post("/api/v1/ssgf/reset", headers=headers).json() == {"status": "reset"}
 
 
+@pytest.mark.usefixtures("pro_members")
 def test_socket_reports_unavailable_and_keeps_protocol_usable(runtime: SSGFRuntime) -> None:
     """The real Python-only socket classifies absence and still accepts reset."""
     with runtime.client.websocket_connect(runtime.websocket_url()) as ws:
@@ -55,6 +57,7 @@ def test_socket_reports_unavailable_and_keeps_protocol_usable(runtime: SSGFRunti
         assert ws.receive_json()["code"] == "not_initialized"
 
 
+@pytest.mark.usefixtures("pro_members")
 def test_saved_controls_remain_usable_without_native_geometry(runtime: SSGFRuntime) -> None:
     """Actual Python-only accounts persist exact controls without invented geometry."""
     client, headers = runtime.client, runtime.headers()

@@ -12,6 +12,7 @@ from __future__ import annotations
 import unittest
 from importlib.util import find_spec
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -23,6 +24,7 @@ from fluctara.server import create_app
     find_spec("fluctara_engine") is not None,
     "requires a Python environment without fluctara_engine",
 )
+@pytest.mark.usefixtures("pro_members")
 class SCPNWithoutRustRuntimeTests(unittest.TestCase):
     def test_upde_bridge_constructor_fails_closed_without_the_compiled_engine(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "fluctara_engine not available"):
