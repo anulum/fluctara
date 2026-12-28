@@ -20,14 +20,14 @@ lychee_archive="lychee-x86_64-unknown-linux-gnu.tar.gz"
 vale_archive="vale_3.33.2_Linux_64-bit.tar.gz"
 axe_archive="axe-core-4.14.1.tgz"
 curl --fail --silent --show-error --location --retry 3 -O \
-    "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/$lychee_archive"
+    "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/$lychee_archive"
 curl --fail --silent --show-error --location --retry 3 -O \
     "https://github.com/vale-cli/vale/releases/download/v3.33.2/$vale_archive"
 curl --fail --silent --show-error --location --retry 3 -O \
     "https://registry.npmjs.org/axe-core/-/$axe_archive"
 
 sha256sum -c <<CHECKSUMS
-1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  $lychee_archive
+740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f  $lychee_archive
 ef04b950da574cc8eda6bc51293e49efae84026a6a8df7928a7f8ca0333af706  $vale_archive
 CHECKSUMS
 printf '%s  %s\n' \
