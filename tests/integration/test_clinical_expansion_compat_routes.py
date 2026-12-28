@@ -13,13 +13,16 @@ with the service rendering at 2 kHz, so the shortest admitted renders stay small
 
 from __future__ import annotations
 
+import hashlib
 import struct
+import time
 from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from fluctara.api.v1.clinicalexpansioncompat import ClinicalSessionRequest
 from fluctara.expansion.clinical_expansion_compat import (
@@ -39,8 +42,41 @@ def slow_rate(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     yield
 
 
-def _wav(response: Any, filename: str, frames: int) -> np.ndarray[Any, np.dtype[np.int16]]:
+def _completed(client: TestClient, response: Response) -> Response:
+    """Follow a pending render without resubmitting or losing operation ownership."""
+    if response.status_code != 202:
+        return response
+
+    operation = response.headers["x-fluctara-operation-id"]
+    location = response.headers["location"]
+    receipt = response.json()
+    assert operation and receipt["operation_id"] == operation
+    assert location == f"/api/v1/audio/operations/{operation}"
+    assert receipt["state"] == response.headers["x-fluctara-operation-state"]
+    pending = {"queued", "waiting", "running"}
+    assert receipt["state"] in pending
+    deadline = time.monotonic() + 120
+    while receipt["state"] in pending:
+        remaining = deadline - time.monotonic()
+        assert remaining > 0, "Timed out waiting for the clinical render"
+        status = client.get(location, params={"wait": min(25, max(1, int(remaining)))})
+        assert status.status_code == 200, status.text
+        receipt = status.json()
+        assert receipt["operation_id"] == operation
+
+    assert receipt["state"] == "completed", receipt["state"]
+    result = client.get(f"{location}/result")
+    assert result.status_code == 200, result.text
+    assert result.headers["x-fluctara-operation-id"] == operation
+    assert hashlib.sha256(result.content).hexdigest() == receipt["artifact_sha256"]
+    return result
+
+
+def _wav(
+    client: TestClient, response: Response, filename: str, frames: int
+) -> np.ndarray[Any, np.dtype[np.int16]]:
     """Check a queued WAV response's headers and format and return its stereo samples."""
+    response = _completed(client, response)
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "audio/wav"
     assert response.headers["x-fluctara-operation-id"]
@@ -126,7 +162,7 @@ def test_audio_routes_render_through_the_queue(
         json=body,
         headers={"Idempotency-Key": f"expansion-{path.strip('/')}"},
     )
-    _wav(response, filename, minutes * 60 * _RATE)
+    _wav(render_client, response, filename, minutes * 60 * _RATE)
 
 
 @pytest.mark.usefixtures("slow_rate")
@@ -137,7 +173,7 @@ def test_psychedelic_session_renders_through_the_queue(render_client: TestClient
         json={"substance": "dmt", "duration_hours": 1, "delivery": "binaural"},
         headers={"Idempotency-Key": "expansion-psychedelic"},
     )
-    samples = _wav(response, "psychedelic_dmt_1.0h.wav", 3_600 * _RATE)
+    samples = _wav(render_client, response, "psychedelic_dmt_1.0h.wav", 3_600 * _RATE)
     assert not np.array_equal(samples[:, 0], samples[:, 1])
 
 
@@ -168,7 +204,7 @@ def test_clinical_session_renders_every_type_through_the_queue(
         json={"clinical_type": clinical_type, "params": params},
         headers={"Idempotency-Key": f"expansion-session-{clinical_type}"},
     )
-    _wav(response, f"{clinical_type}.wav", seconds * _RATE)
+    _wav(render_client, response, f"{clinical_type}.wav", seconds * _RATE)
 
 
 def test_audio_routes_require_a_key_and_bounded_parameters(render_client: TestClient) -> None:
