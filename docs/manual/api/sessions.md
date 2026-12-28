@@ -135,6 +135,13 @@ and then the session goal. The goal mapping is `relax` and `custom` → `instant
 frequency being played and follows each closed-loop adjustment, so the session leaves `adapting` once a full EVS
 window is scored. Each sample is counted once.
 
+On completion or abort, `evs_grade`, `evs_avg` and `evs_peak` come from the scorer's
+`verification_grade`, `avg_evs_score` and `peak_evs_score`. The summary rounds scores to one
+decimal place. A configured outcome tracker retains the full precision. The scorer starts a
+new scoring history when the target changes. The live status instead reports the mean and
+peak of the last scores seen on individual ticks throughout the session.
+Visual synchronisation uses the target frequency of the scored snapshot.
+
 Every session names where its signal comes from in `signal_source`, and it is always `client_supplied`: each sample the orchestrator scores arrives in a tick from the caller. Connecting a device registers it and refuses one this server cannot reach, but nothing here reads samples from it; the catalogue integration status of the connected device is reported separately as `device_integration` (`simulated_unqualified` for `synthetic_eeg`, `adapter_implemented_unqualified` for a device with an unqualified local adapter, `null` when no device manager is configured). No device type falls back to a synthetic signal.
 
 **EVS sample rate** (since 2026-12-05). The session's EVS scorer is locked to the sample rate of the first EEG reading it receives. A reading declares its rate in `sample_rate`; a reading without one counts as 256 Hz.

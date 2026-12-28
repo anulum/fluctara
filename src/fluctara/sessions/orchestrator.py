@@ -432,6 +432,7 @@ class SessionOrchestrator:
         return DEVICE_CATALOG[DeviceType(device_type)].integration.value
 
     def _connect_device(self, device_type: str) -> None:
+        """Remember the connection to release when this session ends."""
         if self._device_manager is None:
             return
         from fluctara.devices.catalog import DeviceType
@@ -440,6 +441,7 @@ class SessionOrchestrator:
         self._device_id = result.get("device_id")
 
     def _begin_baseline(self) -> None:
+        """Reset the scorer and start the baseline clock once it is ready."""
         if self._evs is not None:
             self._evs.reset()
             self._evs.start_baseline()
@@ -481,6 +483,7 @@ class SessionOrchestrator:
             return False
 
     def _tick_baseline(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+        """Collect the first EEG channel and select a protocol when the baseline ends."""
         eeg = device_data.get("eeg_channels")
         if eeg and self._evs is not None and self._evs_accepts(self._evs, device_data):
             for voltage in eeg[0]:
@@ -582,6 +585,7 @@ class SessionOrchestrator:
         return True
 
     def _tick_adapting(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+        """Enter entrainment on the first accepted score from the selected target."""
         effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
         snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
         if not eeg_vetoed and snap is not None and snap.get("evs_score") is not None:
@@ -594,6 +598,7 @@ class SessionOrchestrator:
         return self._make_telemetry(SessionState.ADAPTING)
 
     def _tick_entraining(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+        """Score a packet once and record the loop response and optional observations."""
         effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
         snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
         adaptation = None
@@ -623,7 +628,7 @@ class SessionOrchestrator:
         # Vibrana: sync visual parameters to current entrainment frequency
         vibrana_sync = None
         if self._vibrana is not None:
-            freq = snap.get("beat_hz", 10.0) if snap else 10.0
+            freq = snap.get("target_hz", snap.get("beat_hz", 10.0)) if snap else 10.0
             coherence = (
                 snap.get("evs_score", 0.0) / 100.0 if snap and snap.get("evs_score") else 0.0
             )
@@ -703,6 +708,7 @@ class SessionOrchestrator:
         return True
 
     def _tick_cooldown(self, device_data: dict[str, Any]) -> dict[str, Any]:
+        """Record a cooldown tick or finish the session once the interval has elapsed."""
         elapsed = time.monotonic() - self._cooldown_start if self._cooldown_start else 0.0
         if self._config and elapsed >= self._config.cooldown_s:
             with self._lock:
@@ -714,6 +720,7 @@ class SessionOrchestrator:
     def _clean_eeg_via_coordinator(
         self, device_data: dict[str, Any]
     ) -> tuple[dict[str, Any], bool]:
+        """Return the packet and any EEG veto from the attached artefact pipeline."""
         if (
             self._coordinator is not None
             and getattr(self._coordinator, "has_artifact_pipeline", False) is True
@@ -724,6 +731,7 @@ class SessionOrchestrator:
     def _feed_data(
         self, device_data: dict[str, Any], *, skip_eeg: bool = False
     ) -> dict[str, Any] | None:
+        """Feed each accepted sample once and return the last snapshot in the packet."""
         eeg = device_data.get("eeg_channels")
         snap = None
         if (
@@ -751,14 +759,15 @@ class SessionOrchestrator:
     # -- Finalization --
 
     def _finalize(self, aborted: bool) -> dict[str, Any]:
+        """Summarise the scorer history and record the outcome before resetting the engines."""
         elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
         grade, avg, peak = "F", 0.0, 0.0
         if self._evs is not None:
             summary = self._evs.session_summary(elapsed)
             if summary:
-                grade = summary.get("grade", "F")
-                avg = summary.get("avg_score", 0.0)
-                peak = summary.get("peak_score", 0.0)
+                grade = summary.get("verification_grade", summary.get("grade", "F"))
+                avg = summary.get("avg_evs_score", summary.get("avg_score", 0.0))
+                peak = summary.get("peak_evs_score", summary.get("peak_score", 0.0))
 
         if self._session_store is not None and self._protocol_id:
             self._session_store.create(
@@ -831,6 +840,7 @@ class SessionOrchestrator:
         return round(max(self._evs_scores), 1) if self._evs_scores else 0.0
 
     def _cleanup(self) -> None:
+        """Release the device and session run, leaving any later loop run intact."""
         if self._device_id and self._device_manager:
             with contextlib.suppress(KeyError):
                 self._device_manager.disconnect(self._device_id)
@@ -877,6 +887,7 @@ class SessionOrchestrator:
         spaceweather: dict[str, Any] | None = None,
         cgm: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """Append a time-stamped event and retain the most recent events up to the cap."""
         event: dict[str, Any] = {
             "timestamp": time.time(),
             "state": state.value,
