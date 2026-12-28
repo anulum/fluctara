@@ -140,6 +140,7 @@ def _finish_later(db: Session, placed: PlacedOrder) -> None:
 def test_a_refund_that_cannot_be_written_down_is_not_booked_on_its_payment(
     engine: Engine, sessions: sessionmaker[Session]
 ) -> None:
+    """A payment counts as processed while the refund that failed waits for its own retry."""
     with sessions() as db:
         placed = _payment_after_its_refund(engine, db)
         refuse(engine, "UPDATE ON commerce_provider_events WHEN OLD.event_type = 'order.refunded'")

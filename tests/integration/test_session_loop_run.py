@@ -44,6 +44,7 @@ class CutOff(list[float]):
     """Readings during which something else happens, right after the last one is taken."""
 
     def __init__(self, readings: list[float], event: Callable[[], object]) -> None:
+        """Take the readings and the event that follows the last of them."""
         super().__init__(readings)
         self._event = event
 

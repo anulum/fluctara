@@ -64,6 +64,7 @@ class Worker:
     """One server process of a test."""
 
     def __init__(self, process: SpawnProcess, pipe: Connection) -> None:
+        """Hold the started process and the pipe that it reports through."""
         self._process = process
         self._pipe = pipe
         self._ended_with = ""

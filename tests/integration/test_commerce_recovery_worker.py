@@ -209,6 +209,7 @@ def test_a_worker_that_was_cancelled_is_reported() -> None:
 def test_a_stopped_recovery_leaves_the_rest_for_the_next_one(
     engine: Engine, sessions: sessionmaker[Session]
 ) -> None:
+    """A recovery that is told to stop finishes the message in hand and leaves the others due."""
     with sessions() as db:
         placed = [_payment_that_failed(engine, db, name) for name in ("first", "second")]
         stops = iter([False, True])
