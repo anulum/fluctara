@@ -150,7 +150,7 @@
       "reason": "The names come from the erasure table in the source."
     },
     {
-      "path": "src/fluctara/research/bids_validation.py",
+      "path": "src/fluctara/research/bids_validator.py",
       "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
       "count": 2,
       "reason": "The operator names the validator; it runs from an argument list without a shell and gets one resolved directory."
