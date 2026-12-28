@@ -48,6 +48,94 @@ back, and a stream of the Lab Streaming Layer keeps the order and the units of i
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
 
+### Fixed (2026-12-28 — Official BIDS validator reports)
+
+- Reject an official BIDS validation run with an unreadable issue list or a failed command that reports no errors. Keep the reported errors when the validator explains the failure. Invalid command arguments now appear in the validation report.
+- Review saved validator output with its exit status and set separate waiting limits for the version query and dataset check. The defaults remain 15 and 60 seconds.
+
+### Fixed (2026-12-28 — Interrupted Bluetooth connections)
+
+- Ask the Bluetooth LE client to disconnect if setup fails or is cancelled.
+  The link may already be open while the client is still discovering services.
+
+### Fixed (2026-12-28 — BLE decimal sensor words)
+
+- Decode signed mantissas and exponents correctly when BLE SIG and
+  Cosinuss readings come from unsigned integer arrays. Both decoders
+  reject booleans and non-integer inputs with their profile errors.
+
+### Fixed (2026-12-28 — Clinical audio render checks)
+
+- When a clinical audio request returns HTTP 202, the route tests follow
+  the original operation. They check the downloaded WAV against the
+  recorded checksum and the expected audio format.
+
+### Fixed (2026-12-28 — Adapter conformance evidence)
+
+- Keep captured replay data independent of the adapter's buffers. Check
+  the collection limits during capture and revalidate the full suite
+  before replay so an invalid edit cannot produce a passing receipt.
+
+### Fixed (2026-12-28 — LSL marker events)
+
+- Reject empty channel lists during direct marker conversion. A single
+  empty string still produces a text marker labelled `empty`.
+- Convert saved LSL marker streams with `LslMarkerEventFactory` using
+  the recorded metadata, arrival times and clock measurements.
+
+### Fixed (2026-12-28 — Session scores and visual synchronisation)
+
+- Retain the scorer's grade, mean and peak when a session ends. Completed
+  and aborted sessions previously recorded grade F and zero scores even
+  after verified windows. Visual synchronisation now follows the scored
+  target frequency.
+
+### Fixed (2026-12-27 — Sensory figure orientation)
+
+- Turning the illustrated figure now keeps the arm, hand and head markers
+  on the same anatomical side as the 3D references. Front and back views
+  also keep the same primary ear and hand. Each feedback path follows the
+  updated marker positions in all three body shapes and frame widths.
+
+### Changed (2026-12-27 — Atlas synchronisation)
+
+- The atlas synchroniser prepares the standalone pages before copying layers
+  into Devices. If a source layer is missing, existing pages and model files
+  stay intact until the source is restored.
+
+### Fixed (2026-12-27 — Selecting sites in the 3D feedback view)
+
+- Select a sensor or output by tapping its name beside the 3D body.
+  The camera and cut stay in place when the selection changes.
+
+### Changed (2026-12-27 — 3D volume preparation)
+
+- Skip empty space when smoothing the skin and reuse distances within each
+  cross section. The viewer prepares the same skin, airway, circulation
+  and nerve layers with smaller temporary buffers.
+  The atlas sync command also checks the density file in Devices.
+
+### Fixed (2026-12-27 — Sensory figure layout)
+
+- The Sensory map keeps the three steps of a feedback loop together.
+  The figure fits below the controls on phones and laptops. Site names
+  remain readable when a different pathway is selected.
+
+### Fixed (2026-12-27 — Reference links in the 3D view)
+
+- Following an organ link and comparing the female and male references
+  now reuses the meshes in the open view. Returning to the 2D atlas
+  releases both models.
+
+### Fixed (2026-12-27 — Sensor placement in the 3D view)
+
+- Replacing or rejecting a calibration file lets the viewer release
+  unused coordinates while the reference skin stays open. The site and
+  the Devices view now share the same calculations for sensor placement
+  and depth.
+- Opening two structures in the same reference now shares the work
+  of loading their meshes. A late result cannot restore a closed view.
+
 ### Fixed (2026-12-28 — LSL marker samples)
 
 - Keep receiving LSL markers after an invalid numeric sample. The inlet
