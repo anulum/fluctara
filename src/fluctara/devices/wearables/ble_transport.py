@@ -56,7 +56,12 @@ class BLETransport:
     async def connect(self, address: str) -> Any:
         """Connect to the device at ``address`` and return the connected client."""
         client = BleakClient(address)
-        await client.connect()
+        try:
+            await client.connect()
+        except BaseException:
+            # The link can already be open while Bleak discovers GATT services.
+            await client.disconnect()
+            raise
         self._client = client
         return client
 
