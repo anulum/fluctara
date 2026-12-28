@@ -30,6 +30,12 @@ def set_local_hour(owner: str, utc_hour: int, target: int) -> None:
     get_user_store().update_preferences(owner, {"time_zone": f"Etc/GMT{-offset:+d}"})
 
 
+def zone_at_noon(utc_hour: int) -> str:
+    """Choose a zone far from midnight during a write and a later read of today's data."""
+    # Etc/GMT names reverse the sign of the offset from UTC.
+    return f"Etc/GMT{utc_hour - 12:+d}"
+
+
 def server_zone_on_another_day(now: datetime) -> AbstractContextManager[None]:
     """Run the process in a zone whose calendar day differs from the UTC day at ``now``."""
     return server_zone(f"FAR{-far_offset(now):+d}")

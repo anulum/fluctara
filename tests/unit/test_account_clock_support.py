@@ -5,18 +5,28 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Tests for the clocks used by other tests
-"""The day of a clock change comes from the zone data, for any day a test may run on."""
+"""Check the zones and calendar dates used in clock-sensitive route tests."""
 
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.account_clock import nearest_day_without
+from tests.account_clock import nearest_day_without, zone_at_noon
 
 _HALF_PAST_TWO = time(2, 30)
+
+
+def test_midday_zone_keeps_writes_and_reads_on_the_same_day() -> None:
+    """A request spanning any UTC hour boundary stays on its original local day."""
+    for hour in range(24):
+        before = datetime(2027, 12, 31, hour, 59, 59, tzinfo=UTC)
+        zone = ZoneInfo(zone_at_noon(before.hour))
+        local = before.astimezone(zone)
+        assert local.hour == 12
+        assert (before + timedelta(seconds=1)).astimezone(zone).date() == local.date()
 
 
 @pytest.mark.parametrize(

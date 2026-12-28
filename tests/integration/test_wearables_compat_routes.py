@@ -638,24 +638,32 @@ class TestDailySummaryBadDate:
         assert r.status_code == 200
 
     def test_no_date_defaults_to_the_utc_day(
-        self, healthkit_client: TestClient, grant_biometrics: Callable[[str], None]
+        self, make_client: Callable[[str], TestClient], grant_biometrics: Callable[[str], None]
     ) -> None:
-        """A missing summary date means the UTC day of the samples, wherever the server is."""
-        grant_biometrics("r92_healthkit_user")
+        """The API stamps a sample and selects the summary day at separate UTC instants."""
+        grant_biometrics("watch_summary_day")
+        client = make_client("watch_summary_day")
         before = datetime.now(UTC)
         with server_zone_on_another_day(before):
             assert date.today() != before.date()
-            pushed = healthkit_client.post(
+            pushed = client.post(
                 "/api/v2/apple-watch/healthkit/push",
                 json={"data_type": "heart_rate", "samples": [{"heart_rate": 61.0}]},
             )
-            summary = healthkit_client.get(self.SUMMARY).json()
+            written = datetime.now(UTC).date().isoformat()
+            summary = client.get(self.SUMMARY).json()
+            read = datetime.now(UTC).date().isoformat()
         assert pushed.status_code == 200
-        assert summary["heart_rate_samples"] >= 1
-        assert summary["date"] in {
-            before.date().isoformat(),
-            datetime.now(UTC).date().isoformat(),
+        assert summary["date"] in {written, read}
+        # Midnight between requests moves the default day, never the sample.
+        possible_days = {before.date().isoformat(), written}
+        explicit = {
+            day: client.get(self.SUMMARY, params={"date": day}).json()
+            for day in possible_days | {read}
         }
+        assert summary == explicit[summary["date"]]
+        assert sum(row["heart_rate_samples"] for row in explicit.values()) == 1
+        assert any(explicit[day]["heart_rate_avg"] == 61.0 for day in possible_days)
 
 
 class TestNumericSampleValue:

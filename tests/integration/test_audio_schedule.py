@@ -30,6 +30,7 @@ from fluctara.privacy.adapters import GenericStoreRightsAdapter
 from fluctara.privacy.rights import RightsOperation
 from fluctara.scheduling.audio_schedule import AudioScheduleStore, SchedulePreferences, build_week
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.account_clock import zone_at_noon
 
 _CLIENT = TestClient(create_app())
 
@@ -194,7 +195,7 @@ def test_a_week_opens_up_to_366_days_away_and_not_beyond() -> None:
     account = f"schedule_{uuid.uuid4().hex}"
     # At noon in this zone, so the account's date cannot change while the test runs.
     now = datetime.now(UTC)
-    zone = f"Etc/GMT{now.hour - 12:+d}"
+    zone = zone_at_noon(now.hour)
     today = now.astimezone(ZoneInfo(zone)).date()
     saved = _CLIENT.put(
         "/api/v1/schedule/preferences", json=_prefs(time_zone=zone), headers=_headers(account)

@@ -31,6 +31,7 @@ from fluctara.health_data.store import (
 )
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.account_clock import zone_at_noon
 
 pytestmark = pytest.mark.usefixtures("grant_biometrics")
 
@@ -257,14 +258,16 @@ class TestToday:
 
     def test_today_groups_the_callers_records_by_type(self, app_client: TestClient) -> None:
         """Each type the caller recorded today appears with its own observations."""
-        today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        started_at = today_start.isoformat()
+        now = datetime.now(UTC)
+        zone = zone_at_noon(now.hour)
+        local = now.astimezone(ZoneInfo(zone))
+        started_at = local.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
         mood = _record(app_client, "grouped", type="mood", started_at=started_at, value=6.0)
         energy = _record(app_client, "grouped", type="energy", started_at=started_at, value=7.0)
         assert (mood.status_code, energy.status_code) == (201, 201)
         body = app_client.get(
             "/api/v1/health-data/today",
-            params={"time_zone": "UTC"},
+            params={"time_zone": zone},
             headers=_as(app_client, "grouped"),
         ).json()
         assert set(body["by_type"]) >= {"mood", "energy"}
@@ -670,10 +673,11 @@ class TestMoodJournalProjection:
 
     def test_today_shows_journal_entries_in_the_callers_day(self, app_client: TestClient) -> None:
         """A journal entry made now is part of today wherever the caller is."""
+        zone = zone_at_noon(datetime.now(UTC).hour)
         self._log_mood(app_client, "journal_today")
         body = app_client.get(
             "/api/v1/health-data/today",
-            params={"time_zone": "UTC"},
+            params={"time_zone": zone},
             headers=_as(app_client, "journal_today"),
         ).json()
         assert "mood" in body["by_type"]

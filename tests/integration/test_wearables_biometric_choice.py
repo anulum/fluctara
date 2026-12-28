@@ -200,9 +200,18 @@ def test_withdrawal_drops_samples_sessions_and_webhook_events() -> None:
     session_id = alice.post(f"{_WATCH}/session/start", json={"device_id": "aw1"}).json()[
         "session_id"
     ]
+    instant = datetime.now(UTC)
+    summary = f"{_WATCH}/daily-summary?date={instant.date()}"
+    stamp = instant.isoformat()
     pushed = alice.post(
         f"{_WATCH}/healthkit/push",
-        json={"data_type": "heart_rate", "samples": [{"heart_rate": 64.0}, {"hr_bpm": 66.0}]},
+        json={
+            "data_type": "heart_rate",
+            "samples": [
+                {"heart_rate": 64.0, "timestamp": stamp},
+                {"hr_bpm": 66.0, "timestamp": stamp},
+            ],
+        },
     )
     assert pushed.json() == {"status": "received", "count": 2}
     owned = {"user_id": "terra-alice", "provider": "OURA", "reference_id": "wear-withdraw"}
@@ -210,19 +219,22 @@ def test_withdrawal_drops_samples_sessions_and_webhook_events() -> None:
     bob.post(f"{_WATCH}/register", json={"device_id": "aw2"})
     bob.post(
         f"{_WATCH}/healthkit/push",
-        json={"data_type": "heart_rate", "samples": [{"heart_rate": 58.0}]},
+        json={"data_type": "heart_rate", "samples": [{"heart_rate": 58.0, "timestamp": stamp}]},
     )
+    # Check the same sample day on both sides of the withdrawal, even at UTC midnight.
+    assert alice.get(summary).json()["heart_rate_samples"] == 2
+    assert bob.get(summary).json()["heart_rate_samples"] == 1
 
     assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
         "withdrawn": True
     }
 
-    assert alice.get(f"{_WATCH}/daily-summary").json()["valid"] is False
+    assert alice.get(summary).json() == {"valid": False, "message": "No data available"}
     assert alice.get(f"{_WATCH}/session/{session_id}/state").status_code == 404
     assert _retained("terra-alice") == 0
     assert [item["device_id"] for item in alice.get(f"{_WATCH}/devices").json()] == ["aw1"]
     assert alice.get("/api/v2/terra/users").json()["count"] == 1
-    assert bob.get(f"{_WATCH}/daily-summary").json()["heart_rate_samples"] == 1
+    assert bob.get(summary).json()["heart_rate_samples"] == 1
 
 
 def test_forgetting_counts_what_went_and_never_creates_the_service() -> None:
@@ -470,7 +482,10 @@ def test_watch_invalid_timestamp_rejects_the_batch_before_any_write() -> None:
         }
         refused = client.post(f"{_WATCH}/healthkit/push", json=body)
         assert refused.status_code == 400
-        assert client.get(f"{_WATCH}/daily-summary").json()["valid"] is False
+        assert client.get(f"{_WATCH}/daily-summary").json() == {
+            "valid": False,
+            "message": "No data available",
+        }
 
 
 def test_watch_legacy_bad_dates_do_not_hide_valid_samples() -> None:

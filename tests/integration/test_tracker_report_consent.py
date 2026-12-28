@@ -25,6 +25,7 @@ from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
 from fluctara.privacy.rights import RightsOperation
 from fluctara.server import create_app
+from tests.account_clock import zone_at_noon
 from tests.report_order_support import withdraw_during_insert
 
 _BASE = "/api/v1/health-data"
@@ -63,12 +64,12 @@ def _export(user: str) -> list[dict[str, Any]]:
         ]
 
 
-def _visible(client: TestClient, user: str, expected: int) -> None:
+def _visible(client: TestClient, user: str, expected: int, zone: str) -> None:
     """Check the day, trend, list and activity signal for one subject."""
     headers = _as(user)
     listed = client.get(_OBS, headers=headers).json()
     assert listed["count"] == 2 * expected
-    today = client.get(_BASE + "/today?time_zone=UTC", headers=headers).json()
+    today = client.get(_BASE + "/today", params={"time_zone": zone}, headers=headers).json()
     assert today["count"] == 2 * expected
     trend = client.get(_BASE + "/trends/hrv_rmssd", headers=headers).json()
     assert trend["sample_size"] == expected
@@ -112,8 +113,9 @@ def test_choice_covers_reports_and_schedule(
     if withdraw:
         monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "tracker-test-only-key")
     headers = _as(user)
+    zone = zone_at_noon(datetime.now(UTC).hour)
     prefs = {
-        "time_zone": "UTC",
+        "time_zone": zone,
         "wake_time": "07:00",
         "sleep_time": "23:00",
         "quiet_start": "22:00",
@@ -127,7 +129,7 @@ def test_choice_covers_reports_and_schedule(
         created = client.post(_OBS, headers=_as(account), json=_report())
         assert created.status_code == 201
     path = _OBS + "/" + created.json()["id"]
-    _visible(client, user, 1)
+    _visible(client, user, 1, zone)
     assert _export(user)[0]["note"] == "private-walk"
     for restricted in [True, False]:
         result = client.post(
@@ -136,7 +138,7 @@ def test_choice_covers_reports_and_schedule(
             json={"purpose": "PUR-BIOMETRIC", "kind": "restriction", "active": restricted},
         )
         assert result.status_code == 200
-        _visible(client, user, 0 if restricted else 1)
+        _visible(client, user, 0 if restricted else 1, zone)
         assert client.get(path, headers=headers).status_code == (404 if restricted else 200)
         if restricted:
             assert client.post(_OBS, headers=headers, json=_report()).status_code == 403
@@ -150,12 +152,12 @@ def test_choice_covers_reports_and_schedule(
             == 200
         )
     fresh = TestClient(create_app())
-    _visible(fresh, user, 0)
+    _visible(fresh, user, 0, zone)
     assert fresh.get(path, headers=headers).status_code == 404
     assert _export(user) == []
     assert _export(other)[0]["note"] == "private-walk"
     grant_biometrics(user)
-    _visible(fresh, user, 0)
+    _visible(fresh, user, 0, zone)
     assert fresh.post(_WITHDRAW, headers=_as(other)).json() == {"withdrawn": True}
 
 
