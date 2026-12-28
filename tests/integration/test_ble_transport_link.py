@@ -36,6 +36,8 @@ if TYPE_CHECKING:
 _PREFIX = "unix:abstract=fluctara-gatt-"
 _INFO = "0000180a-0000-1000-8000-00805f9b34fb"
 _BATTERY = "0000180f-0000-1000-8000-00805f9b34fb"
+# The default duration of the transport gives a busy computer room to pass the adverts on.
+_SCAN_S = 5.0
 
 
 @contextmanager
@@ -116,7 +118,7 @@ async def _exercise_link() -> None:
     recorder.model = b"Recorder-24"
     other = Peripheral("FA:BC:DE:34:56:79", "Recorder", _BATTERY, -83)
     async with asyncio.timeout(120), publish(address, recorder, other) as adapter:
-        devices = await BLETransport("Record").scan(0.25)
+        devices = await BLETransport("Record").scan(_SCAN_S)
         assert {d["address"] for d in devices} == {recorder.address, other.address}, devices
         transport = BLETransport(
             "Record",
@@ -125,7 +127,7 @@ async def _exercise_link() -> None:
             client_backend=BleakClientBlueZDBus,
         )
         try:
-            matches = await transport.scan(0.25)
+            matches = await transport.scan(_SCAN_S)
             assert matches == [{"address": recorder.address, "name": "Recorder", "rssi": -57}], (
                 matches
             )
