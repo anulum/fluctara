@@ -587,12 +587,13 @@ jobs:
         run: |
           mkdir -p /tmp/fluctara-storefront-activation-coverage
           coverage run --branch \
-            --source=fluctara.api.v1.purchase_pages,tools.import_offer_catalogue \
+            --source=fluctara.api.v1.purchase_pages,fluctara.api.v1.withdrawal_pages,tools.import_offer_catalogue \
             -m pytest tests/unit/test_purchase_pages.py \
             tests/unit/test_import_offer_catalogue.py \
-            tests/integration/test_purchase_recovery_pages.py -q --timeout=600
+            tests/integration/test_purchase_recovery_pages.py \
+            tests/integration/test_withdrawal_pages.py -q --timeout=600
           coverage report \
-            --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
+            --include='*/purchase_pages.py,*/withdrawal_pages.py,tools/import_offer_catalogue.py' \
             --show-missing --precision=2 --fail-under=100
 
   # Coverage is measured on 3.14 and SHARDED so no single leg runs the whole suite
