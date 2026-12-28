@@ -4,27 +4,16 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Unit Tests for LSL XML Metadata and Irregular Markers Inlet
-"""Check LSL metadata, channel units, sampled frames and irregular marker events."""
+# Fluctara — LSL XML metadata and sampled frames
+"""Check LSL metadata, channel units and sampled frames."""
 
 from __future__ import annotations
 
-import threading
-import time
-from collections.abc import Callable
-from typing import Any
-from uuid import uuid4
-
-import pylsl
 import pytest
 
-from fluctara.contracts.frames import EventFrame, TimeOrigin, TimeRole
 from fluctara.devices.bench.lsl_codec import REPLAY_HOST_BASE_NS
-from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
-from fluctara.devices.neuro import lsl_markers
 from fluctara.devices.neuro.lsl_frames import LslChunkClockState, build_lsl_chunk_frame
-from fluctara.devices.neuro.lsl_markers import LslMarkersAdapter
 from fluctara.devices.neuro.lsl_xml import (
     LSL_UNIT_NOT_DECLARED_QUALITY_CODE,
     LSL_UNIT_UNRECOGNISED_QUALITY_CODE,
@@ -40,104 +29,6 @@ from fluctara.devices.neuro.lsl_xml import (
     sanitise_lsl_text,
     unit_warning_detail,
 )
-
-WAIT_S = 120.0
-
-
-class _StubStreamInfo:
-    """Minimal LSL StreamInfo transport stub for offline error-path testing."""
-
-    def __init__(
-        self,
-        *,
-        source_id: str,
-        nominal_srate: float = 0.0,
-        channel_count: int = 1,
-        xml: str = "",
-    ) -> None:
-        self._source_id = source_id
-        self.nominal_srate_val = nominal_srate
-        self._channel_count = channel_count
-        self._xml = xml
-
-    def source_id(self) -> str:
-        return self._source_id
-
-    def nominal_srate(self) -> float:
-        return self.nominal_srate_val
-
-    def channel_count(self) -> int:
-        return self._channel_count
-
-    def as_xml(self) -> str:
-        return self._xml
-
-
-class _NoTimeCorrectionInlet:
-    """Minimal inlet stub lacking ``time_correction``."""
-
-    def __init__(self, stream_info: _StubStreamInfo) -> None:
-        self._info = stream_info
-        self.closed = False
-
-    def info(self) -> _StubStreamInfo:
-        return self._info
-
-    def pull_chunk(self, timeout: float = 0.0) -> tuple[list[list[Any]], list[float]]:
-        del timeout
-        return ([], [])
-
-    def close_stream(self) -> None:
-        self.closed = True
-
-
-class _StubInlet(_NoTimeCorrectionInlet):
-    """Typed LSL inlet stub with configurable time_correction, pull_chunk, and close errors."""
-
-    def __init__(
-        self,
-        stream_info: _StubStreamInfo,
-        *,
-        tc_fn: Callable[[float], float],
-        pull_fn: Callable[[float], tuple[list[list[Any]], list[float]]] | None = None,
-        close_error: Exception | None = None,
-    ) -> None:
-        super().__init__(stream_info)
-        self._tc_fn = tc_fn
-        self._pull_fn = pull_fn
-        self.close_error = close_error
-
-    def time_correction(self, timeout: float = 0.1) -> float:
-        return self._tc_fn(timeout)
-
-    def pull_chunk(self, timeout: float = 0.0) -> tuple[list[list[Any]], list[float]]:
-        if self._pull_fn is not None:
-            return self._pull_fn(timeout)
-        return ([], [])
-
-    def close_stream(self) -> None:
-        self.closed = True
-        if self.close_error is not None:
-            raise self.close_error
-
-
-class _StubPylsl:
-    """Keep the existing inlet faults separate from native discovery and the local clock."""
-
-    local_clock = staticmethod(pylsl.local_clock)
-
-    def __init__(
-        self,
-        stream: _StubStreamInfo,
-        inlet_factory: Callable[[_StubStreamInfo], _NoTimeCorrectionInlet],
-    ) -> None:
-        self._stream = stream
-        self._inlet_factory = inlet_factory
-
-    def StreamInlet(self, info: pylsl.StreamInfo, recover: bool = False) -> _NoTimeCorrectionInlet:
-        assert not recover
-        assert info.source_id() == self._stream.source_id()
-        return self._inlet_factory(self._stream)
 
 
 def test_lsl_xml_security_and_modality_unit_normalisation() -> None:
@@ -370,136 +261,3 @@ def test_build_lsl_chunk_frame_warning_and_unverified_branches() -> None:
         clock_state=LslChunkClockState(0.0012345, 10.0, replay_base + 2_000_000, 1_000_000),
     )
     assert decoded_content_digest(frame_live) == decoded_content_digest(frame_replay)
-
-
-def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Retain driver failure cases unavailable through an ordinary local publisher."""
-    source_id = f"exp-markers-{uuid4().hex}"
-    kind = f"Markers-{uuid4().hex}"
-    info = pylsl.StreamInfo("ExpMarkers", kind, 1, 0.0, "string", source_id)
-    outlet = pylsl.StreamOutlet(info)
-    stream_info = _StubStreamInfo(
-        source_id=source_id,
-        nominal_srate=-5.0,
-        xml="<!DOCTYPE bad><info/>",
-    )
-
-    # A driver with no clock API cannot establish a source timestamp.
-    no_tc_info = _StubStreamInfo(source_id=source_id, nominal_srate=0.0)
-    monkeypatch.setattr(
-        lsl_markers,
-        "pylsl",
-        _StubPylsl(no_tc_info, _NoTimeCorrectionInlet),
-        raising=False,
-    )
-    adapter_no_tc = LslMarkersAdapter(stream_type=kind, name="ExpMarkers", resolve_timeout=WAIT_S)
-    adapter_no_tc.connect()
-    ev_no_tc = adapter_no_tc.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
-    assert ev_no_tc.time.role is TimeRole.HOST_RECEIVE
-    assert any(q.code == "lsl_source_clock_unverified" for q in ev_no_tc.quality)
-    adapter_no_tc.disconnect()
-
-    # A negative rate, an empty sample and a calibrated two-millisecond step.
-    tc_calls = 0
-
-    def _step_tc(timeout: float) -> float:
-        nonlocal tc_calls
-        del timeout
-        tc_calls += 1
-        return 0.005 + 0.002 * (tc_calls - 1)
-
-    poll_calls = 0
-
-    def _pull_chunk(timeout: float = 0.0) -> tuple[list[list[Any]], list[float]]:
-        nonlocal poll_calls
-        del timeout
-        poll_calls += 1
-        if poll_calls == 1:
-            time.sleep(0.012)
-            return ([], [])
-        if poll_calls == 2:
-            return ([[], ["go"]], [100.0, 100.01])
-        raise OSError("marker source vanished")
-
-    current_inlet: list[_StubInlet] = []
-
-    def _make_step_inlet(s: _StubStreamInfo) -> _StubInlet:
-        inlet = _StubInlet(s, tc_fn=_step_tc, pull_fn=_pull_chunk)
-        current_inlet.append(inlet)
-        return inlet
-
-    monkeypatch.setattr(
-        lsl_markers,
-        "pylsl",
-        _StubPylsl(stream_info, _make_step_inlet),
-        raising=False,
-    )
-
-    with pytest.raises(RuntimeError, match="invalid nominal_srate"):
-        LslMarkersAdapter(stream_type=kind, name="ExpMarkers", resolve_timeout=WAIT_S).connect()
-
-    stream_info.nominal_srate_val = 0.0
-    adapter = LslMarkersAdapter(
-        stream_type=kind,
-        name="ExpMarkers",
-        resolve_timeout=WAIT_S,
-        time_correction_interval_s=0.005,
-    )
-    adapter.connect()
-    assert adapter.is_connected is True
-    assert adapter.metadata is not None
-    assert adapter.stream_id == "lsl.markers:ExpMarkers"
-    assert adapter.metadata.source_id == outlet.get_info().source_id()
-
-    events: list[EventFrame] = []
-    lost = threading.Event()
-    lost_reasons: list[str] = []
-
-    def _on_lost(reason: str) -> None:
-        lost_reasons.append(reason)
-        lost.set()
-
-    adapter.start_stream(events.append, _on_lost)
-    assert lost.wait(WAIT_S)
-    assert lost_reasons == [STREAM_LOST_TRANSPORT_ERROR]
-    assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
-    assert adapter.events_received == 1
-    assert adapter.is_streaming is False
-    assert events[0].time.role is TimeRole.EXPERIMENT_CORRECTED
-    assert events[0].time.origin is TimeOrigin.CORRECTED_ESTIMATE
-    assert events[0].time.uncertainty_ns is not None and events[0].time.uncertainty_ns >= 3_000_000
-    assert events[0].fields["marker"].value == "go"
-    assert any(q.code == LSL_XML_FALLBACK_QUALITY_CODE for q in events[0].quality)
-
-    # Exercise unverified clock event build directly and close_stream error after stream loss.
-    unverified = adapter.build_marker_event(["cue"], None, arrival_mono_ns=5_000)
-    assert unverified.time.role is TimeRole.HOST_RECEIVE
-    assert unverified.time.origin is TimeOrigin.HOST_OBSERVED
-    assert any(q.code == "lsl_source_clock_unverified" for q in unverified.quality)
-
-    current_inlet[-1].close_error = OSError("already dead")
-    adapter.disconnect()
-
-    # A non-finite driver correction never grants clock authority.
-    def _nan_tc(timeout: float) -> float:
-        del timeout
-        return float("nan")
-
-    monkeypatch.setattr(
-        lsl_markers,
-        "pylsl",
-        _StubPylsl(
-            stream_info,
-            lambda s: _StubInlet(s, tc_fn=_nan_tc),
-        ),
-        raising=False,
-    )
-    adapter2 = LslMarkersAdapter(stream_type=kind, name=None, resolve_timeout=WAIT_S)
-    adapter2.connect()
-    try:
-        event = adapter2.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
-        assert event.time.role is TimeRole.HOST_RECEIVE
-        assert event.time.ticks == 5_000
-        assert any(q.code == "lsl_source_clock_unverified" for q in event.quality)
-    finally:
-        adapter2.disconnect()

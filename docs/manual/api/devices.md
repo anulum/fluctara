@@ -93,6 +93,23 @@ several sources share a type. The adapters stop searching when they find
 a match. The `resolve_timeout` setting limits discovery to five seconds by
 default. Set it to a positive, finite number of seconds.
 
+Marker streams can stay quiet between events. A missing source or a
+transport failure ends reception. An invalid marker affects only that
+sample. `events_rejected` counts empty channel lists, non-finite numbers
+and samples too large for an event. `events_received` counts the events
+passed to the receiver. Both counters cover the adapter's lifetime.
+Each new connection starts its event sequence at one. Each accepted
+marker keeps its own timestamp even when an earlier sample in the same
+chunk was rejected. A single empty string is a marker labelled `empty`.
+
+For direct conversion, `LslMarkersAdapter.build_marker_event` raises
+`LslMarkerSampleError` (a `ValueError`) for a rejected sample. Direct
+calls share the current sequence and leave the live counters unchanged.
+To convert a saved marker stream, use `LslMarkerEventFactory` from
+`fluctara.devices.neuro.lsl_marker_events` with the source metadata
+and a distinct `epoch_id`. Pass the recorded arrival time to `build`
+and supply a clock estimate only from that recording and epoch.
+
 To select one running signal outlet, pass its instance ID to
 `adapter.connect(outlet_uid=uid)`. A restart changes this ID. Synthetic
 bench recordings use the ID of their own outlet so a device with the

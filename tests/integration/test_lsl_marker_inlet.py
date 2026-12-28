@@ -50,7 +50,7 @@ def test_marker_loss_without_listener_retains_the_last_source() -> None:
     for label in ("go", "stop"):
         channels.append_child("channel").append_child_value("label", label)
     outlet = pylsl.StreamOutlet(info)
-    adapter = LslMarkersAdapter(stream_type=kind)
+    adapter = LslMarkersAdapter(stream_type=kind, resolve_timeout=120.0)
     events: Queue[EventFrame] = Queue()
     try:
         adapter.connect()
@@ -101,9 +101,19 @@ def test_bad_numeric_marker_does_not_discard_the_rest_of_the_chunk(width: int) -
     events: Queue[EventFrame] = Queue()
     lost: Queue[str] = Queue()
 
+    def close_on_loss(reason: str) -> None:
+        """Release the failed inlet from its own loss notification."""
+        adapter.disconnect()
+        lost.put(reason)
+
     try:
         adapter.connect()
-        adapter.start_stream(events.put, lost.put)
+        assert adapter.is_connected
+        assert adapter.stream_id == f"lsl.markers:{name}"
+        assert adapter.metadata is not None
+        assert adapter.metadata.source_id == outlet.get_info().source_id()
+        assert adapter.metadata.channel_count == width
+        adapter.start_stream(events.put, close_on_loss)
         assert outlet.wait_for_consumers(120)
         now = pylsl.local_clock()
         stamps = [now - 0.02, now - 0.01, now]
@@ -124,7 +134,51 @@ def test_bad_numeric_marker_does_not_discard_the_rest_of_the_chunk(width: int) -
         assert adapter.events_rejected == 1
         assert adapter.is_connected and adapter.is_streaming
         assert adapter.lost_reason is None and lost.empty()
+
+        del outlet
+        assert lost.get(timeout=120) == STREAM_LOST_TRANSPORT_ERROR
+        assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
+        assert not adapter.is_connected
+        assert not adapter.is_streaming
     finally:
         adapter.disconnect()
     assert events.empty()
     assert lost.empty()
+    assert adapter.events_received == 2
+    assert adapter.events_rejected == 1
+
+
+def test_reopening_markers_starts_a_new_sequence_and_keeps_receiver_counts() -> None:
+    """A direct conversion shares its live epoch and a new inlet gets a new epoch."""
+    name = f"reopened-{uuid4().hex}"
+    info = pylsl.StreamInfo(name, "Markers", 1, 0.0, "string", name)
+    desc = info.desc()
+    desc.append_child_value("manufacturer", "Instrument")
+    desc.append_child_value("model", "Panel")
+    outlet = pylsl.StreamOutlet(info)
+    adapter = LslMarkersAdapter(name=name, resolve_timeout=120.0)
+    events: Queue[EventFrame] = Queue()
+    try:
+        adapter.connect()
+        adapter.start_stream(events.put)
+        assert outlet.wait_for_consumers(120)
+        outlet.push_sample(["start"])
+        first = events.get(timeout=120)
+        assert first.time.sequence == 1
+        assert first.source.manufacturer == "Instrument" and first.source.model == "Panel"
+        direct = adapter.build_marker_event(["note"], None)
+        assert direct.time.sequence == 2
+        assert direct.time.epoch_id == first.time.epoch_id
+        assert adapter.events_received == 1
+        adapter.disconnect()
+
+        adapter.connect()
+        reopened = adapter.build_marker_event(["restart"], None)
+        assert reopened.time.sequence == 1
+        assert reopened.time.epoch_id != first.time.epoch_id
+        assert reopened.source == first.source
+        assert reopened.stream_id == first.stream_id
+        assert adapter.events_received == 1 and adapter.events_rejected == 0
+    finally:
+        adapter.disconnect()
+    assert events.empty()
