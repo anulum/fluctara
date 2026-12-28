@@ -21,14 +21,15 @@ A release about memberships, purchases and measuring devices. One table decides 
 plan, and the server checks it. A consumer can withdraw from a contract on the website, and the terms of
 sale list every reason for a refund. Accounts of Google Health, Oura, WHOOP, Withings and Polar can be
 linked where the operator has registered the application. More EEG, EMG and ECG devices have a local
-adapter; none of them has been verified on a physical device yet.
+adapter; none of them has been verified on a physical device yet. A recording of BrainFlow can be played
+back, and a stream of the Lab Streaming Layer keeps the order and the units of its channels.
 
 ### Before you upgrade
 
 - This release closes a gap in the limit of sign-in attempts, which earlier versions have. A server that can
   be reached from the internet should be updated soon.
-- Two migrations run: `c8d9e0f1a2b3` adds the time of the first download, `d9e0f1a2b3c4` the statements of
-  withdrawal.
+- Three migrations run: `c8d9e0f1a2b3` adds the time of the first download, `d9e0f1a2b3c4` the statements of
+  withdrawal, and `e0f1a2b3c4d5` lets a server on PostgreSQL store the order of payment messages.
 - Install the server and the website together. The purchase form sends a new version of the contract, which
   an older server refuses, and the footer links to the withdrawal form of this server.
 - Tools of a plan answer 402 with `membership_required`, and a fourth device on Premium with
@@ -46,6 +47,600 @@ adapter; none of them has been verified on a physical device yet.
 - Eight public Python names of the membership code are gone, among them `API_GATES` and `expert_mode`.
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
+
+### Changed (2026-12-28 — constraint types of request models)
+
+- The server uses annotated-types 0.9.0, which Pydantic reads the limits of
+  request fields from. Accepted and refused values stay the same.
+
+### Fixed (2026-12-28 — First requests after a start)
+
+- Open the membership database once when several requests arrive right
+  after a start. Some of them could fail with a server error before.
+
+### Fixed (2026-12-27 — BIDS event tables)
+
+- Report unreadable behavioural event tables and HED sidecars while
+  continuing to validate other recordings and annotations.
+- Check event timing and HED annotations in a single pass through each
+  EEG or behavioural event table. Keep the independent privacy scan.
+
+### Fixed (2026-12-27 — EEG dataset validation)
+
+- Report unreadable EEG telemetry during the BIDS privacy scan and keep
+  checking the other files. An incomplete scan blocks publication.
+- Check Parquet columns in batches so the scan can find participant
+  identifiers containing non-ASCII text, quotes and backslashes without
+  converting the entire dataset to a second copy in JSON.
+
+### Changed (2026-12-27 — BrainFlow channel selection)
+
+- BrainFlow selects the rows with verified units separately from
+  building the channel list. Changing electrode labels preserves
+  channel order, units and warnings for missing readings.
+  The supported boards and recording formats stay the same.
+
+### Fixed (2026-12-27 — BrainFlow installation guidance)
+
+- Device logs now show the source installation command if the BrainFlow
+  package or its native library is missing. Bench tools also give this
+  advice when they cannot read the installed version. Public REST and
+  WebSocket errors stay the same.
+
+### Fixed (2026-12-27 — Calibration reference profiles)
+
+- The calibration guide now distinguishes the 60 positions in the
+  three reference profiles from the 57 in earlier files. It shows
+  which profile to open for each skin and how to check older files.
+
+### Fixed (2026-12-27 — Device benchmark input length)
+
+- Count the original capture bytes in the device benchmark receipt.
+  Files with CRLF line endings now report their full length.
+
+### Changed (2026-12-27 — Device cloud clients)
+
+- Terra and the device OAuth clients now share one check for the
+  optional HTTP library. You can still load the clients without
+  installing it. A network request reports the missing library
+  before sending data or renewing a token.
+
+### Fixed (2026-12-27 — Device disconnection)
+
+- Release live sensor projections, EEG windows and EVS scoring when the
+  last contributing device disconnects or its account withdraws consent.
+  This includes recording presets and frames from local bridges.
+- Keep a shared stream active for its remaining sources. A refused frame
+  cannot keep the stream alive. Changing coordinators retires the previous
+  coordinator's projections.
+
+### Fixed (2026-12-27 — Device listeners)
+
+- Stop pending samples from reaching a device listener after removal,
+  even when the same queue subscribes again.
+- Keep other listeners running when a queue closes. Mark discarded
+  samples as complete so a consumer can finish waiting for its queue.
+
+### Fixed (2026-12-27 — Local adapter subscriptions)
+
+- Closing an EmotiBit, Spire, Mendi or Emotiv session releases its subscriber.
+  Reopening leaves delivery stopped until a listener registers again.
+
+### Fixed (2026-12-27 — BrainFlow connection refusals)
+
+- Report an unknown BrainFlow version when the driver loads without its
+  package metadata. REST, WebSocket and the recording inventory explain
+  why the board stays closed until its release can be verified.
+
+### Fixed (2026-12-27 — EEG recording validation)
+
+- Reject non-finite event times, missing trial types and invalid EEG
+  sampling frequencies during BIDS validation. Simultaneous events and
+  zero durations remain valid.
+- Return validation errors for malformed EEG sidecars and unreadable
+  participant, channel and event tables. Continue inspecting other files.
+
+### Changed (2026-12-27 — Research export responsibilities)
+
+- Separate account consent, de-identification, variable definitions and
+  archive writing. The existing Python imports and HTTP routes still work.
+  JSON and CSV dictionaries in the same archive now use a single selection.
+
+### Fixed (2026-12-27 — Research export dictionaries)
+
+- Keep edits to a Python data dictionary local to the caller. A later
+  export for any account retains the original variable descriptions in
+  both the JSON and CSV files.
+
+### Fixed (2026-12-27 — Research export measurements)
+
+- Keep declared numeric measurements and boolean flags in research
+  exports at the `full` level. EEG voltage and sampling rate now reach
+  BrainVision recordings intact. Dates still move to the first day of
+  the month.
+
+### Fixed (2026-12-27 — Sensor fusion rounding)
+
+- Add weights in input order and round exact half steps away from zero
+  in Python sensor fusion. This matches the native engine for the fused
+  value, confidence and device agreement.
+
+### Fixed (2026-12-27 — Offline HRV replay)
+
+- Accept 20 detected beats (19 intervals) and report the correct number of
+  beats for shorter recordings. A non-finite reading now always fails the
+  range check.
+
+### Fixed (2026-12-27 — LSL profile acquisition)
+
+- Live LSL acquisition now rejects a recording window if unit conversion
+  produces an infinite value or a corrected timestamp is not finite.
+  The error identifies the affected channel or the timestamp.
+
+### Fixed (2026-12-27 — LSL bench recording)
+
+- Ending an LSL recording during a write now keeps the packet and its
+  frame digest together. The last packet can be replayed and verified
+  even if the operator stops recording during that write. Frames that
+  finish after disconnection stay out of the recording.
+
+### Changed (2026-12-27 — LSL channel units)
+
+- The LSL reader handles channel selection and unit conversion separately.
+  Mixed streams keep their channel order and scale factors. When a unit
+  belongs to another physical dimension, the reader keeps the raw values
+  and adds a warning to the affected channel.
+
+### Fixed (2026-12-27 — LSL clock bounds)
+
+- LSL signals and markers keep arriving when a source timestamp overflows
+  during clock correction. The affected frame uses the host receive time
+  and carries a warning. The next valid timestamp resumes clock correction.
+
+### Fixed (2026-12-27 — LSL subscriptions)
+
+- Stopping or replacing a signal receiver inside the raw LSL callback
+  now cancels delivery of that frame. A marker receiver that stops at
+  the first event also drops the rest of that batch. A new receiver
+  starts with the next batch.
+
+### Fixed (2026-12-27 — LSL source discovery)
+
+- Open an LSL signal or marker stream as soon as its type and optional
+  name match. Previously the search always took the full timeout.
+- Reject a non-positive or non-finite timeout before starting a search.
+- Keep synthetic LSL recordings on their own outlet. Check the target
+  and runtime before advertising it and stop publishing when recording ends.
+
+### Fixed (2026-12-27 — LSL electrode positions)
+
+- The live LSL adapter now converts electrode positions from metres and
+  centimetres to millimetres, as the profile reader does. If a position
+  uses an unknown unit or exceeds the numeric range, the adapter omits
+  that position and keeps the signal and its units.
+
+### Fixed (2026-12-27 — LSL inlet clock measurements)
+
+- Signal and marker inlets now use the same clock measurement. A jump too
+  large to record clears the previous estimate. Frames use the receive time
+  until the next valid measurement restores the source clock.
+
+### Fixed (2026-12-27 — LSL paired publication)
+
+- LSL checks both halves of a snapshot before sending either. A rejected
+  metric can no longer leave an unmatched stimulus on the other stream.
+  Samples outside the declared float32 range and boolean codes are refused.
+- Account-scoped outlets require both an owner and a current biometric
+  consent check. A refusal closes both streams. A new grant requires an
+  explicit reopen. Local sessions without an account can omit both settings.
+
+### Changed (2026-12-27 — LSL profile reader)
+
+- The LSL profile reader now recognises repeated channel tags without
+  parsing each name again. Headers with attributes or other spellings
+  follow the same rules for units, positions and nesting.
+
+### Fixed (2026-12-27 — LSL research profiles)
+
+- LSL profile mapping now rejects electrode coordinates that exceed the
+  numeric range after conversion to millimetres. The API returns an error
+  before it can include an infinite coordinate in the response.
+
+### Fixed (2026-12-27 — LSL channel identifiers)
+
+- LSL recordings now retain channels when a repeated label would generate
+  an identifier already supplied by the device. Channel order and labels
+  stay intact through recording and replay.
+
+### Fixed (2026-12-27 — payment messages that never finished)
+
+- A partial refund that failed five times could never be finished, because the
+  provider shows such an order as paid. It is now recorded, and the access stays.
+- When the provider cannot be asked about an order, its stored, signed message
+  is applied. Until now an outage of the provider held it up.
+- A message that waits for its next attempt no longer takes the place of a due
+  one in the limit of the recovery, and `examined` no longer counts it.
+
+### Fixed (2026-12-27 — orders in several server processes)
+
+- Payment messages, claims, revocations and download grants of one order take
+  turns, also between server processes that share the database. A refund that
+  arrives in one process while another one applies its payment ends the access at
+  once. Until now it could wait for an operator while the access stayed.
+- A download that may be used once is given out once, also when two server
+  processes are asked for it at the same time.
+
+### Fixed (2026-12-27 — overtaken membership answers)
+
+- When the payment provider says that an account has no membership, a slower
+  answer to an earlier question no longer brings the old one back. Until now it
+  could be used for a minute, and during an outage of the provider until the end
+  of the paid period.
+
+### Fixed (2026-12-27 — payments on PostgreSQL)
+
+- A server on PostgreSQL could not store any payment, because the column for the
+  order of the messages was too narrow. The migration `e0f1a2b3c4d5` widens it.
+  Servers on SQLite were not affected.
+
+### Fixed (2026-12-27 — a plan renewed between two readings)
+
+- The biofeedback loop no longer ends when readings paused, the membership was
+  renewed meanwhile and the last answer about the plan was from before. The
+  server now asks once more before it ends the loop.
+
+### Fixed (2026-12-27 — recovery beside other deliveries)
+
+- The recovery of provider messages leaves an entry alone that another delivery
+  has finished in the meantime. Until now it could mark a finished refund or
+  payment as failed again.
+- A refund that the database refuses to write down is no longer counted as a
+  failure of its payment, and it does not stop the recovery of other entries.
+
+### Added (2026-12-27 — recovery without an operator)
+
+- The server finishes stored messages of the payment provider by itself: once a
+  minute (`FLUCTARA_COMMERCE_RECOVERY_SECONDS`), up to 20 due messages in a
+  round. Until now a payment or a refund that failed when it arrived waited for
+  an operator. Of several server processes, one does the round.
+- A message that failed five times is tried again after pauses that grow to one
+  day, up to 100 times. The operator's recovery still takes it at once.
+- `GET /ready` reports `workers` as `unavailable` while these rounds cannot
+  reach the database.
+
+### Fixed (2026-12-27 — refund of the monthly order)
+
+- A member who changed from monthly to yearly payment within five minutes no
+  longer loses the paid year when the monthly order is refunded in full.
+
+### Fixed (2026-12-27 — Sensor projector settings)
+
+- The Python sensor projector now recognises the same mode names
+  as the Rust engine. Both `ibi` and `IBI` now calculate phase
+  from the intervals between heartbeats. Both projectors reject
+  fractional channel numbers and observation indices.
+
+### Changed (2026-12-27 — Sensor socket checks)
+
+- Tests now keep an EEG stream open while a second account
+  encounters an incomplete engine installation. Both the device and
+  closed-loop sockets must report the error, stay connected and leave the
+  first account's projector unchanged.
+  A separate check confirms that both sockets stop showing the
+  previous session's readings when the account changes sessions.
+
+### Added (2026-12-27 — number of sensor sockets)
+
+- An account may hold 20 sockets of `/ws/devices` and `/ws/closedloop` open at
+  a time. One more receives an error frame with the code
+  `socket_limit_reached` and closes with 1013.
+
+### Changed (2026-12-27 — Sensor stream admission)
+
+- The Python projector now handles sampling rates and stream limits
+  separately from phase calculations. The limit remains 64 active
+  streams. Disconnecting one sensor makes room for another.
+
+### Fixed (2026-12-27 — limit on sensor stream names)
+
+- `/ws/devices` and `/ws/closedloop` answer the 129th name of a sensor stream
+  with an error frame and stay open. The connection used to end there, and
+  with it the devices that it held.
+
+### Fixed (2026-12-27 — Breath Pacer inputs)
+
+- The Sensory map now traces both the respiration belt and acoustic
+  detector. Choose an input on the diagram to follow a single pacing cue
+  across the diagram and 3D view. Both paths remain visible when motion
+  is reduced.
+
+### Fixed (2026-12-27 — Sensory device cards)
+
+- Device cards distinguish receipt, record publication and verification.
+  They link to available records and show missing measurements separately
+  from zero. The offline laboratory schema checks each stage against its
+  bench status.
+
+### Added (2026-12-27 — Sensory body map schemas)
+
+- The public Sensory export has a JSON Schema for the complete map and
+  separate schemas for its anatomical layers, detail plates, feedback
+  routes and laboratory. The accompanying guide covers offline validation.
+
+### Fixed (2026-12-27 — Hardware qualification evidence)
+
+- The Sensory device guide and laboratory now use the same qualification
+  criteria. Hardware qualification requires a signed-off record, a usable
+  link and an evidence digest. Published measurements must match the record
+  and meet the limits shown for the device category.
+
+### Fixed (2026-12-27 — Sensory feedback routes)
+
+- The Sensory export now rejects missing or reversed endpoints, duplicate
+  loops and mismatched controller settings. The simulator and rig builder
+  must agree on each route, including secondary sites and required checks.
+
+### Fixed (2026-12-27 — Sensory rig plans)
+
+- The Sensory configurator now offers a local microphone or a belt for
+  Breath Pacer. It names missing components, checks both RSA outputs
+  and keeps the session screen separate from the equipment preview.
+  It also shows when the selection reaches six components.
+
+### Fixed (2026-12-27 — a session ends the loop that it started)
+
+- Aborting a guided session stops the closed loop that the session started. The
+  loop used to go on, and `/api/v1/closedloop/status` said that it was running.
+- The cooldown and the abort of a session leave a closed loop alone that was
+  started on its own while the session ran.
+- A reading that is still being scored when a session is aborted no longer
+  brings the session back.
+
+### Fixed (2026-12-27 — a slow device connection holds back only itself)
+
+- A command of `/ws/devices` or `/ws/closedloop` that waits for a device or for
+  the payment provider no longer holds back the sensors of other accounts.
+  Calls that may wait long have 32 threads of their own.
+- The plan check of the paid routes, the paid sockets and the history lists
+  waits in the same threads, eight questions of one account at a time.
+- A connected device takes no server thread while its next sample is awaited.
+- Closing a socket disconnects its devices beside the other connections. The
+  whole server used to stand still until each device had stopped.
+
+### Fixed (2026-12-27 — Apple Watch averages)
+
+- Keep session and daily heart rate and RR averages finite when summing
+  large readings overflows. Preserve small remainders when readings of
+  opposite signs cancel.
+
+### Fixed (2026-12-27 — Wearable subscriptions)
+
+- Stopping a Bluetooth heart rate stream inside a callback no longer
+  raises an error on the next beat. A new subscriber receives only
+  new packets, even when it uses the same callback. This also keeps
+  an Apple Watch sample with the subscription that received it.
+
+### Fixed (2026-12-26 — BrainFlow import checks)
+
+- Verify that a failed board import prevents connections, bench sessions
+  and replay even when the installed package still reports the audited
+  version. Check that no hardware profile offers a recording preset.
+
+### Added (2026-12-26 — Muse S Athena recording presets)
+
+- Replay Athena motion alongside the four fixed EEG sites and battery
+  charge. Keep auxiliary voltages and raw optical counts separate, warn
+  about possible padding and exclude those rows from automatic phase
+  projection in both engines.
+
+### Added (2026-12-26 — BioListener recordings)
+
+- Read both BioListener presets offline. Frames distinguish sensor temperature
+  from skin temperature and flag the initial missing battery voltage.
+
+### Fixed (2026-12-26 — BrainFlow stream lifecycle checks)
+
+- Check that a competing stream causes a native start error, the bench
+  releases the session once and a retry records frames. Verify that stopping
+  permits a restart and disconnecting stops the stream before release.
+
+### Fixed (2026-12-26 — Device connection errors)
+
+- Return HTTP 503 or a WebSocket error when BrainFlow cannot open a board.
+  Keep driver details in server logs and allow a retry on the same socket.
+
+### Fixed (2026-12-26 — BrainFlow block delivery)
+
+- Preserve sample values and hardware timestamps when a raw recorder
+  reuses the incoming BrainFlow array. Incomplete blocks reach neither
+  the recorder nor the frame consumer.
+
+### Fixed (2026-12-26 — BrainFlow bench recordings)
+
+- Explain how to restore missing BrainFlow version metadata before recording
+  a bench session. No board is opened or capture sealed without the version.
+
+### Fixed (2026-12-26 — BrainFlow native library checks)
+
+- Detect a missing native BoardController library before opening a board.
+  Report unavailable recording presets and give installation guidance
+  without exposing local file paths. Remove the obsolete Python 3.11
+  resource workaround on supported Python versions.
+
+### Fixed (2026-12-26 — Recording startup cancellation)
+
+- Cancel playback if the device disconnected while a consent check
+  was pending. The application reports the cancellation before calling
+  the driver and can reopen the recording after a new grant.
+
+### Fixed (2026-12-26 — Concurrent device withdrawal)
+
+- Detach all of an account's physical devices and recordings before
+  waiting for any of them to stop. A concurrent disconnect can no
+  longer interrupt withdrawal and leave other recordings connected.
+
+### Fixed (2026-12-26 — BrainFlow descriptor identity)
+
+- Require a matching board ID and preset when parsing a known hardware
+  descriptor. Omitting the ID could label raw samples as voltages or
+  calibrated motion. Independent custom models retain their generic units.
+
+### Fixed (2026-12-26 — EEG routing checks)
+
+- Check sample counts and stream identity with the EVS scorer and closed-loop
+  coordinator. Verify that replacing either component stops delivery to the
+  previous one and that simulated frames retain their provenance.
+
+### Fixed (2026-12-26 — Device lifecycle checks)
+
+- Verify that unsupported devices never construct a transport and a late
+  loss does not disconnect the serial adapter twice. Exercise owner isolation
+  and withdrawal through connected streams and a listener race with real queues.
+
+### Fixed (2026-12-26 — Device listener ownership)
+
+- Route device samples to WebSocket queues for the owning account.
+  Activity on another account can no longer evict a pending sample.
+  The socket still checks ownership before sending each sample.
+
+### Fixed (2026-12-26 — Distinct recording files)
+
+- Reject a recording assigned to two BrainFlow presets, even through
+  different links. This prevents BioListener electrical samples from
+  also appearing as motion readings.
+
+### Fixed (2026-12-26 — ANT Neuro recording limits)
+
+- Explain the repeated impedance row in BrainFlow 5.24.0 for EE-215
+  and EE-225 in the device catalogue and recording inventory. All
+  14 eego models remain unavailable for recording and playback.
+
+### Added (2026-12-26 — Galea auxiliary recordings)
+
+- Replay Galea's optional 50 Hz file alongside its electrical channels.
+  Read electrode voltage separately from conductance and preserve red
+  and infrared optical counts and event markers.
+
+### Fixed (2026-12-26 — gForceDual recording limits)
+
+- Show the gForceDual packet length mismatch in the catalogue and
+  recording inventory. Explain why a saved PiEEG voltage can have
+  more than one original value.
+
+### Fixed (2026-12-26 — Montage consent checks)
+
+- Exercise consent withdrawal on a prepared BrainFlow synthetic board.
+  Check session release and the selected EMG channel after a new grant.
+
+### Fixed (2026-12-26 — Native board polling checks)
+
+- Verify signed FreeEEG32 serial samples, event timing, empty reads and two-channel
+  projection. Check that a lost session delivers its last complete block
+  and reports a single transport failure.
+
+### Fixed (2026-12-26 — Neurosity headset identification)
+
+- Crown connections reject serial ports and Bluetooth addresses that OSC
+  ignores. Frames warn that the sender is unverified. Electrode lookup
+  distinguishes Notion 1 and 2 without enabling either model for streaming.
+
+### Fixed (2026-12-26 — BrainFlow playback events)
+
+- Preserve file timestamps and event markers in frames and capture blocks.
+  Stop playback when a returned block no longer matches its source samples.
+
+### Fixed (2026-12-26 — BrainFlow recording validation)
+
+- Report a transport error when BrainFlow skips the last or only row of
+  a recording because it has the wrong number of fields. Preserve recorded
+  events across gaps between samples.
+
+### Fixed (2026-12-26 — Recording availability)
+
+- Identify Galea and Muse S Athena as local file playback only in the
+  device guide. List all 15 recording-only BrainFlow IDs and explain
+  why Notion recordings remain unavailable.
+
+### Fixed (2026-12-26 — BrainFlow recording consent)
+
+- Catalogue playback now requires an owner and a biometric consent checker.
+  Both recording entry points check the grant before opening files and again
+  before streaming. Missing consent raises `BiometricChoiceRequiredError`.
+
+### Added (2026-12-26 — BrainFlow recording identity)
+
+- Open audited recordings of eight boards outside the device catalogue by
+  numeric ID. Frames retain the source model and simulated status. AAVAA V3
+  frames report the assumed gain of 12 and exclude rotation and battery
+  readings without confirmed units.
+
+### Added (2026-12-26 — Local recording discovery and playback)
+
+- List BrainFlow file presets and reasons for unavailable models. Replay a
+  recording by board ID through the local device orchestrator with an active
+  biometric grant. A recording connection accepts only its own file stream.
+
+### Fixed (2026-12-26 — BrainFlow recording presets)
+
+- Reject a recording before opening files if the board lacks an audited
+  layout for any supplied preset. Catalogue playback now applies the same
+  check as playback by board ID. Preset IDs must be integers.
+
+### Fixed (2026-12-26 — Recording availability without the SDK)
+
+- Explain when local playback needs BrainFlow 5.24.0 installed. Keep
+  the reason for each unsupported board visible even without the SDK.
+
+### Fixed (2026-12-26 — Recording version check)
+
+- Report the required BrainFlow release when the installed version differs
+  from the one used to verify a file-only board's units. An unavailable
+  preset still has its own error.
+
+### Fixed (2026-12-26 — Sensory brightness labels)
+
+- The Sensory modality table, rig builder and visual limits panel now all
+  show the existing 80% brightness cap.
+
+### Fixed (2026-12-26 — Sensory page browser checks)
+
+- Check the selected loop while its animation is moving and centre the
+  audio route button before testing the blocked feedback diagram.
+
+### Changed (2026-12-26 — Serial electrode assignments)
+
+- Check EEG, ECG and EMG channel assignments over REST and WebSocket
+  using the FreeEEG32 driver and generated serial packets. Verify that
+  withdrawing consent closes the port and clears the previous assignment.
+
+### Fixed (2026-12-26 — Serial connection checks)
+
+- Exercise the native FreeEEG32 driver with generated serial packets.
+  Check channel order, session release and continued heart rate simulation
+  after disconnecting the serial device.
+
+### Fixed (2026-12-26 — Stream loss during startup)
+
+- Avoid reporting a successful connection when the device has already
+  disconnected during startup, including a failure on the first read.
+
+### Fixed (2026-12-26 — BrainFlow synthetic board identity)
+
+- Mark generated BrainFlow samples as simulated in connection receipts,
+  status, frames and bench reconstruction. Preserve board timestamps and
+  keep live LSL streams separate.
+
+### Fixed (2026-12-26 — BrainFlow row units)
+
+- Keep a refused BrainFlow row out of the data stream when another
+  descriptor key also lists it. A later label cannot supply a missing
+  calibration for the first measurement.
+
+### Added (2026-12-26 — Offline shield recordings)
+
+- Decode stored Cyton WiFi, Cyton Daisy WiFi and NTL WiFi samples with
+  their original signs. Flag possible repeated motion values on Cyton
+  and the fixed gain on NTL. Live connections remain disabled.
 
 ### Changed (2026-12-27 — FastAPI 0.169.1)
 
