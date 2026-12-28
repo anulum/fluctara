@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -55,6 +56,7 @@ from fluctara.webhooks.replay_store import (
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 _engine: SubscriptionBilling | None = None
+_engine_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -81,9 +83,12 @@ class _InvoiceAvailableNoticeContext:
 
 def _get_engine() -> SubscriptionBilling:
     global _engine
-    if _engine is None:
-        _engine = SubscriptionBilling()
-    return _engine
+    # Threads ask for the plan at the same time. Two that open a new database together
+    # fail with "database is locked", so the first one opens it and the others wait.
+    with _engine_lock:
+        if _engine is None:
+            _engine = SubscriptionBilling()
+        return _engine
 
 
 def billing_engine() -> SubscriptionBilling:
