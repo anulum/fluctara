@@ -351,8 +351,10 @@ class LslAdapter:
                 channels = _to_channel_major(chunk)
                 factory = self._frame_factory
                 if factory is None:
+                    # Invariant: a stream delivers samples of the width that it declares, and the
+                    # metadata describe that many channels whatever its header lists.
                     specs = self._channel_specs
-                    if len(specs) != len(channels):
+                    if len(specs) != len(channels):  # pragma: no cover - see the invariant above
                         specs = default_lsl_channels(self._stream_type, len(channels))
                         self._channel_specs = specs
                     factory = SignalFrameFactory(

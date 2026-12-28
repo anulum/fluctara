@@ -85,6 +85,20 @@ def test_live_inlet_and_profile_agree_on_positions_in_millimetres() -> None:
     assert sample == [[125.0 * (i + 1)] for i in range(len(units))]
 
 
+@pytest.mark.parametrize("described", [0, 1, 3])
+def test_samples_have_the_declared_width_whatever_the_header_lists(described: int) -> None:
+    """Describe two channels for a stream of two, also when its header lists none, one or three."""
+    name = f"width-{uuid4().hex}"
+    info = pylsl.StreamInfo(name, "EEG", 2, 256.0, "float32", name)
+    channels = info.desc().append_child("channels")
+    for i in range(described):
+        channels.append_child("channel").append_child_value("label", f"F{i}")
+    metadata, sample = _receive_sample(info, [0.25, -0.125])
+    assert metadata.channel_count == len(metadata.channels) == len(sample) == 2
+    assert (metadata.metadata_warning is None) is (described == 0)
+    assert sample == [[0.25], [-0.125]]
+
+
 def test_location_unit_tag_is_case_insensitive_but_its_symbol_is_not() -> None:
     """Use the declared scale for a capitalised tag and refuse uppercase SI symbols."""
     info = _electrodes([("m", 0.125), ("M", 0.125)], unit_tag="Unit")
