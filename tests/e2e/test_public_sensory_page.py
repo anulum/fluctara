@@ -4809,6 +4809,72 @@ def test_volume_cut_sensor_captions(public_page: Page, public_site_url: str) -> 
         page.context.close()
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_volume_feedback_name_selection(
+    public_page: Page,
+    public_site_url: str,
+    width: int,
+) -> None:
+    """Pick the three printed names in the live scene and keep the camera and cut."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=width,
+        height=900,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        if width == 1280:
+            page.get_by_role("button", name="Expand 3D").click()
+        canvas = page.locator(".volume-scene canvas[tabindex]")
+        page.get_by_role("button", name="Back camera view").click()
+        canvas.scroll_into_view_if_needed()
+        angle = page.get_by_text("Yaw 180° · Tilt 0°", exact=True)
+        angle.wait_for()
+        sensor = page.get_by_label("Inspect sensory site")
+        cut = page.get_by_label("Cut depth from the front")
+        assert sensor.input_value() == "chest-ecg"
+        # Use the actual name strokes. Do not reuse the layout or the hit test.
+        for row, expected in enumerate(("ears-audio", "chest-ecg", "body-tactile")):
+            labels = page.wait_for_function(
+                """() => {
+                    const c = document.querySelector('.volume-scene canvas[tabindex]');
+                    const scale = c.width / c.clientWidth;
+                    const left = Math.floor(c.width * (c.clientWidth < 640 ? .70 : .60));
+                    const slab = c.getContext('2d').getImageData(left, 0, c.width - left, c.height);
+                    const labels = [];
+                    const p = slab.data;
+                    let last = -Infinity;
+                    for (let y = 0; y < slab.height; y++) {
+                        let ink = 0;
+                        for (let x = 0; x < slab.width; x++) {
+                            const i = 4 * (y * slab.width + x);
+                            if (p[i] < 215 || p[i+1] < 230) continue;
+                            if (p[i+2] < 235 || p[i+3] < 150) continue;
+                            if (++ink < 4) continue;
+                            if (y - last > 18 * scale)
+                                labels.push({x: (left + x) / scale, y: y / scale});
+                            last = y;
+                            break;
+                        }
+                    }
+                    return labels.length === 3 && labels;
+                }"""
+            )
+            try:
+                canvas.click(position=labels.json_value()[row])
+            finally:
+                labels.dispose()
+            assert sensor.input_value() == expected
+            assert angle.is_visible()
+            assert cut.input_value() == "24"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_volume_cut_endpoint_selection(public_page: Page, public_site_url: str) -> None:
     """Caption taps and marker taps move the same ring without changing the cut."""
     page, errors, exceptions, external = _open_audited_page(

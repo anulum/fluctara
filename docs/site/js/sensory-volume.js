@@ -469,6 +469,8 @@ function compactRoutes(ctx, visible, points, width, height, top, blocked) {
 		}
 		if (row < next || row > limit) continue;
 		next = row + size + 12;
+		// Only a painted name can be tapped. Points are rebuilt on every frame.
+		visible[index].caption = { left, top: row, width: width - 7 - left, height: size };
 		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
 		ctx.strokeStyle = colour;
 		ctx.globalAlpha = 0.7;
@@ -515,6 +517,7 @@ function routeLabels(ctx, route, points, width, height, blocked) {
 		const row = Math.min(last, Math.max(next, y));
 		next = row + gap;
 		if (left - x < 58 || points.some(p => p.x > left - 24 && Math.abs(p.y - row) < 31)) return;
+		visible[i].caption = { left, top: row - 18, width: span, height: 36 };
 		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
 		ctx.strokeStyle = colour;
 		ctx.lineWidth = 1;
