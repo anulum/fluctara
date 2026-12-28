@@ -77,11 +77,12 @@ def _session(
     return session
 
 
-def _entrain(session: SessionOrchestrator) -> None:
-    """Send readings until the session has its first score."""
+def _entrain(session: SessionOrchestrator, target_s: float) -> None:
+    """Send readings until the session has its first score, then let its target pass."""
     for second in range(60):
         session.tick({"eeg_channels": [_theta(1, second)]})
         if session.state == SessionState.ENTRAINING:
+            time.sleep(target_s)
             return
     pytest.fail("the session was never scored")
 
@@ -165,7 +166,7 @@ def test_cooldown_stops_only_the_run_of_the_session(restarted: bool) -> None:
     loop = ClosedLoopCoordinator()
     session = _session(loop, target_s=0.001)
     session.tick({})
-    _entrain(session)
+    _entrain(session, target_s=0.001)
     if restarted:
         loop.start()
     event = session.tick({})
@@ -198,7 +199,7 @@ def test_an_abort_at_the_end_of_the_entrainment_is_final() -> None:
     loop = ClosedLoopCoordinator()
     session = _session(loop, target_s=0.001)
     session.tick({})
-    _entrain(session)
+    _entrain(session, target_s=0.001)
     assert session.tick({"rr_intervals_ms": CutOff([812.0], session.abort)}) is None
     assert session.state == SessionState.IDLE
     assert not loop.is_running
