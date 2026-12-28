@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     Index,
     Integer,
@@ -59,7 +60,7 @@ class CommercePaymentAttemptRecord(Base):
     order_id: Mapped[str] = mapped_column(String(128), nullable=False)
     snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
-    provider_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    provider_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
