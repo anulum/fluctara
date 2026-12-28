@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +60,9 @@ def sleep_database(
 
 @pytest.fixture
 def sleep_runtime(
-    sleep_app: FastAPI, sleep_database: sessionmaker[Session]
+    sleep_app: FastAPI,
+    sleep_database: sessionmaker[Session],
+    grant_biometrics: Callable[[str], None],
 ) -> Iterator[TestClient]:
     """Give each workflow actual request SQL sessions and an authenticated caller."""
 
@@ -69,6 +71,7 @@ def sleep_runtime(
         with sleep_database() as db:
             yield db
 
+    grant_biometrics("sleep-owner")
     sleep_app.dependency_overrides[get_db] = database
     with TestClient(sleep_app, raise_server_exceptions=False) as client:
         client.headers["Authorization"] = f"Bearer {create_token('sleep-owner', _AUTH_SECRET)}"
@@ -205,7 +208,9 @@ def test_invalid_preferences_do_not_replace_an_owned_profile(
     assert client.get(f"{BASE}/circadian").json() == prior
 
 
-def test_bounded_routes_and_owner_isolation(sleep_runtime: TestClient) -> None:
+def test_bounded_routes_and_owner_isolation(
+    sleep_runtime: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Actual authentication/limits reject malformed and foreign operations."""
     client = sleep_runtime
     sid = client.post(f"{BASE}/sessions/start").json()["session_id"]
@@ -226,6 +231,7 @@ def test_bounded_routes_and_owner_isolation(sleep_runtime: TestClient) -> None:
         client.post(f"{BASE}/dreams/{did}/stop", json={"dream_report": "a" * 8001}).status_code
         == 422
     )
+    grant_biometrics("foreign-owner")
     client.headers["Authorization"] = f"Bearer {create_token('foreign-owner', _AUTH_SECRET)}"
     assert client.get(f"{BASE}/sessions/{sid}").status_code == 404
     assert client.post(f"{BASE}/sessions/{sid}/stage", json={"stage": "rem"}).status_code == 404

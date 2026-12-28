@@ -268,9 +268,9 @@ OTHER_OPERATIONS = {
     "sessions": ("add_recording_batch create_session delete_recording delete_session"),
     "sleep": (
         "circadian_recommend create_tmr_plan delete_tmr_plan evaluate_tmr_gate "
-        "get_circadian list_dreams list_tmr_plans log_tmr_recall render_sleep_audio "
-        "send_cue set_circadian sleep_stages start_dream start_sleep stop_dream "
-        "stop_sleep update_stage"
+        # Plans remain usable while their morning reports are withheld.
+        "get_circadian list_tmr_plans render_sleep_audio set_circadian "
+        "sleep_stages start_dream start_sleep"
     ),
     "therapy": (
         "analyze_text end_session get_affirmation get_assessment get_cognitive_reframe "

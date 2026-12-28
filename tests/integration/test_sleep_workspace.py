@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -30,9 +32,12 @@ from tests.integration.test_sleep_observation_runtime import (
 
 
 def test_complete_reported_journal_and_actual_account_rights(
-    sleep_runtime: TestClient, sleep_database: sessionmaker[Session]
+    sleep_runtime: TestClient,
+    sleep_database: sessionmaker[Session],
+    grant_biometrics: Callable[[str], None],
 ) -> None:
     """Exercise every real operation, second-owner isolation and sealed SQL export/erase."""
+    grant_biometrics("other-sleep-user")
     client = sleep_runtime
     base = "/api/v1/sleep"
     assert client.get(f"{base}/sessions?limit=100").json() == {"sessions": []}

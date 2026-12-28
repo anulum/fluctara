@@ -7,8 +7,8 @@
 # Fluctara — Order of readings across consent decisions
 """Keep a queued reading within the grant under which its owner submitted it.
 
-Four stores take readings through a route that checks the choice, reserves the store and
-checks again: tracker reports, study outcomes, session analytics and clinical sessions.
+Tracker reports, study outcomes, session analytics, clinical sessions and sleep use
+routes that check the choice before and after reserving their store.
 """
 
 from __future__ import annotations
@@ -49,14 +49,17 @@ from fluctara.db.models import Base
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
+from fluctara.sleep.journal_retention import forget_sleep_journal
+from fluctara.sleep.orm_store import ORMSleepStore
 
 _CHOICE = "/api/v1/privacy/consent"
 _OBS = "/api/v1/health-data/observations"
 _OUTCOMES = "/api/v1/data/outcomes"
 _ANALYTICS = "/api/v1/analytics"
 _SCIP = "/api/v3/scip"
-_STORES = ("tracker", "outcome", "analytics", "clinical")
-_ACCEPTED = {"tracker": 201, "outcome": 200, "analytics": 200, "clinical": 200}
+_SLEEP = "/api/v1/sleep/sessions"
+_STORES = ("tracker", "outcome", "analytics", "clinical", "sleep")
+_ACCEPTED = {"tracker": 201, "outcome": 200, "analytics": 200, "clinical": 200, "sleep": 200}
 
 
 def _start(database: str, directory: Path) -> None:
@@ -108,6 +111,7 @@ def _stored(client: TestClient, patient: str) -> dict[str, int]:
     sessions = client.get(f"{_ANALYTICS}/history").json()["sessions"]
     clinical = client.get(f"{_SCIP}/sessions/{patient}/history").json()["sessions"]
     return {
+        "sleep": len(client.get(_SLEEP).json()["sessions"]),
         "tracker": client.get(_OBS).json()["count"],
         "outcome": sum(bool(outcome["biometrics"]) for outcome in outcomes),
         "analytics": sum(bool(session["biometrics"]) for session in sessions),
@@ -125,6 +129,7 @@ def _write(user: str, store: str, patient: str, channel: Connection) -> tuple[in
     """Stop the live writer at the SQL reservation until the other client finishes."""
 
     def wait_for_change() -> None:
+        """Hold the reservation until the independent worker finishes its decision."""
         channel.send("waiting")
         assert channel.poll(300) and channel.recv() == "resume"
 
@@ -137,6 +142,7 @@ def _submit(
 ) -> tuple[int, str]:
     """Submit one real reading and let another action run just before the reservation."""
     requests: dict[str, tuple[str, dict[str, Any]]] = {
+        "sleep": (f"{_SLEEP}/start", {}),
         "tracker": (
             _OBS,
             {"type": "steps", "value": 41, "started_at": datetime.now(UTC).isoformat()},
@@ -195,6 +201,7 @@ def test_restriction_while_waiting_prevents_collection(
     patient = _patient(client)
 
     def restrict() -> None:
+        """Apply the account restriction while the writer is queued."""
         get_rights_store().set_restriction(
             user, "*", "restriction", active=True, decision_code="user.choice"
         )
@@ -260,6 +267,7 @@ def test_queued_reading_cannot_cross_withdrawal(studio_database_url: str, tmp_pa
         (ORMDataCollectionStore, forget_outcome_biometrics),
         (ORMSessionAnalytics, forget_session_biometrics),
         (ORMScipCompatStore, forget_scip_session_readings),
+        (ORMSleepStore, forget_sleep_journal),
     ],
 )
 def test_an_erasure_that_finds_nothing_releases_the_account(

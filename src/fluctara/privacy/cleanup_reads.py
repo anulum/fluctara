@@ -111,7 +111,10 @@ _BIOMETRIC = {
     "scpn": "scpn_state scpn_step",
     "scpncompat": "get_solver_state evolve_solver step_solver",
     "sessions": "list_sessions get_session update_session get_recording recording_summary",
-    "sleep": "get_session list_sessions",
+    "sleep": (
+        "get_session list_sessions update_stage stop_sleep list_dreams send_cue "
+        "stop_dream log_tmr_recall"
+    ),
     "therapy": (
         "get_mood_entries get_mood_summary get_profile get_progress get_session "
         "recommend_interventions"

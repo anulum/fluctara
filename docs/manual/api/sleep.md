@@ -50,6 +50,29 @@ on reported values. The service keeps no history between requests. It does
 not read or change the separate sleep journal. Withdrawing consent blocks
 later submissions of personal history.
 
+## Journal consent
+
+The nine session and dream operations require the caller's explicit `PUR-BIOMETRIC`
+consent, including list and detail reads. Without it the API returns HTTP 403
+with `privacy_choice_required` before looking up a record. The same rule applies
+to `POST /tmr/plans/{plan_id}/recall`, including the sleep disruption flag.
+Without consent the plan list omits private entries by returning empty
+`recall_logs` arrays. This alone cannot prove that an account has no saved reports.
+
+The upgrade leaves older records in place. Without a current grant, the
+journal hides them, including records from accounts that declined before
+the upgrade. A grant gives access to any reports still stored. The account
+export and erasure operations also cover hidden records.
+
+A new refusal or withdrawal deletes the account's sleep and dream records,
+including stage totals and cue requests. It removes morning reports from
+existing plans. Granting consent again cannot restore deleted records.
+While cleanup is pending, reads of sleep and dream reports return HTTP 503
+with `consent_cleanup_pending`. The plan list keeps recall logs hidden.
+
+Clock preferences, the stage catalogue and the plans themselves remain
+available. Owners can still delete plans. Separate EEG permission checks on gated cues continue to apply.
+
 ## Record provenance and unavailable values
 
 New records carry `measurement_source: "user_report"`. Unlabelled historical

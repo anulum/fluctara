@@ -5,8 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Complete End-to-End Tests
-"""Multi-angle e2e tests: response shape, data integrity, error paths,
-cross-endpoint consistency, boundary conditions, state mutations."""
+"""Check API responses, error handling and stored changes across endpoints."""
 
 from __future__ import annotations
 
@@ -91,6 +90,7 @@ def _assert_json_list(r: Response, *, key: str | None = None, min_len: int = 0) 
 
 
 def _assert_json_dict(r: Response, *, required_keys: tuple[str, ...] = ()) -> None:
+    """Verify a successful object response and its required fields."""
     assert r.status_code == 200
     data = r.json()
     assert isinstance(data, dict)
@@ -698,8 +698,11 @@ class TestSleep:
         r = client.get("/api/v1/sleep/stages")
         assert r.status_code == 200
 
-    def test_session_lifecycle(self, client: TestClient) -> None:
+    def test_session_lifecycle(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A sleep session starts and returns its id."""
+        grant_biometrics("e2e_user")
         r = client.post("/api/v1/sleep/sessions/start", params={"target_stage": "n3"})
         assert r.status_code == 200
         data = r.json()
@@ -970,12 +973,12 @@ class TestFnirs:
     """fNIRS information and regions."""
 
     def test_info_shape(self, client: TestClient) -> None:
-        """fNIRS information is returned."""
+        """Return the fNIRS instrument information."""
         r = client.get("/api/v1/fnirs/info")
         assert r.status_code == 200
 
     def test_regions_non_empty(self, client: TestClient) -> None:
-        """fNIRS regions are listed."""
+        """List the available fNIRS regions."""
         r = client.get("/api/v1/fnirs/regions")
         _assert_json_list(r, min_len=1)
 
@@ -1650,8 +1653,7 @@ class TestRouteCompleteness:
         assert result["vibrana"]["visual_frequency"] <= 15.0
 
     def test_quota_middleware_loaded(self, client: TestClient) -> None:
-        """Verify QuotaManagerMiddleware is active by triggering rate limit."""
-
+        """Check that the server registers the quota middleware."""
         # The middleware is proven active if we can import it and it's
         # registered in server.py. A direct 429 test would require
         # exceeding the quota which is impractical in e2e.

@@ -26,7 +26,7 @@ from tests.biometric_storage import biometric_stores as biometric_stores
 
 def test_every_declared_forgetter_resolves_to_a_user_and_db_callable() -> None:
     """A renamed or moved forgetter fails here instead of silently keeping biometric data."""
-    assert len(set(BIOMETRIC_FORGETTERS)) == len(BIOMETRIC_FORGETTERS) == 52
+    assert len(set(BIOMETRIC_FORGETTERS)) == len(BIOMETRIC_FORGETTERS) == 53
     for entry in BIOMETRIC_FORGETTERS:
         parameters = list(inspect.signature(resolve_forgetter(entry)).parameters)
         assert parameters == ["user_id", "db"], entry

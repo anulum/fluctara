@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
@@ -61,6 +62,22 @@ class ORMSleepStore(PersistentEngineMixin):
 
     _engine_name = "sleep"
     _seal_at_rest = True
+    _account_namespace = 5459024  # SLP, for PostgreSQL journal writes and erasure.
+
+    def _record_lock(self, kind: str, key: str) -> AbstractContextManager[object]:
+        """Keep the process lock outside a reserved SQLite writer.
+
+        Another thread can hold this stripe while its DELETE waits for SQLite.
+        A reserved writer already excludes competing writes. All SQL updates
+        still compare the stored payload before replacing it.
+        """
+        if (
+            self._db is not None
+            and self._db.get_bind().dialect.name == "sqlite"
+            and self._has_uncommitted_writes()
+        ):
+            return nullcontext()
+        return self._key_lock(kind, key)
 
     def __init__(self, db: Session | None = None) -> None:
         """Use the supplied request SQL session, or isolated per-instance memory."""
@@ -109,7 +126,7 @@ class ORMSleepStore(PersistentEngineMixin):
         not write or change timestamps. DB comparison uses the complete previous
         stored bytes, including sealed payloads; failed CAS leaves prior data intact.
         """
-        with self._key_lock(kind, session_id):
+        with self._record_lock(kind, session_id):
             if self._db is None:
                 original = self._load_session(kind, session_id, owner)
                 if original is None:
@@ -466,7 +483,7 @@ class ORMSleepStore(PersistentEngineMixin):
                 }
             )
 
-        with self._key_lock("tmr_plan", plan_id):
+        with self._record_lock("tmr_plan", plan_id):
             if self._db is None:
                 original = self._load_session("tmr_plan", plan_id, owner)
                 if original is None:
@@ -501,7 +518,7 @@ class ORMSleepStore(PersistentEngineMixin):
 
     def delete_tmr_plan(self, plan_id: str, owner: str | None = None) -> bool:
         """Delete an owner-scoped TMR plan and all of its sealed morning recall logs."""
-        with self._key_lock("tmr_plan", plan_id):
+        with self._record_lock("tmr_plan", plan_id):
             if self._db is None:
                 existing = self._load_session("tmr_plan", plan_id, owner)
                 if existing is None:

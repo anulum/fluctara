@@ -92,6 +92,7 @@ _READERS = {
     "api.v1.aigencompat:forget_outcome_biometric_metrics": "aigencompat",
     "coherencehealing.persistence:forget_coherence_healing_biometrics": "lazarus",
     "api.v1.sleep:forget_tmr_gate_sessions": "sleep",
+    "sleep.journal_retention:forget_sleep_journal": "sleep",
     "clinical.orm_scip_compat_store:forget_scip_session_readings": "scipcompat",
 }
 

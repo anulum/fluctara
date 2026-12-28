@@ -201,6 +201,22 @@ GATE_NAMES = frozenset(
 )
 """Names whose use inside an endpoint counts as checking the biometric choice."""
 
+_SLEEP_REPORTS: frozenset[Operation] = frozenset(
+    {
+        ("GET", "/api/v1/sleep/sessions"),
+        ("GET", "/api/v1/sleep/sessions/{session_id}"),
+        ("POST", "/api/v1/sleep/sessions/start"),
+        ("POST", "/api/v1/sleep/sessions/{session_id}/stage"),
+        ("POST", "/api/v1/sleep/sessions/{session_id}/stop"),
+        ("GET", "/api/v1/sleep/dreams"),
+        ("POST", "/api/v1/sleep/dreams/start"),
+        ("POST", "/api/v1/sleep/dreams/{session_id}/cue"),
+        ("POST", "/api/v1/sleep/dreams/{session_id}/stop"),
+        ("POST", "/api/v1/sleep/tmr/plans/{plan_id}/recall"),
+        ("GET", "/api/v1/sleep/tmr/plans"),
+    }
+)
+
 _QUESTIONNAIRE_RESPONSES: frozenset[Operation] = frozenset(
     {
         ("POST", "/api/v1/personalization/questionnaires/submit"),
@@ -300,6 +316,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/therapy/interventions/recommend"),
         ("POST", "/api/v3/therapy/interventions/recommend"),
         ("POST", "/api/v5/ai-content/session/{session_id}/complete"),
+        *_SLEEP_REPORTS,
         *_QUESTIONNAIRE_RESPONSES,
         *_WELLNESS_REPORTS,
         ("POST", "/api/v1/voiceai/twin"),
@@ -574,6 +591,10 @@ SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
         ),
         ("POST", "/api/v5/ai-content/session/{session_id}/complete"): (
             "Optional feedback can include personal levels and symptoms."
+        ),
+        **dict.fromkeys(
+            _SLEEP_REPORTS,
+            "Personal sleep stages, dream narratives or the morning reports within a plan.",
         ),
         **dict.fromkeys(
             _QUESTIONNAIRE_RESPONSES,

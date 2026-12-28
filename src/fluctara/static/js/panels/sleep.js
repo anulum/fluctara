@@ -7,6 +7,7 @@
 // Fluctara — Reported sleep and dream records
 window.sleepPanel = {
     generation: 0,
+    journalRevision: 0,
     active: false,
     pending: new Set(),
     async activate() {
@@ -14,7 +15,27 @@ window.sleepPanel = {
         this.generation += 1;
         await Promise.all([this.loadStages(), this.loadSessions()]);
     },
-    deactivate() { this.active = false; this.generation += 1; },
+    deactivate() {
+        this.active = false;
+        this.generation += 1;
+        this.clearJournal();
+    },
+
+    // Invalidate late replies before removing the displayed account's reports.
+    clearJournal(message = '') {
+        this.journalRevision += 1;
+        for (const id of ['session-id', 'dream-id', 'rec-freq', 'deep', 'rem']) {
+            document.getElementById('sleep-' + id).textContent = '--';
+        }
+        for (const id of ['target', 'current-stage', 'dream-proto']) {
+            document.getElementById('sleep-' + id).selectedIndex = 0;
+        }
+        document.getElementById('sleep-duration').value = '';
+        document.getElementById('sleep-score').textContent = 'Unavailable';
+        document.getElementById('sleep-dream-status').textContent = '';
+        document.getElementById('sleep-history').replaceChildren();
+        document.getElementById('sleep-consent').textContent = message;
+    },
 
     // A panel transition invalidates display updates, but cannot undo a server write.
     // Keep an in-flight operation locked until it settles; never retry an append.
@@ -24,12 +45,32 @@ window.sleepPanel = {
         const lock = recordButtons.includes(buttonId) ? 'sleep-record' : buttonId;
         if (this.pending.has(lock)) return;
         const generation = this.generation;
+        const revision = this.journalRevision;
+        const journal = buttonId !== 'sleep-clock' && buttonId !== 'sleep-stages';
+        const current = () => generation === this.generation && (!journal || revision === this.journalRevision);
         this.pending.add(lock);
         for (const id of controls) document.getElementById(id).disabled = true;
         try {
-            await action(() => generation === this.generation);
+            if (journal) {
+                const decision = await api.post('/api/v1/privacy/processing/check', {
+                    purpose: 'PUR-BIOMETRIC',
+                    action: buttonId === 'sleep-history' ? 'use' : 'collect'
+                });
+                if (!current()) return;
+                if (decision?.allowed !== true) {
+                    this.clearJournal('Sleep and dream records require biometric consent. Manage your choice in Privacy.');
+                    return;
+                }
+                document.getElementById('sleep-consent').textContent = '';
+            }
+            await action(current);
         } catch (error) {
-            if (generation === this.generation) toast(error.message, 'error');
+            if (!current()) return;
+            if (journal && /privacy_choice_required|consent_cleanup_pending/.test(error.message)) {
+                this.clearJournal('Sleep and dream records are unavailable. Check your choice in Privacy.');
+            } else {
+                toast(error.message, 'error');
+            }
         } finally {
             this.pending.delete(lock);
             for (const id of controls) document.getElementById(id).disabled = false;
@@ -75,9 +116,10 @@ window.sleepPanel = {
         const input = document.getElementById('sleep-duration');
         if (!input.value || !input.checkValidity()) { toast('Enter reported minutes from 0 to 1440', 'warn'); return; }
         const stage = document.getElementById('sleep-current-stage').value;
+        const minutes = Number(input.value);
         await this.perform('sleep-update', async current => {
             const data = await api.post(`/api/v1/sleep/sessions/${encodeURIComponent(sid)}/stage`, {
-                stage, duration_min: Number(input.value),
+                stage, duration_min: minutes,
             });
             if (!current()) return;
             document.getElementById('sleep-rec-freq').textContent = `${data.recommended_frequency} Hz (editorial)`;
@@ -149,6 +191,17 @@ window.sleepPanel = {
         });
     },
 };
+
+window.addEventListener('storage', event => {
+    if (event.key === 'fluctara_token' || event.key === null) window.sleepPanel.clearJournal();
+});
+
+if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel('fluctara:privacy-withdrawal');
+    channel.onmessage = event => {
+        if (event.data === 'PUR-BIOMETRIC') window.sleepPanel.clearJournal('Biometric consent withdrawn.');
+    };
+}
 
 // Bind through the external script; the existing CSP disallows inline handlers.
 document.addEventListener('DOMContentLoaded', () => {

@@ -41,6 +41,7 @@ def sleep_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str
     environment = {
         **os.environ,
         "FLUCTARA_AUTH_SECRET": secret,
+        "FLUCTARA_RIGHTS_DB_PATH": str(directory / "rights.db"),
         "FLUCTARA_DB_URL": sqlite_url_for_path(directory / "sleep.sqlite"),
         "FLUCTARA_PHI_ENCRYPTION_KEY": "sleep-browser-disposable-sealing",
     }
@@ -91,17 +92,26 @@ def sleep_page(sleep_server: tuple[str, str], request: pytest.FixtureRequest) ->
     url, secret = sleep_server
     token = create_token(f"sleep-{request.node.name}", secret)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        browser = playwright.chromium.launch(headless=True, timeout=300_000)
         context = browser.new_context(
             viewport=request.param, extra_http_headers={"Authorization": f"Bearer {token}"}
         )
+        context.set_default_timeout(120_000)
+        assert context.request.post(
+            f"{url}/api/v1/privacy/consent",
+            data={"purpose": "PUR-BIOMETRIC", "granted": True},
+            timeout=120_000,
+        ).ok
         page = context.new_page()
         try:
             page.goto(f"{url}/", wait_until="domcontentloaded", timeout=120_000)
             expect(page.locator("#header-version")).to_contain_text("v")
             page.locator("#sleep-open").click()
             expect(page.locator("#panel-sleep")).to_be_visible()
-            expect(page.locator("#sleep-stages")).to_contain_text("N3")
+            expect(page.locator("#sleep-stages")).to_contain_text("N3", timeout=120_000)
+            expect(page.locator("#sleep-history")).to_contain_text(
+                "No reported records", timeout=120_000
+            )
             yield page
         finally:
             context.close()
@@ -190,7 +200,6 @@ def test_invalid_inputs_do_not_append_or_request_a_clock(sleep_page: Page) -> No
 
 def test_uncertain_append_is_not_replayed_and_history_recovers(sleep_page: Page) -> None:
     """An actual committed report with a lost acknowledgement is read back, never replayed."""
-
     page = sleep_page
     page.locator("#sleep-start").click()
     expect(page.locator("#sleep-session-id")).not_to_have_text("--")
@@ -228,7 +237,6 @@ def test_uncertain_append_is_not_replayed_and_history_recovers(sleep_page: Page)
 
 def test_panel_transition_discards_a_late_response(sleep_page: Page) -> None:
     """A real response held at the browser boundary cannot overwrite a new panel generation."""
-
     page = sleep_page
     held: list[tuple[Route, APIResponse]] = []
 
@@ -258,7 +266,6 @@ def test_panel_transition_discards_a_late_response(sleep_page: Page) -> None:
 
 def test_record_controls_share_one_pending_mutation(sleep_page: Page) -> None:
     """Actual network delay cannot switch the displayed record during another mutation."""
-
     page = sleep_page
     held: list[tuple[Route, APIResponse]] = []
 
@@ -310,3 +317,132 @@ def test_reopening_refreshes_a_read_that_was_already_pending(sleep_page: Page) -
     route.fulfill(response=response)
     expect(page.locator("#sleep-history")).to_contain_text(new_record["session_id"])
     assert len(history_requests) == 2
+
+
+def _notify_tab(page: Page, purpose: str) -> None:
+    """Announce a choice over the same origin channel as the account interface."""
+    page.evaluate(
+        """purpose => {
+        const bus = new BroadcastChannel('fluctara:privacy-withdrawal');
+        bus.postMessage(purpose);
+        bus.close();
+    }""",
+        purpose,
+    )
+
+
+def test_withdrawing_in_another_tab_clears_journal_and_prevents_upload(sleep_page: Page) -> None:
+    """A real withdrawal clears local minutes without interrupting the clock tool."""
+    page = sleep_page
+    page.locator("#sleep-start").click()
+    expect(page.locator("#sleep-session-id")).not_to_have_text("--", timeout=120_000)
+    page.locator("#sleep-duration").fill("35")
+    page.locator("#sleep-dream-start").click()
+    expect(page.locator("#sleep-dream-id")).not_to_have_text("--", timeout=120_000)
+    origin = page.url.split("/static/")[0]
+    other = page.context.new_page()
+    other.goto(f"{origin}/health")
+    _notify_tab(other, "PUR-DEVICE")
+    assert other.request.post(
+        f"{origin}/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", timeout=120_000
+    ).ok
+    expect(page.locator("#sleep-duration")).to_have_value("35", timeout=120_000)
+    _notify_tab(other, "PUR-BIOMETRIC")
+    expect(page.locator("#sleep-consent")).to_contain_text("withdrawn", timeout=120_000)
+    expect(page.locator("#sleep-duration")).to_have_value("", timeout=120_000)
+    expect(page.locator("#sleep-session-id")).to_have_text("--", timeout=120_000)
+    expect(page.locator("#sleep-dream-id")).to_have_text("--", timeout=120_000)
+    expect(page.locator("#sleep-history")).to_be_empty(timeout=120_000)
+    requests: list[str] = []
+    page.on("request", lambda req: requests.append(req.url))
+    page.locator("#sleep-start").click()
+    expect(page.locator("#sleep-consent")).to_contain_text(
+        "require biometric consent", timeout=120_000
+    )
+    assert not any("/sleep/sessions" in url for url in requests)
+    page.locator("#sleep-hour").fill("0")
+    page.locator("#sleep-clock").click()
+    expect(page.locator("#sleep-circadian-rec")).to_contain_text("Hour 0", timeout=120_000)
+    expect(page.locator("#sleep-stages")).to_contain_text("N3", timeout=120_000)
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_withdrawal_during_a_check_discards_the_old_decision(
+    sleep_page: Page, disconnect: bool
+) -> None:
+    """Discard the real earlier permission when a withdrawal overtakes its response."""
+    page = sleep_page
+    held: list[tuple[Route, APIResponse]] = []
+
+    def hold_choice(route: Route) -> None:
+        """Delay the granted response before the browser can use it."""
+        response = route.fetch(timeout=120_000)
+        assert response.ok and response.json()["allowed"] is True
+        held.append((route, response))
+
+    page.route("**/privacy/processing/check", hold_choice)
+    requests: list[str] = []
+    page.on("request", lambda req: requests.append(req.url))
+    page.locator("#sleep-start").click()
+    _await_held_response(page, held)
+    origin = page.url.split("/static/")[0]
+    assert page.request.post(
+        f"{origin}/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", timeout=120_000
+    ).ok
+    _notify_tab(page, "PUR-BIOMETRIC")
+    expect(page.locator("#sleep-consent")).to_contain_text("withdrawn", timeout=120_000)
+    route, response = held[0]
+    if disconnect:
+        route.abort("failed")
+    else:
+        route.fulfill(response=response)
+    expect(page.locator("#sleep-start")).to_be_enabled(timeout=120_000)
+    expect(page.locator("#sleep-consent")).to_contain_text("withdrawn", timeout=120_000)
+    assert page.get_by_text("Failed to fetch", exact=True).count() == 0
+    assert not any("/sleep/sessions" in url for url in requests)
+    expect(page.locator("#sleep-session-id")).to_have_text("--", timeout=120_000)
+
+
+def test_refusal_after_the_check_clears_the_panel(sleep_page: Page) -> None:
+    """A browser without cross-tab messaging still clears a draft on the final refusal."""
+    page = sleep_page
+    page.add_init_script("delete window.BroadcastChannel")
+    page.reload(wait_until="domcontentloaded", timeout=120_000)
+    assert page.evaluate("typeof BroadcastChannel") == "undefined"
+    page.locator("#sleep-open").click()
+    expect(page.locator("#sleep-history")).to_contain_text("No reported records", timeout=120_000)
+    page.locator("#sleep-start").click()
+    expect(page.locator("#sleep-session-id")).not_to_have_text("--", timeout=120_000)
+    page.locator("#sleep-duration").fill("29")
+    origin = page.url.split("/static/")[0]
+
+    def refuse(route: Route) -> None:
+        """Refuse from another client after the check and before the actual request."""
+        assert page.request.post(
+            f"{origin}/api/v1/privacy/consent",
+            data={"purpose": "PUR-BIOMETRIC", "granted": False},
+            timeout=120_000,
+        ).ok
+        route.continue_()
+
+    page.route("**/sessions/*/stage", refuse)
+    with page.expect_response("**/sessions/*/stage") as result:
+        page.locator("#sleep-update").click()
+    assert result.value.status == 403
+    expect(page.locator("#sleep-consent")).to_contain_text("unavailable", timeout=120_000)
+    expect(page.locator("#sleep-duration")).to_have_value("", timeout=120_000)
+    expect(page.locator("#sleep-session-id")).to_have_text("--", timeout=120_000)
+
+
+def test_account_change_discards_the_open_draft(sleep_page: Page) -> None:
+    """A change to the account in a second tab releases the prior user's input."""
+    page = sleep_page
+    page.locator("#sleep-duration").fill("14")
+    other = page.context.new_page()
+    other.goto(page.url.split("/static/")[0] + "/health")
+    other.evaluate("localStorage.setItem('display-language', 'sk')")
+    other.evaluate("localStorage.setItem('fluctara_token', '')")
+    expect(page.locator("#sleep-duration")).to_have_value("", timeout=120_000)
+    page.locator("#sleep-duration").fill("24")
+    other.evaluate("localStorage.clear()")
+    expect(page.locator("#sleep-duration")).to_have_value("", timeout=120_000)

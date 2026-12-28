@@ -28,9 +28,11 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fluctara.api.v1._biometric_write import reserve_biometric_write
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.privacy.cleanup_reads import unavailable
 from fluctara.sleep.observations import (
     STAGE_FREQUENCIES,
     DreamProtocol,
@@ -291,6 +293,7 @@ def start_sleep(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Create a reported-stage document; no physiological session or audio starts."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return eng.start_sleep_session(target_stage.value, owner=user_id)
 
 
@@ -302,6 +305,7 @@ def update_stage(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Append reported minutes, with an explicitly editorial catalogue tone in Hz."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return _mutation(
         lambda: eng.update_stage(session_id, req.stage.value, req.duration_min, owner=user_id)
     )
@@ -314,6 +318,7 @@ def stop_sleep(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Complete the caller's record once; repeated stop preserves its timestamp."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return _mutation(lambda: eng.stop_sleep_session(session_id, owner=user_id))
 
 
@@ -324,6 +329,7 @@ def get_session(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Read an independent source-labelled record; absent/foreign both return 404."""
+    require_biometric_choice(user_id)
     result = eng.get_sleep_session(session_id, owner=user_id)
     if result is None:
         raise HTTPException(404, "Session not found")
@@ -337,6 +343,7 @@ def list_sessions(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """List up to 100 owner documents, newest first, with no inferred measurements."""
+    require_biometric_choice(user_id)
     return {"sessions": eng.list_sleep_sessions(limit, owner=user_id)}
 
 
@@ -376,6 +383,7 @@ def start_dream(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Open a journal intent, with unknown REM and no automatic cue or playback."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return eng.start_dream_session(protocol.value, owner=user_id)
 
 
@@ -386,6 +394,7 @@ def send_cue(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Record explicit intent and return output_emitted=false, never a delivery receipt."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return _mutation(lambda: eng.send_lucidity_cue(session_id, owner=user_id))
 
 
@@ -397,6 +406,7 @@ def stop_dream(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Freeze a caller narrative; identical repeat completion preserves the record."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return _mutation(lambda: eng.stop_dream_session(session_id, req.dream_report, owner=user_id))
 
 
@@ -407,6 +417,7 @@ def list_dreams(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """List source-labelled journal records; a request count is not an emitted signal."""
+    require_biometric_choice(user_id)
     return {"sessions": eng.list_dream_sessions(limit, owner=user_id)}
 
 
@@ -558,10 +569,15 @@ def list_tmr_plans(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """List the caller's sealed 24-hour TMR plans along with cue presets and safety caps."""
-    return {
-        "plans": eng.list_tmr_plans(limit=limit, owner=user_id),
-        **tmr_catalogue_payload(),
-    }
+    # Keep learning plans available during cleanup without exposing a prior report.
+    show_recall = not unavailable(user_id, frozenset({"PUR-BIOMETRIC"})) and biometric_choice_given(
+        user_id
+    )
+    plans = eng.list_tmr_plans(limit=limit, owner=user_id)
+    if not show_recall:
+        for plan in plans:
+            plan["recall_logs"] = []
+    return {"plans": plans, **tmr_catalogue_payload()}
 
 
 @router.post("/tmr/plans")
@@ -623,6 +639,7 @@ def log_tmr_recall(
     eng: ORMSleepStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Append a sealed-at-rest morning recall log entry to an existing TMR plan."""
+    reserve_biometric_write(user_id, lambda: eng.reserve(user_id))
     return _mutation(
         lambda: eng.log_tmr_recall(
             plan_id,

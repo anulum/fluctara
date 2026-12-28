@@ -6,6 +6,18 @@ preferred civil times together. Your saved records belong to your signed-in
 account. Changing account clears the private page and its unfinished local
 drafts; another account cannot select your documents.
 
+Open **Privacy & data** to review biometric consent. The upgrade preserves
+earlier reports. Without consent the journal hides them. If you grant
+consent, select **Read saved data** to see your saved reports.
+You can still set clock preferences and manage learning plans without
+granting consent.
+
+Declining or withdrawing consent now removes your saved nights, dreams
+and morning notes, including reported interruptions. This also applies
+to reports saved before the upgrade. A later grant cannot restore them.
+Clock settings and learning plans stay available. A downloaded copy stays
+on your device until you delete it.
+
 ## Create and finish a reported sleep record
 
 Choose a target label and select **Create sleep record**. The labels Awake,
@@ -86,12 +98,13 @@ conflict.
 **Download loaded journal JSON** creates a private file from the currently
 loaded, admitted data. Each list contains at most the newest 100 records.
 The file includes those sleep and dream records, saved preferences, declared
-catalogue, account identifier, schema version and record limit. It does not
-claim to be an account-wide export. The download is unavailable while a request
-is pending, a read has failed or an uncertain write has not been resolved.
+catalogue, account identifier, schema version and record limit. The button
+is available only with biometric consent. A pending request, failed read
+or unresolved write also blocks the download.
 
 Use the page's **Privacy & data** link for the existing account-wide export
-or erasure workflow. Saved narrative fields use the existing sealed account
+or erasure workflow. These include any older records hidden from the journal.
+Saved narrative fields use the existing sealed account
 store. The journal creates no second browser database or private cache.
 Older records retain their unknown fields and **Legacy data with unknown
 origin** labels; new reports identify their own source without relabelling
