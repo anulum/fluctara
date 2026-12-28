@@ -364,6 +364,7 @@ def test_cgm_failure_warns_and_omits_adaptation(monkeypatch: pytest.MonkeyPatch)
         event = orchestrator._tick_entraining(
             {"cgm_readings": [{"value_mg_dl": 40, "timestamp": "t", "device": "sensor"}]}
         )
+    assert event is not None
     assert "cgm" not in event
     assert logs[0]["event"] == "session_cgm_adaptation_unavailable"
     assert logs[0]["subsystem"] == "cgm"
@@ -390,6 +391,7 @@ def test_low_glucose_still_pauses(monkeypatch: pytest.MonkeyPatch) -> None:
         event = orchestrator._tick_entraining(
             {"cgm_readings": [{"value_mg_dl": 40, "timestamp": "t", "device": "sensor"}]}
         )
+    assert event is not None
     assert event["cgm"]["action"] == "pause"
     assert logs == []
 
