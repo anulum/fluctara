@@ -2439,6 +2439,58 @@ def test_docked_breath_inputs_stay_separate_without_motion(
         page.context.close()
 
 
+def test_map_jump_keeps_the_figure_and_pathway_together(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Check the reader's view after following Map, including a two-output pathway."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.evaluate("document.fonts.ready")
+        jump = page.locator('.sensory-jump a[href="#body-atlas"]')
+        for width, height, loop in (
+            (1440, 930, "breath-pacer"),
+            (1366, 768, "rsa-01hz"),
+            (981, 900, "breath-pacer"),
+            (501, 790, "rsa-01hz"),
+            (390, 844, "breath-pacer"),
+            (320, 568, "rsa-01hz"),
+            (320, 568, "breath-pacer"),
+        ):
+            page.set_viewport_size({"width": width, "height": height})
+            page.locator("#atlas-pathway").select_option(loop)
+            jump.click()
+            layout = page.locator("#body-svg").evaluate(
+                """async svg => {
+                    await new Promise(done => requestAnimationFrame(() =>
+                        requestAnimationFrame(done)));
+                    const phases = [...document.querySelectorAll('.trace-phase')];
+                    const boxes = phases.map(button => button.getBoundingClientRect());
+                    const labels = [...svg.querySelectorAll('.site-marker:not(.in-loop)')];
+                    return {
+                        rows: new Set(boxes.map(box => box.top)).size,
+                        visible: boxes.filter(({x, y, width, height}, i) =>
+                            phases[i].contains(document.elementFromPoint(x + width/2, y + height/2))
+                        ).length,
+                        bottom: svg.getBoundingClientRect().bottom,
+                        controller: svg.querySelector('.ln-sub').getBoundingClientRect().height,
+                        labels: labels.length,
+                        faded: labels.some(g => Number(getComputedStyle(g).opacity) < 1),
+                        overflow: document.documentElement.scrollWidth - innerWidth
+                    };
+                }"""
+            )
+            assert layout["rows"] == 1 and layout["visible"] == 3, (width, loop, layout)
+            assert layout["bottom"] <= height and layout["overflow"] <= 0, (width, loop, layout)
+            assert layout["controller"] >= 8.5, (width, loop, layout)
+            if width > 640:
+                assert layout["labels"] > 0 and not layout["faded"], (width, loop, layout)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_url: str) -> None:
     """Trace the shipped mobile diagram with manual stepping and blocked preview output."""
     page, console_errors, page_errors, off_origin = _open_audited_page(

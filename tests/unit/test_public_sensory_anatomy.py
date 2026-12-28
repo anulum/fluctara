@@ -43,7 +43,6 @@ SENSORY_GUIDE_JS = Path("docs/site/js/sensory-guide.js")
 
 def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
     """All 3 body variants, 3 frames, primary citations, GDPR note, and EEG montages match."""
-
     anatomy = build_anatomy_payload(DEVICE_CATALOG)
     validate_anatomy_payload(anatomy, DEVICE_CATALOG)
 
@@ -107,7 +106,6 @@ def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
 
 def test_validate_anatomy_payload_refuses_every_missing_or_drifted_field() -> None:
     """Every validation guard in ``validate_anatomy_payload`` refuses malformed or drifted data."""
-
     snapshot = build_snapshot()
     anatomy = snapshot["anatomy"]
     assert isinstance(anatomy, Mapping)
@@ -215,7 +213,6 @@ def test_validate_anatomy_payload_refuses_every_missing_or_drifted_field() -> No
 
 def test_anatomy_html_order_and_client_scripts_csp_hygiene() -> None:
     """Atlas sits above compatibility/goals in static HTML and JS files obey strict CSP."""
-
     snapshot = build_snapshot()
     html = render_html(snapshot)
     assert html.index('id="body-atlas"') < html.index('id="anatomy-reference"')
@@ -250,9 +247,47 @@ def test_anatomy_html_order_and_client_scripts_csp_hygiene() -> None:
     assert '<th scope="row">Web Bluetooth</th>' in html
 
 
+def test_turning_the_body_keeps_sensor_sites_on_the_same_anatomical_side() -> None:
+    """The first point in a bilateral pair identifies the same ear or hand in both views."""
+    from tools.public_sensory_anatomy import GENERATED_FIGURES
+    from tools.public_sensory_figure import AXIS_X
+
+    for figure in GENERATED_FIGURES.values():
+        front = figure.placements["front"]
+        back = figure.placements["back"]
+        for key in ("eyes-gaze", "surface-emg", "wrist-emotibit"):
+            assert front[key].x < AXIS_X
+        for key in (
+            "eyes-visual",
+            "face-expression",
+            "arm-glucose",
+            "wrist-apollo",
+            "wrist-wearables",
+        ):
+            assert front[key].x > AXIS_X
+        # The back uses a posture marker for the combined expression site.
+        assert back["face-expression"].x < AXIS_X
+        assert back["face-expression"].y > front["face-expression"].y
+        for key in (
+            "head-imu",
+            "ears-audio",
+            "surface-emg",
+            "arm-glucose",
+            "wrist-emotibit",
+            "wrist-wearables",
+            "wrist-apollo",
+            "hands-haptics",
+        ):
+            assert front[key].x + back[key].x == pytest.approx(2 * AXIS_X)
+            assert front[key].y == back[key].y
+        for key in ("ears-audio", "hands-haptics"):
+            assert front[key].x2 == back[key].x
+            assert back[key].x2 == front[key].x
+            assert back[key].y2 == front[key].y
+
+
 def test_deterministic_body_figure_generator_and_layout_solver() -> None:
     """Exercise all figure variants, per-variant overrides, overflow clamp, and crossing repair."""
-
     from tools.public_sensory_anatomy import GENERATED_FIGURES, MARKER_OVERRIDES_BY_FIGURE
     from tools.public_sensory_figure import HEAD_MARKER_SCALE, HEAD_SITE_IDS, _solve_layout
 
@@ -289,24 +324,23 @@ def test_deterministic_body_figure_generator_and_layout_solver() -> None:
         assert MARKER_OVERRIDES_BY_FIGURE[sid]["neutral"]["front"].scale == HEAD_MARKER_SCALE
     assert MARKER_OVERRIDES_BY_FIGURE["body-tactile"]["neutral"]["front"].waypoints
 
-    # Exercise overflow clamping (lys[-1] > 724) and adjacent crossing swap repair in _solve_layout.
+    # Every label keeps its slot when a crowded column reaches the bottom of the figure.
     crowded = {f"r{i}": (310.0, 200.0 + i * 2.0) for i in range(16)}
     clamped = _solve_layout(crowded, side_hints={})
-    assert max(entry[1] for entry in clamped.values()) <= 724.0
+    assert sorted(entry[1] for entry in clamped.values()) == list(range(34, 725, 46))
 
     # Two anchors ordered in Y whose leader geometry crosses unless swapped.
-    crossing_pair = {"upper": (250.0, 100.0), "lower": (395.0, 102.0)}
+    crossing_pair = {"upper": (250.0, 60.0), "lower": (395.0, 62.0)}
     repaired = _solve_layout(crossing_pair, side_hints={"upper": "right", "lower": "right"})
-    assert repaired["upper"][1] != repaired["lower"][1]
+    assert repaired["lower"][1] < repaired["upper"][1]
 
     # Exercise max_passes=0 loop exit branch.
     unchanged = _solve_layout(crossing_pair, side_hints={}, max_passes=0)
-    assert set(unchanged) == {"upper", "lower"}
+    assert unchanged["upper"][1] < unchanged["lower"][1]
 
 
 def test_slow_wave_acoustic_stimulation_decline_effect_citations() -> None:
     """Verify primary decline-effect DOIs on /sensory/ and /evidence-architecture/."""
-
     from tools.public_topic_content import EVIDENCE_ARCHITECTURE
     from tools.public_topic_site import render as render_topic
 

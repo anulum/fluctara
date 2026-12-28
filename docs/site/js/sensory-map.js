@@ -422,8 +422,23 @@
   var CAPTION_EDGES = { start: 624, end: -164 };
 
   function fitCaptions() {
+    fitText(markersLayer.querySelectorAll('.callout-label, .callout-status'), function (caption) {
+      var edge = CAPTION_EDGES[caption.getAttribute('text-anchor')];
+      return Math.abs(edge - Number(caption.getAttribute('x')));
+    });
+    fitController();
+  }
+
+  function fitController() {
+    var box = loopRuntime.nodeBox;
+    if (!box) return;
+    var room = Number(box.getAttribute('width')) - 10;
+    fitText(loopLayer.querySelectorAll('.ln-title, .ln-sub'), function () { return room; });
+  }
+
+  function fitText(nodes, available) {
     var captions = Array.prototype.filter.call(
-      markersLayer.querySelectorAll('.callout-label, .callout-status'),
+      nodes,
       function (caption) {
         return typeof caption.getComputedTextLength === 'function';
       }
@@ -433,8 +448,7 @@
     });
     captions
       .map(function (caption) {
-        var edge = CAPTION_EDGES[caption.getAttribute('text-anchor')];
-        var room = Math.abs(edge - Number(caption.getAttribute('x')));
+        var room = available(caption);
         return { caption: caption, room: room, wide: caption.getComputedTextLength() > room };
       })
       .forEach(function (measured) {
@@ -766,6 +780,19 @@
   }
 
   var trace = null;
+  // Only the controls can wrap. Measuring them keeps the SVG out of the resize loop.
+  function observeMapTools(bar) {
+    if (typeof ResizeObserver !== 'function') return;
+    var card = bar.parentElement;
+    var header = card.querySelector('.stage-head');
+    var observer = new ResizeObserver(function () {
+      var space = bar.getBoundingClientRect().bottom - card.getBoundingClientRect().top;
+      bodySvg.setAttribute('data-map-tools', String(Math.ceil(space)));
+    });
+    observer.observe(bar);
+    if (header) observer.observe(header);
+  }
+
   function mountTrace() {
     if (!bodySvg || !bodySvg.parentNode) {
       return;
@@ -808,6 +835,10 @@
     caption.className = 'trace-caption';
     caption.setAttribute('role', 'status');
     bar.appendChild(caption);
+    var phases = document.createElement('div');
+    phases.className = 'trace-steps';
+    phases.setAttribute('role', 'group');
+    phases.setAttribute('aria-label', 'Signal path');
     var steps = ['Measure', 'Decide', 'Act'].map(function (label, index) {
       var button = document.createElement('button');
       button.type = 'button';
@@ -816,7 +847,7 @@
       button.addEventListener('click', function () {
         selectTracePhase(index);
       });
-      bar.appendChild(button);
+      phases.appendChild(button);
       return { button: button, label: label };
     });
     var play = document.createElement('button');
@@ -826,7 +857,9 @@
       loopPlayBtn.click();
     });
     bar.appendChild(play);
+    bar.appendChild(phases);
     bodySvg.parentNode.parentNode.insertBefore(bar, bodySvg.parentNode);
+    observeMapTools(bar);
     trace = { selector: selector, input: input, steps: steps, caption: caption, play: play };
     syncTrace();
   }
@@ -1292,6 +1325,7 @@
     t2.textContent = simRefusal ? 'SAFE-ZERO REFUSED' : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
+    fitController();
 
     if (state.loopPlaying && !state.reducedMotion && !simRefusal) {
       startLoopAnimation(state.activeLoopId);

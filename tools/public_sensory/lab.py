@@ -41,7 +41,6 @@ def build_lab_payload(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> dict[str, object]:
     """Assemble and validate the complete interactive laboratory snapshot payload."""
-
     payload: dict[str, object] = {
         "schema": LAB_SCHEMA_VERSION,
         "loop_simulator": build_loop_simulator_payload(loops),
@@ -62,7 +61,6 @@ def _validate_dossiers_section(
     records: Mapping[DeviceType, QualificationRecord],
 ) -> None:
     """Refuse missing dossiers or unverified hardware qualification claims."""
-
     if not isinstance(dossiers, Mapping):
         raise ValueError("lab.qualification_dossiers must be a mapping")
     expected = build_qualification_dossiers(catalog, records)
@@ -144,7 +142,6 @@ def _validate_rig(
     interfaces: Sequence[Mapping[str, object]] | None,
 ) -> None:
     """Validate rig builder items and check every preset against the inventory."""
-
     rig = lab.get("rig_builder")
     if not isinstance(rig, Mapping):
         raise ValueError("lab.rig_builder must be a mapping")
@@ -254,7 +251,6 @@ def validate_lab_payload(
     interfaces: Sequence[Mapping[str, object]] | None = None,
 ) -> None:
     """Refuse malformed lab schemas, unverified bench claims, or missing citations/boundaries."""
-
     if lab.get("schema") != LAB_SCHEMA_VERSION:
         raise ValueError(f"lab.schema must equal {LAB_SCHEMA_VERSION!r}")
 

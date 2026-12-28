@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import pytest
 from tools import public_sensory_grid as grid
 from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS
 from tools.public_sensory_figure import generate_all_figures
@@ -55,6 +56,7 @@ def test_route_retains_a_straight_exit_after_a_cheaper_arrival() -> None:
     body = bytearray(len(blocked))
 
     def point(x: int, y: int) -> tuple[float, float]:
+        """Convert a grid cell to figure coordinates."""
         return (
             grid.X_MIN + x * grid.GRID_STEP,
             grid.Y_MIN + y * grid.GRID_STEP,
@@ -98,3 +100,29 @@ def test_anatomical_grid_keeps_the_alternative_track_off_the_belt_path() -> None
         tuple(cell) for cell in acoustic["pts"]
     ]
     assert not set(path[:-4]).intersection(tuple(pt) for pt in belt["pts"][:-1])
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        None,
+        [],
+        [[228, 300]],
+        [[228, 300], [True, 240]],
+        [[228, 300], [float("nan"), 240]],
+        [[228, 300], [627, 240]],
+    ],
+)
+def test_alternative_grid_rejects_invalid_obstacles_before_sampling(points: object) -> None:
+    """An incomplete trace must not silently leave a clear path for the second input."""
+    figure = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})["neutral"]
+    body = grid.silhouette_grid(figure.silhouette_front, 1.0)
+    saved = bytes(body)
+    paths = build_loop_choreography()["loops"]
+    assert isinstance(paths, dict)
+    state = paths["breath-pacer"]["by_figure"]["neutral"]["standard"]["front"]
+    belt, _, cue = state["segments"]
+    port = (state["port"][0], state["port"][1])
+    with pytest.raises(ValueError, match="alternative route"):
+        grid.alternative_grid(body, [cue, {**belt, "pts": points}], port)
+    assert body == saved

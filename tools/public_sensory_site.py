@@ -118,7 +118,6 @@ def project_integration_status(status: IntegrationStatus) -> PublicStatus:
     ``IntegrationStatus.SIMULATED`` always maps to ``"simulated"`` and is never
     promoted to ``"works_today"``.
     """
-
     if status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
         return "works_today"
     if status is IntegrationStatus.SIMULATED:
@@ -131,7 +130,6 @@ def catalog_device_record(
     links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
 ) -> dict[str, object]:
     """Project one ``DeviceInfo`` entry verbatim from ``DEVICE_CATALOG``."""
-
     record: dict[str, object] = {
         "device_type": info.device_type.value,
         "display_name": info.display_name,
@@ -157,7 +155,6 @@ def catalog_device_record(
 
 def _format_catalog_device_name(info: DeviceInfo) -> str:
     """Build a concise display title carrying channel count or sample rate when present."""
-
     parts: list[str] = []
     if info.eeg_channels:
         parts.append(f"{len(info.eeg_channels)} ch")
@@ -170,7 +167,6 @@ def _format_catalog_device_name(info: DeviceInfo) -> str:
 
 def _format_catalog_device_detail(info: DeviceInfo, modality_note: str = "") -> str:
     """Summarise every catalogued transport path in plain customer language."""
-
     path_summaries = [
         f"{TRANSPORT_LABELS.get(path.transport.value, path.transport.value)} "
         f"({PLAIN_STATUS_LABELS[path.status.value]}): {path.requirement}"
@@ -184,7 +180,6 @@ def _format_catalog_device_detail(info: DeviceInfo, modality_note: str = "") -> 
 
 def _format_catalog_technical_detail(info: DeviceInfo) -> str:
     """Format verbatim catalogue identifiers for the expandable technical details."""
-
     path_ids = ", ".join(f"{path.transport.value} [{path.status.value}]" for path in info.paths)
     return (
         f"device_type={info.device_type.value} · "
@@ -195,7 +190,6 @@ def _format_catalog_technical_detail(info: DeviceInfo) -> str:
 
 def _status_breakdown_counts(devices: Sequence[Mapping[str, object]]) -> dict[str, int]:
     """Count how many devices on one body site belong to each honest status tier."""
-
     counts: dict[str, int] = {"works_today": 0, "simulated": 0, "planned": 0}
     for dev in devices:
         tier = str(dev["public_status"])
@@ -205,7 +199,6 @@ def _status_breakdown_counts(devices: Sequence[Mapping[str, object]]) -> dict[st
 
 def _format_status_breakdown(counts: Mapping[str, int], *, compact: bool = False) -> str:
     """Format an honest per-status summary so mixed sites never hide planned devices."""
-
     order: tuple[tuple[PublicStatus, str, str], ...] = (
         ("works_today", "✓", "with adapters · hardware unverified"),
         ("simulated", "◈", "simulated"),
@@ -227,7 +220,6 @@ def _resolve_interface_status(
     fallback: PublicStatus,
 ) -> tuple[PublicStatus, str]:
     """Derive an interface's aggregate public status without inflating simulated entries."""
-
     all_statuses = [*catalog_statuses, *runtime_statuses]
     if "works_today" in all_statuses:
         return "works_today", IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value
@@ -267,7 +259,6 @@ def _project_interface(
     ] = MARKER_OVERRIDES_BY_FIGURE,
 ) -> dict[str, object]:
     """Build one serialised ``fluctara.body-map.v1`` interface entry."""
-
     devices: list[dict[str, object]] = []
     catalog_statuses: list[PublicStatus] = []
 
@@ -352,7 +343,6 @@ def build_snapshot(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> dict[str, object]:
     """Build the complete ``fluctara.body-map.v1`` data snapshot from live code sources."""
-
     catalog_devices = {
         device_type.value: catalog_device_record(info, links)
         for device_type, info in catalog.items()
@@ -393,7 +383,6 @@ def build_snapshot(
 
 def _validate_manufacturer_url(device_label: str, link: ManufacturerLink) -> None:
     """Refuse non-HTTPS, off-host, credentialed, fragment, or query-bearing vendor URLs."""
-
     parsed = urlparse(link.url)
     if parsed.scheme != "https":
         raise SensorySiteError(f"{device_label}: manufacturer link must use https: {link.url!r}")
@@ -421,7 +410,6 @@ def _validate_manufacturer_link_table(
     links: Mapping[DeviceType, ManufacturerLink],
 ) -> None:
     """Verify every real-product device has one valid link and non-product entries have none."""
-
     forbidden = sorted(dt.value for dt in links if dt in NON_PRODUCT_CATALOG_DEVICES)
     if forbidden:
         raise SensorySiteError(f"non-product device must not carry manufacturer link: {forbidden}")
@@ -440,7 +428,6 @@ def _validate_device_manufacturer_field(
     links: Mapping[DeviceType, ManufacturerLink],
 ) -> None:
     """Ensure projected manufacturer metadata matches the allowlisted editorial entry exactly."""
-
     expected_link = links.get(dt)
     actual = record.get("manufacturer")
     if expected_link is None:
@@ -457,7 +444,6 @@ def _validate_catalog_section(
     links: Mapping[DeviceType, ManufacturerLink],
 ) -> set[str]:
     """Verify every catalogued ``DeviceType`` is present with its verbatim status and link."""
-
     if not isinstance(raw_catalog, Mapping):
         raise SensorySiteError("catalog_devices must be a mapping")
     expected_keys = {dt.value for dt in catalog}
@@ -530,7 +516,6 @@ def _validate_interfaces_section(
     links: Mapping[DeviceType, ManufacturerLink],
 ) -> dict[str, str]:
     """Verify every interface is well-formed and all catalogued devices are mapped honestly."""
-
     if not isinstance(interfaces, Sequence) or isinstance(interfaces, str) or not interfaces:
         raise SensorySiteError("interfaces must be a non-empty sequence")
 
@@ -612,7 +597,6 @@ def validate_snapshot(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> None:
     """Refuse a snapshot that drops a device, inflates a status, or alters vendor links."""
-
     if snapshot.get("schema") != SCHEMA_VERSION:
         raise SensorySiteError(f"schema must equal {SCHEMA_VERSION!r}")
     if snapshot.get("manufacturer_disclaimer") != MANUFACTURER_DISCLAIMER:
@@ -661,7 +645,6 @@ def render_data_js(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> str:
     """Serialise the validated body-map snapshot as a strict-CSP static JS file."""
-
     validate_snapshot(snapshot, records=records)
     encoded = json.dumps(snapshot, indent=2, ensure_ascii=False).replace("</", r"<\/")
     return dated_output(target, today, lambda year: _snapshot_script(encoded, year))
@@ -687,7 +670,6 @@ def _snapshot_script(encoded: str, year: int) -> str:
 
 def _esc_attr(value: str) -> str:
     """Escape a double-quoted HTML attribute value without inflating apostrophes."""
-
     return escape(value, quote=True).replace("&#x27;", "'")
 
 
@@ -720,7 +702,6 @@ def _render_static_table_rows(snapshot: Mapping[str, object], inventory: Invento
 
 def _render_header_and_controls(crumbs: str) -> str:
     """Render a compact header so the clinical figure dominates above the fold."""
-
     lines = (
         crumbs,
         '<header class="sensory-header">',
@@ -807,7 +788,6 @@ def _render_header_and_controls(crumbs: str) -> str:
 
 def _render_anatomical_svg() -> str:
     """Render the inline Anterior/Posterior clinical SVG and compact legend."""
-
     neutral = FIGURE_VARIANTS[0]
     svg_aria = neutral.text_alternative
     lines = (
@@ -891,7 +871,6 @@ def _render_right_rail_and_footer_sections(
     boundary_text: str,
 ) -> str:
     """Render the loop stepper, detail inspector, anatomy ref, guide, table, and boundary box."""
-
     lines = (
         '<div class="right-rail">',
         '<section class="sensory-panel" aria-label="Closed-loop feedback pathways">',
@@ -965,7 +944,6 @@ def render_html(
     inventory: Inventory | None = None,
 ) -> str:
     """Render ``docs/site/sensory/index.html`` through the shared public site shell."""
-
     if boundary_text is None:
         boundary_text = hardware_boundary_text(records)
     if not boundary_text.strip() or "not a medical device" not in boundary_text.lower():
@@ -1054,7 +1032,6 @@ def strip_line_indentation(html: str) -> str:
 
 def validate_rendered_html(html: str) -> None:
     """Enforce strict CSP, byte budget, safe copy, and structural landmarks on rendered HTML."""
-
     encoded_size = len(html.encode("utf-8"))
     if encoded_size > HTML_BYTE_BUDGET:
         raise SensorySiteError(
@@ -1090,6 +1067,7 @@ def validate_rendered_html(html: str) -> None:
 def _generated_files(
     site_root: Path, today: date | None, records: Mapping[DeviceType, QualificationRecord]
 ) -> dict[str, str]:
+    """Render the overview, data script and directory from one snapshot."""
     snapshot = build_snapshot(records=records)
     inventory = render_inventory(snapshot, HTML_BYTE_BUDGET, site_root=site_root, today=today)
     script = "js/sensory-data.js"
@@ -1140,7 +1118,6 @@ def check(
 
 def _assert_refused(label: str, expected: str, action: Callable[[], object]) -> None:
     """Require one negative-control probe to raise ``SensorySiteError`` matching ``expected``."""
-
     try:
         action()
     except SensorySiteError as error:
@@ -1152,7 +1129,6 @@ def _assert_refused(label: str, expected: str, action: Callable[[], object]) -> 
 
 def _probe_unverified_dossier(base_snapshot: Mapping[str, object]) -> None:
     """Forge a verified dossier without a QualificationRecord to prove refusal fires."""
-
     lab = base_snapshot["lab"]
     assert isinstance(lab, Mapping)
     dossiers = lab["qualification_dossiers"]
@@ -1173,7 +1149,6 @@ def _probe_unverified_dossier(base_snapshot: Mapping[str, object]) -> None:
 
 def _probe_excluded_neuromod_promoted(base_snapshot: Mapping[str, object]) -> None:
     """Promote an excluded TMS vendor to open_bridge to prove fail-closed refusal fires."""
-
     eco = base_snapshot["ecosystem"]
     assert isinstance(eco, Mapping)
     mfrs = eco["manufacturers"]
@@ -1191,7 +1166,6 @@ def _probe_excluded_neuromod_promoted(base_snapshot: Mapping[str, object]) -> No
 
 def self_test() -> int:
     """Prove every structural and truthfulness refusal fires, returning the probe count."""
-
     base_snapshot = build_snapshot()
     raw_catalog = base_snapshot["catalog_devices"]
     assert isinstance(raw_catalog, Mapping)
@@ -1322,7 +1296,6 @@ def self_test() -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint for building, checking, and self-testing the sensory body map page."""
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=Path("docs/site"))
     parser.add_argument("--check", action="store_true", help="Fail if committed files drift")

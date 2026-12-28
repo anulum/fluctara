@@ -246,7 +246,6 @@ class ManufacturerLink:
 
     def to_dict(self) -> dict[str, str]:
         """Serialise one manufacturer link into the body-map snapshot."""
-
         payload = {
             "manufacturer": self.manufacturer,
             "url": self.url,
@@ -750,7 +749,6 @@ class MarkerPlacement:
 
     def to_dict(self) -> dict[str, object]:
         """Serialise marker geometry into the JSON payload format."""
-
         payload: dict[str, object] = {
             "x": self.x,
             "y": self.y,
@@ -779,7 +777,6 @@ class RuntimeDeviceEntry:
 
     def to_dict(self) -> dict[str, object]:
         """Serialise one non-catalogue runtime or roadmap entry."""
-
         plain = (
             "adapter implemented · browser or runtime route"
             if self.public_status == "works_today"
@@ -845,7 +842,6 @@ class LoopSpec:
 
     def to_dict(self) -> dict[str, object]:
         """Serialise one feedback loop into the ``fluctara.body-map.v1`` contract."""
-
         payload: dict[str, object] = {
             "id": self.id,
             "name": self.name,

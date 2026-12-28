@@ -50,7 +50,6 @@ def build_qualification_dossiers(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> dict[str, dict[str, object]]:
     """Build per-device bench qualification dossiers synced with ``QUALIFICATION_RECORDS``."""
-
     dossiers: dict[str, dict[str, object]] = {}
     for dt, info in catalog.items():
         qual = resolve_qualification(info, records)
@@ -128,7 +127,6 @@ def build_qualification_dossiers(
 
 def bids_file_for_category(category: DeviceCategory) -> str:
     """Return the canonical BIDS v1.9.0 output filename template for one device category."""
-
     if category is DeviceCategory.EEG:
         return "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)"
     if category is DeviceCategory.FNIRS:
@@ -188,7 +186,6 @@ def build_rig_items(
     interfaces: Sequence[Mapping[str, object]] | None = None,
 ) -> list[dict[str, object]]:
     """Project selectable components from the supplied map or the authored site bindings."""
-
     if interfaces is None:
         sites_by_device: dict[str, list[tuple[str, str]]] = {}
         for spec in INTERFACE_SPECS:
@@ -251,7 +248,6 @@ def build_rig_builder_payload(
     loops: Sequence[Mapping[str, object]],
 ) -> dict[str, object]:
     """Build selectable components, independent starter presets and illustrative file names."""
-
     return {
         "max_selection": RIG_SELECTION_LIMIT,
         "items": build_rig_items(catalog, interfaces),
@@ -263,7 +259,6 @@ def build_rig_builder_payload(
 
 def build_haptics_and_safety_payload() -> dict[str, object]:
     """Build cited somatic mechanoreceptor bands and fail-closed safety supervisor boundaries."""
-
     return {
         "visual_max_brightness": MAXIMUM_VISUAL_BRIGHTNESS,
         "mechanoreceptors": [dict(item) for item in MECHANORECEPTORS],

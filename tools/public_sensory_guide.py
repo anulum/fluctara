@@ -266,7 +266,6 @@ def resolve_qualification(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> dict[str, object]:
     """Resolve one device's position on the data-driven four-rung qualification ladder."""
-
     if info.integration is IntegrationStatus.SIMULATED:
         return {
             "rung": 0,
@@ -313,7 +312,6 @@ def resolve_qualification(
 
 def _goal_ids_for_device(info: DeviceInfo) -> list[str]:
     """Return every entry-goal identifier matching ``info`` (synthetic excluded)."""
-
     if info.integration is IntegrationStatus.SIMULATED:
         return []
     matched: list[str] = []
@@ -329,7 +327,6 @@ def build_compatibility_rows(
     catalog: Mapping[DeviceType, DeviceInfo],
 ) -> list[dict[str, object]]:
     """Build transport-and-platform compatibility rows with live catalogue counts."""
-
     counts: dict[str, int] = {}
     implemented_counts: dict[str, int] = {}
     for info in catalog.values():
@@ -414,7 +411,6 @@ def _device_loops(
     loops: Sequence[Mapping[str, object]],
 ) -> list[dict[str, str]]:
     """Return closed loops enabled by any body site belonging to one device."""
-
     site_set = set(site_ids)
     matched: list[dict[str, str]] = []
     for loop in loops:
@@ -445,7 +441,6 @@ def build_device_directory(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> list[dict[str, object]]:
     """Build one faceted, deep-linkable directory entry per catalogued ``DeviceType``."""
-
     sites_by_device: dict[str, list[tuple[bool, str, str, Mapping[str, object]]]] = {}
     for iface in interfaces:
         site_id = str(iface["id"])
@@ -525,7 +520,6 @@ def build_goals_payload(
     directory: Sequence[Mapping[str, object]],
 ) -> list[dict[str, object]]:
     """Build goal-selector recommendations (implemented adapters only) and planned lists."""
-
     goals_out: list[dict[str, object]] = []
     for goal in GOAL_SPECS:
         recommended: list[str] = []
@@ -560,7 +554,6 @@ def build_guide_payload(
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
 ) -> dict[str, object]:
     """Assemble the complete Addendum 4A device-guide data structure."""
-
     directory = build_device_directory(catalog, interfaces, loops, links, records)
     return {
         "compatibility": build_compatibility_rows(catalog),
@@ -642,7 +635,6 @@ def validate_guide_payload(
 
 def render_static_loop_buttons(loops: Sequence[Mapping[str, object]]) -> str:
     """Render static ``#loop-<id>`` anchor buttons inside ``#loop-list``."""
-
     parts: list[str] = []
     for loop in loops:
         lid = escape(str(loop["id"]), quote=True)
@@ -659,7 +651,6 @@ def render_static_loop_buttons(loops: Sequence[Mapping[str, object]]) -> str:
 
 def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
     """Render browser compatibility matrix FIRST, followed by 'Which device do I need?'."""
-
     compat = guide["compatibility"]
     goals = guide["goals"]
     assert isinstance(compat, Sequence) and isinstance(goals, Sequence)
@@ -717,7 +708,6 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
 
 def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> str:
     """Render search + 7 facets, qualification ladder key, 'For researchers', and CTA."""
-
     directory = guide["device_directory"]
     assert isinstance(directory, Sequence)
     total_devices = len(directory)

@@ -30,7 +30,6 @@ _VALID_SHA256 = "a" * 64
 
 def _fresh_lab() -> dict[str, Any]:
     """Return a deep mutable copy of the canonical lab snapshot payload."""
-
     snap = build_snapshot()
     raw = snap["lab"]
     assert isinstance(raw, Mapping)
@@ -39,7 +38,6 @@ def _fresh_lab() -> dict[str, Any]:
 
 def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> None:
     """Default payload stays honest at rung 1; a verified record cleanly upgrades to rung 4."""
-
     snap = build_snapshot()
     interfaces = snap["interfaces"]
     loops = snap["loops"]
@@ -147,7 +145,6 @@ def test_build_lab_payload_truthfulness_and_verified_qualification_upgrade() -> 
 
 def test_rig_builder_handles_malformed_interface_rows_and_all_categories() -> None:
     """Rig builder skips non-mapping device entries and maps every BIDS device category."""
-
     mixed_interfaces: list[Mapping[str, object]] = [
         {"id": "skip-str", "site": "Skip", "devices": "not-a-list"},
         {
@@ -184,7 +181,6 @@ def test_rig_builder_handles_malformed_interface_rows_and_all_categories() -> No
 
 def test_validate_lab_payload_refuses_corrupted_simulator_and_cranial_views() -> None:
     """Validator refuses bad schema, simulator limits, and cranial modality/impedance drift."""
-
     bad_schema = _fresh_lab()
     bad_schema["schema"] = "wrong"
     with pytest.raises(ValueError, match="lab.schema"):
@@ -248,7 +244,6 @@ def test_validate_lab_payload_refuses_corrupted_simulator_and_cranial_views() ->
 
 def test_validate_lab_payload_refuses_forged_dossiers_rig_and_safety_drift() -> None:
     """Validator refuses forged bench metrics, bad rig presets, and missing safety boundaries."""
-
     bad_dossiers_type = _fresh_lab()
     bad_dossiers_type["qualification_dossiers"] = []
     with pytest.raises(ValueError, match="qualification_dossiers must be a mapping"):

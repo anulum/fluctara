@@ -93,7 +93,6 @@ class RuntimeRigComponent:
 
     def to_dict(self) -> dict[str, object]:
         """Serialise one runtime rig component into the lab snapshot."""
-
         return {
             "id": self.id,
             "label": self.label,

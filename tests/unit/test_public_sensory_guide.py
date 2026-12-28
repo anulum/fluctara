@@ -49,7 +49,6 @@ SENSORY_HTML = Path("docs/site/sensory/index.html")
 
 def test_qualification_ladder_advances_data_driven_across_all_four_rungs() -> None:
     """Every implemented device starts at rung 1 today and upgrades cleanly from records."""
-
     assert len(QUALIFICATION_RUNGS) == 4
     polar = DEVICE_CATALOG[DeviceType.POLAR_H10]
     sim = DEVICE_CATALOG[DeviceType.SYNTHETIC_EEG]
@@ -161,7 +160,6 @@ def test_export_refuses_a_guide_promotion_without_a_record() -> None:
 
 def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None:
     """Browser compatibility rows reflect catalogue counts and goals never recommend planned."""
-
     rows = build_compatibility_rows(DEVICE_CATALOG)
     by_transport = {str(r["transport"]): r for r in rows}
     assert by_transport["web_bluetooth"]["safari_ios"] == "No"
@@ -307,7 +305,6 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
 
 def test_device_directory_handles_actuation_output_loop_role() -> None:
     """Devices mapped to a loop target site receive the 'Acts output' loop role."""
-
     snapshot = build_snapshot()
     interfaces = snapshot["interfaces"]
     assert isinstance(interfaces, Sequence)
@@ -329,7 +326,6 @@ def test_device_directory_handles_actuation_output_loop_role() -> None:
 
 def test_guide_validation_and_static_anchors_refuse_every_violation() -> None:
     """Validator refuses non-working recommendations, drift, bad mailto, and missing anchors."""
-
     snapshot = build_snapshot()
     guide = snapshot["guide"]
     assert isinstance(guide, Mapping)

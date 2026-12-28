@@ -81,12 +81,12 @@ SENSORY_LAB_JS = SITE / "js" / "sensory-lab.js"
 
 
 def _published_inventory() -> str:
+    """Read the published device directory in stable path order."""
     return "\n".join(path.read_text(encoding="utf-8") for path in sorted(DIRECTORY.rglob("*.html")))
 
 
 def _load_snapshot_from_js() -> dict[str, object]:
     """Extract and parse ``window.FLUCTARA_BODY_MAP`` directly from the shipped JS file."""
-
     source = SENSORY_DATA_JS.read_text(encoding="utf-8")
     match = re.search(
         r"window\.FLUCTARA_BODY_MAP\s*=\s*Object\.freeze\((\{.*\})\);",
@@ -101,20 +101,17 @@ def _load_snapshot_from_js() -> dict[str, object]:
 
 def _clone_snapshot() -> dict[str, Any]:
     """Return a deep mutable copy of the canonical snapshot for negative-control mutations."""
-
     return copy.deepcopy(build_snapshot())
 
 
 def test_generated_sensory_page_and_data_match_catalog_freshness() -> None:
     """Committed HTML and JS stay byte-identical to ``tools/public_sensory_site.py``."""
-
     assert check(SITE) == []
     assert self_test() == 11
 
 
 def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -> None:
     """Every ``DEVICE_CATALOG`` entry keeps its verbatim ``IntegrationStatus`` with no promotion."""
-
     snapshot = _load_snapshot_from_js()
     catalog_devices = snapshot["catalog_devices"]
     assert isinstance(catalog_devices, Mapping)
@@ -177,7 +174,6 @@ def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -
 
 def test_projection_helpers_cover_all_status_tiers_and_edge_branches() -> None:
     """Projection helpers map every status tier cleanly without inflating simulated sources."""
-
     assert (
         project_integration_status(IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED)
         == "works_today"
@@ -301,7 +297,6 @@ def test_published_feedback_route_checks_the_lab_at_export() -> None:
 
 def test_validate_snapshot_refuses_every_malformed_or_inflated_structure() -> None:
     """Every refusal branch in ``validate_snapshot`` rejects a broken snapshot with exact reason."""
-
     bad_schema = _clone_snapshot()
     bad_schema["schema"] = "fluctara.body-map.v0"
     with pytest.raises(SensorySiteError, match="schema must equal"):
@@ -421,7 +416,6 @@ def test_validate_snapshot_refuses_every_malformed_or_inflated_structure() -> No
 
 def test_validate_rendered_html_and_self_test_refusal_helpers() -> None:
     """HTML validator refuses byte overflow, inline attributes, and forbidden copy."""
-
     valid_html = render_html(build_snapshot())
 
     oversized = valid_html + ("<!-- pad -->" * 4000)
@@ -448,6 +442,7 @@ def test_validate_rendered_html_and_self_test_refusal_helpers() -> None:
         _assert_refused("noop", "anything", lambda: None)
 
     def _raise_other() -> None:
+        """Trigger an unrelated site error to check the refusal diagnostic."""
         raise SensorySiteError("different error")
 
     with pytest.raises(SensorySiteError, match="raised unexpected error"):
@@ -456,7 +451,6 @@ def test_validate_rendered_html_and_self_test_refusal_helpers() -> None:
 
 def test_manufacturer_links_contract_and_refusals() -> None:
     """Every real-product device has one clean HTTPS link; synthetic/protocol entries have none."""
-
     expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
     assert set(MANUFACTURER_LINKS) == expected_real
     assert len(expected_real) == 76
@@ -586,9 +580,23 @@ def test_available_adapter_never_implies_verified_hardware() -> None:
         assert "works today" not in script.read_text(encoding="utf-8").lower()
 
 
+def _assert_playback_and_import_labels(dt: DeviceType, block: str) -> None:
+    """Check the catalogue wording for recorded data and import support."""
+    if dt is DeviceType.EMOTIBIT:
+        assert "Live connections are disabled" in block
+        assert "Existing recordings can still be played back" in block
+    if dt in {
+        DeviceType.FITBIT,
+        DeviceType.OURA_RING,
+        DeviceType.WHOOP_BAND,
+        DeviceType.WITHINGS,
+    }:
+        name = "Google Health" if dt is DeviceType.FITBIT else MANUFACTURER_LINKS[dt].manufacturer
+        assert f"{name} import" in block and "No live stream" in block
+
+
 def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_integration() -> None:
     """Every device carries its own catalogue status chip; mixed sites never hide planned items."""
-
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
@@ -613,9 +621,10 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     for block in dev_spans:
         id_match = re.search(r'\bid="([^"]+)"', block)
         dt_match = re.search(r'data-dt="([^"]+)"', block)
-        dt_val = id_match.group(1) if id_match else (dt_match.group(1) if dt_match else None)
-        if dt_val is None:
-            continue
+        assert dt_match is not None
+        dt_val = dt_match.group(1)
+        if id_match is not None:
+            assert id_match.group(1) == dt_val
         dt = DeviceType(dt_val)
         seen_catalog_devices.add(dt_val)
         expected_tier = project_integration_status(DEVICE_CATALOG[dt].integration)
@@ -625,19 +634,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
             "planned": ("s-planned", "○ Planned"),
         }[expected_tier]
         assert f'<b class="dc {expected_chip[0]}">{expected_chip[1]}</b>' in block
-        if dt is DeviceType.EMOTIBIT:
-            assert "Live connections are disabled" in block
-            assert "Existing recordings can still be played back" in block
-        if dt in {
-            DeviceType.FITBIT,
-            DeviceType.OURA_RING,
-            DeviceType.WHOOP_BAND,
-            DeviceType.WITHINGS,
-        }:
-            name = (
-                "Google Health" if dt is DeviceType.FITBIT else MANUFACTURER_LINKS[dt].manufacturer
-            )
-            assert f"{name} import" in block and "No live stream" in block
+        _assert_playback_and_import_labels(dt, block)
         if dt in NON_PRODUCT_CATALOG_DEVICES:
             assert "<a " not in block, f"non-product device {dt_val} must not carry a link"
         elif id_match is not None:
@@ -702,7 +699,6 @@ def test_cli_build_check_drift_self_test_and_module_entrypoint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """CLI builds deterministically, detects missing/drifted files, and runs via ``__main__``."""
-
     assert main(["--site", str(tmp_path)]) == 0
     assert f"wrote {2 + len(list(DIRECTORY.rglob('*.html')))} files" in capsys.readouterr().out
 
@@ -740,7 +736,6 @@ def test_cli_build_check_drift_self_test_and_module_entrypoint(
 
 def test_sensory_html_enforces_strict_csp_and_forbids_inline_code_and_styles() -> None:
     """``sensory/index.html`` passes strict CSP, landmarks, byte budget, and zero inline code."""
-
     html = SENSORY_HTML.read_text(encoding="utf-8")
     assert len(html.encode("utf-8")) <= HTML_BYTE_BUDGET
     assert "<style" not in html.lower()
@@ -771,7 +766,6 @@ def test_sensory_html_enforces_strict_csp_and_forbids_inline_code_and_styles() -
 
 def test_sensory_scripts_make_no_network_calls_and_avoid_unsafe_dom_sinks() -> None:
     """Also check the rig and lazy 3D scripts for device requests and network calls."""
-
     scripts = set((SITE / "js").glob("sensory-*.js"))
     assert {SENSORY_DATA_JS, SENSORY_MAP_JS, SENSORY_LAB_JS} <= scripts
     request = re.compile(r"\b(?:getUserMedia|getDisplayMedia|requestDevice|requestPort)\s*\(")
@@ -788,7 +782,6 @@ def test_sensory_scripts_make_no_network_calls_and_avoid_unsafe_dom_sinks() -> N
 
 def test_sensory_visual_vocabulary_matches_canonical_figures_and_brightness_cap() -> None:
     """The sensory visual payload matches ``FIGURE_NAMES`` and ``MAXIMUM_VISUAL_BRIGHTNESS``."""
-
     snapshot = _load_snapshot_from_js()
     vocab = snapshot["visual_vocabulary"]
     assert isinstance(vocab, Mapping)
@@ -837,7 +830,6 @@ def test_published_visual_limits_agree_with_brightness_cap() -> None:
 
 def test_sensory_css_and_js_respect_prefers_reduced_motion() -> None:
     """CSS media query and JS controller both disable animations under reduced motion."""
-
     css = SENSORY_CSS.read_text(encoding="utf-8")
     assert "@media (prefers-reduced-motion: reduce)" in css
     assert ".live-pulse" in css
@@ -852,7 +844,6 @@ def test_sensory_css_and_js_respect_prefers_reduced_motion() -> None:
 
 def test_sensory_boundary_and_copy_forbid_medical_or_stale_claims() -> None:
     """Stated limits appear explicitly and no stale or medical claims leak into the bundle."""
-
     html = SENSORY_HTML.read_text(encoding="utf-8")
     assert "What this page does not claim" in html
     assert "not a medical device" in html.lower()
@@ -865,7 +856,6 @@ def test_sensory_boundary_and_copy_forbid_medical_or_stale_claims() -> None:
 
 def test_sensory_route_is_linked_from_primary_nav_footer_and_landing() -> None:
     """``/sensory/`` is linked in primary navigation, footer map, and the landing page."""
-
     assert ("/sensory/", "Sensory") in PRIMARY_NAVIGATION
     assert any(href == "/sensory/" for _, links in FOOTER_MAP for href, _ in links)
     landing_html = (SITE / "index.html").read_text(encoding="utf-8")
@@ -885,7 +875,6 @@ def test_sensory_route_is_linked_from_primary_nav_footer_and_landing() -> None:
 
 def test_sensory_map_js_executes_cleanly_in_dom_harness() -> None:
     """Shipped ``sensory-data.js`` and ``sensory-map.js`` boot cleanly under reduced motion."""
-
     node = shutil.which("node")
     assert node is not None, "node is required to execute shipped site scripts"
     harness = r"""
@@ -1016,7 +1005,6 @@ console.log(JSON.stringify({
 
 def test_build_snapshot_without_figure_overrides_falls_back_to_spec_positions() -> None:
     """Empty ``figure_overrides`` omits ``pos_by_figure`` while preserving valid ``pos``."""
-
     snapshot = build_snapshot(figure_overrides={})
     interfaces = snapshot["interfaces"]
     assert isinstance(interfaces, list) and len(interfaces) == len(INTERFACE_SPECS)
@@ -1086,14 +1074,16 @@ def test_directory_links_survive_family_split_and_page_limits() -> None:
         assert f"<loc>https://fluctara.com/{relative.removesuffix('index.html')}</loc>" in (
             SITE / "sitemap.xml"
         ).read_text(encoding="utf-8")
-    limit = (
-        len(full.pages["sensory/devices/index.html"].encode()) - 1
-        if len(full.pages) == 1
-        else HTML_BYTE_BUDGET
-    )
-    split = render_inventory(snapshot, limit)
+    # The live catalogue may already span families. Test the exact byte where
+    # its single page fits and where a one-byte reduction forces a split.
+    total = sum(len(page.encode()) for page in full.pages.values())
+    single = render_inventory(snapshot, total)
+    assert len(single.pages) == 1
+    size = len(single.pages["sensory/devices/index.html"].encode())
+    assert render_inventory(snapshot, size) == single
+    split = render_inventory(snapshot, size - 1)
     assert len(split.pages) == 4
-    for directory in (full, split):
+    for directory, limit in ((full, HTML_BYTE_BUDGET), (single, size), (split, size - 1)):
         for site_id, label in (
             ("forehead-fnirs", "Forehead · fNIRS"),
             ("forehead-ppg", "Forehead · PPG (Headband)"),
@@ -1117,7 +1107,7 @@ def test_directory_links_survive_family_split_and_page_limits() -> None:
             assert fragment == (f"site-{key}" if key in directory.site_urls else key)
             page = directory.pages[route.lstrip("/") + "index.html"]
             assert page.count(f' id="{fragment}"') == 1
-            assert len(page.encode()) <= (limit if directory is split else HTML_BYTE_BUDGET)
+            assert len(page.encode()) <= limit
     with pytest.raises(ValueError, match="exceeds HTML byte budget"):
         render_inventory(snapshot, 1)
 

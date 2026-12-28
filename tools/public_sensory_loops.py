@@ -52,6 +52,7 @@ from tools.public_sensory_grid import Y_MIN as Y_MIN
 from tools.public_sensory_grid import (
     alternative_grid,
     blocked_grid,
+    checked_route_points,
     free_cells,
     scaled_endpoints,
     silhouette_grid,
@@ -150,7 +151,6 @@ LOOP_RHYTHMS: Final[Mapping[str, Mapping[str, object]]] = {
 
 def _headband_arch(ear_a: Point2D, ear_b: Point2D) -> list[Point2D]:
     """Route the bilateral ear-to-ear branch as a chamfered headphone arch over the vertex."""
-
     top_y = VERTEX_Y - 12.0
     out = 10.0
     chamfer = 16.0
@@ -249,7 +249,6 @@ def _route_one_loop(
     scale_x: float,
 ) -> dict[str, object] | None:
     """Compute measure and act segments for one loop in one figure/proportion/view state."""
-
     src = loop.source_id
     dst = loop.target_id
     sec = loop.secondary_target_id
@@ -373,7 +372,6 @@ def build_loop_choreography(
     loops: Sequence[LoopSpec] = LOOP_SPECS,
 ) -> dict[str, object]:
     """Build deterministic loop routes and rhythm payloads across all 18 figure states."""
-
     global _DEFAULT_CHOREOGRAPHY
     use_default = (
         figures is None
@@ -435,27 +433,6 @@ def build_loop_choreography(
     if use_default:
         _DEFAULT_CHOREOGRAPHY = copy.deepcopy(payload)
     return payload
-
-
-def _checked_points(loop_id: str, segment: object) -> list[Point2D]:
-    """Bound all coordinates before computing distances or generating any samples."""
-    if not isinstance(segment, Mapping):
-        raise ValueError(f"loop {loop_id!r}: every segment must be a mapping")
-    points = segment.get("pts")
-    if not isinstance(points, Sequence) or isinstance(points, str) or len(points) < 2:
-        raise ValueError(f"loop {loop_id!r}: segment must carry at least 2 points")
-    checked: list[Point2D] = []
-    x0, y0, x1, y1 = VIEWBOX_BOUNDS
-    for pt in points:
-        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
-            raise ValueError(f"loop {loop_id!r}: route point must be an (x, y) pair")
-        x, y = pt
-        if type(x) not in (float, int) or type(y) not in (float, int):
-            raise ValueError(f"loop {loop_id!r}: route point must use numbers")
-        if not (x0 <= x <= x1 and y0 <= y <= y1):
-            raise ValueError(f"loop {loop_id!r}: route point ({x}, {y}) outside viewBox")
-        checked.append((x, y))
-    return checked
 
 
 def _check_measurement(
@@ -524,7 +501,7 @@ def _validate_state_routes(
     port = _node_port(side)
     outputs: list[list[Point2D]] = []
     for index, seg in enumerate(segments):
-        pts = _checked_points(loop_id, seg)
+        pts = checked_route_points(f"loop {loop_id!r}", seg)
         _check_clearance(loop_id, pts, (ox, oy), non_involved_centres, min_marker_clearance)
         if index < len(origins):
             _check_measurement(loop_id, seg, pts, origins[index], port)
@@ -734,7 +711,6 @@ def validate_loop_choreography(
     figures: Mapping[FigureVariantId, GeneratedFigure] | None = None,
 ) -> None:
     """Refuse missing loops, rhythms, or out-of-bounds / colliding route geometry."""
-
     if payload.get("schema") != LOOP_CHOREOGRAPHY_SCHEMA:
         raise ValueError(f"loop_choreography.schema must equal {LOOP_CHOREOGRAPHY_SCHEMA!r}")
 

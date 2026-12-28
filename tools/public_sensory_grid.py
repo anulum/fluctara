@@ -56,7 +56,6 @@ _CELL_COST: Final[Mapping[int, float]] = {1: 1.0, 2: 5.0, _TRACE_CELL: 24.0}
 
 def scale_x_coord(raw_x: float, scale_x: float) -> float:
     """Scale one anatomical horizontal coordinate around the body midline."""
-
     return round(AXIS_X + (raw_x - AXIS_X) * scale_x, 1)
 
 
@@ -79,7 +78,6 @@ def _pos(cell_xy: tuple[int, int]) -> Point2D:
 
 def _sample_silhouette_polygon(path_d: str, scale_x: float) -> list[Point2D]:
     """Sample a closed cubic Bezier silhouette path into a scaled polygon."""
-
     nums = [float(val) for val in _NUM_RE.findall(path_d)]
     p0 = (scale_x_coord(nums[0], scale_x), nums[1])
     out: list[Point2D] = [p0]
@@ -131,7 +129,6 @@ def _label_boxes(
 
 def silhouette_grid(path_d: str, scale_x: float) -> bytearray:
     """Scanline-rasterise torso (1) and cranial (2) penalty cells for one silhouette."""
-
     poly = _sample_silhouette_polygon(path_d, scale_x)
     body = bytearray(_GRID_CELLS)
     edges = [(poly[idx - 1], poly[idx]) for idx in range(len(poly))]
@@ -163,10 +160,10 @@ def blocked_grid(
     scale_x: float,
 ) -> bytearray:
     """Block callout label boxes, non-involved markers, and decision node boxes."""
-
     blocked = bytearray(_GRID_CELLS)
 
     def block_rect(x0: float, y0: float, x1: float, y1: float) -> None:
+        """Mark all cells in a rectangle, including both edges."""
         a = _cell(x0, y0)
         b = _cell(x1, y1)
         for ix in range(a[0], b[0] + 1):
@@ -224,7 +221,6 @@ def route_astar(
     opens only its own blocked cell. The penalty grid influences path cost
     without making a cell impassable. Return None for an unreachable goal.
     """
-
     sx, sy = _cell(*start)
     gx, gy = _cell(*goal)
     start_cid = sy * GRID_NX + sx
@@ -312,16 +308,36 @@ def _iter_sampled_points(
             yield (x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac)
 
 
+def checked_route_points(context: str, segment: object) -> list[Point2D]:
+    """Bound all coordinates before computing distances or generating any samples."""
+    if not isinstance(segment, Mapping):
+        raise ValueError(f"{context}: every segment must be a mapping")
+    points = segment.get("pts")
+    if not isinstance(points, Sequence) or isinstance(points, str) or len(points) < 2:
+        raise ValueError(f"{context}: segment must carry at least 2 points")
+    checked: list[Point2D] = []
+    x0, y0, x1, y1 = VIEWBOX_BOUNDS
+    for pt in points:
+        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+            raise ValueError(f"{context}: route point must be an (x, y) pair")
+        x, y = pt
+        if type(x) not in (float, int) or type(y) not in (float, int):
+            raise ValueError(f"{context}: route point must use numbers")
+        if not (x0 <= x <= x1 and y0 <= y <= y1):
+            raise ValueError(f"{context}: route point ({x}, {y}) outside viewBox")
+        checked.append((x, y))
+    return checked
+
+
 def alternative_grid(
     body: bytearray, segments: Sequence[Mapping[str, object]], port: Point2D
 ) -> bytearray:
     """Discourage retracing the primary and output paths on the way to the shared port."""
     costs = body.copy()
     for segment in segments:
-        points = segment["pts"]
-        if isinstance(points, Sequence):
-            for x, y in _iter_sampled_points(points):
-                for ix, iy in free_cells(x, y, 8.0):
-                    if math.dist(_pos((ix, iy)), port) > 12.0:
-                        costs[iy * GRID_NX + ix] = _TRACE_CELL
+        points = checked_route_points("alternative route", segment)
+        for x, y in _iter_sampled_points(points):
+            for ix, iy in free_cells(x, y, 8.0):
+                if math.dist(_pos((ix, iy)), port) > 12.0:
+                    costs[iy * GRID_NX + ix] = _TRACE_CELL
     return costs

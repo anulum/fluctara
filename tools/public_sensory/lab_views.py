@@ -47,7 +47,6 @@ def build_loop_simulator_payload(
     loops: Sequence[Mapping[str, object]],
 ) -> dict[str, object]:
     """Build parameter bounds and deterministic trust-gate rules for the loop simulator."""
-
     return {
         "disclaimer": SIMULATOR_DISCLAIMER,
         "quality_admit_threshold": QUALITY_ADMIT_THRESHOLD,
@@ -83,7 +82,6 @@ def build_loop_simulator_payload(
 
 def build_cranial_views_payload() -> dict[str, object]:
     """Build prefrontal fNIRS optode, auricular in-ear EEG, and impedance map payloads."""
-
     return {
         "modes": [
             {"id": "eeg_10_20", "label": "10–20 Scalp EEG"},

@@ -81,11 +81,8 @@ HEAD_SITE_IDS: Final[frozenset[str]] = frozenset(
 )
 
 _DEFAULT_SIDE_HINTS: Final[Mapping[str, Literal["left", "right"]]] = {
-    "ears-audio": "left",
-    "hands-haptics": "left",
-    # The left column also names the arm EMG site. One more label there would push its leaders
-    # across the wrist markers.
-    "chest-breath": "right",
+    # Keep the two midline callouts on opposite sides of the arm markers.
+    "chest-breath": "left",
     "body-tactile": "right",
 }
 
@@ -135,11 +132,13 @@ class GeneratedFigure:
 
 
 def _norm(vec: Point2D) -> Point2D:
+    """Return a unit direction while preserving the zero vector."""
     length = math.hypot(vec[0], vec[1]) or 1.0
     return (vec[0] / length, vec[1] / length)
 
 
 def _add(origin: Point2D, delta: Point2D, scale: float = 1.0) -> Point2D:
+    """Offset a point by a scaled vector."""
     return (origin[0] + delta[0] * scale, origin[1] + delta[1] * scale)
 
 
@@ -149,7 +148,6 @@ def _arm_contour(
     dorsal: bool = False,
 ) -> tuple[list[ContourPoint], dict[str, Point2D]]:
     """Build the right-hand upper-limb contour from deltoid to axilla."""
-
     s_w = params.shoulder
     aw = params.arm
     y = LANDMARK_Y
@@ -238,7 +236,6 @@ def _arm_contour(
 
 def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str, Point2D]]:
     """Build the anterior right-hand contour offsets (x >= 0) from vertex clockwise to crotch."""
-
     s_w = params.shoulder
     c_w = params.chest
     w_w = params.waist
@@ -308,7 +305,6 @@ def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str
 
 def _right_half_back(params: FigureWidthParams) -> list[ContourPoint]:
     """Build a distinct posterior right-hand contour preserving posterior sensor envelopes."""
-
     s_w = params.shoulder
     c_w = params.chest
     w_w = params.waist
@@ -377,7 +373,6 @@ def _right_half_back(params: FigureWidthParams) -> list[ContourPoint]:
 
 def _absolute(points: list[ContourPoint]) -> list[ContourPoint]:
     """Mirror the right-hand contour across ``AXIS_X`` into a closed full-body loop."""
-
     right = [(AXIS_X + dx, yy, corner) for dx, yy, corner in points]
     left = [(AXIS_X - dx, yy, corner) for dx, yy, corner in reversed(points[1:-1])]
     return right + left
@@ -385,7 +380,6 @@ def _absolute(points: list[ContourPoint]) -> list[ContourPoint]:
 
 def _smooth_closed(pts: list[ContourPoint], tension: float = 1.0) -> str:
     """Convert contour points into a closed Catmull-Rom cubic Bezier SVG path."""
-
     count = len(pts)
     segments = [f"M{pts[0][0]:.1f} {pts[0][1]:.1f}"]
     for idx in range(count):
@@ -410,6 +404,7 @@ def _smooth_closed(pts: list[ContourPoint], tension: float = 1.0) -> str:
 
 
 def _tidy(path: str) -> str:
+    """Remove redundant decimal zeros at SVG path boundaries."""
     return (
         path.replace(".0 ", " ")
         .replace(".0C", "C")
@@ -422,7 +417,6 @@ def _tidy(path: str) -> str:
 
 def _compact_path(path: str) -> str:
     """Encode a closed cubic path with integer relative deltas for a lean static HTML fallback."""
-
     nums = [round(float(tok)) for tok in re.findall(r"-?\d+(?:\.\d+)?", path)]
     cx, cy = nums[0], nums[1]
     parts: list[str] = [f"M{cx} {cy}c"]
@@ -439,6 +433,7 @@ def _compact_path(path: str) -> str:
 
 
 def _mirror_pair(fmt: Callable[[int], str]) -> str:
+    """Join both sides of a contour using opposite signs."""
     return fmt(1) + fmt(-1)
 
 
@@ -447,7 +442,6 @@ def _build_details(
     arm: Mapping[str, Point2D],
 ) -> tuple[str, str, str, str, str, int, str, tuple[TactileRect, ...], tuple[TactileRect, ...]]:
     """Build anterior/posterior clinical landmarks, spine, organs, strap, and tactile zones."""
-
     s_w = params.shoulder
     c_w = params.chest
     w_w = params.waist
@@ -613,7 +607,6 @@ def _build_anchors(
     arm: Mapping[str, Point2D],
 ) -> dict[BodyView, dict[str, tuple[float, ...]]]:
     """Compute exact per-variant anatomical marker coordinates for anterior and posterior views."""
-
     y = LANDMARK_Y
     ax = AXIS_X
     s_w = params.shoulder
@@ -624,14 +617,16 @@ def _build_anchors(
     palm = ((knuckle[0] + fingertip[0]) / 2.0 - 2.0, (knuckle[1] + fingertip[1]) / 2.0 - 4.0)
     forearm = (wrist[0] - 6.0, wrist[1] - 28.0)
 
+    # Match the illustrated sides of the 3D landmarks. Turning the figure
+    # reverses the horizontal projection of a one-sided marker.
     front_raw: dict[str, tuple[float, ...]] = {
         "scalp-eeg": (ax, y["vertex"] + 9),
         "forehead-fnirs": (ax - 14, y["vertex"] + 24),
         "forehead-ppg": (ax + 14, y["vertex"] + 24),
         "head-imu": (ax + 23, y["vertex"] + 8),
-        "eyes-gaze": (ax + 13, y["eye"]),
-        "eyes-visual": (ax - 13, y["eye"]),
-        "face-expression": (ax - 18, y["chin"] - 5),
+        "eyes-gaze": (ax - 13, y["eye"]),
+        "eyes-visual": (ax + 13, y["eye"]),
+        "face-expression": (ax + 18, y["chin"] - 5),
         "mouth-breath": (ax, y["mouth"] + 2),
         "ears-audio": (ax - 34, y["nose"] + 4, ax + 34, y["nose"] + 4),
         "chest-motion": (ax, y["nipple"] + 6),
@@ -640,7 +635,7 @@ def _build_anchors(
         "chest-breath": (ax, y["waist"] + 2),
         "body-tactile": (ax, y["iliac"] - 2),
         "wrist-emotibit": (ax - wrist[0], wrist[1]),
-        "wrist-apollo": (ax - forearm[0], forearm[1]),
+        "wrist-apollo": (ax + forearm[0], forearm[1]),
         "wrist-wearables": (ax + wrist[0], wrist[1]),
         "surface-emg": (ax - mid_upper[0], mid_upper[1] - 6),
         "arm-glucose": (ax + mid_upper[0], mid_upper[1] - 6),
@@ -648,17 +643,24 @@ def _build_anchors(
     }
     back_raw: dict[str, tuple[float, ...]] = {
         "scalp-eeg": (ax, y["vertex"] + 26),
-        "head-imu": (ax + 23, y["vertex"] + 8),
         "face-expression": (ax - 0.55 * s_w, y["shoulder"] - 4),
-        "ears-audio": (ax - 34, y["nose"] + 4, ax + 34, y["nose"] + 4),
         "body-tactile": (ax, y["axilla"] + 4),
-        "wrist-emotibit": (ax - wrist[0], wrist[1]),
-        "wrist-apollo": (ax - forearm[0], forearm[1]),
-        "wrist-wearables": (ax + wrist[0], wrist[1]),
-        "surface-emg": (ax - mid_upper[0], mid_upper[1] - 6),
-        "arm-glucose": (ax + mid_upper[0], mid_upper[1] - 6),
-        "hands-haptics": (ax - palm[0], palm[1], ax + palm[0], palm[1]),
     }
+    for site in (
+        "head-imu",
+        "ears-audio",
+        "surface-emg",
+        "arm-glucose",
+        "wrist-emotibit",
+        "wrist-wearables",
+        "wrist-apollo",
+        "hands-haptics",
+    ):
+        # Preserve the primary side of paired markers such as ears and hands.
+        back_raw[site] = tuple(
+            2 * ax - value if index % 2 == 0 else value
+            for index, value in enumerate(front_raw[site])
+        )
     return {
         "front": {sid: tuple(round(v, 1) for v in coords) for sid, coords in front_raw.items()},
         "back": {sid: tuple(round(v, 1) for v in coords) for sid, coords in back_raw.items()},
@@ -666,17 +668,35 @@ def _build_anchors(
 
 
 def _orient(p: Point2D, q: Point2D, r: Point2D) -> float:
+    """Compute the signed double area of the triangle defined by three points."""
     return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
 
 
 def _seg_cross(a: Point2D, b: Point2D, c: Point2D, d: Point2D) -> bool:
+    """Detect proper segment crossings, excluding endpoint contact."""
     return _orient(c, d, a) * _orient(c, d, b) < 0 and _orient(a, b, c) * _orient(a, b, d) < 0
 
 
 def _leader_points(anchor: tuple[float, ...], side: str, ly: float) -> list[Point2D]:
+    """Route the leader from its anchor through the elbow to the label."""
     if side == "right":
         return [(anchor[0], anchor[1]), (RIGHT_LABEL_X - LEADER_ELBOW, ly), (RIGHT_LABEL_X, ly)]
     return [(anchor[0], anchor[1]), (LEFT_LABEL_X + LEADER_ELBOW, ly), (LEFT_LABEL_X, ly)]
+
+
+def _label_heights(ids: list[str], view_anchors: Mapping[str, tuple[float, ...]]) -> list[float]:
+    """Space labels from top to bottom and shift the column up if it overflows."""
+    heights: list[float] = []
+    previous = 22.0
+    for sid in ids:
+        previous = max(view_anchors[sid][1] - 6.0, previous + LABEL_SLOT_STEP)
+        heights.append(previous)
+    if heights and heights[-1] > 724.0:
+        overflow = heights[-1] - 724.0
+        heights = [height - overflow for height in heights]
+        for idx in range(len(heights) - 2, -1, -1):
+            heights[idx] = min(heights[idx], heights[idx + 1] - LABEL_SLOT_STEP)
+    return heights
 
 
 def _solve_layout(
@@ -685,7 +705,6 @@ def _solve_layout(
     max_passes: int = 60,
 ) -> dict[str, tuple[int, float, Literal["start", "end"]]]:
     """Assign left/right callout slots sorted by height and untangle leader crossings."""
-
     sides: dict[str, list[str]] = {"left": [], "right": []}
     for sid, coords in view_anchors.items():
         hint = side_hints.get(sid)
@@ -701,18 +720,7 @@ def _solve_layout(
     result: dict[str, tuple[int, float, Literal["start", "end"]]] = {}
     for side, ids in sides.items():
         ids.sort(key=lambda s: view_anchors[s][1])
-        lys: list[float] = []
-        prev = 22.0
-        for sid in ids:
-            want = view_anchors[sid][1] - 6.0
-            ly = max(want, prev + LABEL_SLOT_STEP)
-            lys.append(ly)
-            prev = ly
-        if lys and lys[-1] > 724.0:
-            over = lys[-1] - 724.0
-            lys = [val - over for val in lys]
-            for idx in range(len(lys) - 2, -1, -1):
-                lys[idx] = min(lys[idx], lys[idx + 1] - LABEL_SLOT_STEP)
+        heights = _label_heights(ids, view_anchors)
 
         order = list(ids)
         passes = 0
@@ -722,8 +730,8 @@ def _solve_layout(
             passes += 1
             for idx in range(len(order) - 1):
                 first, second = order[idx], order[idx + 1]
-                la = _leader_points(view_anchors[first], side, lys[idx])
-                lb = _leader_points(view_anchors[second], side, lys[idx + 1])
+                la = _leader_points(view_anchors[first], side, heights[idx])
+                lb = _leader_points(view_anchors[second], side, heights[idx + 1])
                 if any(
                     _seg_cross(la[j], la[j + 1], lb[k], lb[k + 1])
                     for j in range(2)
@@ -734,7 +742,7 @@ def _solve_layout(
 
         lx = RIGHT_LABEL_X if side == "right" else LEFT_LABEL_X
         align: Literal["start", "end"] = "start" if side == "right" else "end"
-        for sid, ly in zip(order, lys, strict=True):
+        for sid, ly in zip(order, heights, strict=True):
             result[sid] = (lx, round(ly, 1), align)
     return result
 
@@ -744,7 +752,6 @@ def _build_relief(
     arm: Mapping[str, Point2D],
 ) -> tuple[str, str]:
     """Build subtle always-on anatomical contour relief strokes for anterior and posterior views."""
-
     s_w = params.shoulder
     c_w = params.chest
     w_w = params.waist
@@ -866,7 +873,6 @@ def generate_figure(
     site_views: Mapping[str, tuple[BodyView, ...]],
 ) -> GeneratedFigure:
     """Deterministically generate one clinical figure variant and its 31 placements."""
-
     params = FIGURE_WIDTH_PARAMS[variant_id]
     half, arm = _right_half(params)
     full_pts = _absolute(half)
@@ -944,7 +950,6 @@ def generate_all_figures(
     site_views: Mapping[str, tuple[BodyView, ...]],
 ) -> dict[FigureVariantId, GeneratedFigure]:
     """Generate all three clinical figure variants (neutral, female, male)."""
-
     return {
         variant_id: generate_figure(variant_id, site_views)
         for variant_id in ("neutral", "female", "male")

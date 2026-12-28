@@ -32,12 +32,12 @@ from tools.public_sensory_loops import (
 
 
 def _clone_chor() -> dict[str, Any]:
+    """Return a separate copy of the loop choreography for mutation tests."""
     return copy.deepcopy(build_loop_choreography())
 
 
 def test_build_loop_choreography_is_deterministic_cached_and_clearance_clean() -> None:
     """All 5 loops route cleanly across all 18 states with zero collisions or clips."""
-
     first = build_loop_choreography()
     second = build_loop_choreography()
     assert first == second
@@ -122,7 +122,6 @@ def test_choreography_refuses_an_endpoint_enclosed_by_labels(stage: str) -> None
 
 def test_validate_loop_choreography_refuses_every_malformed_or_colliding_case() -> None:
     """Every validation guard refuses malformed schemas, bounds clips, and collisions."""
-
     base = _clone_chor()
     figs = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})
 
@@ -344,6 +343,22 @@ def test_route_clearance_is_continuous_between_grid_points() -> None:
     pts[1:1] = [[centre.x + 2, centre.y + 5], [centre.x - 2, centre.y + 5], [222, 280]]
     validate_loop_choreography(chor, figures=figures)
     pts[1][1] = pts[2][1] = centre.y + 4.9
+    with pytest.raises(ValueError, match="violates clearance to marker 'chest-motion'"):
+        validate_loop_choreography(chor, figures=figures)
+
+
+def test_repeated_waypoint_preserves_exact_clearance() -> None:
+    """A pause on the five-unit boundary is valid, a point just inside is not."""
+    figures = generate_all_figures({spec.id: spec.views for spec in INTERFACE_SPECS})
+    centre = figures["neutral"].placements["front"]["chest-motion"]
+    chor = _clone_chor()
+    state = chor["loops"]["breath-pacer"]["by_figure"]["neutral"]["standard"]["front"]
+    pts = state["segments"][0]["pts"]
+    # The offset is a 3-4-5 triangle. Both incident edges leave the marker.
+    corner = [centre.x + 3, centre.y + 4]
+    pts[1:1] = [corner, corner.copy(), pts[0].copy()]
+    validate_loop_choreography(chor, figures=figures)
+    pts[1][1] = pts[2][1] = centre.y + 3.9
     with pytest.raises(ValueError, match="violates clearance to marker 'chest-motion'"):
         validate_loop_choreography(chor, figures=figures)
 
