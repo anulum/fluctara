@@ -51,6 +51,12 @@ back, and a stream of the Lab Streaming Layer keeps the order and the units of i
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
 
+### Security (2026-12-28 — denial of service in a package that builds the manual)
+
+- The manual is built with pymdown-extensions 14.1. It repairs three published
+  flaws that let crafted Markdown stop the build. The server and the published
+  pages do not contain the package.
+
 ### Fixed (2026-12-28 — Bluetooth LE discovery and connection ownership)
 
 - Read signal strength and missing device names from Bluetooth LE
@@ -1477,8 +1483,8 @@ back, and a stream of the Lab Streaming Layer keeps the order and the units of i
 
 ### Security (2026-12-24 — packages that build the manual)
 
-- The manual is built with pymdown-extensions 14.0.1 and mkdocs-material
-  9.8.3. Both releases repair published vulnerabilities.
+- The manual is built with mkdocs-material 9.8.3. This release repairs
+  published vulnerabilities, as pymdown-extensions 14.0 did before 14.1.
 
 ### Added (2026-12-24 — Sensory status labels)
 
