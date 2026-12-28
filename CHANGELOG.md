@@ -38,6 +38,9 @@ back, and a stream of the Lab Streaming Layer keeps the order and the units of i
 - The membership webhook at Polar has to receive `order.refunded` and `subscription.uncanceled`.
   `POLAR_ACCESS_TOKEN` needs the scopes `checkouts:write`, `customers:read`, `customer_sessions:write` and
   `subscriptions:write`.
+- The sleep journal needs the biometric choice. The upgrade deletes nothing: older sleep records, dreams and
+  morning reports of an account without that choice stay hidden until it is given, and the personal export
+  still contains them. A refusal or a withdrawal deletes them.
 - The address in `FLUCTARA_MAIL_SUPPORT` receives every statement of withdrawal. Somebody has to read it.
 - Behind a proxy, start the service with `--timeout-keep-alive 130`. An existing unit file is not changed by
   the update.
@@ -47,6 +50,28 @@ back, and a stream of the Lab Streaming Layer keeps the order and the units of i
 - Eight public Python names of the membership code are gone, among them `API_GATES` and `expert_mode`.
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
+
+### Fixed (2026-12-28 — Bluetooth LE discovery and connection ownership)
+
+- Read signal strength and missing device names from Bluetooth LE
+  advertisements. Apply the requested service UUID alongside the name
+  filter and support snapshots from a running Bleak scanner. Accept the
+  service numbers used by the existing Bluetooth profiles.
+- Keep one active client per transport. Reject a concurrent connection
+  and release the link if setup fails or is cancelled during service discovery.
+
+### Fixed (2026-12-28 — Session telemetry and recorded conditions)
+
+- Protect stored session events from edits to tick results and history
+  reads. Discard events and scores that arrive after their session ends,
+  including when another session has already started.
+- Keep the conditions recorded at the start intact through completion.
+  Python sessions can also use a recorded space-weather observation.
+
+### Fixed (2026-12-28 — Sleep journal consent)
+
+- Require biometric consent for sleep records, dreams and morning recall reports. Declining or
+  withdrawing consent clears these reports and preserves clock preferences and learning plans.
 
 ### Fixed (2026-12-28 — Official BIDS validator reports)
 
