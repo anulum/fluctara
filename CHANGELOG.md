@@ -48,6 +48,12 @@ back, and a stream of the Lab Streaming Layer keeps the order and the units of i
   `tools/python_api_removals.toml` names each with its reason. `MFAAttemptGuard.record_failure` is gone too;
   `claim` takes its place.
 
+### Fixed (2026-12-28 — LSL marker samples)
+
+- Keep receiving LSL markers after an invalid numeric sample. The inlet
+  counts rejected samples separately. Valid events keep their original
+  timestamps and receive consecutive sequence numbers.
+
 ### Changed (2026-12-28 — constraint types of request models)
 
 - The server uses annotated-types 0.9.0, which Pydantic reads the limits of
