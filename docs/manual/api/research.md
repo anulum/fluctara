@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Research platform and dataset export manual
+-->
+
 # Research Platform
 
 This page covers research management, one-way ANOVA, data export,
@@ -623,8 +633,10 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 | `src/fluctara/research/bids_eyetrack.py` | BIDS v1.11.1 eye-tracking (`*_recording-<label>_physio.tsv.gz`, `PhysioType: "eyetrack"`, `RecordedEye`, `SampleCoordinateSystem`, `BidsStimulusPresentation`, required `timestamp`/`x_coordinate`/`y_coordinate` initial columns) |
 | `src/fluctara/research/brainvision.py` | BrainVision Core Data Format 1.0 writer and reader (`.vhdr`, `.vmrk`, little-endian `IEEE_FLOAT_32` `.eeg`) |
 | `src/fluctara/research/bids_telemetry.py` | Typed telemetry companion under `derivatives/fluctara-telemetry/` (JSON Lines, Parquet, or HDF5) |
-| `src/fluctara/research/bids_multimodal_validation.py` | Canonical BIDS v1.11.1 filename entity-order checks, `PhysioType` (`generic`/`eyetrack`) and `StimulusPresentation` checks, and legacy v1 / Deno v2–v3 validator JSON error parsing |
-| `src/fluctara/research/bids_validation.py` | BIDS rules for EEG, physio, eye-tracking and HED, plus the optional official `bids-validator` |
+| `src/fluctara/research/bids_multimodal_validation.py` | Canonical BIDS v1.11.1 filename entity-order checks, `PhysioType` (`generic`/`eyetrack`) and `StimulusPresentation` checks |
+| `src/fluctara/research/bids_validation.py` | Dataset checks for EEG, physio, eye-tracking and HED and the combined validation report |
+| `src/fluctara/research/bids_validator.py` | Discovery and execution of the optional official `bids-validator` |
+| `src/fluctara/research/bids_validator_report.py` | Errors and HED warnings from legacy v1 and Deno v2/v3 validator reports |
 | `src/fluctara/research/bids_privacy.py` | Personal-data checks for text, compressed TSV and Parquet files |
 | `src/fluctara/research/bids_export.py` | Consent filter, subject labels, multimodal staging (`export_bids_multimodal_dataset`), fail-closed validation, atomic publication |
 | `src/fluctara/api/v1/research_bids.py` | Authenticated `POST /api/v1/research/bids-export` endpoint with durable export-unit accounting, ephemeral staging, deterministic ZIP streaming, and caller-safe refusals |
@@ -671,7 +683,13 @@ An identified export that would give two participants one label is refused. A pa
 
 - the BIDS rules across EEG (`*_eeg.json`/BrainVision), continuous physiological (`*_physio.tsv.gz`/`*_physio.json`, `run` before `recording`), BIDS v1.11.1 eye-tracking (`PhysioType: "eyetrack"` inside `beh` or `eeg` with `recording-<label>`, `timestamp`/`x_coordinate`/`y_coordinate` initial columns, and `BIDSVersion` ≥ `1.11.0`), and HED v8.3.0 event annotations (`HEDVersion` required in `dataset_description.json` whenever HED annotations are present);
 - a scan of every text, gzipped TSV (bounded to 64 MiB decompressed), and Parquet file for e-mail addresses, phone numbers and raw participant ids. The scanner reads Parquet in batches and checks each column separately. An unreadable file in any of these formats blocks publication. The report names the file and retains findings from the other files in the dataset.
-- when installed or required, the official `bids-validator` (supporting both legacy v1 and Deno v2/v3 schema-validator `--json` reports). A validator that cannot start, times out or prints no report counts as an error.
+- the official `bids-validator` when installed or required. A launch failure, timeout, unreadable issue list or unsuccessful exit blocks publication. A successful command with only warnings passes.
+
+The validation functions use `official_validator_bin` first, then `FLUCTARA_BIDS_VALIDATOR_BIN`, then `bids-validator` on `PATH`. Set `require_official_validator=True` or `FLUCTARA_BIDS_REQUIRE_OFFICIAL_VALIDATOR=1` to reject datasets when the executable is absent. An explicit path that fails to run always produces an error.
+
+The default limits are 15 seconds for `--version` and 60 seconds for `--json`. For a different waiting budget, pass `official_validator_timeouts=BidsValidatorTimeouts(version_s=15, validation_s=120)` to `validate_bids_eeg_dataset` or `validate_bids_multimodal_dataset`. The lower-level `run_official_bids_validator` accepts the same limits as `timeouts`. Each limit must be finite and nonnegative. Zero allows no wait.
+
+To review an archived run, use `parse_official_bids_validator_report(output, returncode=status)` from `fluctara.research`. Supply the original JSON output and exit status. The function reads legacy `issues.errors` and schema `issues.issues` lists. It returns the original validation errors when available and a diagnostic if a failed command supplies none.
 
 EEG sidecars must contain a JSON object with a positive, finite numeric
 sampling frequency. Event rows require a nonempty trial type and finite,

@@ -18,8 +18,6 @@ from __future__ import annotations
 import csv
 import json
 import os
-import shutil
-import subprocess
 import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -36,11 +34,20 @@ from fluctara.research.bids_model import (
 from fluctara.research.bids_multimodal_io import read_bounded_gzip_text as read_bounded_gzip_text
 from fluctara.research.bids_multimodal_validation import (
     check_physio_and_eyetrack_files,
-    extract_official_validator_errors,
     validate_bids_filename_entities,
 )
 from fluctara.research.bids_privacy import scan_for_personal_data
 from fluctara.research.bids_telemetry import read_telemetry_parquet as read_telemetry_parquet
+from fluctara.research.bids_validator import (
+    DEFAULT_VALIDATOR_TIMEOUTS,
+    BidsValidatorTimeouts,
+)
+from fluctara.research.bids_validator import (
+    run_official_bids_validator as run_official_bids_validator,
+)
+from fluctara.research.bids_validator_report import (
+    extract_official_validator_errors as extract_official_validator_errors,
+)
 from fluctara.research.brainvision import read_brainvision_eeg
 
 _REQUIRED_EEG_JSON_KEYS = (
@@ -52,104 +59,6 @@ _REQUIRED_EEG_JSON_KEYS = (
     "SoftwareFilters",
 )
 _REQUIRED_CHANNELS_COLS = ("name", "type", "units")
-_VERSION_TIMEOUT_S = 15
-_RUN_TIMEOUT_S = 60
-
-
-def _parse_json_object_from_output(raw_output: str) -> dict[str, Any]:
-    """Extract the JSON report from CLI output that may start with warnings.
-
-    Parameters
-    ----------
-    raw_output : str
-        Standard output, or standard error when the output is empty.
-
-    Returns
-    -------
-    dict[str, Any]
-        The first JSON object in the output that has an ``issues`` key.
-
-    Raises
-    ------
-    ValueError
-        When no such object is present.
-    """
-    for idx, ch in enumerate(raw_output):
-        if ch != "{":
-            continue
-        try:
-            parsed = json.loads(raw_output[idx:])
-        except ValueError:
-            continue
-        if isinstance(parsed, dict) and "issues" in parsed:
-            return parsed
-    raise ValueError("Official bids-validator did not emit a parseable JSON report.")
-
-
-def run_official_bids_validator(
-    root: Path,
-    *,
-    validator_bin: str | None = None,
-) -> tuple[bool, tuple[str, ...], str | None]:
-    """Run the official ``bids-validator`` CLI on ``root`` when one is available.
-
-    A validator that cannot start, times out, or prints no JSON report counts as a run
-    with one error, so a required validation never passes by accident.
-
-    Parameters
-    ----------
-    root : Path
-        The dataset root.
-    validator_bin : str | None
-        Explicit executable; otherwise ``FLUCTARA_BIDS_VALIDATOR_BIN``, then
-        ``bids-validator`` on ``PATH``.
-
-    Returns
-    -------
-    tuple[bool, tuple[str, ...], str | None]
-        Whether a validator ran, its errors, and the version it reported. With no
-        executable at all: ``(False, (), None)``.
-    """
-    resolved = (
-        validator_bin
-        or os.environ.get("FLUCTARA_BIDS_VALIDATOR_BIN")
-        or shutil.which("bids-validator")
-    )
-    if not resolved:
-        return False, (), None
-
-    version: str | None = None
-    try:
-        ver_proc = subprocess.run(
-            [resolved, "--version"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=_VERSION_TIMEOUT_S,
-        )
-        proc = subprocess.run(
-            [resolved, "--json", str(root)],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=_RUN_TIMEOUT_S,
-        )
-    except OSError as exc:
-        return True, (f"Official bids-validator failed to execute: {exc}",), None
-    except subprocess.TimeoutExpired as exc:
-        return True, (f"Official bids-validator timed out after {exc.timeout} s.",), None
-    ver_text = (ver_proc.stdout or ver_proc.stderr).strip().splitlines()
-    if ver_text:
-        version = ver_text[-1].strip()
-
-    combined = proc.stdout if proc.stdout.strip() else proc.stderr
-    try:
-        payload = _parse_json_object_from_output(combined)
-    except ValueError as exc:
-        return True, (f"Official bids-validator failed (rc={proc.returncode}): {exc}",), version
-
-    formatted = extract_official_validator_errors(payload)
-    return True, tuple(formatted), version
 
 
 def _check_description(root: Path, errors: list[str], checked: list[str]) -> dict[str, Any] | None:
@@ -424,6 +333,7 @@ def validate_bids_eeg_dataset(
     forbidden_raw_ids: Sequence[str] = (),
     require_official_validator: bool = False,
     official_validator_bin: str | None = None,
+    official_validator_timeouts: BidsValidatorTimeouts = DEFAULT_VALIDATOR_TIMEOUTS,
     allow_non_eeg_modalities: bool = False,
 ) -> BidsValidationReport:
     """Validate a directory against BIDS v1.9.0 rules (EEG, physio, eye-tracking, HED) and PII.
@@ -440,6 +350,8 @@ def validate_bids_eeg_dataset(
         no official ``bids-validator`` executable is available.
     official_validator_bin : str | None
         Optional explicit path to the ``bids-validator`` executable.
+    official_validator_timeouts : BidsValidatorTimeouts
+        Waiting limits for the version query and dataset check.
     allow_non_eeg_modalities : bool
         When True, datasets containing ``*_physio.json`` or ``*_eyetrack.json``
         without ``*_eeg.json`` are accepted.
@@ -499,7 +411,7 @@ def validate_bids_eeg_dataset(
         in {"1", "true", "yes"}
     )
     official_ran, official_errors, official_version = run_official_bids_validator(
-        root, validator_bin=official_validator_bin
+        root, validator_bin=official_validator_bin, timeouts=official_validator_timeouts
     )
     errors.extend(official_errors)
     if must_run_official and not official_ran:
@@ -527,6 +439,7 @@ def validate_bids_multimodal_dataset(
     forbidden_raw_ids: Sequence[str] = (),
     require_official_validator: bool = False,
     official_validator_bin: str | None = None,
+    official_validator_timeouts: BidsValidatorTimeouts = DEFAULT_VALIDATOR_TIMEOUTS,
 ) -> BidsValidationReport:
     """Validate a multimodal BIDS v1.11.1 dataset containing EEG, physio, and/or eye-tracking.
 
@@ -540,6 +453,8 @@ def validate_bids_multimodal_dataset(
         Fail closed when no official ``bids-validator`` executable is available.
     official_validator_bin : str | None
         Explicit path to ``bids-validator``.
+    official_validator_timeouts : BidsValidatorTimeouts
+        Waiting limits for the version query and dataset check.
 
     Returns
     -------
@@ -551,5 +466,6 @@ def validate_bids_multimodal_dataset(
         forbidden_raw_ids=forbidden_raw_ids,
         require_official_validator=require_official_validator,
         official_validator_bin=official_validator_bin,
+        official_validator_timeouts=official_validator_timeouts,
         allow_non_eeg_modalities=True,
     )

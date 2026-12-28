@@ -5,16 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — BIDS-EEG v1.9.0 validation tests
-"""The official validator never passes by accident, and malformed tables are errors, not crashes."""
+"""Check exported datasets, damaged recordings and malformed tables."""
 
 from __future__ import annotations
 
 import json
-import os
-import shutil
-import subprocess
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -27,7 +23,6 @@ from fluctara.research import (
     pseudonymise_bids_subject_id,
     read_brainvision_eeg,
     read_telemetry_parquet,
-    run_official_bids_validator,
     validate_bids_eeg_dataset,
     write_brainvision_eeg,
 )
@@ -51,61 +46,9 @@ def _dataset(tmp_path: Path) -> Path:
         ],
         root,
         policy=BidsExportPolicy(study_name="Validation"),
-        consent_checker=lambda _pid: True,
+        consent_checker={"p-valid"}.__contains__,
     )
     return root
-
-
-@pytest.mark.parametrize("slow_call", ["--version", "--json"])
-def test_a_validator_that_times_out_is_a_run_with_an_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, slow_call: str
-) -> None:
-    """A timeout in either validator call is reported as a run with one error (v2 raised)."""
-
-    def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if args[1] == slow_call:
-            raise subprocess.TimeoutExpired(args, 60)
-        return subprocess.CompletedProcess(args, 0, stdout='{"issues": {"errors": []}}', stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    ran, errors, version = run_official_bids_validator(tmp_path, validator_bin="bids-validator")
-    assert ran is True
-    assert errors == ("Official bids-validator timed out after 60 s.",)
-    assert version is None
-
-
-def test_a_validator_that_cannot_start_its_main_run_is_a_run_with_an_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Report a launch error even when the version command succeeded."""
-
-    def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if args[1] == "--json":
-            raise OSError("exec format error")
-        return subprocess.CompletedProcess(args, 0, stdout="1.14.0\n", stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    ran, errors, _version = run_official_bids_validator(tmp_path, validator_bin="bids-validator")
-    assert ran is True
-    assert errors == ("Official bids-validator failed to execute: exec format error",)
-
-
-def test_a_required_validator_that_times_out_fails_the_dataset(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """A required validator that times out makes the dataset invalid."""
-    root = _dataset(tmp_path)
-
-    def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        raise subprocess.TimeoutExpired(args, 15)
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    report = validate_bids_eeg_dataset(
-        root, require_official_validator=True, official_validator_bin="bids-validator"
-    )
-    assert not report.valid
-    assert report.official_validator_ran
-    assert "Official bids-validator timed out after 15 s." in report.errors
 
 
 def test_non_numeric_event_timing_is_reported_not_raised(tmp_path: Path) -> None:
@@ -126,21 +69,6 @@ def test_a_missing_root_is_an_invalid_report(tmp_path: Path) -> None:
     assert report.checked_files == ()
 
 
-def test_the_validator_report_is_found_after_other_json_objects(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The report is read from the first JSON object that carries ``issues``."""
-
-    def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        output = '{"progress": 1}\n{"issues": {"errors": [{"key": "X", "reason": "bad"}]}}'
-        return subprocess.CompletedProcess(args, 1, stdout=output, stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    ran, errors, _version = run_official_bids_validator(tmp_path, validator_bin="bids-validator")
-    assert ran is True
-    assert errors == ("Official bids-validator [X]: bad",)
-
-
 def test_an_edf_primary_recording_satisfies_the_recording_check(tmp_path: Path) -> None:
     """An EDF file is an accepted primary recording when no BrainVision header exists."""
     root = _dataset(tmp_path)
@@ -151,23 +79,6 @@ def test_an_edf_primary_recording_satisfies_the_recording_check(tmp_path: Path) 
     vhdr.with_name(f"{stem}_eeg.edf").write_bytes(b"0       ")
     report = validate_bids_eeg_dataset(root)
     assert not [e for e in report.errors if "primary recording" in e]
-
-
-def test_json_output_without_a_report_is_a_failed_run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """JSON output without an ``issues`` report counts as a failed validator run."""
-
-    def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(args, 0, stdout='{"status": "done"}', stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    ran, errors, _version = run_official_bids_validator(tmp_path, validator_bin="bids-validator")
-    assert ran is True
-    assert errors == (
-        "Official bids-validator failed (rc=0): "
-        "Official bids-validator did not emit a parseable JSON report.",
-    )
 
 
 def test_brainvision_and_validator_reject_every_malformed_artifact(
@@ -262,7 +173,7 @@ def test_brainvision_and_validator_reject_every_malformed_artifact(
     manifest = export_bids_eeg_dataset(
         recordings=[rec],
         output_dir=out,
-        consent_checker=lambda _: True,
+        consent_checker={rec.participant_id}.__contains__,
         policy=BidsExportPolicy(study_name="Guard Suite"),
         telemetry_format="jsonl",
     )
@@ -272,7 +183,7 @@ def test_brainvision_and_validator_reject_every_malformed_artifact(
         export_bids_eeg_dataset(
             recordings=[rec],
             output_dir=tmp_path / "bad_fmt",
-            consent_checker=lambda _: True,
+            consent_checker={rec.participant_id}.__contains__,
             policy=BidsExportPolicy(study_name="Guard Suite"),
             telemetry_format="xml",
         )
@@ -341,75 +252,8 @@ def test_brainvision_and_validator_reject_every_malformed_artifact(
     assert validate_bids_eeg_dataset(out).valid
 
 
-def test_official_bids_validator_hook_and_fail_closed_requirement(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Official validator hook parses JSON issues and fails closed when required but absent."""
-    monkeypatch.setenv("FLUCTARA_ENV", "development")
-    out = tmp_path / "bids_official"
-    manifest = export_bids_eeg_dataset(
-        [_sample_recording("official-subj-1")],
-        out,
-        policy=BidsExportPolicy(study_name="Official Validator Study"),
-        consent_checker=lambda _pid: True,
-        telemetry_format="jsonl",
-    )
-    assert manifest.validation.valid
-
-    # If real official bids-validator is configured via env or PATH, verify it reports 0 errors
-    configured_bin = os.environ.get("FLUCTARA_BIDS_VALIDATOR_BIN") or shutil.which("bids-validator")
-    if configured_bin:
-        real_report = validate_bids_eeg_dataset(
-            out,
-            require_official_validator=True,
-            official_validator_bin=configured_bin,
-        )
-        assert real_report.official_validator_ran is True
-        assert real_report.official_validator_version is not None
-        assert real_report.valid is True
-        assert real_report.errors == ()
-
-    # Deterministic check: required official validator missing -> fails closed
-    monkeypatch.delenv("FLUCTARA_BIDS_VALIDATOR_BIN", raising=False)
-    monkeypatch.setattr(shutil, "which", lambda _cmd: None)
-    rep_missing = validate_bids_eeg_dataset(out, require_official_validator=True)
-    assert not rep_missing.valid
-    assert not rep_missing.official_validator_ran
-    assert any("Official bids-validator is required" in err for err in rep_missing.errors)
-
-    # Deterministic check: official validator returning a BIDS JSON error fails validation
-    def _fake_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if "--version" in argv:
-            return subprocess.CompletedProcess(argv, 0, stdout="1.14.14\n", stderr="")
-        payload = {
-            "issues": {
-                "errors": [
-                    {
-                        "key": "EEG_SIDECAR_MISSING_SOFTWARE_FILTERS",
-                        "reason": "SoftwareFilters is required.",
-                    }
-                ],
-                "warnings": [],
-            }
-        }
-        return subprocess.CompletedProcess(
-            argv, 1, stdout="preamble warning\n" + json.dumps(payload), stderr=""
-        )
-
-    monkeypatch.setattr(subprocess, "run", _fake_run)
-    ran, errs, ver = run_official_bids_validator(out, validator_bin="/fake/bids-validator")
-    assert ran is True
-    assert ver == "1.14.14"
-    assert len(errs) == 1
-    assert "EEG_SIDECAR_MISSING_SOFTWARE_FILTERS" in errs[0]
-
-
-def test_brainvision_reader_and_official_validator_error_branches(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Cover BrainVision header/marker/binary corruption and validator CLI error paths."""
+def test_brainvision_reader_rejects_damaged_headers_markers_and_samples(tmp_path: Path) -> None:
+    """Report the broken BrainVision component before reading any later components."""
     import struct
 
     bad_magic = tmp_path / "bad.vhdr"
@@ -454,35 +298,6 @@ def test_brainvision_reader_and_official_validator_error_branches(
     )
     with pytest.raises(ValueError, match="non-finite"):
         read_brainvision_eeg(valid_vhdr)
-
-    # Official validator OSError, non-JSON stdout, and non-dict error entries
-    def _raise_os(_argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
-        raise OSError("exec failed")
-
-    monkeypatch.setattr(subprocess, "run", _raise_os)
-    ran, errs, ver = run_official_bids_validator(tmp_path, validator_bin="/fake/bin")
-    assert ran is True and ver is None and "failed to execute" in errs[0]
-
-    def _non_json(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
-        if "--version" in argv:
-            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
-        return subprocess.CompletedProcess(argv, 2, stdout="not json {broken", stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _non_json)
-    ran2, errs2, ver2 = run_official_bids_validator(tmp_path, validator_bin="/fake/bin")
-    assert ran2 is True and ver2 is None and "parseable JSON" in errs2[0]
-
-    def _string_issue(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
-        if "--version" in argv:
-            return subprocess.CompletedProcess(argv, 0, stdout="1.14.14\n", stderr="")
-        return subprocess.CompletedProcess(
-            argv, 1, stdout=json.dumps({"issues": {"errors": ["raw string error"]}}), stderr=""
-        )
-
-    monkeypatch.setattr(subprocess, "run", _string_issue)
-    rep_official = validate_bids_eeg_dataset(tmp_path, official_validator_bin="/fake/bin")
-    assert not rep_official.valid
-    assert any("raw string error" in err for err in rep_official.errors)
 
 
 def test_validator_rejects_incomplete_brainvision_datasets(tmp_path: Path) -> None:

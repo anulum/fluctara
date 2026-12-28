@@ -57,10 +57,11 @@ from fluctara.research.bids_multimodal import (
 )
 from fluctara.research.bids_telemetry import read_telemetry_parquet
 from fluctara.research.bids_validation import (
-    run_official_bids_validator,
     validate_bids_eeg_dataset,
     validate_bids_multimodal_dataset,
 )
+from fluctara.research.bids_validator import BidsValidatorTimeouts, run_official_bids_validator
+from fluctara.research.bids_validator_report import parse_official_bids_validator_report
 from fluctara.research.brainvision import read_brainvision_eeg, write_brainvision_eeg
 
 __all__ = [
@@ -84,6 +85,7 @@ __all__ = [
     "BidsStimulusPresentation",
     "BidsValidationError",
     "BidsValidationReport",
+    "BidsValidatorTimeouts",
     "ExportPrivacyClassification",
     "RecordedEye",
     "ResearchConsentError",
@@ -94,6 +96,7 @@ __all__ = [
     "export_bids_eeg_dataset",
     "export_bids_multimodal_dataset",
     "identified_bids_subject_id",
+    "parse_official_bids_validator_report",
     "pseudonymise_bids_subject_id",
     "read_bids_eyetrack",
     "read_bids_physio",

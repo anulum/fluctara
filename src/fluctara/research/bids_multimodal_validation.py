@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — BIDS v1.11.1 Multimodal Entity, Physio & Eye-Tracking Validation
-"""BIDS v1.11.1 entity-order, physiological, eye-tracking, and Deno report validation.
+"""BIDS v1.11.1 entity-order, physiological and eye-tracking validation.
 
 Checks conform to ``bids-standard/bids-specification`` tag ``v1.11.1``
 (commit ``f7a04bc2``):
@@ -36,6 +36,12 @@ from fluctara.research.bids_eyetrack import (
 from fluctara.research.bids_hed import check_recording_events, validate_events_hed_files
 from fluctara.research.bids_multimodal import read_bids_physio
 from fluctara.research.bids_multimodal_io import BIDS_ENTITY_ORDER
+from fluctara.research.bids_validator_report import (
+    extract_official_validator_errors as extract_official_validator_errors,
+)
+from fluctara.research.bids_validator_report import (
+    extract_official_validator_hed_warnings as extract_official_validator_hed_warnings,
+)
 
 _ENTITY_ORDER_INDEX: dict[str, int] = {key: idx for idx, key in enumerate(BIDS_ENTITY_ORDER)}
 _VALID_RECORDED_EYES: frozenset[str] = frozenset(eye.value for eye in RecordedEye)
@@ -53,90 +59,6 @@ def _strip_bids_extension(filename: str) -> str:
         return filename[: -len(".tsv.gz")]
     dot = filename.rfind(".")
     return filename[:dot] if dot > 0 else filename
-
-
-def extract_official_validator_errors(payload: dict[str, Any]) -> list[str]:
-    """Extract formatted error messages from legacy v1 or Deno v2/v3 validator JSON.
-
-    Parameters
-    ----------
-    payload : dict[str, Any]
-        Parsed JSON object returned by ``bids-validator --json``.
-
-    Returns
-    -------
-    list[str]
-        One formatted string per reported BIDS error (warnings are excluded).
-    """
-    issues = payload.get("issues", {})
-    if not isinstance(issues, dict):
-        return []
-    formatted: list[str] = []
-    legacy_errors = issues.get("errors")
-    if isinstance(legacy_errors, list):
-        for err in legacy_errors:
-            if isinstance(err, dict):
-                key = err.get("key", "BIDS_ERROR")
-                reason = err.get("reason", "Official BIDS validation error.")
-                formatted.append(f"Official bids-validator [{key}]: {reason}")
-            else:
-                formatted.append(f"Official bids-validator: {err}")
-
-    schema_issues = issues.get("issues")
-    code_messages = issues.get("codeMessages")
-    code_msg_map = code_messages if isinstance(code_messages, dict) else {}
-    if isinstance(schema_issues, list):
-        for entry in schema_issues:
-            if not isinstance(entry, dict):
-                continue
-            severity = entry.get("severity", "error")
-            if severity != "error":
-                continue
-            code = str(entry.get("code") or "BIDS_ERROR")
-            location = str(entry.get("location") or "").strip()
-            detail = str(
-                entry.get("issueMessage")
-                or code_msg_map.get(code)
-                or "Official BIDS validation error."
-            ).strip()
-            loc_prefix = f"{location}: " if location else ""
-            formatted.append(f"Official bids-validator [{code}]: {loc_prefix}{detail}")
-    return formatted
-
-
-def extract_official_validator_hed_warnings(payload: dict[str, Any]) -> list[str]:
-    """Extract formatted HED warnings from Deno v2/v3 validator JSON output.
-
-    Parameters
-    ----------
-    payload : dict[str, Any]
-        Parsed JSON object returned by ``bids-validator --json``.
-
-    Returns
-    -------
-    list[str]
-        One formatted string per reported ``HED_WARNING`` entry.
-    """
-    issues = payload.get("issues", {})
-    if not isinstance(issues, dict):
-        return []
-    schema_issues = issues.get("issues")
-    if not isinstance(schema_issues, list):
-        return []
-    formatted: list[str] = []
-    for entry in schema_issues:
-        if not isinstance(entry, dict) or entry.get("severity") != "warning":
-            continue
-        code = str(entry.get("code") or "")
-        if code != "HED_WARNING":
-            continue
-        sub_code = str(entry.get("subCode") or "").strip()
-        location = str(entry.get("location") or "").strip()
-        detail = str(entry.get("issueMessage") or "Official BIDS HED warning.").strip()
-        tag = f"{code}/{sub_code}" if sub_code else code
-        loc_prefix = f"{location}: " if location else ""
-        formatted.append(f"Official bids-validator [{tag}]: {loc_prefix}{detail}")
-    return formatted
 
 
 def validate_bids_filename_entities(root: Path, errors: list[str]) -> None:

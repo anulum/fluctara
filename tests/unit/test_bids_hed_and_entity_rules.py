@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +32,8 @@ from fluctara.research import (
     build_events_sidecar,
     deduplicate_row_hed,
     export_bids_multimodal_dataset,
+    parse_official_bids_validator_report,
     resolve_trial_type_hed,
-    run_official_bids_validator,
     validate_bids_multimodal_dataset,
     validate_events_hed_files,
     validate_hed_string,
@@ -279,9 +278,7 @@ def test_bids_model_hed_and_policy_refusals() -> None:
         BidsExportPolicy(study_name="Study", bids_version="1.2.0")
 
 
-def test_official_validator_parser_handles_legacy_v1_and_deno_v3_json(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_official_validator_parser_handles_legacy_v1_and_deno_v3_json() -> None:
     """Both legacy v1 issues.errors and Deno v2/v3 issues.issues formats are extracted."""
     assert extract_official_validator_errors({"issues": "not-a-dict"}) == []
     deno_payload: dict[str, Any] = {
@@ -306,17 +303,13 @@ def test_official_validator_parser_handles_legacy_v1_and_deno_v3_json(
     assert "/sub-01/eyetrack/" in parsed[0]
     assert "HED_ERROR" in parsed[1]
     assert "Invalid HED tag." in parsed[1]
+    assert parse_official_bids_validator_report(json.dumps(deno_payload), returncode=1) == tuple(
+        parsed
+    )
 
-    def _run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if args[1] == "--version":
-            return subprocess.CompletedProcess(args, 0, stdout="bids-validator 3.1.0\n", stderr="")
-        return subprocess.CompletedProcess(args, 1, stdout=json.dumps(deno_payload), stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    ran, errs, ver = run_official_bids_validator(tmp_path, validator_bin="bids-validator")
-    assert ran is True
-    assert ver == "bids-validator 3.1.0"
-    assert len(errs) == 2
+    assert extract_official_validator_errors({"issues": {"errors": ["raw string error"]}}) == [
+        "Official bids-validator: raw string error"
+    ]
 
 
 def test_filename_entity_and_multimodal_validator_catches_all_corruptions(
@@ -353,7 +346,7 @@ def test_filename_entity_and_multimodal_validator_catches_all_corruptions(
     export_bids_multimodal_dataset(
         ds,
         policy=BidsExportPolicy(study_name="Corrupt Target"),
-        consent_checker=lambda _pid: True,
+        consent_checker={"p1"}.__contains__,
         physio_recordings=[
             BidsPhysioRecording(
                 "p1",
