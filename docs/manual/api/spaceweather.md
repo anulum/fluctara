@@ -20,6 +20,16 @@ A reading is rejected when a value is non-finite or non-physical, and the pair i
 
 Without the flag, or when NOAA returns nothing usable, the observation carries no values and names the reason. Until 2026-09-15 the server answered with randomly generated Kp and solar wind labelled `simulated`, derived a "Schumann resonance" and "cosmic-ray flux" from Kp by formula, and read the newest solar-wind row from whichever spacecraft produced it, including inactive ones.
 
+### Replaying a measurement in Python
+
+For a session with recorded conditions, construct
+`SpaceWeatherProvider(recording=observation)` with a
+`SpaceWeatherObservation`. The provider keeps the original measurement
+times and labels the data `recording`, even if the live feed is enabled.
+An unavailable observation keeps its reason. Passing both a recording
+and a feed raises `ValueError`. The server's default provider and HTTP
+request fields are unchanged.
+
 ## `GET /api/v1/spaceweather/current`
 
 ```json

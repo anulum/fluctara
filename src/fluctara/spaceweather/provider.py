@@ -5,10 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Space-weather source selection
-"""Space-weather source: the live NOAA SWPC feed, or an explicit absence.
+"""Read live NOAA SWPC conditions, a specified recording or an explicit absence.
 
-The live feed is opt-in by ``FLUCTARA_SPACEWEATHER_LIVE`` so tests, CI and local
-development never touch the network; production enables it. Without the feed, or when it
+The live feed is opt-in by ``FLUCTARA_SPACEWEATHER_LIVE`` and stays off for a
+recording even when the deployment enables live observations. Without the feed, or when it
 fails (network error, malformed payload, stale observations), the observation carries no
 values and names the reason. Earlier versions answered with randomly generated Kp and
 solar-wind values labelled ``simulated``, which the app displayed as current conditions.
@@ -38,7 +38,7 @@ def live_feed_enabled() -> bool:
 
 
 class SwpcFeedLike(Protocol):
-    """What the provider needs from a feed — tests substitute fakes freely."""
+    """Supply a pair of fresh NOAA readings or report their absence."""
 
     def fetch(self) -> LiveReadings | None:
         """Return the freshest valid readings, or ``None``."""
@@ -50,9 +50,21 @@ class SpaceWeatherProvider:
     CACHE_TTL = 300.0
     FAILURE_TTL = 60.0
 
-    def __init__(self, feed: SwpcFeedLike | None = None) -> None:
-        """Use ``feed``, or the NOAA feed when the deployment enabled it, or none."""
-        if feed is None and live_feed_enabled():
+    def __init__(
+        self,
+        feed: SwpcFeedLike | None = None,
+        *,
+        recording: SpaceWeatherObservation | None = None,
+    ) -> None:
+        """Use a live feed, a recorded observation, or the deployment default.
+
+        A recording stays fixed across cache refreshes. Supplying both a recording
+        and a feed raises ``ValueError``.
+        """
+        if recording is not None and feed is not None:
+            raise ValueError("Choose either a recorded observation or a live feed")
+        self._recording = recording
+        if recording is None and feed is None and live_feed_enabled():
             feed = NoaaSwpcFeed()
         self._feed = feed
         self._cache: SpaceWeatherObservation | None = None
@@ -71,13 +83,21 @@ class SpaceWeatherProvider:
         return observation
 
     def _observe(self) -> SpaceWeatherObservation:
-        """Read the feed once."""
-        if self._feed is None:
+        """Preserve the distinction between a fresh observation and a recording."""
+        readings: SpaceWeatherObservation | LiveReadings | None
+        if self._recording is not None:
+            if self._recording.kp is None and self._recording.solar_wind is None:
+                return SpaceWeatherObservation.unavailable(
+                    self._recording.unavailable_reason or "No recorded measurement"
+                )
+            source, readings = "recording", self._recording
+        elif self._feed is not None:
+            source, readings = NOAA_SWPC, self._feed.fetch()
+        else:
             return SpaceWeatherObservation.unavailable(FEED_DISABLED)
-        readings = self._feed.fetch()
         if readings is None:
             return SpaceWeatherObservation.unavailable(FEED_FAILED)
-        return SpaceWeatherObservation(NOAA_SWPC, readings.kp, readings.solar_wind)
+        return SpaceWeatherObservation(source, readings.kp, readings.solar_wind)
 
 
 _shared: SpaceWeatherProvider | None = None

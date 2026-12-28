@@ -151,6 +151,25 @@ Every session names where its signal comes from in `signal_source`, and it is al
 - **One stream** (since 2026-12-06). The scorer is also locked to the first reading's EEG stream (its frame `stream_id`, else `stream_id`, else `device_id`). A reading from another stream is not scored, so two headsets never share one EVS window; it is counted in `evs_stream_mismatch`, in the status and in every telemetry event. Readings that name no stream are one stream, as before.
 - **No silent reset.** A session never mixes rates and never silently resets its baseline. A new session unlocks the rate.
 
+### Session history in Python
+
+`SessionOrchestrator.telemetry(n)` returns the most recent events in
+chronological order. The default is 50 and each session retains up to
+2,000 events. Editing a tick result or a history entry leaves the stored
+events intact, including nested band powers, glucose summaries and
+conditions at the start. A new session starts with an empty history.
+`end_without_record()` clears the events and scores. A packet that finishes
+after its session has ended cannot add an event or a score to the next
+session.
+
+To replay measured conditions in Python, give a `SpaceWeatherObservation`
+to `SpaceWeatherProvider(recording=observation)` and pass the provider to
+`configure(spaceweather=provider)`. The session reads the provider once
+at the start. Changing providers takes effect on the next start.
+When Kp is available, the event and summary include its value, activity
+class and source. Replayed measurements carry the source `recording`.
+They do not choose a protocol or change its frequency.
+
 ### REST Endpoints
 
 | Method | Path | Request Model | Description |

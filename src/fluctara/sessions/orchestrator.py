@@ -25,6 +25,10 @@ import math
 import threading
 import time
 import uuid
+from collections import deque
+from collections.abc import Callable, Iterable
+from copy import deepcopy
+from itertools import batched, islice
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -117,6 +121,18 @@ class SessionSafetyUnavailable(RuntimeError):
         super().__init__(f"safety-critical session subsystem unavailable: {names}")
 
 
+_SCALAR_TYPES = (str, int, float, bool, type(None))
+
+
+def _copy_event(event: dict[str, Any]) -> dict[str, Any]:
+    """Keep scalar metadata and detach each nested reading from its producer."""
+    snapshot = event.copy()
+    for key, value in event.items():
+        if type(value) not in _SCALAR_TYPES:
+            snapshot[key] = deepcopy(value)
+    return snapshot
+
+
 def _stop_run(opened: tuple[ClosedLoopCoordinator, int] | None) -> None:
     """Stop a coordinator run by its command generation; without a run do nothing."""
     if opened is not None:
@@ -146,7 +162,7 @@ class SessionOrchestrator:
         self._cooldown_start: float | None = None
         self._protocol_id: str | None = None
         self._spaceweather_at_start: dict[str, Any] | None = None
-        self._telemetry: list[dict[str, Any]] = []
+        self._telemetry: deque[dict[str, Any]] = deque(maxlen=self.MAX_TELEMETRY)
         self._adaptation_count = 0
         self._evs_scores: list[float] = []
         self._baseline_powers: dict[str, Any] | None = None
@@ -205,8 +221,10 @@ class SessionOrchestrator:
     def configure(self, **kwargs: Any) -> None:
         """Inject subsystem references.
 
-        Keys: evs, bio, entrainment, coordinator, recommender, device_manager, session_store,
-        outcome_tracker, lazarus, vibrana, atlas, temporal, voiceai, spaceweather, cgm.
+        The available keys are evs, bio, entrainment, coordinator, recommender,
+        device_manager, session_store, outcome_tracker, lazarus, vibrana, atlas,
+        temporal, voiceai, spaceweather and cgm. The spaceweather provider may
+        supply live conditions or a recording.
         """
         with self._lock:
             for key in (
@@ -288,7 +306,7 @@ class SessionOrchestrator:
             self._session_id = uuid.uuid4().hex[:16]
             self._config = config
             self._start_time = time.monotonic()
-            self._telemetry = []
+            self._telemetry.clear()
             self._adaptation_count = 0
             self._evs_scores = []
             self._baseline_powers = None
@@ -370,11 +388,7 @@ class SessionOrchestrator:
         nothing is written to the session store or the outcome tracker, which is what a
         withdrawn biometric choice requires.
         """
-        self._cleanup()
-        with self._lock:
-            self._telemetry = []
-            self._evs_scores = []
-            self._baseline_powers = None
+        self._cleanup(discard=True)
 
     def tick(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         """Advance the session state when device data arrives.
@@ -382,17 +396,38 @@ class SessionOrchestrator:
         A glucose reading that is not a finite value from 20 to 600 mg/dL raises
         :class:`CgmReadingRejected` before any sample is scored.
         """
+        with self._lock:
+            session_id, state = self._session_id, self._state
         refuse_unusable_cgm_readings(device_data)
-        state = self._state
+        event = self._advance(session_id, state, device_data)
+        if event is None or event["state"] == SessionState.COMPLETE.value:
+            return event
 
+        # A producer may still be supplying samples when its session ends.
+        # Publish the event and its statistics together, only to the original run.
+        saved = _copy_event(event)
+        with self._lock:
+            if self._session_id != session_id or self._state != saved["state"]:
+                return None
+            self._telemetry.append(saved)
+            if saved.get("evs_score") is not None:
+                self._evs_scores.append(saved["evs_score"])
+            if "adaptation" in saved:
+                self._adaptation_count += 1
+        return event
+
+    def _advance(
+        self, session_id: str | None, state: SessionState, device_data: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Process the packet in the phase in which it arrived."""
         if state == SessionState.BASELINE:
-            return self._tick_baseline(device_data)
+            return self._tick_baseline(device_data, session_id)
         if state == SessionState.ADAPTING:
-            return self._tick_adapting(device_data)
+            return self._tick_adapting(device_data, session_id)
         if state == SessionState.ENTRAINING:
-            return self._tick_entraining(device_data)
+            return self._tick_entraining(device_data, session_id)
         if state == SessionState.COOLDOWN:
-            return self._tick_cooldown(device_data)
+            return self._tick_cooldown(session_id)
         return None
 
     def status(self) -> dict[str, Any]:
@@ -417,9 +452,12 @@ class SessionOrchestrator:
             }
 
     def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
-        """Return the last ``n`` telemetry events."""
+        """Return independent copies of the last ``n`` events in chronological order."""
         with self._lock:
-            return list(self._telemetry[-n:])
+            size = len(self._telemetry)
+            start = slice(-n, None).indices(size)[0]
+            newest = list(islice(reversed(self._telemetry), size - start))
+        return [_copy_event(event) for event in reversed(newest)]
 
     # -- State handlers --
 
@@ -482,39 +520,36 @@ class SessionOrchestrator:
             self._evs_rate_mismatch += 1
             return False
 
-    def _tick_baseline(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+    def _tick_baseline(
+        self, device_data: dict[str, Any], session_id: str | None
+    ) -> dict[str, Any] | None:
         """Collect the first EEG channel and select a protocol when the baseline ends."""
         eeg = device_data.get("eeg_channels")
         if eeg and self._evs is not None and self._evs_accepts(self._evs, device_data):
-            for voltage in eeg[0]:
-                self._evs.add_baseline_sample(voltage)
+            self._deliver(session_id, eeg[0], self._evs.add_baseline_sample)
 
         elapsed = time.monotonic() - self._baseline_start if self._baseline_start else 0.0
         if self._config and elapsed >= self._config.baseline_duration_s:
-            if self._evs is not None:
-                self._baseline_powers = self._evs.finalize_baseline()
-            if not self._begin_adapting(self._select_protocol()):
+            if not self._begin_adapting(session_id, self._select_protocol()):
                 return None
             return self._make_telemetry(SessionState.ADAPTING)
         return self._make_telemetry(SessionState.BASELINE)
 
     def _select_protocol(self) -> str:
-        """Choose the session's protocol, record it, and return its id.
+        """Choose a protocol without changing the running session.
 
         Order: the requested protocol, this account's digital twin, the recommender, then
         the goal map.
         """
         if self._config and self._config.protocol_id:
-            self._protocol_id = self._config.protocol_id
-            return self._protocol_id
+            return self._config.protocol_id
 
         # VoiceAI: this account's own digital twin may name a protocol it recorded for them.
         if self._voiceai is not None and self._account_id is not None:
             try:
                 twin = self._voiceai.get_twin(self._account_id)
                 if twin and twin.get("recommended_protocol"):
-                    self._protocol_id = str(twin["recommended_protocol"])
-                    return self._protocol_id
+                    return str(twin["recommended_protocol"])
             except (
                 json.JSONDecodeError,
                 SQLAlchemyError,
@@ -529,15 +564,15 @@ class SessionOrchestrator:
                     error_type=type(exc).__name__,
                 )
 
-        if self._recommender is not None and self._outcome_tracker is not None:
-            outcomes = self._outcome_tracker.list_recent(5)
-            recs = self._recommender.recommend(outcomes)
-            if recs:
-                self._protocol_id = str(recs[0]["protocol_id"])
-                return self._protocol_id
+        recommendations = (
+            self._recommender.recommend(self._outcome_tracker.list_recent(5))
+            if self._recommender is not None and self._outcome_tracker is not None
+            else ()
+        )
+        if recommendations:
+            return str(recommendations[0]["protocol_id"])
         goal = self._config.goal if self._config else SessionGoal.RELAX
-        self._protocol_id = GOAL_PROTOCOL_MAP.get(goal, "instant_calm")
-        return self._protocol_id
+        return GOAL_PROTOCOL_MAP.get(goal, "instant_calm")
 
     @staticmethod
     def _protocol_start_hz(protocol_id: str) -> float | None:
@@ -565,13 +600,16 @@ class SessionOrchestrator:
         target = runner.current_target()
         return None if target is None else float(target["exact_hz"])
 
-    def _begin_adapting(self, protocol_id: str) -> bool:
+    def _begin_adapting(self, session_id: str | None, protocol_id: str) -> bool:
         """Start the loop on the protocol, or do nothing when the session has just ended."""
         start_hz = self._protocol_start_hz(protocol_id)
         # The lock is held over the start, so an abort finds either no run or the whole one.
         with self._lock:
-            if self._state != SessionState.BASELINE:
+            if self._session_id != session_id or self._state != SessionState.BASELINE:
                 return False
+            if self._evs is not None:
+                self._baseline_powers = self._evs.finalize_baseline()
+            self._protocol_id = protocol_id
             if self._coordinator is not None:
                 # The coordinator owns the played frequency and keeps the EVS target on it.
                 self._coordinator.configure(evs=self._evs, bio=self._bio, base_frequency=start_hz)
@@ -584,35 +622,35 @@ class SessionOrchestrator:
             self._entraining_start = time.monotonic()
         return True
 
-    def _tick_adapting(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+    def _tick_adapting(
+        self, device_data: dict[str, Any], session_id: str | None = None
+    ) -> dict[str, Any] | None:
         """Enter entrainment on the first accepted score from the selected target."""
+        session_id = session_id or self._session_id
         effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
-        snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
+        snap = self._feed_data(session_id, effective_data, skip_eeg=eeg_vetoed)
         if not eeg_vetoed and snap is not None and snap.get("evs_score") is not None:
             with self._lock:
-                if self._state != SessionState.ADAPTING:
+                if self._session_id != session_id or self._state != SessionState.ADAPTING:
                     return None  # The session ended while the reading was scored.
                 self._state = SessionState.ENTRAINING
-                self._evs_scores.append(snap["evs_score"])
             return self._make_telemetry(SessionState.ENTRAINING, evs_snapshot=snap)
         return self._make_telemetry(SessionState.ADAPTING)
 
-    def _tick_entraining(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+    def _tick_entraining(
+        self, device_data: dict[str, Any], session_id: str | None = None
+    ) -> dict[str, Any] | None:
         """Score a packet once and record the loop response and optional observations."""
+        session_id = session_id or self._session_id
         effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
-        snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
+        snap = self._feed_data(session_id, effective_data, skip_eeg=eeg_vetoed)
+        if self._session_id != session_id:
+            return None
         adaptation = None
         if not eeg_vetoed and self._coordinator is not None:
             # The packet is already in the shared EVS and biometrics engines; on_data
             # would feed it a second time.
             adaptation = self._coordinator.evaluate_ingested(effective_data, snap)
-            if adaptation is not None:
-                with self._lock:
-                    self._adaptation_count += 1
-
-        if snap and snap.get("evs_score") is not None:
-            with self._lock:
-                self._evs_scores.append(snap["evs_score"])
 
         # Lazarus: evolve healing phases if active
         lazarus_state = None
@@ -636,7 +674,7 @@ class SessionOrchestrator:
 
         elapsed = time.monotonic() - self._entraining_start if self._entraining_start else 0.0
         if self._config and elapsed >= self._config.target_duration_s:
-            if not self._begin_cooldown():
+            if not self._begin_cooldown(session_id):
                 return None
             return self._make_telemetry(
                 SessionState.COOLDOWN,
@@ -661,7 +699,7 @@ class SessionOrchestrator:
     def _glucose_adaptation(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         """Summarise the glucose readings of a packet and name the action that they suggest."""
         readings = device_data.get("cgm_readings")
-        if self._cgm is None or not readings:
+        if self._cgm is None or readings is None:
             return None
         from fluctara.devices.metabolic.cgm_reports import GlucoseReading
 
@@ -697,25 +735,32 @@ class SessionOrchestrator:
             )
             return None
 
-    def _begin_cooldown(self) -> bool:
-        """Stop the loop and cool down, or do nothing when the session has just ended."""
-        self._stop_loop_run()
+    def _begin_cooldown(self, session_id: str | None) -> bool:
+        """Capture the run to stop together with the transition to cooldown."""
         with self._lock:
-            if self._state != SessionState.ENTRAINING:
+            if self._session_id != session_id or self._state != SessionState.ENTRAINING:
                 return False
+            opened = self._loop_run
             self._state = SessionState.COOLDOWN
             self._cooldown_start = time.monotonic()
+        _stop_run(opened)
         return True
 
-    def _tick_cooldown(self, device_data: dict[str, Any]) -> dict[str, Any]:
-        """Record a cooldown tick or finish the session once the interval has elapsed."""
-        elapsed = time.monotonic() - self._cooldown_start if self._cooldown_start else 0.0
-        if self._config and elapsed >= self._config.cooldown_s:
-            with self._lock:
+    def _tick_cooldown(self, session_id: str | None) -> dict[str, Any]:
+        """Allow only the original session to complete when the interval ends."""
+        with self._lock:
+            elapsed = time.monotonic() - self._cooldown_start if self._cooldown_start else 0.0
+            if (
+                self._session_id == session_id
+                and self._state == SessionState.COOLDOWN
+                and self._config
+                and elapsed >= self._config.cooldown_s
+            ):
                 summary = self._finalize(aborted=False)
-            self._cleanup()
-            return summary
-        return self._make_telemetry(SessionState.COOLDOWN)
+            else:
+                return self._make_telemetry(SessionState.COOLDOWN)
+        self._cleanup()
+        return summary
 
     def _clean_eeg_via_coordinator(
         self, device_data: dict[str, Any]
@@ -728,8 +773,31 @@ class SessionOrchestrator:
             return self._coordinator.clean_eeg_packet(device_data)
         return device_data, False
 
+    def _deliver(
+        self,
+        session_id: str | None,
+        samples: Iterable[float],
+        submit: Callable[[float], dict[str, Any] | None],
+    ) -> dict[str, Any] | None:
+        """Submit bounded groups to the original session and retain its last snapshot.
+
+        Read the producer outside the lock so withdrawal can finish while input is
+        pending. A reset and a group of samples cannot overlap. Limit each hold to
+        a quarter of a second of signal at the default EEG rate.
+        """
+        latest = None
+        for group in batched(samples, 64, strict=False):
+            with self._lock:
+                if self._session_id != session_id:
+                    return None
+                for value in group:
+                    snapshot = submit(value)
+                    if snapshot is not None:
+                        latest = snapshot
+        return latest
+
     def _feed_data(
-        self, device_data: dict[str, Any], *, skip_eeg: bool = False
+        self, session_id: str | None, device_data: dict[str, Any], *, skip_eeg: bool = False
     ) -> dict[str, Any] | None:
         """Feed each accepted sample once and return the last snapshot in the packet."""
         eeg = device_data.get("eeg_channels")
@@ -740,19 +808,15 @@ class SessionOrchestrator:
             and self._evs is not None
             and self._evs_accepts(self._evs, device_data)
         ):
-            for voltage in eeg[0]:
-                result = self._evs.add_sample(voltage)
-                if result is not None:
-                    snap = result
+            snap = self._deliver(session_id, eeg[0], self._evs.add_sample)
 
         rr_list = device_data.get("rr_intervals_ms")
         if isinstance(rr_list, list) and rr_list and self._bio is not None:
-            for interval_ms in rr_list:
-                self._bio.add_rr_interval(interval_ms)
+            self._deliver(session_id, rr_list, self._bio.add_rr_interval)
         else:
             hr_rr = device_data.get("hr_rr_ms")
             if hr_rr is not None and self._bio is not None:
-                self._bio.add_rr_interval(hr_rr)
+                self._deliver(session_id, (hr_rr,), self._bio.add_rr_interval)
 
         return snap
 
@@ -762,12 +826,11 @@ class SessionOrchestrator:
         """Summarise the scorer history and record the outcome before resetting the engines."""
         elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
         grade, avg, peak = "F", 0.0, 0.0
-        if self._evs is not None:
-            summary = self._evs.session_summary(elapsed)
-            if summary:
-                grade = summary.get("verification_grade", summary.get("grade", "F"))
-                avg = summary.get("avg_evs_score", summary.get("avg_score", 0.0))
-                peak = summary.get("peak_evs_score", summary.get("peak_score", 0.0))
+        summary = self._evs.session_summary(elapsed) if self._evs is not None else None
+        if summary:
+            grade = summary.get("verification_grade", summary.get("grade", "F"))
+            avg = summary.get("avg_evs_score", summary.get("avg_score", 0.0))
+            peak = summary.get("peak_evs_score", summary.get("peak_score", 0.0))
 
         if self._session_store is not None and self._protocol_id:
             self._session_store.create(
@@ -791,7 +854,7 @@ class SessionOrchestrator:
 
         # SpaceWeather: record the conditions measured at session start
         if self._spaceweather_at_start is not None:
-            insights["spaceweather"] = self._spaceweather_at_start
+            insights["spaceweather"] = self._spaceweather_at_start.copy()
 
         if self._outcome_tracker is not None and self._protocol_id:
             outcome = self._outcome_tracker.record(
@@ -805,8 +868,7 @@ class SessionOrchestrator:
             if self._recommender is not None:
                 outcomes = self._outcome_tracker.list_recent(5)
                 recs = self._recommender.recommend(outcomes)
-                # Merge — reassigning here dropped the evs_trend / chakra / lazarus
-                # / circadian / spaceweather insights built above.
+                # Keep the observations already gathered from the session.
                 insights.update(self._recommender.session_insights(outcome))
 
         self._state = SessionState.COMPLETE
@@ -839,15 +901,21 @@ class SessionOrchestrator:
         """Return the highest EVS score of the session, or zero before the first one."""
         return round(max(self._evs_scores), 1) if self._evs_scores else 0.0
 
-    def _cleanup(self) -> None:
+    def _cleanup(self, *, discard: bool = False) -> None:
         """Release the device and session run, leaving any later loop run intact."""
         if self._device_id and self._device_manager:
             with contextlib.suppress(KeyError):
                 self._device_manager.disconnect(self._device_id)
-        if self._evs is not None:
-            self._evs.reset()
         self._device_id = None
         with self._lock:
+            if self._evs is not None:
+                self._evs.reset()
+            if discard:
+                self._telemetry.clear()
+                self._evs_scores.clear()
+                self._baseline_powers = None
+                self._adaptation_count = 0
+                self._spaceweather_at_start = None
             self._state = SessionState.IDLE
             self._session_id = None
             self._signal_source = None
@@ -866,9 +934,10 @@ class SessionOrchestrator:
         established, so these values are recorded and never used to choose or modulate a
         protocol.
         """
-        if self._spaceweather is None:
+        source = self._spaceweather
+        if source is None:
             return None
-        observation = self._spaceweather.get_observation()
+        observation = source.get_observation()
         if observation.kp is None:
             return None
         return {
@@ -887,7 +956,7 @@ class SessionOrchestrator:
         spaceweather: dict[str, Any] | None = None,
         cgm: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Append a time-stamped event and retain the most recent events up to the cap."""
+        """Build the event for the current phase before the caller commits it to history."""
         event: dict[str, Any] = {
             "timestamp": time.time(),
             "state": state.value,
@@ -907,11 +976,7 @@ class SessionOrchestrator:
         if vibrana:
             event["vibrana"] = vibrana
         if spaceweather:
-            event["spaceweather"] = spaceweather
+            event["spaceweather"] = spaceweather.copy()
         if cgm:
             event["cgm"] = cgm
-        with self._lock:
-            self._telemetry.append(event)
-            if len(self._telemetry) > self.MAX_TELEMETRY:
-                self._telemetry = self._telemetry[-self.MAX_TELEMETRY :]
         return event

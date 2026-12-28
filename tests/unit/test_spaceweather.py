@@ -15,13 +15,19 @@ Tests cover:
 
 from __future__ import annotations
 
-import time
+import os
+import socket
+import sys
 from collections.abc import Callable
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
+from fluctara.evs.scorer import EVSScorer
+from fluctara.sessions.models import SessionGoal
+from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.spaceweather.noaa_feed import NoaaSwpcFeed
 from fluctara.spaceweather.observation import (
     BASIS,
     NOT_MEASURED,
@@ -30,7 +36,15 @@ from fluctara.spaceweather.observation import (
     SpaceWeatherObservation,
     geomagnetic_activity,
 )
-from fluctara.spaceweather.provider import SpaceWeatherProvider
+from fluctara.spaceweather.provider import (
+    SpaceWeatherProvider,
+    install_shared_provider,
+    live_feed_enabled,
+    shared_provider,
+)
+from fluctara.voiceai.suite import VoiceAI
+from tests.device_python import run_device_python
+from tests.unit._session_signals import PHASE_S, adapt, advance, complete, cool, entrain, run
 
 # ─── Observation model ───
 
@@ -90,126 +104,103 @@ class TestObservationModel:
         assert "extra" not in NOT_MEASURED
 
 
-class _Feed:
-    """A feed returning one fixed reading, or none."""
-
-    def __init__(self, kp: float | None) -> None:
-        """Serve a reading at ``kp``, or nothing when ``kp`` is ``None``."""
-        self._kp = kp
-
-    def fetch(self) -> Any:
-        """Return the reading."""
-        from fluctara.spaceweather.noaa_feed import LiveReadings
-
-        if self._kp is None:
-            return None
-        now = time.time()
-        return LiveReadings(KpIndex(self._kp, now), SolarWind(420.0, 3.0, 1e5, now, "SOLAR1"))
+def _observation(kp: float) -> SpaceWeatherObservation:
+    """Describe a recorded measurement with its own time and source."""
+    observed = 1789478280.0
+    return SpaceWeatherObservation(
+        "recording", KpIndex(kp, observed), SolarWind(420.0, 3.0, 1e5, observed, "SOLAR1")
+    )
 
 
-# ─── Pipeline wiring: orchestrator integration ───
+def test_a_recording_of_an_absence_preserves_the_reason() -> None:
+    """An offline station still reports the reason given at capture time."""
+    absent = SpaceWeatherObservation.unavailable("Station offline")
+    assert SpaceWeatherProvider(recording=absent).get_observation() == absent
+
+
+def test_a_recording_keeps_the_measurements_but_cannot_claim_a_live_source() -> None:
+    """A previously measured pair retains its times and values on replay."""
+    sampled = _observation(5.33)
+    captured = SpaceWeatherObservation("noaa_swpc", sampled.kp, sampled.solar_wind)
+    provider = SpaceWeatherProvider(recording=captured)
+    observation = provider.get_observation()
+    assert observation.data_source == "recording"
+    assert observation.kp == captured.kp
+    assert observation.solar_wind == captured.solar_wind
+    assert provider.get_observation() is observation
+    assert captured.data_source == "noaa_swpc"
+    with pytest.raises(ValueError, match="either a recorded observation or a live feed"):
+        SpaceWeatherProvider(feed=NoaaSwpcFeed(), recording=captured)
 
 
 class TestPipelineWiring:
-    """Session orchestrator slots for space weather and CGM."""
+    """Submit measurements through a session using the scorer and the report builder."""
 
-    def test_spaceweather_slot_in_orchestrator(self) -> None:
-        """The orchestrator starts without space weather."""
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        orch = SessionOrchestrator()
-        assert orch._spaceweather is None
-        assert orch._spaceweather_conditions() is None
-
-    def test_cgm_slot_in_orchestrator(self) -> None:
-        """The orchestrator starts without a CGM builder."""
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        orch = SessionOrchestrator()
-        assert hasattr(orch, "_cgm")
-        assert orch._cgm is None
-
-    def test_configure_accepts_spaceweather(self) -> None:
-        """The orchestrator accepts a space-weather provider."""
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        provider = SpaceWeatherProvider(feed=_Feed(3.0))
-        orch = SessionOrchestrator()
-        orch.configure(spaceweather=provider)
-        assert orch._spaceweather is provider
-
-    def test_configure_accepts_cgm(self) -> None:
-        """The orchestrator accepts a CGM builder."""
-        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        cgm = CGMReportBuilder()
-        orch = SessionOrchestrator()
-        orch.configure(cgm=cgm)
-        assert orch._cgm is cgm
-
-    @pytest.mark.parametrize("kp", [2.0, 9.0])
-    def test_measured_storms_do_not_choose_the_protocol(self, kp: float) -> None:
-        """A quiet sky and a G5 storm leave protocol selection to the goal."""
-        from fluctara.sessions.models import SessionGoal, StartSessionRequest
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        orch = SessionOrchestrator()
-        orch.configure(spaceweather=SpaceWeatherProvider(feed=_Feed(kp)))
-        orch._config = StartSessionRequest(
-            goal=SessionGoal.RELAX, protocol_id=None, device_type="synthetic_eeg"
+    @pytest.mark.parametrize(
+        ("kp", "activity"),
+        [(2.0, "quiet"), (3.33, "unsettled"), (5.33, "storm"), (7.0, "storm"), (9.0, "storm")],
+    )
+    def test_measured_storms_do_not_choose_the_protocol(self, kp: float, activity: str) -> None:
+        """The goal selects the protocol and only the observation at start is reported."""
+        session = SessionOrchestrator()
+        session.configure(
+            evs=EVSScorer(window_seconds=1.0),
+            spaceweather=SpaceWeatherProvider(recording=_observation(kp)),
         )
-        orch._select_protocol()
-        assert orch._protocol_id != "grounding_earth"
-
-    def test_conditions_record_measurement_or_nothing(self) -> None:
-        """A measurement is recorded with its source; without one nothing is recorded."""
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        orch = SessionOrchestrator()
-        orch.configure(spaceweather=SpaceWeatherProvider(feed=_Feed(5.33)))
-        assert orch._spaceweather_conditions() == {
-            "kp": 5.33,
-            "geomagnetic_activity": "storm",
-            "data_source": "noaa_swpc",
-        }
-        orch.configure(spaceweather=SpaceWeatherProvider(feed=_Feed(None)))
-        assert orch._spaceweather_conditions() is None
-
-    def test_telemetry_includes_spaceweather_key(self) -> None:
-        """Telemetry carries supplied space weather."""
-        from fluctara.sessions.models import SessionState
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        orch = SessionOrchestrator()
-        orch._session_id = "test"
-        tel = orch._make_telemetry(SessionState.ENTRAINING, spaceweather={"kp": 3.0})
-        assert tel["spaceweather"]["kp"] == 3.0
-
-    def test_telemetry_includes_cgm_key(self) -> None:
-        """Telemetry carries supplied CGM adaptation."""
-        from fluctara.sessions.models import SessionState
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        orch = SessionOrchestrator()
-        orch._session_id = "test"
-        tel = orch._make_telemetry(
-            SessionState.ENTRAINING,
-            cgm={"mean_glucose": 105.0, "action": "continue"},
+        entrain(session, goal=SessionGoal.FOCUS, target_duration_s=PHASE_S, cooldown_s=PHASE_S)
+        assert session.status()["protocol_id"] == "deep_focus"
+        session.configure(
+            spaceweather=SpaceWeatherProvider(
+                recording=SpaceWeatherObservation.unavailable("Missing reading")
+            )
         )
-        assert "cgm" in tel
-        assert tel["cgm"]["action"] == "continue"
+        expected = {"kp": kp, "geomagnetic_activity": activity, "data_source": "recording"}
+        event = cool(session)
+        assert event["spaceweather"] == expected
+        event["spaceweather"]["kp"] = -1
+        summary = complete(session)
+        assert summary["insights"]["spaceweather"] == expected
+        summary["insights"]["spaceweather"].clear()
+        assert session.telemetry(1)[0]["spaceweather"] == expected
+        second = run(session)
+        assert "spaceweather" not in second["insights"]
+        assert "spaceweather" not in session.telemetry(1)[0]
 
-    def test_telemetry_omits_none_spaceweather(self) -> None:
-        """Telemetry omits absent space weather and CGM."""
-        from fluctara.sessions.models import SessionState
-        from fluctara.sessions.orchestrator import SessionOrchestrator
+    @pytest.mark.parametrize("protocol", [None, "my_custom"])
+    def test_recording_leaves_a_requested_protocol_intact(self, protocol: str | None) -> None:
+        """Even a G5 storm leaves the choice to the explicit request or the account."""
+        voice = VoiceAI()
+        twin = voice.update_twin("account-a", stress=0.8)
+        session = SessionOrchestrator(account_id="account-a")
+        session.configure(
+            spaceweather=SpaceWeatherProvider(recording=_observation(9.0)), voiceai=voice
+        )
+        adapt(session, protocol_id=protocol)
+        assert session.abort()["protocol_id"] == (protocol or twin.recommended_protocol)
 
-        orch = SessionOrchestrator()
-        orch._session_id = "test"
-        tel = orch._make_telemetry(SessionState.ENTRAINING)
-        assert "spaceweather" not in tel
-        assert "cgm" not in tel
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_telemetry_omits_absent_observations(self, enabled: bool) -> None:
+        """Only a configured builder with actual readings contributes to the packet."""
+        session = SessionOrchestrator()
+        session.configure(evs=EVSScorer(window_seconds=1.0))
+        if enabled:
+            session.configure(
+                spaceweather=SpaceWeatherProvider(
+                    recording=SpaceWeatherObservation.unavailable("No reading")
+                ),
+                cgm=CGMReportBuilder(),
+            )
+        entrain(session)
+        data = {"cgm_readings": [{"value_mg_dl": 105.0}]}
+        event = advance(session, data, "entraining")
+        assert "spaceweather" not in event
+        if enabled:
+            assert event["cgm"]["action"] == "continue"
+            assert event["cgm"]["mean_glucose"] == 105.0
+        else:
+            assert "cgm" not in event
+        assert "cgm" not in advance(session, {}, "entraining")
+        assert "spaceweather" not in session.abort()["insights"]
 
 
 # ─── REST API: CGM endpoints ───
@@ -437,3 +428,39 @@ class TestAPIWiring:
         }
         for slot in expected:
             assert hasattr(orch, slot), f"Missing slot: {slot}"
+
+
+def test_recording_precedes_a_live_deployment_setting() -> None:
+    """Exercise an enabled installation in a child without reaching the NOAA service."""
+    with socket.socket() as offline:
+        offline.bind(("127.0.0.1", 0))
+        proxy = f"http://127.0.0.1:{offline.getsockname()[1]}"
+        run_device_python(
+            __file__,
+            pythonpath=os.pathsep.join(sys.path),
+            FLUCTARA_SPACEWEATHER_LIVE="1",
+            HTTPS_PROXY=proxy,
+            https_proxy=proxy,
+            NO_PROXY="",
+            no_proxy="",
+        )
+
+
+def _check_enabled_installation() -> None:
+    """Verify an isolated recording and restore the deployment default."""
+    assert live_feed_enabled()
+    recording = SpaceWeatherProvider(recording=_observation(5.33))
+    try:
+        install_shared_provider(recording)
+        assert shared_provider() is recording
+        conditions = shared_provider().get_observation()
+        assert conditions.data_source == "recording"
+        assert conditions.kp is not None and conditions.kp.value == 5.33
+    finally:
+        install_shared_provider(None)
+    default = shared_provider()
+    assert default is not recording and shared_provider() is default
+
+
+if __name__ == "__main__":
+    _check_enabled_installation()
