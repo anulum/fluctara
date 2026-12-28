@@ -26,6 +26,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Sequence
 from contextlib import closing
 from multiprocessing.process import BaseProcess
@@ -244,7 +245,7 @@ def _worker_shared_rate_limit(
     barrier.wait(timeout=300)
     try:
         app = create_app()
-        statuses: list[tuple[int, str | None]] = []
+        statuses: list[tuple[int, str | None, str | None, str | None]] = []
         with TestClient(app) as client:
             for _ in range(requests_count):
                 resp = client.post(
@@ -252,7 +253,14 @@ def _worker_shared_rate_limit(
                     json={"email": f"probe-{client_ip}@example.test", "password": "wrong"},
                     headers={"X-Forwarded-For": client_ip},
                 )
-                statuses.append((resp.status_code, resp.headers.get("X-RateLimit-Scope")))
+                statuses.append(
+                    (
+                        resp.status_code,
+                        resp.headers.get("X-RateLimit-Scope"),
+                        resp.headers.get("X-RateLimit-Remaining"),
+                        resp.headers.get("X-RateLimit-Global-Remaining"),
+                    )
+                )
         result_queue.put(("ok", statuses))
     except BaseException as exc:
         result_queue.put(("err", f"{type(exc).__name__}: {exc}"))
@@ -734,7 +742,7 @@ def test_user_store_enables_wal_busy_timeout_and_survives_two_processes(tmp_path
 
 
 def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path) -> None:
-    """Two worker processes enforce ONE shared per-IP and global auth rate budget."""
+    """Each worker reports the shared allowances remaining after each admission."""
     counters_db = tmp_path / "counters.db"
     auth_db = tmp_path / "auth.db"
     app_db = tmp_path / "app.db"
@@ -771,11 +779,17 @@ def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path
     results = [queue.get(timeout=300) for _ in range(2)]
     assert all(item[0] == "ok" for item in results), results
     all_client_hits = results[0][1] + results[1][1]
-    admitted = [s for s in all_client_hits if s[0] != 429]
-    blocked_client = [s for s in all_client_hits if s[0] == 429]
-    assert len(admitted) == 4
-    assert len(blocked_client) == 4
-    assert all(scope == "client" for _, scope in blocked_client)
+    # The workers can finish in either order. Compare complete responses so the two
+    # allowances must refer to the same admission. A refusal names the limit reached.
+    assert Counter(all_client_hits) == Counter(
+        {
+            (401, None, "3", "5"): 1,
+            (401, None, "2", "4"): 1,
+            (401, None, "1", "3"): 1,
+            (401, None, "0", "2"): 1,
+            (429, "client", None, None): 4,
+        }
+    )
 
     # A second client IP across two processes shares the remaining global budget (6 - 4 = 2).
     barrier2 = ctx.Barrier(2)
@@ -808,11 +822,13 @@ def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path
     results2 = [queue2.get(timeout=300) for _ in range(2)]
     assert all(item[0] == "ok" for item in results2), results2
     all_global_hits = results2[0][1] + results2[1][1]
-    admitted2 = [s for s in all_global_hits if s[0] != 429]
-    blocked_global = [s for s in all_global_hits if s[0] == 429]
-    assert len(admitted2) == 2
-    assert len(blocked_global) == 4
-    assert all(scope == "global" for _, scope in blocked_global)
+    assert Counter(all_global_hits) == Counter(
+        {
+            (401, None, "3", "1"): 1,
+            (401, None, "2", "0"): 1,
+            (429, "global", None, None): 4,
+        }
+    )
 
 
 def test_two_processes_share_daily_quota_budget_through_create_app(tmp_path: Path) -> None:
