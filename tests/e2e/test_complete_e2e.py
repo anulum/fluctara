@@ -1623,6 +1623,7 @@ class TestRouteCompleteness:
         orch._config = type("C", (), {"target_duration_s": 9999, "cooldown_s": 30})()
 
         result = orch._tick_entraining({"coherence": 0.6})
+        assert result is not None
         assert "lazarus" in result
         assert 0.0 <= result["lazarus"]["phi"] <= 1.0
 
@@ -1644,6 +1645,7 @@ class TestRouteCompleteness:
         orch._config = type("C", (), {"target_duration_s": 9999, "cooldown_s": 30})()
 
         result = orch._tick_entraining({})
+        assert result is not None
         assert "vibrana" in result
         assert result["vibrana"]["visual_frequency"] <= 15.0
 

@@ -347,6 +347,7 @@ def test_session_orchestrator_honours_attached_artifact_pipeline_and_preserves_r
     for i in range(20, 44):
         blink_eeg[0][i] += 360.0 * math.sin(math.pi * (i - 20) / 24.0)
     tel_adapt_veto = orch._tick_adapting({"eeg_channels": blink_eeg, "rr_intervals_ms": [815.0]})
+    assert tel_adapt_veto is not None
     assert tel_adapt_veto["state"] == SessionState.ADAPTING.value
     assert len(evs.samples) == 0
     assert bio.rr == [815.0]
@@ -358,6 +359,7 @@ def test_session_orchestrator_honours_attached_artifact_pipeline_and_preserves_r
     nan_eeg = [[0.0] * 128 for _ in range(4)]
     nan_eeg[1][5] = float("nan")
     tel_nan = orch._tick_entraining({"eeg_channels": nan_eeg, "hr_rr_ms": 820.0})
+    assert tel_nan is not None
     assert tel_nan.get("adaptation") is None
     assert len(evs.samples) == 0
     assert bio.rr == [815.0, 820.0]
@@ -371,14 +373,17 @@ def test_session_orchestrator_honours_attached_artifact_pipeline_and_preserves_r
     ]
     orch._state = SessionState.ADAPTING
     tel_adapt_ok = orch._tick_adapting({"eeg_channels": clean_eeg, "hr_rr_ms": 812.0})
+    assert tel_adapt_ok is not None
     assert tel_adapt_ok["state"] == SessionState.ENTRAINING.value
     assert len(evs.samples) == 128
 
     # The rules run once per second of EEG (the adaptation tick): the first 0.5 s block
     # falls short of the tick, the second completes it and fires the adaptation.
     tel_short = orch._tick_entraining({"eeg_channels": clean_eeg, "hr_rr_ms": 810.0})
+    assert tel_short is not None
     assert tel_short.get("adaptation") is None
     tel_ok = orch._tick_entraining({"eeg_channels": clean_eeg, "hr_rr_ms": 808.0})
+    assert tel_ok is not None
     assert tel_ok.get("adaptation") is not None
     assert len(evs.samples) == 384
     assert bio.rr == [815.0, 820.0, 812.0, 810.0, 808.0]
@@ -906,6 +911,7 @@ def test_coordinator_artifact_pipeline_follows_non_256hz_stream_rates_and_signal
     orch._state = SessionState.ADAPTING
     orch._entraining_start = 0.0
     tel = orch._tick_adapting(pkt_500)
+    assert tel is not None
     assert tel["state"] == SessionState.ENTRAINING.value
     assert coord_orch.last_artifact_report is not None
     assert coord_orch.last_artifact_report["block_vetoed"] is False
