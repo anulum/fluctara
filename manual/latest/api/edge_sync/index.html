@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5482,7 +5482,7 @@ Hash-bound replay findings, final state, retained record identities, cursor dige
 <td>Unavailable</td>
 </tr>
 <tr>
-<td>Fitbit</td>
+<td>Fitbit (July 2026)</td>
 <td>Unavailable</td>
 <td>Unavailable</td>
 <td>Conditional</td>
@@ -5510,9 +5510,11 @@ Hash-bound replay findings, final state, retained record identities, cursor dige
 <li>Wear OS Health Services separates passive, measure and exercise clients. Health Connect incremental sync uses change tokens that can expire: <a href="https://developer.android.com/health-and-fitness/health-services">Health Services</a>, <a href="https://developer.android.com/health-and-fitness/health-services/permissions">permissions</a>, and <a href="https://developer.android.com/health-and-fitness/health-connect/sync-data">Health Connect sync</a>.</li>
 <li>Samsung separates its watch Sensor SDK from Samsung Health Data SDK access; both have exact runtime/device constraints and do not support emulator qualification: <a href="https://developer.samsung.com/health/sensor/guide/introduction.html">Sensor SDK introduction</a>, <a href="https://developer.samsung.com/health/data/overview.html">Data SDK overview</a>, and <a href="https://developer.samsung.com/health/data/guide/features/data-access.html">data access</a>.</li>
 <li>Garmin Connect data arrives after a user syncs to Garmin Connect; direct real-time access is a separate Health SDK path: <a href="https://developer.garmin.com/gc-developer-program/enterprise/health-api/">Health API</a> and <a href="https://developer.garmin.com/gc-developer-program/overview/">developer programme</a>.</li>
-<li>Fitbit intraday cloud endpoints require OAuth and may require approval: <a href="https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/">heart-rate intraday</a> and <a href="https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/">authorisation</a>.</li>
-<li>Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync: <a href="https://cloud.ouraring.com/v2/docs">V2 API</a> and <a href="https://cloud.ouraring.com/docs/authentication">authentication</a>.</li>
-<li>Polar AccessLink requires OAuth, user registration, consent and resilient webhook handling: <a href="https://www.polar.com/accesslink-api/">AccessLink API</a>.</li>
+<li>The Fitbit row is historical. <a href="https://developers.google.com/health/about">Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02</a>. The legacy client refuses all requests locally. Google Health API access requires fresh Google OAuth consent. See the wellness tracker for the separate server connector.</li>
+<li>For Withings, upload readings to the Withings app first. Use Settings → Integrations → Withings for consent and cloud imports. See the wellness tracker guide.</li>
+<li>For WHOOP, sync the band to WHOOP first. Use Settings → Integrations → WHOOP for consent and cloud imports. See the wellness tracker guide.</li>
+<li>For Oura V2, sync the ring with its app first. Then use Settings → Integrations → Oura to import saved readings into the wellness tracker. See <a href="https://cloud.ouraring.com/v2/docs">V2 API</a> and <a href="https://cloud.ouraring.com/docs/authentication">authentication</a>.</li>
+<li>For Polar, link the account in Settings → Integrations → Polar before uploading exercises to Flow. The tracker imports selected sleep and exercise records through the <a href="https://www.polar.com/accesslink-api/">AccessLink API</a> (v3). Direct H10 and Verity Sense streams use separate Web Bluetooth paths.</li>
 </ul>
 <h2 id="edge-state-and-recovery">Edge State and Recovery<a class="headerlink" href="#edge-state-and-recovery" title="Permanent link">&para;</a></h2>
 <p>The replay node begins without permissions and disconnected. It reaches <code>ready</code> only when all declared permissions are granted, transport is connected and no records await acknowledgement.</p>

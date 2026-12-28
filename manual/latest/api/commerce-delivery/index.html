@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -6189,6 +6189,7 @@
 
 <h1 id="secure-commerce-delivery">Secure Commerce Delivery<a class="headerlink" href="#secure-commerce-delivery" title="Permanent link">&para;</a></h1>
 <p>The paid-asset boundary extends an active account entitlement and its bounded download grant into a fifteen-minute delivery ticket. The bearer token is returned once and only its SHA-256 digest is stored. Every byte request still requires the authenticated account, exact merchant, delivery identity, and token. Foreign objects share the same <code>404</code> result.</p>
+<p>A purchase made on the public pages keeps its ninety days of access when it is claimed into an account. After them, listing, tickets and downloads answer <code>410</code>.</p>
 <p>Assets are resolved only from an immutable catalogue passport. The configured custody file must have the catalogue byte length and SHA-256 digest before a ticket is issued and again before bytes are streamed. Paths are derived from the digest, never from caller input.</p>
 <h2 id="http-api">HTTP API<a class="headerlink" href="#http-api" title="Permanent link">&para;</a></h2>
 <ul>
@@ -7044,8 +7045,8 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">56</span>
-<span class="normal">57</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">58</span>
+<span class="normal">59</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Base error for the secure delivery boundary."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -7082,8 +7083,8 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">60</span>
-<span class="normal">61</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryNotFoundError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">62</span>
+<span class="normal">63</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryNotFoundError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""An account-scoped delivery object was unavailable."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -7120,8 +7121,8 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">64</span>
-<span class="normal">65</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryConflictError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">66</span>
+<span class="normal">67</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryConflictError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A delivery identity, digest, or optimistic revision conflicted."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -7158,8 +7159,8 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">68</span>
-<span class="normal">69</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryGoneError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">70</span>
+<span class="normal">71</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryGoneError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A completed, expired, revoked, or exhausted ticket cannot be reused."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -7196,8 +7197,8 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">72</span>
-<span class="normal">73</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryRangeError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">74</span>
+<span class="normal">75</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryRangeError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A requested HTTP byte range was malformed or unsatisfiable."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -7234,8 +7235,8 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">76</span>
-<span class="normal">77</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryUnavailableError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">78</span>
+<span class="normal">79</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">DeliveryUnavailableError</span><span class="p">(</span><span class="n">DeliveryError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The configured immutable asset bytes are unavailable or corrupt."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -7274,9 +7275,7 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">80</span>
-<span class="normal">81</span>
-<span class="normal">82</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">82</span>
 <span class="normal">83</span>
 <span class="normal">84</span>
 <span class="normal">85</span>
@@ -7291,7 +7290,9 @@
 <span class="normal">94</span>
 <span class="normal">95</span>
 <span class="normal">96</span>
-<span class="normal">97</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="normal">97</span>
+<span class="normal">98</span>
+<span class="normal">99</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">DeliverySlice</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Prepared immutable file interval and response metadata."""</span>
 
@@ -7383,9 +7384,7 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">100</span>
-<span class="normal">101</span>
-<span class="normal">102</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">102</span>
 <span class="normal">103</span>
 <span class="normal">104</span>
 <span class="normal">105</span>
@@ -7859,7 +7858,38 @@
 <span class="normal">573</span>
 <span class="normal">574</span>
 <span class="normal">575</span>
-<span class="normal">576</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceDelivery</span><span class="p">:</span>
+<span class="normal">576</span>
+<span class="normal">577</span>
+<span class="normal">578</span>
+<span class="normal">579</span>
+<span class="normal">580</span>
+<span class="normal">581</span>
+<span class="normal">582</span>
+<span class="normal">583</span>
+<span class="normal">584</span>
+<span class="normal">585</span>
+<span class="normal">586</span>
+<span class="normal">587</span>
+<span class="normal">588</span>
+<span class="normal">589</span>
+<span class="normal">590</span>
+<span class="normal">591</span>
+<span class="normal">592</span>
+<span class="normal">593</span>
+<span class="normal">594</span>
+<span class="normal">595</span>
+<span class="normal">596</span>
+<span class="normal">597</span>
+<span class="normal">598</span>
+<span class="normal">599</span>
+<span class="normal">600</span>
+<span class="normal">601</span>
+<span class="normal">602</span>
+<span class="normal">603</span>
+<span class="normal">604</span>
+<span class="normal">605</span>
+<span class="normal">606</span>
+<span class="normal">607</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceDelivery</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Extend bounded commerce grants into authenticated digest-bound bytes."""</span>
 
     <span class="n">_LOCK_COUNT</span> <span class="o">=</span> <span class="mi">64</span>
@@ -8138,6 +8168,7 @@
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_complete_range</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">delivery_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">start</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">end</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Merge served byte ranges and mark the active ticket complete on full delivery."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">delivery_id</span><span class="p">):</span>
             <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceDeliveryRecord</span><span class="p">)</span>
@@ -8174,6 +8205,11 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_entitlement</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entitlement</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Require an active entitlement of the requesting user whose access has not ended.</span>
+
+<span class="sd">        A purchase on the public pages is sold with access for ninety days. Claiming it into an</span>
+<span class="sd">        account keeps that end.</span>
+<span class="sd">        """</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceEntitlementRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -8188,6 +8224,16 @@
         <span class="n">entitlement</span> <span class="o">=</span> <span class="n">Entitlement</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">state</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">EntitlementState</span><span class="o">.</span><span class="n">ACTIVE</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">DeliveryGoneError</span><span class="p">(</span><span class="s2">"entitlement is not active"</span><span class="p">)</span>
+        <span class="n">activated_at</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommercePurchaseAccessRecord</span><span class="o">.</span><span class="n">activated_at</span><span class="p">)</span>
+            <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
+                <span class="n">CommercePurchaseAccessRecord</span><span class="o">.</span><span class="n">merchant_id</span> <span class="o">==</span> <span class="n">merchant_id</span><span class="p">,</span>
+                <span class="n">CommercePurchaseAccessRecord</span><span class="o">.</span><span class="n">order_id</span> <span class="o">==</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="o">.</span><span class="n">scalar</span><span class="p">()</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">activated_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">purchase_access_ends</span><span class="p">(</span><span class="n">activated_at</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_utcnow</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="n">DeliveryGoneError</span><span class="p">(</span><span class="s2">"purchase access window has expired"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">entitlement</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_asset_row</span><span class="p">(</span>
@@ -8197,6 +8243,7 @@
         <span class="n">version</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">asset_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ProgrammeAssetRecord</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Find the merchant’s programme asset or report that it is missing."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">ProgrammeAssetRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -8212,6 +8259,7 @@
         <span class="k">return</span> <span class="n">row</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_verified_path</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">asset</span><span class="p">:</span> <span class="n">AssetPassport</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Resolve the paid asset under the configured root and check its content digest."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_asset_root</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">DeliveryUnavailableError</span><span class="p">(</span><span class="s2">"paid asset custody is not configured"</span><span class="p">)</span>
         <span class="n">root</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_asset_root</span>
@@ -8229,6 +8277,7 @@
         <span class="k">return</span> <span class="n">path</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_passport</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="n">ProgrammeAssetRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AssetPassport</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extract the asset identity, encoding and delivery metadata from the stored snapshot."""</span>
         <span class="n">asset</span> <span class="o">=</span> <span class="n">ProgrammeAsset</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">asset_json</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">AssetPassport</span><span class="p">(</span>
             <span class="n">asset_id</span><span class="o">=</span><span class="n">asset</span><span class="o">.</span><span class="n">asset_id</span><span class="p">,</span>
@@ -8243,6 +8292,7 @@
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_ticket_row</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">delivery_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CommerceDeliveryRecord</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Look up a delivery ticket by merchant and delivery ID."""</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceDeliveryRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -8259,6 +8309,7 @@
         <span class="n">state</span><span class="p">:</span> <span class="n">DeliveryState</span><span class="p">,</span>
         <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Persist the terminal ticket state with an updated timestamp and revision."""</span>
         <span class="n">ticket</span> <span class="o">=</span> <span class="n">ticket</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"state"</span><span class="p">:</span> <span class="n">state</span><span class="p">,</span> <span class="s2">"updated_at"</span><span class="p">:</span> <span class="n">now</span><span class="p">})</span>
         <span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span> <span class="o">=</span> <span class="n">ticket</span><span class="o">.</span><span class="n">model_dump_json</span><span class="p">()</span>
         <span class="n">row</span><span class="o">.</span><span class="n">state</span> <span class="o">=</span> <span class="n">state</span>
@@ -8267,6 +8318,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_token</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Derive a URL-safe delivery token bound to the merchant, user and delivery identity."""</span>
         <span class="n">digest</span> <span class="o">=</span> <span class="n">hmac</span><span class="o">.</span><span class="n">new</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_token_key</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"delivery</span><span class="se">\0</span><span class="si">{</span><span class="n">merchant_id</span><span class="si">}</span><span class="se">\0</span><span class="si">{</span><span class="n">user_id</span><span class="si">}</span><span class="se">\0</span><span class="si">{</span><span class="n">identity</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span>
@@ -8276,10 +8328,12 @@
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_digest</span><span class="p">(</span><span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Compute the SHA-256 digest of the encoded delivery token."""</span>
         <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_issued</span><span class="p">(</span><span class="n">ticket</span><span class="p">:</span> <span class="n">DeliveryTicket</span><span class="p">,</span> <span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DeliveryTicketIssued</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Combine the ticket, token and download path in the issue response."""</span>
         <span class="k">return</span> <span class="n">DeliveryTicketIssued</span><span class="p">(</span>
             <span class="n">ticket</span><span class="o">=</span><span class="n">ticket</span><span class="p">,</span>
             <span class="n">token</span><span class="o">=</span><span class="n">token</span><span class="p">,</span>
@@ -8288,6 +8342,7 @@
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_range</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">total</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Parse one inclusive byte range or select the entire asset when the header is absent."""</span>
         <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="mi">0</span><span class="p">,</span> <span class="n">total</span> <span class="o">-</span> <span class="mi">1</span>
         <span class="n">match</span> <span class="o">=</span> <span class="n">_RANGE_PATTERN</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
@@ -8309,6 +8364,7 @@
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_merge_ranges</span><span class="p">(</span><span class="n">values</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ByteRange</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ByteRange</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Coalesce overlapping and adjacent byte ranges in ascending order."""</span>
         <span class="n">merged</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">ByteRange</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">value</span><span class="p">:</span> <span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">start</span><span class="p">,</span> <span class="n">value</span><span class="o">.</span><span class="n">end</span><span class="p">)):</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">merged</span> <span class="ow">or</span> <span class="n">item</span><span class="o">.</span><span class="n">start</span> <span class="o">&gt;</span> <span class="n">merged</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">end</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span>
@@ -8322,6 +8378,7 @@
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_extension</span><span class="p">(</span><span class="n">media_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Choose a download suffix for the media type and fall back to a binary extension."""</span>
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"audio/flac"</span><span class="p">:</span> <span class="s2">".flac"</span><span class="p">,</span>
             <span class="s2">"audio/mpeg"</span><span class="p">:</span> <span class="s2">".mp3"</span><span class="p">,</span>
@@ -8331,9 +8388,11 @@
         <span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">media_type</span><span class="p">,</span> <span class="s2">".bin"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_lock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Select the shared lock for a delivery identity."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_locks</span><span class="p">[</span><span class="nb">hash</span><span class="p">(</span><span class="n">identity</span><span class="p">)</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">_LOCK_COUNT</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_utcnow</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">datetime</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Read the delivery clock in UTC, treating naive readings as UTC."""</span>
         <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">value</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span> <span class="k">if</span> <span class="n">value</span><span class="o">.</span><span class="n">tzinfo</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">value</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -8489,9 +8548,7 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">106</span>
-<span class="normal">107</span>
-<span class="normal">108</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">108</span>
 <span class="normal">109</span>
 <span class="normal">110</span>
 <span class="normal">111</span>
@@ -8526,7 +8583,9 @@
 <span class="normal">140</span>
 <span class="normal">141</span>
 <span class="normal">142</span>
-<span class="normal">143</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">143</span>
+<span class="normal">144</span>
+<span class="normal">145</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">db</span><span class="p">:</span> <span class="n">Session</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -8588,9 +8647,7 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">145</span>
-<span class="normal">146</span>
-<span class="normal">147</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">147</span>
 <span class="normal">148</span>
 <span class="normal">149</span>
 <span class="normal">150</span>
@@ -8603,7 +8660,9 @@
 <span class="normal">157</span>
 <span class="normal">158</span>
 <span class="normal">159</span>
-<span class="normal">160</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list_assets</span><span class="p">(</span>
+<span class="normal">160</span>
+<span class="normal">161</span>
+<span class="normal">162</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list_assets</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">:</span> <span class="nb">str</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AssetPassport</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""List immutable passports available to one active account entitlement."""</span>
@@ -8643,9 +8702,7 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">162</span>
-<span class="normal">163</span>
-<span class="normal">164</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">164</span>
 <span class="normal">165</span>
 <span class="normal">166</span>
 <span class="normal">167</span>
@@ -8735,7 +8792,9 @@
 <span class="normal">251</span>
 <span class="normal">252</span>
 <span class="normal">253</span>
-<span class="normal">254</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">issue_ticket</span><span class="p">(</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">issue_ticket</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -8852,9 +8911,7 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">258</span>
 <span class="normal">259</span>
 <span class="normal">260</span>
 <span class="normal">261</span>
@@ -8918,7 +8975,9 @@
 <span class="normal">319</span>
 <span class="normal">320</span>
 <span class="normal">321</span>
-<span class="normal">322</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">open_download</span><span class="p">(</span>
+<span class="normal">322</span>
+<span class="normal">323</span>
+<span class="normal">324</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">open_download</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -9009,9 +9068,7 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">324</span>
-<span class="normal">325</span>
-<span class="normal">326</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">326</span>
 <span class="normal">327</span>
 <span class="normal">328</span>
 <span class="normal">329</span>
@@ -9025,7 +9082,9 @@
 <span class="normal">337</span>
 <span class="normal">338</span>
 <span class="normal">339</span>
-<span class="normal">340</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">iter_bytes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">delivery</span><span class="p">:</span> <span class="n">DeliverySlice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]:</span>
+<span class="normal">340</span>
+<span class="normal">341</span>
+<span class="normal">342</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">iter_bytes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">delivery</span><span class="p">:</span> <span class="n">DeliverySlice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Yield one reserved range and record it only after all bytes were read."""</span>
     <span class="n">remaining</span> <span class="o">=</span> <span class="n">delivery</span><span class="o">.</span><span class="n">length</span>
     <span class="k">with</span> <span class="n">delivery</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">handle</span><span class="p">:</span>
@@ -9066,9 +9125,7 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/delivery.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">342</span>
-<span class="normal">343</span>
-<span class="normal">344</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">344</span>
 <span class="normal">345</span>
 <span class="normal">346</span>
 <span class="normal">347</span>
@@ -9100,7 +9157,9 @@
 <span class="normal">373</span>
 <span class="normal">374</span>
 <span class="normal">375</span>
-<span class="normal">376</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">purchase_export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PurchaseExportEnvelope</span><span class="p">:</span>
+<span class="normal">376</span>
+<span class="normal">377</span>
+<span class="normal">378</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">purchase_export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PurchaseExportEnvelope</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return provider-independent order history and immutable asset passports."""</span>
     <span class="n">orders</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="o">.</span><span class="n">list_orders</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">)</span>
     <span class="n">passports</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">AssetPassport</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>

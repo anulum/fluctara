@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3067,6 +3067,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#paid-routes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paid routes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#device-allowance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Device allowance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#tier-limits-response" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5589,6 +5611,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#paid-routes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paid routes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#device-allowance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Device allowance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#tier-limits-response" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5979,15 +6023,19 @@ four routes require a bearer token. Both check routes evaluate the supplied
 tier, which defaults to <code>FREE</code>. Use <code>/access</code> for the signed-in account.
 A catalogue comparison grants no permissions.</p>
 <p>Pass a decoded absolute path to <code>/check/path</code>, for example
-<code>/api/v3/clinical/x</code>. Relative paths, full URLs, repeated slashes, dot
+<code>/api/v1/ssgf/workspace</code>. Relative paths, full URLs, repeated slashes, dot
 segments, backslashes, whitespace, ASCII control characters, percent signs,
 query strings and fragments return 422. Encode the query parameter once
-when building the request. A well-formed path without a matching prefix
-is open in the catalogue.</p>
+when building the request. Without <code>method</code>, the strictest method of the
+path decides. A well-formed path outside the table of paid routes is open.</p>
 <p>Tier names are case-insensitive. An unknown tier returns HTTP 200 with
 <code>error</code> for a limits lookup or <code>allowed=false</code> and <code>reason</code> for a check.
-All five limit fields are required. A null allowance means no commercial
-cap. The history window describes visibility, independently of retention.</p>
+All four limit fields are required. A null allowance means no commercial
+cap. The history window describes visibility, independently of retention:
+the lists of sessions, of the practice history and of recorded analytics
+sessions leave older entries out, exports and single entries do not.
+Each tier lists the features it adds to the tier below. Enterprise lists
+no figures: its <code>contact</code> address says where price and limits are agreed.</p>
 <table>
 <thead>
 <tr>
@@ -6000,12 +6048,12 @@ cap. The history window describes visibility, independently of retention.</p>
 <tr>
 <td>GET</td>
 <td><code>/tiers</code></td>
-<td>List tier names, levels, monthly and yearly prices in major currency units, currency codes and limits.</td>
+<td>List tier names, levels, monthly and yearly prices in major currency units, currency codes, limits, added features and the contact for agreed terms.</td>
 </tr>
 <tr>
 <td>GET</td>
 <td><code>/limits/{tier_name}</code></td>
-<td>Return the requested tier spelling and its five declared limits.</td>
+<td>Return the requested tier spelling and its four declared limits.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -6015,7 +6063,7 @@ cap. The history window describes visibility, independently of retention.</p>
 <tr>
 <td>GET</td>
 <td><code>/check/path</code></td>
-<td>Return the path, tier and comparison result using the longest matching catalogue prefix.</td>
+<td>Return the path, tier and comparison result with the table of paid routes. The optional <code>method</code> names one method, or <code>WS</code>.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -6024,14 +6072,97 @@ cap. The history window describes visibility, independently of retention.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="paid-routes">Paid routes<a class="headerlink" href="#paid-routes" title="Permanent link">&para;</a></h3>
+<p>The service checks the plan of the signed-in account before a paid route
+runs. <code>src/fluctara/platform/paid_routes.py</code> holds the only table, and
+<code>/check/path</code> compares with the same one.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Feature</th>
+<th>Plan</th>
+<th>What asks for it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cymatics</td>
+<td><code>tab:cymatics</code></td>
+<td>Premium</td>
+<td>Pattern, spectrum, card and image requests, saving the workspace, <code>/ws/cymatics</code></td>
+</tr>
+<tr>
+<td>Biofeedback</td>
+<td><code>tab:biofeedback</code></td>
+<td>Premium</td>
+<td>Starting a closed loop on own readings, also over <code>/ws/closedloop</code>; adapting one</td>
+</tr>
+<tr>
+<td>Analytics</td>
+<td><code>tab:analytics</code></td>
+<td>Premium</td>
+<td>Metrics, trends, insights, statistics, frequency distribution and charts</td>
+</tr>
+<tr>
+<td>SCPN workspace</td>
+<td><code>scpn_live_bridge</code></td>
+<td>Pro</td>
+<td>Initialising, stepping, compiling and reading a run, <code>/ws/scpn</code></td>
+</tr>
+<tr>
+<td>SSGF workspace</td>
+<td><code>tab:ssgf</code></td>
+<td>Pro</td>
+<td>Initialising, stepping and reading a run, saving the workspace, <code>/ws/ssgf</code></td>
+</tr>
+<tr>
+<td>Research export</td>
+<td><code>research_export</code></td>
+<td>Pro</td>
+<td>Study exports, BIDS and BIDS-NIRS</td>
+</tr>
+</tbody>
+</table>
+<p>A person's own entries never ask for a plan: reading, exporting and
+deleting them stays open, as do stopping or resetting a tool, the
+demonstration loop, goals, recorded sessions and reference lists.</p>
+<p>Without the plan a route answers 402:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"membership_required"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"feature"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tab:cymatics"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"minimum_tier"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PREMIUM"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Cymatics is part of the Premium plan. What you have stored stays yours to read, export and delete."</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A socket accepts, sends the same fields in an <code>error</code> frame and closes with
+code 1008. <code>/ws/closedloop</code> refuses the start of the own loop and stays
+open; it asks again every ten seconds while the loop runs, so the loop ends with
+the plan, also when its readings arrive over <code>/ws/devices</code>. An answer that has
+waited longer for the next reading is asked for once more before it ends the
+loop. When the payment provider cannot confirm the plan, a route answers
+503 and a socket sends <code>membership_unavailable</code> and closes with 1013. An
+unknown plan is never treated as Free.</p>
+<h3 id="device-allowance">Device allowance<a class="headerlink" href="#device-allowance" title="Permanent link">&para;</a></h3>
+<p>Device integration counts connections instead of routes: none on Free, three
+at a time on Premium, any number above. A connection is an account at a
+health service, a physical device this server opened, or a sensor whose
+frames a browser sends over a socket. Simulated sources never count.</p>
+<p>Connecting one more answers 402 with <code>membership_required</code> on Free and
+<code>device_limit_reached</code> when every included connection is in use. The socket
+<code>/ws/devices</code> sends the same code in an <code>error</code> frame, for <code>connect</code> and for
+the first frame of a new sensor; <code>/ws/closedloop</code> does so for <code>ingest</code>. Both
+stay open. A connection that exists stays when a plan ends. Disconnecting and
+reading or deleting stored measurements never ask for a plan.</p>
 <h3 id="tier-limits-response">Tier Limits Response<a class="headerlink" href="#tier-limits-response" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pro"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"sessions_per_week"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"max_duration_min"</span><span class="p">:</span><span class="w"> </span><span class="mi">120</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"device_integrations"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"history_days"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"expert_mode"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="nt">"history_days"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
 <span class="p">}</span>
 </code></pre></div>
 

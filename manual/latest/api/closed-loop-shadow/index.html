@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5506,7 +5506,7 @@
 <li><code>history(n)</code> holds command-side adaptation events only.</li>
 <li><code>trust_receipts(n)</code> holds measurement-side admission decisions only.</li>
 </ul>
-<p>They are never merged, because reading one as the other would let an admitted measurement be mistaken for an emitted command. Both are bounded by <code>MAX_HISTORY</code>. <code>status()</code> exposes <code>control_admission_off</code> and <code>trust_receipt_count</code>. <code>start()</code> resets the gate and clears its receipts, so a latched refusal never survives into a session the operator deliberately started.</p>
+<p>They are never merged, because reading one as the other would let an admitted measurement be mistaken for an emitted command. Both are bounded by <code>MAX_HISTORY</code>. <code>status()</code> exposes <code>control_admission_off</code> and <code>trust_receipt_count</code>. <code>start()</code> resets the gate and clears its receipts, so a latched refusal never survives into a session the operator deliberately started. While no session runs, there is no command to protect and nothing latches: each frame is judged by its own acquisition state, and a sensor that was paired again is projected from its next <code>contiguous</code> frame, however long the pairing took.</p>
 <h2 id="shadow-qualification">Shadow qualification<a class="headerlink" href="#shadow-qualification" title="Permanent link">&para;</a></h2>
 <p><code>qualify_shadow_run(reader, ...)</code> replays one recording twice over real components: through <code>ReplayDevice</code> → <code>AcquisitionMonitor</code> → <code>ControlTrustGate</code> for the measurement side, and through <code>validate_closed_loop</code> → <code>FrequencyController</code> for the command side. <code>MeasurementReceipt</code> and <code>CommandReceipt</code> are separate tuples on the report.</p>
 <p>Faults are introduced into frames before the monitor sees them, so the acquisition state under test is one the production path derives rather than a label asserted by the harness:</p>

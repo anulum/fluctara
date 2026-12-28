@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2786,6 +2786,17 @@
     <span class="md-ellipsis">
       
         Sleep debt from a supplied history
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#journal-consent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Journal consent
       
     </span>
   </a>
@@ -5686,6 +5697,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#journal-consent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Journal consent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#record-provenance-and-unavailable-values" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6126,6 +6148,24 @@ and a four-hour estimated shortfall. This is an illustrative calculation based
 on reported values. The service keeps no history between requests. It does
 not read or change the separate sleep journal. Withdrawing consent blocks
 later submissions of personal history.</p>
+<h2 id="journal-consent">Journal consent<a class="headerlink" href="#journal-consent" title="Permanent link">&para;</a></h2>
+<p>The nine session and dream operations require the caller's explicit <code>PUR-BIOMETRIC</code>
+consent, including list and detail reads. Without it the API returns HTTP 403
+with <code>privacy_choice_required</code> before looking up a record. The same rule applies
+to <code>POST /tmr/plans/{plan_id}/recall</code>, including the sleep disruption flag.
+Without consent the plan list omits private entries by returning empty
+<code>recall_logs</code> arrays. This alone cannot prove that an account has no saved reports.</p>
+<p>The upgrade leaves older records in place. Without a current grant, the
+journal hides them, including records from accounts that declined before
+the upgrade. A grant gives access to any reports still stored. The account
+export and erasure operations also cover hidden records.</p>
+<p>A new refusal or withdrawal deletes the account's sleep and dream records,
+including stage totals and cue requests. It removes morning reports from
+existing plans. Granting consent again cannot restore deleted records.
+While cleanup is pending, reads of sleep and dream reports return HTTP 503
+with <code>consent_cleanup_pending</code>. The plan list keeps recall logs hidden.</p>
+<p>Clock preferences, the stage catalogue and the plans themselves remain
+available. Owners can still delete plans. Separate EEG permission checks on gated cues continue to apply.</p>
 <h2 id="record-provenance-and-unavailable-values">Record provenance and unavailable values<a class="headerlink" href="#record-provenance-and-unavailable-values" title="Permanent link">&para;</a></h2>
 <p>New records carry <code>measurement_source: "user_report"</code>. Unlabelled historical
 records carry <code>"legacy_unknown"</code>, including after a new reported stage is appended.

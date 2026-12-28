@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2747,6 +2747,17 @@
   
     <nav class="md-nav" aria-label="/api/v1/orchestrator — Autonomous Session Orchestrator">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#session-history-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Session history in Python
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#rest-endpoints_1" class="md-nav__link">
@@ -5473,6 +5484,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#session-history-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Session history in Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rest-endpoints_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5590,6 +5612,12 @@ Fluctara — sessions and orchestrator documentation
 <h1 id="sessions-orchestrator">Sessions &amp; Orchestrator<a class="headerlink" href="#sessions-orchestrator" title="Permanent link">&para;</a></h1>
 <p>This page covers session persistence (<code>/api/v1/sessions</code>) and the autonomous session orchestrator (<code>/api/v1/orchestrator</code>), which manages the full lifecycle of an entrainment session: baseline capture, active entrainment, closed-loop adaptation, and cooldown.</p>
 <h2 id="lazarus-simulator">Lazarus simulator<a class="headerlink" href="#lazarus-simulator" title="Permanent link">&para;</a></h2>
+<p>The app at <code>/coherence</code> can advance a simulation by HTTP or over
+<code>/ws/lazarus/{session_id}</code>. Both return step <code>provenance</code> of <code>simulated</code>
+when the scalar is absent and <code>manual</code> when supplied. Both require
+<code>PUR-BIOMETRIC</code> for a supplied value, including zero. A client label
+cannot establish a measured source. Stop the session to end the stored run.
+Disconnecting the socket alone preserves the run for later use.</p>
 <p>Open <code>/static/lazarus.html</code> while signed in to explore the 16-layer
 simulator. The preset names label model settings. The values describe
 a simulation and cannot predict health outcomes.</p>
@@ -5629,7 +5657,7 @@ refresh the session before deciding whether to repeat a step.</p>
 <td>GET</td>
 <td><code>/</code></td>
 <td>Query params</td>
-<td>List recent sessions. Accepts <code>limit</code> (1–200, default 20). Returns sessions ordered by creation time, newest first.</td>
+<td>List recent sessions. Accepts <code>limit</code> (1–200, default 20). Shows the <a href="../session-history/#shown-history">window of the plan</a>. Returns sessions ordered by creation time, newest first.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5720,6 +5748,9 @@ Omitting <code>extra</code>, sending <code>null</code> or sending <code>{}</code
 <h2 id="apiv1orchestrator-autonomous-session-orchestrator"><code>/api/v1/orchestrator</code> — Autonomous Session Orchestrator<a class="headerlink" href="#apiv1orchestrator-autonomous-session-orchestrator" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/orchestrator.py</code> <strong>Prefix:</strong> <code>/api/v1/orchestrator</code></p>
 <p>The orchestrator is a state machine for one entrainment session: <code>idle</code> → <code>baseline</code> → <code>adapting</code> → <code>entraining</code> → <code>cooldown</code> → <code>complete</code>, advanced by data ticks. <strong>Each account has its own orchestrator</strong> (<code>fluctara.sessions.registry</code>), created on first use and bounded like the other live signal state; the REST router and the WebSocket resolve the same instance for one account, so a session started on either surface is the session the other describes, and no account can see or abort another's. Both surfaces accept ticks. Withdrawing <code>PUR-BIOMETRIC</code> ends a running session without summarising or recording it and drops the orchestrator with its samples, telemetry and EVS scores; both surfaces look the orchestrator up for every request and message, so a socket opened before the withdrawal sees an idle orchestrator.</p>
+<p>The session starts the account's closed loop when the baseline ends, and stops it at cooldown, on an abort and when
+the session is dropped. It stops only the run that it started: a loop that somebody starts over <code>/ws/closedloop</code> or
+<code>/api/v1/closedloop/start</code> during the session goes on.</p>
 <p>Without a requested <code>protocol_id</code>, the orchestrator first consults its own account-scoped voice engine if a
 twin is available. The default session registry creates a separate in-memory engine. It does not load the
 <a href="../remaining-endpoints/">voice panel's stored twin or v3 profiles</a>. The next choices are the recommender
@@ -5727,6 +5758,12 @@ and then the session goal. The goal mapping is <code>relax</code> and <code>cust
 <code>zen_meditation</code>. The session starts at the protocol's first-phase frequency; the EVS scorer is pointed at the
 frequency being played and follows each closed-loop adjustment, so the session leaves <code>adapting</code> once a full EVS
 window is scored. Each sample is counted once.</p>
+<p>On completion or abort, <code>evs_grade</code>, <code>evs_avg</code> and <code>evs_peak</code> come from the scorer's
+<code>verification_grade</code>, <code>avg_evs_score</code> and <code>peak_evs_score</code>. The summary rounds scores to one
+decimal place. A configured outcome tracker retains the full precision. The scorer starts a
+new scoring history when the target changes. The live status instead reports the mean and
+peak of the last scores seen on individual ticks throughout the session.
+Visual synchronisation uses the target frequency of the scored snapshot.</p>
 <p>Every session names where its signal comes from in <code>signal_source</code>, and it is always <code>client_supplied</code>: each sample the orchestrator scores arrives in a tick from the caller. Connecting a device registers it and refuses one this server cannot reach, but nothing here reads samples from it; the catalogue integration status of the connected device is reported separately as <code>device_integration</code> (<code>simulated_unqualified</code> for <code>synthetic_eeg</code>, <code>adapter_implemented_unqualified</code> for a device with an unqualified local adapter, <code>null</code> when no device manager is configured). No device type falls back to a synthetic signal.</p>
 <p><strong>EVS sample rate</strong> (since 2026-12-05). The session's EVS scorer is locked to the sample rate of the first EEG reading it receives. A reading declares its rate in <code>sample_rate</code>; a reading without one counts as 256 Hz.</p>
 <ul>
@@ -5735,6 +5772,22 @@ window is scored. Each sample is counted once.</p>
 <li><strong>One stream</strong> (since 2026-12-06). The scorer is also locked to the first reading's EEG stream (its frame <code>stream_id</code>, else <code>stream_id</code>, else <code>device_id</code>). A reading from another stream is not scored, so two headsets never share one EVS window; it is counted in <code>evs_stream_mismatch</code>, in the status and in every telemetry event. Readings that name no stream are one stream, as before.</li>
 <li><strong>No silent reset.</strong> A session never mixes rates and never silently resets its baseline. A new session unlocks the rate.</li>
 </ul>
+<h3 id="session-history-in-python">Session history in Python<a class="headerlink" href="#session-history-in-python" title="Permanent link">&para;</a></h3>
+<p><code>SessionOrchestrator.telemetry(n)</code> returns the most recent events in
+chronological order. The default is 50 and each session retains up to
+2,000 events. Editing a tick result or a history entry leaves the stored
+events intact, including nested band powers, glucose summaries and
+conditions at the start. A new session starts with an empty history.
+<code>end_without_record()</code> clears the events and scores. A packet that finishes
+after its session has ended cannot add an event or a score to the next
+session.</p>
+<p>To replay measured conditions in Python, give a <code>SpaceWeatherObservation</code>
+to <code>SpaceWeatherProvider(recording=observation)</code> and pass the provider to
+<code>configure(spaceweather=provider)</code>. The session reads the provider once
+at the start. Changing providers takes effect on the next start.
+When Kp is available, the event and summary include its value, activity
+class and source. Replayed measurements carry the source <code>recording</code>.
+They do not choose a protocol or change its frequency.</p>
 <h3 id="rest-endpoints_1">REST Endpoints<a class="headerlink" href="#rest-endpoints_1" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

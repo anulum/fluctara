@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5497,7 +5497,7 @@ Fluctara — Service Health Metrics and Service-Level Objectives
 <p>When <code>FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT</code> is set to a non-blank <code>http://</code> or <code>https://</code> collector URL and the optional OpenTelemetry SDK is installed, <code>init_tracing</code> (<code>src/fluctara/telemetry/tracing.py</code>) installs a <code>TracerProvider</code> with an OTLP/HTTP <code>BatchSpanProcessor</code> and wires <code>TracingMiddleware</code> around incoming requests using <code>get_tracer()</code>. Blank or <code>None</code> endpoints skip initialisation and return <code>False</code>; non-HTTP(S) endpoint values and blank <code>service_name</code> arguments raise <code>ValueError</code>.</p>
 <p><code>TracingMiddleware</code> opens a span per request and renames and tags it in a <code>finally</code> block once routing resolves (<code>http.request.method</code>, <code>http.route</code>, and <code>http.response.status_code</code>). Parameterised routes collapse to their Starlette route templates, and unhandled downstream exceptions still record the matched route template alongside HTTP status <code>500</code>.</p>
 <h2 id="measured-service-level-objectives">Measured Service-Level Objectives<a class="headerlink" href="#measured-service-level-objectives" title="Permanent link">&para;</a></h2>
-<p>The objectives below are derived directly from the single-process production-like load baseline measured on ML350 (<code>god-of-the-math</code>, 4 pinned server CPUs, SQLite WAL, 1,024 provisioned accounts; see <code>tools/load_baseline.py</code>). Any higher concurrency tier requires a fresh measured baseline after scaling changes land.</p>
+<p>The objectives below are derived directly from the single-process production-like load baseline measured on a shared server (4 pinned CPUs, SQLite WAL, 1,024 provisioned accounts; see <code>tools/load_baseline.py</code>). Any higher concurrency tier requires a fresh measured baseline after scaling changes land.</p>
 <table>
 <thead>
 <tr>

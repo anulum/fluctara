@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5551,8 +5551,9 @@ entry for one known identifier. An unknown identifier returns 404. Both routes
 return 401 without authentication and 503 when membership cannot be verified.
 A <code>tier</code> query parameter does not change the caller's rights.</p>
 <p>Catalogue eligibility is distinct from runtime readiness and execution admission.
-This projection adds no new pricing, administrative role, paid restriction or
-hardware qualification. Existing execution endpoints retain their own checks.
+This projection adds no new pricing, administrative role or hardware
+qualification. The routes of a paid item check the plan themselves; see
+<a href="../enterprise/#paid-routes">Paid routes</a>.
 The older <code>/check/feature</code> and <code>/check/path</code> endpoints compare supplied catalogue
 tiers; they are not authenticated-caller entitlement projections.</p>
 <p>The UI retains membership information only in memory, discards obsolete account/route
@@ -5575,7 +5576,8 @@ The UI refresh deadline is at most sixty seconds and is shortened by membership
 expiry or a scheduled activation boundary. Unknown versions, stale replies and
 cross-account responses cannot supply displayed eligibility.</p>
 <p><code>GET /api/v1/membership/capabilities/{capability}</code> returns one decision. For example,
-<code>expert_mode</code> and <code>catalogue.expert-mode</code> share the same canonical result.
+<code>device_integration</code> and <code>catalogue.device-integration</code> share the same canonical
+result.
 Unknown identifiers return <code>deny</code> with <code>unknown_capability</code>; they never inherit
 legacy default-allow behaviour. A known catalogue decision reports
 <code>catalogue_eligible</code>, <code>membership_required</code> or <code>membership_unavailable</code>.</p>
@@ -5587,8 +5589,8 @@ cannot authorise a purchased file, and a subscription downgrade cannot revoke
 an independently acquired asset entitlement.</p>
 <p>Only exact POST bindings for stream activation, local listening admission and
 the six Studio generators participate in the policy middleware. Other legacy
-routes retain their existing owners; arbitrary prefix matches do not add paid
-restrictions. Responses from mapped operation handlers carry <code>X-Capability-Policy</code> and <code>X-Capability-Id</code>.
+routes retain their existing owners. The table of
+<a href="../enterprise/#paid-routes">paid routes</a> names complete routes, never prefixes. Responses from mapped operation handlers carry <code>X-Capability-Policy</code> and <code>X-Capability-Id</code>.
 These headers describe the commercial policy, not a safety or delivery receipt.</p>
 <p>Set <code>FLUCTARA_CAPABILITY_POLICY_MODE=current</code> together with an explicitly
 UTC-offset-qualified ISO <code>FLUCTARA_CAPABILITY_POLICY_EFFECTIVE_AT</code> to schedule

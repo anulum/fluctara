@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5562,7 +5562,7 @@
 <li><strong>Polar mode</strong>: activated when <code>POLAR_ACCESS_TOKEN</code> and product IDs are configured. Checkout sessions are created by Polar and subscription reads are reconciled from Polar customer state.</li>
 <li><strong>Stripe mode</strong>: legacy fallback when <code>STRIPE_SECRET_KEY</code> is configured without Polar product settings. Checkout sessions redirect to Stripe-hosted payment pages and webhooks require a verified <code>Stripe-Signature</code> header.</li>
 </ul>
-<p>In Polar mode, a successful customer-state read with no recognised active subscription (including an absent customer) does not reactivate a retained local subscription. Only an independent valid access grant may provide rights in that case. Local billing records remain historical evidence and are not deleted. Provider failures remain unavailable rather than being interpreted as Free; effective policy can still honour an independent valid grant. An answer from Polar that names a subscription is reused for 60 seconds instead of being fetched on every request (the provider call times out after 10 seconds); an answer that names none is not cached, so a new or renewed subscription counts at once, and it also forgets an older cached one. When Polar cannot be reached after the 60 seconds, a cached subscription whose current period has not ended is still served, so an outage does not stop a paying account's playback; an account without such an entry stays unavailable, so an outage grants nothing new. A verified Polar webhook about the account, or a cancellation made here (also one for which Polar names no subscription), drops its cached answer at once, and a drop that lands while Polar is failing a read keeps that read from serving the older answer. The cache lives in each server process; with several workers, the ones that did not receive the webhook notice the change within the 60 seconds (since 2026-11-25).</p>
+<p>In Polar mode, a successful customer-state read with no recognised active subscription (including an absent customer) does not reactivate a retained local subscription. Only an independent valid access grant may provide rights in that case. Local billing records remain historical evidence and are not deleted. Provider failures remain unavailable rather than being interpreted as Free; effective policy can still honour an independent valid grant. An answer from Polar that names a subscription is reused for 60 seconds instead of being fetched on every request (the provider call times out after 10 seconds); an answer that names none is not cached, so a new or renewed subscription counts at once, and it also forgets an older cached one. When Polar cannot be reached after the 60 seconds, a cached subscription whose current period has not ended is still served, so an outage does not stop a paying account's playback; an account without such an entry stays unavailable, so an outage grants nothing new. A membership that renews keeps its plan for up to one hour after the end of the paid period, because Polar names the next period only after charging for it; a cancelled one ends on time. A verified Polar webhook about the account, or a cancellation made here (also one for which Polar names no subscription), drops its cached answer at once, and a drop that lands while Polar is failing a read keeps that read from serving the older answer. The cache lives in each server process; with several workers, the ones that did not receive the webhook notice the change within the 60 seconds (since 2026-11-25).</p>
 <h2 id="operator-product-grants">Operator product grants<a class="headerlink" href="#operator-product-grants" title="Permanent link">&para;</a></h2>
 <p>The separate <code>/api/v1/operations/grants</code> authority manages lifetime product access for an existing <strong>verified</strong> account. It never grants an operator role and does not remove the selected tier's normal limits. Every route requires a current operator session; cookie mutations require the usual CSRF header. The operator cannot change their own grant. The account is selected by its user ID, not a submitted email address.</p>
 <table>
@@ -5639,6 +5639,7 @@
 <span class="p">}</span>
 </code></pre></div>
 <p>In live mode, <code>url</code> is the provider checkout URL.</p>
+<p>An account that already has a paid Polar membership gets <code>409</code> instead of a second checkout, which would charge for both plans. Its plan is changed through <code>POST /portal</code>.</p>
 <h2 id="subscriptions">Subscriptions<a class="headerlink" href="#subscriptions" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -5660,7 +5661,13 @@
 <td>POST</td>
 <td><code>/subscription/cancel</code></td>
 <td>---</td>
-<td>Cancel an active subscription. Returns <code>{"ok": true}</code> on success, <code>{"ok": false}</code> if no active subscription found. When a stored account row exists, a successful cancellation queues a notice using only bounded subscription metadata captured before cancellation: in Polar mode the subscription is revoked at once, so the notice is <code>billing.subscription_ended</code> and shares its idempotency key with the provider's own cancellation events; in Stripe mode the route asks Stripe to cancel at the period end, and the provider's <code>customer.subscription.updated</code> event announces it; demo and legacy rows without a Stripe id keep access until the period end and queue <code>billing.subscription_cancelled</code> here. A refused Stripe request returns 503 and changes nothing.</td>
+<td>Cancel an active subscription at the end of the paid period; access lasts until then. Returns <code>{"ok": true}</code> on success, <code>{"ok": false}</code> if no active subscription found. In Polar and Stripe mode the provider schedules the end, and its <code>subscription.canceled</code> or <code>customer.subscription.updated</code> event queues <code>billing.subscription_cancelled</code>. Demo and legacy rows without a Stripe id queue that notice here, for a stored account row and from bounded subscription metadata captured before cancellation. Cancelling again changes nothing. A refused provider request returns 503 and changes nothing.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/portal</code></td>
+<td>---</td>
+<td>Return <code>{"url": ...}</code>, the caller's own page at Polar, where a paid membership moves to another plan. Polar shows the exact amount before the change is confirmed, and the new plan replaces the present one. The address lives briefly and is sent with <code>Cache-Control: private, no-store</code>. Returns 404 when Polar is not the active provider or does not know the account, 503 when it cannot be asked.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5728,7 +5735,7 @@
 </table>
 <p>Configure this URL at the provider: <code>https://api.fluctara.com/api/v1/billing/webhook</code></p>
 <h3 id="polar-events">Polar events<a class="headerlink" href="#polar-events" title="Permanent link">&para;</a></h3>
-<p>The signature is verified before any field is read. Both Polar secret derivations are accepted: the specification-native <code>whsec_</code> secret of current endpoints and the literal secret of endpoints created before Polar's migration. Membership rights are never taken from the event; they are read from the live Polar customer state on each request, so a duplicated, late or out-of-order event cannot grant or remove access. Events only drive notices:</p>
+<p>The signature is verified before any field is read. Both Polar secret derivations are accepted: the specification-native <code>whsec_</code> secret of current endpoints and the literal secret of endpoints created before Polar's migration. Membership rights are never taken from the event; they are read from the live Polar customer state on each request, so a duplicated, late or out-of-order event cannot grant access. Events drive notices; only a full refund of the running period also ends a subscription:</p>
 <ul>
 <li><code>subscription.created</code>, <code>subscription.active</code> — <code>billing.subscription_active</code>, once per subscription.</li>
 <li><code>subscription.canceled</code> while the subscription is still active with a future <code>ends_at</code> — <code>billing.subscription_cancelled</code>, stating access until <code>ends_at</code>; keyed by the cancellation time, so a cancellation made again after a withdrawal is announced again.</li>
@@ -5736,6 +5743,7 @@
 <li><code>subscription.revoked</code>, or <code>subscription.canceled</code> with status <code>canceled</code> or an <code>ended_at</code> — <code>billing.subscription_ended</code>, once per subscription whatever reports the end.</li>
 <li><code>subscription.past_due</code> — <code>billing.payment_failed</code>, keyed by <code>past_due_at</code> so failures in different periods each notify.</li>
 <li><code>order.paid</code> — <code>billing.invoice_available</code>, once per order.</li>
+<li><code>order.refunded</code> — a full refund (<code>status</code> <code>refunded</code>) of the order that paid for the running period (<code>billing_reason</code> <code>subscription_create</code> or <code>subscription_cycle</code>) ends the subscription at Polar at once, because Polar returns the money and keeps the subscription. Its own events then announce the end. A partial refund, a refund of an earlier period and a refund of an upgrade keep access. A change from monthly to yearly payment starts a new period, so a full refund of its order (<code>subscription_update</code>) ends the subscription too, and a refund of the monthly order before it keeps access. When Polar cannot be reached the route answers <code>503</code>, so the event is sent again.</li>
 <li>All other events — acknowledged with <code>{"action": "ignored"}</code>.</li>
 </ul>
 <p>Each Polar event is audited under its Standard Webhooks message id with the Polar object id beside it, so a redelivery keeps one row and every update of one subscription keeps its own.</p>
@@ -5804,7 +5812,7 @@ empty list when no key is set).</p>
 </tr>
 <tr>
 <td><code>POLAR_ACCESS_TOKEN</code></td>
-<td>Enables Polar checkout when matching product IDs are configured.</td>
+<td>Enables Polar checkout when matching product IDs are configured. The token needs the scopes <code>checkouts:write</code>, <code>customers:read</code>, <code>customer_sessions:write</code> and <code>subscriptions:write</code>.</td>
 </tr>
 <tr>
 <td><code>POLAR_PRODUCT_PREMIUM_MONTHLY</code> / <code>POLAR_PRODUCT_PREMIUM_YEARLY</code></td>

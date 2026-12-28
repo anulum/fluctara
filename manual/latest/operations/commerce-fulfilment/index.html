@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -4410,10 +4410,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#recovery" class="md-nav__link">
+  <a href="#recovery-without-an-operator" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Recovery
+        Recovery without an operator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recovery-by-an-operator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recovery by an operator
       
     </span>
   </a>
@@ -4425,6 +4436,17 @@
     <span class="md-ellipsis">
       
         Failure classes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-server-processes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several server processes
       
     </span>
   </a>
@@ -5316,10 +5338,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#recovery" class="md-nav__link">
+  <a href="#recovery-without-an-operator" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Recovery
+        Recovery without an operator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recovery-by-an-operator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recovery by an operator
       
     </span>
   </a>
@@ -5331,6 +5364,17 @@
     <span class="md-ellipsis">
       
         Failure classes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-server-processes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several server processes
       
     </span>
   </a>
@@ -5368,12 +5412,15 @@
 <h1 id="commerce-fulfilment-recovery-runbook">Commerce Fulfilment Recovery Runbook<a class="headerlink" href="#commerce-fulfilment-recovery-runbook" title="Permanent link">&para;</a></h1>
 <p>This procedure is for Polar sandbox qualification. It does not authorise live provider configuration, product/price creation, charges, deployment, or public checkout activation.</p>
 <h2 id="detection">Detection<a class="headerlink" href="#detection" title="Permanent link">&para;</a></h2>
-<p>Query <code>GET /api/v1/order-checkout/operations/events</code> with an operator token. Investigate any <code>retry</code> or <code>dead_letter</code> row. Use the event ID, order ID, attempt ID, payload digest, retry count, bounded error, and timestamps for correlation. Never request or copy a provider token, webhook secret, raw payload, customer PII, payment details, or receipt URL into an incident record.</p>
-<h2 id="recovery">Recovery<a class="headerlink" href="#recovery" title="Permanent link">&para;</a></h2>
+<p>Query <code>GET /api/v1/order-checkout/operations/events</code> with an operator token. Investigate any <code>retry</code> or <code>dead_letter</code> row, and a <code>received</code> row older than five minutes: its processing was interrupted. Use the event ID, order ID, attempt ID, payload digest, retry count, bounded error, and timestamps for correlation. Never request or copy a provider token, webhook secret, raw payload, customer PII, payment details, or receipt URL into an incident record.</p>
+<h2 id="recovery-without-an-operator">Recovery without an operator<a class="headerlink" href="#recovery-without-an-operator" title="Permanent link">&para;</a></h2>
+<p>The server looks at the journal once a minute (<code>FLUCTARA_COMMERCE_RECOVERY_SECONDS</code>, at least 1) and takes up to 20 due messages. Of several server processes on one database, one does the round. A message that keeps failing becomes a <code>dead_letter</code> after five attempts. The pauses between its attempts then double up to one day, and after 100 attempts only the recovery endpoint takes it. <code>next_retry_at</code> in the journal names the next attempt. For a dead letter the server first asks Polar for the present state of the order. When Polar gives no usable answer, the stored message is applied, because its signature was checked. A stop of the server finishes the message in hand and leaves the rest for the next start.</p>
+<p><code>GET /ready</code> reports <code>workers</code> as <code>unavailable</code> while the rounds cannot reach the database. A missing setting of the shop does not affect it: the messages stay in the journal and the log names the setting.</p>
+<h2 id="recovery-by-an-operator">Recovery by an operator<a class="headerlink" href="#recovery-by-an-operator" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Confirm the referenced local order and checkout belong to the configured merchant and that the local SKU still maps to the same pre-existing sandbox product.</li>
 <li>Confirm Polar sandbox service health and the webhook endpoint configuration outside application logs. Do not print secrets.</li>
-<li>Call <code>POST /api/v1/order-checkout/operations/recover</code> with a limit between 1 and 200. Due retries are replayed from the verified projection. Dead letters are reconciled by reading the current sandbox order.</li>
+<li>Call <code>POST /api/v1/order-checkout/operations/recover</code> with a limit between 1 and 200. It does the same work at once and does not wait for the next attempt of a dead letter. An interrupted delivery also finishes when Polar sends the event again.</li>
 <li>Re-query the journal. <code>processed</code> means the required state transition was reached; <code>ignored</code> is expected for <code>order.created</code>. A remaining <code>dead_letter</code> requires inspection of immutable terms or provider metadata.</li>
 <li>Verify the account's <code>GET /api/v1/orders/{order_id}</code> response. Entitlement must exist only after a matching paid event, and it must be refunded after a matching full-refund event.</li>
 </ol>
@@ -5384,10 +5431,14 @@ Signature, timestamp, JSON shape, supported-event vocabulary, or required metada
 Treat as a security event. Do not rewrite local IDs to accommodate it.</p>
 <p><code>provider currency/total does not match immutable order terms</code><br />
 Keep access closed. Reconcile the sandbox product mapping and local SKU; never adjust the already-created order snapshot.</p>
+<p><code>payment transition pending-&gt;refunded is not allowed</code> or <code>captured order entitlement is missing</code><br />
+A full or a partial refund arrived before its payment and was retained for retry. The payment of the same order applies it when it arrives.</p>
 <p><code>provider event did not reach its required state</code><br />
-An out-of-order refund or stale event was retained for retry. Later paid delivery may make it applicable; otherwise it reaches dead-letter custody.</p>
+A stale event was retained for retry. It reaches dead-letter custody after its fifth attempt.</p>
+<h2 id="several-server-processes">Several server processes<a class="headerlink" href="#several-server-processes" title="Permanent link">&para;</a></h2>
+<p>Payment messages, claims, revocations and download grants of one order take turns, also between server processes that share the database. So do two requests for one checkout. A process that ends gives its turn back. PostgreSQL holds the turns as advisory locks. Beside a SQLite database lie up to 64 empty files whose names end in <code>.order-00.lock</code> to <code>.order-63.lock</code>, and one that ends in <code>.commerce-recovery.lock</code>. They must stay on a local POSIX filesystem and must never be removed or replaced while a server process uses the database.</p>
 <h2 id="rollback-and-provider-outage">Rollback and provider outage<a class="headerlink" href="#rollback-and-provider-outage" title="Permanent link">&para;</a></h2>
-<p>Disable checkout creation by removing the sandbox product mapping or sandbox token from the protected service environment and restart the service. Existing orders, checkouts, journal rows, and entitlements remain in the main database. The order API continues to expose already-earned access. Never delete journal rows as an outage response. Restore the database and protected configuration, run <code>alembic upgrade head</code>, then use the recovery endpoint to reconcile.</p>
+<p>Disable checkout creation by removing the sandbox product mapping or sandbox token from the protected service environment and restart the service. Existing orders, checkouts, journal rows, and entitlements remain in the main database. The order API continues to expose already-earned access. Never delete journal rows as an outage response. Restore the database and protected configuration, run <code>alembic upgrade head</code>, then start the server, which finishes the journal, or use the recovery endpoint to do it at once.</p>
 
 
 

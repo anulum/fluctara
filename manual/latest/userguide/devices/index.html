@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -4269,6 +4269,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#brainflow-recording-availability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BrainFlow recording availability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#connecting-a-device" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5349,6 +5360,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#brainflow-recording-availability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BrainFlow recording availability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#connecting-a-device" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5432,7 +5454,7 @@
 
 
 <h1 id="device-integration">Device Integration<a class="headerlink" href="#device-integration" title="Permanent link">&para;</a></h1>
-<p><code>GET /api/v1/devices/catalog</code> lists 35 device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. <a href="../../api/devices/">Devices &amp; Hardware Integration</a> describes the statuses.</p>
+<p><code>GET /api/v1/devices/catalog</code> lists the device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. <a href="../../api/devices/">Devices &amp; Hardware Integration</a> describes the statuses.</p>
 <h2 id="device-status">Device status<a class="headerlink" href="#device-status" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -5445,8 +5467,8 @@
 <tbody>
 <tr>
 <td>Adapter implemented, unqualified</td>
-<td>OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit, Lab Streaming Layer streams</td>
-<td>A local installation with the device attached (BrainFlow USB dongle, Bluetooth or LAN; or local-network LSL outlet).</td>
+<td>OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S and Muse 2016 (each also via BLED112), Enophone, Neurosity Crown, g.tec Unicorn Hybrid Black, BrainBit (also via BLED112), Callibri Yellow (EEG, EMG, ECG), FreeEEG32, FreeEEG128, IronBCI32, NeuroPawn Knight and Knight IMU, Mentalab Explore and Explore+, Shimmer3 GSR+, Lab Streaming Layer streams</td>
+<td>A local installation with the device attached (BrainFlow over USB, a serial port, Bluetooth or LAN; or local-network LSL outlet).</td>
 </tr>
 <tr>
 <td>Adapter implemented, unqualified</td>
@@ -5460,8 +5482,33 @@
 </tr>
 <tr>
 <td>Not integrated</td>
+<td>Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000</td>
+<td><a href="../../api/devices/#replaying-synchroni-and-ob-recordings">Replay a local BrainFlow file</a> using its original board ID. Live connections are disabled.</td>
+</tr>
+<tr>
+<td>Not integrated</td>
+<td>EmotiBit</td>
+<td>You can replay saved files. Live connections require a fixed BrainFlow release.</td>
+</tr>
+<tr>
+<td>Not integrated</td>
 <td>Emotiv EPOC X and Insight</td>
 <td>Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence.</td>
+</tr>
+<tr>
+<td>Not integrated</td>
+<td>PiEEG</td>
+<td>The current BrainFlow driver loses the <a href="../../api/devices/#pieeg-voltage-polarity">polarity of the EEG voltages</a>.</td>
+</tr>
+<tr>
+<td>Not integrated</td>
+<td>ANT Neuro eego (14 amplifiers)</td>
+<td>Voltage and impedance share rows. BrainFlow 5.24.0 also repeats <a href="../../api/devices/#ant-neuro-eego-recordings">impedance row 55</a> for EE-215 and EE-225.</td>
+</tr>
+<tr>
+<td>Not integrated</td>
+<td>OYMotion gForcePro, gForceDual</td>
+<td>The Windows driver supplies raw counts that need a verified calibration to microvolts. The <a href="../../api/devices/#oymotion-gforce-recordings">gForceDual driver</a> also reads only part of a full packet.</td>
 </tr>
 <tr>
 <td>Not integrated</td>
@@ -5474,8 +5521,23 @@
 <td>The vendor's Bluetooth protocol is not published.</td>
 </tr>
 <tr>
+<td>Adapter implemented, unqualified</td>
+<td>Fitbit</td>
+<td>Once the operator configures Google Health, import saved readings under Settings → Integrations → Google Health with fresh Google OAuth consent. There is no live device stream. <a href="https://developers.google.com/health/about">Google closed Fitbit Web API and Fitbit OAuth on 2026-11-02</a>.</td>
+</tr>
+<tr>
+<td>Adapter implemented, unqualified</td>
+<td>Oura Ring, WHOOP Band, Withings</td>
+<td>In the built-in web app, open Settings → Integrations and select Oura, WHOOP or Withings. The operator must register each provider. Grant OAuth access and choose Sync readings after uploading to the vendor. <a href="../../api/wellness-tracker/">Saved readings</a> cannot drive live feedback.</td>
+</tr>
+<tr>
+<td>Adapter implemented, unqualified</td>
+<td>Polar H10 and Polar Verity Sense (cloud)</td>
+<td>After the operator registers an AccessLink v3 client, use Settings → Integrations → Polar in the built-in web app. Link before uploading exercises to Polar Flow. Sync imports saved sleep and exercise records. Use Web Bluetooth for live signals.</td>
+</tr>
+<tr>
 <td>Not integrated</td>
-<td>Oura, WHOOP, Fitbit, Garmin, Huawei Health, Withings, Polar (AccessLink), Dexcom, Terra</td>
+<td>Garmin, Huawei Health, Dexcom, Terra</td>
 <td>Vendor cloud access needs a developer application, partner approval or plan held by the operator.</td>
 </tr>
 <tr>
@@ -5490,7 +5552,67 @@
 </tr>
 </tbody>
 </table>
+<p>The Python <code>FitbitClient</code> keeps its <code>OAuthClient</code> base and credential container
+for compatibility. Its address and scope strings are empty. Even a saved
+token cannot enable requests. Sign-in, refresh and reads raise
+<code>ProviderIntegrationUnavailable</code> locally.</p>
 <p>The catalogue response is the authority: its <code>paths</code> carry the exact requirement for every device.</p>
+<h2 id="brainflow-recording-availability">BrainFlow recording availability<a class="headerlink" href="#brainflow-recording-availability" title="Permanent link">&para;</a></h2>
+<p>Of the 63 hardware IDs in BrainFlow 5.24.0, 28 have a local adapter and
+also accept files. Another 15 accept files only. The remaining 20 have
+neither path. These counts distinguish transports even when two IDs
+refer to the same physical model. No adapter has hardware qualification.</p>
+<p>Use the board ID in the acquisition log. The following IDs support
+<a href="../../api/devices/#replaying-a-recording">local file playback</a> only.</p>
+<table>
+<thead>
+<tr>
+<th>Original device</th>
+<th>Board ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenBCI Galea</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Ganglion WiFi, Cyton WiFi, Cyton Daisy WiFi</td>
+<td>4, 5, 6 respectively</td>
+</tr>
+<tr>
+<td>EmotiBit</td>
+<td>47</td>
+</tr>
+<tr>
+<td>NTL WiFi</td>
+<td>50</td>
+</tr>
+<tr>
+<td>AAVAA V3</td>
+<td>53</td>
+</tr>
+<tr>
+<td>Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000</td>
+<td>58 through 63 respectively</td>
+</tr>
+<tr>
+<td>BioListener</td>
+<td>64</td>
+</tr>
+<tr>
+<td>Muse S Athena</td>
+<td>67</td>
+</tr>
+</tbody>
+</table>
+<p>Playback requires an active biometric grant on a local runtime. Frames
+are marked as simulated. Use <code>DeviceOrchestrator.list_brainflow_recordings()</code>
+to check which files the installed SDK can read and why an ID is unavailable.
+When BrainFlow is missing or its version differs from 5.24.0, the inventory
+shows the required release for supported boards. Other boards retain their
+individual restrictions. Notion 1 and 2 and BrainAlive lack verified units. The other unavailable
+IDs are the 14 eego models, both gForce models and PiEEG.</p>
 <h2 id="connecting-a-device">Connecting a Device<a class="headerlink" href="#connecting-a-device" title="Permanent link">&para;</a></h2>
 <p>All requests need an account token.</p>
 <p><strong>Step 1 — Browse the catalogue:</strong></p>
@@ -5507,7 +5629,37 @@
 <span class="s1">    "allow_unqualified_device": true</span>
 <span class="s1">  }'</span>
 </code></pre></div>
-<p><code>serial_port</code> (Cyton) and <code>mac_address</code> are optional adapter settings. A device type without a local adapter answers 409 with its requirement.</p>
+<p>For Ganglion with firmware 3, select OpenBCI Ganglion (native BLE) and
+enter the Bluetooth MAC address exactly as the host displays it, including
+letter case. The four inputs default to EEG at 200 Hz. Assign each input
+to one measurement. Native capture starts with motion disabled. Use the
+separate Ganglion entry for the serial dongle or browser connection.</p>
+<p>Check the NeuroPawn firmware and sample rate before choosing a port.
+Select Knight for 21-byte packets or Knight IMU for 57-byte packets.
+Both require 125 Hz. If the firmware falls back to shorter packets, use
+Knight. A serial connection alone cannot confirm the format or rate.</p>
+<p>With biometric consent, connecting enables the eight EEG inputs at
+gain 12. The first ten seconds of data are discarded during setup.
+Verify the actual input settings separately. The motion sensor follows
+the recorder. Nine zeros together can mean the sensor is unavailable.</p>
+<p>For Mentalab Explore (4 or 8 inputs) and Explore+ (8 or 32), check the
+recorder settings before connecting. Enable all inputs at 250 Hz and pair
+the legacy classic Bluetooth interface with the local computer. Enter its
+MAC address. Explore Pro, BLE and USB are outside this adapter's scope.</p>
+<p>Confirm biometric consent and the unqualified device prompt. Each input
+starts as EEG. For a muscle or cardiac electrode, select EMG or ECG on
+that physical row. Reapply the assignment on each connection. The motion
+sensor follows the recorder wherever it is placed. Its temperature reading
+describes the device.</p>
+<p>For a Muse 2 or Muse S with a BLED112 dongle, choose <code>muse_2_bled</code> or
+<code>muse_s_bled</code> and supply the dongle's <code>serial_port</code>, for example <code>COM7</code>
+or <code>/dev/ttyACM0</code>. Keep only the intended headset discoverable. The
+dongle driver cannot select by <code>mac_address</code>. Use one Muse dongle connection
+per process. The default stream carries EEG and motion. Optical data is
+available when replaying recordings that include it.</p>
+<p>Other adapters may accept <code>serial_port</code> or <code>mac_address</code>, depending on
+the transport. A device type without a local adapter answers 409 with its
+requirement.</p>
 <p>Use <code>true</code> only when you intend to allow an unqualified device. Omit the flag or
 send <code>false</code> otherwise. Quoted values such as <code>"false"</code> are rejected by both
 the REST and WebSocket endpoints.</p>
@@ -5542,7 +5694,7 @@ the REST and WebSocket endpoints.</p>
 </code></pre></div>
 <p><code>synthetic_hr</code> accepts <code>hr_bpm</code>. Connections report <code>qualification: simulated_unqualified</code>. The source lets the pipeline run — EVS scoring, closed-loop adaptation and session grading — without hardware, but its results describe the generator, not a person.</p>
 <h2 id="hardware-v2-integration">Hardware v2 Integration<a class="headerlink" href="#hardware-v2-integration" title="Permanent link">&para;</a></h2>
-<p>The v2 hardware API (<code>/api/v1/hardwarev2/</code>) lists Oura, WHOOP, Apple Watch, Garmin and Polar with what each would need. None of them is integrated: connecting, readiness, recovery, Apple Watch complications and standalone sessions answer 501 and name the missing application, agreement or app.</p>
+<p>The v2 hardware API (<code>/api/v1/hardwarev2/</code>) lists Oura, WHOOP, Apple Watch, Garmin and Polar with what each would need. This API is separate from tracker imports. Its operations remain unavailable: connecting, readiness, recovery, Apple Watch complications and standalone sessions answer 501 and name the missing application, agreement or app.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Providers with their integration status and requirement</span>
 curl<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span>http://localhost:8000/api/v1/hardwarev2/providers
 
@@ -5571,7 +5723,7 @@ fluctara<span class="w"> </span>device-bench<span class="w"> </span>ladder
 <ul>
 <li><strong>BrainFlow</strong> (<code>pip install brainflow</code>) — required for EEG devices (Muse, OpenBCI, Neurosity, Emotiv, FocusCalm)</li>
 <li><strong>Bleak</strong> (<code>pip install bleak</code>) — required for BLE transport (Polar, Apollo Neuro)</li>
-<li><strong>httpx</strong> (<code>pip install httpx</code>) — required for cloud API integrations (Oura, WHOOP, Fitbit, etc.)</li>
+<li><strong>httpx</strong> (<code>pip install httpx</code>) — required for cloud API integrations (Google Health, Oura, WHOOP, Withings and Polar)</li>
 </ul>
 <p>Install all device dependencies:</p>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[devices]"</span>

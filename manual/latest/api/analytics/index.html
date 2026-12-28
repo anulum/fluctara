@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5774,6 +5774,11 @@ uses the newest 100 records in storage order.</p>
 process memory. Restarting the process clears them. The <code>all_time</code> window
 covers every retained session. Other windows cover the last 1, 7, 30, 90
 or 365 days.</p>
+<p>Only operators can read <code>GET /api/v3/analytics/status</code>. It reports the number
+of accounts with sessions, retained sessions and goals across all accounts
+in the serving process. The route returns HTTP 401 without authentication
+and HTTP 403 for other signed-in accounts. Each account can still read its
+own history at <code>GET /api/v3/analytics/sessions/history/{user_id}</code>.</p>
 <p>Send <code>started_at</code> and <code>ended_at</code> to <code>POST /api/v3/analytics/sessions/record</code>.
 The service treats timestamps without offsets as UTC and converts explicit
 offsets to UTC. An end before the start returns 422. Active duration is a

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5697,12 +5697,17 @@ Fluctara — Configuration guide
 <tr>
 <td><code>FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS</code></td>
 <td>10 req/300s per client</td>
-<td>Shared by guest checkout creation, form checkout, and recovery</td>
+<td>Shared by guest checkout creation, form checkout and recovery</td>
 </tr>
 <tr>
 <td><code>FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS</code></td>
 <td>100 req/300s per process</td>
 <td>Aggregate guest checkout and recovery budget</td>
+</tr>
+<tr>
+<td>Withdrawal form</td>
+<td>60 req/300s per client</td>
+<td>Fixed; no budget is shared with purchases or other clients</td>
 </tr>
 <tr>
 <td><code>FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS</code></td>

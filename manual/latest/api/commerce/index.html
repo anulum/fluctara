@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -8133,7 +8133,7 @@
 
         <p>One verified provider refund smaller than the order total.</p>
 <p>The refund is recorded in the order's audit chain and changes no order, payment or
-entitlement state: whether a partial refund also ends access has not been decided.</p>
+entitlement state: only a full refund ends access (decided on 2026-12-25).</p>
 
 
 
@@ -8163,7 +8163,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="w">    </span><span class="sd">"""One verified provider refund smaller than the order total.</span>
 
 <span class="sd">    The refund is recorded in the order's audit chain and changes no order, payment or</span>
-<span class="sd">    entitlement state: whether a partial refund also ends access has not been decided.</span>
+<span class="sd">    entitlement state: only a full refund ends access (decided on 2026-12-25).</span>
 <span class="sd">    """</span>
 
     <span class="n">event_id</span><span class="p">:</span> <span class="n">Identifier</span>
@@ -9527,8 +9527,8 @@ entitlement state: whether a partial refund also ends access has not been decide
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">48</span>
-<span class="normal">49</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceConflictError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">50</span>
+<span class="normal">51</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceConflictError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Idempotency, identity, concurrency, or claim conflict."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -9565,8 +9565,8 @@ entitlement state: whether a partial refund also ends access has not been decide
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">44</span>
-<span class="normal">45</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceNotFoundError</span><span class="p">(</span><span class="ne">LookupError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">46</span>
+<span class="normal">47</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceNotFoundError</span><span class="p">(</span><span class="ne">LookupError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A commerce object is absent or outside the caller's scope."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -9603,8 +9603,8 @@ entitlement state: whether a partial refund also ends access has not been decide
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">52</span>
-<span class="normal">53</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceTransitionError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">54</span>
+<span class="normal">55</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceTransitionError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A requested state transition is invalid or unsafe."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -10181,7 +10181,12 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="normal">624</span>
 <span class="normal">625</span>
 <span class="normal">626</span>
-<span class="normal">627</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceStore</span><span class="p">(</span><span class="n">CommerceGrantStore</span><span class="p">):</span>
+<span class="normal">627</span>
+<span class="normal">628</span>
+<span class="normal">629</span>
+<span class="normal">630</span>
+<span class="normal">631</span>
+<span class="normal">632</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceStore</span><span class="p">(</span><span class="n">CommerceGrantStore</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Owner-scoped commerce authority with append-only mutation evidence."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">create_order</span><span class="p">(</span>
@@ -10196,7 +10201,7 @@ entitlement state: whether a partial refund also ends access has not been decide
         <span class="n">action</span> <span class="o">=</span> <span class="s2">"order.create"</span>
         <span class="n">replay_input</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"purchaser_user_id"</span><span class="p">:</span> <span class="n">purchaser_user_id</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">:</span> <span class="n">request</span><span class="p">}</span>
         <span class="n">token</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_token</span><span class="p">(</span><span class="s2">"order-claim"</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">)</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">):</span>
             <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span>
                 <span class="n">merchant_id</span><span class="p">,</span>
                 <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">,</span>
@@ -10260,7 +10265,7 @@ entitlement state: whether a partial refund also ends access has not been decide
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderView</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Open one attempt without contacting or naming a provider."""</span>
         <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"payment-attempt.create:</span><span class="si">{</span><span class="n">order_id</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
             <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">OrderView</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">replay</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">replay</span>
@@ -10322,7 +10327,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="w">        </span><span class="sd">"""Apply one verified event with duplicate and stale-order protection."""</span>
         <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"provider:</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">event_id</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"payment-event:</span><span class="si">{</span><span class="n">attempt_id</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
             <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">OrderView</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">replay</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">replay</span>
@@ -10409,7 +10414,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 
 <span class="sd">        The refund joins the order's audit chain as ``payment.partial_refund`` under the</span>
 <span class="sd">        provider's event id; the order, its payment attempt and its entitlement stay as</span>
-<span class="sd">        they are, because whether a partial refund ends access has not been decided. The</span>
+<span class="sd">        they are, because only a full refund ends access (decided on 2026-12-25). The</span>
 <span class="sd">        same provider event recorded again returns the same view.</span>
 
 <span class="sd">        Parameters</span>
@@ -10442,7 +10447,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="sd">        """</span>
         <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"provider:</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">event_id</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"partial-refund:</span><span class="si">{</span><span class="n">order_id</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
             <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">OrderView</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">replay</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">replay</span>
@@ -10468,7 +10473,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="w">        </span><span class="sd">"""Consume a digest-only guest or gift claim and bind the account once."""</span>
         <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"order.claim:</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">order_id</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">replay_input</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"user_id"</span><span class="p">:</span> <span class="n">user_id</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">:</span> <span class="n">request</span><span class="p">}</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
             <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span>
                 <span class="n">merchant_id</span><span class="p">,</span>
                 <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">,</span>
@@ -10523,6 +10528,7 @@ entitlement state: whether a partial refund also ends access has not been decide
             <span class="k">return</span> <span class="n">view</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_saleable_sku</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sku_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ProgrammeSku</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Check that the selected SKU can be sold and digital content can be delivered."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">ProgrammeSkuRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -10563,6 +10569,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_is_deliverable_asset</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">ProgrammeAssetRecord</span><span class="p">,</span> <span class="n">sku</span><span class="p">:</span> <span class="n">ProgrammeSku</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Match a master or encoded asset to the SKU’s programme and version."""</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">asset</span> <span class="o">=</span> <span class="n">ProgrammeAsset</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">asset_json</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">ValidationError</span><span class="p">:</span>
@@ -10583,6 +10590,7 @@ entitlement state: whether a partial refund also ends access has not been decide
         <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
         <span class="n">entitlement_row</span><span class="p">:</span> <span class="n">CommerceEntitlementRecord</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Apply a payment transition to the order and any affected entitlement."""</span>
         <span class="k">if</span> <span class="n">entitlement_row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">target</span> <span class="ow">in</span> <span class="p">{</span>
             <span class="n">PaymentState</span><span class="o">.</span><span class="n">PENDING</span><span class="p">,</span>
             <span class="n">PaymentState</span><span class="o">.</span><span class="n">AUTHORISED</span><span class="p">,</span>
@@ -10689,6 +10697,7 @@ entitlement state: whether a partial refund also ends access has not been decide
         <span class="n">state</span><span class="p">:</span> <span class="n">EntitlementState</span><span class="p">,</span>
         <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entitlement</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Update the entitlement and its grants without downgrading a revocation to suspension."""</span>
         <span class="n">entitlement</span> <span class="o">=</span> <span class="n">Entitlement</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">state</span> <span class="ow">is</span> <span class="n">EntitlementState</span><span class="o">.</span><span class="n">REVOKED</span> <span class="ow">and</span> <span class="n">state</span> <span class="ow">is</span> <span class="n">EntitlementState</span><span class="o">.</span><span class="n">SUSPENDED</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">entitlement</span>
@@ -10705,6 +10714,7 @@ entitlement state: whether a partial refund also ends access has not been decide
         <span class="k">return</span> <span class="n">entitlement</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_has_active_payment_attempt</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Check whether the order has a payment attempt in an active state."""</span>
         <span class="n">rows</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommercePaymentAttemptRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -10833,7 +10843,7 @@ entitlement state: whether a partial refund also ends access has not been decide
     <span class="n">action</span> <span class="o">=</span> <span class="s2">"order.create"</span>
     <span class="n">replay_input</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"purchaser_user_id"</span><span class="p">:</span> <span class="n">purchaser_user_id</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">:</span> <span class="n">request</span><span class="p">}</span>
     <span class="n">token</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_token</span><span class="p">(</span><span class="s2">"order-claim"</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">)</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">):</span>
         <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span>
             <span class="n">merchant_id</span><span class="p">,</span>
             <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">,</span>
@@ -10978,7 +10988,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderView</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Open one attempt without contacting or naming a provider."""</span>
     <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"payment-attempt.create:</span><span class="si">{</span><span class="n">order_id</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
         <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">OrderView</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">replay</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">replay</span>
@@ -11148,7 +11158,7 @@ entitlement state: whether a partial refund also ends access has not been decide
 <span class="w">    </span><span class="sd">"""Apply one verified event with duplicate and stale-order protection."""</span>
     <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"provider:</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">event_id</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"payment-event:</span><span class="si">{</span><span class="n">attempt_id</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
         <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">OrderView</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">replay</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">replay</span>
@@ -11245,7 +11255,7 @@ entitlement state: whether a partial refund also ends access has not been decide
         <p>Record a provider refund smaller than the order total without any state change.</p>
 <p>The refund joins the order's audit chain as <code>payment.partial_refund</code> under the
 provider's event id; the order, its payment attempt and its entitlement stay as
-they are, because whether a partial refund ends access has not been decided. The
+they are, because only a full refund ends access (decided on 2026-12-25). The
 same provider event recorded again returns the same view.</p>
 
 
@@ -11458,7 +11468,7 @@ another command.</p>
 
 <span class="sd">    The refund joins the order's audit chain as ``payment.partial_refund`` under the</span>
 <span class="sd">    provider's event id; the order, its payment attempt and its entitlement stay as</span>
-<span class="sd">    they are, because whether a partial refund ends access has not been decided. The</span>
+<span class="sd">    they are, because only a full refund ends access (decided on 2026-12-25). The</span>
 <span class="sd">    same provider event recorded again returns the same view.</span>
 
 <span class="sd">    Parameters</span>
@@ -11491,7 +11501,7 @@ another command.</p>
 <span class="sd">    """</span>
     <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"provider:</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">event_id</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"partial-refund:</span><span class="si">{</span><span class="n">order_id</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
         <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">OrderView</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">replay</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">replay</span>
@@ -11596,7 +11606,7 @@ another command.</p>
 <span class="w">    </span><span class="sd">"""Consume a digest-only guest or gift claim and bind the account once."""</span>
     <span class="n">action</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"order.claim:</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">order_id</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">replay_input</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"user_id"</span><span class="p">:</span> <span class="n">user_id</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">:</span> <span class="n">request</span><span class="p">}</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
         <span class="n">replay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span>
             <span class="n">merchant_id</span><span class="p">,</span>
             <span class="n">request</span><span class="o">.</span><span class="n">idempotency_key</span><span class="p">,</span>
@@ -12004,7 +12014,8 @@ another command.</p>
 <span class="normal">307</span>
 <span class="normal">308</span>
 <span class="normal">309</span>
-<span class="normal">310</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceGrantStore</span><span class="p">(</span><span class="n">CommercePersistence</span><span class="p">):</span>
+<span class="normal">310</span>
+<span class="normal">311</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceGrantStore</span><span class="p">(</span><span class="n">CommercePersistence</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Serialised entitlement revocation and least-privilege grant operations."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">revoke_entitlement</span><span class="p">(</span>
@@ -12022,7 +12033,7 @@ another command.</p>
         <span class="n">entitlement</span> <span class="o">=</span> <span class="n">Entitlement</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_entitlement_row</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">)</span><span class="o">.</span><span class="n">snapshot_json</span>
         <span class="p">)</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_revoke_entitlement_locked</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_revoke_entitlement_locked</span><span class="p">(</span>
@@ -12093,7 +12104,7 @@ another command.</p>
         <span class="n">entitlement</span> <span class="o">=</span> <span class="n">Entitlement</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_entitlement_row</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">entitlement_id</span><span class="p">)</span><span class="o">.</span><span class="n">snapshot_json</span>
         <span class="p">)</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_issue_download_grant_locked</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_issue_download_grant_locked</span><span class="p">(</span>
@@ -12185,7 +12196,7 @@ another command.</p>
             <span class="k">return</span> <span class="n">replay</span>
         <span class="n">digest</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secret_digest</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">secret</span><span class="p">)</span>
         <span class="n">order_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_grant_order_id</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">digest</span><span class="p">)</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_redeem_download_grant_locked</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_redeem_download_grant_locked</span><span class="p">(</span>
@@ -12264,6 +12275,7 @@ another command.</p>
         <span class="k">return</span> <span class="n">result</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_revoke_grants</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Revoke applicable download grants for the merchant’s entitlement."""</span>
         <span class="n">rows</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceDownloadGrantRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -12341,7 +12353,7 @@ another command.</p>
     <span class="n">entitlement</span> <span class="o">=</span> <span class="n">Entitlement</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_entitlement_row</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">)</span><span class="o">.</span><span class="n">snapshot_json</span>
     <span class="p">)</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_revoke_entitlement_locked</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -12412,7 +12424,7 @@ another command.</p>
     <span class="n">entitlement</span> <span class="o">=</span> <span class="n">Entitlement</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_entitlement_row</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">entitlement_id</span><span class="p">)</span><span class="o">.</span><span class="n">snapshot_json</span>
     <span class="p">)</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">order_id</span><span class="p">):</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_issue_download_grant_locked</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -12479,7 +12491,7 @@ another command.</p>
         <span class="k">return</span> <span class="n">replay</span>
     <span class="n">digest</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secret_digest</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">secret</span><span class="p">)</span>
     <span class="n">order_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_grant_order_id</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">digest</span><span class="p">)</span>
-    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+    <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_change</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_redeem_download_grant_locked</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -12565,8 +12577,8 @@ another command.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">44</span>
-<span class="normal">45</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceNotFoundError</span><span class="p">(</span><span class="ne">LookupError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">46</span>
+<span class="normal">47</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceNotFoundError</span><span class="p">(</span><span class="ne">LookupError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A commerce object is absent or outside the caller's scope."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -12603,8 +12615,8 @@ another command.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">48</span>
-<span class="normal">49</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceConflictError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">50</span>
+<span class="normal">51</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceConflictError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Idempotency, identity, concurrency, or claim conflict."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -12641,8 +12653,8 @@ another command.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">52</span>
-<span class="normal">53</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceTransitionError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">54</span>
+<span class="normal">55</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommerceTransitionError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A requested state transition is invalid or unsafe."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -12677,10 +12689,7 @@ another command.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 63</span>
-<span class="normal"> 64</span>
-<span class="normal"> 65</span>
-<span class="normal"> 66</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 66</span>
 <span class="normal"> 67</span>
 <span class="normal"> 68</span>
 <span class="normal"> 69</span>
@@ -13047,11 +13056,26 @@ another command.</p>
 <span class="normal">430</span>
 <span class="normal">431</span>
 <span class="normal">432</span>
-<span class="normal">433</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommercePersistence</span><span class="p">:</span>
+<span class="normal">433</span>
+<span class="normal">434</span>
+<span class="normal">435</span>
+<span class="normal">436</span>
+<span class="normal">437</span>
+<span class="normal">438</span>
+<span class="normal">439</span>
+<span class="normal">440</span>
+<span class="normal">441</span>
+<span class="normal">442</span>
+<span class="normal">443</span>
+<span class="normal">444</span>
+<span class="normal">445</span>
+<span class="normal">446</span>
+<span class="normal">447</span>
+<span class="normal">448</span>
+<span class="normal">449</span>
+<span class="normal">450</span>
+<span class="normal">451</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CommercePersistence</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Shared transactional persistence for one-time commerce operations."""</span>
-
-    <span class="n">_LOCK_COUNT</span> <span class="o">=</span> <span class="mi">64</span>
-    <span class="n">_locks</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">_LOCK_COUNT</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
@@ -13084,8 +13108,9 @@ another command.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">_token_key</span> <span class="o">=</span> <span class="n">token_key</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_now</span> <span class="o">=</span> <span class="n">now</span> <span class="ow">or</span> <span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">))</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_lock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">:</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_locks</span><span class="p">[</span><span class="nb">hash</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">merchant_id</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">identity</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">_LOCK_COUNT</span><span class="p">]</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_change</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractContextManager</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Open a transaction in which no other worker changes the same record."""</span>
+        <span class="k">return</span> <span class="n">order_transaction</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">merchant_id</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">identity</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">list_orders</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">OrderView</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""List purchased or claimed orders visible to one account."""</span>
@@ -13127,6 +13152,7 @@ another command.</p>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_view</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderView</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Assemble an order view with payment attempts, entitlements, grants and event history."""</span>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_order_row</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">)</span><span class="o">.</span><span class="n">snapshot_json</span><span class="p">)</span>
         <span class="n">attempts</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
             <span class="n">PaymentAttempt</span><span class="o">.</span><span class="n">model_validate_json</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span><span class="p">)</span>
@@ -13185,6 +13211,7 @@ another command.</p>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_order_row</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CommerceOrderRecord</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Require an order row under the specified merchant."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceOrderRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -13200,6 +13227,7 @@ another command.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">_attempt_row</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">attempt_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CommercePaymentAttemptRecord</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Require a payment attempt within the requested order."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommercePaymentAttemptRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -13214,6 +13242,7 @@ another command.</p>
         <span class="k">return</span> <span class="n">row</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_entitlement_row</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entitlement_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CommerceEntitlementRecord</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Require the merchant’s entitlement record or raise a lookup error."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceEntitlementRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -13229,6 +13258,7 @@ another command.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">_entitlement_for_order</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CommerceEntitlementRecord</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Find the entitlement associated with a merchant’s order, if any."""</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceEntitlementRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -13239,6 +13269,7 @@ another command.</p>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_grant_order_id</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">digest</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Trace a download grant through its entitlement to the originating order."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceDownloadGrantRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -13265,6 +13296,7 @@ another command.</p>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_save_order</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">CommerceOrderRecord</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="n">Order</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Advance the order revision and store its updated snapshot and timestamp."""</span>
         <span class="n">updated</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"revision"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">revision</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"updated_at"</span><span class="p">:</span> <span class="n">now</span><span class="p">})</span>
         <span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span> <span class="o">=</span> <span class="n">updated</span><span class="o">.</span><span class="n">model_dump_json</span><span class="p">()</span>
         <span class="n">row</span><span class="o">.</span><span class="n">revision</span> <span class="o">=</span> <span class="n">updated</span><span class="o">.</span><span class="n">revision</span>
@@ -13274,6 +13306,7 @@ another command.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">_save_entitlement</span><span class="p">(</span>
         <span class="n">row</span><span class="p">:</span> <span class="n">CommerceEntitlementRecord</span><span class="p">,</span> <span class="n">entitlement</span><span class="p">:</span> <span class="n">Entitlement</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Copy the entitlement subject, snapshot and revision into the persistence row."""</span>
         <span class="n">row</span><span class="o">.</span><span class="n">subject_user_id</span> <span class="o">=</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">subject_user_id</span>
         <span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span> <span class="o">=</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">model_dump_json</span><span class="p">()</span>
         <span class="n">row</span><span class="o">.</span><span class="n">revision</span> <span class="o">=</span> <span class="n">entitlement</span><span class="o">.</span><span class="n">revision</span>
@@ -13281,6 +13314,7 @@ another command.</p>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_save_grant</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">CommerceDownloadGrantRecord</span><span class="p">,</span> <span class="n">grant</span><span class="p">:</span> <span class="n">DownloadGrant</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refresh the grant timestamp and snapshot and advance the row revision."""</span>
         <span class="n">updated</span> <span class="o">=</span> <span class="n">grant</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"updated_at"</span><span class="p">:</span> <span class="n">now</span><span class="p">})</span>
         <span class="n">row</span><span class="o">.</span><span class="n">snapshot_json</span> <span class="o">=</span> <span class="n">updated</span><span class="o">.</span><span class="n">model_dump_json</span><span class="p">()</span>
         <span class="n">row</span><span class="o">.</span><span class="n">revision</span> <span class="o">+=</span> <span class="mi">1</span>
@@ -13297,6 +13331,7 @@ another command.</p>
         <span class="n">event_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">occurred_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Append an audit event linked to the preceding event by its digest."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">no_autoflush</span><span class="p">:</span>
             <span class="n">previous</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceEventRecord</span><span class="p">)</span>
@@ -13338,6 +13373,7 @@ another command.</p>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_event</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">CommerceEventRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CommerceEvent</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Reconstruct a commerce event with its sequence and digest chain."""</span>
         <span class="k">return</span> <span class="n">CommerceEvent</span><span class="p">(</span>
             <span class="n">sequence</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">sequence</span><span class="p">,</span>
             <span class="n">event_id</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">event_id</span><span class="p">,</span>
@@ -13359,6 +13395,7 @@ another command.</p>
         <span class="n">request</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span>
         <span class="n">response_type</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">_ModelT</span><span class="p">],</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_ModelT</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Replay the saved response only if the action and request digest match the key."""</span>
         <span class="n">row</span> <span class="o">=</span> <span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">CommerceReplayRecord</span><span class="p">)</span>
             <span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -13382,6 +13419,7 @@ another command.</p>
         <span class="n">request</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span>
         <span class="n">response</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Stage the request identity and serialised response for idempotent replay."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
             <span class="n">CommerceReplayRecord</span><span class="p">(</span>
                 <span class="n">merchant_id</span><span class="o">=</span><span class="n">merchant_id</span><span class="p">,</span>
@@ -13394,6 +13432,7 @@ another command.</p>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_token</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">purpose</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Derive a URL-safe token for a specific purpose, merchant and idempotency key."""</span>
         <span class="n">digest</span> <span class="o">=</span> <span class="n">hmac</span><span class="o">.</span><span class="n">new</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_token_key</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">purpose</span><span class="si">}</span><span class="se">\x00</span><span class="si">{</span><span class="n">merchant_id</span><span class="si">}</span><span class="se">\x00</span><span class="si">{</span><span class="n">idempotency_key</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span>
@@ -13403,9 +13442,11 @@ another command.</p>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_secret_digest</span><span class="p">(</span><span class="n">secret</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the SHA-256 digest of a commerce secret."""</span>
         <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">secret</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Commit the transaction and roll back integrity failures as commerce conflicts."""</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
         <span class="k">except</span> <span class="n">IntegrityError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
@@ -13413,6 +13454,7 @@ another command.</p>
             <span class="k">raise</span> <span class="n">CommerceConflictError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_flush</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Flush pending rows and roll back integrity failures as commerce conflicts."""</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_db</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
         <span class="k">except</span> <span class="n">IntegrityError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
@@ -13622,8 +13664,7 @@ another command.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">103</span>
-<span class="normal">104</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">104</span>
 <span class="normal">105</span>
 <span class="normal">106</span>
 <span class="normal">107</span>
@@ -13642,7 +13683,8 @@ another command.</p>
 <span class="normal">120</span>
 <span class="normal">121</span>
 <span class="normal">122</span>
-<span class="normal">123</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list_orders</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">OrderView</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="normal">123</span>
+<span class="normal">124</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list_orders</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">OrderView</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""List purchased or claimed orders visible to one account."""</span>
     <span class="n">direct</span> <span class="o">=</span> <span class="p">{</span>
         <span class="n">row</span><span class="o">.</span><span class="n">order_id</span>
@@ -13687,8 +13729,7 @@ another command.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/commerce/persistence.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">125</span>
-<span class="normal">126</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">126</span>
 <span class="normal">127</span>
 <span class="normal">128</span>
 <span class="normal">129</span>
@@ -13702,7 +13743,8 @@ another command.</p>
 <span class="normal">137</span>
 <span class="normal">138</span>
 <span class="normal">139</span>
-<span class="normal">140</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderView</span><span class="p">:</span>
+<span class="normal">140</span>
+<span class="normal">141</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">merchant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderView</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read one order only when the account purchased or claimed it."""</span>
     <span class="n">row</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_order_row</span><span class="p">(</span><span class="n">merchant_id</span><span class="p">,</span> <span class="n">order_id</span><span class="p">)</span>
     <span class="n">claimed</span> <span class="o">=</span> <span class="p">(</span>

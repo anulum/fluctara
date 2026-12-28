@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5609,15 +5609,40 @@
 <span class="p">}</span>
 </code></pre></div>
 <p>Each purpose in <code>/registry</code> carries its own <code>notice_version</code>. A decision is current only under the version of its purpose: when the notice of one purpose is revised, decisions for the other purposes stay in force and only that purpose must be decided again. A request that names an earlier version is refused with <code>409</code>; a request that omits <code>notice_version</code> is recorded under the purpose's current version. <code>GET /consent</code> lists each decision with the <code>notice_version</code> it was recorded under and the purpose's <code>current_notice_version</code>; a decision taken under an earlier notice has the state <code>missing</code>. A <code>403</code> refusal with the code <code>privacy_choice_required</code> names the purpose's <code>notice_version</code> beside the <code>registry_version</code>.</p>
-<p>When a refusal or withdrawal returns <code>503</code> with the message
-<code>Consent cleanup is incomplete. Please retry the request.</code>, the decision
-has already been recorded if a grant was active. Retry
-<code>POST /consent/withdraw/{purpose}</code> to repeat the cleanup. The response
-<code>withdrawn</code> says whether an active grant changed on this request.
-A successful retry can return <code>false</code> after clearing the remaining data.
+<p>A refusal or withdrawal of <code>PUR-BIOMETRIC</code>, <code>PUR-COGNITIVE</code> or <code>PUR-DEVICE</code>
+records the decision and any outstanding removal together in <code>rights.db</code>.
+The pending entry holds the account, purpose and request time. It is internal
+to recovery, is excluded from exports and leaves with account erasure.
 Biometric stores are tried independently. Cognitive results are deleted
 under their own purpose. Device withdrawal attempts both HTTP and WebSocket
 disconnections.</p>
+<p>While removal is pending, affected reads and exports return <code>503</code> with
+<code>detail.code</code> set to <code>consent_cleanup_pending</code> and <code>Retry-After: 15</code>.
+The same protection applies if the journal cannot be read. Affected socket
+connections are refused. In a group room the other members see neither the
+score that is to be removed nor an average that covers it. Other accounts and
+unrelated controls remain available.
+The server retries on startup and every 15 seconds. A new grant first retries
+the removal. If the retry fails, the decision stays denied and the grant
+request returns <code>503</code>. No separate acknowledgement is required.
+<code>POST /consent/withdraw/{purpose}</code> also retries removal. Its <code>withdrawn</code> field
+reports whether an active grant changed in that request. A successful retry
+can therefore return <code>false</code>.</p>
+<p>A withdrawal erases at once. It then waits for requests and socket messages
+that the choice had already admitted and erases what they have stored meanwhile.
+The wait ends after ten seconds. If an admitted request is still running, the
+server returns <code>503</code> and retains the pending entry. The admission register
+covers one server process. Servers sharing the same local journal and lock
+directory serialise retries with grants, but that does not coordinate in-flight
+readings across processes. Keep a single application worker.</p>
+<p>A reading that is already on its way when the choice changes is checked
+again just before it is stored. If the choice was withdrawn in between,
+the answer is <code>403</code> with the reason <code>withdrawn</code>. If it was withdrawn and
+given again, the reason is <code>choice_changed</code>, and a new submission is
+needed. Renewing the choice without a withdrawal changes nothing. This
+holds for tracker reports, for outcomes under <code>/api/v1/data/outcomes</code>, for
+sessions under <code>/api/v1/analytics/sessions/record</code> and for the synchrony
+of sessions under <code>/api/v3/scip/sessions/{session_id}/record</code>.</p>
 <p>Clients must obtain purpose identifiers and each purpose's notice version from <code>/registry</code>. Idempotency keys are opaque identifiers of 1--128 characters using letters, digits, <code>.</code>, <code>_</code>, <code>:</code>, or <code>-</code>; do not place names, email addresses, tokens, or health data in them.</p>
 <h3 id="receipts-and-exceptional-states">Receipts and Exceptional States<a class="headerlink" href="#receipts-and-exceptional-states" title="Permanent link">&para;</a></h3>
 <p>Receipts contain component status, controlled reason codes, schema/registry versions, timestamps, and digests. They deliberately exclude personal values. An access or portability replay returns HTTP 409 if a component can no longer reproduce the original artefact digest.</p>

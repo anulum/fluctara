@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5415,6 +5415,16 @@ in English and Slovak. It keeps your reported sleep stages, dream notes and
 preferred civil times together. Your saved records belong to your signed-in
 account. Changing account clears the private page and its unfinished local
 drafts; another account cannot select your documents.</p>
+<p>Open <strong>Privacy &amp; data</strong> to review biometric consent. The upgrade preserves
+earlier reports. Without consent the journal hides them. If you grant
+consent, select <strong>Read saved data</strong> to see your saved reports.
+You can still set clock preferences and manage learning plans without
+granting consent.</p>
+<p>Declining or withdrawing consent now removes your saved nights, dreams
+and morning notes, including reported interruptions. This also applies
+to reports saved before the upgrade. A later grant cannot restore them.
+Clock settings and learning plans stay available. A downloaded copy stays
+on your device until you delete it.</p>
 <h2 id="create-and-finish-a-reported-sleep-record">Create and finish a reported sleep record<a class="headerlink" href="#create-and-finish-a-reported-sleep-record" title="Permanent link">&para;</a></h2>
 <p>Choose a target label and select <strong>Create sleep record</strong>. The labels Awake,
 N1, N2, N3 and REM describe what you report. They do not represent detection.
@@ -5479,11 +5489,12 @@ conflict.</p>
 <p><strong>Download loaded journal JSON</strong> creates a private file from the currently
 loaded, admitted data. Each list contains at most the newest 100 records.
 The file includes those sleep and dream records, saved preferences, declared
-catalogue, account identifier, schema version and record limit. It does not
-claim to be an account-wide export. The download is unavailable while a request
-is pending, a read has failed or an uncertain write has not been resolved.</p>
+catalogue, account identifier, schema version and record limit. The button
+is available only with biometric consent. A pending request, failed read
+or unresolved write also blocks the download.</p>
 <p>Use the page's <strong>Privacy &amp; data</strong> link for the existing account-wide export
-or erasure workflow. Saved narrative fields use the existing sealed account
+or erasure workflow. These include any older records hidden from the journal.
+Saved narrative fields use the existing sealed account
 store. The journal creates no second browser database or private cache.
 Older records retain their unknown fields and <strong>Legacy data with unknown
 origin</strong> labels; new reports identify their own source without relabelling

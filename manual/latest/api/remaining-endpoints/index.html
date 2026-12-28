@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5799,6 +5799,10 @@
 <p>This page covers API endpoints for domains not detailed in their own reference pages. All follow the same REST conventions: JSON request/response, Pydantic validation, <code>/api/v1/</code> prefix.</p>
 <p>The list routes of <code>/api/v1/expansion/sessions</code>, <code>/api/v1/immersive/sessions</code>, <code>/api/v1/knowledge/search</code> (query and body; in the body a JSON boolean is refused), <code>/api/v1/protocolgen/blueprints</code> and <code>/outcomes</code>, <code>/api/v1/voiceai/voice/history</code> and <code>/api/v2/closedloop/history/adaptations</code> and <code>/signatures</code> take <code>limit</code> 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for <code>0</code> or drop items for a negative value, and on a database-backed store <code>-1</code> read every row.</p>
 <h2 id="body-atlas-catalogue">Body atlas catalogue<a class="headerlink" href="#body-atlas-catalogue" title="Permanent link">&para;</a></h2>
+<p>The symbolic reference at <code>/body-atlas</code> uses <code>evidence_class</code> on each
+chakra (<code>esoteric_tradition</code>) and meridian (<code>cultural_tradition</code>).
+The app selects the window using the saved time zone or, if absent, the
+browser clock. It sends no body readings and offers no personal advice.</p>
 <p>Both <code>/api/v1/atlas</code> and <code>/api/v1/body-atlas</code> serve the same authenticated
 catalogue. These are traditional reference labels for browsing.</p>
 <ul>
@@ -6190,6 +6194,7 @@ Existing saved plans keep their original durations.</p>
 </table>
 <p><strong>Hemodynamics.</strong> <code>/analyze/hemodynamics</code> converts two-wavelength intensity changes to ΔHbO, ΔHbR and ΔHbT (µM) with the modified Beer-Lambert law: ΔOD = −log₁₀(I/I₀) and Prahl's decadic molar extinction coefficients (omlc.org, cm⁻¹/M ÷ 1000) at 660, 695 (interpolated), 730, 760, 830, 850 and 940 nm — every wavelength of the supported devices, listed by <code>/wavelengths</code> as <code>supported_wavelengths_nm</code>. Another wavelength returns <code>error: unsupported_wavelength</code> rather than a guessed coefficient. <code>coe</code> is the cerebral oxygen exchange of Kato (2004), (ΔHbR − ΔHbO)/√2 in µM. Neurofeedback protocols that train a decrease (<code>stress_reduction</code>: HbR; <code>relaxation</code>: HbT) count a fall below the baseline as success; feedback reports <code>target_direction</code>. Until 2026-11-19 the 660, 695, 730 and 830 nm devices used guessed coefficients (660 nm HbO 4.4× too high), optical density used a natural logarithm, <code>coe</code> was ΔHbO/ΔHbT (unbounded as ΔHbT approached 0), and decrease protocols rewarded a rise.</p>
 <p><strong>Biometric choice.</strong> <code>/session/start</code>, <code>/training/start</code> and <code>/training/{id}/feedback</code> record brain readings, so they need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</code>). Withdrawing <code>PUR-BIOMETRIC</code> deletes the account's recording sessions and neurofeedback trainings (<code>RET-BIOMETRIC</code>); connected-device records are equipment and stay. Until 2026-11-19 these routes stored readings without checking the choice and kept them after a withdrawal. <code>POST /analyze/hemodynamics</code> and <code>POST /analyze/signal-quality</code> analyse supplied intensities and keep nothing, but the intensities are brain readings too, so they need the same choice (since 2026-11-21); their <code>GET</code> forms analyse a fixed example and stay open. <code>POST /mapping/activation</code> and <code>POST /mapping/heatmap</code> map supplied values that may be brain readings and keep nothing, so they need the same choice too (owner decision 2026-12-16); their <code>GET</code> forms map a fixed example and stay open.</p>
+<p><code>POST /api/v1/fnirs/analyze/activation</code> compares baseline and current readings. <code>POST /api/v1/fnirs/analyze/laterality</code> compares left and right readings. Both require <code>PUR-BIOMETRIC</code> even though they store no readings. Their <code>GET</code> examples use fixed values and remain available without a grant.</p>
 <h2 id="wellness-values">Wellness Values<a class="headerlink" href="#wellness-values" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/wellnessai.py</code> <strong>Prefix:</strong> <code>/api/v1/wellnessai</code> — 22 endpoints</p>
 <p><strong>Consent and withdrawal.</strong> Both versions require the signed-in account's explicit <code>PUR-BIOMETRIC</code> choice to record individual or batched ratings, read history, or derive a dashboard, summary, trend, pattern, trajectory or quick action from saved points. This includes the v1 path aliases. Supplying personal features, indicators, current state or preference data also requires a grant. A refused request returns HTTP 403 with <code>privacy_choice_required</code>. Catalogues, calculations with no personal values or saved history, and the refusal to score a crisis remain available without this choice.</p>
@@ -6319,6 +6324,13 @@ Existing saved plans keep their original durations.</p>
 <h2 id="therapy">Therapy<a class="headerlink" href="#therapy" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/therapy.py</code> <strong>Prefix:</strong> <code>/api/v1/therapy</code> — 24 endpoints</p>
 <p>Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.</p>
+<p><strong>Therapy status.</strong> <code>GET /api/v3/therapy/status</code> counts only the signed-in
+account's open sessions (<code>active_sessions</code>) and stored profile
+(<code>total_profiles</code>, either 0 or 1). Ending a session lowers the active
+count and leaves the profile in place. HTTP requests require authentication.
+Direct Python calls to <code>get_therapy_status(store)</code>, <code>count_active_sessions()</code>
+and <code>count_profiles()</code> without a user ID return zero for both counts.
+Pass the signed-in user's ID to obtain that account's counts.</p>
 <p><strong>Mood and questionnaires.</strong> Both <code>/api/v1/therapy</code> and <code>/api/v3/therapy</code>
 require an active <code>PUR-BIOMETRIC</code> choice for logging and reading mood,
 weekly summaries, questionnaire scoring and progress. A refusal returns
@@ -6762,10 +6774,23 @@ provenance and silence/refusal behaviour.</p>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/communitycompat.py</code> <strong>Prefix:</strong> <code>/api/v3/community</code></p>
 <p>Community profiles, a follow graph, a protocol marketplace, group sessions with chat, and community challenges.
 Everything is process state and is lost on restart.</p>
+<p><strong>Ending a group session.</strong> Only the host can end a session. Repeating
+<code>POST /sessions/{session_id}/end</code> leaves it closed. A later <code>/start</code> returns
+HTTP 403. Participants can still read the transcript or leave. To meet again,
+create a new session.</p>
 <ul>
-<li><strong>One like and one rating per account.</strong> A repeated like changes nothing and a repeated rating replaces the
+<li>Under <code>/api/v3/community</code>, a late join or chat post returns HTTP 400.</li>
+<li>Under <code>/api/v1/community</code>, the first <code>ended_at</code> is preserved and a late
+  join or message post returns HTTP 404.</li>
+<li>
+<p>In Python, <code>GroupSessionManager</code> keeps the first start and end times.
+  Once completed, the session refuses starts, joins and messages with <code>None</code>.</p>
+</li>
+<li>
+<p><strong>One like and one rating per account.</strong> A repeated like changes nothing and a repeated rating replaces the
   caller's earlier one, so <code>likes</code> and <code>rating_count</code> count accounts (ratings before 2026-11-24 were all folded
-  in); a JSON boolean is refused as a rating.</li>
+  in); a JSON boolean is refused as a rating.</p>
+</li>
 <li><strong>No account identifier is published.</strong> A challenge leaderboard carried every participant's account id with
   their progress to any signed-in caller; rows now carry the participant's community display name, their
   self-reported progress and <code>is_you</code> for the caller, highest progress first. A challenge names its creator by
@@ -7271,6 +7296,29 @@ checks the signed-in account and returns HTTP 403 with <code>privacy_choice_requ
 <li><a href="../user-sovereignty/">Withdrawing consent</a> clears the stored twin and the serving process's
   compatibility profiles. A later grant starts without the previous levels or learned recommendations.</li>
 </ul>
+<p><strong>XR session lifetime.</strong> <code>POST /api/v3/xr/session/{id}/end</code> preserves the
+first end time and duration on retries. The operator's active session count
+excludes ended sessions. After the session ends, changing spatial audio,
+adding a source or recording gaze returns HTTP 409 for an authorised caller.
+Start a new session to continue. Consent and ownership checks still apply.</p>
+<p>The owner can still read the gaze analysis. Withdrawing biometric consent
+removes the fixations even after the session ends. Account erasure removes
+the session itself.</p>
+<p><strong>WebXR session lifetime.</strong> Under <code>/api/v3/webxr/session/{id}</code>, a repeated
+<code>POST /start</code> before stopping preserves the first start time. Samples can
+arrive before start. <code>POST /stop</code> freezes the sample counts and records
+the stop time once. A session stopped before start has no duration.
+Repeating stop returns the same result.</p>
+<p>After stop, a new start or a sample sent to <code>/pose</code>, <code>/hand</code>, <code>/eye</code> or
+<code>/biometrics</code> returns HTTP 409 for an authorised caller. Create a new
+session to resume recording. The owner can still read or delete the
+stopped session. Consent and ownership checks still apply.</p>
+<p><strong>XR fixation duration.</strong> Each fixation sent to <code>POST /api/v3/xr/eye-tracking/record</code>
+may include <code>duration_ms</code> as a number or numeric string. Omit it for 200 ms.
+Zero is valid. The server rejects the entire batch with HTTP 400 if a duration
+is negative, nonnumeric, boolean, null or nonfinite, or if the session total
+would overflow. Earlier measurements remain available through
+<code>GET /api/v3/xr/eye-tracking/{session_id}/analysis</code>.</p>
 <p><strong>XR gaze and heart readings.</strong> <code>POST /api/v3/xr/eye-tracking/record</code> keeps gaze fixations per session, and
 <code>POST /api/v3/webxr/session/{id}/eye</code> and <code>/biometrics</code> take gaze and heart samples (they count each sample and keep
 no value). All three need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403 <code>privacy_choice_required</code>

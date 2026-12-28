@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -4995,10 +4995,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#covered-13-of-17-crates" class="md-nav__link">
+  <a href="#covered-13-of-20-crates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Covered — 13 of 17 crates
+        Covered — 13 of 20 crates
       
     </span>
   </a>
@@ -5294,10 +5294,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#covered-13-of-17-crates" class="md-nav__link">
+  <a href="#covered-13-of-20-crates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Covered — 13 of 17 crates
+        Covered — 13 of 20 crates
       
     </span>
   </a>
@@ -5344,22 +5344,26 @@
 
 
 <h1 id="benchmark-coverage">Benchmark Coverage<a class="headerlink" href="#benchmark-coverage" title="Permanent link">&para;</a></h1>
-<p>Which crates carry benchmarks, and why four do not. Measured by inspection of the workspace, not asserted: every crate with a <code>benches/</code> directory is listed as covered, and every one without is accounted for here.</p>
-<h2 id="covered-13-of-17-crates">Covered — 13 of 17 crates<a class="headerlink" href="#covered-13-of-17-crates" title="Permanent link">&para;</a></h2>
+<p>Which crates carry benchmarks, and why seven do not. Measured by inspection of the workspace, not asserted: every crate with a <code>benches/</code> directory is listed as covered, and every one without is accounted for here.</p>
+<h2 id="covered-13-of-20-crates">Covered — 13 of 20 crates<a class="headerlink" href="#covered-13-of-20-crates" title="Permanent link">&para;</a></h2>
 <p><code>analytics</code>, <code>audio</code>, <code>closedloop</code>, <code>consciousness</code>, <code>core</code>, <code>entrainment</code>, <code>evs</code>, <code>physics</code>, <code>protocols</code>, <code>sc</code>, <code>signal</code>, <code>ssgf</code>, <code>types</code>.</p>
 <p>Results for the four added most recently are published here: <a href="../protocol-engine/">Protocol Engine Performance</a>, <a href="../consciousness-gate/">Consciousness Gate Performance</a>, <a href="../closed-loop/">Closed-Loop Control Performance</a> and <a href="../contract-types/">Contract Types Performance</a>.</p>
 <h2 id="not-covered-with-reasons">Not covered, with reasons<a class="headerlink" href="#not-covered-with-reasons" title="Permanent link">&para;</a></h2>
-<p><code>fluctara-wasm</code> and <code>fluctara-python</code><br />
-Both declare <code>crate-type = ["cdylib"]</code> and expose no <code>rlib</code>, so a Criterion benchmark cannot link against them. Their functions also require the host they were built for — <code>js_sys::Float32Array</code> in one case, a Python interpreter in the other — and cannot run on a native benchmark target at all. Both are marshalling layers: the work they wrap lives in <code>fluctara-audio</code>, <code>fluctara-closedloop</code>, <code>fluctara-entrainment</code>, <code>fluctara-physics</code> and <code>fluctara-signal</code>, which are benchmarked.</p>
-<p>The cost of <em>reaching</em> the engine through the Python binding is measured instead, and it is the number that matters for those layers: see <a href="../protocol-engine/">Protocol Engine Performance</a>, where a call costing 6.74 ns natively costs 535 ns through PyO3.</p>
-<p><code>fluctara-llm</code><br />
-Eighty lines with no inference. <code>generate_response</code> returns a formatted string and its own documentation says it "does not perform model inference". Benchmarking it would measure <code>format!</code> and publish the result under the name of a language-model path. It becomes measurable when the ONNX integration listed as remaining on the roadmap actually lands.</p>
+<p><code>fluctara-wasm</code>, <code>fluctara-worklet-wasm</code> and <code>fluctara-python</code><br />
+All three declare <code>crate-type = ["cdylib"]</code> and expose no <code>rlib</code>, so a Criterion benchmark cannot link against them. Their functions also require the host they were built for — <code>wasm-bindgen</code> or <code>AudioWorkletGlobalScope</code> in the browser, a Python interpreter for the PyO3 binding — and cannot run on a native benchmark target at all. They are marshalling layers: the work they wrap lives in <code>fluctara-audio</code>, <code>fluctara-closedloop</code>, <code>fluctara-signal</code> and <code>fluctara-entrainment</code>, which are benchmarked.</p>
+<p>The cost of <em>reaching</em> the engine through the Python binding is measured instead, and it is the number that matters for that layer: see <a href="../protocol-engine/">Protocol Engine Performance</a>, where a call costing 6.74 ns natively costs 535 ns through PyO3.</p>
+<p><code>fluctara-host-core</code><br />
+The versioned C ABI and UniFFI layer for desktop and mobile hosts. It exposes handles over <code>fluctara-dsp-core</code>, <code>fluctara-audio</code>, <code>fluctara-closedloop</code> and <code>fluctara-signal</code>; the numerical work lives in those crates.</p>
+<p><code>fluctara-dsp-core</code><br />
+Allocation-free <code>#![no_std]</code> audio kernels (oscillators, biquads, K-weighting, coloured noise and parameter ramps). They are exercised through the synthesis benchmarks of <code>fluctara-audio</code>, not through a second suite.</p>
 <p><code>fluctara-onnx</code><br />
-One accessor that builds the process ONNX Runtime environment once and returns it. It performs no computation of its own; its only cost is ONNX Runtime's one-time initialisation, which is paid by and belongs to the engines that load models. A benchmark would time <code>OnceLock</code> access.</p>
+The shared accessor checks AVX2 support on x86-64 before the first ONNX Runtime initialisation. It caches either the environment or the refusal. Model loading pays that one-time cost. Timing subsequent calls would measure access to the cached result.</p>
+<p><code>fluctara-llm</code><br />
+A compatibility facade built on <code>fluctara-onnx</code>. It tries to open an optional ONNX session when a model path exists, while <code>generate_response</code> returns deterministic formatted text and executes no model inference. Benchmarking it would measure <code>format!</code>. It becomes measurable when tokenised inference lands.</p>
 <h2 id="what-would-change-this">What would change this<a class="headerlink" href="#what-would-change-this" title="Permanent link">&para;</a></h2>
 <ul>
-<li>ONNX integration landing in <code>fluctara-llm</code> makes that crate measurable, and it should be benchmarked in the same commit that implements it.</li>
-<li>Benchmarking <code>wasm</code> or <code>python</code> end to end needs each host's own tooling — a wasm runtime harness, or a Python-side timing harness like the one used for the PyO3 figures — rather than Criterion. That is a different measurement from the ones on this page and would belong on its own.</li>
+<li>Tokenised ONNX inference landing in <code>fluctara-llm</code> makes that crate measurable, and it should be benchmarked in the same commit that implements it.</li>
+<li>Benchmarking <code>wasm</code>, <code>worklet-wasm</code>, <code>host-core</code> or <code>python</code> end to end needs each host's own tooling — a browser or worklet harness, or a Python-side timing harness like the one used for the PyO3 figures — rather than Criterion. That is a different measurement from the ones on this page and would belong on its own.</li>
 </ul>
 
 

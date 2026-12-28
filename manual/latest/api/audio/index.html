@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -9249,6 +9249,9 @@
 <p>Result publication verifies the current admitted worker inside the same database write transaction as the encrypted result. A released or different worker cannot publish new custody. Conversely, reservation release refuses any already-published result, including output awaiting settlement. These checks serialise cancellation against publication; elapsed time alone never authorises refund or replacement computation. Standalone custody mode cannot bypass the worker check when operation tables exist in the database.</p>
 <p>POST /api/v1/audio/operations/{operation_id}/reconcile explicitly recovers owned output or releases proven abandoned work. Published bytes are verified before settlement; corruption remains 503 without refund. Running local workers hold a shared kernel lock beside the SQLite database; recovery requires exclusive quiescence and the exact persisted lock identity. Live workers return 409 with Retry-After; legacy admissions without guard provenance return 409 and require operator investigation. Undispatched reservations without a stored request can be released atomically. Queued work waiting for a render worker is not abandoned: recovery returns 409 with Retry-After and leaves it queued. No worker is killed, no timeout is treated as proof, and no replacement render starts. The resource-workers schema component records version-one guard provenance independently of existing ledger/result versions. This protocol requires a local POSIX filesystem and all dispatchers using it; do not remove or replace the database .resource-workers.lock file, and stop all workers before backup/restore or rollback. Volatile in-memory databases cannot prove abandoned-worker quiescence. Old application workers without this protocol must not run concurrently with recovery.</p>
 <p>The existing sqlite-backup, sqlite-verify-backup and sqlite-restore commands include resource operations, encrypted receipts and chunks when the billing database is selected. Restore into an isolated destination and supply the original FLUCTARA_PHI_ENCRYPTION_KEY through protected configuration; the SQLite manifest does not contain this key and database integrity alone does not prove decryptability. Verify an owned result byte-for-byte and replay its original intent without new computation. Published but unsettled output can be verified and settled after restore. Undispatched reservations can be reconciled. Queued requests are included; after restore they run once the application starts with the original encryption key, and with a different key they stay queued without being rendered or refunded. A started operation with no retained result stays charged if its recorded guard identity differs from the restored filesystem: copying a lock file does not transfer its inode or prove worker death. Do not edit guard provenance, erase the admission or reset schema markers to force a refund; investigate the original execution environment before resolving that case. Stop all resource writers before any live restore. A local isolated roundtrip does not establish production backup retention, recovery time or disaster-recovery readiness.</p>
+<p>On x86-64, the bundled ONNX Runtime requires AVX2. If the host lacks AVX2,
+<code>POST /api/v1/audio/generative</code> returns HTTP 503 and releases the reservation.
+The request consumes no audio allowance. Other synthesis modes remain available.</p>
 <p>Generative soundscapes require a configured ONNX model and an available native engine. The model takes one float tensor named input with shape [1, latent_dim] and returns one float tensor named output, whose length must equal duration_s times sample_rate. Missing configuration, a missing or unreadable model, invalid input, inference failure, a missing or non-float output, empty or nonfinite output, or a duration mismatch fails without manufacturing silent audio. The native Rust generate method returns Result; the Python binding propagates failures as RuntimeError and the API reports 503. The engine's own authored refusals (model unavailable, nonfinite input, missing output, output with no valid audio, a duration mismatch) are returned as written; any other engine text, such as an inference runtime message or a missing native module, is logged for operators and the caller reads "The audio engine cannot render this request right now. Please try again later." The same holds for environmental mixes and soundscape library builds, and an unknown soundscape source version is a 404 reading "soundscape source version not found". In this release the latent passed to the model is zero for every request, so carrier_hz and beat_hz do not reach the model and output is not conditioned on them. Contract test graphs exercise these checks; they are not a trained model, and a configured file alone is not model, conditioning or output qualification.</p>
 <p>Status and list responses verify each owned reserved request's sealed payload and original admission digest before calling it <code>queued</code>. If that custody cannot be read or validated, those routes, same-key POST replay and explicit reconciliation return 503 "Audio result custody is unavailable" rather than a runnable queue state. The reservation remains charged, the worker does not render guessed input, and no replacement is started. <code>queued_ahead</code> counts earlier stored reservations, including any whose custody is unreadable; it is a position indicator, not a promise that every earlier request will render. Restore the original encryption key or investigate the stored row before operator-led recovery; do not edit a row or refund it solely to clear the status.</p>
 <h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Permanent link">&para;</a></h2>
@@ -9396,6 +9399,11 @@ recoverable through the authenticated operation API.</p>
 <h3 id="queued-compatibility-renders">Queued compatibility renders<a class="headerlink" href="#queued-compatibility-renders" title="Permanent link">&para;</a></h3>
 <p>The compatibility routes <code>POST /api/v3/clinical-protocols/gamma</code>, <code>/vagus</code>, <code>/hrv-coherence</code> and <code>/tinnitus</code> are queued generators under the same admission and recovery contract as the routes above: they require an Idempotency-Key, reserve one <code>audio_generations</code> unit, answer 200 with the WAV, 202 while rendering, 409 for a reused key with changed parameters, 428 without a key and 429 at capacity, and their operations appear in <code>GET /api/v1/audio/operations</code>. Every render is 44.1 kHz stereo 16-bit PCM; its exact size, 44 bytes plus four bytes per frame, is checked against the storage budget before rendering. The worker renders and seals the file one block at a time, so its memory does not grow with the requested duration (at most 60 minutes). The <code>/vagus</code> body also accepts <code>carrier_hz</code> (whole hertz, 100–600) and <code>delivery</code> (<code>amplitude_modulation</code>, the default, or <code>binaural</code>), defined as for <a href="../protocols/#vagal-rhythm-delivery"><code>/api/v1/protocols/vagus/generate</code></a>. The protocol rhythms are anti-stress 0.1 Hz, anti-inflammatory 10 Hz (sounding one second in two), digestive 30 Hz and sleep preparation 0.08 Hz starting at its quietest point. Without <code>carrier_hz</code> each protocol keeps the carrier of the original engine — anti-stress 500 Hz, digestive 240 Hz, sleep preparation 180 Hz — and amplitude-modulated renders are sample-identical to the previous release; anti-inflammatory, whose 10 Hz rhythm was an inaudible tone in the original engine, sounds on the 432 Hz default carrier. The <code>/tinnitus</code> body's <code>protocol_type</code> is <code>notched</code>, <code>masking</code> or <code>residual_inhibition</code>; <code>neuromodulation</code>, which played tones at the tinnitus pitch and at half of it, is refused with 422 and its reason before anything is queued or charged (since 2026-11-25). The catalogue and GENUS routes of the same family remain plain JSON routes.</p>
 <h3 id="vibrana-session-state">VIBRANA session state<a class="headerlink" href="#vibrana-session-state" title="Permanent link">&para;</a></h3>
+<p>The app at <code>/sacred-geometry</code> reads <code>GET /api/v1/vibrana/colors/{mode}</code>.
+Use <code>isoluminant_colors</code> for the projected sRGB palette and <code>audible_signal</code>
+for the carrier frequencies and optional beat. The original <code>colors</code> are
+reference values. The app combines geometry and selected petals with the
+local field and checks every frame before display.</p>
 <p>HTTP and WebSocket updates share the signed-in account's session.
 Each <code>POST /api/v1/vibrana/session/start</code> starts a new measurement window.
 <code>POST /api/v1/vibrana/session/stop</code> reports the highest coherence received
@@ -12375,7 +12383,9 @@ shutdown; native-future callbacks retain slots even if an event loop closes.</p>
 <span class="normal">105</span>
 <span class="normal">106</span>
 <span class="normal">107</span>
-<span class="normal">108</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AmbientAdmission</span><span class="p">:</span>
+<span class="normal">108</span>
+<span class="normal">109</span>
+<span class="normal">110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AmbientAdmission</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Limit accepted renders to 120/min/principal, 1200/min/process and 2/4 active.</span>
 
 <span class="sd">    The sliding ledger stores at most 1200 successful admissions. No task is</span>
@@ -12396,6 +12406,7 @@ shutdown; native-future callbacks retain slots even if an event loop closes.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">_observations</span><span class="p">:</span> <span class="n">Counter</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_reserve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Check rate and concurrency limits before reserving a render slot."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
             <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
             <span class="k">while</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hits</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hits</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">now</span> <span class="o">-</span> <span class="mi">60</span><span class="p">:</span>
@@ -12414,6 +12425,7 @@ shutdown; native-future callbacks retain slots even if an event loop closes.</p>
             <span class="bp">self</span><span class="o">.</span><span class="n">_active</span><span class="p">[</span><span class="n">principal</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_completed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task</span><span class="p">:</span> <span class="n">Future</span><span class="p">[</span><span class="nb">bytes</span><span class="p">],</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">started</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Release the render slot and record elapsed time, failures and source refusals."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="o">.</span><span class="n">discard</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_active</span><span class="p">[</span><span class="n">principal</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
@@ -12538,26 +12550,26 @@ shutdown; native-future callbacks retain slots even if an event loop closes.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/ambient_admission.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">79</span>
-<span class="normal">80</span>
-<span class="normal">81</span>
-<span class="normal">82</span>
-<span class="normal">83</span>
-<span class="normal">84</span>
-<span class="normal">85</span>
-<span class="normal">86</span>
-<span class="normal">87</span>
-<span class="normal">88</span>
-<span class="normal">89</span>
-<span class="normal">90</span>
-<span class="normal">91</span>
-<span class="normal">92</span>
-<span class="normal">93</span>
-<span class="normal">94</span>
-<span class="normal">95</span>
-<span class="normal">96</span>
-<span class="normal">97</span>
-<span class="normal">98</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 81</span>
+<span class="normal"> 82</span>
+<span class="normal"> 83</span>
+<span class="normal"> 84</span>
+<span class="normal"> 85</span>
+<span class="normal"> 86</span>
+<span class="normal"> 87</span>
+<span class="normal"> 88</span>
+<span class="normal"> 89</span>
+<span class="normal"> 90</span>
+<span class="normal"> 91</span>
+<span class="normal"> 92</span>
+<span class="normal"> 93</span>
+<span class="normal"> 94</span>
+<span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">AmbientChunkRequest</span> <span class="o">|</span> <span class="n">AmbientChunkRequestV2</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Admit one bounded render and retain ownership if its caller disconnects."""</span>
@@ -12601,15 +12613,15 @@ shutdown; native-future callbacks retain slots even if an event loop closes.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/ambient_admission.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">100</span>
-<span class="normal">101</span>
-<span class="normal">102</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">102</span>
 <span class="normal">103</span>
 <span class="normal">104</span>
 <span class="normal">105</span>
 <span class="normal">106</span>
 <span class="normal">107</span>
-<span class="normal">108</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">observations</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
+<span class="normal">108</span>
+<span class="normal">109</span>
+<span class="normal">110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">observations</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return aggregate counters only, with no principal or correlation labels."""</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span>
@@ -12812,15 +12824,15 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">31</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">30</span>
+<span class="normal">31</span>
 <span class="normal">32</span>
 <span class="normal">33</span>
 <span class="normal">34</span>
 <span class="normal">35</span>
 <span class="normal">36</span>
 <span class="normal">37</span>
-<span class="normal">38</span>
-<span class="normal">39</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ChannelRole</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
+<span class="normal">38</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ChannelRole</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""BS.1770 channel role used to select the declared energy weight."""</span>
 
     <span class="n">LEFT</span> <span class="o">=</span> <span class="s2">"left"</span>
@@ -12883,7 +12895,8 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">52</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">51</span>
+<span class="normal">52</span>
 <span class="normal">53</span>
 <span class="normal">54</span>
 <span class="normal">55</span>
@@ -12896,8 +12909,7 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 <span class="normal">62</span>
 <span class="normal">63</span>
 <span class="normal">64</span>
-<span class="normal">65</span>
-<span class="normal">66</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="normal">65</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EbuModeMeasurement</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""File-based EBU Mode measures for one complete PCM object."""</span>
 
@@ -12955,7 +12967,8 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">69</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">68</span>
+<span class="normal">69</span>
 <span class="normal">70</span>
 <span class="normal">71</span>
 <span class="normal">72</span>
@@ -12978,8 +12991,7 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 <span class="normal">89</span>
 <span class="normal">90</span>
 <span class="normal">91</span>
-<span class="normal">92</span>
-<span class="normal">93</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">default_channel_roles</span><span class="p">(</span><span class="n">channel_count</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="normal">92</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">default_channel_roles</span><span class="p">(</span><span class="n">channel_count</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Resolve only unambiguous mono, stereo, 5.0 and conventional 5.1 layouts."""</span>
     <span class="n">layouts</span> <span class="o">=</span> <span class="p">{</span>
         <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="n">ChannelRole</span><span class="o">.</span><span class="n">CENTRE</span><span class="p">,),</span>
@@ -13028,15 +13040,15 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
-<span class="normal">254</span>
-<span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">maximum_momentary_loudness</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">maximum_momentary_loudness</span><span class="p">(</span>
     <span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span>
     <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">channel_roles</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -13069,15 +13081,15 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">262</span>
-<span class="normal">263</span>
-<span class="normal">264</span>
-<span class="normal">265</span>
-<span class="normal">266</span>
-<span class="normal">267</span>
-<span class="normal">268</span>
-<span class="normal">269</span>
-<span class="normal">270</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">maximum_short_term_loudness</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">maximum_short_term_loudness</span><span class="p">(</span>
     <span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span>
     <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">channel_roles</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -13110,15 +13122,15 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">273</span>
-<span class="normal">274</span>
-<span class="normal">275</span>
-<span class="normal">276</span>
-<span class="normal">277</span>
-<span class="normal">278</span>
-<span class="normal">279</span>
-<span class="normal">280</span>
-<span class="normal">281</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">integrated_loudness</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span>
+<span class="normal">290</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">integrated_loudness</span><span class="p">(</span>
     <span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span>
     <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">channel_roles</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -13151,15 +13163,15 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">284</span>
-<span class="normal">285</span>
-<span class="normal">286</span>
-<span class="normal">287</span>
-<span class="normal">288</span>
-<span class="normal">289</span>
-<span class="normal">290</span>
-<span class="normal">291</span>
-<span class="normal">292</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">loudness_range</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">293</span>
+<span class="normal">294</span>
+<span class="normal">295</span>
+<span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">loudness_range</span><span class="p">(</span>
     <span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span>
     <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">channel_roles</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -13192,18 +13204,18 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">377</span>
-<span class="normal">378</span>
-<span class="normal">379</span>
-<span class="normal">380</span>
-<span class="normal">381</span>
-<span class="normal">382</span>
-<span class="normal">383</span>
-<span class="normal">384</span>
-<span class="normal">385</span>
-<span class="normal">386</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">386</span>
 <span class="normal">387</span>
-<span class="normal">388</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">four_phase_true_peak_estimate</span><span class="p">(</span><span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">388</span>
+<span class="normal">389</span>
+<span class="normal">390</span>
+<span class="normal">391</span>
+<span class="normal">392</span>
+<span class="normal">393</span>
+<span class="normal">394</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">four_phase_true_peak_estimate</span><span class="p">(</span><span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the deterministic Annex-2 four-phase FIR estimate."""</span>
     <span class="n">samples</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">samples</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">samples</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">samples</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">samples</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
@@ -13239,17 +13251,17 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">391</span>
-<span class="normal">392</span>
-<span class="normal">393</span>
-<span class="normal">394</span>
-<span class="normal">395</span>
-<span class="normal">396</span>
-<span class="normal">397</span>
-<span class="normal">398</span>
-<span class="normal">399</span>
-<span class="normal">400</span>
-<span class="normal">401</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">two_phase_true_peak_estimate</span><span class="p">(</span><span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">400</span>
+<span class="normal">401</span>
+<span class="normal">402</span>
+<span class="normal">403</span>
+<span class="normal">404</span>
+<span class="normal">405</span>
+<span class="normal">406</span>
+<span class="normal">407</span>
+<span class="normal">408</span>
+<span class="normal">409</span>
+<span class="normal">410</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">two_phase_true_peak_estimate</span><span class="p">(</span><span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the deterministic half-sample 2x FIR true-peak estimate for 88.2/96 kHz PCM."""</span>
     <span class="n">samples</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">samples</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">samples</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">samples</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">samples</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
@@ -13284,19 +13296,19 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">404</span>
-<span class="normal">405</span>
-<span class="normal">406</span>
-<span class="normal">407</span>
-<span class="normal">408</span>
-<span class="normal">409</span>
-<span class="normal">410</span>
-<span class="normal">411</span>
-<span class="normal">412</span>
-<span class="normal">413</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">413</span>
 <span class="normal">414</span>
 <span class="normal">415</span>
-<span class="normal">416</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">true_peak_linear</span><span class="p">(</span><span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span> <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">416</span>
+<span class="normal">417</span>
+<span class="normal">418</span>
+<span class="normal">419</span>
+<span class="normal">420</span>
+<span class="normal">421</span>
+<span class="normal">422</span>
+<span class="normal">423</span>
+<span class="normal">424</span>
+<span class="normal">425</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">true_peak_linear</span><span class="p">(</span><span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span> <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Measure true peak using the rate-matched oversampling factor in ``audio_rate_profile``."""</span>
     <span class="n">profile</span> <span class="o">=</span> <span class="n">audio_rate_profile</span><span class="p">(</span><span class="n">sample_rate_hz</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">profile</span><span class="o">.</span><span class="n">true_peak_oversampling_factor</span> <span class="o">==</span> <span class="mi">4</span><span class="p">:</span>
@@ -13333,24 +13345,24 @@ finding, perceptual claim, or proof of accuracy outside the tested surface.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/conformance.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">438</span>
-<span class="normal">439</span>
-<span class="normal">440</span>
-<span class="normal">441</span>
-<span class="normal">442</span>
-<span class="normal">443</span>
-<span class="normal">444</span>
-<span class="normal">445</span>
-<span class="normal">446</span>
-<span class="normal">447</span>
-<span class="normal">448</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">448</span>
 <span class="normal">449</span>
 <span class="normal">450</span>
 <span class="normal">451</span>
 <span class="normal">452</span>
 <span class="normal">453</span>
 <span class="normal">454</span>
-<span class="normal">455</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">measure_ebu_mode</span><span class="p">(</span>
+<span class="normal">455</span>
+<span class="normal">456</span>
+<span class="normal">457</span>
+<span class="normal">458</span>
+<span class="normal">459</span>
+<span class="normal">460</span>
+<span class="normal">461</span>
+<span class="normal">462</span>
+<span class="normal">463</span>
+<span class="normal">464</span>
+<span class="normal">465</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">measure_ebu_mode</span><span class="p">(</span>
     <span class="n">samples</span><span class="p">:</span> <span class="n">FloatArray</span><span class="p">,</span>
     <span class="n">sample_rate_hz</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">channel_roles</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ChannelRole</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -14088,12 +14100,7 @@ closed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/track_analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">148</span>
-<span class="normal">149</span>
-<span class="normal">150</span>
-<span class="normal">151</span>
-<span class="normal">152</span>
-<span class="normal">153</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">153</span>
 <span class="normal">154</span>
 <span class="normal">155</span>
 <span class="normal">156</span>
@@ -14214,7 +14221,12 @@ closed.</p>
 <span class="normal">271</span>
 <span class="normal">272</span>
 <span class="normal">273</span>
-<span class="normal">274</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">analyse_track</span><span class="p">(</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">analyse_track</span><span class="p">(</span>
     <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">seam_frames</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
@@ -14365,12 +14377,7 @@ closed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/track_analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">277</span>
-<span class="normal">278</span>
-<span class="normal">279</span>
-<span class="normal">280</span>
-<span class="normal">281</span>
-<span class="normal">282</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">282</span>
 <span class="normal">283</span>
 <span class="normal">284</span>
 <span class="normal">285</span>
@@ -14391,7 +14398,12 @@ closed.</p>
 <span class="normal">300</span>
 <span class="normal">301</span>
 <span class="normal">302</span>
-<span class="normal">303</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify_track_analysis_report</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify_track_analysis_report</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return whether a supported report's self-hash matches its content."""</span>
     <span class="n">report</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
     <span class="n">digest</span> <span class="o">=</span> <span class="n">report</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"report_sha256"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -14442,9 +14454,9 @@ closed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/track_analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">306</span>
-<span class="normal">307</span>
-<span class="normal">308</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">canonical_track_analysis_json</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">311</span>
+<span class="normal">312</span>
+<span class="normal">313</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">canonical_track_analysis_json</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Serialise one local track-analysis report with stable public bytes."""</span>
     <span class="k">return</span> <span class="n">_canonical_bytes</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
@@ -15336,7 +15348,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15359,7 +15370,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15382,7 +15392,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15405,7 +15414,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15428,7 +15436,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15451,7 +15458,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15474,7 +15480,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15497,7 +15502,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15520,7 +15524,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15543,7 +15546,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15818,7 +15820,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15841,7 +15842,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15864,7 +15864,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15887,7 +15886,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -15910,7 +15908,6 @@ so it can be shown to a caller as written.</p>
 
 
   <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
       <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
   </span>
 
@@ -16987,21 +16984,21 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">82</span>
-<span class="normal">83</span>
-<span class="normal">84</span>
-<span class="normal">85</span>
-<span class="normal">86</span>
-<span class="normal">87</span>
-<span class="normal">88</span>
-<span class="normal">89</span>
-<span class="normal">90</span>
-<span class="normal">91</span>
-<span class="normal">92</span>
-<span class="normal">93</span>
-<span class="normal">94</span>
-<span class="normal">95</span>
-<span class="normal">96</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 86</span>
+<span class="normal"> 87</span>
+<span class="normal"> 88</span>
+<span class="normal"> 89</span>
+<span class="normal"> 90</span>
+<span class="normal"> 91</span>
+<span class="normal"> 92</span>
+<span class="normal"> 93</span>
+<span class="normal"> 94</span>
+<span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">ApprovedMasterReference</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Exact externally approved master identity required by every source path."""</span>
 
@@ -17050,12 +17047,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">91</span>
-<span class="normal">92</span>
-<span class="normal">93</span>
-<span class="normal">94</span>
-<span class="normal">95</span>
-<span class="normal">96</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Reject incomplete or malformed reference identities."""</span>
     <span class="n">_require_identifier</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reference_id</span><span class="p">,</span> <span class="s2">"reference_id"</span><span class="p">)</span>
     <span class="n">_require_digest</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">source_container_sha256</span><span class="p">,</span> <span class="s2">"source_container_sha256"</span><span class="p">)</span>
@@ -17105,11 +17102,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 99</span>
-<span class="normal">100</span>
-<span class="normal">101</span>
-<span class="normal">102</span>
-<span class="normal">103</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">103</span>
 <span class="normal">104</span>
 <span class="normal">105</span>
 <span class="normal">106</span>
@@ -17208,7 +17201,11 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">199</span>
 <span class="normal">200</span>
 <span class="normal">201</span>
-<span class="normal">202</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">AudioReleaseRequest</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Closed v1 request binding commercial metadata to one approved master."""</span>
 
@@ -17346,11 +17343,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">117</span>
-<span class="normal">118</span>
-<span class="normal">119</span>
-<span class="normal">120</span>
-<span class="normal">121</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">121</span>
 <span class="normal">122</span>
 <span class="normal">123</span>
 <span class="normal">124</span>
@@ -17370,7 +17363,11 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">138</span>
 <span class="normal">139</span>
 <span class="normal">140</span>
-<span class="normal">141</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">141</span>
+<span class="normal">142</span>
+<span class="normal">143</span>
+<span class="normal">144</span>
+<span class="normal">145</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Validate identifiers, hashes and quality configuration without tier bypass."""</span>
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">schema_version</span> <span class="o">!=</span> <span class="n">RELEASE_REQUEST_SCHEMA</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">AudioReleaseViolation</span><span class="p">(</span><span class="s2">"unsupported audio release request schema"</span><span class="p">)</span>
@@ -17419,11 +17416,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">143</span>
-<span class="normal">144</span>
-<span class="normal">145</span>
-<span class="normal">146</span>
-<span class="normal">147</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">147</span>
 <span class="normal">148</span>
 <span class="normal">149</span>
 <span class="normal">150</span>
@@ -17435,7 +17428,11 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">156</span>
 <span class="normal">157</span>
 <span class="normal">158</span>
-<span class="normal">159</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_wire</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">159</span>
+<span class="normal">160</span>
+<span class="normal">161</span>
+<span class="normal">162</span>
+<span class="normal">163</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_wire</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the deterministic request projection used for hashing."""</span>
     <span class="k">return</span> <span class="p">{</span>
         <span class="s2">"schema_version"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">schema_version</span><span class="p">,</span>
@@ -17480,11 +17477,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">161</span>
-<span class="normal">162</span>
-<span class="normal">163</span>
-<span class="normal">164</span>
-<span class="normal">165</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">165</span>
 <span class="normal">166</span>
 <span class="normal">167</span>
 <span class="normal">168</span>
@@ -17521,7 +17514,11 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">199</span>
 <span class="normal">200</span>
 <span class="normal">201</span>
-<span class="normal">202</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_wire</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Parse a closed JSON request; unknown or missing keys fail closed."""</span>
     <span class="n">allowed</span> <span class="o">=</span> <span class="p">{</span>
@@ -17596,18 +17593,18 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">213</span>
-<span class="normal">214</span>
-<span class="normal">215</span>
-<span class="normal">216</span>
-<span class="normal">217</span>
-<span class="normal">218</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">218</span>
 <span class="normal">219</span>
 <span class="normal">220</span>
 <span class="normal">221</span>
 <span class="normal">222</span>
 <span class="normal">223</span>
-<span class="normal">224</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">release_toolchain</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">release_toolchain</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return hash-bound versions of the exact gate and quality-kernel sources."""</span>
     <span class="n">release_source</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">quality_source</span> <span class="o">=</span> <span class="n">release_source</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="s2">"quality.py"</span><span class="p">)</span>
@@ -17643,12 +17640,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">227</span>
-<span class="normal">228</span>
-<span class="normal">229</span>
-<span class="normal">230</span>
-<span class="normal">231</span>
-<span class="normal">232</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">232</span>
 <span class="normal">233</span>
 <span class="normal">234</span>
 <span class="normal">235</span>
@@ -17693,7 +17685,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">274</span>
 <span class="normal">275</span>
 <span class="normal">276</span>
-<span class="normal">277</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">build_release_receipt</span><span class="p">(</span><span class="n">wav_bytes</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">AudioReleaseRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">build_release_receipt</span><span class="p">(</span><span class="n">wav_bytes</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">AudioReleaseRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Gate exact WAVE bytes and return a deterministic candidate-only receipt."""</span>
     <span class="n">request</span><span class="o">.</span><span class="n">validate</span><span class="p">()</span>
     <span class="n">report</span> <span class="o">=</span> <span class="n">analyze_wav_quality</span><span class="p">(</span><span class="n">wav_bytes</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">quality_config</span><span class="p">,</span> <span class="n">boundaries</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">boundaries</span><span class="p">)</span>
@@ -17768,12 +17765,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">280</span>
-<span class="normal">281</span>
-<span class="normal">282</span>
-<span class="normal">283</span>
-<span class="normal">284</span>
-<span class="normal">285</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">285</span>
 <span class="normal">286</span>
 <span class="normal">287</span>
 <span class="normal">288</span>
@@ -17872,7 +17864,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">381</span>
 <span class="normal">382</span>
 <span class="normal">383</span>
-<span class="normal">384</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify_release_receipt</span><span class="p">(</span><span class="n">receipt</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">wav_bytes</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="normal">384</span>
+<span class="normal">385</span>
+<span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify_release_receipt</span><span class="p">(</span><span class="n">receipt</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">wav_bytes</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Verify receipt, embedded quality evidence, tool hash and optional artifact bytes."""</span>
     <span class="n">expected_fields</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"schema_version"</span><span class="p">,</span>
@@ -18001,12 +17998,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">387</span>
-<span class="normal">388</span>
-<span class="normal">389</span>
-<span class="normal">390</span>
-<span class="normal">391</span>
-<span class="normal">392</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">392</span>
 <span class="normal">393</span>
 <span class="normal">394</span>
 <span class="normal">395</span>
@@ -18029,7 +18021,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">412</span>
 <span class="normal">413</span>
 <span class="normal">414</span>
-<span class="normal">415</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">write_release_candidate</span><span class="p">(</span>
+<span class="normal">415</span>
+<span class="normal">416</span>
+<span class="normal">417</span>
+<span class="normal">418</span>
+<span class="normal">419</span>
+<span class="normal">420</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">write_release_candidate</span><span class="p">(</span>
     <span class="n">source_wav</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">AudioReleaseRequest</span><span class="p">,</span> <span class="n">output_root</span><span class="p">:</span> <span class="n">Path</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Atomically create one verified candidate directory without overwriting."""</span>
@@ -18082,12 +18079,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">418</span>
-<span class="normal">419</span>
-<span class="normal">420</span>
-<span class="normal">421</span>
-<span class="normal">422</span>
-<span class="normal">423</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">423</span>
 <span class="normal">424</span>
 <span class="normal">425</span>
 <span class="normal">426</span>
@@ -18103,7 +18095,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">436</span>
 <span class="normal">437</span>
 <span class="normal">438</span>
-<span class="normal">439</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_release_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="normal">439</span>
+<span class="normal">440</span>
+<span class="normal">441</span>
+<span class="normal">442</span>
+<span class="normal">443</span>
+<span class="normal">444</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_release_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bytes</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Load and verify an exact two-file candidate directory."""</span>
     <span class="k">if</span> <span class="n">candidate_dir</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
         <span class="k">raise</span> <span class="n">AudioReleaseViolation</span><span class="p">(</span><span class="s2">"candidate must be a regular directory"</span><span class="p">)</span>
@@ -18149,12 +18146,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">442</span>
-<span class="normal">443</span>
-<span class="normal">444</span>
-<span class="normal">445</span>
-<span class="normal">446</span>
-<span class="normal">447</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">447</span>
 <span class="normal">448</span>
 <span class="normal">449</span>
 <span class="normal">450</span>
@@ -18193,7 +18185,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">483</span>
 <span class="normal">484</span>
 <span class="normal">485</span>
-<span class="normal">486</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify_rollback_receipt</span><span class="p">(</span>
+<span class="normal">486</span>
+<span class="normal">487</span>
+<span class="normal">488</span>
+<span class="normal">489</span>
+<span class="normal">490</span>
+<span class="normal">491</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify_rollback_receipt</span><span class="p">(</span>
     <span class="n">rollback</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">release_receipt</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Verify a no-delete rollback receipt and its optional release link."""</span>
@@ -18262,12 +18259,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">489</span>
-<span class="normal">490</span>
-<span class="normal">491</span>
-<span class="normal">492</span>
-<span class="normal">493</span>
-<span class="normal">494</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">494</span>
 <span class="normal">495</span>
 <span class="normal">496</span>
 <span class="normal">497</span>
@@ -18289,7 +18281,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">513</span>
 <span class="normal">514</span>
 <span class="normal">515</span>
-<span class="normal">516</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_rollback_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="normal">516</span>
+<span class="normal">517</span>
+<span class="normal">518</span>
+<span class="normal">519</span>
+<span class="normal">520</span>
+<span class="normal">521</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_rollback_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bytes</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Load a withdrawn candidate whose original bytes remain recoverable."""</span>
     <span class="k">if</span> <span class="n">candidate_dir</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
         <span class="k">raise</span> <span class="n">AudioReleaseViolation</span><span class="p">(</span><span class="s2">"rollback candidate must be a regular directory"</span><span class="p">)</span>
@@ -18341,12 +18338,7 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/audio/release.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">519</span>
-<span class="normal">520</span>
-<span class="normal">521</span>
-<span class="normal">522</span>
-<span class="normal">523</span>
-<span class="normal">524</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">524</span>
 <span class="normal">525</span>
 <span class="normal">526</span>
 <span class="normal">527</span>
@@ -18361,7 +18353,12 @@ hearing safety, efficacy and EBU conformance remain separate evidence gates.</p>
 <span class="normal">536</span>
 <span class="normal">537</span>
 <span class="normal">538</span>
-<span class="normal">539</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rollback_release_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">rollback_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">539</span>
+<span class="normal">540</span>
+<span class="normal">541</span>
+<span class="normal">542</span>
+<span class="normal">543</span>
+<span class="normal">544</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rollback_release_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">rollback_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Move a verified candidate into recoverable rollback custody without deletion."""</span>
     <span class="n">receipt</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">load_release_candidate</span><span class="p">(</span><span class="n">candidate_dir</span><span class="p">)</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">rollback_root</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>

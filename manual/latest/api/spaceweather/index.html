@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3479,6 +3479,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Source">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#replaying-a-measurement-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replaying a measurement in Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5335,6 +5352,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Source">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#replaying-a-measurement-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replaying a measurement in Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5441,6 +5475,14 @@
 </table>
 <p>A reading is rejected when a value is non-finite or non-physical, and the pair is rejected when either newest usable row is older than two hours. A measurement is cached for 300 s; a failure for 60 s.</p>
 <p>Without the flag, or when NOAA returns nothing usable, the observation carries no values and names the reason. Until 2026-09-15 the server answered with randomly generated Kp and solar wind labelled <code>simulated</code>, derived a "Schumann resonance" and "cosmic-ray flux" from Kp by formula, and read the newest solar-wind row from whichever spacecraft produced it, including inactive ones.</p>
+<h3 id="replaying-a-measurement-in-python">Replaying a measurement in Python<a class="headerlink" href="#replaying-a-measurement-in-python" title="Permanent link">&para;</a></h3>
+<p>For a session with recorded conditions, construct
+<code>SpaceWeatherProvider(recording=observation)</code> with a
+<code>SpaceWeatherObservation</code>. The provider keeps the original measurement
+times and labels the data <code>recording</code>, even if the live feed is enabled.
+An unavailable observation keeps its reason. Passing both a recording
+and a feed raises <code>ValueError</code>. The server's default provider and HTTP
+request fields are unchanged.</p>
 <h2 id="get-apiv1spaceweathercurrent"><code>GET /api/v1/spaceweather/current</code><a class="headerlink" href="#get-apiv1spaceweathercurrent" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"data_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"noaa_swpc"</span><span class="p">,</span>

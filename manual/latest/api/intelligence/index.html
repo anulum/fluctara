@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2965,6 +2965,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sensor-fusion-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensor fusion in Python
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#source-files" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5766,6 +5777,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sensor-fusion-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensor fusion in Python
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#source-files" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6002,6 +6024,20 @@ the account's IANA time zone. An unset or invalid zone falls back to UTC.
 The v3 compatibility response keeps its ISO timestamp.</p>
 <p>Account-specific operations take identity from the authenticated token; request
 bodies and paths do not select another account. The style list is public.</p>
+<p><code>GET /api/v3/advanced-ai/status</code> requires sign-in and returns the service
+features and configured provider. Both counts refer to the signed-in account.
+<code>users_with_biorhythm</code> is 1 when the account has a stored birth date.
+<code>users_with_patterns</code> is 1 when the account has learned patterns.
+Each field is 0 when its record is absent. These counts reflect the birth date
+and goal ratings, so they remain available during biometric erasure.
+While erasure is pending, <code>GET /api/v3/advanced-ai/learn/patterns/{user_id}</code>
+returns HTTP 503 with <code>consent_cleanup_pending</code>. Once erasure finishes,
+ratings remain available. Renewing consent does not restore old readings.</p>
+<p><strong>Coach status.</strong> <code>GET /api/v2/coach/status</code> reports service capabilities
+and two counts for the signed-in account. <code>user_count</code> is 1 if the account
+has a coach profile and 0 otherwise. <code>session_count</code> includes the account's
+retained v2 and v3 sessions, even if it has no profile. Reading status
+does not create a profile.</p>
 <p><strong>Biometric choice.</strong> Both protocol generators require explicit <code>PUR-BIOMETRIC</code>
 consent for a supplied <code>current_state</code> object, including an empty object. Omit it
 or send <code>null</code> for a template without state hints. A goal and experience level
@@ -6034,14 +6070,14 @@ the outcomes.</p>
 <tr>
 <td>GET</td>
 <td><code>/biorhythm</code></td>
-<td>Optional <code>target_date</code></td>
-<td>Cycle values for the caller; 404 without a birth date.</td>
+<td>Optional <code>target_date</code>, default today</td>
+<td>Cycle values for the caller; 404 without a birth date. Today is the day in the account's time zone, or in UTC without one.</td>
 </tr>
 <tr>
 <td>GET</td>
 <td><code>/biorhythm/forecast</code></td>
 <td><code>days</code>, default 7</td>
-<td>Caller cycle forecast; 404 without a birth date.</td>
+<td>Caller cycle forecast from today on; 404 without a birth date.</td>
 </tr>
 <tr>
 <td>POST</td>
@@ -6500,6 +6536,27 @@ An explicit profile import supplies local scores for the receiving account.</p>
 <h2 id="apiv2monitor-continuous-monitor-compatibility"><code>/api/v2/monitor</code> — Continuous Monitor Compatibility<a class="headerlink" href="#apiv2monitor-continuous-monitor-compatibility" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/monitorcompat.py</code> <strong>Prefix:</strong> <code>/api/v2/monitor</code></p>
 <p>The CCW Standalone continuous monitor routes: <code>GET /status</code>, <code>POST /session/start</code>, <code>POST /session/{id}/sample</code>, <code>GET /session/{id}/state</code>, <code>POST /session/{id}/stop</code>, <code>POST /session/{id}/alert/{alert_id}/acknowledge</code>, <code>POST /baseline</code>, <code>GET /baseline/{id}</code> and <code>POST /baseline/calculate</code>. Identity comes from the bearer token; a session of another user answers 404 like a missing one, and the path user of <code>GET /baseline/{id}</code> is ignored. Sessions and baselines live in the serving process and do not survive a restart.</p>
+<p><code>GET /status</code> counts only the signed-in account's data. <code>active_sessions</code>
+counts sessions still running. <code>total_sessions</code> also includes completed
+sessions until they are removed. <code>baselines_stored</code> is 1 if the account has
+a baseline and 0 otherwise. Withdrawing biometric consent clears all three
+counts for that account.</p>
+<p>Opening Bio Monitor fetches the active session count. An available service
+can report zero. The panel clears the previous count while loading, on
+leaving the panel and when another tab changes the sign-in token.
+If the request fails, the panel shows Unavailable and leaves the count
+unknown. Reopen Bio Monitor to retry.</p>
+<p>Choose Start to open a manual session for the signed-in account. Each
+submission needs a heart rate in bpm and heart rate variability as SDNN
+in milliseconds. The panel reads the server's current averages and recent
+alerts every two seconds. Coherence can be an estimate.</p>
+<p>Save baseline replaces the account baseline using the most recent 10,000
+accepted readings at most from this visit. The server uses defaults for
+fields the form does not collect. Leaving the panel clears its readings
+and baseline history from the page. Returning to the panel in the same
+tab resumes the session view. Stop ends the session. If the connection
+fails before confirmation, retry Stop. Repeating it returns the same
+completed session.</p>
 <p>Validation (422 before the service): <code>sources</code> lists one to five of <code>apple_watch</code>, <code>garmin</code>, <code>whoop</code>, <code>eeg</code> and <code>manual</code>; values are finite, with heart rate 20–300 bpm, SDNN, RMSSD and their baseline deviations 0–1000 ms, heart-rate deviation 0–300 bpm, stress and coherence 0–100 and breathing 0–80 per minute. A baseline calculation reads at most 10 000 historical samples and ignores fields other than <code>hrv_sdnn</code>, <code>heart_rate</code> and <code>stress_level</code>. A text value such as <code>"nan"</code> in the history used to produce a NaN baseline, which returned invalid JSON and derived a stress of 100 for every later sample.</p>
 <p>Limits (409): a user runs at most three active sessions and keeps at most 20 sessions, the oldest completed ones being forgotten first; a session holds at most 21 600 samples (six hours at one a second); a completed session accepts no further samples, which previously stored the sample and then failed with 500. Stopping a completed session returns it unchanged, and an alert can still be acknowledged after its session is completed.</p>
 <p>Means and standard deviations use the compiled engine when it is installed and exact Python forms of its arithmetic otherwise, so thresholds and trends are identical on both backends.</p>
@@ -6516,7 +6573,9 @@ answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</cod
 baseline and scores. Until 2026-11-19 both routes took the readings without checking the choice.</p>
 <h2 id="apiv2adaptive-adaptive-session-compatibility"><code>/api/v2/adaptive</code> — Adaptive session compatibility<a class="headerlink" href="#apiv2adaptive-adaptive-session-compatibility" title="Permanent link">&para;</a></h2>
 <p>Sessions belong to the signed-in account and live in the serving process.
-<code>GET /status</code> counts unfinished sessions across the process.
+<code>GET /status</code> reports only the signed-in account's unfinished sessions
+in <code>active_sessions</code>. A session counts from creation until it is stopped
+or removed. Replacing a session with the same identifier still counts once.
 <code>GET /frequency-bands</code> lists the available bands and targets.</p>
 <p><code>POST /session/create</code> starts a new record for the caller or replaces
 their record with the same <code>session_id</code>. Use a positive <code>target_frequency</code>
@@ -6536,6 +6595,12 @@ The path selects the session even when a request body includes an id.</p>
 <li><code>POST /session/{session_id}/stop</code> marks the session complete and returns
   a summary with up to ten recent adaptation decisions.</li>
 </ul>
+<p>The first stop fixes the duration in both the summary and the session state.
+Repeating <code>/stop</code> returns the same summary. A reading already being recorded
+finishes before the stop. Later requests to start, set responsiveness, record
+a baseline or submit a sample return HTTP 409 after the usual consent and
+ownership checks. To start again, use <code>POST /session/create</code>. Reusing the
+identifier replaces the stopped session with a fresh one.</p>
 <p>The default source is deterministic simulated EEG. External samples do
 not establish clinical efficacy or authorise a physical output.</p>
 <p>Malformed interpreted band powers, dominant frequency or signal quality return
@@ -6554,6 +6619,16 @@ authorisation is added by accepting a sample.</p>
 <code>privacy_choice_required</code> (reason <code>missing_grant</code>); the simulated path needs no choice. Withdrawing <code>PUR-BIOMETRIC</code>
 drops the caller's adaptive sessions: a session can mix simulated and supplied snapshots, so the whole session goes.
 Until 2026-11-19 supplied EEG was taken without checking the choice.</p>
+<h2 id="sensor-fusion-in-python">Sensor fusion in Python<a class="headerlink" href="#sensor-fusion-in-python" title="Permanent link">&para;</a></h2>
+<p><code>SignatureAggregator.fuse</code> groups measurements by metric.
+<code>fuse_single</code> accepts readings for one metric. With multiple readings, both
+the native engine and the Python implementation accumulate weights in
+input order. They round the fused value to four decimal places and
+confidence and device agreement to three.
+After scaling, an exact half rounds away from zero. For example,
+<code>72.03125</code> becomes <code>72.0313</code> and <code>-72.03125</code> becomes <code>-72.0313</code>.
+A single reading keeps its input value and its reported confidence or
+device prior.</p>
 <h2 id="source-files">Source Files<a class="headerlink" href="#source-files" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -6578,6 +6653,10 @@ Until 2026-11-19 supplied EEG was taken without checking the choice.</p>
 <tr>
 <td>Effectiveness scorer</td>
 <td><code>src/fluctara/intelligence/effectiveness.py</code></td>
+</tr>
+<tr>
+<td>Sensor fusion</td>
+<td><code>src/fluctara/intelligence/sensor_fusion.py</code></td>
 </tr>
 <tr>
 <td>Continuous monitor</td>
@@ -6650,6 +6729,12 @@ Until 2026-11-19 supplied EEG was taken without checking the choice.</p>
 aliases are <code>/api/v2/predictor/recommend</code>, <code>/session/record</code>,
 <code>/effectiveness/record</code>, <code>PUT /preferences</code>, <code>/user/{path_user_id}/stats</code>,
 <code>/status</code>, <code>/goals</code> and <code>/protocols</code>. Identity comes from the authenticated token. On the predictor alias, a recommendation with <code>biometrics</code> needs the explicit <code>PUR-BIOMETRIC</code> choice (403 <code>privacy_choice_required</code> without it, since 2026-11-19); on the <code>/api/v1/arsis</code> and <code>/api/v2/arsis</code> recommendation paths, a context that supplies any value (HRV, heart rate, stress, recovery, sleep or body battery) needs it too, and an empty context needs none (since 2026-11-22).</p>
+<p>On both ARSIS versions and the Predictor alias, <code>GET /status</code> reports
+<code>users</code> as 1 if the signed-in account has a profile loaded in this
+process and 0 otherwise. <code>tracked_sessions</code> counts sessions for that
+profile alone. A cold profile gives zero for both counts and HTTP 200,
+even if saved history exists. Reading status neither loads nor creates
+a profile. Readiness and catalogue sizes remain service-wide.</p>
 <table>
 <thead>
 <tr>

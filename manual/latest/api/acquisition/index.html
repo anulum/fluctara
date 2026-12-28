@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2220,6 +2220,17 @@
     <span class="md-ellipsis">
       
         Offline EDF and WFDB reader contracts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#offline-hrv-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Offline HRV reports
       
     </span>
   </a>
@@ -5348,6 +5359,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#offline-hrv-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Offline HRV reports
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5417,7 +5439,7 @@ Fluctara — acquisition documentation
 </tr>
 </tbody>
 </table>
-<p>The states are <code>contiguous</code>, <code>new_epoch</code>, <code>explicit_missing</code>, <code>sequence_gap</code>, <code>duplicate</code>, <code>duplicate_conflict</code>, <code>out_of_order</code>, <code>clock_regression</code>, <code>unsequenced</code>, <code>invalid_quality</code>, and <code>invalid_frame</code>. Duplicate/conflict/reordered/bad frames do not advance the ordering cursor. A sequence gap is not reconstructed or filled. The first ordered frame is <code>contiguous</code> only relative to an empty monitor, not proof of upstream completeness. An epoch change is explicit; a return to an earlier observed epoch is out of order. Valid producer-side timestamps are checked for regression <em>within an epoch</em>, but continuity alone never certifies a physical clock. The monitor bounds retained streams and epochs and refuses capacity exhaustion; it does not buffer signal samples. It is process-local; restart loses its cursor, so a new process cannot certify cross-restart continuity.</p>
+<p>The states are <code>contiguous</code>, <code>new_epoch</code>, <code>explicit_missing</code>, <code>sequence_gap</code>, <code>duplicate</code>, <code>duplicate_conflict</code>, <code>out_of_order</code>, <code>clock_regression</code>, <code>unsequenced</code>, <code>invalid_quality</code>, and <code>invalid_frame</code>. Duplicate/conflict/reordered/bad frames do not advance the ordering cursor. A sequence gap is not reconstructed or filled. The first ordered frame is <code>contiguous</code> only relative to an empty monitor, not proof of upstream completeness. An epoch change is explicit; a return to an earlier observed epoch is out of order. Valid producer-side timestamps are checked for regression <em>within an epoch</em>, but continuity alone never certifies a physical clock. The monitor remembers at most <code>max_streams</code> streams and refuses a further one. It remembers 16 epochs of each stream: a device starts an epoch each time it is paired, and the seventeenth replaces the oldest, which would then count as new if it returned. It does not buffer signal samples. It is process-local; restart loses its cursor, so a new process cannot certify cross-restart continuity.</p>
 <p>The canonical frame contract is the owner of timestamp, channel, calibration, consent and quality fields. <code>SignalFrameFactory</code> owns adapter production. <code>AcquisitionMonitor</code> adds only a value-free assessment; no parallel frame schema, database migration or Rust mirror is introduced. The existing <code>DeviceOrchestrator</code> still projects frames to legacy latest-data/biometrics/closed-loop consumers and must not be represented as quality-gated by this sidecar. Qualification and active-sensing policies remain separate authorities.</p>
 <h2 id="adapter-and-data-flow-matrix">Adapter and data-flow matrix<a class="headerlink" href="#adapter-and-data-flow-matrix" title="Permanent link">&para;</a></h2>
 <table>
@@ -5465,7 +5487,7 @@ Fluctara — acquisition documentation
 <p>The catalogue is the authoritative per-device transport-status inventory; its names include <code>polar_h10</code> and <code>polar_verity</code> <strong>devices</strong>, unrelated to the POLAR payment provider. This matrix is not an availability guarantee. The raw source → adapter → canonical timestamp/quality → monitor mapping reaches only the fixed replay endpoint/UI, not the live device flow or a quality-gated signal store. Existing latest-data and compatibility routes must not be described as delivering monitored quality. <code>docs/manual/api/devices.md</code> describes those routes and legacy representations.</p>
 <h2 id="fixture-and-privacy-flow">Fixture and privacy flow<a class="headerlink" href="#fixture-and-privacy-flow" title="Permanent link">&para;</a></h2>
 <p>The replay fixture is <code>tests/fixtures/acquisition_replay_v1.json</code>, schema <code>fluctara.acquisition-replay-fixture.v1</code>, SHA-256 <code>93b18326ab953d5276d4d90694e5dff3bf0a97dda9e052c1396853d2950428d4</code>. It is hand-authored deterministic synthetic EEG, contains no human recording, and is licensed under the repository AGPL-3.0-or-later/commercial terms. The integration test writes an EDF-16 file in a temporary directory, checks exact digital samples through the real EDF reader, then checks exact physical samples, sequence and synthetic ticks through <code>ReplayDevice</code>. It checks duplicate, reordering, gap and malformed states separately; no generated trace is human efficacy evidence.</p>
-<p>BIO-02 packages a byte-for-byte reproducible 800-byte EDF at <code>src/fluctara/biometrics/data/synthetic_observation_v1.edf</code>, SHA-256 <code>f10df1cdc2db8c38327263f7040edac8e49dca6dd2cbbdd319947ca11043ba6d</code>, generated by <code>.venv/bin/python -m tools.generate_bio_observation_fixture</code> from the versioned source above. The authenticated replay route checks this digest before reading. Its 8 Hz sample rate has a 4 Hz Nyquist limit: raw samples, source-relative time and transport quality can be displayed, but alpha/gamma or other ordinary EEG spectral/clinical interpretation cannot be computed from this fixture. The route captures a separate host-monotonic arrival on each request; its uncertainty remains unmeasured. It persists no sample. The app shows no replay trace while disconnected, and removes the trace on disconnect. Source-clock gaps are not interpolated. See <a href="../biometrics/">biometrics</a> for the API/UI and privacy-rights boundary.</p>
+<p>The package contains a byte-for-byte reproducible 800-byte EDF at <code>src/fluctara/biometrics/data/synthetic_observation_v1.edf</code>, SHA-256 <code>f10df1cdc2db8c38327263f7040edac8e49dca6dd2cbbdd319947ca11043ba6d</code>, generated by <code>.venv/bin/python -m tools.generate_bio_observation_fixture</code> from the versioned source above. The authenticated replay route checks this digest before reading. Its 8 Hz sample rate has a 4 Hz Nyquist limit: raw samples, source-relative time and transport quality can be displayed, but alpha/gamma or other ordinary EEG spectral/clinical interpretation cannot be computed from this fixture. The route captures a separate host-monotonic arrival on each request; its uncertainty remains unmeasured. It persists no sample. The app shows no replay trace while disconnected, and removes the trace on disconnect. Source-clock gaps are not interpolated. See <a href="../biometrics/">biometrics</a> for the API/UI and privacy-rights boundary.</p>
 <p>For future live use: an owner-scoped capability and purpose/consent decision must precede capture; adapter emits a canonical frame with explicit privacy class and references; the receiving boundary records arrival separately and assesses quality; only a separately authorised retention policy may persist raw frames or sidecars. Existing retained health observations, their consent records and export/deletion remain under the health-data/privacy authorities, not this replay. No acquisition observation may trigger actuation.</p>
 <h2 id="offline-edf-and-wfdb-reader-contracts">Offline EDF and WFDB reader contracts<a class="headerlink" href="#offline-edf-and-wfdb-reader-contracts" title="Permanent link">&para;</a></h2>
 <p>Offline replay and DSP validation read recorded biosignal files through two dependency-free readers that fail closed on malformed headers, invalid channel indices, boolean bounds, and truncated sample payloads:</p>
@@ -5473,6 +5495,10 @@ Fluctara — acquisition documentation
 <li><code>fluctara.replay.edf.EdfReader</code> reads 16-bit EDF and EDF+ recordings and rejects 24-bit BDF files with <code>NotImplementedError</code>. Header parsing requires a complete 256-byte fixed header and per-signal header block, <code>n_signals &gt;= 1</code>, <code>header_bytes == 256 * (n_signals + 1)</code>, <code>n_records &gt;= 0</code>, finite <code>record_duration_s &gt; 0</code>, <code>samples_per_record &gt;= 1</code>, and finite <code>physical_min</code> and <code>physical_max</code> bounds; truncated sample sections fail on open with <code>ValueError</code>. <code>sample_rate</code>, <code>n_samples</code>, <code>read_physical</code>, and <code>read_digital</code> require an integer <code>signal</code> in <code>[0, n_signals)</code> (rejecting negative indices and booleans) and integer window bounds (<code>start</code>, <code>count</code>).</li>
 <li><code>fluctara.replay.wfdb.WfdbReader</code> reads single-<code>.dat</code> PhysioNet WFDB records in formats <code>16</code> and <code>212</code> and rejects mixed formats, unsupported formats, and multi-file records with <code>NotImplementedError</code>. Header parsing skips blank lines and comment lines (including indented <code>#</code> comments) and requires a well-formed record line (<code>n_signals &gt;= 1</code>, finite <code>sample_rate &gt; 0</code>, <code>n_samples &gt;= 0</code>) and per-signal lines with finite <code>gain &gt;= 0</code> (where <code>0</code> selects the WFDB default <code>200.0</code> adu/mV). <code>sample_rate</code>, <code>n_samples</code>, <code>read_physical</code>, and <code>verify_checksum</code> require an integer <code>signal</code> in <code>[0, n_signals)</code> (rejecting negative indices and booleans), <code>read_physical</code> requires integer window bounds, and truncated <code>.dat</code> sample payloads raise <code>ValueError</code>.</li>
 </ul>
+<h2 id="offline-hrv-reports">Offline HRV reports<a class="headerlink" href="#offline-hrv-reports" title="Permanent link">&para;</a></h2>
+<p><code>fluctara.replay.validate_hrv</code> reads the selected ECG channel of a WFDB recording. Its minimum is 20 detected peaks, which give 19 intervals. With no intervals the detector cannot distinguish one peak from none. For shorter recordings with at least one interval, the refusal includes the detected peak count.</p>
+<p><code>HrvValidationReport.n_beats</code> counts peaks in the selected sample window. The default analyser retains the latest 300 accepted intervals. A caller can supply a different analyser through <code>dsp</code>.</p>
+<p>Use <code>HrvValidationReport.from_metrics</code> to check existing readings with the same rules. Supply the recording name, channel label, detected beat count and sample rate in hertz. The five required keys are <code>mean_hr_bpm</code>, <code>rmssd_ms</code>, <code>sdnn_ms</code>, <code>hf_power</code> and <code>lf_hf_ratio</code>. A non-finite reading makes both <code>all_finite</code> and <code>within_bounds</code> false. The range check uses 20 through 300 for mean heart rate, strictly positive RMSSD and SDNN, and non-negative HF power and LF/HF. These are software checks on the reported values.</p>
 
 
 

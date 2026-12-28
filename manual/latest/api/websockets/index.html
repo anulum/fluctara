@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3762,6 +3762,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sockets-of-a-paid-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sockets of a paid plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#number-of-sensor-sockets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Number of sensor sockets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#compatibility-sockets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3828,6 +3850,17 @@
     <span class="md-ellipsis">
       
         Actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits-on-sensor-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits on sensor streams
       
     </span>
   </a>
@@ -5634,6 +5667,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sockets-of-a-paid-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sockets of a paid plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#number-of-sensor-sockets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Number of sensor sockets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#compatibility-sockets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5700,6 +5755,17 @@
     <span class="md-ellipsis">
       
         Actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits-on-sensor-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits on sensor streams
       
     </span>
   </a>
@@ -6083,6 +6149,26 @@ Fluctara — websockets documentation
 </tr>
 </tbody>
 </table>
+<h2 id="sockets-of-a-paid-plan">Sockets of a paid plan<a class="headerlink" href="#sockets-of-a-paid-plan" title="Permanent link">&para;</a></h2>
+<p><code>/ws/cymatics</code> needs Premium, <code>/ws/ssgf</code> and <code>/ws/scpn</code> need Pro. Without
+the plan the socket accepts, sends an <code>error</code> frame with the code
+<code>membership_required</code>, the <code>feature</code> and its <code>minimum_tier</code>, and closes
+with 1008; do not reconnect. <code>/ws/closedloop</code> stays open and refuses <code>start</code> of
+the own loop. When the plan of a running loop ends, the loop stops, and the
+next <code>ingest</code>, or <code>ingest_frame</code> on <code>/ws/devices</code>, is refused with the same
+frame. <code>start</code> with <code>demo: true</code> is open. A frame <code>membership_unavailable</code>
+with close code 1013 means that the plan could not be confirmed; try again
+later.</p>
+<h2 id="number-of-sensor-sockets">Number of sensor sockets<a class="headerlink" href="#number-of-sensor-sockets" title="Permanent link">&para;</a></h2>
+<p>An account may hold 20 sockets of <code>/ws/devices</code> and <code>/ws/closedloop</code> open at a
+time, counted together. The web client opens at most two in a tab, and one
+socket carries all sensors of its tab. One more socket receives this frame and
+closes with 1013:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"error"</span><span class="p">,</span><span class="w"> </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"socket_limit_reached"</span><span class="p">,</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">20</span><span class="p">,</span><span class="w"> </span><span class="nt">"msg"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">}</span>
+</code></pre></div>
+<p><code>msg</code> is a sentence for the person. A place is free again when a socket has
+closed and its devices are disconnected. The server counts in its own process;
+a deployment with several processes allows 20 in each.</p>
 <h2 id="compatibility-sockets">Compatibility sockets<a class="headerlink" href="#compatibility-sockets" title="Permanent link">&para;</a></h2>
 <p>The compatibility sockets retain settings by signed-in account and
 optional client ID in the server process. Reconnecting with the same
@@ -6248,6 +6334,12 @@ endpoint, including a JSON boolean for <code>allow_unqualified_device</code>.</p
 </table>
 <p>The <code>device_type</code> value must be a valid <code>DeviceType</code> enum member (e.g., <code>synthetic_eeg</code>, <code>muse_2</code>, <code>neurosity_crown</code>, <code>polar_h10</code>). The <code>eeg_frequency_hz</code> and <code>hr_bpm</code> fields are only used with synthetic device types for test/demo purposes.</p>
 <p>Connecting a physical device (<code>device_type</code> other than <code>synthetic_eeg</code> or <code>synthetic_hr</code>) requires the explicit <code>PUR-DEVICE</code> choice (since 2026-11-25); without it the socket answers <code>{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-DEVICE", "reason": "&lt;reason&gt;"}</code> (carrying the <code>ProcessingGate</code> denial code: <code>missing_grant</code>, <code>withdrawn</code>, <code>expired</code>, <code>restricted</code>, or <code>objected</code>) and stays open, and withdrawing <code>PUR-DEVICE</code> disconnects physical connections held by both the REST and WebSocket device managers (check-then-connect is non-atomic as on REST, and withdrawal disconnects established physical connections). Every <code>ingest_frame</code> payload targets the account's own closed-loop coordinator and requires the explicit <code>PUR-BIOMETRIC</code> choice regardless of client-supplied <code>frame.source.simulated</code> (since 2026-11-25); without it the socket answers <code>{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "&lt;reason&gt;"}</code> with the same gate denial code, updates nothing, and stays open (matching <code>/ws/closedloop</code>). Server-generated synthetic devices (<code>synthetic_eeg</code>, <code>synthetic_hr</code>) need no <code>PUR-DEVICE</code> choice.</p>
+<h3 id="limits-on-sensor-streams">Limits on sensor streams<a class="headerlink" href="#limits-on-sensor-streams" title="Permanent link">&para;</a></h3>
+<p>The loop of an account follows the frames of up to 128 stream names and projects up to 64 streams at a time. A frame
+beyond either number, over this socket or <code>/ws/closedloop</code>, is answered with <code>{"type": "error", "msg": "sensor stream
+name capacity (128) exhausted"}</code> or <code>{"type": "error", "msg": "sensor projector stream capacity (64) exhausted"}</code>. The
+socket stays open and the streams that are known already go on. Unplugging a stream makes room among the 64, not among
+the names, so give a sensor the same <code>stream_id</code> each time.</p>
 <h3 id="server-pushed-frames">Server-pushed frames<a class="headerlink" href="#server-pushed-frames" title="Permanent link">&para;</a></h3>
 <p>Once a device is connected, the server continuously pushes data frames:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>

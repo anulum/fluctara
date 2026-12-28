@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5729,43 +5729,43 @@
 <td>POST</td>
 <td><code>/sessions</code></td>
 <td><code>CreateSessionRequest</code></td>
-<td>Create a group entrainment session. Provide <code>host_id</code>, <code>host_name</code>, <code>title</code>, <code>description</code>, <code>mode</code> (<code>"guided"</code>, <code>"freeform"</code>, <code>"collaborative"</code>), <code>protocol</code> dict, <code>max_participants</code> (2--100), and optional <code>scheduled_time</code>.</td>
+<td>The caller hosts the session. Supply <code>host_name</code> and <code>title</code>. Optional fields include <code>description</code>, <code>mode</code>, <code>protocol</code>, <code>max_participants</code> (2–100) and <code>scheduled_time</code>.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/sessions/{session_id}/join</code></td>
-<td><code>JoinLeaveRequest</code></td>
-<td>Join a group session. Provide <code>user_id</code>. 404 if the session does not exist or is not joinable (full or ended).</td>
+<td>None</td>
+<td>Join as the caller. Missing, active, full or ended sessions return 404 for new participants.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/sessions/{session_id}/leave</code></td>
-<td><code>JoinLeaveRequest</code></td>
-<td>Leave a group session. 404 if not found.</td>
+<td>None</td>
+<td>Leave the session, including after it ends. Missing sessions return 404.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/sessions/{session_id}/start</code></td>
-<td>Query params</td>
-<td>Start a group session. Only the <code>host_id</code> (query parameter) can start the session. 403 if not the host or session not found.</td>
+<td>None</td>
+<td>Only the host can start a session. Missing or ended sessions and other callers receive 403.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/sessions/{session_id}/end</code></td>
-<td>Query params</td>
-<td>End a group session. Only the <code>host_id</code> can end it. 403 if not the host or session not found.</td>
+<td>None</td>
+<td>Only the host can end a session. Retries keep the first <code>ended_at</code>. Other callers and missing sessions receive 403.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/sessions/{session_id}/messages</code></td>
 <td><code>SendMessageRequest</code></td>
-<td>Send a chat message in a group session. Provide <code>user_id</code>, <code>user_name</code>, and <code>content</code>. 404 if session not found.</td>
+<td>Participants can send <code>user_name</code> and <code>content</code>. Missing or ended sessions and non-members receive 404.</td>
 </tr>
 <tr>
 <td>GET</td>
 <td><code>/sessions/{session_id}/messages</code></td>
 <td>Query params</td>
-<td>Retrieve chat messages for a session. <code>limit</code> controls how many to return (default 50).</td>
+<td>Participants can read the transcript even after the session ends. The <code>limit</code> is 1–200 (default 50). Missing sessions and non-members receive an empty list.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5784,7 +5784,6 @@
 <h3 id="request-models_2">Request Models<a class="headerlink" href="#request-models_2" title="Permanent link">&para;</a></h3>
 <p><strong>CreateSessionRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"host_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_42"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"host_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Alice"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Evening Meditation Circle"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Guided theta meditation for relaxation"</span><span class="p">,</span>
@@ -5794,14 +5793,8 @@
 <span class="w">  </span><span class="nt">"scheduled_time"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-03-25T20:00:00Z"</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><strong>JoinLeaveRequest:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"user_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_99"</span>
-<span class="p">}</span>
-</code></pre></div>
 <p><strong>SendMessageRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"user_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_99"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"user_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Bob"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Ready to begin!"</span>
 <span class="p">}</span>

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5470,10 +5470,14 @@
 <td><code>JsonUnicodeBoundaryMiddleware</code></td>
 <td>Checks the JSON Unicode boundary before routing.</td>
 </tr>
+<tr>
+<td><code>ChoiceAdmissionMiddleware</code></td>
+<td>Keeps the privacy choices that a request or a socket message has checked entered until it is handled, so the erasure after a withdrawal waits for it.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="validation-error-responses">Validation-Error Responses<a class="headerlink" href="#validation-error-responses" title="Permanent link">&para;</a></h2>
-<p><code>fluctara.middleware.validation_errors</code> pairs <code>JsonUnicodeBoundaryMiddleware</code> (the innermost ASGI JSON boundary refusing unpaired UTF-16 surrogates before routing, bounded to <code>MAX_BODY_BYTES</code>) with the <code>RequestValidationError</code> handler <code>validation_error_response</code>.</p>
+<p><code>fluctara.middleware.validation_errors</code> pairs <code>JsonUnicodeBoundaryMiddleware</code> (the ASGI JSON boundary refusing unpaired UTF-16 surrogates before routing, bounded to <code>MAX_BODY_BYTES</code>) with the <code>RequestValidationError</code> handler <code>validation_error_response</code>.</p>
 <p><code>validation_error_response</code> and <code>json_safe</code> encode validation error details iteratively (no Python recursion) under explicit bounds so deeply nested or oversized client payloads never turn a <code>422</code> into a <code>500</code>:</p>
 <ul>
 <li>Nested containers beyond <code>MAX_ECHO_DEPTH</code> (<code>16</code>) are replaced with <code>MAX_DEPTH_MARKER</code> (<code>"&lt;truncated: maximum depth exceeded&gt;"</code>).</li>

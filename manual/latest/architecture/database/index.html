@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -6333,6 +6333,7 @@ application remain its responsibility. Stop all lifespans before starting
 the service with a different database directory. The installed service
 check starts twice and requires both /live and /ready on each run.</p>
 <p>Pooled ORM engines (file-backed SQLite and PostgreSQL) default to <code>pool_size=20</code>, <code>max_overflow=25</code> (45 connections total, exceeding FastAPI's default 40-thread anyio worker pool), and <code>pool_timeout=10.0</code> seconds. Operators can tune these limits via <code>FLUCTARA_DB_POOL_SIZE</code>, <code>FLUCTARA_DB_MAX_OVERFLOW</code>, and <code>FLUCTARA_DB_POOL_TIMEOUT_S</code>; invalid or non-positive values fail closed at engine initialisation. Plain in-memory SQLite (<code>sqlite:///:memory:</code>) and named shared-memory SQLite URIs (<code>sqlite:///file:...?mode=memory&amp;cache=shared&amp;uri=true</code>) use <code>SingletonThreadPool</code> without <code>QueuePool</code> sizing parameters or WAL, whereas file-backed SQLite URLs (including ordinary filenames containing substrings such as <code>mode=memory</code>) and PostgreSQL URLs keep <code>QueuePool</code> with the configured pool limits.</p>
+<p>Calls that may wait long have 32 threads of their own (<code>fluctara.platform.waiting_threads</code>): connecting and disconnecting a device over <code>/ws/devices</code>, the first frame of a sensor, and the plan check of the paid routes, the paid sockets and the history lists. While they wait for a device or for the payment provider, the request threads stay free. Of the plan checks of one account eight wait at a time; the next ones take turns.</p>
 <p>The <code>/health</code> route runs on the worker threadpool (<code>def health</code>) rather than the asyncio event loop, and <code>fluctara.ops.service_health.database_state</code> probes <code>QueuePool</code>-backed engines over a dedicated single-use <code>NullPool</code> connection bounded by <code>HEALTH_DB_PROBE_TIMEOUT_S</code> (1.0 s). Exhausting the shared application pool therefore cannot block the event loop or stall health checks. Synchronous SQLAlchemy route handlers run either as standard <code>def</code> endpoints or offload their ORM calls through <code>starlette.concurrency.run_in_threadpool</code> before awaiting asynchronous I/O, and <code>/ws/group</code> answers <code>ping</code> heartbeats before allocating a database session.</p>
 
 

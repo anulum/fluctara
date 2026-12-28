@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5558,7 +5558,7 @@ bodies. Use isolated test data for operations that change state.</p>
 <h2 id="who-consumes-a-route">Who consumes a route<a class="headerlink" href="#who-consumes-a-route" title="Permanent link">&para;</a></h2>
 <p><strong>The app.</strong> Use by the app is never written by hand. <code>fluctara-app</code> extracts every request it sends with the TypeScript checker and commits the result as <code>config/api-consumption.json</code> (<code>pnpm api:consumption</code>). The server keeps a byte-identical copy, because CI in one repository cannot read the other, and records the app commit it was taken from in <code>APP_CONSUMPTION_SOURCE_COMMIT</code>.</p>
 <p>The snapshot may over-state use but never under-state it. A part of a path it cannot resolve is written <code>{}</code> and stands for any characters, possibly none and possibly several segments; <code>ANY</code> stands for every method including a WebSocket upgrade.</p>
-<p><strong>The public website.</strong> The site in <code>docs/site</code> posts purchase forms to <code>https://api.fluctara.com/api/v1/public-purchases/checkout</code> and links to <code>/api/v1/public-purchases/recover</code>. The ledger reads every HTML page for form actions and links on that origin, so a new call from the site is seen without a copy.</p>
+<p><strong>The public website.</strong> The site in <code>docs/site</code> posts purchase forms to <code>https://api.fluctara.com/api/v1/public-purchases/checkout</code> and links to <code>/api/v1/public-purchases/recover</code> and <code>/api/v1/public-purchases/withdraw</code>. The ledger reads every HTML page for form actions and links on that origin, so a new call from the site is seen without a copy.</p>
 <p><strong>Everyone else</strong> is named on the record: <code>payment_provider</code> (Polar webhooks), <code>operator</code> (operator-only routes, metrics), <code>platform_probe</code> (<code>/live</code>, <code>/ready</code>, <code>/health</code>), <code>development</code> (schema pages outside production), <code>mail_link</code>, <code>website</code>.</p>
 <p>The current consumer snapshot includes the studio export client. Its <code>studio_exports</code> registration is <code>in_app</code>, and the mounted-route test binds submission, listing, reading, cancellation, download-access issuance and download delivery to the maintained client. The cross-repository parity guard uses this snapshot and the active <code>fluctara-app</code> source; it does not read the archived Svelte endpoint catalogue.</p>
 <p>The snapshot also includes the calibration passport page (<code>/calibration</code>). Its <code>calibration_passport</code> registration is <code>in_app</code>, and the mounted-route test binds reading, saving and deleting the passport to the page; <code>POST /api/v1/calibration/passport/iaf-from-eeg</code> is reached by no app request yet. The browser sensor bus reaches <code>/ws/devices</code>, so <code>fluctara.ws.devices</code> is <code>in_app</code> as well; a socket connection is not physical acquisition or output qualification.</p>
@@ -5674,7 +5674,7 @@ every operation of that registration has a finished interface. Route order stays
 owned by the router registry; grouping the ledger records does not reorder routes.
 The pending-registration ceiling is zero across every product area. All current
 registrations have a decision, and an added unrecorded registration still fails
-the real-registry check. The consumption copy records the current 299-request
+the real-registry check. The consumption copy records the current
 app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF, reported sleep/dream journal, calibration passport, resonance-test, functional-carrier, signed offline listening lease, synthetic biometrics demonstration lab, synthetic EVS demonstration and synthetic theta–gamma demonstration workflows.</p>
 <h2 id="complete-classified-catalogue-on-2026-10-03">Complete classified catalogue on 2026-10-03<a class="headerlink" href="#complete-classified-catalogue-on-2026-10-03" title="Permanent link">&para;</a></h2>
 <table>

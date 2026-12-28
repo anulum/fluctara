@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5445,7 +5445,7 @@ Fluctara — Native signal contracts
 </tr>
 <tr>
 <td><code>fluctara-onnx</code></td>
-<td>The one process-wide ONNX Runtime environment. <code>ort</code> allows one environment per process and has no public accessor for it, so the audio and LLM engines build every session on the environment this crate creates once. Only crates that run ONNX models depend on it.</td>
+<td>The one process-wide ONNX Runtime environment. <code>ort</code> allows one environment per process and has no public accessor for it, so the audio and LLM engines build every session on the environment this crate creates once. On x86-64 the shared accessor checks for AVX2 before entering the runtime and caches a refusal on unsupported hosts. Audio reports the model as unavailable, the language facade uses its fallback and configured biosignal sessions return an error.</td>
 </tr>
 <tr>
 <td><code>fluctara-python</code></td>

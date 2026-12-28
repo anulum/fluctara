@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/accessibility.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5853,6 +5853,16 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Research platform and dataset export manual
+-->
+
 <h1 id="research-platform">Research Platform<a class="headerlink" href="#research-platform" title="Permanent link">&para;</a></h1>
 <p>This page covers research management, one-way ANOVA, data export,
 research collaboration and federated learning with differential privacy.</p>
@@ -6345,6 +6355,10 @@ belong to the calling account and live in the server process.</p>
 <p>A grant belongs to the exact pair of participant and study IDs. Colons in
 either ID are literal characters. Granting consent for another pair cannot
 restore records withheld after a withdrawal.</p>
+<p>With <code>include_data_dictionary</code> enabled, the ZIP contains the same variable
+definitions in <code>data_dictionary.json</code> and <code>data_dictionary.csv</code>. Python
+callers can annotate the result of <code>DataDictionary.generate([DataType.ALL])</code>.
+Those edits do not affect later exports or other accounts.</p>
 <p>In Python, omit <code>participant_ids</code> or use <code>None</code> to export all eligible
 participants. An empty list raises <code>ResearchExportRefusal</code> before the
 service creates a ZIP or logs an export.</p>
@@ -6365,6 +6379,15 @@ object. Mixing the two shapes or nesting <code>data</code> inside <code>request<
 400. Omit <code>participant_ids</code> or use null to apply no participant filter.
 An explicit empty list returns 400. If a selection contains no participants,
 stop before requesting the export.</p>
+<p>At <code>deidentification_level: full</code>, the service pseudonymises participant
+IDs, removes direct identifiers and reduces dates to midnight on the
+first day of the month. This includes EEG timestamps in seconds. Numeric
+measurements declared for the selected table, including questionnaire
+scores and EEG sampling rates, keep their values. Boolean flags remain
+intact outside time and identifier fields. The service still treats other
+numbers as possible times in seconds and recognisable date strings as
+dates. For example, <code>heart_rate: 72</code> stays 72 in <code>biometrics</code> but becomes
+a date in January 1970 in an unrelated table.</p>
 <p>When you select participants, every ID on a row must belong to your
 selection. Rows without an ID are left out. The filter reads
 <code>participant_id</code>, <code>user_id</code> and <code>subject_id</code> in any letter case. It
@@ -6871,6 +6894,10 @@ calibration or unrepresentable release returns 400.</p>
 <td>Recordings, channels, events (including optional HED strings), export policy (<code>BIDSVersion</code> v1.9.0 / v1.11.0 / v1.11.1), privacy classification, validation report, manifest, errors</td>
 </tr>
 <tr>
+<td><code>src/fluctara/research/bids_event_table.py</code></td>
+<td>Shared reader for EEG and behavioural event rows, trial labels and timing</td>
+</tr>
+<tr>
 <td><code>src/fluctara/research/bids_hed.py</code></td>
 <td>HED v8.3.0 syntax validation, <code>HED8.3.0.xml</code>-verified Fluctara trial-type HED map, and <code>*_events.json</code> sidecar builder/validator (including <code>StimulusPresentation</code>)</td>
 </tr>
@@ -6896,11 +6923,23 @@ calibration or unrepresentable release returns 400.</p>
 </tr>
 <tr>
 <td><code>src/fluctara/research/bids_multimodal_validation.py</code></td>
-<td>Canonical BIDS v1.11.1 filename entity-order checks, <code>PhysioType</code> (<code>generic</code>/<code>eyetrack</code>) and <code>StimulusPresentation</code> checks, and legacy v1 / Deno v2–v3 validator JSON error parsing</td>
+<td>Canonical BIDS v1.11.1 filename entity-order checks, <code>PhysioType</code> (<code>generic</code>/<code>eyetrack</code>) and <code>StimulusPresentation</code> checks</td>
 </tr>
 <tr>
 <td><code>src/fluctara/research/bids_validation.py</code></td>
-<td>BIDS rule checks across EEG, physio, eye-tracking, and HED; personal-data scan including compressed <code>.tsv.gz</code> streams; optional official <code>bids-validator</code></td>
+<td>Dataset checks for EEG, physio, eye-tracking and HED and the combined validation report</td>
+</tr>
+<tr>
+<td><code>src/fluctara/research/bids_validator.py</code></td>
+<td>Discovery and execution of the optional official <code>bids-validator</code></td>
+</tr>
+<tr>
+<td><code>src/fluctara/research/bids_validator_report.py</code></td>
+<td>Errors and HED warnings from legacy v1 and Deno v2/v3 validator reports</td>
+</tr>
+<tr>
+<td><code>src/fluctara/research/bids_privacy.py</code></td>
+<td>Personal-data checks for text, compressed TSV and Parquet files</td>
 </tr>
 <tr>
 <td><code>src/fluctara/research/bids_export.py</code></td>
@@ -6970,9 +7009,22 @@ calibration or unrepresentable release returns 400.</p>
 <p><strong>Validation before publication.</strong> The staged dataset is published only when it passes:</p>
 <ul>
 <li>the BIDS rules across EEG (<code>*_eeg.json</code>/BrainVision), continuous physiological (<code>*_physio.tsv.gz</code>/<code>*_physio.json</code>, <code>run</code> before <code>recording</code>), BIDS v1.11.1 eye-tracking (<code>PhysioType: "eyetrack"</code> inside <code>beh</code> or <code>eeg</code> with <code>recording-&lt;label&gt;</code>, <code>timestamp</code>/<code>x_coordinate</code>/<code>y_coordinate</code> initial columns, and <code>BIDSVersion</code> ≥ <code>1.11.0</code>), and HED v8.3.0 event annotations (<code>HEDVersion</code> required in <code>dataset_description.json</code> whenever HED annotations are present);</li>
-<li>a scan of every text, gzipped TSV (bounded to 64 MiB decompressed), and Parquet file for e-mail addresses, phone numbers and raw participant ids. A gzipped TSV or Parquet file that cannot be read is itself a finding;</li>
-<li>when installed or required, the official <code>bids-validator</code> (supporting both legacy v1 and Deno v2/v3 schema-validator <code>--json</code> reports). A validator that cannot start, times out or prints no report counts as an error.</li>
+<li>a scan of every text, gzipped TSV (bounded to 64 MiB decompressed), and Parquet file for e-mail addresses, phone numbers and raw participant ids. The scanner reads Parquet in batches and checks each column separately. An unreadable file in any of these formats blocks publication. The report names the file and retains findings from the other files in the dataset.</li>
+<li>the official <code>bids-validator</code> when installed or required. A launch failure, timeout, unreadable issue list or unsuccessful exit blocks publication. A successful command with only warnings passes.</li>
 </ul>
+<p>The validation functions use <code>official_validator_bin</code> first, then <code>FLUCTARA_BIDS_VALIDATOR_BIN</code>, then <code>bids-validator</code> on <code>PATH</code>. Set <code>require_official_validator=True</code> or <code>FLUCTARA_BIDS_REQUIRE_OFFICIAL_VALIDATOR=1</code> to reject datasets when the executable is absent. An explicit path that fails to run always produces an error.</p>
+<p>The default limits are 15 seconds for <code>--version</code> and 60 seconds for <code>--json</code>. For a different waiting budget, pass <code>official_validator_timeouts=BidsValidatorTimeouts(version_s=15, validation_s=120)</code> to <code>validate_bids_eeg_dataset</code> or <code>validate_bids_multimodal_dataset</code>. The lower-level <code>run_official_bids_validator</code> accepts the same limits as <code>timeouts</code>. Each limit must be finite and nonnegative. Zero allows no wait.</p>
+<p>To review an archived run, use <code>parse_official_bids_validator_report(output, returncode=status)</code> from <code>fluctara.research</code>. Supply the original JSON output and exit status. The function reads legacy <code>issues.errors</code> and schema <code>issues.issues</code> lists. It returns the original validation errors when available and a diagnostic if a failed command supplies none.</p>
+<p>EEG sidecars must contain a JSON object with a positive, finite numeric
+sampling frequency. Event rows require a nonempty trial type and finite,
+nonnegative onset and duration. Onsets can be equal. Invalid timing does
+not change the previous accepted onset. The validator reports malformed
+EEG and behavioural tables in <code>errors</code> and continues inspecting the other files.</p>
+<p>Dataset validation checks timing and HED annotations in one pass through
+each event table. The privacy scan still reads each file separately.
+<code>validate_events_hed_files</code> checks annotations alone, so a table without
+timing columns can still be inspected. An unreadable table or sidecar
+produces a diagnostic. A missing optional JSON sidecar is allowed.</p>
 <p><strong>Multimodal physiological and eye-tracking details.</strong> Continuous physiological and BIDS v1.11.1 eye-tracking streams are written as headerless deterministic <code>mtime=0</code> gzipped <code>*_physio.tsv.gz</code> files paired with <code>*_physio.json</code> sidecars inside <code>beh/</code> or <code>eeg/</code> (<code>run</code> preceding <code>recording</code>). Eye-tracking exports declare <code>PhysioType: "eyetrack"</code>, lowercase <code>RecordedEye</code> (<code>left</code>, <code>right</code>, or <code>cyclopean</code>), required initial columns <code>timestamp</code>, <code>x_coordinate</code>, and <code>y_coordinate</code> (plus optional <code>pupil_size</code>), and task-level <code>StimulusPresentation</code> in <code>*_events.json</code> whenever <code>SampleCoordinateSystem</code> is <code>gaze-on-screen</code>. Blink-occluded gaze or pupil cells use <code>"n/a"</code> and raw ocular video is never persisted.</p>
 <p><strong>BrainVision details.</strong> The marker file carries no acquisition date. The reader refuses a <code>DataFile</code> or <code>MarkerFile</code> that is not a file beside the header.</p>
 <p>The writer checks sample values, the sampling interval and event positions
