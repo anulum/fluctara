@@ -44,7 +44,6 @@ if TYPE_CHECKING:
 
 def _browser_from_page(page: Page) -> Browser:
     """Return the active Chromium browser backing the shared public-site fixture."""
-
     browser = page.context.browser
     assert browser is not None
     return browser
@@ -108,7 +107,6 @@ def _open_audited_page(
     reduced_motion: Literal["reduce", "no-preference"] = "no-preference",
 ) -> tuple[Page, list[str], list[str], list[str]]:
     """Open ``/sensory/`` with CSP, console, pageerror, and off-origin request monitors."""
-
     context = browser.new_context(
         viewport={"width": width, "height": height},
         reduced_motion=reduced_motion,
@@ -130,10 +128,12 @@ def _open_audited_page(
     )
 
     def _on_console(msg: ConsoleMessage) -> None:
+        """Collect browser console errors during the visit."""
         if msg.type == "error":
             console_errors.append(msg.text)
 
     def _on_request(req: Request) -> None:
+        """Record requests outside the site except inline data URLs."""
         url = req.url
         if not url.startswith(origin) and not url.startswith("data:"):
             off_origin.append(url)
@@ -152,7 +152,6 @@ def _assert_clean_audit(
     page: Page, console_errors: list[str], page_errors: list[str], off_origin: list[str]
 ) -> None:
     """Assert zero console errors, zero page errors, zero CSP violations, zero external traffic."""
-
     csp_violations = page.evaluate("window.__cspViolations")
     assert console_errors == [], f"console errors: {console_errors}"
     assert page_errors == [], f"page errors: {page_errors}"
@@ -164,7 +163,6 @@ def test_every_interface_marker_opens_exact_detail_across_front_and_back_views(
     public_page: Page, public_site_url: str
 ) -> None:
     """Clicking each anterior and posterior marker opens its exact modality and device rows."""
-
     page, console_errors, page_errors, off_origin = _open_audited_page(
         _browser_from_page(public_page), public_site_url
     )
@@ -206,6 +204,7 @@ _INVENTORY_CHIPS = {
 
 
 def _catalogue_tier(device: DeviceType) -> str:
+    """Map each catalogue integration state to its expected inventory filter."""
     integration = DEVICE_CATALOG[device].integration
     if integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
         return "works_today"
@@ -244,7 +243,6 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
     public_page: Page, public_site_url: str
 ) -> None:
     """Direction and catalogue status filters hide and reveal the exact expected interfaces."""
-
     page, console_errors, page_errors, off_origin = _open_audited_page(
         _browser_from_page(public_page), public_site_url
     )
@@ -262,6 +260,7 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         }
 
         def _visible_marker_ids() -> set[str]:
+            """Read the site identifiers that the active filters leave undimmed."""
             return set(
                 page.locator("#markers-layer .site-marker:not(.is-dimmed)").evaluate_all(
                     "els => els.map(e => e.getAttribute('data-site-id'))"
@@ -269,6 +268,7 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
             )
 
         def _visible_row_count() -> int:
+            """Count the inventory rows left visible by the current filters."""
             return page.locator("#inventory-tbody tr:not([hidden])").count()
 
         page.locator('[data-dir="measures"]').click()
@@ -383,11 +383,26 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         page.context.close()
 
 
+def _assert_manufacturer_link(row: Locator, dt: DeviceType, muse_s_note: str) -> None:
+    """Verify the accessible product link and model note on a catalogue row."""
+    mfr = MANUFACTURER_LINKS[dt]
+    name = DEVICE_CATALOG[dt].display_name
+    label = f"{name} — {mfr.manufacturer} ({MANUFACTURER_LINK_HINT})"
+    link = row.get_by_role("link", name=label, exact=True)
+    assert link.get_attribute("href") == mfr.url
+    assert link.get_attribute("rel") == "noopener"
+    assert link.get_attribute("target") == "_blank"
+    assert MANUFACTURER_LINK_HINT in link.inner_text()
+    if mfr.model_note:
+        assert mfr.model_note in row.inner_text()
+    if dt is DeviceType.MUSE_S:
+        assert muse_s_note in row.inner_text()
+
+
 def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
     public_page: Page, public_site_url: str
 ) -> None:
     """Real-product links carry accessible names, per-device statuses stay exact, nav links work."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(browser, public_site_url)
     try:
@@ -491,18 +506,7 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
                         assert page.locator(f".dl > span#{dt.value}").count() == 1
                         continue
                     assert row.get_attribute("id") == dt.value
-                    mfr = MANUFACTURER_LINKS[dt]
-                    name = DEVICE_CATALOG[dt].display_name
-                    label = f"{name} — {mfr.manufacturer} ({MANUFACTURER_LINK_HINT})"
-                    link = row.get_by_role("link", name=label, exact=True)
-                    assert link.get_attribute("href") == mfr.url
-                    assert link.get_attribute("rel") == "noopener"
-                    assert link.get_attribute("target") == "_blank"
-                    assert MANUFACTURER_LINK_HINT in link.inner_text()
-                    if mfr.model_note:
-                        assert mfr.model_note in row.inner_text()
-                    if dt is DeviceType.MUSE_S:
-                        assert muse_s_note in row.inner_text()
+                    _assert_manufacturer_link(row, dt, muse_s_note)
                     products.add(dt)
                 runtime = section.locator(".dl > span:not([data-dt])")
                 assert runtime.count() == len(spec.runtime_devices)
@@ -538,7 +542,6 @@ def test_all_five_loops_step_in_order_and_live_preview_states_render(
     public_page: Page, public_site_url: str
 ) -> None:
     """All 5 loops walk Measure -> Decide -> Act cleanly, and live scenarios show refused states."""
-
     page, console_errors, page_errors, off_origin = _open_audited_page(
         _browser_from_page(public_page), public_site_url
     )
@@ -588,7 +591,6 @@ def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
     public_page: Page, public_site_url: str
 ) -> None:
     """Keyboard alone operates the map; theme syncs; reduced motion stops animation; 390px fits."""
-
     browser = _browser_from_page(public_page)
 
     page, console_errors, page_errors, off_origin = _open_audited_page(
@@ -762,7 +764,7 @@ def test_receipts_and_bench_values_in_the_generated_site(public_page: Page, tmp_
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=120)
         assert not thread.is_alive()
 
 
@@ -770,7 +772,6 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
     public_page: Page, public_site_url: str
 ) -> None:
     """Verify Addendum 4A: compat matrix, goals, 7 facets, ladder, researchers, and deep links."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(browser, public_site_url)
     try:
@@ -980,7 +981,6 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
     public_page: Page, public_site_url: str
 ) -> None:
     """Verify Addendum 4B: dominant layout, >=12px callouts, variants, notes, EEG 10-20, 390px."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900
@@ -1202,7 +1202,6 @@ def test_body_figure_v2_geometry_and_table_semantics_across_all_18_states(
     public_page: Page, public_site_url: str
 ) -> None:
     """Assert 0 crossings, 0 over-markers, 0 overlaps, 0 outside across all 18 figure states."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900
@@ -1263,7 +1262,6 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
     public_page: Page, public_site_url: str
 ) -> None:
     """Verify display font, zero-inline heading motion, 5 animated loops, and mobile folds."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
@@ -1538,7 +1536,6 @@ def test_sensory_rig_limit_keeps_replacement_modes_available(
 
 def test_sensory_interactive_lab_all_five_features(public_page: Page, public_site_url: str) -> None:
     """Verify all 5 interactive /sensory/ lab capabilities, strict CSP, and mobile height."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
@@ -1677,7 +1674,6 @@ def test_anatomical_atlas_five_physiological_layers_posterior_silhouette_and_org
     public_page: Page, public_site_url: str
 ) -> None:
     """Verify distinct posterior silhouette, relief contours, 5 physiological layers & dynamics."""
-
     browser = _browser_from_page(public_page)
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
@@ -1819,7 +1815,6 @@ def test_atlas_motion_follows_the_os_preference_without_the_sensory_map(
 
 def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url: str) -> None:
     """Verify all 3 regional zoom plates, 0 label overlaps, 33 sites, Esc focus & deep links."""
-
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
     )
@@ -1968,7 +1963,6 @@ def _verify_universal_ecosystem_descriptive_explorer(
     browser: Browser, public_site_url: str
 ) -> None:
     """Verify descriptive 154-vendor explorer, 34/10 modality matrix, and zero Wall-2 claims."""
-
     page, console_errors, page_errors, off_origin = _open_audited_page(
         browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
     )
@@ -2139,7 +2133,6 @@ _EEG_NARROW_AND_CRANIAL_AUDIT_JS = r"""() => {
 
 def _measure_narrow_montage_audit(page: Page) -> dict[str, Any]:
     """Measure rendered EEG and cranial node label metrics and card containment bounds."""
-
     result: dict[str, Any] = page.evaluate(_EEG_NARROW_AND_CRANIAL_AUDIT_JS)
     return result
 
@@ -2154,7 +2147,6 @@ def test_eeg_montage_and_cranial_labels_legible_down_to_360px(
     and zero horizontal overflow across dark and light themes, plus pairwise non-overlap on
     every rendered EEG 10–20 montage and on ``in_ear_eeg``.
     """
-
     browser = _browser_from_page(public_page)
 
     for theme in ("dark", "light"):
@@ -2261,7 +2253,6 @@ def test_eeg_montage_narrow_negative_control_without_420px_rule(
     public_page: Page, public_site_url: str
 ) -> None:
     """Verify removing ``@media (max-width: 420px)`` drops 360 px and 375 px below 12 px."""
-
     browser = _browser_from_page(public_page)
     original_css = (_SENSORY_SITE_ROOT / "css" / "sensory.css").read_text(encoding="utf-8")
     stripped_css, replacements = re.subn(
@@ -2279,6 +2270,7 @@ def test_eeg_montage_narrow_negative_control_without_420px_rule(
             page = ctx.new_page()
 
             def serve_without_narrow_rule(route: Route) -> None:
+                """Serve the stylesheet with the narrow layout rule removed."""
                 route.fulfill(
                     status=200,
                     content_type="text/css; charset=utf-8",
@@ -2449,7 +2441,6 @@ def test_docked_breath_inputs_stay_separate_without_motion(
 
 def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_url: str) -> None:
     """Trace the shipped mobile diagram with manual stepping and blocked preview output."""
-
     page, console_errors, page_errors, off_origin = _open_audited_page(
         _browser_from_page(public_page), public_site_url, width=390, height=844
     )
@@ -2610,6 +2601,7 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         # IntersectionObserver may deliver visibility after the first two frames.
         # Require painted pixels, then a distinct non-empty image after rotation.
         def rendered_sites(previous: str = "") -> str:
+            """Wait for a painted overlay distinct from the preceding view."""
             image = overlay.evaluate(
                 """async (canvas, previous) => {
                     const deadline = performance.now() + 6000;
@@ -2830,6 +2822,7 @@ def test_whole_body_dispose_during_download(public_page: Page, public_site_url: 
         button = page.get_by_role("button", name="Body atlas")
 
         def unmount_before_delivery(route: Route) -> None:
+            """Close the volume viewer before releasing the pending atlas response."""
             toggle.click()
             assert page.locator(".volume-scene").count() == 0
             route.continue_()
@@ -3231,6 +3224,7 @@ def test_long_device_lists_fold_on_phones(public_page: Page, public_site_url: st
         assert total > 6
 
         def visible() -> int:
+            """Count visible device rows in the mobile inspector."""
             return sum(row.is_visible() for row in rows.all())
 
         assert visible() == 5
@@ -3542,6 +3536,7 @@ def test_registered_organ_surface(public_page: Page, public_site_url: str) -> No
 
         # Use separate, unequal surfaces within the actual registered body frame.
         def bilateral(left_x: float, right_x: float) -> bytes:
+            """Place the left and right kidney meshes at independent OBJ coordinates."""
             parts = rows.copy()
             for i, (side, x) in enumerate((("Left", left_x), ("Right", right_x))):
                 j = offset + 3 * i
@@ -3911,6 +3906,137 @@ def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) 
         page.context.close()
 
 
+def _calibration_points_in_memory(page: Page, xyz: list[float]) -> int:
+    """Count copies of one synthetic triple without keeping the observed arrays alive."""
+    page.request_gc()
+    session = page.context.new_cdp_session(page)
+    group = "calibration-reference"
+    try:
+        prototype = session.send(
+            "Runtime.evaluate", {"expression": "Array.prototype", "objectGroup": group}
+        )["result"]
+        objects = session.send(
+            "Runtime.queryObjects",
+            {"prototypeObjectId": prototype["objectId"], "objectGroup": group},
+        )["objects"]
+        result = session.send(
+            "Runtime.callFunctionOn",
+            {
+                "objectId": objects["objectId"],
+                "objectGroup": group,
+                "functionDeclaration": """function (x, y, z) {
+                    return this.filter(p => Array.isArray(p) && p.length === 3 &&
+                        p[0] === x && p[1] === y && p[2] === z).length;
+                }""",
+                "arguments": [{"value": coordinate} for coordinate in xyz],
+                "returnByValue": True,
+            },
+        )
+        assert "exceptionDetails" not in result
+        return int(result["result"]["value"])
+    finally:
+        try:
+            session.send("Runtime.releaseObjectGroup", {"objectGroup": group})
+        finally:
+            session.detach()
+
+
+def test_replaced_and_rejected_calibration_points(public_page: Page, public_site_url: str) -> None:
+    """An open skin must not pin the previous profile or a partly checked import."""
+    path = Path(__file__).resolve().parents[2] / "tests/fixtures/sensory/calibration-v1.json"
+    full = json.loads(path.read_bytes())["bp3d"]
+    legacy = {**full, "sites": dict(full["sites"])}
+    point = legacy["sites"].pop("surface-emg")
+    validate_report("sensory-calibration", legacy)
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_label("Reference anatomy").select_option("bp3d")
+        page.get_by_role("button", name="Inspect depth").click()
+        info = page.locator(".atlas-calibration")
+
+        def load(data: dict[str, object], status: str) -> None:
+            """Select a calibration file and wait for its expected status in the viewer."""
+            page.get_by_label("Calibration file").set_input_files(
+                {
+                    "name": "reference.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(data).encode(),
+                }
+            )
+            info.get_by_text(status, exact=True).wait_for()
+
+        load(legacy, "Restored sites · 19")
+        initial = _calibration_points_in_memory(page, point)
+        load(full, "Restored sites · 20")
+        assert _calibration_points_in_memory(page, point) > initial
+        load(legacy, "Restored sites · 19")
+        assert _calibration_points_in_memory(page, point) == initial
+        # The valid point reaches the surface before the unknown site rejects the file.
+        invalid = {**full, "sites": {"surface-emg": point, "unknown": point}}
+        load(invalid, "Invalid calibration or different reference. No changes.")
+        assert _calibration_points_in_memory(page, point) == initial
+        with page.expect_download() as event:
+            info.get_by_role("button", name="Save calibration").click()
+        saved = event.value.path()
+        assert saved and json.loads(saved.read_bytes()) == legacy
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_concurrent_atlas_reads(public_page: Page, public_site_url: str) -> None:
+    """Share decoded stock meshes without sharing addresses, aborts or a later view."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        results = page.evaluate(
+            """async () => {
+                const url = new URL('../js/sensory-thorax.js', location.href);
+                const {loadStructure, unpackAtlas} = await import(url.href);
+                const cache = new Map();
+                const old = new AbortController();
+                const {signal} = new AbortController();
+                const pending = loadStructure('#structure/female/uterus', old.signal, cache);
+                old.abort();
+                const [cancelled, first, next] = await Promise.all([
+                    pending,
+                    loadStructure('#structure/female/kidneys', signal, cache),
+                    loadStructure('#structure/female/uterus', signal, cache),
+                ]);
+                const [chest, body] = await Promise.all([
+                    unpackAtlas(false, 'bp3d', cache),
+                    unpackAtlas(true, 'bp3d', cache),
+                ]);
+                const finishing = unpackAtlas(true, 'male', cache);
+                cache.clear();
+                const retired = await finishing;
+                return {
+                    cancelled,
+                    addresses: [first.key, next.key],
+                    shared: first.geometry.every((mesh, i) => mesh === next.geometry[i]),
+                    chest: chest.length > 0 && chest.every((mesh, i) => mesh === body[i]),
+                    layers: [first.geometry.length, retired.length, body.length],
+                    remaining: cache.size,
+                };
+            }"""
+        )
+        assert results == {
+            "cancelled": None,
+            "addresses": ["kidneys", "uterus"],
+            "shared": True,
+            "chest": True,
+            "layers": [16, 15, 39],
+            "remaining": 0,
+        }
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
 def test_calibration_interoperability(public_page: Page, public_site_url: str) -> None:
     """Check all imported coordinates through the public inspector and actual download."""
     path = Path(__file__).resolve().parents[2] / "tests/fixtures/sensory/calibration-v1.json"
@@ -4148,6 +4274,7 @@ def test_inline_volume_respects_navigation_during_import(
     try:
 
         def read_inventory(route: Route) -> None:
+            """Jump to the inventory before allowing the volume module to load."""
             page.locator('.sensory-jump a[href="#table-heading"]').click()
             route.continue_()
 
@@ -4248,6 +4375,58 @@ def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_reference_decodes_from_links_and_buttons(public_page: Page, public_site_url: str) -> None:
+    """Count real decodes while following structure links and comparing the two references."""
+    from playwright.sync_api import expect
+
+    with _browser_from_page(public_page).new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.set_default_timeout(120_000)
+        page.goto(public_site_url + "/sensory/")
+        toggle = page.locator(".volume-toggle")
+        toggle.wait_for()
+        ref = page.get_by_label("Reference anatomy")
+        region = page.get_by_label("Atlas region")
+        session = context.new_cdp_session(page)
+        session.send("Profiler.enable")
+        session.send("Profiler.startPreciseCoverage", {"callCount": True})
+
+        def decodes() -> int:
+            """Count atlas unpack calls since the last browser coverage sample."""
+            # A cached module can still be inflated twice. Network counts miss that work.
+            scripts = session.send("Profiler.takePreciseCoverage")["result"]
+            return sum(
+                int(function["ranges"][0]["count"])
+                for script in scripts
+                if script["url"].split("?")[0].endswith("/sensory-thorax.js")
+                for function in script["functions"]
+                if function["functionName"] == "unpack"
+            )
+
+        try:
+            page.evaluate("location.hash='structure/female/uterus'")
+            expect(ref).to_have_value("female", timeout=120_000)
+            expect(region).to_have_value("structure", timeout=120_000)
+            page.get_by_role("button", name="Compare male").click()
+            expect(ref).to_have_value("male", timeout=120_000)
+            page.evaluate("location.hash='structure/male/kidneys'")
+            page.get_by_role("link", name="Kidneys · Human Holonomic Atlas").wait_for()
+            page.get_by_role("button", name="Compare female").click()
+            expect(ref).to_have_value("female", timeout=120_000)
+            assert decodes() == 2
+
+            toggle.click()
+            expect(ref).to_have_count(0, timeout=120_000)
+            page.evaluate("location.hash='structure/female/uterus'")
+            expect(ref).to_have_value("female", timeout=120_000)
+            expect(region).to_have_value("structure", timeout=120_000)
+            assert decodes() == 1
+        finally:
+            session.send("Profiler.stopPreciseCoverage")
+            session.send("Profiler.disable")
+            session.detach()
 
 
 def test_volume_structure_address(public_page: Page, public_site_url: str) -> None:

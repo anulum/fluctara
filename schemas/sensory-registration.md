@@ -691,3 +691,53 @@ pnpm exec playwright test sensory-volume.spec.ts --grep "round-trip every"
 Both checks visit each site, reject a mismatched reference and compare
 the entire downloaded profile with its input. Investigate differences in
 site names, coordinate frames and mesh versions before replacing a profile.
+
+### Check surface geometry
+
+The Sensory page and the Devices view use the same code to place a marker
+and to inspect depth. Edit `docs/site/js/sensory-surface.js` in this
+repository. The synchronisation command above also checks that module and
+the scan reader against their copies under `src/components/devices`.
+
+The viewer projects a landmark onto the closest point of a triangle,
+including its edges and corners. It starts within 1 mm and searches the
+whole surface if that first pass finds no point. The search radius does
+not change the calibration tolerances. A depth probe reports the nearest
+visible intersection for each enabled layer. A marker needs only the
+first face that blocks it. Rotating the view leaves the section plane in
+the coordinate frame of the model.
+
+The viewer can reuse a projection while its landmark stays in use.
+Keeping a skin open does not require keeping coordinates from a replaced
+or rejected import. To check this in Chromium, run the following test
+from this repository. It uses the public reference file, loads a smaller
+profile, rejects an invalid one and checks the saved coordinates.
+
+```sh
+python -m pytest tests/e2e/test_public_sensory_page.py::test_replaced_and_rejected_calibration_points
+```
+
+In the application checkout, check marker placement and depth with
+`pnpm exec vitest run --project jsdom src/components/devices/SensorySurface.test.ts`.
+
+### Reuse a reference during navigation
+
+A reference contains one or more mesh packs. For example, opening the
+thorax and then the whole BodyParts3D reference reuses the thorax.
+Two links into the same model can also share a download and the work
+of decoding it. Each link keeps its own selection. Leaving a link
+before it loads cannot move the camera back to that link.
+
+The viewer stores the pending read under the pack name. It removes a
+failed read so that the next selection can try again. Clearing the
+view releases its entries. A late result cannot restore an entry or
+remove a newer one. This applies only to the open view. The application
+can still keep verified public reference files in browser storage for
+offline use. Personal scan files never enter the reference pack cache.
+
+Run the two checks in the server and application checkouts respectively.
+
+```sh
+python -m pytest tests/e2e/test_public_sensory_page.py::test_concurrent_atlas_reads
+pnpm exec vitest run --project jsdom src/components/devices/SensoryPacks.test.ts
+```

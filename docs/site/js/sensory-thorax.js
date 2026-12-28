@@ -7,6 +7,7 @@
 // Fluctara — On-demand anatomical atlas. See source credits in each data pack.
 
 import { readScan, profileControls } from './sensory-scan.js';
+import { loadMeshPack, rayDepth, surfaceSite } from './sensory-surface.js';
 
 export function scanSurface(file, pose) {
 	return readScan(file, anchors, normals, pose);
@@ -112,29 +113,23 @@ async function unpack({ layers, packed }) {
 	});
 }
 
+const packSources = {
+	thorax: () => import('./sensory-thorax-data.js'),
+	head: () => import('./sensory-head-data.js'),
+	nerves: () => import('./sensory-nerves-data.js'),
+	body: () => import('./sensory-body-data.js'),
+	female: () => import('./sensory-female-data.js'),
+	male: () => import('./sensory-male-data.js'),
+};
+
 /** All packs share a coordinate system. The small thorax never requires the other packs. */
 export async function unpackAtlas(whole, reference, cache) {
-	const packs =
-		reference === 'female'
-			? [import('./sensory-female-data.js')]
-			: reference === 'male'
-				? [import('./sensory-male-data.js')]
-				: [import('./sensory-thorax-data.js')];
-	if (whole && reference === 'bp3d')
-		packs.push(
-			import('./sensory-head-data.js'),
-			import('./sensory-nerves-data.js'),
-			import('./sensory-body-data.js'),
-		);
-	return (
-		await Promise.all(
-			packs.map(async (request) => {
-				const pack = await request;
-				if (!cache.has(pack)) cache.set(pack, await unpack(pack));
-				return cache.get(pack);
-			}),
-		)
-	).flat();
+	const packs = reference === 'female' || reference === 'male' ? [reference] : ['thorax'];
+	if (whole && reference === 'bp3d') packs.push('head', 'nerves', 'body');
+	const meshes = await Promise.all(
+		packs.map((name) => loadMeshPack(cache, name, async () => unpack(await packSources[name]()))),
+	);
+	return meshes.flat();
 }
 
 function keyOf(layer) {
@@ -214,43 +209,6 @@ function structureLink(anchor, reference, layer) {
 	anchor.textContent = layer.title + ' · Human Holonomic Atlas';
 }
 
-// Keep source order. Each block encloses 24 consecutive triangles in object
-// space, so rotation, cut depth and specimen comparison never rebuild the index.
-const blockSize = 24 * 3;
-const probeIndexes = new WeakMap();
-function probeIndex(mesh) {
-	const { positions: v, faces } = mesh;
-	const boxes = new Float64Array(Math.ceil(faces.length / blockSize) * 6);
-	for (let start = 0, j = 0; start < faces.length; start += blockSize, j += 6) {
-		let x0 = Infinity,
-			y0 = Infinity,
-			z0 = Infinity,
-			x1 = -Infinity,
-			y1 = -Infinity,
-			z1 = -Infinity;
-		const end = Math.min(start + blockSize, faces.length);
-		for (let k = start; k < end; k++) {
-			const i = faces[k] * 3;
-			x0 = Math.min(x0, v[i]);
-			x1 = Math.max(x1, v[i]);
-			y0 = Math.min(y0, v[i + 1]);
-			y1 = Math.max(y1, v[i + 1]);
-			z0 = Math.min(z0, v[i + 2]);
-			z1 = Math.max(z1, v[i + 2]);
-		}
-		boxes[j] = (x0 + x1) / 2;
-		boxes[j + 1] = (y0 + y1) / 2;
-		boxes[j + 2] = (z0 + z1) / 2;
-		boxes[j + 3] = (x1 - x0) / 2;
-		boxes[j + 4] = (y1 - y0) / 2;
-		boxes[j + 5] = (z1 - z0) / 2;
-	}
-	probeIndexes.set(mesh, boxes);
-	return boxes;
-}
-
-// Test the projected box first. Preserve the original float32 vertex projection
-// and barycentric world-space cut for each candidate, including edge hits.
 function depthLayers(geometry, toggles, camera, bounds, cut, point) {
 	const x = (point[0] - 0.5) * bounds[0],
 		y = (point[1] - 0.5) * bounds[1];
@@ -261,83 +219,6 @@ function depthLayers(geometry, toggles, camera, bounds, cut, point) {
 		if (Number.isFinite(nearest)) hits.push({ nearest, title: mesh.layer.title });
 	});
 	return hits.sort((a, b) => b.nearest - a.nearest).map((hit) => hit.title);
-}
-
-// Probe rays need the closest intersection. A marker only needs the first
-// obstruction in front of its own surface, independent of zoom and framing.
-function rayDepth(mesh, camera, origin, cut, x, y, threshold = Infinity) {
-	const [c, s, t, u] = camera;
-	const [ox, oy, oz] = origin;
-	const projected = new Float32Array(9);
-	const absC = Math.abs(c),
-		absS = Math.abs(s),
-		absT = Math.abs(t),
-		absU = Math.abs(u);
-	const { positions: v, faces } = mesh;
-	const boxes = probeIndexes.get(mesh) ?? probeIndex(mesh);
-	let nearest = -Infinity;
-	for (let j = 0, start = 0; j < boxes.length; j += 6, start += blockSize) {
-		const rx = boxes[j + 3],
-			ry = boxes[j + 4],
-			rz = boxes[j + 5];
-		if (boxes[j + 2] - rz > cut) continue;
-		const cx = boxes[j] - ox,
-			cy = boxes[j + 1] - oy,
-			cz = boxes[j + 2] - oz;
-		if (Math.abs(c * cx + s * cz - x) > absC * rx + absS * rz + 1e-6) continue;
-		if (
-			Math.abs(u * cy - t * (c * cz - s * cx) - y) >
-			absU * ry + absT * (absC * rz + absS * rx) + 1e-6
-		)
-			continue;
-		// A marker ray only needs skin in front of its origin. Bound the
-		// nearest possible face before projecting any triangle in this block.
-		if (threshold !== Infinity) {
-			const depth = t * cy + u * (c * cz - s * cx);
-			const reach = absT * ry + absU * (absC * rz + absS * rx);
-			if (depth + reach < threshold - 1e-6) continue;
-		}
-		const end = Math.min(start + blockSize, faces.length);
-		for (let k = start; k < end; k += 3) {
-			for (let h = 0; h < 3; h++) {
-				const i = 3 * faces[k + h];
-				const vx = v[i] - ox,
-					vy = v[i + 1] - oy,
-					vz = v[i + 2] - oz;
-				const depth = c * vz - s * vx;
-				projected[h * 3] = c * vx + s * vz - x;
-				projected[h * 3 + 1] = u * vy - t * depth - y;
-				projected[h * 3 + 2] = t * vy + u * depth;
-			}
-			const a = 0,
-				b = 3,
-				d = 6;
-			const ax = projected[a],
-				bx = projected[b],
-				dx = projected[d];
-			if (Math.min(ax, bx, dx) > 0 || Math.max(ax, bx, dx) < 0) continue;
-			const ay = projected[a + 1],
-				by = projected[b + 1],
-				dy = projected[d + 1];
-			const wa = bx * dy - dx * by,
-				wb = dx * ay - ax * dy,
-				wd = ax * by - bx * ay;
-			const sum = wa + wb + wd;
-			if (!sum || wa * sum < 0 || wb * sum < 0 || wd * sum < 0) continue;
-			if (
-				(wa * v[3 * faces[k] + 2] + wb * v[3 * faces[k + 1] + 2] + wd * v[3 * faces[k + 2] + 2]) /
-					sum >
-				cut
-			)
-				continue;
-			nearest = Math.max(
-				nearest,
-				(wa * projected[a + 2] + wb * projected[b + 2] + wd * projected[d + 2]) / sum,
-			);
-			if (nearest > threshold) return nearest;
-		}
-	}
-	return nearest;
 }
 
 function upload(gl, geometry) {
@@ -553,84 +434,6 @@ const referenceSites = {
 		'hands-haptics': [-44.8, 39.3, 2.7],
 	},
 };
-// Register each illustrative landmark on the rendered triangles, not just the
-// nearest vertex. Skin meshes are immutable and shared across comparisons.
-const registrations = new WeakMap();
-// Start within 1 mm of the seed. Retry without a radius bound for coarser meshes.
-function surfaceSite(mesh, seed, radius = 0.1) {
-	let sites = registrations.get(mesh);
-	if (!sites) registrations.set(mesh, (sites = new Map()));
-	if (sites.has(seed)) return sites.get(seed);
-	const boxes = probeIndexes.get(mesh) || probeIndex(mesh);
-	const { positions: v, faces } = mesh;
-	const [x, y, z] = seed;
-	let best = radius * radius,
-		hit;
-	function consider(px, py, pz) {
-		const d = (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2;
-		if (d < best) {
-			best = d;
-			hit = [px, py, pz];
-		}
-	}
-	function edge(a, b) {
-		const dx = v[b] - v[a],
-			dy = v[b + 1] - v[a + 1],
-			dz = v[b + 2] - v[a + 2];
-		const t = Math.max(
-			0,
-			Math.min(
-				1,
-				((x - v[a]) * dx + (y - v[a + 1]) * dy + (z - v[a + 2]) * dz) /
-					(dx * dx + dy * dy + dz * dz || 1),
-			),
-		);
-		consider(v[a] + t * dx, v[a + 1] + t * dy, v[a + 2] + t * dz);
-	}
-	for (let start = 0, j = 0; start < faces.length; start += blockSize, j += 6) {
-		const dx = Math.max(0, Math.abs(x - boxes[j]) - boxes[j + 3]);
-		const dy = Math.max(0, Math.abs(y - boxes[j + 1]) - boxes[j + 4]);
-		const dz = Math.max(0, Math.abs(z - boxes[j + 2]) - boxes[j + 5]);
-		if (dx * dx + dy * dy + dz * dz >= best) continue;
-		const end = Math.min(start + blockSize, faces.length);
-		for (let i = start; i < end; i += 3) {
-			const a = 3 * faces[i],
-				b = 3 * faces[i + 1],
-				c = 3 * faces[i + 2];
-			const ux = v[b] - v[a],
-				uy = v[b + 1] - v[a + 1],
-				uz = v[b + 2] - v[a + 2];
-			const vx = v[c] - v[a],
-				vy = v[c + 1] - v[a + 1],
-				vz = v[c + 2] - v[a + 2];
-			const rx = x - v[a],
-				ry = y - v[a + 1],
-				rz = z - v[a + 2];
-			const uu = ux * ux + uy * uy + uz * uz,
-				uv = ux * vx + uy * vy + uz * vz,
-				vv = vx * vx + vy * vy + vz * vz;
-			const ru = rx * ux + ry * uy + rz * uz,
-				rv = rx * vx + ry * vy + rz * vz;
-			const det = uu * vv - uv * uv;
-			const u = ru * vv - rv * uv,
-				w = rv * uu - ru * uv;
-			if (det > 0 && u >= 0 && w >= 0 && u + w <= det) {
-				consider(
-					v[a] + (u * ux + w * vx) / det,
-					v[a + 1] + (u * uy + w * vy) / det,
-					v[a + 2] + (u * uz + w * vz) / det,
-				);
-			} else {
-				edge(a, b);
-				edge(b, c);
-				edge(c, a);
-			}
-		}
-	}
-	if (!hit && radius !== Infinity) return surfaceSite(mesh, seed, Infinity);
-	sites.set(seed, hit);
-	return hit;
-}
 
 function setReferenceRegions(regions, female) {
 	regions.full = ['Whole body', 0, female ? 40 : 47, 0, female ? 176 : 194, 111];

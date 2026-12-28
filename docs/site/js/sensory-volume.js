@@ -782,8 +782,11 @@ function yawRadius(atlas, bounds) {
 		: Math.hypot(62 * bounds[3], 24);
 }
 
-/** Mount a local, demand-driven volume. The host owns selection and admission state. */
-export function mountVolume(root, select, fallback) {
+/**
+ * Mount a local, demand-driven volume. The host owns selection and admission state.
+ * Links and controls can share public meshes for the lifetime of this view.
+ */
+export function mountVolume(root, select, fallback, cache = new Map()) {
 	const panel = document.createElement('div');
 	panel.className = 'sensory-volume';
 	const toolbar = document.createElement('div');
@@ -853,7 +856,6 @@ export function mountVolume(root, select, fallback) {
 		if (chosen) openAtlas(true, 'scan', chosen);
 	};
 	reference.title = 'Choose a whole-body reference. Thorax atlas uses BodyParts3D.';
-	const cache = new Map();
 	const pair = new Map();
 	const placements = new Map();
 	const compare = control(toolbar, 'button', 'Compare reference');

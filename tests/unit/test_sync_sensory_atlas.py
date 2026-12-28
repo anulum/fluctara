@@ -10,6 +10,7 @@
 import re
 import runpy
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -70,19 +71,80 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         sync.main()
         assert path.read_bytes() == source.read_bytes()
 
-    scan = tmp_path / "src/components/devices/sensory-scan.js"
-    assert scan.read_bytes() == SCAN.read_bytes()
-    scan.write_bytes(b"stale")
-    argv.append("--check")
-    with pytest.raises(SystemExit):
+    for name in ("sensory-scan.js", "sensory-surface.js", "sensory-density.js"):
+        module = tmp_path / "src/components/devices" / name
+        original_module = (SCAN.parent / name).read_bytes()
+        assert module.read_bytes() == original_module
+        module.write_bytes(b"stale")
+        argv.append("--check")
+        with pytest.raises(SystemExit) as failure:
+            sync.main()
+        assert failure.value.code == 2
+        assert module.read_bytes() == b"stale"
+        argv.pop()
         sync.main()
-    assert scan.read_bytes() == b"stale"
-    argv.pop()
-    sync.main()
-    assert scan.read_bytes() == SCAN.read_bytes()
+        assert module.read_bytes() == original_module
+        module.unlink()
+        argv.append("--check")
+        with pytest.raises(SystemExit) as missing:
+            sync.main()
+        assert missing.value.code == 2
+        assert not module.exists()
+        argv.pop()
+        sync.main()
+        assert module.read_bytes() == original_module
     for name in ("motion", "interior", "validation", "cohort", "review"):
         source = SITE / f"{name}.html"
         assert source.read_text().count(shared_reader()) == 1
         assert app_copy(source.read_text()).encode() == (peer / source.name).read_bytes()
         assert (peer / source.name).read_text().count(APP_POLICY) == 1
         assert "script-src 'self' 'sha256-" in (peer / source.name).read_text()
+
+
+def test_missing_atlas_source_leaves_existing_copies_intact(tmp_path: Path) -> None:
+    """Leave stale pages and modules untouched if a source layer is missing."""
+    source = Path(sync.__file__).resolve().parent
+    scripts = tmp_path / "scripts"
+    shutil.copytree(SITE, scripts / "atlas")
+    for name in (
+        "sync_sensory_atlas.py",
+        "atlas_sections.py",
+        "build_atlas_figure.py",
+        "build_sensory_atlas.py",
+        "build_sensory_review.py",
+        "generated_header.py",
+        "sensory_review.html",
+        "sensory_surface_map.html",
+    ):
+        shutil.copyfile(source / name, scripts / name)
+    layers = tmp_path / "docs/site/js"
+    layers.mkdir(parents=True)
+    for name in ("sensory-scan.js", "sensory-surface.js", "sensory-density.js"):
+        shutil.copyfile(SCAN.parent / name, layers / name)
+    fixture = Path("tests/fixtures/sensory/calibration-v1.json")
+    (tmp_path / fixture.parent).mkdir(parents=True)
+    for path in (fixture, fixture.with_suffix(".json.license")):
+        shutil.copyfile(source.parent / path, tmp_path / path)
+
+    app = tmp_path / "app"
+    peer = app / "public/human-holonomic-atlas"
+    peer.mkdir(parents=True)
+    command = [sys.executable, "-B", str(scripts / "sync_sensory_atlas.py"), "--app", str(app)]
+    subprocess.run(command, check=True, timeout=300)
+    body = peer / "body.html"
+    scan = app / "src/components/devices/sensory-scan.js"
+    pages = {file: file.read_bytes() for file in (body, scan)}
+    for file, content in pages.items():
+        file.write_bytes(content + b"\n")
+
+    layer = layers / "sensory-density.js"
+    layer.unlink()
+    result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 1
+    assert "FileNotFoundError" in result.stderr and layer.name in result.stderr
+    for file, content in pages.items():
+        assert file.read_bytes() == content + b"\n"
+    shutil.copyfile(SCAN.parent / layer.name, layer)
+    subprocess.run(command, check=True, timeout=300)
+    for file, content in pages.items():
+        assert file.read_bytes() == content

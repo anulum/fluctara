@@ -5,10 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Share research viewer styles without external dependencies
-"""Synchronise standalone viewers, the Devices scan reader and calibration fixtures.
+"""Synchronise standalone viewers, shared Devices geometry and calibration fixtures.
 
 Run python scripts/sync_sensory_atlas.py --app ../fluctara-app after editing
-atlas.css or docs/site/js/sensory-scan.js. Use --check for a read-only comparison.
+atlas.css, sensory-scan.js, sensory-surface.js or sensory-density.js.
+Use --check for a read-only comparison.
 """
 
 from __future__ import annotations
@@ -65,7 +66,9 @@ else:
     )
 
 
-DEVICE_SCAN = Path("src/components/devices/sensory-scan.js")
+DEVICES = Path("src/components/devices")
+SURFACE = SCAN.with_name("sensory-surface.js")
+DENSITY = SCAN.with_name("sensory-density.js")
 CALIBRATION = Path("tests/fixtures/sensory/calibration-v1.json")
 
 
@@ -84,12 +87,8 @@ def apply_theme(page: str, theme: str) -> str:
     return page
 
 
-def main() -> None:
-    """Derive every standalone page before writing changed files."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path)
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
+def _atlas_pages() -> tuple[dict[Path, bytes], dict[str, str]]:
+    """Prepare standalone files and the page sources used by the Devices viewer."""
     theme = shared_theme()
     files: dict[Path, bytes] = {}
     overview = SITE / "index.html"
@@ -108,12 +107,23 @@ def main() -> None:
             )
             files[path] = result.encode("utf-8")
         pages[name] = result
+    return files, pages
+
+
+def main() -> None:
+    """Derive every standalone page before writing changed files."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    files, pages = _atlas_pages()
     if args.app:
         pack = (SITE / PACK).read_text(encoding="utf-8")
         directory = args.app / "public" / ROUTE.parent
         for name, text in app_files(pages, pack, directory=directory).items():
             files[directory / name] = text.encode("utf-8")
-        files[args.app / DEVICE_SCAN] = SCAN.read_bytes()
+        for module in (SCAN, SURFACE, DENSITY):
+            files[args.app / DEVICES / module.name] = module.read_bytes()
         # Keep portable calibration data in tests, outside the published atlas.
         for fixture in (CALIBRATION, CALIBRATION.with_suffix(".json.license")):
             source = Path(__file__).resolve().parents[1] / fixture
@@ -123,11 +133,7 @@ def main() -> None:
             continue
         if args.check:
             parser.error(f"Stale atlas file {path}")
-        if args.app and path in (
-            args.app / DEVICE_SCAN,
-            args.app / CALIBRATION,
-            args.app / CALIBRATION.with_suffix(".json.license"),
-        ):
+        if args.app and path.parent in (args.app / DEVICES, args.app / CALIBRATION.parent):
             path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 

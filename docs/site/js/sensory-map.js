@@ -675,6 +675,7 @@
     status.hidden = true;
     var structures = new Map();
     function close(unavailable) {
+      cancel();
       structures.clear();
       if (volume) volume.dispose();
       volume = null;
@@ -707,7 +708,7 @@
           var restore = panel && panel.contains(document.activeElement);
           close(true);
           if (restore) button.focus();
-        });
+        }, structures);
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
         syncTrace();
