@@ -133,14 +133,15 @@ class CoordinatorStreams:
             target = self._target
             if target is None or connection.detached:
                 return
-            projects = self._projects
-            if frame is not None and projects:
+            reserved = None
+            if frame is not None and self._projects:
                 stream = self._stream(frame.stream_id)
-                source = stream.reserve(connection.device_id)
-        if frame is None or not projects:
+                reserved = stream, stream.reserve(connection.device_id)
+        if frame is None or reserved is None:
             # Older consumers accept on_data without exposing per-stream state.
             target.on_data(projected if frame is None else frame)
             return
+        stream, source = reserved
         self._project(stream, connection.device_id, source, frame)
 
     def _project(self, stream: _Stream, device: str, source: _Source, frame: SignalFrame) -> None:

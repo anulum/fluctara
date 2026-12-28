@@ -35,7 +35,7 @@ from __future__ import annotations
 import html
 import math
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 
 from fluctara.config import local_hardware_transports_enabled
@@ -816,7 +816,7 @@ def parse_lsl_desc_xml(
 
 
 def _scale_lsl_sample(
-    sample: Sequence[float | str], channels: tuple[LslChannelDescriptor, ...]
+    sample: Collection[float | str], channels: tuple[LslChannelDescriptor, ...]
 ) -> tuple[float, ...]:
     """Check the sample width and convert each reading to its channel's canonical unit."""
     if len(sample) != len(channels):
