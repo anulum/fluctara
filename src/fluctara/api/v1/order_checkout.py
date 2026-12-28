@@ -110,6 +110,11 @@ def open_fulfilment(db: Session) -> CommerceFulfilment:
     ----------
     db : Session
         Main database.
+
+    Returns
+    -------
+    CommerceFulfilment
+        Fulfilment with the configured payment provider and purchase access.
     """
     store = CommerceStore(db, token_key=commerce_token_key(surface="order checkout"))
     return _fulfilment(db, payment_provider(), _purchase_access(db, store))

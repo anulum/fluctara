@@ -48,9 +48,9 @@ def run_waiting[**P, R](
     ----------
     call : Callable[P, R]
         Blocking function.
-    args : P.args
+    *args : P.args
         Its positional arguments.
-    kwargs : P.kwargs
+    **kwargs : P.kwargs
         Its keyword arguments.
 
     Returns
@@ -76,9 +76,9 @@ async def ask_in_turn[**P, R](
         without a thread until one of them has its answer.
     question : Callable[P, R]
         Blocking function.
-    args : P.args
+    *args : P.args
         Its positional arguments.
-    kwargs : P.kwargs
+    **kwargs : P.kwargs
         Its keyword arguments.
 
     Returns

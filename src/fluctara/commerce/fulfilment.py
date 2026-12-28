@@ -91,6 +91,11 @@ def messages_are_due(db: Session, merchant_id: str) -> bool:
         Main database.
     merchant_id : str
         Merchant whose journal is read.
+
+    Returns
+    -------
+    bool
+        ``True`` when at least one message is due.
     """
     due = db.query(CommerceProviderEventRecord.event_id).filter(
         CommerceProviderEventRecord.merchant_id == merchant_id, _due(datetime.now(UTC))

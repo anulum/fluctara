@@ -148,10 +148,12 @@ class CaptureRecorder:
             clock: LslChunkClockState | None,
             arrival_ns: int,
         ) -> None:
+            """Keep the raw chunk until the frame made from it arrives."""
             nonlocal pending
             pending = raw, timestamps, clock, arrival_ns
 
         def receive_frame(frame: SignalFrame) -> None:
+            """Record the kept chunk together with its frame."""
             nonlocal pending
             assert pending is not None
             raw, timestamps, clock, arrival_ns = pending
