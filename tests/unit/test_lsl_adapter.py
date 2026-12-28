@@ -27,6 +27,8 @@ from fluctara.devices.neuro.lsl_xml import (
     extract_lsl_stream_metadata,
 )
 
+WAIT_S = 120.0
+
 
 def _outlet(
     kind: str = "EEG", *, rate: float = 256.0, channels: int = 2, chunk_size: int = 0
@@ -44,7 +46,7 @@ class TestConnect:
         """Without a name, the requested type selects the source and its advertised rate."""
         kind = f"test-{uuid4().hex}"
         outlet, name = _outlet(kind)
-        adapter = LslAdapter(stream_type=kind)
+        adapter = LslAdapter(stream_type=kind, resolve_timeout=WAIT_S)
         try:
             adapter.connect()
             assert adapter.is_connected
@@ -59,7 +61,7 @@ class TestConnect:
         """The other inlet has the same type but a different name and sample rate."""
         other, _ = _outlet(rate=128.0)
         selected, name = _outlet()
-        adapter = LslAdapter(name=name)
+        adapter = LslAdapter(name=name, resolve_timeout=WAIT_S)
         try:
             adapter.connect()
             assert adapter.is_connected
@@ -93,17 +95,17 @@ class TestLifecycle:
     def test_disconnect_closes_inlet(self) -> None:
         """The outlet loses its consumer when the receiving adapter disconnects."""
         outlet, name = _outlet()
-        adapter = LslAdapter(name=name, stall_timeout=120)
+        adapter = LslAdapter(name=name, resolve_timeout=WAIT_S, stall_timeout=WAIT_S)
         frames: list[SignalFrame] = []
         try:
             adapter.connect()
             adapter.start_stream(frames.append)
-            assert outlet.wait_for_consumers(120)
+            assert outlet.wait_for_consumers(WAIT_S)
         finally:
             adapter.disconnect()
         assert not adapter.is_connected
         assert not adapter.is_streaming
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + WAIT_S
         while outlet.have_consumers() and time.monotonic() < deadline:
             outlet.push_sample([0.0, 0.0])
             time.sleep(0.05)
@@ -142,14 +144,14 @@ class TestStreaming:
     ) -> None:
         """A non-finite timestamp leaves every transposed sample intact and warns the reader."""
         outlet, name = _outlet(rate=128.0, channels=len(expected), chunk_size=len(samples))
-        adapter = LslAdapter(name=name, stall_timeout=120)
+        adapter = LslAdapter(name=name, resolve_timeout=WAIT_S, stall_timeout=WAIT_S)
         frames: Queue[SignalFrame] = Queue()
         try:
             adapter.connect()
             adapter.start_stream(frames.put)
-            assert outlet.wait_for_consumers(120)
+            assert outlet.wait_for_consumers(WAIT_S)
             outlet.push_chunk(samples, timestamp=float("nan"))
-            frame = frames.get(timeout=120)
+            frame = frames.get(timeout=WAIT_S)
             adapter.stop_stream()
             assert not adapter.is_streaming
             assert signal_frame_channels(frame) == expected
@@ -164,14 +166,14 @@ class TestStreaming:
     def test_skips_empty_chunks(self) -> None:
         """An inlet that receives nothing must report a stall without inventing samples."""
         outlet, name = _outlet()
-        adapter = LslAdapter(name=name)
+        adapter = LslAdapter(name=name, resolve_timeout=WAIT_S)
         frames: list[SignalFrame] = []
         loss: Queue[str] = Queue()
         try:
             adapter.connect()
             adapter.start_stream(frames.append, loss.put)
-            assert outlet.wait_for_consumers(120)
-            assert loss.get(timeout=120) == STREAM_LOST_STALLED
+            assert outlet.wait_for_consumers(WAIT_S)
+            assert loss.get(timeout=WAIT_S) == STREAM_LOST_STALLED
             assert not adapter.is_streaming
             assert not adapter.is_connected
             assert frames == []
@@ -229,14 +231,14 @@ def test_incomplete_descriptor_keeps_both_channels_unscaled() -> None:
     first.append_child_value("label", "fp1")
     first.append_child_value("unit", "mV")
     outlet = pylsl.StreamOutlet(info)
-    adapter = LslAdapter(name=name, stall_timeout=120)
+    adapter = LslAdapter(name=name, resolve_timeout=WAIT_S, stall_timeout=WAIT_S)
     frames: Queue[SignalFrame] = Queue()
     try:
         adapter.connect()
         adapter.start_stream(frames.put)
-        assert outlet.wait_for_consumers(120)
+        assert outlet.wait_for_consumers(WAIT_S)
         outlet.push_sample([12.0, 18.0])
-        frame = frames.get(timeout=120)
+        frame = frames.get(timeout=WAIT_S)
         assert frame.source.source_id == adapter.stream_id
         assert [c.channel_id for c in frame.channels] == ["lsl.channel.0", "lsl.channel.1"]
         assert signal_frame_channels(frame) == [[12.0], [18.0]]

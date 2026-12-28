@@ -196,7 +196,9 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
 def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement() -> None:
     """Observe two native anchors and compare raw timestamps with the delivered frames."""
     outlet, name = _make_lsl_outlet(stream_type="EEG", channel_count=2, rate_hz=200.0)
-    adapter = LslAdapter(name=name, stall_timeout=120, time_correction_interval_s=0.05)
+    adapter = LslAdapter(
+        name=name, resolve_timeout=WAIT_S, stall_timeout=60.0, time_correction_interval_s=0.05
+    )
     chunks: Queue[tuple[list[list[float]], list[float], LslChunkClockState | None, int]] = Queue()
     received: Queue[SignalFrame] = Queue()
 
@@ -218,15 +220,15 @@ def test_lsl_clock_refresh_keeps_raw_chunks_and_frames_on_the_same_measurement()
         assert adapter.last_clock_uncertainty_ns is not None
         assert adapter.last_clock_uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS
         adapter.start_stream(received.put, on_chunk=receive_chunk)
-        assert outlet.wait_for_consumers(120)
+        assert outlet.wait_for_consumers(WAIT_S)
         first: LslChunkClockState | None = None
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + WAIT_S
         while True:
             mono_before_push = time.monotonic_ns()
             outlet.push_chunk([[1.5, -2.5]] * 4)
-            frame = received.get(timeout=120)
+            frame = received.get(timeout=WAIT_S)
             mono_after_receipt = time.monotonic_ns()
-            channels, stamps, sampled, arrival = chunks.get(timeout=120)
+            channels, stamps, sampled, arrival = chunks.get(timeout=WAIT_S)
             assert channels == [[1.5] * 4, [-2.5] * 4]
             assert sampled is not None
             assert frame.time.role is TimeRole.EXPERIMENT_CORRECTED
@@ -447,14 +449,14 @@ def test_lsl_validation_and_clock_sync_degradation_paths() -> None:
 
     # The publisher itself can provide a non-finite timestamp.
     outlet, name = _make_lsl_outlet(stream_type="EEG", channel_count=2, rate_hz=100.0)
-    adapter = LslAdapter(name=name, stall_timeout=120)
+    adapter = LslAdapter(name=name, resolve_timeout=WAIT_S, stall_timeout=WAIT_S)
     frames: Queue[SignalFrame] = Queue()
     try:
         adapter.connect()
         adapter.start_stream(frames.put)
-        assert outlet.wait_for_consumers(120)
+        assert outlet.wait_for_consumers(WAIT_S)
         outlet.push_sample([1.0, 2.0], timestamp=float("nan"))
-        degraded = frames.get(timeout=120)
+        degraded = frames.get(timeout=WAIT_S)
         assert degraded.samples.values == [1.0, 2.0]
         assert degraded.time.role is TimeRole.HOST_RECEIVE
         assert degraded.quality[0].code == "lsl_source_clock_unverified"

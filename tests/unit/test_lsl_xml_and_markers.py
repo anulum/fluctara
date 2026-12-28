@@ -5,9 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Unit Tests for LSL XML Metadata and Irregular Markers Inlet
-"""Unit tests covering LSL ``<desc>`` XML parsing, modality/unit honesty,
-shared LSL chunk frame construction, and irregular ``Markers`` ``EventFrame`` emission.
-"""
+"""Check LSL metadata, channel units, sampled frames and irregular marker events."""
 
 from __future__ import annotations
 
@@ -42,6 +40,8 @@ from fluctara.devices.neuro.lsl_xml import (
     sanitise_lsl_text,
     unit_warning_detail,
 )
+
+WAIT_S = 120.0
 
 
 class _StubStreamInfo:
@@ -392,7 +392,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         _StubPylsl(no_tc_info, _NoTimeCorrectionInlet),
         raising=False,
     )
-    adapter_no_tc = LslMarkersAdapter(stream_type=kind, name="ExpMarkers")
+    adapter_no_tc = LslMarkersAdapter(stream_type=kind, name="ExpMarkers", resolve_timeout=WAIT_S)
     adapter_no_tc.connect()
     ev_no_tc = adapter_no_tc.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
     assert ev_no_tc.time.role is TimeRole.HOST_RECEIVE
@@ -436,11 +436,14 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
     )
 
     with pytest.raises(RuntimeError, match="invalid nominal_srate"):
-        LslMarkersAdapter(stream_type=kind, name="ExpMarkers").connect()
+        LslMarkersAdapter(stream_type=kind, name="ExpMarkers", resolve_timeout=WAIT_S).connect()
 
     stream_info.nominal_srate_val = 0.0
     adapter = LslMarkersAdapter(
-        stream_type=kind, name="ExpMarkers", time_correction_interval_s=0.005
+        stream_type=kind,
+        name="ExpMarkers",
+        resolve_timeout=WAIT_S,
+        time_correction_interval_s=0.005,
     )
     adapter.connect()
     assert adapter.is_connected is True
@@ -457,7 +460,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         lost.set()
 
     adapter.start_stream(events.append, _on_lost)
-    assert lost.wait(120)
+    assert lost.wait(WAIT_S)
     assert lost_reasons == [STREAM_LOST_TRANSPORT_ERROR]
     assert adapter.lost_reason == STREAM_LOST_TRANSPORT_ERROR
     assert adapter.events_received == 1
@@ -491,7 +494,7 @@ def test_lsl_markers_adapter_unit_branches(monkeypatch: pytest.MonkeyPatch) -> N
         ),
         raising=False,
     )
-    adapter2 = LslMarkersAdapter(stream_type=kind, name=None)
+    adapter2 = LslMarkersAdapter(stream_type=kind, name=None, resolve_timeout=WAIT_S)
     adapter2.connect()
     try:
         event = adapter2.build_marker_event(["cue"], 100.0, arrival_mono_ns=5_000)
