@@ -12,9 +12,10 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable
+from itertools import islice
 from typing import Protocol, runtime_checkable
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from fluctara.contracts.capability import (
     CapabilityDescriptor,
@@ -23,17 +24,20 @@ from fluctara.contracts.capability import (
     canonical_capability_json,
 )
 from fluctara.contracts.conformance import (
+    MAX_EVENTS,
+    MAX_FINDINGS,
+    MAX_FRAMES,
+    MAX_RECEIPTS,
     AdapterConformanceReceipt,
     AdapterConformanceSuite,
-    ConformanceFinding,
-    ExpectedOutcome,
     LifecycleFinding,
     PathologyExpectation,
-    PathologyKind,
+    conformance_receipt_digest,
     conformance_suite_digest,
 )
 from fluctara.contracts.delivery import DeliveryReceipt, canonical_delivery_json
-from fluctara.contracts.frames import MissingSpan, SamplingRate, SignalFrame
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices._conformance_probes import run_pathology as _run_pathology
 from fluctara.devices.capability import CapabilityDiscoveryService
 
 _ZERO_DIGEST = "sha256:" + ("0" * 64)
@@ -93,16 +97,31 @@ def suite_from_adapter(
         authority="replay",
         adapter_id=adapter.adapter_id,
         adapter_version=adapter.adapter_version,
-        capability=adapter.capability_descriptor(),
-        frames=tuple(adapter.signal_frames()),
-        lifecycle_events=tuple(adapter.lifecycle_events()),
-        delivery_receipts=tuple(adapter.delivery_receipts()),
-        expectations=tuple(expectations),
+        capability=_validated_snapshot(CapabilityDescriptor, adapter.capability_descriptor()),
+        frames=_capture_records(SignalFrame, adapter.signal_frames(), MAX_FRAMES),
+        lifecycle_events=_capture_records(DiscoveryEvent, adapter.lifecycle_events(), MAX_EVENTS),
+        delivery_receipts=_capture_records(
+            DeliveryReceipt, adapter.delivery_receipts(), MAX_RECEIPTS
+        ),
+        expectations=_capture_records(PathologyExpectation, expectations, MAX_FINDINGS),
     )
+
+
+def _validated_snapshot[Record: BaseModel](model: type[Record], record: Record) -> Record:
+    """Rebuild a record without retaining mutable fields from its producer."""
+    return model.model_validate(record.model_dump(by_alias=True), strict=True)
+
+
+def _capture_records[Record: BaseModel](
+    model: type[Record], records: Iterable[Record], limit: int
+) -> tuple[Record, ...]:
+    """Copy each record before advancing the source, keeping one excess item for validation."""
+    return tuple(_validated_snapshot(model, record) for record in islice(records, limit + 1))
 
 
 def run_conformance_suite(suite: AdapterConformanceSuite) -> AdapterConformanceReceipt:
     """Execute lifecycle, integrity and pathology checks deterministically."""
+    suite = _validated_snapshot(AdapterConformanceSuite, suite)
     lifecycle, final_state = _replay_lifecycle(suite)
     findings = tuple(_run_pathology(suite, expectation) for expectation in suite.expectations)
     frame_sha256 = tuple(_model_digest(frame) for frame in suite.frames)
@@ -126,7 +145,7 @@ def run_conformance_suite(suite: AdapterConformanceSuite) -> AdapterConformanceR
         receipt_sha256=_ZERO_DIGEST,
     )
     payload = provisional.model_dump(mode="json", by_alias=True)
-    payload["receipt_sha256"] = _receipt_digest(payload)
+    payload["receipt_sha256"] = conformance_receipt_digest(provisional)
     return AdapterConformanceReceipt.model_validate(payload)
 
 
@@ -165,137 +184,10 @@ def _replay_lifecycle(
     return tuple(findings), current.state
 
 
-def _run_pathology(
-    suite: AdapterConformanceSuite,
-    expectation: PathologyExpectation,
-) -> ConformanceFinding:
-    """Run the requested fault scenario and compare the outcome with its expectation."""
-    observed, detail = {
-        PathologyKind.CORRUPT_PAYLOAD: _corrupt_payload,
-        PathologyKind.RATE_DRIFT: _rate_drift,
-        PathologyKind.GAP: _gap,
-        PathologyKind.REORDER: _reorder,
-        PathologyKind.CLOCK_RESET: _clock_reset,
-    }[expectation.pathology](suite)
-    return ConformanceFinding(
-        scenario_id=expectation.scenario_id,
-        pathology=expectation.pathology,
-        expected_outcome=expectation.expected_outcome,
-        observed_outcome=observed,
-        passed=observed is expectation.expected_outcome,
-        detail=detail,
-    )
-
-
-def _first_frame(suite: AdapterConformanceSuite) -> SignalFrame:
-    """Require a signal frame and return the first one for the fault scenario."""
-    if not suite.frames:
-        raise ValueError("pathology checks require at least one signal frame")
-    return suite.frames[0]
-
-
-def _corrupt_payload(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
-    """Check whether frame validation rejects a deliberately corrupted payload."""
-    payload = _first_frame(suite).model_dump(mode="json", by_alias=True)
-    payload["samples"]["values"][0] = float("nan")
-    try:
-        SignalFrame.model_validate(payload)
-    except ValidationError:
-        return ExpectedOutcome.REJECTED, "non-finite payload rejected by canonical frame validation"
-    return ExpectedOutcome.DETECTED, "corrupt payload unexpectedly validated"
-
-
-def _rate_drift(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
-    """Check whether a shifted sample rate falls outside the declared channel limits."""
-    frame = _first_frame(suite)
-    drifted = frame.model_copy(
-        update={
-            "sampling_rate": SamplingRate(
-                numerator_hz=frame.sampling_rate.numerator_hz * 2,
-                denominator=frame.sampling_rate.denominator,
-            )
-        }
-    )
-    if _frame_rate_supported(suite.capability, drifted):
-        return ExpectedOutcome.ACCEPTED_EXPLICIT, "injected rate remains inside descriptor bounds"
-    return ExpectedOutcome.DETECTED, "frame rate outside replay capability bounds detected"
-
-
-def _gap(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
-    """Check that a bounded gap remains explicitly marked as missing."""
-    frame = _first_frame(suite)
-    explicit = frame.model_copy(
-        update={"missing": [MissingSpan(offset=0, length=1, reason="conformance.injected_gap")]}
-    )
-    SignalFrame.model_validate(explicit.model_dump(mode="json", by_alias=True))
-    return ExpectedOutcome.ACCEPTED_EXPLICIT, "bounded gap retained as explicit missingness"
-
-
-def _reorder(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
-    """Test detection of a frame order regression within an epoch."""
-    if len(suite.frames) < 2:
-        return ExpectedOutcome.DETECTED, "suite has too few frames to establish ordering"
-    first, second = suite.frames[:2]
-    if _ordered(second, first):
-        return ExpectedOutcome.ACCEPTED_EXPLICIT, "reversed frames remained ordered"
-    return ExpectedOutcome.DETECTED, "sequence or tick regression within one epoch detected"
-
-
-def _clock_reset(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
-    """Check that a clock reset is represented by a new epoch."""
-    frame = _first_frame(suite)
-    reset_time = frame.time.model_copy(
-        update={
-            "epoch_id": f"{frame.time.epoch_id}:reset",
-            "ticks": 0,
-            "sequence": (frame.time.sequence or 0) + 1,
-        }
-    )
-    reset = frame.model_copy(update={"time": reset_time, "frame_id": f"{frame.frame_id}:reset"})
-    SignalFrame.model_validate(reset.model_dump(mode="json", by_alias=True))
-    return ExpectedOutcome.ACCEPTED_EXPLICIT, "clock reset retained as an explicit new epoch"
-
-
-def _ordered(first: SignalFrame, second: SignalFrame) -> bool:
-    """Check tick and sequence order for frames belonging to the same epoch."""
-    if first.time.epoch_id != second.time.epoch_id:
-        return True
-    if first.time.ticks > second.time.ticks:
-        return False
-    first_sequence = first.time.sequence
-    second_sequence = second.time.sequence
-    return first_sequence is None or second_sequence is None or first_sequence < second_sequence
-
-
-def _frame_rate_supported(
-    capability: CapabilityDescriptor,
-    frame: SignalFrame,
-) -> bool:
-    """Check the frame’s rational sample rate against the capability’s channel limits."""
-    rate = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
-    return any(
-        channel.rate.minimum_hz <= rate <= channel.rate.maximum_hz
-        for channel in capability.channels
-    )
-
-
 def _model_digest(model: SignalFrame) -> str:
     """Hash a validated model using its canonical JSON field names and ordering."""
     canonical = json.dumps(
         model.model_dump(mode="json", by_alias=True),
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    )
-    return _digest(canonical)
-
-
-def _receipt_digest(payload: dict[str, object]) -> str:
-    """Compute the receipt digest with its own digest field set to the zero value."""
-    unsigned = dict(payload)
-    unsigned["receipt_sha256"] = _ZERO_DIGEST
-    canonical = json.dumps(
-        unsigned,
         ensure_ascii=False,
         separators=(",", ":"),
         sort_keys=True,

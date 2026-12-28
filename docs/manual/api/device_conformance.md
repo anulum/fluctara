@@ -57,6 +57,19 @@ Canonical delivery evidence for actuators; sensor-only adapters may yield none.
 
 `fluctara.devices.conformance.suite_from_adapter` captures the plug-in. `fluctara.devices.conformance.run_conformance_suite` runs the deterministic checks. Exact hardware-tuple claims remain in the separate [Qualification Registry](qualification.md) registry and are never inferred here.
 
+Capture validates and copies each record before requesting the next one,
+so an adapter can reuse its buffers. It reads at most one record past
+each collection limit to detect excess input without draining the source.
+The runner validates the complete suite again before replaying any events.
+If the suite no longer meets the contract, it raises a validation error
+without issuing a receipt.
+
+A valid suite can still fail a scenario. For example, the canonical frame
+validator rejects a non-finite sample. If the suite expects detection alone,
+the receipt records the rejection and marks that scenario as failed.
+`verify_conformance_receipt` checks the consistency of the receipt. Read
+`receipt.passed` separately to learn whether the observations matched.
+
 ## Canonical Adapter Frames
 
 `ReplayDevice`, `SignalReplay.frames()`, `BrainFlowAdapter` and `LslAdapter` emit canonical signal frames. Replay is explicitly simulated, including a BrainFlow recording replayed through `BrainFlowPlayback` (source kind `brainflow.playback.*`). BrainFlow and LSL use host-monotonic receipt time unless a separate clock authority exists; LSL source timestamps are therefore not promoted to device time.
