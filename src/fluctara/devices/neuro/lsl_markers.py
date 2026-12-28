@@ -38,11 +38,16 @@ from fluctara.contracts.frames import (
 )
 from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR
 from fluctara.devices.neuro.lsl_clock import (
-    DEFAULT_TIME_CORRECTION_INTERVAL_S,
+    DEFAULT_TIME_CORRECTION_INTERVAL_S as _DEFAULT_TIME_CORRECTION_INTERVAL_S,
+)
+from fluctara.devices.neuro.lsl_clock import (
     MIN_CLOCK_UNCERTAINTY_NS,
     LslInletClock,
 )
-from fluctara.devices.neuro.lsl_discovery import DEFAULT_RESOLVE_TIMEOUT_S, LslDiscovery
+from fluctara.devices.neuro.lsl_discovery import (
+    DEFAULT_RESOLVE_TIMEOUT_S as _DEFAULT_RESOLVE_TIMEOUT_S,
+)
+from fluctara.devices.neuro.lsl_discovery import LslDiscovery
 from fluctara.devices.neuro.lsl_runtime import HAS_PYLSL as HAS_PYLSL
 from fluctara.devices.neuro.lsl_runtime import TRANSPORT_ERRORS
 from fluctara.devices.neuro.lsl_runtime import pylsl as pylsl
@@ -96,8 +101,8 @@ class LslMarkersAdapter:
         *,
         stream_type: str = "Markers",
         name: str | None = None,
-        resolve_timeout: float = DEFAULT_RESOLVE_TIMEOUT_S,
-        time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
+        resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
+        time_correction_interval_s: float = _DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> None:
         """Configure irregular marker inlet parameters without resolving yet.
 

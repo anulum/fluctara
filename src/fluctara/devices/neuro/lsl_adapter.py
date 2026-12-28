@@ -54,7 +54,10 @@ from fluctara.devices.neuro.lsl_clock import (
 )
 from fluctara.devices.neuro.lsl_clock import MIN_CLOCK_UNCERTAINTY_NS as MIN_CLOCK_UNCERTAINTY_NS
 from fluctara.devices.neuro.lsl_clock import LslInletClock
-from fluctara.devices.neuro.lsl_discovery import DEFAULT_RESOLVE_TIMEOUT_S, LslDiscovery
+from fluctara.devices.neuro.lsl_discovery import (
+    DEFAULT_RESOLVE_TIMEOUT_S as _DEFAULT_RESOLVE_TIMEOUT_S,
+)
+from fluctara.devices.neuro.lsl_discovery import LslDiscovery
 from fluctara.devices.neuro.lsl_frames import LslChunkClockState as LslChunkClockState
 from fluctara.devices.neuro.lsl_frames import (
     LslChunkSink,
@@ -96,7 +99,7 @@ class LslAdapter:
         *,
         stream_type: str = "EEG",
         name: str | None = None,
-        resolve_timeout: float = DEFAULT_RESOLVE_TIMEOUT_S,
+        resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
         stall_timeout: float = _DEFAULT_STALL_TIMEOUT_S,
         time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> None:
