@@ -163,6 +163,39 @@ before a driver starts.
 }
 ```
 
+## Bluetooth LE in Python
+
+`fluctara.devices.wearables.ble_transport.BLETransport` uses the optional
+`bleak` package. The default scanner and client use the system's Bluetooth
+backend. For a supported alternative, pass its Bleak backend classes as
+`scanner_backend` and `client_backend`.
+
+`await BLETransport("Polar", "180D").scan(5.0)` selects devices whose name
+contains `Polar` and whose advertisement includes the Heart Rate service.
+Both filters are optional. Pass a service UUID as four or eight hexadecimal
+digits, a full 128-bit UUID or an integer from the Bluetooth profiles.
+For example, `BLE_DEVICE_INFO_SERVICE_UUID` in `ble_sig_profiles` selects
+Device Information. The `bluetooth_uuid` helper expands numeric service
+or characteristic identifiers to the full UUID strings used by Bleak.
+UUID matching ignores letter case. The name filter is case-sensitive.
+The device name takes precedence over
+the advertised local name. An unnamed device has an empty name.
+Each result contains `name`, `address` and the advertisement's `rssi` in dBm.
+If a scanner is already running, pass its
+`discovered_devices_and_advertisement_data` to `matching_devices` to apply
+the same filters without another scan.
+
+`await transport.connect(address)` returns the Bleak client.
+The transport owns one active connection. It requests disconnection if setup
+fails or is cancelled during service discovery. After a successful connection,
+call `await transport.disconnect()` in a `finally` block before connecting again.
+
+The Linux integration test runs Bleak against two software peripherals on
+a private D-Bus instance. It requires `dbus-daemon` and checks discovery,
+GATT reads, cancellation during setup and disconnection. It exercises
+the Linux driver in software. It uses no radio and provides no evidence
+of compatibility with a physical device.
+
 ## `/api/v1/hardwarev2` — Hardware Integration v2
 
 **Module:** `src/fluctara/api/v1/hardwarev2.py` **Prefix:** `/api/v1/hardwarev2` **Service:** `src/fluctara/hardwarev2/wearables.py`
