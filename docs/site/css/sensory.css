@@ -831,9 +831,9 @@
    short screens and leave the two magnified views at their original scale. */
 .body-svg[data-frame="body"] {
   --map-room: calc(100svh - var(--nav-height) - var(--jump-offset) - var(--map-tools, 154px) - 36px);
-  --map-width: clamp(516px, var(--map-room) * 792 / 760, 820px);
+  --map-width: clamp(512px, var(--map-room) * 792 / 760, 820px);
   width: min(100%, var(--map-width));
-  /* Two linear intervals follow the 12 px minimum at 516, 640 and
+  /* Two linear intervals follow the 12 px minimum at 512, 640 and
      792 px without crowding the two lines of each 46-unit row. */
   --drawing: min(100cqw, var(--map-width));
   --label-floor: min(18.6px, max(33px - var(--drawing) * .0275, 26.4px - var(--drawing) * .018));
