@@ -118,7 +118,7 @@ docs = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.27",
-    "pymdown-extensions>=10",
+    "pymdown-extensions>=14.1",
     # Sphinx stays only until the owner accepts the converted tree, so that
     # docs/sphinx/ can still be built and compared against docs/manual/. These
     # four go with that directory.
