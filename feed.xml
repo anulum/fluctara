@@ -14,11 +14,11 @@ Fluctara — Public Atom 1.0 updates feed
   <link href="https://fluctara.com/feed.xml" rel="self" type="application/atom+xml"/>
   <link href="https://fluctara.com/" rel="alternate" type="text/html"/>
   <author>
-    <name>Anulum Institute</name>
+    <name>Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio</name>
     <uri>https://www.anulum.li/</uri>
   </author>
   <updated>2026-08-29T00:00:00Z</updated>
-  <rights>Published by Anulum Institute (fluctara.com); text and data mining reserved.</rights>
+  <rights>Published by Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio (fluctara.com); text and data mining reserved.</rights>
   <entry>
     <title>Cognitive effects are the least supported</title>
     <id>https://fluctara.com/evidence/binaural-beats-cognitive-outcomes/</id>

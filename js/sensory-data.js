@@ -154,6 +154,28 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "openbci_ganglion_native": {
+      "device_type": "openbci_ganglion_native",
+      "display_name": "OpenBCI Ganglion (native BLE)",
+      "category": "eeg",
+      "sample_rate": 200,
+      "eeg_channel_count": 4,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OpenBCI",
+        "url": "https://shop.openbci.com/products/ganglion-board",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
+      }
+    },
     "neuropawn_knight": {
       "device_type": "neuropawn_knight",
       "display_name": "NeuroPawn Knight",
@@ -336,7 +358,7 @@
         "manufacturer": "Muse (Interaxon)",
         "url": "https://choosemuse.com/products/muse-s-athena",
         "hint": "opens the manufacturer's site",
-        "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
       }
     },
     "muse_s_bled": {
@@ -358,7 +380,7 @@
         "manufacturer": "Muse (Interaxon)",
         "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
         "hint": "opens the manufacturer's site",
-        "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+        "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
       }
     },
     "muse_2_bled": {
@@ -637,7 +659,7 @@
         {
           "transport": "brainflow_local",
           "status": "not_integrated",
-          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log."
         }
       ],
       "manufacturer": {
@@ -747,7 +769,7 @@
         {
           "transport": "brainflow_local",
           "status": "not_integrated",
-          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms."
+          "requirement": "Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log."
         }
       ],
       "manufacturer": {
@@ -1508,7 +1530,7 @@
         {
           "transport": "brainflow_local",
           "status": "not_integrated",
-          "requirement": "The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts."
+          "requirement": "The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts. The BrainFlow 5.24.0 source reads only two of eight sample pairs from a full 32-byte payload."
         }
       ],
       "manufacturer": {
@@ -1687,6 +1709,138 @@
         "url": "https://www.freestyle.abbott/",
         "hint": "opens the manufacturer's site"
       }
+    },
+    "synchroni_trio": {
+      "device_type": "synchroni_trio",
+      "display_name": "Sync-Trio",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 2,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+      }
+    },
+    "synchroni_octo": {
+      "device_type": "synchroni_octo",
+      "display_name": "Sync-Octo",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 7,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+      }
+    },
+    "ob5000max": {
+      "device_type": "ob5000max",
+      "display_name": "OB5000MAX",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 60, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+      }
+    },
+    "synchroni_neo": {
+      "device_type": "synchroni_neo",
+      "display_name": "Sync-Neo",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 61, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+      }
+    },
+    "synchroni_uno": {
+      "device_type": "synchroni_uno",
+      "display_name": "Sync-Uno",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 1,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 62, 1 EEG at 250 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+      }
+    },
+    "ob3000": {
+      "device_type": "ob3000",
+      "display_name": "OB3000",
+      "category": "eeg",
+      "sample_rate": 500,
+      "eeg_channel_count": 23,
+      "integration": "not_integrated",
+      "public_status": "planned",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "not_integrated",
+          "requirement": "Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "OYMotion",
+        "url": "https://github.com/oymotion/SynchroniSDKPython",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+      }
     }
   },
   "interfaces": [
@@ -1698,12 +1852,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 25,
+        "works_today": 26,
         "simulated": 1,
-        "planned": 18
+        "planned": 24
       },
-      "status_breakdown": "✓ 25 with adapters · hardware unverified · ◈ 1 simulated · ○ 18 planned",
-      "callout_status": "✓25 · ◈1 · ○18",
+      "status_breakdown": "✓ 26 with adapters · hardware unverified · ◈ 1 simulated · ○ 24 planned",
+      "callout_status": "✓26 · ◈1 · ○24",
       "has_simulated": true,
       "views": [
         "front",
@@ -1722,7 +1876,7 @@
           "x": 230.0,
           "y": 72.0,
           "lx": 32,
-          "ly": 68.0,
+          "ly": 114.0,
           "align": "end",
           "scale": 0.68
         }
@@ -1794,6 +1948,26 @@
           }
         },
         {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
+          }
+        },
+        {
           "name": "Muse 2 (4 ch · 256 Hz)",
           "display_name": "Muse 2",
           "source": "catalog",
@@ -1831,7 +2005,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+            "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           }
         },
         {
@@ -1891,7 +2065,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+            "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
           }
         },
         {
@@ -2225,7 +2399,7 @@
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
           "technical_detail": "device_type=ant_neuro_ee_215 · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "ANT Neuro",
@@ -2325,7 +2499,7 @@
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+          "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
           "technical_detail": "device_type=ant_neuro_ee_225 · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "ANT Neuro",
@@ -2352,6 +2526,126 @@
             "url": "https://www.ant-neuro.com/products/eeg-solutions",
             "hint": "opens the manufacturer's site",
             "model_note": "Electrode placement depends on the cap and recording setup. Rates shown are BrainFlow defaults. Recording and playback are unavailable because the same rows can contain volts or ohms."
+          }
+        },
+        {
+          "name": "Sync-Trio (2 ch · 250 Hz)",
+          "display_name": "Sync-Trio",
+          "source": "catalog",
+          "device_type": "synchroni_trio",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_trio · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "Sync-Octo (7 ch · 250 Hz)",
+          "display_name": "Sync-Octo",
+          "source": "catalog",
+          "device_type": "synchroni_octo",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_octo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "OB5000MAX (8 ch · 250 Hz)",
+          "display_name": "OB5000MAX",
+          "source": "catalog",
+          "device_type": "ob5000max",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 60, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=ob5000max · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+          }
+        },
+        {
+          "name": "Sync-Neo (8 ch · 250 Hz)",
+          "display_name": "Sync-Neo",
+          "source": "catalog",
+          "device_type": "synchroni_neo",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 61, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_neo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+          }
+        },
+        {
+          "name": "Sync-Uno (1 ch · 250 Hz)",
+          "display_name": "Sync-Uno",
+          "source": "catalog",
+          "device_type": "synchroni_uno",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 62, 1 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_uno · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+          }
+        },
+        {
+          "name": "OB3000 (23 ch · 500 Hz)",
+          "display_name": "OB3000",
+          "source": "catalog",
+          "device_type": "ob3000",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=ob3000 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
           }
         },
         {
@@ -2614,7 +2908,7 @@
             "x": 230.0,
             "y": 72.0,
             "lx": 32,
-            "ly": 68.0,
+            "ly": 114.0,
             "align": "end",
             "scale": 0.68
           }
@@ -2632,7 +2926,7 @@
             "x": 230.0,
             "y": 72.0,
             "lx": 32,
-            "ly": 68.0,
+            "ly": 114.0,
             "align": "end",
             "scale": 0.68
           }
@@ -2650,7 +2944,7 @@
             "x": 230.0,
             "y": 72.0,
             "lx": 32,
-            "ly": 68.0,
+            "ly": 114.0,
             "align": "end",
             "scale": 0.68
           }
@@ -2814,7 +3108,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+            "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           },
           "secondary_modality": true
         }
@@ -2882,11 +3176,11 @@
           "scale": 0.68
         },
         "back": {
-          "x": 253.0,
+          "x": 207.0,
           "y": 54.0,
-          "lx": 428,
+          "lx": 32,
           "ly": 68.0,
-          "align": "start",
+          "align": "end",
           "scale": 0.68
         }
       },
@@ -2933,7 +3227,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+            "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           },
           "secondary_modality": true
         },
@@ -2996,7 +3290,7 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
-            "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+            "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
           },
           "secondary_modality": true
         },
@@ -3034,11 +3328,11 @@
             "scale": 0.68
           },
           "back": {
-            "x": 253.0,
+            "x": 207.0,
             "y": 54.0,
-            "lx": 428,
+            "lx": 32,
             "ly": 68.0,
-            "align": "start",
+            "align": "end",
             "scale": 0.68
           }
         },
@@ -3052,11 +3346,11 @@
             "scale": 0.68
           },
           "back": {
-            "x": 253.0,
+            "x": 207.0,
             "y": 54.0,
-            "lx": 428,
+            "lx": 32,
             "ly": 68.0,
-            "align": "start",
+            "align": "end",
             "scale": 0.68
           }
         },
@@ -3070,11 +3364,11 @@
             "scale": 0.68
           },
           "back": {
-            "x": 253.0,
+            "x": 207.0,
             "y": 54.0,
-            "lx": 428,
+            "lx": 32,
             "ly": 68.0,
-            "align": "start",
+            "align": "end",
             "scale": 0.68
           }
         }
@@ -3088,23 +3382,23 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 3,
+        "works_today": 4,
         "simulated": 0,
         "planned": 1
       },
-      "status_breakdown": "✓ 3 with adapters · hardware unverified · ○ 1 planned",
-      "callout_status": "✓3 · ○1",
+      "status_breakdown": "✓ 4 with adapters · hardware unverified · ○ 1 planned",
+      "callout_status": "✓4 · ○1",
       "has_simulated": false,
       "views": [
         "front"
       ],
       "pos": {
         "front": {
-          "x": 243.0,
+          "x": 217.0,
           "y": 88.7,
-          "lx": 428,
+          "lx": 32,
           "ly": 160.0,
-          "align": "start",
+          "align": "end",
           "scale": 0.68
         }
       },
@@ -3173,6 +3467,27 @@
           "secondary_modality": true
         },
         {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Raw EOG from an assigned input. No gaze or pupil measurements. Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
+          },
+          "secondary_modality": true
+        },
+        {
           "name": "Optical gaze and pupil tracking",
           "display_name": "Optical gaze and pupil tracking",
           "source": "runtime",
@@ -3188,31 +3503,31 @@
       "pos_by_figure": {
         "neutral": {
           "front": {
-            "x": 243.0,
+            "x": 217.0,
             "y": 88.7,
-            "lx": 428,
+            "lx": 32,
             "ly": 160.0,
-            "align": "start",
+            "align": "end",
             "scale": 0.68
           }
         },
         "female": {
           "front": {
-            "x": 243.0,
+            "x": 217.0,
             "y": 88.7,
-            "lx": 428,
+            "lx": 32,
             "ly": 160.0,
-            "align": "start",
+            "align": "end",
             "scale": 0.68
           }
         },
         "male": {
           "front": {
-            "x": 243.0,
+            "x": 217.0,
             "y": 88.7,
-            "lx": 428,
+            "lx": 32,
             "ly": 160.0,
-            "align": "start",
+            "align": "end",
             "scale": 0.68
           }
         }
@@ -3239,11 +3554,11 @@
       ],
       "pos": {
         "front": {
-          "x": 212.0,
+          "x": 248.0,
           "y": 126.4,
-          "lx": 32,
-          "ly": 252.0,
-          "align": "end",
+          "lx": 428,
+          "ly": 206.0,
+          "align": "start",
           "scale": 0.68
         },
         "back": {
@@ -3275,11 +3590,11 @@
       "pos_by_figure": {
         "neutral": {
           "front": {
-            "x": 212.0,
+            "x": 248.0,
             "y": 126.4,
-            "lx": 32,
-            "ly": 252.0,
-            "align": "end",
+            "lx": 428,
+            "ly": 206.0,
+            "align": "start",
             "scale": 0.68
           },
           "back": {
@@ -3293,11 +3608,11 @@
         },
         "female": {
           "front": {
-            "x": 212.0,
+            "x": 248.0,
             "y": 126.4,
-            "lx": 32,
-            "ly": 252.0,
-            "align": "end",
+            "lx": 428,
+            "ly": 206.0,
+            "align": "start",
             "scale": 0.68
           },
           "back": {
@@ -3311,11 +3626,11 @@
         },
         "male": {
           "front": {
-            "x": 212.0,
+            "x": 248.0,
             "y": 126.4,
-            "lx": 32,
-            "ly": 252.0,
-            "align": "end",
+            "lx": 428,
+            "ly": 206.0,
+            "align": "start",
             "scale": 0.68
           },
           "back": {
@@ -3351,9 +3666,9 @@
         "front": {
           "x": 230.0,
           "y": 118.9,
-          "lx": 428,
-          "ly": 206.0,
-          "align": "start",
+          "lx": 32,
+          "ly": 252.0,
+          "align": "end",
           "scale": 0.68
         }
       },
@@ -3379,9 +3694,9 @@
           "front": {
             "x": 230.0,
             "y": 118.9,
-            "lx": 428,
-            "ly": 206.0,
-            "align": "start",
+            "lx": 32,
+            "ly": 252.0,
+            "align": "end",
             "scale": 0.68
           }
         },
@@ -3389,9 +3704,9 @@
           "front": {
             "x": 230.0,
             "y": 118.9,
-            "lx": 428,
-            "ly": 206.0,
-            "align": "start",
+            "lx": 32,
+            "ly": 252.0,
+            "align": "end",
             "scale": 0.68
           }
         },
@@ -3399,9 +3714,9 @@
           "front": {
             "x": 230.0,
             "y": 118.9,
-            "lx": 428,
-            "ly": 206.0,
-            "align": "start",
+            "lx": 32,
+            "ly": 252.0,
+            "align": "end",
             "scale": 0.68
           }
         }
@@ -3539,12 +3854,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 14,
+        "works_today": 15,
         "simulated": 1,
-        "planned": 1
+        "planned": 4
       },
-      "status_breakdown": "✓ 14 with adapters · hardware unverified · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓14 · ◈1 · ○1",
+      "status_breakdown": "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned",
+      "callout_status": "✓15 · ◈1 · ○4",
       "has_simulated": true,
       "views": [
         "front"
@@ -3638,6 +3953,66 @@
             "url": "https://brainbit.com/hardware-solutions/callibri-sensors/",
             "hint": "opens the manufacturer's site",
             "model_note": "Callibri Yellow in ECG mode. Select one mode at a time. The link covers the Callibri family."
+          }
+        },
+        {
+          "name": "Sync-Trio (2 ch · 250 Hz)",
+          "display_name": "Sync-Trio",
+          "source": "catalog",
+          "device_type": "synchroni_trio",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_trio · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "Sync-Octo (7 ch · 250 Hz)",
+          "display_name": "Sync-Octo",
+          "source": "catalog",
+          "device_type": "synchroni_octo",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=synchroni_octo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+          }
+        },
+        {
+          "name": "OB3000 (23 ch · 500 Hz)",
+          "display_name": "OB3000",
+          "source": "catalog",
+          "device_type": "ob3000",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled.",
+          "technical_detail": "device_type=ob3000 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "OYMotion",
+            "url": "https://github.com/oymotion/SynchroniSDKPython",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
           }
         },
         {
@@ -3837,6 +4212,27 @@
             "manufacturer": "OpenBCI",
             "url": "https://shop.openbci.com/products/ganglion-board",
             "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
           },
           "secondary_modality": true
         },
@@ -4043,9 +4439,9 @@
         "front": {
           "x": 230.0,
           "y": 299.9,
-          "lx": 428,
+          "lx": 32,
           "ly": 390.0,
-          "align": "start"
+          "align": "end"
         }
       },
       "short_label": "Breath Belt",
@@ -4089,27 +4485,27 @@
           "front": {
             "x": 230.0,
             "y": 299.9,
-            "lx": 428,
+            "lx": 32,
             "ly": 390.0,
-            "align": "start"
+            "align": "end"
           }
         },
         "female": {
           "front": {
             "x": 230.0,
             "y": 299.9,
-            "lx": 428,
+            "lx": 32,
             "ly": 390.0,
-            "align": "start"
+            "align": "end"
           }
         },
         "male": {
           "front": {
             "x": 230.0,
             "y": 299.9,
-            "lx": 428,
+            "lx": 32,
             "ly": 390.0,
-            "align": "start"
+            "align": "end"
           }
         }
       }
@@ -4142,11 +4538,11 @@
           "align": "end"
         },
         "back": {
-          "x": 106.0,
+          "x": 354.0,
           "y": 392.2,
-          "lx": 32,
-          "ly": 404.2,
-          "align": "end"
+          "lx": 428,
+          "ly": 386.2,
+          "align": "start"
         }
       },
       "short_label": "Temp / EDA / PPG",
@@ -4233,11 +4629,11 @@
             "align": "end"
           },
           "back": {
-            "x": 106.0,
+            "x": 354.0,
             "y": 392.2,
-            "lx": 32,
-            "ly": 404.2,
-            "align": "end"
+            "lx": 428,
+            "ly": 386.2,
+            "align": "start"
           }
         },
         "female": {
@@ -4249,11 +4645,11 @@
             "align": "end"
           },
           "back": {
-            "x": 113.0,
+            "x": 347.0,
             "y": 392.2,
-            "lx": 32,
-            "ly": 404.2,
-            "align": "end"
+            "lx": 428,
+            "ly": 386.2,
+            "align": "start"
           }
         },
         "male": {
@@ -4265,11 +4661,11 @@
             "align": "end"
           },
           "back": {
-            "x": 99.0,
+            "x": 361.0,
             "y": 392.2,
-            "lx": 32,
-            "ly": 404.2,
-            "align": "end"
+            "lx": 428,
+            "ly": 386.2,
+            "align": "start"
           }
         }
       }
@@ -4302,11 +4698,11 @@
           "align": "start"
         },
         "back": {
-          "x": 354.0,
+          "x": 106.0,
           "y": 392.2,
-          "lx": 428,
-          "ly": 386.2,
-          "align": "start"
+          "lx": 32,
+          "ly": 404.2,
+          "align": "end"
         }
       },
       "short_label": "Wearables (OAuth)",
@@ -4519,11 +4915,11 @@
             "align": "start"
           },
           "back": {
-            "x": 354.0,
+            "x": 106.0,
             "y": 392.2,
-            "lx": 428,
-            "ly": 386.2,
-            "align": "start"
+            "lx": 32,
+            "ly": 404.2,
+            "align": "end"
           }
         },
         "female": {
@@ -4535,11 +4931,11 @@
             "align": "start"
           },
           "back": {
-            "x": 347.0,
+            "x": 113.0,
             "y": 392.2,
-            "lx": 428,
-            "ly": 386.2,
-            "align": "start"
+            "lx": 32,
+            "ly": 404.2,
+            "align": "end"
           }
         },
         "male": {
@@ -4551,11 +4947,11 @@
             "align": "start"
           },
           "back": {
-            "x": 361.0,
+            "x": 99.0,
             "y": 392.2,
-            "lx": 428,
-            "ly": 386.2,
-            "align": "start"
+            "lx": 32,
+            "ly": 404.2,
+            "align": "end"
           }
         }
       }
@@ -4568,12 +4964,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 11,
+        "works_today": 12,
         "simulated": 0,
         "planned": 2
       },
-      "status_breakdown": "✓ 11 with adapters · hardware unverified · ○ 2 planned",
-      "callout_status": "✓11 · ○2",
+      "status_breakdown": "✓ 12 with adapters · hardware unverified · ○ 2 planned",
+      "callout_status": "✓12 · ○2",
       "has_simulated": false,
       "views": [
         "front",
@@ -4588,11 +4984,11 @@
           "align": "end"
         },
         "back": {
-          "x": 142.0,
+          "x": 318.0,
           "y": 234.2,
-          "lx": 32,
-          "ly": 228.2,
-          "align": "end"
+          "lx": 428,
+          "ly": 258.2,
+          "align": "start"
         }
       },
       "short_label": "Surface EMG",
@@ -4650,7 +5046,7 @@
           "transports": [
             "brainflow_local"
           ],
-          "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+          "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts. The BrainFlow 5.24.0 source reads only two of eight sample pairs from a full 32-byte payload.",
           "technical_detail": "device_type=gforce_dual · integration=not_integrated · paths: brainflow_local [not_integrated]",
           "manufacturer": {
             "manufacturer": "OYMotion",
@@ -4858,6 +5254,27 @@
             "hint": "opens the manufacturer's site"
           },
           "secondary_modality": true
+        },
+        {
+          "name": "OpenBCI Ganglion (native BLE) (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "device_type": "openbci_ganglion_native",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "Adapter ready · hardware unverified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+          "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
+          },
+          "secondary_modality": true
         }
       ],
       "note": "Callibri EMG has a dedicated profile. Explore, FreeEEG, IronBCI32 and OpenBCI require an EMG input assignment in local BrainFlow. An EEG connection alone does not confirm a muscle signal. The gForcePro armband and gForceDual wristband are planned. Their Windows drivers supply raw counts without verified calibration.",
@@ -4871,11 +5288,11 @@
             "align": "end"
           },
           "back": {
-            "x": 142.0,
+            "x": 318.0,
             "y": 234.2,
-            "lx": 32,
-            "ly": 228.2,
-            "align": "end"
+            "lx": 428,
+            "ly": 258.2,
+            "align": "start"
           }
         },
         "female": {
@@ -4887,11 +5304,11 @@
             "align": "end"
           },
           "back": {
-            "x": 149.0,
+            "x": 311.0,
             "y": 234.2,
-            "lx": 32,
-            "ly": 228.2,
-            "align": "end"
+            "lx": 428,
+            "ly": 258.2,
+            "align": "start"
           }
         },
         "male": {
@@ -4903,11 +5320,11 @@
             "align": "end"
           },
           "back": {
-            "x": 135.0,
+            "x": 325.0,
             "y": 234.2,
-            "lx": 32,
-            "ly": 228.2,
-            "align": "end"
+            "lx": 428,
+            "ly": 258.2,
+            "align": "start"
           }
         }
       }
@@ -4940,11 +5357,11 @@
           "align": "start"
         },
         "back": {
-          "x": 318.0,
+          "x": 142.0,
           "y": 234.2,
-          "lx": 428,
-          "ly": 258.2,
-          "align": "start"
+          "lx": 32,
+          "ly": 228.2,
+          "align": "end"
         }
       },
       "short_label": "Glucose (CGM)",
@@ -5001,11 +5418,11 @@
             "align": "start"
           },
           "back": {
-            "x": 318.0,
+            "x": 142.0,
             "y": 234.2,
-            "lx": 428,
-            "ly": 258.2,
-            "align": "start"
+            "lx": 32,
+            "ly": 228.2,
+            "align": "end"
           }
         },
         "female": {
@@ -5017,11 +5434,11 @@
             "align": "start"
           },
           "back": {
-            "x": 311.0,
+            "x": 149.0,
             "y": 234.2,
-            "lx": 428,
-            "ly": 258.2,
-            "align": "start"
+            "lx": 32,
+            "ly": 228.2,
+            "align": "end"
           }
         },
         "male": {
@@ -5033,11 +5450,11 @@
             "align": "start"
           },
           "back": {
-            "x": 325.0,
+            "x": 135.0,
             "y": 234.2,
-            "lx": 428,
-            "ly": 258.2,
-            "align": "start"
+            "lx": 32,
+            "ly": 228.2,
+            "align": "end"
           }
         }
       }
@@ -5073,12 +5490,12 @@
           "scale": 0.68
         },
         "back": {
-          "x": 196.0,
+          "x": 264.0,
           "y": 113.2,
-          "lx": 32,
-          "ly": 114.0,
-          "align": "end",
-          "x2": 264.0,
+          "lx": 428,
+          "ly": 107.2,
+          "align": "start",
+          "x2": 196.0,
           "y2": 113.2,
           "scale": 0.68
         }
@@ -5124,12 +5541,12 @@
             "scale": 0.68
           },
           "back": {
-            "x": 196.0,
+            "x": 264.0,
             "y": 113.2,
-            "lx": 32,
-            "ly": 114.0,
-            "align": "end",
-            "x2": 264.0,
+            "lx": 428,
+            "ly": 107.2,
+            "align": "start",
+            "x2": 196.0,
             "y2": 113.2,
             "scale": 0.68
           }
@@ -5146,12 +5563,12 @@
             "scale": 0.68
           },
           "back": {
-            "x": 196.0,
+            "x": 264.0,
             "y": 113.2,
-            "lx": 32,
-            "ly": 114.0,
-            "align": "end",
-            "x2": 264.0,
+            "lx": 428,
+            "ly": 107.2,
+            "align": "start",
+            "x2": 196.0,
             "y2": 113.2,
             "scale": 0.68
           }
@@ -5168,12 +5585,12 @@
             "scale": 0.68
           },
           "back": {
-            "x": 196.0,
+            "x": 264.0,
             "y": 113.2,
-            "lx": 32,
-            "ly": 114.0,
-            "align": "end",
-            "x2": 264.0,
+            "lx": 428,
+            "ly": 107.2,
+            "align": "start",
+            "x2": 196.0,
             "y2": 113.2,
             "scale": 0.68
           }
@@ -5200,11 +5617,11 @@
       ],
       "pos": {
         "front": {
-          "x": 217.0,
+          "x": 243.0,
           "y": 88.7,
-          "lx": 32,
+          "lx": 428,
           "ly": 160.0,
-          "align": "end",
+          "align": "start",
           "scale": 0.68
         }
       },
@@ -5239,31 +5656,31 @@
       "pos_by_figure": {
         "neutral": {
           "front": {
-            "x": 217.0,
+            "x": 243.0,
             "y": 88.7,
-            "lx": 32,
+            "lx": 428,
             "ly": 160.0,
-            "align": "end",
+            "align": "start",
             "scale": 0.68
           }
         },
         "female": {
           "front": {
-            "x": 217.0,
+            "x": 243.0,
             "y": 88.7,
-            "lx": 32,
+            "lx": 428,
             "ly": 160.0,
-            "align": "end",
+            "align": "start",
             "scale": 0.68
           }
         },
         "male": {
           "front": {
-            "x": 217.0,
+            "x": 243.0,
             "y": 88.7,
-            "lx": 32,
+            "lx": 428,
             "ly": 160.0,
-            "align": "end",
+            "align": "start",
             "scale": 0.68
           }
         }
@@ -5453,12 +5870,12 @@
           "y2": 436.2
         },
         "back": {
-          "x": 98.0,
+          "x": 362.0,
           "y": 436.2,
-          "lx": 32,
-          "ly": 450.2,
-          "align": "end",
-          "x2": 362.0,
+          "lx": 428,
+          "ly": 432.2,
+          "align": "start",
+          "x2": 98.0,
           "y2": 436.2
         }
       },
@@ -5491,12 +5908,12 @@
             "y2": 436.2
           },
           "back": {
-            "x": 98.0,
+            "x": 362.0,
             "y": 436.2,
-            "lx": 32,
-            "ly": 450.2,
-            "align": "end",
-            "x2": 362.0,
+            "lx": 428,
+            "ly": 432.2,
+            "align": "start",
+            "x2": 98.0,
             "y2": 436.2
           }
         },
@@ -5511,12 +5928,12 @@
             "y2": 436.2
           },
           "back": {
-            "x": 105.0,
+            "x": 355.0,
             "y": 436.2,
-            "lx": 32,
-            "ly": 450.2,
-            "align": "end",
-            "x2": 355.0,
+            "lx": 428,
+            "ly": 432.2,
+            "align": "start",
+            "x2": 105.0,
             "y2": 436.2
           }
         },
@@ -5531,12 +5948,12 @@
             "y2": 436.2
           },
           "back": {
-            "x": 91.0,
+            "x": 369.0,
             "y": 436.2,
-            "lx": 32,
-            "ly": 450.2,
-            "align": "end",
-            "x2": 369.0,
+            "lx": 428,
+            "ly": 432.2,
+            "align": "start",
+            "x2": 91.0,
             "y2": 436.2
           }
         }
@@ -5563,11 +5980,11 @@
       ],
       "pos": {
         "front": {
-          "x": 112.0,
+          "x": 348.0,
           "y": 364.2,
-          "lx": 32,
+          "lx": 428,
           "ly": 390.0,
-          "align": "end"
+          "align": "start"
         },
         "back": {
           "x": 112.0,
@@ -5605,11 +6022,11 @@
       "pos_by_figure": {
         "neutral": {
           "front": {
-            "x": 112.0,
+            "x": 348.0,
             "y": 364.2,
-            "lx": 32,
+            "lx": 428,
             "ly": 390.0,
-            "align": "end"
+            "align": "start"
           },
           "back": {
             "x": 112.0,
@@ -5621,11 +6038,11 @@
         },
         "female": {
           "front": {
-            "x": 119.0,
+            "x": 341.0,
             "y": 364.2,
-            "lx": 32,
+            "lx": 428,
             "ly": 390.0,
-            "align": "end"
+            "align": "start"
           },
           "back": {
             "x": 119.0,
@@ -5637,11 +6054,11 @@
         },
         "male": {
           "front": {
-            "x": 105.0,
+            "x": 355.0,
             "y": 364.2,
-            "lx": 32,
+            "lx": 428,
             "ly": 390.0,
-            "align": "end"
+            "align": "start"
           },
           "back": {
             "x": 105.0,
@@ -6101,12 +6518,12 @@
                         260.0
                       ],
                       [
-                        340.0,
-                        352.0
+                        336.0,
+                        348.0
                       ],
                       [
-                        340.0,
-                        480.0
+                        336.0,
+                        476.0
                       ],
                       [
                         436.0,
@@ -6217,12 +6634,12 @@
                         268.0
                       ],
                       [
-                        324.0,
-                        344.0
+                        320.0,
+                        340.0
                       ],
                       [
-                        324.0,
-                        464.0
+                        320.0,
+                        460.0
                       ],
                       [
                         436.0,
@@ -7029,16 +7446,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        76.0,
-                        184.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -7263,16 +7680,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        88.0,
-                        172.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        88.0,
-                        516.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -7498,15 +7915,15 @@
                       ],
                       [
                         204.0,
-                        48.0
+                        72.0
                       ],
                       [
-                        60.0,
-                        192.0
+                        68.0,
+                        208.0
                       ],
                       [
-                        60.0,
-                        544.0
+                        68.0,
+                        536.0
                       ],
                       [
                         28.0,
@@ -7733,16 +8150,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        76.0,
-                        184.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -7967,16 +8384,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        92.0,
-                        168.0
+                        96.0,
+                        188.0
                       ],
                       [
-                        92.0,
-                        512.0
+                        96.0,
+                        508.0
                       ],
                       [
                         28.0,
@@ -8202,15 +8619,15 @@
                       ],
                       [
                         204.0,
-                        48.0
+                        72.0
                       ],
                       [
-                        76.0,
-                        176.0
+                        72.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        72.0,
+                        532.0
                       ],
                       [
                         28.0,
@@ -8437,16 +8854,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        60.0,
-                        200.0
+                        64.0,
+                        220.0
                       ],
                       [
-                        60.0,
-                        544.0
+                        64.0,
+                        540.0
                       ],
                       [
                         28.0,
@@ -8671,16 +9088,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        76.0,
-                        184.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -8906,15 +9323,15 @@
                       ],
                       [
                         204.0,
-                        48.0
+                        72.0
                       ],
                       [
-                        60.0,
-                        192.0
+                        56.0,
+                        220.0
                       ],
                       [
-                        60.0,
-                        544.0
+                        56.0,
+                        548.0
                       ],
                       [
                         28.0,
@@ -9149,16 +9566,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        76.0,
-                        184.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -9383,16 +9800,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        88.0,
-                        172.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        88.0,
-                        516.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -9618,15 +10035,15 @@
                       ],
                       [
                         204.0,
-                        48.0
+                        72.0
                       ],
                       [
-                        60.0,
-                        192.0
+                        68.0,
+                        208.0
                       ],
                       [
-                        60.0,
-                        544.0
+                        68.0,
+                        536.0
                       ],
                       [
                         28.0,
@@ -9853,16 +10270,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        76.0,
-                        184.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -10087,16 +10504,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        92.0,
-                        168.0
+                        96.0,
+                        188.0
                       ],
                       [
-                        92.0,
-                        512.0
+                        96.0,
+                        508.0
                       ],
                       [
                         28.0,
@@ -10322,15 +10739,15 @@
                       ],
                       [
                         204.0,
-                        48.0
+                        72.0
                       ],
                       [
-                        76.0,
-                        176.0
+                        72.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        72.0,
+                        532.0
                       ],
                       [
                         28.0,
@@ -10557,16 +10974,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        60.0,
-                        200.0
+                        64.0,
+                        220.0
                       ],
                       [
-                        60.0,
-                        544.0
+                        64.0,
+                        540.0
                       ],
                       [
                         28.0,
@@ -10791,16 +11208,16 @@
                         72.0
                       ],
                       [
-                        208.0,
-                        52.0
+                        212.0,
+                        72.0
                       ],
                       [
-                        76.0,
-                        184.0
+                        80.0,
+                        204.0
                       ],
                       [
-                        76.0,
-                        528.0
+                        80.0,
+                        524.0
                       ],
                       [
                         28.0,
@@ -11026,15 +11443,15 @@
                       ],
                       [
                         204.0,
-                        48.0
+                        72.0
                       ],
                       [
-                        60.0,
-                        192.0
+                        56.0,
+                        220.0
                       ],
                       [
-                        60.0,
-                        544.0
+                        56.0,
+                        548.0
                       ],
                       [
                         28.0,
@@ -11157,12 +11574,12 @@
                         260.0
                       ],
                       [
-                        132.0,
-                        368.0
+                        124.0,
+                        376.0
                       ],
                       [
-                        132.0,
-                        472.0
+                        124.0,
+                        480.0
                       ],
                       [
                         28.0,
@@ -11299,12 +11716,12 @@
                         260.0
                       ],
                       [
-                        140.0,
-                        364.0
+                        136.0,
+                        368.0
                       ],
                       [
-                        140.0,
-                        464.0
+                        136.0,
+                        468.0
                       ],
                       [
                         28.0,
@@ -12171,12 +12588,12 @@
                         256.0
                       ],
                       [
-                        136.0,
-                        364.0
+                        128.0,
+                        372.0
                       ],
                       [
-                        136.0,
-                        468.0
+                        128.0,
+                        476.0
                       ],
                       [
                         28.0,
@@ -12481,6 +12898,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        180.0,
+                        168.0
+                      ],
+                      [
+                        152.0,
+                        168.0
+                      ],
+                      [
+                        32.0,
+                        288.0
+                      ],
+                      [
+                        32.0,
+                        572.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12490,19 +12940,23 @@
                         576.0
                       ],
                       [
-                        80.0,
-                        524.0
+                        164.0,
+                        440.0
                       ],
                       [
-                        80.0,
-                        204.0
+                        164.0,
+                        236.0
                       ],
                       [
-                        196.0,
+                        288.0,
+                        112.0
+                      ],
+                      [
+                        264.0,
                         88.0
                       ],
                       [
-                        216.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -12555,6 +13009,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        180.0,
+                        168.0
+                      ],
+                      [
+                        160.0,
+                        168.0
+                      ],
+                      [
+                        32.0,
+                        296.0
+                      ],
+                      [
+                        32.0,
+                        572.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12564,23 +13051,23 @@
                         576.0
                       ],
                       [
-                        88.0,
-                        516.0
+                        168.0,
+                        436.0
                       ],
                       [
-                        88.0,
-                        196.0
+                        168.0,
+                        228.0
                       ],
                       [
-                        200.0,
-                        84.0
+                        288.0,
+                        108.0
                       ],
                       [
-                        204.0,
-                        88.0
+                        256.0,
+                        76.0
                       ],
                       [
-                        220.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -12633,6 +13120,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        228.0,
+                        128.0
+                      ],
+                      [
+                        300.0,
+                        200.0
+                      ],
+                      [
+                        300.0,
+                        332.0
+                      ],
+                      [
+                        56.0,
+                        576.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12647,18 +13167,14 @@
                       ],
                       [
                         68.0,
-                        208.0
+                        260.0
                       ],
                       [
-                        196.0,
-                        80.0
-                      ],
-                      [
-                        204.0,
+                        240.0,
                         88.0
                       ],
                       [
-                        216.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -12713,6 +13229,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        180.0,
+                        168.0
+                      ],
+                      [
+                        160.0,
+                        168.0
+                      ],
+                      [
+                        32.0,
+                        296.0
+                      ],
+                      [
+                        32.0,
+                        572.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12722,19 +13271,23 @@
                         576.0
                       ],
                       [
-                        84.0,
-                        520.0
+                        160.0,
+                        444.0
                       ],
                       [
-                        84.0,
-                        200.0
+                        160.0,
+                        252.0
                       ],
                       [
-                        196.0,
+                        280.0,
+                        132.0
+                      ],
+                      [
+                        280.0,
                         88.0
                       ],
                       [
-                        216.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -12787,6 +13340,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        228.0,
+                        128.0
+                      ],
+                      [
+                        284.0,
+                        184.0
+                      ],
+                      [
+                        284.0,
+                        336.0
+                      ],
+                      [
+                        44.0,
+                        576.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12801,18 +13387,22 @@
                       ],
                       [
                         96.0,
-                        188.0
+                        236.0
                       ],
                       [
-                        200.0,
-                        84.0
+                        216.0,
+                        116.0
                       ],
                       [
-                        204.0,
+                        216.0,
+                        112.0
+                      ],
+                      [
+                        240.0,
                         88.0
                       ],
                       [
-                        220.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -12865,6 +13455,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        228.0,
+                        128.0
+                      ],
+                      [
+                        296.0,
+                        196.0
+                      ],
+                      [
+                        296.0,
+                        320.0
+                      ],
+                      [
+                        40.0,
+                        576.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12879,18 +13502,14 @@
                       ],
                       [
                         76.0,
-                        200.0
+                        252.0
                       ],
                       [
-                        196.0,
-                        80.0
-                      ],
-                      [
-                        204.0,
+                        240.0,
                         88.0
                       ],
                       [
-                        216.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -12945,6 +13564,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        184.0,
+                        164.0
+                      ],
+                      [
+                        152.0,
+                        164.0
+                      ],
+                      [
+                        32.0,
+                        284.0
+                      ],
+                      [
+                        32.0,
+                        572.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -12954,19 +13606,23 @@
                         576.0
                       ],
                       [
-                        72.0,
-                        532.0
+                        156.0,
+                        448.0
                       ],
                       [
-                        72.0,
-                        212.0
+                        156.0,
+                        244.0
                       ],
                       [
-                        196.0,
+                        288.0,
+                        112.0
+                      ],
+                      [
+                        264.0,
                         88.0
                       ],
                       [
-                        216.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -13019,6 +13675,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        180.0,
+                        168.0
+                      ],
+                      [
+                        152.0,
+                        168.0
+                      ],
+                      [
+                        32.0,
+                        288.0
+                      ],
+                      [
+                        32.0,
+                        572.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -13028,23 +13717,23 @@
                         576.0
                       ],
                       [
-                        84.0,
-                        520.0
+                        164.0,
+                        440.0
                       ],
                       [
-                        84.0,
-                        200.0
+                        164.0,
+                        232.0
                       ],
                       [
-                        200.0,
-                        84.0
+                        288.0,
+                        108.0
                       ],
                       [
-                        204.0,
-                        88.0
+                        256.0,
+                        76.0
                       ],
                       [
-                        220.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -13097,6 +13786,39 @@
                     "branch_from": null
                   },
                   {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        120.0
+                      ],
+                      [
+                        228.0,
+                        128.0
+                      ],
+                      [
+                        308.0,
+                        208.0
+                      ],
+                      [
+                        308.0,
+                        324.0
+                      ],
+                      [
+                        56.0,
+                        576.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
                     "stage": 2,
                     "kind": "act",
                     "to": "eyes-visual",
@@ -13111,18 +13833,22 @@
                       ],
                       [
                         60.0,
-                        216.0
+                        248.0
                       ],
                       [
-                        196.0,
-                        80.0
+                        148.0,
+                        160.0
                       ],
                       [
-                        204.0,
+                        168.0,
+                        160.0
+                      ],
+                      [
+                        240.0,
                         88.0
                       ],
                       [
-                        216.0,
+                        244.0,
                         88.0
                       ]
                     ],
@@ -13190,8 +13916,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 45,
-        "implemented_devices": 27,
+        "catalog_devices": 52,
+        "implemented_devices": 28,
         "note": "OpenBCI, Muse, Crown, Shimmer3 GSR+ (EDA)"
       },
       {
@@ -13236,6 +13962,7 @@
         "summary": "Consumer headbands and compact dry-electrode headsets for home neurofeedback and sleep/relaxation loops.",
         "recommended": [
           "openbci_ganglion",
+          "openbci_ganglion_native",
           "muse_2",
           "muse_s",
           "muse_s_bled",
@@ -13288,7 +14015,13 @@
           "ant_neuro_ee_224",
           "ant_neuro_ee_225",
           "ant_neuro_ee_511",
-          "emotiv_epoc_x"
+          "emotiv_epoc_x",
+          "synchroni_trio",
+          "synchroni_octo",
+          "ob5000max",
+          "synchroni_neo",
+          "synchroni_uno",
+          "ob3000"
         ]
       },
       {
@@ -13613,6 +14346,76 @@
           "manufacturer": "OpenBCI",
           "url": "https://shop.openbci.com/products/ganglion-board",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "openbci_ganglion_native",
+        "anchor_id": "openbci_ganglion_native",
+        "display_name": "OpenBCI Ganglion (native BLE)",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "eyes-gaze",
+          "chest-ecg",
+          "surface-emg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Eyes",
+          "Chest (Precordium)",
+          "Muscle surface (placement varies)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OpenBCI",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "Adapter ready · hardware unverified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (Adapter ready · hardware unverified): Use firmware 3 and the computer's Bluetooth Low Energy adapter. Enter the exact BLE MAC address shown by the host. No serial dongle is used. Each of the four inputs can record EEG, EMG, ECG or EOG at 200 Hz.",
+        "technical_detail": "device_type=openbci_ganglion_native · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "OpenBCI",
+          "url": "https://shop.openbci.com/products/ganglion-board",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Firmware 3 via the host BLE adapter. Enter the board's exact MAC address."
         }
       },
       {
@@ -14155,7 +14958,7 @@
           "manufacturer": "Muse (Interaxon)",
           "url": "https://choosemuse.com/products/muse-s-athena",
           "hint": "opens the manufacturer's site",
-          "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
         }
       },
       {
@@ -14221,7 +15024,7 @@
           "manufacturer": "Muse (Interaxon)",
           "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
           "hint": "opens the manufacturer's site",
-          "model_note": "Muse S (Gen 2) with a separate BLED112 dongle. Athena is untested."
+          "model_note": "Muse S (Gen 2) with BLED112. Athena supports file playback only."
         }
       },
       {
@@ -14926,7 +15729,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
         "technical_detail": "device_type=ant_neuro_ee_215 · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "ANT Neuro",
@@ -15176,7 +15979,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms.",
+        "detail": "Local BrainFlow (planned · not integrated yet): Recording and playback require a verified distinction between voltage (volts) and impedance (ohms), unit conversion and review of SDK terms. BrainFlow 5.24.0 lists impedance row 55 twice. Verify the reference and ground positions against the acquisition log.",
         "technical_detail": "device_type=ant_neuro_ee_225 · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "ANT Neuro",
@@ -17145,7 +17948,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts.",
+        "detail": "Local BrainFlow (planned · not integrated yet): The Windows driver supplies raw EMG counts. Recording and playback require verified channel mapping and calibration to microvolts. The BrainFlow 5.24.0 source reads only two of eight sample pairs from a full 32-byte payload.",
         "technical_detail": "device_type=gforce_dual · integration=not_integrated · paths: brainflow_local [not_integrated]",
         "manufacturer": {
           "manufacturer": "OYMotion",
@@ -17562,6 +18365,306 @@
           "manufacturer": "Abbott FreeStyle Libre",
           "url": "https://www.freestyle.abbott/",
           "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "synchroni_trio",
+        "anchor_id": "synchroni_trio",
+        "display_name": "Sync-Trio",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 58, 2 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_trio · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+        }
+      },
+      {
+        "device_type": "synchroni_octo",
+        "anchor_id": "synchroni_octo",
+        "display_name": "Sync-Octo",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 59, 7 EEG and one ECG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_octo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
+        }
+      },
+      {
+        "device_type": "ob5000max",
+        "anchor_id": "ob5000max",
+        "display_name": "OB5000MAX",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 60, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=ob5000max · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+        }
+      },
+      {
+        "device_type": "synchroni_neo",
+        "anchor_id": "synchroni_neo",
+        "display_name": "Sync-Neo",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 61, 8 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_neo · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+        }
+      },
+      {
+        "device_type": "synchroni_uno",
+        "anchor_id": "synchroni_uno",
+        "display_name": "Sync-Uno",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 62, 1 EEG at 250 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=synchroni_uno · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags."
+        }
+      },
+      {
+        "device_type": "ob3000",
+        "anchor_id": "ob3000",
+        "display_name": "OB3000",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OYMotion",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host (file replay only)"
+        ],
+        "price_class": "unknown",
+        "price_label": "Price unavailable",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (planned · not integrated yet): Local file replay only. BrainFlow ID 63, 23 EEG and one ECG at 500 Hz. Use the original board ID. Live connection disabled.",
+        "technical_detail": "device_type=ob3000 · integration=not_integrated · paths: brainflow_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "OYMotion",
+          "url": "https://github.com/oymotion/SynchroniSDKPython",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Local file replay only. Live connection disabled. Check the original board ID. The file omits sample loss flags. ECG timing relative to EEG is unverified."
         }
       }
     ],
@@ -18086,7 +19189,7 @@
         "reference_label": "Ref: Fpz (forehead centre)",
         "configurable": false,
         "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
-        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+        "note": "Muse S (Gen 2) montage. Muse S Athena has not been tested on hardware. Athena supports local file playback only (board 67)."
       },
       {
         "device_type": "muse_s_bled",
@@ -18106,7 +19209,7 @@
         "reference_label": "Ref: Fpz (forehead centre)",
         "configurable": false,
         "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
-        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+        "note": "Muse S (Gen 2) montage. Muse S Athena has not been tested on hardware. Athena supports local file playback only (board 67)."
       },
       {
         "device_type": "brainbit",
@@ -18248,6 +19351,24 @@
         "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
       },
       {
+        "device_type": "openbci_ganglion_native",
+        "label": "OpenBCI Ganglion (native BLE, 4 ch)",
+        "display_name": "OpenBCI Ganglion (native BLE)",
+        "sample_rate": 200,
+        "channel_count": 4,
+        "electrodes": [
+          "Fp1",
+          "Fp2",
+          "O1",
+          "O2"
+        ],
+        "reference": [],
+        "reference_label": "Reference and ground follow the Ganglion wiring.",
+        "configurable": true,
+        "citation": "OpenBCI Ganglion documentation (docs.openbci.com). Electrode placement is configurable.",
+        "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
+      },
+      {
         "device_type": "openbci_ganglion",
         "label": "OpenBCI Ganglion (4 ch)",
         "display_name": "OpenBCI Ganglion",
@@ -18260,7 +19381,7 @@
           "O2"
         ],
         "reference": [],
-        "reference_label": "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)",
+        "reference_label": "Reference and ground follow the Ganglion wiring.",
         "configurable": true,
         "citation": "OpenBCI Ganglion documentation — configurable 4-channel 10–20 board; default montage derived from fluctara.devices.catalog (docs.openbci.com).",
         "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
@@ -20234,11 +21355,12 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Hardware qualification is pending. Galea and optical eye tracking are listed for reference.",
+        "qualification_note": "Local BrainFlow supports EEG, ECG, sEMG and EOG on shared Cyton, Cyton+Daisy and Ganglion inputs. Ganglion also supports native BLE with firmware 3. Hardware qualification is pending. Galea (board 3) supports local file playback only. Live Galea input and optical eye tracking are unavailable.",
         "catalog_device_types": [
           "openbci_cyton",
           "openbci_cyton_daisy",
-          "openbci_ganglion"
+          "openbci_ganglion",
+          "openbci_ganglion_native"
         ]
       },
       {
@@ -20800,7 +21922,7 @@
         "name": "Interaxon (Muse)",
         "region": "Canada",
         "segment": "consumer-sleep-eeg",
-        "models": "Muse 2016, Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
+        "models": "Muse 2016, Muse 2, Muse S (Gen 2), Muse S Athena (file playback only)",
         "modalities": [
           "Scalp EEG",
           "Frontal PPG (Muse 2 and Muse S Gen 2)",
@@ -20819,7 +21941,7 @@
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Athena remains untested.",
+        "qualification_note": "Muse 2016, Muse 2 and Muse S Gen 2 support local BrainFlow via native Bluetooth or a legacy BLED112 dongle. The default connection provides four scalp EEG channels and motion. Live optical input requires Muse 2 or Muse S Gen 2 over Web Bluetooth. Hardware verification is pending. Muse S Athena (board 67) supports local file playback only. Live Athena input is unavailable.",
         "catalog_device_types": [
           "muse_2",
           "muse_s",
@@ -20834,7 +21956,7 @@
         "name": "Neurosity",
         "region": "USA",
         "segment": "consumer-sleep-eeg",
-        "models": "Crown, Notion 1/2",
+        "models": "Crown",
         "modalities": [
           "8-ch Scalp EEG"
         ],
@@ -20845,7 +21967,7 @@
         "transports": [
           "BrainFlow"
         ],
-        "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+        "qualification_note": "The Crown adapter awaits hardware testing. The app cannot reliably select the intended headset on a shared network. Notion 1 and Notion 2 remain unavailable for live input and playback because their OSC amplitude units are unverified.",
         "catalog_device_types": [
           "neurosity_crown"
         ]
@@ -21770,21 +22892,32 @@
         "name": "OYMotion",
         "region": "China",
         "segment": "myography-biomechanics",
-        "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels)",
+        "models": "gForcePro (arm, 8 channels), gForceDual (wrist, 2 channels), Sync-Trio, Sync-Octo, OB5000MAX, Sync-Neo, Sync-Uno, OB3000",
         "modalities": [
-          "Surface EMG"
+          "Surface EMG",
+          "EEG",
+          "ECG"
         ],
         "site_ids": [
-          "surface-emg"
+          "surface-emg",
+          "scalp-eeg",
+          "chest-ecg"
         ],
         "access_tier": "planned_sdk_oauth",
         "transports": [
-          "BrainFlow (Windows, planned)"
+          "BrainFlow (Windows, planned)",
+          "BrainFlow (local file replay)"
         ],
-        "qualification_note": "The Windows drivers supply raw EMG counts. Recording and playback remain disabled until channel mapping and conversion to microvolts have been verified.",
+        "qualification_note": "The gForce Windows drivers supply raw EMG counts. Recording and playback remain disabled for both armbands. BrainFlow IDs 58 to 63 support local file replay only. The files omit sample loss flags. ECG timing relative to EEG is unverified.",
         "catalog_device_types": [
           "gforce_pro",
-          "gforce_dual"
+          "gforce_dual",
+          "synchroni_trio",
+          "synchroni_octo",
+          "ob5000max",
+          "synchroni_neo",
+          "synchroni_uno",
+          "ob3000"
         ]
       },
       {
@@ -23940,7 +25073,7 @@
         "biophysical_class": "Visual",
         "name": "On-Screen Signal Views, Isoluminant Cymatics & OpenXR 360° Dome",
         "site_id": "eyes-visual",
-        "rate_and_unit": "<= 0.85 brightness · < 3 Hz cap",
+        "rate_and_unit": "<= 0.8 brightness · < 3 Hz cap",
         "status": "works_today",
         "boundary_note": "Shipped ITU-R BT.1702-3 photosafety gate, reduced-motion static alternative."
       },
@@ -24103,7 +25236,7 @@
       "fnirs_optodes": {
         "title": "Prefrontal fNIRS Optode Geometry",
         "status": "planned",
-        "status_label": "Planned · not integrated yet (Mendi fNIRS; Muse S Athena untested)",
+        "status_label": "Planned · no live fNIRS input from Mendi or Muse S Athena",
         "wavelengths_nm": [
           730,
           850
@@ -24348,6 +25481,26 @@
       "openbci_ganglion": {
         "device_type": "openbci_ganglion",
         "display_name": "OpenBCI Ganglion",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "openbci_ganglion_native": {
+        "device_type": "openbci_ganglion_native",
+        "display_name": "OpenBCI Ganglion (native BLE)",
         "schema": "fluctara.measure-qualification.v1",
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",
@@ -25760,6 +26913,126 @@
         },
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_trio": {
+        "device_type": "synchroni_trio",
+        "display_name": "Sync-Trio",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_octo": {
+        "device_type": "synchroni_octo",
+        "display_name": "Sync-Octo",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ob5000max": {
+        "device_type": "ob5000max",
+        "display_name": "OB5000MAX",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_neo": {
+        "device_type": "synchroni_neo",
+        "display_name": "Sync-Neo",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synchroni_uno": {
+        "device_type": "synchroni_uno",
+        "display_name": "Sync-Uno",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "ob3000": {
+        "device_type": "ob3000",
+        "display_name": "OB3000",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       }
     },
     "rig_builder": {
@@ -26674,6 +27947,144 @@
           "a2dp_wireless": false
         },
         {
+          "id": "synchroni_trio",
+          "label": "Sync-Trio",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_octo",
+          "label": "Sync-Octo",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ob5000max",
+          "label": "OB5000MAX",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_neo",
+          "label": "Sync-Neo",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "synchroni_uno",
+          "label": "Sync-Uno",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ob3000",
+          "label": "OB3000",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Chest (Precordium)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host (file replay only)"
+          ],
+          "loop_site_ids": [],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
           "id": "pieeg",
           "label": "PiEEG",
           "source": "catalog",
@@ -26813,6 +28224,30 @@
             "Local desktop host",
             "Chromium desktop",
             "Chrome Android"
+          ],
+          "loop_site_ids": [
+            "scalp-eeg"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "openbci_ganglion_native",
+          "label": "OpenBCI Ganglion (native BLE)",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
           ],
           "loop_site_ids": [
             "scalp-eeg"
@@ -27081,8 +28516,29 @@
           "a2dp_wireless": false
         },
         {
+          "id": "acoustic_breath",
+          "label": "Local Microphone (Breath Phase)",
+          "source": "runtime",
+          "role": "breath_input",
+          "site_ids": [
+            "mouth-breath"
+          ],
+          "site_labels": [
+            "Mouth & Nose"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Microphone with permission · local Web Audio"
+          ],
+          "platforms": [
+            "Secure browser with microphone access and AudioWorklet"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-breathphase_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
           "id": "screen_visual",
-          "label": "Screen Visual Pacer (<= 85% brightness)",
+          "label": "Screen Visual Pacer (<= 80% brightness)",
           "source": "runtime",
           "role": "visual_output",
           "site_ids": [
@@ -27253,7 +28709,7 @@
           "id": "visual_photosensitivity",
           "title": "Visual Photosensitivity & Brightness Gate",
           "site_id": "eyes-visual",
-          "limit": "Max brightness 80% (0.85) · <3 Hz flash cap",
+          "limit": "Max brightness 80% (0.8) · <3 Hz flash cap",
           "mechanism": "Visual pacing enforces MAXIMUM_VISUAL_BRIGHTNESS from build-to-order contracts, ITU-R BT.1702-3 / WCAG 2.3.1 flash ceilings, and full reduced-motion static mode."
         },
         {

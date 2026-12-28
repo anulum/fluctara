@@ -11,7 +11,7 @@ Fluctara — Offline segmentation surface review -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Uvp4gRW2ArGcr6AGaasTB5Ef5RI8Gx9y/KD1LB2ItnQ='; style-src 'sha256-YBftbkzBOrZU2Ml9emCGepB7AHERxNIfWcDPqJy3fvo='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/R5p2+ZiOkDyclZ4s5EsqWgM1dDgGDxHZuFY7xHnhgM='; style-src 'sha256-YBftbkzBOrZU2Ml9emCGepB7AHERxNIfWcDPqJy3fvo='; base-uri 'none'; form-action 'none'">
 <title>CT surface review · Human Holonomic Atlas · FLUCTARA</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1250px;padding:2.5vw;background:#08131d;color:#ecf7fa;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -457,7 +457,9 @@ function check(ok){
 }
 function unpack(text){
   check(typeof text==="string" && text.length>0 && text.length<=13333336);
-  const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+  const raw=atob(text);
+  check(btoa(raw)===text);
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
   check(bytes.length>0 && bytes.length%10===0 && bytes.length<=10000000);
   return new DataView(bytes.buffer);
 }
@@ -496,6 +498,10 @@ function readReport(text){
     check([m.dice,m.centroid_mm,m.hd95_mm,m.hausdorff_mm].every(n=>Number.isFinite(n)&&n>=0));
     check(m.dice<=1 && m.hd95_mm<=m.hausdorff_mm && m.hausdorff_mm<=10000);
     const ref=unpack(reference),pred=unpack(candidate);
+    // Every connected component contributes at least one boundary voxel.
+    for(const [count,surface] of [[m.reference_components,ref],[m.candidate_components,pred]]){
+      check(Number.isInteger(count) && count>0 && count<=surface.byteLength/10);
+    }
     const left=directed(ref,pred,basis),right=directed(pred,ref,basis);
     check(Math.abs(Math.max(left[0],right[0])-m.hausdorff_mm)<1e-6);
     check(Math.abs(Math.max(left[1],right[1])-m.hd95_mm)<1e-6);

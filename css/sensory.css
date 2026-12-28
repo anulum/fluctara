@@ -684,8 +684,15 @@
   pointer-events: none;
 }
 
-.site-marker.is-idle {
-  opacity: 0.34;
+/* Keep the names legible while the active pathway stands out. */
+:where(.site-marker.is-idle, .loop-on .site-marker:not(.in-loop)):not(.is-selected, :hover, :focus-visible)
+  :is(.marker-ring, .marker-core, .marker-glyph, .callout-line) {
+  opacity: 0.38;
+}
+
+:where(.site-marker.is-idle, .loop-on .site-marker:not(.in-loop)):not(.is-selected, :hover, :focus-visible)
+  .callout-label {
+  fill: var(--text-secondary);
 }
 
 .marker-hit {
@@ -820,18 +827,48 @@
   transition-property: none;
 }
 
-/* The map can shrink when the inspector moves alongside it. Compensate
-   inside the SVG while keeping both lines within each 46-unit row. */
-@container (max-width: 760px) {
-  .body-svg .callout-label {
-    font-family: inherit;
-    font-size: clamp(13.5px, 26px - 1.65cqw, 17px);
-    letter-spacing: 0;
+/* Fit the full figure under the controls. Keep a legible minimum on
+   short screens and leave the two magnified views at their original scale. */
+.body-svg[data-frame="body"] {
+  --map-room: calc(100svh - var(--nav-height) - var(--jump-offset) - var(--map-tools, 154px) - 36px);
+  --map-width: clamp(512px, var(--map-room) * 792 / 760, 820px);
+  width: min(100%, var(--map-width));
+  /* Two linear intervals follow the 12 px minimum at 512, 640 and
+     792 px without crowding the two lines of each 46-unit row. */
+  --drawing: min(100cqw, var(--map-width));
+  --label-floor: min(18.6px, max(33px - var(--drawing) * .0275, 26.4px - var(--drawing) * .018));
+}
+
+@supports (width: attr(data-map-tools px, 154px)) {
+  .body-svg { --map-tools: attr(data-map-tools px, 154px); }
+}
+
+@media (min-width: 641px) and (max-height: 800px) {
+  .stage-head, .atlas-trace { padding-block: 6px; }
+  .svg-stage:not(:has(.sensory-volume)) { padding-block: 6px; }
+}
+
+@media (max-width: 640px) {
+  .body-svg[data-frame="body"] {
+    --map-width: max(194px, var(--map-room) * 412 / 714);
   }
-  .body-svg .callout-status {
-    font-size: clamp(12px, 31px - 2.4cqw, 18px);
-    transform: translateY(6px);
+  .body-svg[data-frame="body"][data-loop-active="1"] {
+    --map-width: max(208px, var(--map-room) * 460 / 730);
   }
+}
+
+/* The label size follows the displayed SVG, including when the window
+   height limits the drawing before the width does. */
+.body-svg[data-frame="body"] .callout-label {
+  font-family: inherit;
+  font-size: max(13.5px, var(--label-floor));
+  letter-spacing: 0;
+}
+.body-svg[data-frame="body"] .callout-status {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: max(12px, var(--label-floor));
+  transform: translateY(6px);
 }
 
 @keyframes pulseRing {
@@ -858,10 +895,6 @@
 .loop-tracks,
 .loop-layer {
   pointer-events: none;
-}
-
-.loop-on .site-marker:not(.in-loop) {
-  opacity: 0.28;
 }
 
 .lt-bg {
@@ -2645,6 +2678,21 @@
   color: var(--text-secondary);
 }
 
+.rig-item-btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.rig-item-btn:disabled,
+.rig-item-btn[aria-pressed="false"]:disabled:not(:hover) {
+  cursor: not-allowed;
+  color: var(--sensory-muted);
+  border-color: var(--border-subtle);
+  border-style: dashed;
+}
+
 .rig-item-btn[aria-pressed="true"] {
   border-color: var(--dir-loop);
   background: var(--dir-loop-soft);
@@ -3621,6 +3669,26 @@
 }
 
 .atlas-trace select { margin-right: auto; }
+
+/* The three controls describe one signal path, even with a long output name. */
+.trace-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: 1 0 100%;
+  gap: 6px;
+}
+
+.trace-steps:not(:has(:not([hidden]))) { display: none; }
+.trace-steps .trace-phase {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.atlas-trace:has(.trace-phase:not([hidden])) select {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-right: 0;
+}
 .trace-caption { font: 500 12px var(--sensory-mono); color: var(--text-secondary); }
 .atlas-trace:has(+ .svg-stage [data-blocked="yes"]) .trace-caption { color: var(--state-refused); }
 .trace-phase[data-phase="0"] { --phase: var(--dir-measure); }
@@ -3662,6 +3730,20 @@
   fill: var(--state-refused);
 }
 .body-svg[data-phase="1"] .ln-box { stroke-width: 3; }
+
+@media (max-width: 640px) {
+  /* Grow the controller away from its ports on compact displays. */
+  .body-svg .ln-box { height: 74px; }
+  .body-svg .ln-title {
+    font-size: clamp(16px, 37px - var(--drawing) * .075, 21px);
+    transform: translateY(10px);
+    letter-spacing: .02em;
+  }
+  .body-svg .ln-sub, .body-svg[data-blocked="yes"] .ln-sub {
+    font-size: clamp(15px, 36px - var(--drawing) * .075, 20px);
+    transform: translateY(23px);
+  }
+}
 .body-svg[data-blocked="yes"] .lt[data-stage="2"] {
   stroke: var(--state-refused);
   stroke-dasharray: 2 9;
@@ -3739,6 +3821,20 @@
   .atlas-trace .trace-play { order: -1; }
   .atlas-trace select { order: -2; flex-basis: 55%; }
   .trace-caption { font-size: 11px; }
+
+  .atlas-trace:has(.trace-phase:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .atlas-trace:has(.trace-phase:not([hidden])) select { width: 100%; }
+  .atlas-trace:has(.trace-phase:not([hidden])) #atlas-input { order: 0; }
+  .atlas-trace:has(.trace-phase:not([hidden])) .trace-play { order: 0; }
+  .atlas-trace:has(.trace-phase:not([hidden])) :is(.trace-steps, .trace-caption),
+  .atlas-trace:has(#atlas-input[hidden]) .trace-play,
+  .atlas-trace:has(.trace-play[hidden]) #atlas-input { grid-column: 1 / -1; }
+  .trace-steps { gap: 4px; }
+  .trace-steps .trace-phase { padding-inline: 2px; }
 }
 
 @media (min-width: 370px) and (max-width: 640px) {
@@ -3835,9 +3931,12 @@
   .sensory-volume > .volume-scene { --camera-room: 136px; }
 }
 
-@media (max-height: 480px) {
+@media (max-height: 480px), (max-width: 640px) and (max-height: 760px) {
   .sensory-main { --jump-offset: 8px; }
   .sensory-jump { position: static; }
+}
+
+@media (max-height: 480px) {
   .sensory-volume > .volume-scene { --camera-room: 0px; }
 }
 

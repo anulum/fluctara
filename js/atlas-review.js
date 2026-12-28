@@ -276,7 +276,9 @@ function check(ok){
 }
 function unpack(text){
   check(typeof text==="string" && text.length>0 && text.length<=13333336);
-  const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+  const raw=atob(text);
+  check(btoa(raw)===text);
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
   check(bytes.length>0 && bytes.length%10===0 && bytes.length<=10000000);
   return new DataView(bytes.buffer);
 }
@@ -315,6 +317,10 @@ function readReport(text){
     check([m.dice,m.centroid_mm,m.hd95_mm,m.hausdorff_mm].every(n=>Number.isFinite(n)&&n>=0));
     check(m.dice<=1 && m.hd95_mm<=m.hausdorff_mm && m.hausdorff_mm<=10000);
     const ref=unpack(reference),pred=unpack(candidate);
+    // Every connected component contributes at least one boundary voxel.
+    for(const [count,surface] of [[m.reference_components,ref],[m.candidate_components,pred]]){
+      check(Number.isInteger(count) && count>0 && count<=surface.byteLength/10);
+    }
     const left=directed(ref,pred,basis),right=directed(pred,ref,basis);
     check(Math.abs(Math.max(left[0],right[0])-m.hausdorff_mm)<1e-6);
     check(Math.abs(Math.max(left[1],right[1])-m.hd95_mm)<1e-6);

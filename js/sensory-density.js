@@ -52,19 +52,29 @@ export function landmark(id) {
 export function anatomy() {
 	const [width, height, depth] = dimensions;
 	const field = new Uint8Array(width * height * depth * 4);
+	const skin = skinBands(width, height, depth);
+	// Keep double precision when reusing the X term across depth samples.
+	const dx = new Float64Array(width);
 	function section(channel, y, cx, cz, rx, rz, strength = 1) {
 		const x0 = Math.max(0, Math.floor(width / 2 + cx - rx));
 		const x1 = Math.min(width, Math.ceil(width / 2 + cx + rx));
 		const z0 = Math.max(0, Math.floor(depth / 2 + cz - rz));
 		const z1 = Math.min(depth, Math.ceil(depth / 2 + cz + rz));
+		if (channel === 0) skin.include(y, x0, x1, z0, z1);
+		for (let x = x0; x < x1; x++) dx[x] = ((x + 0.5 - width / 2 - cx) / rx) ** 2;
+		const radius = Math.min(rx, rz);
+		// Interior voxels saturate at the same value throughout this section.
+		const peak = Math.round(strength * 255);
 		for (let z = z0; z < z1; z++) {
 			const dz = ((z + 0.5 - depth / 2 - cz) / rz) ** 2;
+			if (dz >= 1) continue;
 			let index = 4 * ((z * height + y) * width + x0) + channel;
 			for (let x = x0; x < x1; x++, index += 4) {
-				const d = ((x + 0.5 - width / 2 - cx) / rx) ** 2 + dz;
+				const d = dx[x] + dz;
 				if (d < 1) {
-					const density = Math.min(1, (1 - d) * Math.min(rx, rz) * 0.62);
-					field[index] = Math.max(field[index], Math.round(density * strength * 255));
+					const density = (1 - d) * radius * 0.62;
+					const sample = density >= 1 ? peak : Math.round(density * strength * 255);
+					field[index] = Math.max(field[index], sample);
 				}
 			}
 		}
@@ -90,8 +100,12 @@ export function anatomy() {
 			const a = points[i - 1],
 				b = points[i];
 			const steps = Math.ceil(2.5 * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+			const value = (k, j) => 1.5 * (a[k] + ((b[k] - a[k]) * j) / steps);
 			for (let j = 0; j <= steps; j++) {
-				const [x, y, z, r] = a.map((v, k) => 1.5 * (v + ((b[k] - v) * j) / steps));
+				const x = value(0, j),
+					y = value(1, j),
+					z = value(2, j),
+					r = value(3, j);
 				for (let row = Math.floor(y - r); row < y + r; row++) {
 					const radius = Math.sqrt(Math.max(0, r * r - (row + 0.5 - y) ** 2));
 					if (radius > 0) section(channel, row, side * x, z, radius, radius);
@@ -406,39 +420,69 @@ export function anatomy() {
 		[6, 54, -3, 1.7],
 		[1, 75, 0, 1.6],
 	]);
-	softenSkin(field, width, height);
+	softenSkin(field, skin);
 	return field;
 }
 
-// Apply the same rounded tent filter to the skin channel in place. Preserve
-// the flat strides and zero end bands of each pass, including at slice seams.
-function softenSkin(field, width, height) {
-	// X only needs the preceding unfiltered sample.
-	let left = field[0];
-	field[0] = 0;
-	for (let i = 4; i < field.length - 4; i += 4) {
-		const value = field[i];
-		field[i] = (left + 2 * value + field[i + 4] + 2) >> 2;
-		left = value;
-	}
-	field[field.length - 4] = 0;
+// The exclusive upper bound of 192 fits in a byte. Share both bounds
+// between eight adjacent rows to keep the two tables together at 6.75 KiB.
+const rowsPerBand = 8;
+const bandOf = (row) => Math.floor(row / rowsPerBand);
 
-	// Y needs one row and Z one plane. Save the original value before
-	// overwriting it so each tap reads the input to this pass.
-	const previous = new Uint8Array(width * height);
-	for (const stride of [4 * width, 4 * width * height]) {
-		const end = field.length - stride;
-		for (let i = 0; i < stride; i += 4) {
-			previous[i / 4] = field[i];
-			field[i] = 0;
-		}
-		for (let base = stride; base < end; base += stride) {
-			for (let j = 0; j < stride; j += 4) {
-				const value = field[base + j];
-				field[base + j] = (previous[j / 4] + 2 * value + field[base + j + stride] + 2) >> 2;
-				previous[j / 4] = value;
+// Include the one-voxel reach of the rounded tent filter on each axis.
+function skinBands(width, height, depth) {
+	const count = Math.ceil((height * depth) / rowsPerBand);
+	const start = new Uint8Array(count).fill(width);
+	const end = new Uint8Array(count);
+	function include(y, x0, x1, z0, z1) {
+		const left = Math.max(0, x0 - 1);
+		const right = Math.min(width, x1 + 1);
+		for (let z = Math.max(0, z0 - 1); z < Math.min(depth, z1 + 1); z++) {
+			const first = bandOf(z * height + Math.max(0, y - 1));
+			const last = bandOf(z * height + Math.min(height - 1, y + 1));
+			for (let b = first; b <= last; b++) {
+				start[b] = Math.min(start[b], left);
+				end[b] = Math.max(end[b], right);
 			}
 		}
-		for (let i = end; i < field.length; i += 4) field[i] = 0;
 	}
+	return { start, end, include };
+}
+
+// The reference has empty borders. Read the original sample before updating
+// each voxel so the three passes round exactly once per axis, in X, Y, Z order.
+function softenSkin(field, { start, end }) {
+	const [width, height, depth] = dimensions;
+	for (let row = 0; row < height * depth; row++) {
+		const band = bandOf(row);
+		const stop = 4 * (row * width + end[band]);
+		let left = 0;
+		for (let i = 4 * (row * width + start[band]); i < stop; i += 4) {
+			const value = field[i];
+			field[i] = (left + 2 * value + field[i + 4] + 2) >> 2;
+			left = value;
+		}
+	}
+
+	// Carry just the preceding row down each slice, then back to front at
+	// each height. The extra row after every nonzero sample clears its slot
+	// before a gap, so later bands never inherit a stale value.
+	const previous = new Uint8Array(width);
+	function smoothRows(first, step, count) {
+		previous.fill(0);
+		const stride = 4 * width * step;
+		for (let row = first; row < first + step * count; row += step) {
+			const base = row * width * 4;
+			const band = bandOf(row);
+			const stop = end[band];
+			for (let x = start[band]; x < stop; x++) {
+				const i = base + 4 * x;
+				const value = field[i];
+				field[i] = (previous[x] + 2 * value + field[i + stride] + 2) >> 2;
+				previous[x] = value;
+			}
+		}
+	}
+	for (let z = 0; z < depth; z++) smoothRows(z * height, 1, height);
+	for (let y = 0; y < height; y++) smoothRows(y, height, depth);
 }
