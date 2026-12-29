@@ -186,6 +186,8 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
 def test_overview_pairs_only_matching_structures(public_page: Page, public_site_url: str) -> None:
     """Read shaded pixels and follow focus through the two real reference drawings."""
     page = public_page
+    # An earlier test may leave the shared page narrow, and the theme switch is hidden there.
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(public_site_url + "/human-holonomic-atlas/")
     page.wait_for_function(
         "document.querySelectorAll('.atlas-model canvas:not([hidden])').length === 2"
