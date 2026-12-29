@@ -12,6 +12,8 @@ Fluctara — Newest releases of the dependencies
 
 - Move httpx2 and httpcore2 to 2.18.4 (test client and optional SCPN comparison).
 - Move boto3 and botocore to 1.45.10.
+- Move anyio to 4.17.0. A program that is started from a single path no longer
+  goes through the shell; Fluctara starts none that way.
 - Move FastAPI to 0.170.3. Its automatic answer to HEAD stays off for routes that do not declare it.
 - Move maturin to 1.17.3 in the project, the deployment script and every lock.
 - Move coverage to 7.18.1 and typeguard to 4.8.0 (tests only), python-debian
