@@ -15,13 +15,14 @@ memberships and other sockets of the same account are each kept as they were.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.testclient import WebSocketTestSession
@@ -38,6 +39,8 @@ _engine = create_engine(
     "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
 )
 _Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
+#: Seconds after which a wait can only mean that something hangs.
+HANG_S = 120
 
 
 @pytest.fixture(autouse=True)
@@ -203,6 +206,48 @@ def test_another_socket_of_the_account_keeps_its_presence(client: TestClient) ->
 
         _next_is_status(host)
         assert ws_group._room_clients[room_a["room_id"]]["mover"] is newer
+
+
+def test_a_tab_that_joins_during_the_move_keeps_its_presence(client: TestClient) -> None:
+    """A tab that joins while the other one moves away stays in the room.
+
+    Both changes wait for the one database worker. The mover still holds the room when it asks
+    whether its seat is there, and the answer comes after the other tab has joined.
+    """
+    waiting, go_on = threading.Event(), threading.Event()
+
+    def hold_the_worker(*_call: Any) -> None:
+        """Keep the first query of the move waiting until the other tab has asked to join."""
+        waiting.set()
+        assert go_on.wait(HANG_S)
+
+    with (
+        _socket(client, "host") as host,
+        _socket(client, "mover") as first,
+        _socket(client, "mover") as second,
+    ):
+        room_a = _create(host)
+        assert _join(first, room_a["join_code"], "Mover")["type"] == "joined"
+        assert host.receive_json()["type"] == "participant_joined"
+
+        event.listen(_engine, "before_cursor_execute", hold_the_worker)
+        try:
+            first.send_json({"action": "create"})
+            assert waiting.wait(HANG_S)
+            second.send_json({"action": "join", "code": room_a["join_code"]})
+            # The loop answers in the order of arrival, so the join stands in line now.
+            host.send_json({"action": "ping", "t0": 1})
+            assert host.receive_json()["type"] == "pong"
+            go_on.set()
+            assert first.receive_json()["type"] == "room_created"
+            assert second.receive_json()["type"] == "joined"
+            assert host.receive_json()["type"] == "participant_joined"
+            _next_is_status(host)
+            _next_is_status(second)
+            assert "mover" in ws_group._room_clients[room_a["room_id"]]
+        finally:
+            go_on.set()
+            event.remove(_engine, "before_cursor_execute", hold_the_worker)
 
 
 def test_moving_off_the_last_local_presence_unsubscribes_the_room(

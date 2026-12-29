@@ -864,13 +864,19 @@ async def _current_members(conn: _GroupConnection, action: Any) -> frozenset[str
     return room_members
 
 
-async def _release_presence(room_id: str, user_id: str) -> None:
-    """Drop one socket's presence in ``room_id`` and tell the others; the seat stays.
+def _holds_presence(room_id: str, user_id: str, mailbox: _ClientMailbox) -> bool:
+    """Tell whether ``mailbox`` is the socket that the room delivers to for this account."""
+    return _room_clients.get(room_id, {}).get(user_id) is mailbox
 
-    Nothing is said when a leave already removed this socket, and the room's entry goes
-    once no socket is left in it, which also unsubscribes its backplane channel.
+
+async def _release_presence(room_id: str, user_id: str, mailbox: _ClientMailbox) -> None:
+    """Drop the presence of ``mailbox`` in ``room_id`` and tell the others; the seat stays.
+
+    Nothing happens when a leave already removed this socket or when another tab of the
+    account has taken its place meanwhile. The room's entry goes once no socket is left in
+    it, which also unsubscribes its backplane channel.
     """
-    if room_id not in _room_clients:
+    if not _holds_presence(room_id, user_id, mailbox):
         return
     still_here = await _unregister_room_client(room_id, user_id)
     if still_here and room_id in _room_clients:
@@ -891,13 +897,16 @@ async def _leave_previous_room(conn: _GroupConnection, new_room_id: str) -> None
     previous, user_id = conn.room_id, conn.user_id
     if not (previous and user_id) or previous == new_room_id:
         return
-    if _room_clients.get(previous, {}).get(user_id) is not conn.mailbox:
+    if not _holds_presence(previous, user_id, conn.mailbox):
         return
     still_member, _members = await _run_mgr(_mgr_membership_state, previous, user_id)
+    if not _holds_presence(previous, user_id, conn.mailbox):
+        # Another tab of the account joined that room while the database answered.
+        return
     if still_member:
         # The moving socket is unregistered before the frame goes out, so it never
         # receives its own departure after it has entered the new room.
-        await _release_presence(previous, user_id)
+        await _release_presence(previous, user_id, conn.mailbox)
     else:
         await _unregister_room_client(previous, user_id, left=True)
 
@@ -1328,9 +1337,8 @@ async def _release_socket(conn: _GroupConnection) -> None:
     """Close the mailbox and drop this socket's presence; the seat stays in the room."""
     await conn.mailbox.close()
     room_id, user_id = conn.room_id, conn.user_id
-    # A second tab may have replaced this connection while the writer drained.
-    if room_id and user_id and _room_clients.get(room_id, {}).get(user_id) is conn.mailbox:
-        await _release_presence(room_id, user_id)
+    if room_id and user_id:
+        await _release_presence(room_id, user_id, conn.mailbox)
 
 
 @router.websocket(GROUP_SESSION_PATH)

@@ -13,6 +13,8 @@ Fluctara — WebSocket delivery
 - Keep the new group connection subscribed when an older tab for the
   same account closes on that worker. Other members no longer see a
   false departure.
+- Keep a tab in its room when an older tab of the same account moves to
+  another room at the same moment.
 - Repeated or concurrent starts of one Redis backplane now share a
   single reader. One stop releases its subscriptions, including after
   recovery from an outage.
