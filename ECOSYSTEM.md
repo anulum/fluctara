@@ -279,7 +279,7 @@ none yet.
 | `constants.py` | Physical constants used by Fluctara, each taken from one named source. |
 | `utc_instants.py` | Offset-aware instants normalised to UTC, refused as field errors when they cannot be. |
 | `size_limits.py` | Byte limits that the server reads at import time. |
-| `first_use.py` | Let one thread at a time create an object that the whole process shares. |
+| `first_use.py` | One maker for each object that a process creates at its first use. |
 | `refusals.py` | Keep authored validation messages separate from library diagnostics. |
 | `i18n/` | Locale resources and translation services. |
 | `webhooks/` | Shared webhook replay records. |
