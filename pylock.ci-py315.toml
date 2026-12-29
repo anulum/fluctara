@@ -178,11 +178,11 @@ wheels = [
 
 [[packages]]
 name = "coverage"
-version = "7.18.0"
-sdist = { url = "https://files.pythonhosted.org/packages/50/6e/25ddd31de302ac7d4a19d10e1750ac13bbf0ca2a040298b9bb26ca0b2fba/coverage-7.18.0.tar.gz", upload-time = 2026-11-29T20:36:44Z, size = 1016051, hashes = { sha256 = "dd7258fab7dbc3bedcc94d6e9d4431408e390f080687b3463dbee3147715867f" } }
+version = "7.18.1"
+sdist = { url = "https://files.pythonhosted.org/packages/06/78/3912927ad93c35b2ac2f990c9becbc4957b5ad00bd7d81c2b19672af7757/coverage-7.18.1.tar.gz", upload-time = 2026-12-27T02:52:54Z, size = 1015756, hashes = { sha256 = "27d352937b4b1de611490c8f40576798ca006c8838a7e322d6dd3c03519f6139" } }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/1e/7442997c30816465b4062bcb537b28841952fedb0c745079d0dc6f00bba1/coverage-7.18.0-cp315-cp315-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", upload-time = 2026-11-29T20:36:07Z, size = 266799, hashes = { sha256 = "5e1b10461c0e9029b3c4d53abfc0794deda32500607f2238d798a0255be14444" } },
-    { url = "https://files.pythonhosted.org/packages/17/f6/f3064179ce394e3013e95d0c04b9c479893b0ae59cba2a3da35e82618065/coverage-7.18.0-py3-none-any.whl", upload-time = 2026-11-29T20:36:42Z, size = 222287, hashes = { sha256 = "b4f867fe47373534b6caed43cbe3882a0f14766aa272e448a1cfc78595538185" } },
+    { url = "https://files.pythonhosted.org/packages/d7/57/fa2df48d9000f3cad419adba3472f6c80d447ac5037479ffb8738b739cdc/coverage-7.18.1-cp315-cp315-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", upload-time = 2026-12-27T02:52:14Z, size = 267401, hashes = { sha256 = "d2d431b12fbada4033ab3140c420a9716299a0efab05d640bdbef02a3a06c366" } },
+    { url = "https://files.pythonhosted.org/packages/e4/2d/27ee839feb643c61e1c836a1f259e7e8189368a27dfdd10729c4c1d8296e/coverage-7.18.1-py3-none-any.whl", upload-time = 2026-12-27T02:52:53Z, size = 222806, hashes = { sha256 = "486a562b751ef2c6126841d18bfdea0b74ad499ddebf2ed9b0ed229102f85610" } },
 ]
 
 [[packages]]

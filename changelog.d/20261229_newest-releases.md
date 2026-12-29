@@ -15,3 +15,4 @@ Fluctara — Newest releases of the dependencies
 - Move FastAPI to 0.170.1. Its automatic answer to HEAD stays off for routes that do not declare it.
 - Move maturin to 1.17.3 in the project, the deployment script and every lock.
 - Move NumPy to 2.6.0.
+- Move coverage to 7.18.1 (tests only).
