@@ -18,18 +18,16 @@ are skipped.
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 import os
 import uuid
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AsyncExitStack, contextmanager
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
-from fastapi import WebSocket
+from fastapi import FastAPI
 from redis import Redis
 from redis import asyncio as aioredis
 from redis.backoff import NoBackoff
@@ -47,9 +45,10 @@ from fluctara.webhooks.replay_store import (
     REPLAY_PROCESSED,
     RedisReplayStore,
 )
-from fluctara.ws import notifications as ws_notifications
 from fluctara.ws.backplane import WsBackplane, room_channel
-from tests.ws_backplane_discard_support import isolated_redis
+from tests.ws_backplane_delivery_support import envelope, inbox, worker_settings
+from tests.ws_backplane_discard_support import isolated_redis, observe, received, wait_subscribers
+from tests.ws_backplane_room_support import open_room
 
 
 @contextmanager
@@ -87,19 +86,6 @@ def _delete_prefix(redis_url: str, prefix: str) -> None:
             client.delete(*keys)
     finally:
         client.close()
-
-
-class _RecordingSocket:
-    """Minimal WebSocket sink capturing delivered notification payloads."""
-
-    def __init__(self) -> None:
-        self.received: list[dict[str, Any]] = []
-        self.delivered = asyncio.Event()
-
-    async def send_json(self, payload: dict[str, Any]) -> None:
-        """Record one delivered JSON payload and signal waiters."""
-        self.received.append(payload)
-        self.delivered.set()
 
 
 def _restore_env(saved: dict[str, str | None]) -> None:
@@ -273,60 +259,60 @@ def test_redis_safety_flight_bundle_store_window_bound_and_erasure(tmp_path: Pat
             second.close()
 
 
-def test_redis_ws_backplane_cross_worker_relay_and_sharded_rooms(tmp_path: Path) -> None:
-    """Two live WsBackplane workers relay user broadcasts, filter echoes and shard rooms."""
+async def test_redis_ws_backplane_cross_worker_relay_and_sharded_rooms(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    """Follow worker publications through Redis to authenticated notification and group clients."""
     run_id = uuid.uuid4().hex
     channel = f"fluctara:ws:ci:{run_id}"
     user_id = f"user-ci-{run_id}"
-    room_id = f"room-ci-{run_id}"
+    with _redis_service_url(tmp_path) as url, worker_settings(tmp_path, ""):
+        async with (
+            open_room(app) as room,
+            inbox(app, user_id) as user,
+            aioredis.from_url(url) as observer,
+            AsyncExitStack() as workers,
+        ):
+            receiver = WsBackplane(url, channel=channel)
+            workers.push_async_callback(receiver.stop)
+            assert await receiver.start() and await receiver.ready()
+            await wait_subscribers(observer, channel, 1)
+            route = room_channel(room.id, base_channel=channel)
+            await receiver.subscribe_room(room.id)
+            assert receiver.subscribed_room_channels == {route}
+            await wait_subscribers(observer, route, 1)
 
-    async def _exercise(redis_url: str) -> None:
-        sink = _RecordingSocket()
-        ws_notifications._subscribers[user_id] = {cast(WebSocket, sink)}
-        receiver = WsBackplane(redis_url, channel=channel)
-        sender = WsBackplane(redis_url, channel=channel)
-        observer = aioredis.from_url(redis_url, decode_responses=True)
-        obs_pubsub = observer.pubsub()
-        try:
-            assert await receiver.start() is True
-            assert await receiver.ready() is True
+            # Only the publishing worker is listening when its own alert reaches Redis.
+            async with observe(observer, channel) as wire:
+                echo = {"kind": "self-echo"}
+                await receiver.publish("user", user_id, echo)
+                assert await received(wire, channel) == {
+                    **envelope("user", user_id, echo),
+                    "origin": receiver.origin,
+                }
 
-            sharded_ch = room_channel(room_id, base_channel=channel)
-            await receiver.subscribe_room(room_id)
-            assert sharded_ch in receiver.subscribed_room_channels
-            await obs_pubsub.subscribe(sharded_ch)
+            sender = WsBackplane(url, channel=channel)
+            workers.push_async_callback(sender.stop)
+            assert await sender.start() and await sender.ready()
+            await wait_subscribers(observer, channel, 2)
+            alert = {"kind": "remote-alert", "run": run_id}
+            await sender.publish("user", user_id, alert)
+            assert await user.receive() == alert
 
-            # Receiver ignores its own origin before a second worker joins.
-            await receiver.publish("user", user_id, {"kind": "self-echo"})
+            # The other worker must process its own alert before it can relay this reply.
+            reply = {"kind": "reply", "run": run_id}
+            await receiver.publish("user", user_id, reply)
+            assert await user.receive() == reply
 
-            # Second worker joins and publishes: sender drops self-echo, receiver delivers once.
-            assert await sender.start() is True
-            assert await sender.ready() is True
-            await sender.publish("user", user_id, {"kind": "remote-alert", "run": run_id})
-            await asyncio.wait_for(sink.delivered.wait(), timeout=120)
-            assert sink.received == [{"kind": "remote-alert", "run": run_id}]
+            async with observe(observer, route) as wire:
+                cue = {"kind": "room-cue", "run": run_id}
+                await sender.publish("room", room.id, cue)
+                assert await received(wire, route) == {
+                    **envelope("room", room.id, cue),
+                    "origin": sender.origin,
+                }
+                assert await room.sockets["host"].receive() == cue
 
-            # Sharded room channel carries the room payload across Redis pub/sub.
-            await sender.publish("room", room_id, {"kind": "room-cue", "run": run_id})
-            wire_payload: dict[str, Any] | None = None
-            async with asyncio.timeout(120):
-                while wire_payload is None:
-                    msg = await obs_pubsub.get_message(ignore_subscribe_messages=True, timeout=0.5)
-                    if msg is not None:
-                        wire_payload = json.loads(str(msg["data"]))
-            assert wire_payload["origin"] == sender.origin
-            assert wire_payload["kind"] == "room"
-            assert wire_payload["target"] == room_id
-            assert wire_payload["payload"] == {"kind": "room-cue", "run": run_id}
-
-            await receiver.unsubscribe_room(room_id)
-            assert sharded_ch not in receiver.subscribed_room_channels
-        finally:
-            ws_notifications._subscribers.pop(user_id, None)
-            await obs_pubsub.aclose()
-            await observer.aclose()
-            await sender.stop()
-            await receiver.stop()
-
-    with _redis_service_url(tmp_path) as url:
-        asyncio.run(_exercise(url))
+            await receiver.unsubscribe_room(room.id)
+            assert not receiver.subscribed_room_channels
+            await wait_subscribers(observer, route, 0)

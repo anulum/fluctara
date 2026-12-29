@@ -11,16 +11,17 @@ from __future__ import annotations
 
 import asyncio
 import json
-import socket
-import subprocess
 import threading
-import time
 from collections.abc import Callable
+from contextlib import AsyncExitStack, ExitStack
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from redis import asyncio as aioredis
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -32,13 +33,18 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager
 from fluctara.telemetry.metrics import WS_DROPPED_MESSAGES_TOTAL
+from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws as orig_authenticate_ws
+from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_channel
 from fluctara.ws.group_session import (
     DEFAULT_SEND_QUEUE_MAXSIZE,
     GROUP_SESSION_PATH,
     dropped_messages_total,
     reset_dropped_messages_total,
 )
+from tests.ws_backplane_delivery_support import worker_settings
+from tests.ws_backplane_discard_support import isolated_redis, wait_subscribers
+from tests.ws_backplane_room_support import open_room
 
 _CLIENT_IP_SEQ = 0
 
@@ -843,126 +849,61 @@ def test_stale_socket_blocked_from_sending_and_receiving_after_missed_leave_pubs
         engine.dispose()
 
 
-def test_real_redis_restart_resubscribes_sharded_room_channel(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+async def test_real_redis_restart_resubscribes_sharded_room_channel(
+    app: FastAPI, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A real redis-server restart causes WsBackplane to reconnect and re-subscribe rooms."""
-    from fluctara.ws import backplane as bp_mod
-    from fluctara.ws.backplane import WsBackplane, room_channel
+    """Deliver to the same group socket from distinct workers across a real Redis restart."""
+    with worker_settings(tmp_path, ""), ExitStack() as services:
+        url = services.enter_context(isolated_redis(tmp_path))
+        port = urlsplit(url).port
+        assert port is not None
+        async with (
+            make_lifespan(url)(app),
+            open_room(app) as room,
+            AsyncExitStack() as publishers,
+        ):
+            receiver = backplane.active()
+            assert receiver is not None and receiver.subscribed_room_channels == {room.route}
+            first = WsBackplane(url)
+            publishers.push_async_callback(first.stop)
+            assert await first.start()
+            async with aioredis.from_url(url) as observer:
+                await wait_subscribers(observer, CHANNEL, 2)
+                await wait_subscribers(observer, room.route, 1)
+            host = room.sockets["host"]
+            before = {"type": "chat", "text": "before"}
+            await first.publish("room", room.id, before)
+            assert await host.receive() == before
 
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = int(sock.getsockname()[1])
+            services.close()
+            async with asyncio.timeout(120):
+                while not any("reconnect failed" in message for message in caplog.messages):
+                    await asyncio.sleep(0.01)
+            assert receiver.running and not await receiver.ready()
+            assert services.enter_context(isolated_redis(tmp_path, port=port)) == url
+            async with aioredis.from_url(url) as observer:
+                await wait_subscribers(observer, CHANNEL, 2)
+                await wait_subscribers(observer, room.route, 1)
+                assert receiver.reconnect_count == 1 and await receiver.ready()
+                assert receiver.subscribed_room_channels == {room.route}
+                assert first.reconnect_count == 1 and await first.ready()
 
-    def _start_redis() -> subprocess.Popen[str]:
-        proc = subprocess.Popen(
-            [
-                "redis-server",
-                "--bind",
-                "127.0.0.1",
-                "--port",
-                str(port),
-                "--save",
-                "",
-                "--appendonly",
-                "no",
-                "--dir",
-                str(tmp_path),
-                "--loglevel",
-                "warning",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        deadline = time.monotonic() + 120
-        while time.monotonic() < deadline:
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-                    return proc
-            except OSError:
-                time.sleep(0.05)
-        proc.kill()
-        proc.communicate()
-        raise RuntimeError(f"redis-server failed to listen on 127.0.0.1:{port}")
+                fresh = WsBackplane(url)
+                publishers.push_async_callback(fresh.stop)
+                assert await fresh.start()
+                await wait_subscribers(observer, CHANNEL, 3)
+                # A channel without a local member must release itself on delivery.
+                empty = f"{room.id}-empty"
+                await receiver.subscribe_room(empty)
+                await wait_subscribers(observer, room_channel(empty), 1)
+                await fresh.publish("room", empty, {"type": "chat", "text": "another room"})
+                await wait_subscribers(observer, room_channel(empty), 0)
+                assert receiver.subscribed_room_channels == {room.route}
 
-    del bp_mod
-
-    received: list[tuple[str, dict[str, Any]]] = []
-    delivered = asyncio.Event()
-
-    async def _fake_local_room(
-        room_id: str,
-        payload: dict[str, Any],
-        exclude: str | None = None,
-    ) -> None:
-        del exclude
-        received.append((room_id, payload))
-        delivered.set()
-
-    monkeypatch.setattr(ws_group, "_local_broadcast_room", _fake_local_room)
-
-    proc: subprocess.Popen[str] | None = None
-
-    async def _exercise() -> None:
-        nonlocal proc
-        proc = _start_redis()
-        url = f"redis://127.0.0.1:{port}/0"
-        sub = WsBackplane(url, reconnect_initial_s=0.05, reconnect_max_s=0.2)
-        pub = WsBackplane(url)
-        assert await sub.start()
-        assert await pub.start()
-        try:
-            await sub.subscribe_room("room-restart-42")
-            assert room_channel("room-restart-42") in sub.subscribed_room_channels
-            await asyncio.sleep(0.1)
-
-            # 1. Pre-restart sharded delivery works over real Redis.
-            delivered.clear()
-            await pub.publish("room", "room-restart-42", {"type": "chat", "text": "before"})
-            await asyncio.wait_for(delivered.wait(), timeout=120)
-            assert received[-1] == ("room-restart-42", {"type": "chat", "text": "before"})
-
-            # 2. Kill and restart the real redis-server process on the same port.
-            proc.terminate()
-            proc.communicate(timeout=120)
-            await asyncio.sleep(0.15)
-            proc = _start_redis()
-
-            # 3. Wait for sub to reconnect and re-subscribe its sharded room channel.
-            deadline = time.monotonic() + 120
-            while time.monotonic() < deadline:
-                if sub.reconnect_count >= 1 and await sub.ready():
-                    break
-                await asyncio.sleep(0.05)
-            assert sub.reconnect_count >= 1
-            assert await sub.ready()
-            assert room_channel("room-restart-42") in sub.subscribed_room_channels
-
-            # 4. Publish via a fresh client on the restarted Redis and verify delivery.
-            pub2 = WsBackplane(url)
-            assert await pub2.start()
-            try:
-                await asyncio.sleep(0.1)
-                delivered.clear()
-                await pub2.publish("room", "room-restart-42", {"type": "chat", "text": "after"})
-                await asyncio.wait_for(delivered.wait(), timeout=120)
-                assert received[-1] == ("room-restart-42", {"type": "chat", "text": "after"})
-            finally:
-                await pub2.stop()
-        finally:
-            await pub.stop()
-            await sub.stop()
-
-    try:
-        asyncio.run(_exercise())
-    finally:
-        if proc is not None:
-            if proc.poll() is None:
-                proc.terminate()
-            # Reading to the end also closes the server's output pipes.
-            proc.communicate(timeout=120)
+                after = {"type": "chat", "text": "after"}
+                await fresh.publish("room", room.id, after)
+                assert await host.receive() == after
+        assert not receiver.running and backplane.active() is None
 
 
 def test_socket_without_a_send_method_fails_its_first_frame_and_is_evicted() -> None:
