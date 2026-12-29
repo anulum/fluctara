@@ -7,7 +7,11 @@
 # Fluctara — The atlas overview against the data behind it
 """Check the drawn bodies, their links and the claims of the structure card."""
 
+import base64
+import gzip
+import itertools
 import json
+import math
 import re
 
 import pytest
@@ -17,6 +21,7 @@ from scripts.build_atlas_figure import (
     MEASURED,
     START,
     UNIT,
+    _profile,
     apply_figure,
     section,
     shapes,
@@ -61,6 +66,49 @@ def test_the_drawing_covers_the_width_of_every_structure(model: str) -> None:
         assert max(span[1] for _f, widths in drawn for span in widths) - max(across) in (0, 1)
         assert min(down) == min(first for first, _w in drawn) * 2 - 1
         assert max(down) == max(first + len(widths) for first, widths in drawn) * 2 - 1
+
+
+def test_the_two_surfaces_share_a_scale_and_a_baseline() -> None:
+    """Compare the relief of both references with actual cuts of the reviewed skin."""
+    pack = read_pack()
+    step = pack["step"]
+    views = re.findall(
+        r'<canvas hidden width="(\d+)" height="(\d+)" data-relief="([^"]+)"></canvas>'
+        r'<svg viewBox="([^"]+)" class="atlas-(\w+)">',
+        INDEX,
+    )
+    assert tuple(view[-1] for view in views) == MODELS
+    assert len({view[:2] for view in views}) == 1
+    assert INDEX.count('<filter id="atlasEdge"') == 1
+    for columns, rows, encoded, box, model in views:
+        width, height = int(columns), int(rows)
+        left, top, across, down = map(int, box.split())
+        count = pack[model]["sections"]
+        assert (across * UNIT, down * UNIT) == (width * step, height * step)
+        assert 2 * left == -across
+        assert (top + down) * UNIT == (count - 0.5) * step
+        data = gzip.decompress(base64.b64decode(encoded, validate=True))
+        assert len(data) == width * height and min(data) == 0 and 20 < max(data) <= 31
+        assert not any(data[: (height - count) * width])
+        skin = decode(pack[model])[-1]
+        for index, cut in enumerate(skin):
+            first = (height - count + index) * width
+            front = _profile(cut, width // 2, step)
+            assert [bool(t) for t in data[first : first + width]] == list(map(math.isfinite, front))
+            # Independently intersect the rays, including the separate fingers and open lines.
+            for j in range(0, width, 7):
+                x = (j + 0.5 - width / 2) * step
+                hits = []
+                for closed, points in cut:
+                    line = [*points, points[0]] if closed else points
+                    for (a, b), (c, d) in itertools.pairwise(line):
+                        if min(a, c) <= x < max(a, c):
+                            hits.append((b * (c - x) + d * (x - a)) / (c - a))
+                assert front[j] == pytest.approx(min(hits, default=math.inf))
+        assert f"{model.title()} <span>{count} sections</span>" in INDEX
+    assert 'href="https://doi.org/10.48539/HBM637.DWBM.744">Female' in INDEX
+    assert 'href="https://doi.org/10.48539/HBM833.WZWN.425">Male' in INDEX
+    assert 'href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0' in INDEX
 
 
 def test_widths_join_where_they_meet_and_shapes_where_nothing_splits() -> None:

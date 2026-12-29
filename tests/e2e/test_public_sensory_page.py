@@ -1695,6 +1695,12 @@ def test_anatomical_atlas_five_physiological_layers_posterior_silhouette_and_org
             assert back_d and back_d != front_d, f"{fig_id} posterior silhouette must differ"
             relief_back = page.locator("#anatomy-relief-back").get_attribute("d") or ""
             assert len(relief_back) > 40
+            page.wait_for_function(
+                """() => {
+                  const back = document.querySelector('#view-back use[href$="#posterior"]');
+                  return back && back.getBBox().height >= 760;
+                }"""
+            )
         page.locator('.fig-btn[data-figure="neutral"]').click()
         page.locator("#view-front-btn").click()
 
@@ -4342,7 +4348,7 @@ def test_inline_volume_respects_navigation_during_import(
 
 
 def test_nerve_detail_preserves_thin_edges(public_page: Page, public_site_url: str) -> None:
-    """Read the actual opaque limb meshes before Chromium presents the resolved frame."""
+    """The real skin guide must leave opaque nerves and their fine edges intact."""
     page, errors, exceptions, external = _open_audited_page(
         _browser_from_page(public_page),
         public_site_url,
@@ -4357,29 +4363,63 @@ def test_nerve_detail_preserves_thin_edges(public_page: Page, public_site_url: s
         structures.wait_for()
         canvas = page.locator(".volume-scene canvas").first
         canvas.scroll_into_view_if_needed()
-        canvas.evaluate("""canvas => {
+        observe = """canvas => {
+            window.nerveFrame = null;
             const gl = canvas.getContext('webgl2');
             const observer = new MutationObserver(() => {
                 const { width, height } = canvas;
-                if (height <= canvas.clientHeight) return;
+                if (height <= 1.5 * canvas.clientHeight) return;
                 const pixels = new Uint8Array(width * height * 4);
                 gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-                let solid = 0, edges = 0;
+                let solid = 0, edges = 0, contour = 0, changed = 0;
+                const bare = window.bareNerves;
                 for (let i = 3; i < pixels.length; i += 4) {
                     if (pixels[i] === 255) solid++;
                     else if (pixels[i]) edges++;
+                    if (pixels[i] && pixels[i] < 255 && pixels[i-1] > pixels[i-3]) contour++;
+                    if (bare?.[i] === 255 && (
+                        pixels[i] !== 255 || pixels[i-1] !== bare[i-1] ||
+                        pixels[i-2] !== bare[i-2] || pixels[i-3] !== bare[i-3]
+                    )) changed++;
                 }
-                window.nerveFrame = {solid, edges, error: gl.getError()};
+                if (!bare) window.bareNerves = pixels;
+                window.nerveFrame = {solid, edges, contour, changed, error: gl.getError()};
                 observer.disconnect();
             });
             observer.observe(canvas, {attributes: true, attributeFilter: ['width']});
-        }""")
+        }"""
         structures.select_option("limbs")
+        guide = page.get_by_role("button", name="Body outline")
+        assert guide.get_attribute("aria-pressed") == "true"
+        assert page.locator(".thorax-layers input:checked").count() == 20
+        assert page.locator(".thorax-layers label svg circle[fill]").count() == 39
+        assert "BodyParts3D" in page.locator(".nerve-guide").inner_text()
+        assert "Z-Anatomy" in page.locator(".nerve-guide").inner_text()
         canvas.scroll_into_view_if_needed()
+        page.wait_for_function(
+            """() => {
+              const c = document.querySelector('.volume-scene canvas');
+              return c.height > 1.5 * c.clientHeight;
+            }"""
+        )
+        canvas.evaluate(observe)
+        guide.click()
         page.wait_for_function("() => window.nerveFrame")
         frame = page.evaluate("window.nerveFrame")
         assert frame["solid"] > 0 and frame["edges"] > 0 and frame["error"] == 0, frame
+        canvas.evaluate(observe)
+        guide.click()
+        page.wait_for_function("() => window.nerveFrame")
+        guided = page.evaluate("window.nerveFrame")
+        assert guided["changed"] == guided["error"] == 0, guided
+        assert guided["contour"] > frame["contour"] + frame["solid"], guided
+        probe = page.get_by_role("button", name="Inspect depth")
+        probe.click()
+        assert guide.is_disabled() and guide.get_attribute("aria-pressed") == "false"
+        probe.click()
+        assert guide.is_enabled() and guide.get_attribute("aria-pressed") == "true"
         structures.select_option("all")
+        assert page.locator(".nerve-guide").is_hidden()
         assert page.locator(".thorax-layers input:checked").count() == 27
         _assert_clean_audit(page, errors, exceptions, external)
     finally:

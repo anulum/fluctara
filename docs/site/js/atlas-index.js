@@ -267,13 +267,65 @@ function follow(){
 render();addEventListener('hashchange',follow);follow();
 })();
 (()=>{
-// Name the organ under the pointer. The list beside the drawing holds the names.
+// Shading is optional. The original paths carry all links and hit targets.
+async function shade(canvas){
+ if(!window.DecompressionStream||!window.Path2D)return;
+ const {width,height}=canvas,svg=canvas.nextElementSibling,box=svg.viewBox.baseVal;
+ const packed=Uint8Array.from(atob(canvas.dataset.relief),c=>c.charCodeAt(0));
+ const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const light=new Uint8Array(await new Response(stream).arrayBuffer());
+ if(light.length!==width*height)return;
+ const tile=document.createElement('canvas');
+ tile.width=width;tile.height=height;
+ const grid=tile.getContext('2d'),surface=canvas.getContext('2d');
+ if(!grid||!surface)return;
+ const pixels=grid.createImageData(width,height);
+ for(let i=0;i<light.length;i++){
+  const t=light[i];
+  if(!t)continue;
+  const p=4*i;
+  pixels.data[p]=7+2*t;
+  pixels.data[p+1]=27+4*t;
+  pixels.data[p+2]=41+4*t;
+  pixels.data[p+3]=255;
+ }
+ grid.putImageData(pixels,0,0);
+ canvas.width=box.width*2;canvas.height=box.height*2;
+ surface.setTransform(2,0,0,2,-2*box.x,-2*box.y);
+ const skin=svg.querySelector('a[href$="/skin"] path');
+ surface.clip(new Path2D(skin.getAttribute('d')));
+ surface.drawImage(tile,box.x,box.y,box.width,box.height);
+ canvas.hidden=false;
+}
+for(const canvas of document.querySelectorAll('.atlas-model canvas'))shade(canvas).catch(()=>{
+ // A saved page still has its vector drawing if the local decoder is unavailable.
+ canvas.hidden=true;
+});
 const caption=document.getElementById('structureName'),rest=caption.textContent;
-const last=address=>address.split('/').pop(),names={};
-for(const link of document.querySelectorAll('.atlas-start li a'))names[last(link.hash)]=link.textContent;
-for(const shape of document.querySelectorAll('.atlas-figure a')){
- const name=names[last(shape.getAttribute('href'))];
- shape.onpointerenter=()=>{caption.textContent=name};
- shape.onpointerleave=()=>{caption.textContent=rest};
+const items=[...document.querySelectorAll('.atlas-start li a')];
+const shapes=[...document.querySelectorAll('.atlas-figure a')];
+const key=link=>link.getAttribute('href').split('/').pop();
+const names=new Map(items.map(link=>[key(link),link.textContent])),links=[...items,...shapes];
+// Read all bounds before changing the layout. Each key uses the model its card opens.
+const paths=new Map(shapes.map(link=>[link.getAttribute('href'),link.firstElementChild]));
+const icons=items.map(link=>{
+ const path=paths.get(link.getAttribute('href')),box=path.getBBox();
+ const icon=document.createElementNS(path.namespaceURI,'svg');
+ icon.setAttribute('aria-hidden','true');
+ icon.setAttribute('viewBox',[box.x,box.y,box.width,box.height].join(' '));
+ icon.append(path.cloneNode());
+ return icon;
+});
+items.forEach((link,i)=>link.prepend(icons[i]));
+let pointed,focused;
+function mark(active){
+ caption.textContent=names.get(active)||rest;
+ for(const link of links)link.classList.toggle('atlas-match',key(link)===active);
+}
+for(const link of links){
+ link.onpointerenter=()=>{pointed=key(link);mark(pointed)};
+ link.onpointerleave=()=>{pointed=null;mark(focused)};
+ link.onfocus=()=>{focused=key(link);mark(focused)};
+ link.onblur=()=>{focused=null;mark(pointed)};
 }
 })();

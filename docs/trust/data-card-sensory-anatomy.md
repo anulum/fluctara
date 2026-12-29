@@ -10,10 +10,12 @@ Fluctara — Data card: sensory reference anatomy
 
 # Data card: sensory reference anatomy
 
-Fluctara ships eight packs of 3D reference anatomy. The public sensory body map and the
-Human Holonomic Atlas draw them, and `GET /api/v1/catalogue/anatomy/{pack}` serves the same
-packs to the app. This card states where each pack comes from, what was done to it, what it
-may be used for and what it cannot show.
+Fluctara serves eight packs of 3D reference anatomy at
+`GET /api/v1/catalogue/anatomy/{pack}`. Sensory and Devices use six. The thorax view
+loads `thorax`. The whole BodyParts3D view adds `head`, `nerves` and `body`. Selecting
+a HuBMAP reference loads `female` or `male`. The API keeps `peripheral` and `limbs` for
+earlier clients. The Human Holonomic Atlas overview uses sections cut from the two
+original HuBMAP models.
 
 Fluctara ships no trained model. The seven `.onnx` files under `tests/fixtures/generative/`
 are small hand-built graphs that test how the model loader refuses malformed input; they
@@ -30,25 +32,43 @@ were not trained on any data, so no model card applies.
 | `head` | BodyParts3D, The Database Center for Life Science | CC-BY-4.0 | `scripts/build_sensory_thorax.py` | `TcgNBoe4lFyQnh7F9eD6AoqbVqKq2wk09gNBlB8N26k=` |
 | `peripheral` | BodyParts3D 4.3 art_file export, The Database Center for Life Science | CC-BY-4.0 | `scripts/build_sensory_peripheral.py` | `x9rU7uhwx5+geUIdrPrMiXD83pBimfx1bTchME28bQg=` |
 | `limbs` | BodyParts3D, The Database Center for Life Science | CC-BY-4.0 | `scripts/build_sensory_limbs.py` | `UrDKg//MtTf09Oe/6+5vqWzauLglTLplET3M9h+3HsE=` |
-| `nerves` | Z-Anatomy (Kousaku Okubo, Gauthier Kervyn, Marcin Zielinski, Lluis Vinent), itself derived from BodyParts3D | CC-BY-SA-4.0 | `scripts/build_sensory_nerves.py` | `JpcyOmiD2bzFG/JHuPwz22PbjxrJ/4k4LISYkx2tm+M=` |
+| `nerves` | [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), The Database Center for Life Science, and [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) (Kousaku Okubo, Gauthier Kervyn, Marcin Zielinski, Lluis Vinent), itself derived from BodyParts3D | CC-BY-SA-4.0 | `scripts/build_sensory_nerves.py` | `JpcyOmiD2bzFG/JHuPwz22PbjxrJ/4k4LISYkx2tm+M=` |
 
-The served digest is checked on every read by `fluctara.sensory_atlas.reference_pack`, which
-returns 503 rather than a changed pack. Each builder refuses a source file whose SHA-256
-differs from the digest it pins, so a pack can only be rebuilt from the exact release named
-above. The source archives are not stored in either repository.
+`fluctara.sensory_atlas.reference_pack` checks the SHA-256 of the metadata and geometry
+together before caching a successful read. Subsequent requests can reuse those bytes.
+If a file is missing, malformed or has the wrong digest, the endpoint returns HTTP 503
+with `Cache-Control: no-store`. A later request can retry. The builders check the source
+archives against their pinned digests. Both repositories keep the archives out of Git.
 
 ## Processing
 
-Each builder selects the structures the atlas shows, regroups them into display layers,
-simplifies the meshes, quantises coordinates to 16-bit integers and assigns display colours.
-The HuBMAP packs are also reoriented; the limb pack mirrors the arm and neck from one side,
-fits layers to the skin and draws the leg guides as illustrative centre lines. The nerve pack
-takes only selected peripheral curves from the Z-Anatomy release and quantises them like the
-other packs; the builder does not change the source project. The transverse sections in the atlas come from the two original HuBMAP models, not from the
-simplified meshes. `scripts/build_sensory_sections.py` cuts 39 structures every 10 mm,
-simplifies each outline within 1 mm and rounds it to whole millimetres.
-`scripts/build_atlas_figure.py` draws the two bodies on the atlas overview from those sections. Every pack carries its attribution lines, which the
-served payload repeats in its metadata line.
+The builders select structures, group them into layers, simplify surfaces, quantise
+coordinates to 16-bit integers and assign display colours. The HuBMAP packs also change
+orientation. The first line of each API response includes the pack's credits.
+
+### Peripheral nerves
+
+The older `limbs` pack mirrors the arm and neck, fits layers to the skin and uses
+illustrative centre lines for the legs. The current `nerves` builder keeps its first
+eight fitted BodyParts3D layers for the left arm, neck and trunk. It tessellates
+selected curves from the original Z-Anatomy project and fits six right arm layers
+and six leg layers to the BodyParts3D surface. The source pairs are symmetric.
+These references cannot establish an individual's left–right differences.
+
+**Body outline** draws the reference skin behind the selected nerves for orientation.
+It adds no layer to the selection. **Inspect depth** hides the outline and samples
+only the enabled structures. The arrows on the map show how signals flow through a
+feedback loop. They do not describe nerve trajectories.
+
+### Atlas overview
+
+`scripts/build_sensory_sections.py` cuts 39 structures from the original HuBMAP
+models at 10 mm intervals, simplifies each outline within 1 mm and rounds it to whole
+millimetres. `scripts/build_atlas_figure.py` draws both bodies at the same scale and
+aligns them at the feet. It computes shading from the frontmost intersection with the
+skin in each column of each section. The shading is a visual aid. The original
+vector outlines link to the structure cards even when the browser cannot decode
+the lighting data. Each model's label links to its source record.
 
 ## Intended use
 

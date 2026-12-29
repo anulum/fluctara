@@ -15,6 +15,8 @@ sections. sync_sensory_atlas.py writes the drawing.
 
 from __future__ import annotations
 
+import base64
+import gzip
 import itertools
 import math
 from collections.abc import Sequence
@@ -40,6 +42,16 @@ MEASURED = {
 #: Millimetres for each unit of the drawing. A section covers half a step on either side.
 UNIT = 5
 type Span = tuple[int, int]
+
+# Soften the light at organ edges without changing the hit areas or their section colours.
+EDGE_LIGHT = (
+    '<defs><filter id="atlasEdge" color-interpolation-filters="sRGB">'
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="2.2"/>'
+    '<feDiffuseLighting surfaceScale="8" diffuseConstant="1.2">'
+    '<feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting>'
+    '<feComposite in2="SourceGraphic" operator="arithmetic" k1=".68" k3=".32"/>'
+    "</filter></defs>"
+)
 
 
 def spans(section: Section) -> list[Span]:
@@ -109,20 +121,120 @@ def _path(first: int, widths: Sequence[Span], half: int) -> str:
     return f"M{corners[0][0]} {corners[0][1]}l{' '.join(moves)}z".replace(" -", "-")
 
 
-def _drawing(pack: dict[str, Any], model: str) -> str:
-    """Draw one body, the skin first and the smallest listed structures last."""
+def _profile(section: Section, radius: int, step: int) -> list[float]:
+    """Take the frontmost intersection with each column through a skin section.
+
+    X and Y are millimetres from the Sensory origin. Y increases towards the back.
+    Half-open segments count shared endpoints once. Never bridge an open outline.
+    """
+    row = [math.inf] * (2 * radius)
+    for closed, points in section:
+        vertices = [*points, *points[:1]] if closed else points
+        for (x, y), (u, v) in itertools.pairwise(vertices):
+            if u < x:
+                x, y, u, v = u, v, x, y
+            start = math.ceil(x / step - 0.5)
+            stop = math.ceil(u / step - 0.5)
+            for column in range(start, stop):
+                distance = (column + 0.5) * step - x
+                depth = y + (v - y) * distance / (u - x)
+                slot = column + radius
+                row[slot] = min(row[slot], depth)
+    return row
+
+
+def _light(depth: float, left: float, right: float, above: float, below: float, step: int) -> int:
+    """Quantise grazing light on the reference skin. Zero stays transparent outside."""
+    if not math.isfinite(depth):
+        return 0
+
+    def slope(a: float, b: float) -> float:
+        # Reject jumps to another surface, such as a hand beside a thigh.
+        before = abs(a - depth) <= 3 * step
+        after = abs(b - depth) <= 3 * step
+        if not (before or after):
+            return 0
+        return ((b if after else depth) - (a if before else depth)) / ((before + after) * step)
+
+    dx, dy = slope(left, right), slope(above, below)
+    facing = 1 / math.hypot(dx, dy, 1)
+    diffuse = max(0, (0.64 - 0.6 * dx - 0.48 * dy) * facing)
+    return 1 + round(24 * diffuse + 6 * (1 - facing) ** 2)
+
+
+def _relief(skin: Sequence[Section], radius: int, rows: int, step: int) -> str:
+    """Pack lighting only, one byte per sample, aligned with the SVG at the feet."""
+    width = 2 * radius
+    empty = [math.inf] * width
+    profiles = [_profile(section, radius, step) for section in skin]
+    tones = bytearray(width * (rows - len(skin)))
+    for i, row in enumerate(profiles):
+        above = profiles[i - 1] if i else empty
+        below = profiles[i + 1] if i + 1 < len(profiles) else empty
+        padded = [math.inf, *row, math.inf]
+        for j, depth in enumerate(row):
+            tones.append(_light(depth, padded[j], padded[j + 2], above[j], below[j], step))
+    packed = gzip.compress(bytes(tones), compresslevel=9, mtime=0)
+    # Match the section pack across Python versions that expose the OS in byte ten.
+    return base64.b64encode(packed[:9] + b"\xff" + packed[10:]).decode("ascii")
+
+
+def _drawing(
+    pack: dict[str, Any], model: str, planes: Sequence[Sequence[Section]], radius: int, rows: int
+) -> str:
+    """Draw one body at the shared scale, with its original vector links above the light."""
     reference = pack[model]
-    half = pack["step"] // (2 * UNIT)
-    layers = list(zip(reference["layers"], decode(reference), strict=True))
+    step = pack["step"]
+    half = step // (2 * UNIT)
+    layers = list(zip(reference["layers"], planes, strict=True))
     links = [
         f'<a href="./body.html#structure/{model}/{key}" tabindex="-1"><path fill="{colour}" '
         f'd="{"".join(_path(first, widths, half) for first, widths in shapes(sections))}"/></a>'
         for (key, _title, colour), sections in reversed(layers)
     ]
-    skin = [span for section in layers[-1][1] for span in spans(section)]
-    left, right = min(span[0] for span in skin), max(span[1] for span in skin)
-    box = f"{left} {-half} {right - left} {2 * half * reference['sections']}"
-    return f'<svg viewBox="{box}" class="atlas-{model}">{"".join(links)}</svg>'
+    width = 2 * radius
+    top = -half - (rows - reference["sections"]) * 2 * half
+    box = f"{-width * half} {top} {width * 2 * half} {rows * 2 * half}"
+    light = _relief(planes[-1], radius, rows, step)
+    definitions = EDGE_LIGHT if model == MODELS[0] else ""
+    return (
+        '<div class="atlas-model">'
+        f'<canvas hidden width="{width}" height="{rows}" data-relief="{light}"></canvas>'
+        f'<svg viewBox="{box}" class="atlas-{model}">{definitions}{"".join(links)}</svg></div>'
+    )
+
+
+def _pair(pack: dict[str, Any]) -> str:
+    """Use a single scale and the same origin for both models from the reviewed pack."""
+    planes = {model: decode(pack[model]) for model in MODELS}
+    rows = max(pack[model]["sections"] for model in MODELS)
+    extent = max(
+        abs(x)
+        for layers in planes.values()
+        for section in layers[-1]
+        for _closed, points in section
+        for x, _y in points
+    )
+    radius = math.ceil(extent / pack["step"])
+    figures = "".join(_drawing(pack, key, planes[key], radius, rows) for key in MODELS)
+    sources = {"female": "HBM637.DWBM.744", "male": "HBM833.WZWN.425"}
+    links = "".join(
+        f'<a href="https://doi.org/10.48539/{sources[key]}">{key.title()} '
+        f"<span>{pack[key]['sections']} sections</span></a>"
+        for key in MODELS
+    )
+    return (
+        '<div class="atlas-pair">'
+        f'<div id="atlasReferences" class="atlas-figure" aria-hidden="true">{figures}'
+        '<p id="structureName">Female and male reference body</p></div>'
+        f'<div class="atlas-origins">{links}</div>'
+        '<p class="atlas-credit"><small>Drawn by FLUCTARA from HuBMAP reference organs v1.10. '
+        "K. Browne &amp; H. Schlehlein (2026), "
+        '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. '
+        f"Front views at the same scale. The sections are {pack['step']} mm apart. "
+        "Shading follows each reference surface. Tissue measurements are listed separately."
+        "</small></p></div>"
+    )
 
 
 def section(pack: dict[str, Any]) -> str:
@@ -138,18 +250,13 @@ def section(pack: dict[str, Any]) -> str:
         items.append(f"<li>{link}{note}</li>")
     return (
         '<section class="atlas-start" aria-labelledby="atlasStart">\n'
-        f'<div class="atlas-figure" aria-hidden="true">{_drawing(pack, "female")}'
-        f"{_drawing(pack, 'male')}"
-        '<p id="structureName">Female and male reference body</p></div>\n'
+        f"{_pair(pack)}\n"
         '<div><h2 id="atlasStart">Start with the body</h2>\n'
         f"<p>Choose one of {len(names)} structures. Its card says where it lies, what this atlas "
         "has measured values for, how certain they are and where nothing is known. The drawing "
         "shows the female and the male reference body from the front.</p>\n"
         f"<ul>{''.join(items)}</ul>\n"
-        "<p><small>Drawn by FLUCTARA from HuBMAP reference organs v1.10, "
-        '<a href="https://doi.org/10.48539/HBM637.DWBM.744">female</a> and '
-        '<a href="https://doi.org/10.48539/HBM833.WZWN.425">male</a>, '
-        "K. Browne &amp; H. Schlehlein (2026), CC BY 4.0.</small></p></div>\n"
+        "</div>\n"
         "</section>"
     )
 

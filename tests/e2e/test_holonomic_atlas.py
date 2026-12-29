@@ -183,6 +183,77 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#hzHuman").is_visible()
 
 
+def test_overview_pairs_only_matching_structures(public_page: Page, public_site_url: str) -> None:
+    """Read shaded pixels and follow focus through the two real reference drawings."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.wait_for_function(
+        "document.querySelectorAll('.atlas-model canvas:not([hidden])').length === 2"
+    )
+    surfaces = page.locator(".atlas-model canvas").evaluate_all(
+        """models => models.map(el => {
+          const image = el.getContext('2d').getImageData(0, 0, el.width, el.height);
+          const colours = new Set();
+          let solid = 0;
+          for (let i = 0; i < image.data.length; i += 4) {
+            if (image.data[i+3] === 255) {
+              solid++;
+              colours.add(image.data[i+1]);
+            }
+          }
+          return [solid, colours.size];
+        })"""
+    )
+    for solid, colours in surfaces:
+        assert solid > 10000 and colours > 20
+    assert surfaces[0] != surfaces[1]
+    assert page.locator(".atlas-start li a").evaluate_all(
+        """links => links.length === 39 && links.every(link => {
+          const glyph = link.querySelector('svg[aria-hidden=true] path');
+          const address = link.getAttribute('href');
+          const path = document.querySelector(`.atlas-model a[href="${address}"] path`);
+          return glyph && glyph.isEqualNode(path);
+        })"""
+    )
+    for title, expected in (
+        ("Kidneys", ("female", "male")),
+        ("Ovaries", ("female",)),
+        ("Prostate", ("male",)),
+    ):
+        link = page.locator(".atlas-start li").get_by_role("link", name=title, exact=True)
+        link.focus()
+        assert page.locator("#structureName").inner_text() == title
+        assert page.locator(".atlas-figure a.atlas-match").count() == len(expected)
+        for model in expected:
+            assert page.locator(f".atlas-{model} a.atlas-match").count() == 1
+    page.keyboard.press("Tab")
+    focused = page.locator(".atlas-start li a:focus")
+    assert focused.inner_text() == page.locator("#structureName").inner_text()
+    caption = page.locator("#structureName")
+    ink = caption.evaluate("el => getComputedStyle(el).color")
+    page.locator(".theme-toggle").click()
+    assert page.locator("main").evaluate("el => getComputedStyle(el).colorScheme") == "light"
+    assert caption.evaluate("el => getComputedStyle(el).color") == ink
+    # A theme-wide SVG background would hide the surface under the vector links.
+    assert page.locator(".atlas-model svg").evaluate_all(
+        "nodes => nodes.every(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)')"
+    )
+    for width in (1280, 768, 390, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        boxes = page.locator(".atlas-model svg").evaluate_all(
+            "figures => figures.map(el => el.getBoundingClientRect().toJSON())"
+        )
+        assert boxes[0]["bottom"] == pytest.approx(boxes[1]["bottom"], abs=0.1)
+        assert boxes[0]["width"] == pytest.approx(boxes[1]["width"], abs=0.1)
+        assert page.locator(".atlas-origins a").evaluate_all(
+            "links => links[0].clientHeight === links[1].clientHeight"
+        )
+        assert page.locator(".atlas-origins span").evaluate_all(
+            "([a, b]) => a.getBoundingClientRect().top === b.getBoundingClientRect().top"
+        )
+
+
 def test_an_organ_of_the_drawing_opens_its_card(public_page: Page, public_site_url: str) -> None:
     """Follow a kidney of the male drawing and read its position in both references."""
     page = public_page
@@ -198,8 +269,11 @@ def test_an_organ_of_the_drawing_opens_its_card(public_page: Page, public_site_u
     middle = box["y"] + box["height"] * 0.5
     page.mouse.move(left, middle)
     assert caption.inner_text() == "Kidneys"
+    assert page.locator(".atlas-figure .atlas-match").count() == 2
+    assert page.locator(".atlas-start li a.atlas-match").inner_text() == "Kidneys"
     page.mouse.move(1, 1)
     assert caption.inner_text() == "Female and male reference body"
+    assert page.locator(".atlas-start .atlas-match").count() == 0
     page.mouse.click(left, middle)
     page.wait_for_url("**/human-holonomic-atlas/body.html#structure/male/kidneys")
     shape = page.locator("#wshape")
