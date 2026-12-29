@@ -13,3 +13,4 @@ Fluctara — Newest releases of the dependencies
 - Move httpx2 and httpcore2 to 2.18.4 (test client and optional SCPN comparison).
 - Move boto3 and botocore to 1.45.9.
 - Move FastAPI to 0.170.1. Its automatic answer to HEAD stays off for routes that do not declare it.
+- Move maturin to 1.17.3 in the project, the deployment script and every lock.
