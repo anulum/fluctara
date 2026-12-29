@@ -4,92 +4,71 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Ws Group Session
-"""Contract tests for the ``/ws/group`` socket over the persistent room store.
-
-The socket has no request scope, so ``fluctara.ws.group_session`` opens one
-short-lived database session per received message from its module-level
-``_session_factory``; the autouse fixture points that factory at an isolated
-StaticPool database and resets it per test.
-"""
+# Fluctara — Group session WebSockets
+"""Exercise invitations, consent, actions and delivery through the mounted group endpoint."""
 
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 from collections.abc import Iterator
-from typing import Any, cast
+from contextlib import ExitStack
+from pathlib import Path
 
 import pytest
-from fastapi import WebSocket
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 from starlette.websockets import WebSocketDisconnect
 
-import fluctara.ws.group_session as ws_group
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
-from fluctara.db.models import Base
-from fluctara.platform.auth import create_token
+from fluctara.db.engine import (
+    default_database_url,
+    get_engine,
+    get_session,
+    init_db,
+    service_engine_cleanup,
+)
+from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
-
-_test_engine = create_engine(
-    "sqlite://",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
-_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
-
-_app = None
-_token = None
+from fluctara.sessions.group import GroupRoomManager
+from fluctara.ws.group_session import reset_db_executor
+from tests.asgi_websocket_support import json_socket
+from tests.device_python import run_device_python
+from tests.ws_backplane_delivery_support import worker_settings
+from tests.ws_backplane_room_support import join
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Route the socket's per-message sessions at an isolated, empty database."""
-    Base.metadata.drop_all(bind=_test_engine)
-    Base.metadata.create_all(bind=_test_engine)
-    monkeypatch.setattr(ws_group, "_session_factory", _TestSession)
-    yield
+def _group_stores(tmp_path: Path) -> Iterator[None]:
+    """Use the service's session factory and a separate consent record for each case."""
+    with worker_settings(tmp_path, ""):
+        release = service_engine_cleanup()
+        reset_rights_store()
+        try:
+            get_rights_store().record_grant(
+                "test",
+                "PUR-BIOMETRIC",
+                notice_version_for("PUR-BIOMETRIC"),
+                granted=True,
+                decision_code="test.granted",
+            )
+            yield
+        finally:
+            reset_db_executor()
+            reset_rights_store()
+            release()
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A private rights store per test in which the socket's user gave the biometric choice."""
-    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-    reset_rights_store()
-    get_rights_store().record_grant(
-        "test",
-        "PUR-BIOMETRIC",
-        notice_version_for("PUR-BIOMETRIC"),
-        granted=True,
-        decision_code="test.granted",
-    )
-    yield
-    reset_rights_store()
+def _group_url() -> str:
+    """Sign in as the account that consented to biometric processing."""
+    return f"/ws/group?token={create_token('test', get_auth_secret())}"
 
 
-def _ws_url(path: str) -> str:
-    global _token
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    return f"{path}?token={_token}"
-
-
-def _fresh_client() -> TestClient:
-    global _app, _token
-    if _app is None:
-        _app = create_app()
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {_token}"
-    return c
-
-
-def test_ws_group_create_room() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_create_room(client: TestClient) -> None:
+    """Room creation records the requested protocol and returns an identifier."""
+    with client.websocket_connect(_group_url()) as ws:
         # Identity comes from the token subject; no client user_id is needed.
         ws.send_json({"action": "create", "protocol_id": "alpha"})
         resp = ws.receive_json()
@@ -98,9 +77,9 @@ def test_ws_group_create_room() -> None:
         assert resp["protocol_id"] == "alpha"
 
 
-def test_ws_group_create_binds_host_to_token_subject() -> None:
+def test_ws_group_create_binds_host_to_token_subject(client: TestClient) -> None:
     """The room host is the authenticated subject, not any client-supplied id."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create", "display_name": "Host"})
         assert ws.receive_json()["type"] == "room_created"
         ws.send_json({"action": "status"})
@@ -108,56 +87,54 @@ def test_ws_group_create_binds_host_to_token_subject() -> None:
         assert [p["user_id"] for p in resp["participants"]] == ["test"]
 
 
-def test_ws_group_create_rejects_spoofed_user_id() -> None:
+def test_ws_group_create_rejects_spoofed_user_id(client: TestClient) -> None:
     """A create naming a different user than the token subject is forbidden."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create", "user_id": "victim", "protocol_id": "alpha"})
         resp = ws.receive_json()
         assert resp == {"type": "error", "msg": "forbidden user_id"}
 
 
-def test_ws_group_join_rejects_spoofed_user_id() -> None:
+def test_ws_group_join_rejects_spoofed_user_id(client: TestClient) -> None:
     """A join naming a different user than the token subject is forbidden."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json(
-            {"action": "join", "user_id": "victim", "room_id": "fake", "display_name": "Alice"},
+            {
+                "action": "join",
+                "user_id": "victim",
+                "room_id": "missing-room",
+                "display_name": "Alice",
+            },
         )
         resp = ws.receive_json()
         assert resp == {"type": "error", "msg": "forbidden user_id"}
 
 
-def test_ws_group_join_requires_room_id() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_join_requires_room_id(client: TestClient) -> None:
+    """A join requires a room identifier or an invitation code."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "join", "display_name": "Alice"})
         resp = ws.receive_json()
         assert resp == {"type": "error", "msg": "room_id or code required"}
 
 
-def test_ws_group_join_nonexistent_room() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_join_nonexistent_room(client: TestClient) -> None:
+    """An unknown room cannot be joined."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json(
-            {"action": "join", "room_id": "fake", "display_name": "Alice"},
+            {"action": "join", "room_id": "missing-room", "display_name": "Alice"},
         )
         resp = ws.receive_json()
         assert resp == {"type": "error", "msg": "cannot join room"}
 
 
-def _client_for(subject: str) -> tuple[TestClient, str]:
-    """Return an authenticated client and its query token for one subject."""
-    token = create_token(subject, _AUTH_SECRET)
-    client = TestClient(_app if _app is not None else create_app())
-    client.headers["Authorization"] = f"Bearer {token}"
-    return client, token
-
-
-def test_ws_group_guest_joins_room_under_own_identity() -> None:
+def test_ws_group_guest_joins_room_under_own_identity(app: FastAPI) -> None:
     """A second user joins a host's room; the participant id is the joiner's token."""
-    _fresh_client()  # ensure the shared app exists
-    assert _app is not None
+    # A host using the legacy adapter and a guest using the current secret can share a room.
     host_token = create_token("host", _AUTH_SECRET)
-    guest_token = create_token("guest", _AUTH_SECRET)
+    guest_token = create_token("guest", get_auth_secret())
     with (
-        TestClient(_app) as sockets,
+        TestClient(app) as sockets,
         sockets.websocket_connect(f"/ws/group?token={host_token}") as host,
     ):
         host.send_json({"action": "create"})
@@ -178,15 +155,17 @@ def test_ws_group_guest_joins_room_under_own_identity() -> None:
             }
 
 
-def test_ws_group_status_before_join() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_status_before_join(client: TestClient) -> None:
+    """A socket without a room cannot query a roster."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "status"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_group_evs_update() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_evs_update(client: TestClient) -> None:
+    """The sole contributor receives their own score and no group average."""
+    with client.websocket_connect(_group_url()) as ws:
         # Create and start
         ws.send_json({"action": "create"})
         resp = ws.receive_json()
@@ -204,8 +183,9 @@ def test_ws_group_evs_update() -> None:
         assert resp["group_avg"] is None
 
 
-def test_ws_group_chat() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_chat(client: TestClient) -> None:
+    """A room member receives the chat text they sent."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
 
@@ -215,8 +195,9 @@ def test_ws_group_chat() -> None:
         assert resp["text"] == "Hello group!"
 
 
-def test_ws_group_end_session() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_end_session(client: TestClient) -> None:
+    """An active session accepts its host's end request."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
 
@@ -228,8 +209,9 @@ def test_ws_group_end_session() -> None:
         assert resp["type"] == "session_ended"
 
 
-def test_ws_group_room_status() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_room_status(client: TestClient) -> None:
+    """The room status includes the roster and lifecycle state."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
 
@@ -240,8 +222,9 @@ def test_ws_group_room_status() -> None:
         assert "status" in resp
 
 
-def test_ws_group_unknown_action() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+def test_ws_group_unknown_action(client: TestClient) -> None:
+    """Unsupported actions produce a refusal on the same connection."""
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
@@ -255,9 +238,9 @@ def test_ws_group_unknown_action() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_ws_group_chat_empty_text_error() -> None:
+def test_ws_group_chat_empty_text_error(client: TestClient) -> None:
     """Chat with empty text is rejected with 'text required'."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
         ws.send_json({"action": "chat", "text": ""})
@@ -266,9 +249,9 @@ def test_ws_group_chat_empty_text_error() -> None:
         assert "text required" in resp["msg"]
 
 
-def test_ws_group_chat_missing_text_key() -> None:
+def test_ws_group_chat_missing_text_key(client: TestClient) -> None:
     """A chat with no text key hits the same 'text required' guard."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
         ws.send_json({"action": "chat"})
@@ -277,24 +260,24 @@ def test_ws_group_chat_missing_text_key() -> None:
         assert "text required" in resp["msg"]
 
 
-def test_ws_group_pause_needs_a_room() -> None:
+def test_ws_group_pause_needs_a_room(client: TestClient) -> None:
     """Pausing or resuming outside a room is refused."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         for action in ("pause", "resume"):
             ws.send_json({"action": action})
             assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
 
 
-def test_ws_group_share_needs_a_room() -> None:
+def test_ws_group_share_needs_a_room(client: TestClient) -> None:
     """Choosing a sharing scope outside a room is refused."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "share", "share": "none"})
         assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
 
 
-def test_ws_group_evs_update_no_score() -> None:
+def test_ws_group_evs_update_no_score(client: TestClient) -> None:
     """evs_update without an evs_score is rejected."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
         ws.send_json({"action": "evs_update"})
@@ -303,45 +286,45 @@ def test_ws_group_evs_update_no_score() -> None:
         assert "evs_score" in resp["msg"]
 
 
-def test_ws_group_evs_update_not_in_room() -> None:
+def test_ws_group_evs_update_not_in_room(client: TestClient) -> None:
     """evs_update before joining a room is rejected."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "evs_update", "evs_score": 0.5})
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "not in a room" in resp["msg"]
 
 
-def test_ws_group_start_not_in_room() -> None:
+def test_ws_group_start_not_in_room(client: TestClient) -> None:
     """start before joining a room is rejected."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "start"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "not in a room" in resp["msg"]
 
 
-def test_ws_group_end_not_in_room() -> None:
+def test_ws_group_end_not_in_room(client: TestClient) -> None:
     """end before joining a room is rejected."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "end"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "not in a room" in resp["msg"]
 
 
-def test_ws_group_chat_not_in_room() -> None:
+def test_ws_group_chat_not_in_room(client: TestClient) -> None:
     """chat before joining a room is rejected."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "chat", "text": "hello"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "not in a room" in resp["msg"]
 
 
-def test_ws_group_start_already_active() -> None:
+def test_ws_group_start_already_active(client: TestClient) -> None:
     """Starting an already-active room is rejected with 'cannot start'."""
-    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+    with client.websocket_connect(_group_url()) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
         ws.send_json({"action": "start"})
@@ -352,51 +335,66 @@ def test_ws_group_start_already_active() -> None:
         assert "cannot start" in resp["msg"]
 
 
-# ---------------------------------------------------------------------------
-# socket plumbing: unauthenticated upgrade, dead-client eviction, and the
-# production session factory the tests otherwise monkeypatch away
-# ---------------------------------------------------------------------------
-
-
-def test_ws_group_rejects_missing_auth() -> None:
+def test_ws_group_rejects_missing_auth(client: TestClient) -> None:
     """An upgrade with neither cookie nor token is closed before any action."""
-    with (
-        pytest.raises(WebSocketDisconnect),
-        _fresh_client().websocket_connect("/ws/group"),
+    with ExitStack() as opened, pytest.raises(WebSocketDisconnect) as refused:
+        opened.enter_context(client.websocket_connect("/ws/group"))
+    assert refused.value.code == 1008
+
+
+async def test_broadcast_evicts_dead_clients(app: FastAPI) -> None:
+    """A broken ASGI output leaves the other group member connected and receiving."""
+    async with (
+        json_socket(app, "live", "/ws/group") as live,
+        json_socket(app, "dead", "/ws/group") as dead,
     ):
-        pass
+        await live.send({"action": "create", "protocol_id": "calm"})
+        room = await live.receive()
+        assert isinstance(room, dict) and room["type"] == "room_created"
+        await join(dead, room["join_code"], room["room_id"])
+        assert await live.receive() == {
+            "type": "participant_joined",
+            "user_id": "dead",
+            "display_name": "",
+        }
+        dead.outbound.shutdown()
+        for text in ("first", "second"):
+            await live.send({"action": "chat", "text": text})
+            assert await live.receive() == {"type": "chat", "user_id": "live", "text": text}
 
 
-class _DeadSocket:
-    async def send_json(self, payload: dict[str, Any]) -> None:
-        raise RuntimeError(f"dead socket: {payload['type']}")
+def test_default_session_factory_delegates_to_engine(tmp_path: Path) -> None:
+    """Open an explicitly configured service without disturbing the test runner's engine."""
+    run_device_python(__file__, pythonpath=os.pathsep.join(sys.path))
+    assert (tmp_path / "dispatch.db").is_file()
 
 
-class _LiveSocket:
-    def __init__(self) -> None:
-        self.sent: list[dict[str, Any]] = []
+async def _check_membership(app: FastAPI) -> None:
+    """Read a socket-created membership and its first update from independent ORM sessions."""
+    engine = get_engine()
+    async with json_socket(app, "owner", "/ws/group") as host:
+        await host.send({"action": "create"})
+        result = await host.receive()
+        assert isinstance(result, dict) and result["type"] == "room_created"
+        room_id = result["room_id"]
+        with get_session() as db:
+            assert db.get_bind() is engine
+            original = GroupRoomManager(db).get_room(room_id)
+            assert original is not None and original.has_member("owner")
+            assert not original.has_member("new-member")
+        async with json_socket(app, "new-member", "/ws/group") as guest:
+            await join(guest, result["join_code"], room_id)
+            with get_session() as next_db:
+                updated = GroupRoomManager(next_db).get_room(room_id)
+                assert updated is not None and updated.has_member("new-member")
 
-    async def send_json(self, payload: dict[str, Any]) -> None:
-        self.sent.append(payload)
 
-
-def test_broadcast_evicts_dead_clients() -> None:
-    """A socket that fails during send is dropped; live peers still receive."""
-    live = _LiveSocket()
-    ws_group._room_clients["evict_room"] = {
-        "dead": cast(WebSocket, _DeadSocket()),
-        "live": cast(WebSocket, live),
-    }
+if __name__ == "__main__":
+    application = create_app()
+    release_engine = service_engine_cleanup()
     try:
-        asyncio.run(ws_group._broadcast_room("evict_room", {"type": "chat"}))
-        assert set(ws_group._room_clients["evict_room"]) == {"live"}
-        assert live.sent == [{"type": "chat"}]
+        init_db(default_database_url())
+        asyncio.run(_check_membership(application))
     finally:
-        ws_group._room_clients.pop("evict_room", None)
-
-
-def test_default_session_factory_delegates_to_engine(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The production factory opens its session via `fluctara.db.engine.get_session`."""
-    sentinel = object()
-    monkeypatch.setattr("fluctara.db.engine.get_session", lambda: sentinel)
-    assert ws_group._default_session_factory() is sentinel
+        reset_db_executor()
+        release_engine()

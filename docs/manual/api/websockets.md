@@ -436,6 +436,11 @@ to `none` remains available without a grant.
 
 When a participant disconnects, `{"type": "participant_left", "user_id": "..."}` is broadcast to remaining room members. That frame reports presence only: the seat stays and the room does not end. An explicit `leave` sends the same type with `"left": true`; after it, the account's socket — on any worker — receives nothing more from the room, and its `status`, `chat` and other room actions answer `not in a room`.
 
+**Two tabs on one worker.** If the same account opens a second connection
+to the same room on a worker, that connection receives the room's broadcasts.
+Closing the older tab leaves the new connection subscribed. It does not tell
+the other members that the account has left.
+
 **Per-room sharding, backpressure & reconnect.** Multi-worker fan-out publishes room events on per-room Redis channels (`fluctara:ws:room:<room_id>`) so workers subscribe only to rooms with local sockets; when Redis drops, the listener reconnects with bounded exponential backoff and automatically re-subscribes the base channel and every active room. Each connection writes through a bounded send queue (64 frames by default, drop-oldest under backpressure with an in-process drop counter and per-frame write timeout) with pre-encoded room broadcasts so a slow client cannot stall other room members, and synchronous room database work runs off the asyncio event loop on a dedicated dialect-sized worker pool (serialised on SQLite, bounded pool on PostgreSQL).
 
 ## /ws/cymatics

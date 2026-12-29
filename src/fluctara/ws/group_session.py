@@ -320,8 +320,8 @@ class _ClientMailbox:
             self._waiter = None
 
 
-# Each room maps user_id -> live _ClientMailbox (or test double exposing send_json).
-_room_clients: dict[str, dict[str, Any]] = {}  # room_id -> {user_id: client}
+# One current mailbox for each account in a room.
+_room_clients: dict[str, dict[str, _ClientMailbox]] = {}
 # Deferred channel drops. A task that is not referenced can be collected before it runs.
 _room_channel_tasks: set[asyncio.Future[Any]] = set()
 
@@ -479,7 +479,7 @@ async def _unregister_room_client(room_id: str, user_id: str, *, left: bool = Fa
     if clients is None:
         return False
     removed_client = clients.pop(user_id, None)
-    if left and isinstance(removed_client, _ClientMailbox):
+    if left and removed_client is not None:
         removed_client.left_room = True
     if not clients:
         _room_clients.pop(room_id, None)
@@ -487,13 +487,12 @@ async def _unregister_room_client(room_id: str, user_id: str, *, left: bool = Fa
     return removed_client is not None
 
 
-async def _deliver_raw_client(client: Any, payload: dict[str, Any]) -> bool:
-    """Deliver ``payload`` to a raw socket test double via ``send_json``."""
-    try:
-        await client.send_json(payload)
-        return True
-    except Exception:
-        return False
+def _apply_remote_departure(clients: dict[str, _ClientMailbox], payload: dict[str, Any]) -> None:
+    """Evict only an explicit departure, preserving membership on a presence update."""
+    if payload.get("type") == "participant_left" and payload.get("left") is True:
+        evicted = clients.pop(str(payload.get("user_id")), None)
+        if evicted is not None:
+            evicted.left_room = True
 
 
 async def _local_broadcast_room(
@@ -514,36 +513,23 @@ async def _local_broadcast_room(
     """
     clients = _room_clients.get(room_id, {})
     msg_type = payload.get("type")
-    if msg_type == "participant_left" and payload.get("left") is True:
-        # An explicit leave: stop delivering to that account on this worker too.
-        evicted = clients.pop(str(payload.get("user_id")), None)
-        if isinstance(evicted, _ClientMailbox):
-            evicted.left_room = True
-    verify_members = msg_type not in ("room_deleted", "participant_left") and any(
-        isinstance(c, _ClientMailbox) for c in clients.values()
-    )
+    _apply_remote_departure(clients, payload)
+    verify_members = bool(clients) and msg_type not in ("room_deleted", "participant_left")
     authorized: frozenset[str] | None = member_ids
     if verify_members and authorized is None:
         authorized = await _run_mgr(_mgr_room_member_ids, room_id)
     encoded: str | None = None
     dead: list[str] = []
     for uid, client in list(clients.items()):
-        if (
-            isinstance(client, _ClientMailbox)
-            and verify_members
-            and (authorized is None or uid not in authorized)
-        ):
+        if verify_members and (authorized is None or uid not in authorized):
             client.left_room = True
             dead.append(uid)
             continue
         if uid == exclude:
             continue
-        if isinstance(client, _ClientMailbox):
-            if encoded is None:
-                encoded = _encode_frame(payload)
-            if not client.enqueue_text(encoded):
-                dead.append(uid)
-        elif not await _deliver_raw_client(client, payload):
+        if encoded is None:
+            encoded = _encode_frame(payload)
+        if not client.enqueue_text(encoded):
             dead.append(uid)
     for uid in dead:
         clients.pop(uid, None)
@@ -673,17 +659,13 @@ async def _project_room(
     dead: list[str] = []
     for uid, client in list(clients.items()):
         if not room.has_member(uid):
-            if isinstance(client, _ClientMailbox):
-                client.left_room = True
+            client.left_room = True
             dead.append(uid)
             continue
         payload = _projection(room, uid, signal)
         if payload is None:
             continue
-        if isinstance(client, _ClientMailbox):
-            if not client.enqueue_text(_encode_frame(payload)):
-                dead.append(uid)
-        elif not await _deliver_raw_client(client, payload):
+        if not client.enqueue_text(_encode_frame(payload)):
             dead.append(uid)
     for uid in dead:
         clients.pop(uid, None)
@@ -1346,7 +1328,8 @@ async def _release_socket(conn: _GroupConnection) -> None:
     """Close the mailbox and drop this socket's presence; the seat stays in the room."""
     await conn.mailbox.close()
     room_id, user_id = conn.room_id, conn.user_id
-    if room_id and user_id:
+    # A second tab may have replaced this connection while the writer drained.
+    if room_id and user_id and _room_clients.get(room_id, {}).get(user_id) is conn.mailbox:
         await _release_presence(room_id, user_id)
 
 

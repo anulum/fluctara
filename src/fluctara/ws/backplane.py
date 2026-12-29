@@ -123,7 +123,7 @@ class WsBackplane:
         self._pubsub: Any | None = None
         self._reader: asyncio.Task[None] | None = None
         self._room_channels: set[str] = set()
-        self._stopping: bool = False
+        self._lifecycle = asyncio.Lock()
 
     @property
     def running(self) -> bool:
@@ -154,18 +154,14 @@ class WsBackplane:
 
     async def _close_transport(self) -> None:
         """Close the active pub/sub and Redis client handles without raising."""
-        if self._pubsub is not None:
-            try:
-                await self._pubsub.aclose()
-            except Exception:
-                logger.debug("ws backplane: pubsub close failed", exc_info=True)
-            self._pubsub = None
-        if self._client is not None:
-            try:
-                await self._client.aclose()
-            except Exception:
-                logger.debug("ws backplane: client close failed", exc_info=True)
-            self._client = None
+        for name, resource in (("pubsub", self._pubsub), ("client", self._client)):
+            if resource is not None:
+                try:
+                    await resource.aclose()
+                except Exception:
+                    logger.debug("ws backplane: %s close failed", name, exc_info=True)
+        self._pubsub = None
+        self._client = None
 
     async def _connect_and_subscribe(self) -> None:
         """Open a fresh Redis client + pubsub and subscribe to base and active room channels."""
@@ -173,12 +169,10 @@ class WsBackplane:
         pubsub = client.pubsub()
         self._client = client
         self._pubsub = pubsub
-        await pubsub.subscribe(self._channel)
-        for ch in sorted(self._room_channels):
-            await pubsub.subscribe(ch)
+        await pubsub.subscribe(self._channel, *sorted(self._room_channels))
 
     async def start(self) -> bool:
-        """Connect, subscribe, and spawn the resilient reader task.
+        """Start one reader per instance, even when several callers start it together.
 
         Returns
         -------
@@ -190,28 +184,31 @@ class WsBackplane:
         if not HAS_REDIS:
             logger.warning("FLUCTARA_REDIS_URL set but the redis package is not installed")
             return False
-        self._stopping = False
-        try:
-            await self._connect_and_subscribe()
-        except Exception:
-            logger.exception("ws backplane: could not connect to redis")
-            await self.stop()
-            return False
-        self._reader = asyncio.ensure_future(self._read_loop())
-        logger.info("ws backplane subscribed to %s (origin %s)", self._channel, self.origin)
-        return True
+        async with self._lifecycle:
+            if self.running:
+                return True
+            async with contextlib.AsyncExitStack() as opening:
+                opening.push_async_callback(self._close_transport)
+                try:
+                    await self._connect_and_subscribe()
+                except Exception:
+                    logger.exception("ws backplane: could not connect to redis")
+                    return False
+                self._reader = asyncio.create_task(self._read_loop())
+                opening.pop_all()
+            logger.info("ws backplane subscribed to %s (origin %s)", self._channel, self.origin)
+            return True
 
     async def stop(self) -> None:
         """Stop reconnects, cancel the reader, and close the Redis resources."""
-        self._stopping = True
-        if self._reader is not None:
-            self._reader.cancel()
-            # Teardown must not raise: cancellation is the expected path and a
-            # reader that died on a broken connection was already logged.
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._reader
-            self._reader = None
-        await self._close_transport()
+        async with self._lifecycle:
+            if self._reader is not None:
+                # The reader owns the retry loop. Cancel it even during backoff.
+                self._reader.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._reader
+                self._reader = None
+            await self._close_transport()
 
     async def subscribe_room(self, room_id: str) -> None:
         """Track ``room_id`` and subscribe its sharded channel on the active pub/sub."""
@@ -270,8 +267,6 @@ class WsBackplane:
         while True:
             await self._close_transport()
             await asyncio.sleep(delay)
-            if self._stopping:
-                return
             try:
                 await self._connect_and_subscribe()
             except Exception:
@@ -292,7 +287,7 @@ class WsBackplane:
 
     async def _read_loop(self) -> None:
         """Deliver remote envelopes to local fan-outs, reconnecting on transport drops."""
-        while not self._stopping:
+        while True:
             pubsub = self._pubsub
             assert pubsub is not None
             try:
@@ -300,14 +295,10 @@ class WsBackplane:
                     if message.get("type") != "message":
                         continue
                     await self._handle_raw(message.get("data"))
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 logger.warning(
                     "ws backplane: pubsub stream interrupted; reconnecting", exc_info=True
                 )
-            if self._stopping:
-                return
             await self._reconnect()
 
     async def _handle_raw(self, raw: object) -> None:
