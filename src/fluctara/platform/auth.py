@@ -15,13 +15,14 @@ import hmac
 import json
 import math
 import secrets
+import threading
 import time
 from typing import Any
 
 from fluctara.config import auth_secret as _configured_auth_secret
-from fluctara.first_use import made_once
 
 _EPHEMERAL_SECRET: str | None = None
+_ephemeral_secret_lock = threading.Lock()
 
 
 def _reject_non_finite_json(value: str) -> None:
@@ -29,7 +30,6 @@ def _reject_non_finite_json(value: str) -> None:
     raise ValueError(f"non-finite JSON number {value!r} is forbidden")
 
 
-@made_once
 def get_auth_secret() -> str:
     """Return the shared legacy-token and MFA-encryption secret for the process.
 
@@ -48,9 +48,10 @@ def get_auth_secret() -> str:
     env = _configured_auth_secret()
     if env:
         return env
-    if _EPHEMERAL_SECRET is None:
-        _EPHEMERAL_SECRET = secrets.token_hex(32)
-    return _EPHEMERAL_SECRET
+    with _ephemeral_secret_lock:
+        if _EPHEMERAL_SECRET is None:
+            _EPHEMERAL_SECRET = secrets.token_hex(32)
+        return _EPHEMERAL_SECRET
 
 
 # Short-lived access tokens (minutes) paired with long-lived, rotating refresh

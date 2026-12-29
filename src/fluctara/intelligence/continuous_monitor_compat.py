@@ -23,14 +23,13 @@ from __future__ import annotations
 
 import importlib
 import math
+import threading
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
-
-from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -1081,15 +1080,16 @@ class ContinuousMonitorCompatibilityService:
 
 
 _service: ContinuousMonitorCompatibilityService | None = None
+_service_lock = threading.Lock()
 
 
-@made_once
 def get_continuous_monitor_compat_service() -> ContinuousMonitorCompatibilityService:
     """Return the process-wide monitoring service, creating it on first use."""
     global _service
-    if _service is None:
-        _service = ContinuousMonitorCompatibilityService()
-    return _service
+    with _service_lock:
+        if _service is None:
+            _service = ContinuousMonitorCompatibilityService()
+        return _service
 
 
 def forget_monitor_readings(user_id: str, db: Session) -> int:

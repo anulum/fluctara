@@ -20,7 +20,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from fluctara.first_use import made_once
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
 from fluctara.platform.passkey_records import (
@@ -167,15 +166,16 @@ def _migrate_email_normalisation(conn: sqlite3.Connection) -> None:
 
 
 _DUMMY_PASSWORD_HASH: str | None = None
+_dummy_password_lock = threading.Lock()
 
 
-@made_once
 def _dummy_password_hash() -> str:
     """Return one cached PBKDF2 hash used to equalise unknown-email login timing."""
     global _DUMMY_PASSWORD_HASH
-    if _DUMMY_PASSWORD_HASH is None:
-        _DUMMY_PASSWORD_HASH = hash_password("fluctara-constant-work-timing-dummy")
-    return _DUMMY_PASSWORD_HASH
+    with _dummy_password_lock:
+        if _DUMMY_PASSWORD_HASH is None:
+            _DUMMY_PASSWORD_HASH = hash_password("fluctara-constant-work-timing-dummy")
+        return _DUMMY_PASSWORD_HASH
 
 
 class UserStore:
