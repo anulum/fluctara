@@ -7,6 +7,7 @@
 # Fluctara — Test public atlas parity
 """Protect the web and offline editions against divergent content."""
 
+import json
 import re
 import runpy
 import sys
@@ -70,6 +71,17 @@ def test_public_edition(name: str) -> None:
         assert {f"https://fluctara.com/human-holonomic-atlas/{page}" for page in PAGES} <= set(
             links
         )
+
+
+def test_overview_loads_the_light_with_its_script() -> None:
+    """Both light maps come with the script, in the order of the drawings, and not in the page."""
+    lights = re.findall(r'data-relief="([^"]+)"', (SITE / "index.html").read_text(encoding="utf-8"))
+    assert len(lights) == 2
+    assets = render("index.html", site=PUBLIC)
+    page = assets[Path(ROUTE) / "index.html"]
+    assert "data-relief" not in page
+    assert page.count('<div class="atlas-model"><canvas hidden ') == 2
+    assert f"const lights={json.dumps(lights)};\n" in assets[Path("js/atlas-index.js")]
 
 
 def test_overview_has_no_download() -> None:

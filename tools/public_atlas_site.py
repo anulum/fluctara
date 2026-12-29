@@ -15,6 +15,7 @@ Keep the separate downloadable HTML self-contained and hash-pinned.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from datetime import date
 from pathlib import Path
@@ -78,6 +79,16 @@ def render(name: str, *, site: Path | None = None, today: date | None = None) ->
         css = (SITE / "atlas.css").read_text(encoding="utf-8")
         js = (SITE / "atlas.js").read_text(encoding="utf-8")
         article = source.split("<body>")[1].split("</body>")[0]
+        # The light of both bodies would take the page over its byte budget, so it loads
+        # with the script that draws it.
+        lights = re.findall(r' data-relief="([^"]+)"', article)
+        article = re.sub(r' data-relief="[^"]+"', "", article)
+        js = (
+            f"{{\nconst lights={json.dumps(lights)};\n"
+            "document.querySelectorAll('.atlas-model canvas').forEach((canvas,i)=>{\n"
+            " canvas.dataset.relief=lights[i];\n"
+            "});\n}\n" + js
+        )
     else:
         css = source.split("<style>")[1].split("</style>")[0]
         js = source.split("<script>")[1].split("</script>")[0]
