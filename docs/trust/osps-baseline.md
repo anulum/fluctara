@@ -13,12 +13,12 @@ Fluctara — OpenSSF OSPS Baseline record
 This record compares the project with every requirement that the OpenSSF Open Source Project
 Security Baseline, release [v2026.08.28](https://github.com/ossf/security-baseline/tree/v2026.08.28),
 applies at maturity level 3. It is a self-assessment, not a certificate. The project does not
-conform to level 3: 8 of 62 requirements are not met, 3 are partly met and 1 waits for the
+conform to level 3: 7 of 62 requirements are not met, 4 are partly met and 1 waits for the
 owner's confirmation. 50 are met.
 
 Some gaps follow from decisions. One maintainer develops the project and lands changes directly on
 `main`, so branch review by a second person is not possible. The others are listed so that they can
-be closed: signed release assets, a rotation rule for credentials, a review rule for new
+be closed: a signature for every release asset, a rotation rule for credentials, a review rule for new
 collaborators, a legal assertion by contributors, and generated engines in the repository.
 
 The project consists of two codebases: this repository, `anulum/fluctara`, with the service, the
@@ -50,7 +50,7 @@ engines and the public site; and `anulum/fluctara.com`, with the web application
 | OSPS-BR-03.02 | Met | Releases are distributed by GitHub over HTTPS. |
 | OSPS-BR-04.01 | Met | [CHANGELOG.md](../../CHANGELOG.md) describes every release. |
 | OSPS-BR-05.01 | Met | Builds install with pip, uv and Cargo from hash-locked files. |
-| OSPS-BR-06.01 | Not met | Published releases have no signed assets. The [signing workflow](../../CONTRIBUTING.md) is ready for the first release that ships them. |
+| OSPS-BR-06.01 | Partial | The packages of 0.5.0 are on its GitHub release with [signatures and provenance](provenance.md); the lifecycle declaration beside them is not signed. |
 | OSPS-BR-07.02 | Not met | Storage and access are described in the [data flow](data-flow.md); a rotation rule is an open owner decision. |
 
 ### Documentation

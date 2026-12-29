@@ -2,18 +2,22 @@
 
 ## Current state (honest)
 
-- **Releases are source releases.** Every version since 0.2.0 has a
+- **Release 0.5.0 carries its packages.** Every version since 0.2.0 has a
   [GitHub release](https://github.com/anulum/fluctara/releases), and Zenodo
   archives them since 0.3.2 ([DOI](https://doi.org/10.5281/zenodo.24985458)).
-  They carry no built packages, and `fluctara` is on neither PyPI nor
-  crates.io (checked 2026-12-27).
-- **Built packages are signed, not published.** On a version tag,
+  Since 2026-12-29 the release of 0.5.0 holds the application wheel, the
+  native wheels, both source distributions, their signatures, the build
+  provenance, both digest lists and a lifecycle declaration. The declaration
+  has no signature of its own. Earlier releases carry source only, and
+  `fluctara` is on neither PyPI nor crates.io (checked 2026-12-29).
+- **Built packages are signed in CI.** On a version tag,
   `release-provenance.yml` builds the source distributions and the native
   wheels twice, compares both builds byte for byte, attests the origin of each
   file and signs it with Sigstore. It passed for v0.4.1, v0.4.2 and v0.5.0. The
-  signed files stay with the workflow run for 14 days and are not attached
-  to the release; the [verification commands](../../CONTRIBUTING.md#verify-release-packages)
-  work on them during that time.
+  signed files stay with the workflow run for 14 days. Attaching them to the
+  release is a separate step by hand. The
+  [verification commands](../../CONTRIBUTING.md#verify-release-packages)
+  work on the files from either place.
 - The public website is published automatically (`pages.yml`). A build job
   without write access validates and assembles it. A second job commits the
   result to the `gh-pages` branch, which GitHub Pages serves. It uses the
