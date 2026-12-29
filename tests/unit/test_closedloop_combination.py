@@ -10,36 +10,34 @@
 from __future__ import annotations
 
 import math
-from typing import Any
 
 import pytest
 
+from fluctara.biometrics.processing import BiometricsAnalyzer
 from fluctara.closedloop import combination as combo
-
-
-class _FixedAnalyzer:
-    """Returns the same band powers for every window, so the rule's arithmetic is exact."""
-
-    def __init__(self, powers: dict[str, float]) -> None:
-        self.powers = powers
-
-    def eeg_band_powers(self, window: list[float], sample_rate: float | None = None) -> Any:
-        """Return the fixed band powers, whatever the window and rate."""
-        del window, sample_rate
-        return dict(self.powers)
-
+from tests.unit._optional import must
 
 POWERS = {"delta": 2.0, "theta": 3.0, "alpha": 4.0, "beta": 1.0, "smr": 0.5, "gamma": 6.0}
-WINDOW = tuple(math.sin(i / 3.0) for i in range(256))
+WINDOW = tuple(math.sin(math.tau * 6.0 * i / 256) for i in range(256))
+ALPHA = tuple(math.sin(math.tau * 10.0 * i / 256) for i in range(256))
 
 
-def _windows(stream: str, rate: float, channels: int, end: float, uncertainty: float = 0.0) -> Any:
+def _windows(
+    stream: str,
+    rate: float,
+    channels: int,
+    end: float,
+    uncertainty: float = 0.0,
+    *,
+    samples: tuple[float, ...] = WINDOW,
+) -> combo.StreamWindows:
+    """Build aligned channels of a sampled waveform with explicit timing uncertainty."""
     return combo.StreamWindows(
         stream=stream,
         source_kind="brainflow.eeg",
         rate_hz=rate,
         channel_ids=tuple(f"c{i}" for i in range(channels)),
-        windows=tuple(WINDOW for _ in range(channels)),
+        windows=(samples,) * channels,
         window_end_s=end,
         uncertainty_s=uncertainty,
     )
@@ -47,27 +45,26 @@ def _windows(stream: str, rate: float, channels: int, end: float, uncertainty: f
 
 def test_the_denominator_is_delta_to_beta_and_excludes_smr_and_gamma() -> None:
     """Relative powers divide by delta + theta + alpha + beta (0.5–30 Hz) only."""
-    relative = combo.channel_relative_powers(_FixedAnalyzer(POWERS), WINDOW, 256.0)
-    assert relative is not None
+    relative = must(combo.relative_band_powers(POWERS, 256.0))
     assert relative["alpha"] == pytest.approx(4.0 / 10.0)
     assert relative["smr"] == pytest.approx(0.5 / 10.0)
     assert relative["gamma"] == pytest.approx(6.0 / 10.0)
+    assert "gamma" not in must(combo.relative_band_powers(dict(POWERS, gamma=math.nan), 256.0))
 
 
 def test_gamma_is_reported_only_from_200_hz() -> None:
-    """Below 200 Hz part of 30–100 Hz lies above Nyquist, so gamma is left out."""
-    low = combo.channel_relative_powers(_FixedAnalyzer(POWERS), WINDOW, 199.0)
-    assert low is not None and "gamma" not in low
+    """The lower rate limits the common spectrum even when the other headset resolves gamma."""
+    bio = BiometricsAnalyzer()
+    low = must(combo.channel_relative_powers(bio, WINDOW, 199.0))
+    high = must(combo.channel_relative_powers(bio, WINDOW, 200.0))
+    assert "gamma" not in low and "gamma" in high
     profiles = [
-        p
-        for p in (
-            combo.stream_profile(_FixedAnalyzer(POWERS), _windows("a", 256.0, 2, 1.0)),
-            combo.stream_profile(_FixedAnalyzer(POWERS), _windows("b", 128.0, 2, 1.0)),
-        )
-        if p is not None
+        must(combo.stream_profile(bio, _windows("a", 256.0, 2, 1.0))),
+        must(combo.stream_profile(bio, _windows("b", 128.0, 2, 1.0, samples=WINDOW[::2]))),
     ]
-    combined, _ = combo.pool(profiles)
-    assert "gamma" not in combined
+    assert profiles[0].gamma_sum is not None and profiles[1].gamma_sum is None
+    combined, weights = combo.pool(profiles)
+    assert "gamma" not in combined and weights == {"a": 0.5, "b": 0.5}
 
 
 @pytest.mark.parametrize(
@@ -76,30 +73,32 @@ def test_gamma_is_reported_only_from_200_hz() -> None:
     ids=["empty", "flat", "dropout"],
 )
 def test_an_empty_flat_or_non_finite_channel_is_unusable(window: tuple[float, ...]) -> None:
-    """No window, a flat (disconnected) one and one with a dropout give no relative powers."""
-    assert combo.channel_relative_powers(_FixedAnalyzer(POWERS), window, 256.0) is None
+    """No window, a flat electrode and a dropout all give no relative powers."""
+    assert combo.channel_relative_powers(BiometricsAnalyzer(), window, 256.0) is None
 
 
 def test_a_channel_with_missing_or_zero_band_powers_is_unusable() -> None:
-    """A band the analyser does not report, or no power at all, makes the channel unusable."""
-    missing = {k: v for k, v in POWERS.items() if k != "beta"}
-    assert combo.channel_relative_powers(_FixedAnalyzer(missing), WINDOW, 256.0) is None
-    without_smr = {k: v for k, v in POWERS.items() if k != "smr"}
-    assert combo.channel_relative_powers(_FixedAnalyzer(without_smr), WINDOW, 256.0) is None
-    zero = dict.fromkeys(POWERS, 0.0)
-    assert combo.channel_relative_powers(_FixedAnalyzer(zero), WINDOW, 256.0) is None
+    """Required bands must be available and the measured total must be positive."""
+    for band in ("beta", "smr"):
+        missing = {k: v for k, v in POWERS.items() if k != band}
+        assert combo.relative_band_powers(missing, 256.0) is None
+    assert combo.relative_band_powers(dict.fromkeys(POWERS, 0.0), 256.0) is None
+    for invalid in (True, math.inf, 10**400):
+        assert combo.relative_band_powers({**POWERS, "alpha": invalid}, 256.0) is None
 
 
 def test_streams_are_weighted_by_their_share_of_usable_channels() -> None:
-    """Each usable channel counts once, so an 8-channel headset outweighs a 4-channel one 2:1."""
-    eight = combo.stream_profile(_FixedAnalyzer(POWERS), _windows("eight", 256.0, 8, 1.0))
-    alpha_heavy = dict(POWERS, alpha=9.0)
-    four = combo.stream_profile(_FixedAnalyzer(alpha_heavy), _windows("four", 256.0, 4, 1.0))
-    assert eight is not None and four is not None
+    """An eight-channel theta signal outweighs a four-channel alpha signal two to one."""
+    bio = BiometricsAnalyzer()
+    eight = must(combo.stream_profile(bio, _windows("eight", 256.0, 8, 1.0)))
+    four = must(combo.stream_profile(bio, _windows("four", 256.0, 4, 1.0, samples=ALPHA)))
     combined, weights = combo.pool([eight, four])
     assert weights == {"eight": pytest.approx(8 / 12), "four": pytest.approx(4 / 12)}
-    expected_alpha = (8 * (4.0 / 10.0) + 4 * (9.0 / 15.0)) / 12
-    assert combined["alpha"] == pytest.approx(expected_alpha)
+    assert combined["theta"] == pytest.approx(2 / 3, abs=0.001)
+    assert combined["alpha"] == pytest.approx(1 / 3, abs=0.001)
+    assert combined["alpha"] == pytest.approx(
+        (8 * eight.mean()["alpha"] + 4 * four.mean()["alpha"]) / 12
+    )
 
 
 @pytest.mark.parametrize(
@@ -182,16 +181,17 @@ def test_regions_pool_their_usable_channels_and_unknown_channels_are_only_counte
         source_kind="brainflow.eeg",
         rate_hz=256.0,
         channel_ids=("c0", "c1", "c2", "c3"),
-        windows=(WINDOW, WINDOW, WINDOW, WINDOW),
+        windows=(ALPHA, ALPHA, WINDOW, WINDOW),
         window_end_s=1.0,
         uncertainty_s=0.0,
         channel_sites=("O1", "O2", "Cz", None),
     )
-    profile = combo.stream_profile(_FixedAnalyzer(POWERS), windows)
+    profile = combo.stream_profile(BiometricsAnalyzer(), windows)
     assert profile is not None
     regions = combo.pool_regions([profile])
     assert set(regions) == {"occipital", "central", "unknown"}
     assert regions["occipital"]["n_channels"] == 2
-    assert regions["occipital"]["profile"]["alpha"] == pytest.approx(4.0 / 10.0)
+    assert regions["occipital"]["profile"]["alpha"] > 0.99
+    assert regions["central"]["profile"]["theta"] > 0.99
     assert regions["unknown"] == {"n_channels": 1, "streams": ["cap"]}
     assert "profile" not in regions["unknown"]

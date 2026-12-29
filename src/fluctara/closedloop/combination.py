@@ -26,9 +26,11 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+from fluctara.closedloop.state_metrics import finite_measurement
 
 #: Identifier of the combination rule, recorded with every combined estimate.
 RULE_ID = "pooled_channel_relative_v1"
@@ -140,13 +142,6 @@ class StreamProfile:
         return profile
 
 
-def _finite(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    number = float(value)
-    return number if math.isfinite(number) else None
-
-
 def channel_relative_powers(
     analyzer: Any, window: Sequence[float], rate_hz: float
 ) -> dict[str, float] | None:
@@ -165,7 +160,26 @@ def channel_relative_powers(
     if sum((v - mean) ** 2 for v in window) / len(window) < MIN_CHANNEL_VARIANCE:
         return None
     powers = analyzer.eeg_band_powers(list(window), sample_rate=rate_hz)
-    values = {band: _finite(powers.get(band)) for band in (*RELATIVE_BANDS, "gamma")}
+    return relative_band_powers(powers, rate_hz)
+
+
+def relative_band_powers(powers: Mapping[str, object], rate_hz: float) -> dict[str, float] | None:
+    """Normalise a measured spectrum by its total power from delta through beta.
+
+    Parameters
+    ----------
+    powers : Mapping[str, object]
+        Absolute band powers of one EEG channel, as returned by the analyser.
+    rate_hz : float
+        Sampling rate in hertz. Only rates of 200 Hz or more can report gamma.
+
+    Returns
+    -------
+    dict[str, float] | None
+        Relative powers, or None for an incomplete required band or a nonpositive
+        total. Gamma is optional and never contributes to the denominator.
+    """
+    values = {band: finite_measurement(powers.get(band)) for band in (*RELATIVE_BANDS, "gamma")}
     denominator_parts = [values[band] for band in DENOMINATOR_BANDS]
     if any(part is None for part in denominator_parts):
         return None
@@ -187,7 +201,7 @@ def channel_relative_powers(
 def stream_profile(analyzer: Any, windows: StreamWindows) -> StreamProfile | None:
     """Pool a stream's usable channels into sums of relative powers; ``None`` if none is usable."""
     sums: dict[str, float] = dict.fromkeys(RELATIVE_BANDS, 0.0)
-    gamma_sum: float | None = 0.0 if windows.rate_hz >= GAMMA_MIN_RATE_HZ else None
+    gamma_sum: float | None = 0.0
     usable: list[str] = []
     channel_profiles: list[dict[str, float]] = []
     usable_sites: list[str | None] = []
@@ -202,10 +216,9 @@ def stream_profile(analyzer: Any, windows: StreamWindows) -> StreamProfile | Non
         for band in RELATIVE_BANDS:
             sums[band] += relative[band]
         if gamma_sum is not None:
-            if "gamma" in relative:
-                gamma_sum += relative["gamma"]
-            else:
-                gamma_sum = None
+            # A single missing gamma measurement excludes it for the whole stream.
+            gamma = relative.get("gamma")
+            gamma_sum = None if gamma is None else gamma_sum + gamma
     if not usable:
         return None
     return StreamProfile(

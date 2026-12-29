@@ -24,12 +24,8 @@ from fluctara.biometrics.processing import (
     declared_eeg_rate,
 )
 from fluctara.closedloop import combination as combo
-from fluctara.closedloop.frequency_controller import FrequencyController
-from fluctara.closedloop.state_metrics import (
-    RULE_METRICS,
-    arousal_from_heart_rate,
-    stress_from_rmssd,
-)
+from fluctara.closedloop.frequency_controller import FrequencyController, FrequencyPlan
+from fluctara.closedloop.state_metrics import RULE_METRICS, rule_metrics
 from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.acquisition import AcquisitionMonitor, AcquisitionObservation
@@ -296,7 +292,7 @@ class ClosedLoopCoordinator:
             "evs_primary_retired": self._evs_primary is _PRIMARY_RETIRED,
             "eeg_session_s": round(self._session_clock_s, 3),
             "eeg_streams": dict(sorted(self._eeg_membership.items())),
-            "eeg_membership_log": list(self._eeg_membership_log),
+            "eeg_membership_log": [entry.copy() for entry in self._eeg_membership_log],
             "has_bio": self._bio is not None,
             "has_loop": self._loop is not None,
             "has_entrainment": self._entrainment is not None,
@@ -476,6 +472,7 @@ class ClosedLoopCoordinator:
             return dict(self._last_artifact_report) if self._last_artifact_report else None
 
     def _bus(self) -> SensorBusRouter:
+        """Return the session sensor router, creating it on first use under the lock."""
         if self._sensor_bus is None:
             self._sensor_bus = SensorBusRouter()
         return self._sensor_bus
@@ -1135,7 +1132,9 @@ class ClosedLoopCoordinator:
             self._last_combination = combination
         hrv = bio.analyze_hrv() if bio is not None else None
         focus = None if combination is None else combination.get("focus")
-        metrics = self._rule_metrics(hrv, focus)
+        with self._lock:
+            coherence = window_coherence(self._rr_window)
+        metrics = rule_metrics(hrv, coherence=coherence, focus=focus)
         if combination is not None and combination.get("contributors"):
             evs_score = self._combined_evs_score(combination, keys, evs_score)
         outcomes = []
@@ -1152,34 +1151,28 @@ class ClosedLoopCoordinator:
             # worker's session before publishing and again before applying.
             if not self._running or generation != self._local_generation:
                 return None
-            action, pending_delta, projected_target = self._plan_outcomes_unlocked(outcomes)
+            plan = self._frequency_controller.plan_outcomes(outcomes)
             event = {
                 "timestamp": time.time(),
                 "evs_score": evs_score,
                 "metrics": metrics,
                 "outcomes": outcomes,
-                "action": action,
+                "action": plan.action,
             }
             if combination is not None:
-                event["eeg_combination"] = combination
+                event["eeg_combination"] = deepcopy(combination)
             mirror = self._state_mirror
             account_id = self._mirror_account_id
             expected_rev = self._last_published_revision
             if mirror is None or account_id is None:
-                if pending_delta is not None:
-                    self._apply_frequency_delta_unlocked(pending_delta)
-                self._history.append(deepcopy(event))
+                self._commit_adaptation_unlocked(plan, event)
                 return event
             expected_gen = self._mirror_generation
             candidate_history = [*self._history, event][-self.MAX_HISTORY :]
             candidate_status = self._local_status_unlocked()
             candidate_status["adaptation_count"] = len(candidate_history)
-            if pending_delta is not None:
-                candidate_status["target_frequency"] = projected_target
-                candidate_status["frequency_adjustment_count"] = min(
-                    200,
-                    int(candidate_status["frequency_adjustment_count"]) + 1,
-                )
+            candidate_status["target_frequency"] = plan.target_hz
+            candidate_status["frequency_adjustment_count"] = plan.adjustment_count
 
         # Fence against remote stop/withdrawal BEFORE applying any command locally.
         outcome = mirror.publish(
@@ -1215,10 +1208,8 @@ class ClosedLoopCoordinator:
             with self._lock:
                 if not self._running or generation != self._local_generation:
                     return None
-                if pending_delta is not None:
-                    self._apply_frequency_delta_unlocked(pending_delta)
                 event["command_generation"] = outcome.command_generation
-                self._history.append(deepcopy(event))
+                self._commit_adaptation_unlocked(plan, event)
                 self._last_published_revision = outcome.revision
                 self._mirror_generation = outcome.command_generation
             return event
@@ -1308,13 +1299,14 @@ class ClosedLoopCoordinator:
     def eeg_combination(self) -> dict[str, Any] | None:
         """Return the latest tick's combined EEG estimate and its provenance, or ``None``.
 
-        The same object an adaptation event carries as ``eeg_combination``: the rule, the
+        An independent copy of the estimate an event carries as ``eeg_combination``: the rule, the
         denominator band, each contributing stream (channels, weight, window end, timing
         uncertainty and relative profile), the combined profile, the focus, and each
         excluded stream with its reason.
         """
         with self._lock:
-            return None if self._last_combination is None else dict(self._last_combination)
+            combination = self._last_combination
+        return deepcopy(combination)
 
     def _extend_rr(self, rr_ms: Any) -> None:
         """Add a packet's valid RR intervals to the coherence window."""
@@ -1594,13 +1586,15 @@ class ClosedLoopCoordinator:
                 self._trust_events = self._trust_events[-self.MAX_HISTORY :]
 
     def trust_receipts(self, n: int = 20) -> list[dict[str, Any]]:
-        """Return up to ``n`` most recent admission decisions.
+        """Return independent copies of the latest decisions, or none for a nonpositive count.
 
         These are measurement-side receipts and are deliberately not merged into
         :meth:`history`, which holds command-side receipts only.
         """
+        if n <= 0:
+            return []
         with self._lock:
-            return list(self._trust_events[-n:])
+            return [receipt.copy() for receipt in self._trust_events[-n:]]
 
     def status(self) -> dict[str, Any]:
         """Return the current coordinator and frequency-controller status."""
@@ -1649,63 +1643,11 @@ class ClosedLoopCoordinator:
             retained = list(self._history)[-n:]
         return deepcopy(retained)
 
-    def _rule_metrics(
-        self, hrv: dict[str, Any] | None, focus: float | None
-    ) -> dict[str, float | None]:
-        """Return the state estimates the adaptation rules read, in their units (0–1).
-
-        The default rules index their input as stress, coherence, focus and arousal
-        (:data:`RULE_METRICS`). Stress comes from RMSSD and arousal from mean heart
-        rate, and coherence is the spectral HRV coherence of the RR intervals received
-        in the last 64 s. An estimate whose inputs are missing, or a coherence window
-        still under 25 s, is ``None``.
-
-        Parameters
-        ----------
-        hrv : dict[str, Any] | None
-            The biometrics analyzer's HRV metrics, or ``None`` before it has enough beats.
-        focus : float | None
-            The tick's combined focus (relative powers pooled over every contributing
-            channel), or ``None`` when no EEG channel contributed.
-
-        Returns
-        -------
-        dict[str, float | None]
-            Named rule inputs, with unavailable values represented by ``None``.
-        """
-
-        def finite(value: Any) -> float | None:
-            if isinstance(value, bool) or not isinstance(value, int | float):
-                return None
-            return float(value) if math.isfinite(value) else None
-
-        rmssd = finite(hrv.get("rmssd_ms")) if hrv else None
-        heart_rate = finite(hrv.get("mean_hr_bpm")) if hrv else None
-        with self._lock:
-            coherence = window_coherence(self._rr_window)
-        return {
-            "stress": None if rmssd is None else stress_from_rmssd(rmssd),
-            "coherence": coherence,
-            "focus": focus,
-            "arousal": None if heart_rate is None else arousal_from_heart_rate(heart_rate),
-        }
-
-    def _apply_frequency_delta_unlocked(self, delta: float) -> float:
-        """Apply an adjustment delta to the running target; caller holds ``self._lock``."""
-        previous = self._frequency_controller.current_beat_hz
-        adjustment = self._frequency_controller.apply_delta(delta)
-        if adjustment.new_beat_hz != previous:
+    def _commit_adaptation_unlocked(self, plan: FrequencyPlan, event: dict[str, Any]) -> None:
+        """Apply an admitted decision and retain its receipt under the session lock."""
+        if self._frequency_controller.apply_plan(plan):
             self._sync_evs_target()
-        return round(adjustment.new_beat_hz, 3)
-
-    def _apply_frequency_delta(self, delta: float) -> float:
-        """Apply an adjustment delta to the running target, clamped to the band.
-
-        The EVS scorer follows the new target, so entrainment is scored against the
-        frequency the listener now hears.
-        """
-        with self._lock:
-            return self._apply_frequency_delta_unlocked(delta)
+        self._history.append(deepcopy(event))
 
     def _sync_evs_target(self) -> None:
         """Point the attached EVS scorer, and every per-stream scorer, at the frequency played.
@@ -1719,25 +1661,3 @@ class ClosedLoopCoordinator:
             self._evs.set_target(target)
         for scorer in self._evs_streams.values():
             scorer.set_target(target)
-
-    def _plan_outcomes_unlocked(
-        self, outcomes: list[dict[str, Any]]
-    ) -> tuple[str, float | None, float]:
-        """Compute candidate action and target beat without mutating state; caller holds lock."""
-        current = round(self._frequency_controller.current_beat_hz, 3)
-        for o in outcomes:
-            if o.get("action") == "adjust_frequency":
-                return f"adjust_frequency:{o.get('value', 0)}", None, current
-            if o.get("action") == "switch_protocol":
-                return f"switch_protocol:{o.get('protocol_id', 'unknown')}", None, current
-        freq = [o for o in outcomes if o.get("param_index") == 0 and "adjustment" in o]
-        if freq:
-            best = max(freq, key=lambda o: o.get("confidence", 0.0))
-            delta = float(best.get("adjustment", 0.0))
-            clamped = max(
-                self.MIN_HZ,
-                min(self.MAX_HZ, self._frequency_controller.current_beat_hz + delta),
-            )
-            target = round(clamped, 3)
-            return f"adjust_frequency:{target}", delta, target
-        return "no_action", None, current

@@ -15,6 +15,9 @@ of a person's stress, focus or arousal.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
+
 #: The order of the metric vector ``AdaptationRuleEvaluator::default_rules`` reads:
 #: index 0 stress, 1 coherence, 2 focus, 3 arousal.
 RULE_METRICS = ("stress", "coherence", "focus", "arousal")
@@ -39,3 +42,45 @@ def arousal_from_heart_rate(heart_rate_bpm: float) -> float:
 def focus_from_bands(alpha: float, theta: float) -> float:
     """Focus estimate from EEG band powers: ``alpha / (theta + 0.1)``, capped at 1."""
     return min(1.0, alpha / (theta + 0.1))
+
+
+def finite_measurement(value: object) -> float | None:
+    """Return a finite EEG or HRV reading, leaving missing or invalid measurements unavailable."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def rule_metrics(
+    hrv: Mapping[str, object] | None, *, coherence: float | None, focus: float | None
+) -> dict[str, float | None]:
+    """Combine the measured inputs to one adaptation tick in rule order.
+
+    Parameters
+    ----------
+    hrv : Mapping[str, object] | None
+        HRV readings, including RMSSD in milliseconds and mean heart rate in bpm,
+        or None until the analyser has enough beats.
+    coherence : float | None
+        Spectral coherence of the rolling RR window, once it spans 25 seconds.
+    focus : float | None
+        Focus from the contributing EEG channels' pooled relative band powers.
+
+    Returns
+    -------
+    dict[str, float | None]
+        Unitless estimates in the order of ``RULE_METRICS``. Missing estimates
+        stay absent from threshold comparisons and appear as null in events.
+    """
+    rmssd = finite_measurement(hrv.get("rmssd_ms")) if hrv else None
+    heart_rate = finite_measurement(hrv.get("mean_hr_bpm")) if hrv else None
+    return {
+        "stress": None if rmssd is None else stress_from_rmssd(rmssd),
+        "coherence": coherence,
+        "focus": focus,
+        "arousal": None if heart_rate is None else arousal_from_heart_rate(heart_rate),
+    }

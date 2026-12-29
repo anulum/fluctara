@@ -16,7 +16,9 @@ clamping and history path.
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -46,6 +48,28 @@ class FrequencyAdjustment:
     new_beat_hz: float
 
 
+@dataclass(frozen=True, slots=True)
+class FrequencyPlan:
+    """A rule decision and the frequency status to publish if the session accepts it.
+
+    Attributes
+    ----------
+    action : str
+        Command receipt for the winning rule, including report-only actions.
+    delta_hz : float | None
+        Requested change in hertz. None means there is no frequency adjustment.
+    target_hz : float
+        Projected beat in hertz, rounded to three decimal places for status.
+    adjustment_count : int
+        Number of adjustments retained after accepting this decision.
+    """
+
+    action: str
+    delta_hz: float | None
+    target_hz: float
+    adjustment_count: int
+
+
 class FrequencyController:
     """Clamp and record closed-loop entrainment frequency adaptation.
 
@@ -63,6 +87,7 @@ class FrequencyController:
     #: this band on biometric-driven audio.
     MIN_BEAT_HZ = 0.5
     MAX_BEAT_HZ = 40.0
+    MAX_HISTORY = 200
 
     def __init__(
         self,
@@ -167,6 +192,63 @@ class FrequencyController:
             delta_hz=delta,
         )
 
+    def plan_outcomes(self, outcomes: Sequence[Mapping[str, Any]]) -> FrequencyPlan:
+        """Preview the action and beat for one set of rule outcomes without applying it.
+
+        Parameters
+        ----------
+        outcomes : Sequence[Mapping[str, Any]]
+            Ordered decisions from one tick. A legacy named action takes precedence
+            and is reported verbatim. Otherwise the most confident adjustment to
+            parameter zero wins, with the first rule winning a tie.
+
+        Returns
+        -------
+        FrequencyPlan
+            The receipt and projected status. The coordinator checks the session
+            before committing the decision with ``apply_plan``.
+        """
+        current = self.current_beat_hz
+        count = len(self._history)
+        for outcome in outcomes:
+            if outcome.get("action") == "adjust_frequency":
+                action = f"adjust_frequency:{outcome.get('value', 0)}"
+                return FrequencyPlan(action, None, round(current, 3), count)
+            if outcome.get("action") == "switch_protocol":
+                protocol = outcome.get("protocol_id", "unknown")
+                return FrequencyPlan(f"switch_protocol:{protocol}", None, round(current, 3), count)
+        changes = [
+            rule for rule in outcomes if rule.get("param_index") == 0 and "adjustment" in rule
+        ]
+        if not changes:
+            return FrequencyPlan("no_action", None, round(current, 3), count)
+        best = max(changes, key=lambda rule: rule.get("confidence", 0.0))
+        delta = float(best["adjustment"])
+        target = round(self._clamp_beat(current + delta), 3)
+        return FrequencyPlan(
+            f"adjust_frequency:{target}", delta, target, min(count + 1, self.MAX_HISTORY)
+        )
+
+    def apply_plan(self, plan: FrequencyPlan) -> bool:
+        """Record a permitted decision and report whether the scorer needs a new target.
+
+        Parameters
+        ----------
+        plan : FrequencyPlan
+            Decision calculated for the current beat. The caller owns the session
+            lock and its admission checks between planning and application.
+
+        Returns
+        -------
+        bool
+            True only when the beat changed. A clamped or zero delta still counts
+            as an adjustment, while a report-only decision leaves history intact.
+        """
+        if plan.delta_hz is None:
+            return False
+        previous = self.current_beat_hz
+        return self.apply_delta(plan.delta_hz).new_beat_hz != previous
+
     def apply_delta(self, delta_hz: float) -> FrequencyAdjustment:
         """Apply an external rule-driven frequency delta.
 
@@ -225,6 +307,6 @@ class FrequencyController:
             new_beat_hz=self.current_beat_hz,
         )
         self._history.append(adjustment)
-        if len(self._history) > 200:
-            self._history = self._history[-200:]
+        if len(self._history) > self.MAX_HISTORY:
+            self._history = self._history[-self.MAX_HISTORY :]
         return adjustment
