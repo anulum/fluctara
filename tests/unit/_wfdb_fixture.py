@@ -25,7 +25,7 @@ def _encode_16(interleaved: np.ndarray) -> bytes:
 def _encode_212(interleaved: np.ndarray) -> bytes:
     values = interleaved.astype(np.int32)
     if values.size % 2:
-        values = np.append(values, 0)
+        values = np.append(values, np.int32(0))
     first = values[0::2] & 0xFFF
     second = values[1::2] & 0xFFF
     out = np.empty(first.size * 3, dtype=np.uint8)
