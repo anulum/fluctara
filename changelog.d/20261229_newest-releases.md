@@ -11,3 +11,4 @@ Fluctara — Newest releases of the dependencies
 # Changed (2026-12-29 — newest releases of the dependencies)
 
 - Move httpx2 and httpcore2 to 2.18.4 (test client and optional SCPN comparison).
+- Move boto3 and botocore to 1.45.9.
