@@ -240,6 +240,9 @@ def test_overview_pairs_only_matching_structures(public_page: Page, public_site_
     assert page.locator(".atlas-model svg").evaluate_all(
         "nodes => nodes.every(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)')"
     )
+    # The browser remembers the theme for the tests that follow.
+    page.locator(".theme-toggle").click()
+    assert page.locator("main").evaluate("el => getComputedStyle(el).colorScheme") == "dark"
     for width in (1280, 768, 390, 320):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
