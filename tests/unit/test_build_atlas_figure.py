@@ -21,10 +21,10 @@ from scripts.build_atlas_figure import (
     MEASURED,
     START,
     UNIT,
-    _profile,
     apply_figure,
     section,
     shapes,
+    skin_profile,
     spans,
 )
 from scripts.build_sensory_atlas import SITE
@@ -93,7 +93,7 @@ def test_the_two_surfaces_share_a_scale_and_a_baseline() -> None:
         skin = decode(pack[model])[-1]
         for index, cut in enumerate(skin):
             first = (height - count + index) * width
-            front = _profile(cut, width // 2, step)
+            front = skin_profile(cut, width // 2, step)
             assert [bool(t) for t in data[first : first + width]] == list(map(math.isfinite, front))
             # Independently intersect the rays, including the separate fingers and open lines.
             for j in range(0, width, 7):

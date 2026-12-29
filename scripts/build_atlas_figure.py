@@ -121,7 +121,7 @@ def _path(first: int, widths: Sequence[Span], half: int) -> str:
     return f"M{corners[0][0]} {corners[0][1]}l{' '.join(moves)}z".replace(" -", "-")
 
 
-def _profile(section: Section, radius: int, step: int) -> list[float]:
+def skin_profile(section: Section, radius: int, step: int) -> list[float]:
     """Take the frontmost intersection with each column through a skin section.
 
     X and Y are millimetres from the Sensory origin. Y increases towards the back.
@@ -166,7 +166,7 @@ def _relief(skin: Sequence[Section], radius: int, rows: int, step: int) -> str:
     """Pack lighting only, one byte per sample, aligned with the SVG at the feet."""
     width = 2 * radius
     empty = [math.inf] * width
-    profiles = [_profile(section, radius, step) for section in skin]
+    profiles = [skin_profile(section, radius, step) for section in skin]
     tones = bytearray(width * (rows - len(skin)))
     for i, row in enumerate(profiles):
         above = profiles[i - 1] if i else empty
