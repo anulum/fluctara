@@ -20,6 +20,7 @@ from threading import RLock
 from typing import Any
 
 from fluctara.config import sibling_db_path
+from fluctara.first_use import made_once
 from fluctara.intelligence.arsis_catalogue import (
     GOAL_ALIASES as GOAL_ALIASES,
 )
@@ -772,6 +773,7 @@ def reset_arsis_service() -> None:
     _service = None
 
 
+@made_once
 def get_arsis_service() -> ARSISService:
     """Resolve the metadata/observation service backed by the configured sibling DB.
 

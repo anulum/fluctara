@@ -30,6 +30,7 @@ from fluctara.cosmic.realtime import (
     SpaceWeatherLevel,
     get_cgp_provider,
 )
+from fluctara.first_use import made_once
 
 
 class CosmicInfluenceType(StrEnum):
@@ -565,6 +566,7 @@ class CGPBabylonIntegration:
 _integration_instance: CGPBabylonIntegration | None = None
 
 
+@made_once
 def get_cgp_babylon_integration() -> CGPBabylonIntegration:
     """Reuse one integration and its provider across calls in this process."""
     global _integration_instance

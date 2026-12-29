@@ -19,6 +19,7 @@ import time
 from typing import Any
 
 from fluctara.config import auth_secret as _configured_auth_secret
+from fluctara.first_use import made_once
 
 _EPHEMERAL_SECRET: str | None = None
 
@@ -28,6 +29,7 @@ def _reject_non_finite_json(value: str) -> None:
     raise ValueError(f"non-finite JSON number {value!r} is forbidden")
 
 
+@made_once
 def get_auth_secret() -> str:
     """Return the shared legacy-token and MFA-encryption secret for the process.
 

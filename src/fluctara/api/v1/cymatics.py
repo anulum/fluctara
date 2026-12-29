@@ -25,6 +25,7 @@ from fluctara.cymatics.contracts import (
     OscilloscopeRequest,
     SpectrumRequest,
 )
+from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from fluctara.cymatics.generator import CymaticsGenerator
@@ -36,6 +37,7 @@ router.include_router(workspace_router)
 _engine: CymaticsGenerator | None = None
 
 
+@made_once
 def _lazy() -> CymaticsGenerator:
     """Return the numerical generator, importing it only on first use.
 

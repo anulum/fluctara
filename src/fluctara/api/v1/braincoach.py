@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from fluctara.intelligence.coach import BrainCoach
@@ -37,6 +38,7 @@ coach_router = APIRouter(prefix="/api/v1/coach", tags=["coach"])
 _coach: BrainCoach | None = None
 
 
+@made_once
 def _get_coach() -> BrainCoach:
     global _coach
     if _coach is None:

@@ -23,6 +23,7 @@ from fluctara.expansion.clinical_expansion_audio import (
     PainType,
     PsychedelicSubstance,
 )
+from fluctara.first_use import made_once
 
 CLINICAL_TYPES = (
     "pain_management",
@@ -78,6 +79,7 @@ class ClinicalExpansionCompatService:
 _service: ClinicalExpansionCompatService | None = None
 
 
+@made_once
 def get_clinical_expansion_compat_service() -> ClinicalExpansionCompatService:
     """Return the process-wide clinical expansion service, creating it on first use."""
     global _service

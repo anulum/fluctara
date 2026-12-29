@@ -17,6 +17,8 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
+from fluctara.first_use import made_once
+
 
 class CommunityRole(StrEnum):
     """A member's role; experts and practitioners make up the expert directory."""
@@ -663,6 +665,7 @@ class CommunitySuite:
 _instance: CommunitySuite | None = None
 
 
+@made_once
 def get_suite() -> CommunitySuite:
     """Return the process-wide community suite, created on first use."""
     global _instance

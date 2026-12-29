@@ -43,6 +43,7 @@ from fluctara.cosmic.sonification import (
     sonification_schema_bundle,
 )
 from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
+from fluctara.first_use import made_once
 
 _DISCLAIMER = TRADITION_DISCLAIMER
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ _geo: CosmicGeometry | None = None
 _astro: AstrologyCalculator | None = None
 
 
+@made_once
 def _lazy_geo() -> CosmicGeometry:
     global _geo
     if _geo is None:
@@ -69,6 +71,7 @@ def _lazy_provenance_store() -> CosmicRecordStore:
     return get_cosmic_record_store()
 
 
+@made_once
 def _lazy_astro() -> AstrologyCalculator:
     global _astro
     if _astro is None:

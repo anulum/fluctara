@@ -17,6 +17,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.db.engine import get_session
+from fluctara.first_use import made_once
 from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.metadata_keys import nested_keys
 from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore, apply_preferences
@@ -36,6 +37,7 @@ _engine: NotificationCenter | None = None
 _subscribers: dict[str, set[WebSocket]] = {}
 
 
+@made_once
 def _lazy_engine() -> NotificationCenter:
     """Return the process-wide notification center, creating it on first use."""
     global _engine

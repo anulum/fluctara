@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from fluctara.first_use import made_once
 from fluctara.protocols._breath_session import BreathSession as BreathSession
 from fluctara.protocols.breath_pacer import (
     INVALID_RR_ERROR,
@@ -932,6 +933,7 @@ class BreathPacerCompatibilityService:
 _service: BreathPacerCompatibilityService | None = None
 
 
+@made_once
 def get_breath_pacer_compat_service() -> BreathPacerCompatibilityService:
     """Return the process-wide breath pacer service, created on first use."""
     global _service

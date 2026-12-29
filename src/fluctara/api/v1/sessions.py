@@ -21,6 +21,7 @@ from fluctara.api.v1.plan_access import visible_since
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session as DBSession
 from fluctara.db.deps import get_db
+from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from fluctara.db.sessions import RecordingSample, SessionStore
@@ -33,6 +34,7 @@ _EVSGrade = Literal["A", "B", "C", "D", "F"]
 _store: SessionStore | None = None
 
 
+@made_once
 def get_store() -> SessionStore:
     """Return the process-wide SQLite session store, opening it on first use."""
     global _store

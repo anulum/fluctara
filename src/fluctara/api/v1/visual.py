@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara import __version__
+from fluctara.first_use import made_once
 from fluctara.visualization.vocabulary import (
     FIGURES,
     MODULATIONS,
@@ -34,6 +35,7 @@ router = APIRouter(prefix="/api/v1/visual", tags=["visual"])
 _controller: VisualEntrainmentController | None = None
 
 
+@made_once
 def _lazy() -> VisualEntrainmentController:
     global _controller
     if _controller is None:

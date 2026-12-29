@@ -27,6 +27,8 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
+from fluctara.first_use import made_once
+
 if TYPE_CHECKING:
     from fluctara.cosmic.catalogue import CatalogueBody
 
@@ -778,6 +780,7 @@ def build_cosmic_record_store(bodies: Iterable[CatalogueBody]) -> CosmicRecordSt
 _store: CosmicRecordStore | None = None
 
 
+@made_once
 def get_cosmic_record_store() -> CosmicRecordStore:
     """Return the process-wide provenance store built from the extended catalogue."""
     global _store

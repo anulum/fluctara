@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from fluctara.clinical.outcomes import OutcomeTracker
@@ -96,6 +97,7 @@ def _ensure_hydrated(
     _hydrated.add(key)
 
 
+@made_once
 def _lazy_tracker() -> OutcomeTracker:
     """Return the process-wide outcome tracker, reopening it if its connection closed."""
     global _tracker
@@ -113,6 +115,7 @@ def _lazy_tracker() -> OutcomeTracker:
     return _tracker
 
 
+@made_once
 def _lazy_recommender() -> ProtocolRecommender:
     """Return the process-wide protocol recommender, importing it on first use."""
     global _recommender
@@ -123,6 +126,7 @@ def _lazy_recommender() -> ProtocolRecommender:
     return _recommender
 
 
+@made_once
 def _lazy_optimizer() -> ProtocolOptimizer:
     """Return the process-wide protocol optimiser, importing it on first use."""
     global _optimizer
@@ -133,6 +137,7 @@ def _lazy_optimizer() -> ProtocolOptimizer:
     return _optimizer
 
 
+@made_once
 def _lazy_monitor() -> ContinuousMonitor:
     """Return the process-wide continuous monitor, importing it on first use."""
     global _monitor

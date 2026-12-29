@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.first_use import made_once
 from fluctara.platform.account_time import account_local_time
 from fluctara.refusals import RequestRefusal
 from fluctara.sleep.sleep_audio import HIGHEST_PARTIAL_HZ, SAMPLE_RATE
@@ -333,6 +334,7 @@ class AdvancedSleepCompatService:
 _service: AdvancedSleepCompatService | None = None
 
 
+@made_once
 def get_advanced_sleep_compat_service() -> AdvancedSleepCompatService:
     """Return the process-wide advanced sleep service, creating it on first use."""
     global _service

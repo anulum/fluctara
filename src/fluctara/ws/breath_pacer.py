@@ -18,6 +18,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1._breath_choice import PacerChoiceRequired, pacer_choice
+from fluctara.first_use import made_once
 from fluctara.privacy.score_retention import score_write
 from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
@@ -50,6 +51,7 @@ def erase_user_data(user_id: str) -> int:
     return _engine.erase_user(user_id) if _engine is not None else 0
 
 
+@made_once
 def _get_engine() -> BreathPacer:
     """Return the process-wide pacer, creating it on the first request."""
     global _engine

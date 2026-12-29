@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.first_use import made_once
 from fluctara.notifications.center import AlertOperator, NotificationCenter
 from fluctara.notifications.channel_policy import (
     NotificationChannelPolicyViolation,
@@ -40,6 +41,7 @@ router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 _inmem: NotificationCenter | None = None
 
 
+@made_once
 def _get_inmem() -> NotificationCenter:
     """Return the process-local template catalogue and notification centre."""
     global _inmem

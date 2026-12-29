@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.first_use import made_once
+
 if TYPE_CHECKING:
     from fluctara.protocols.cross_modal import CrossModalSynchronizer
 
@@ -22,6 +24,7 @@ router = APIRouter(prefix="/api/v1/crossmodal", tags=["crossmodal"])
 _engine: CrossModalSynchronizer | None = None
 
 
+@made_once
 def _lazy() -> CrossModalSynchronizer:
     global _engine
     if _engine is None:

@@ -41,6 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.first_use import made_once
 from fluctara.privacy.score_retention import score_write
 
 if TYPE_CHECKING:
@@ -60,6 +61,7 @@ _Score = Annotated[float, Field(ge=0, le=100)]
 _discovery_engine = None
 
 
+@made_once
 def _lazy_discovery() -> Any:
     """Reuse the process-local miner and defer its import until the first request."""
     global _discovery_engine

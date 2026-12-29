@@ -72,17 +72,19 @@ def get_refresh_store() -> RefreshTokenStore:
 def get_login_guard() -> LoginGuard:
     """Return the process-wide login guard (shares the auth database)."""
     global _login_guard
-    if _login_guard is None:
-        _login_guard = LoginGuard(db_path=_resolve_db_path())
-    return _login_guard
+    with _provider_lock:
+        if _login_guard is None:
+            _login_guard = LoginGuard(db_path=_resolve_db_path())
+        return _login_guard
 
 
 def get_mfa_attempt_guard() -> MFAAttemptGuard:
     """Return the process-wide MFA attempt guard (shares the auth database)."""
     global _mfa_attempt_guard
-    if _mfa_attempt_guard is None:
-        _mfa_attempt_guard = MFAAttemptGuard(db_path=_resolve_db_path())
-    return _mfa_attempt_guard
+    with _provider_lock:
+        if _mfa_attempt_guard is None:
+            _mfa_attempt_guard = MFAAttemptGuard(db_path=_resolve_db_path())
+        return _mfa_attempt_guard
 
 
 def get_mfa_store() -> MFAStore:
@@ -110,20 +112,22 @@ def get_email_verification_store() -> EmailVerificationStore:
 def get_auth_audit_store() -> AuthAuditStore:
     """Return the process-wide tamper-evident authentication audit store."""
     global _auth_audit_store
-    if _auth_audit_store is None:
-        _auth_audit_store = AuthAuditStore(
-            db_path=_resolve_db_path(),
-            integrity_key=derive_auth_audit_key(get_auth_secret()),
-        )
-    return _auth_audit_store
+    with _provider_lock:
+        if _auth_audit_store is None:
+            _auth_audit_store = AuthAuditStore(
+                db_path=_resolve_db_path(),
+                integrity_key=derive_auth_audit_key(get_auth_secret()),
+            )
+        return _auth_audit_store
 
 
 def get_passkey_store() -> PasskeyStore:
     """Return the process-wide WebAuthn credential and ceremony store."""
     global _passkey_store
-    if _passkey_store is None:
-        _passkey_store = PasskeyStore(db_path=_resolve_db_path())
-    return _passkey_store
+    with _provider_lock:
+        if _passkey_store is None:
+            _passkey_store = PasskeyStore(db_path=_resolve_db_path())
+        return _passkey_store
 
 
 def reset_user_store() -> None:

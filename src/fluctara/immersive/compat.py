@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from fluctara.first_use import made_once
 from fluctara.immersive.immersive_audio import (
     SAMPLE_RATE,
     ASMRTrigger,
@@ -74,6 +75,7 @@ class ImmersiveCompatService:
 _service: ImmersiveCompatService | None = None
 
 
+@made_once
 def get_immersive_compat_service() -> ImmersiveCompatService:
     """Return the process-wide immersive service, creating it on first use."""
     global _service

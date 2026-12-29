@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.first_use import made_once
 from fluctara.platform.cloud_sync import CloudSynchronizer, PrivacyLevel, protocol_listing
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"])
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/api/v1/sync", tags=["sync"])
 _engine: CloudSynchronizer | None = None
 
 
+@made_once
 def _lazy() -> CloudSynchronizer:
     """Return the process's synchronizer, made on first use."""
     global _engine

@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.first_use import made_once
 from fluctara.platform.account_time import account_local_time
 
 
@@ -713,6 +714,7 @@ def erase_user_data(user_id: str) -> int:
     return 0 if suite is None else suite.erase_user(user_id)
 
 
+@made_once
 def get_suite() -> AdvancedAISuite:
     """Return the process-wide :class:`AdvancedAISuite` singleton."""
     global _instance

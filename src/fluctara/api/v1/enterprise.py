@@ -28,6 +28,7 @@ from fluctara.api.v1.auth import _extract_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.enterprise.orm_suite_store import ORMEnterpriseSuiteStore
 from fluctara.enterprise.suite import EnterpriseSuite
+from fluctara.first_use import made_once
 from fluctara.refusals import refusal_detail
 
 
@@ -44,6 +45,7 @@ router = APIRouter(
 _inmem: EnterpriseSuite | None = None
 
 
+@made_once
 def _get_inmem() -> EnterpriseSuite:
     # Stateless catalogues + synthetic export only; no per-org state lives here.
     global _inmem

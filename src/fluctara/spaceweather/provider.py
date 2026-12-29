@@ -20,6 +20,7 @@ import os
 import time
 from typing import Protocol
 
+from fluctara.first_use import made_once
 from fluctara.spaceweather.noaa_feed import LiveReadings, NoaaSwpcFeed
 from fluctara.spaceweather.observation import NOAA_SWPC, SpaceWeatherObservation
 
@@ -103,6 +104,7 @@ class SpaceWeatherProvider:
 _shared: SpaceWeatherProvider | None = None
 
 
+@made_once
 def shared_provider() -> SpaceWeatherProvider:
     """Return the shared space weather provider, creating it on first use.
 

@@ -42,6 +42,7 @@ from fluctara.devices.provider_integration import (
     ProviderIntegrationUnavailable,
     catalogue_requirement,
 )
+from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
@@ -58,6 +59,7 @@ ADAPTATION_BASIS = (
 _cgm: CGMReportBuilder | None = None
 
 
+@made_once
 def _get_cgm() -> CGMReportBuilder:
     """Return the report builder, importing the engine on first use."""
     global _cgm

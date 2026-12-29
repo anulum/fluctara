@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.first_use import made_once
 
 if TYPE_CHECKING:
     from fluctara.advancedai.orm_models import ORMModelStore
@@ -40,6 +41,7 @@ class CoachingStyleRequest(StrEnum):
 _inmem: AdvancedAISuite | None = None
 
 
+@made_once
 def _get_inmem() -> AdvancedAISuite:
     global _inmem
     if _inmem is None:

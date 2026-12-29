@@ -14,6 +14,7 @@ import threading
 from collections.abc import Callable
 
 from fluctara.config import mail_db_path
+from fluctara.first_use import made_once
 from fluctara.mail.inbound import InboundMailIntakeService
 from fluctara.mail.inbound_store import SQLiteInboundMailStore
 from fluctara.mail.service import MailService
@@ -66,6 +67,7 @@ def get_inbound_mail_service() -> InboundMailIntakeService:
         return _inbound_service
 
 
+@made_once
 def get_mail_transport() -> MailTransport:
     """Return the configured mail transport with real-send gate enforcement."""
     global _transport

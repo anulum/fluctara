@@ -42,6 +42,7 @@ from fluctara.cosmic.ephemeris import (
     range_error,
     spk_ephemeris,
 )
+from fluctara.first_use import made_once
 
 
 class CelestialBody(StrEnum):
@@ -573,6 +574,7 @@ class CGPRealtimeProvider:
 _provider_instance: CGPRealtimeProvider | None = None
 
 
+@made_once
 def get_cgp_provider() -> CGPRealtimeProvider:
     """Return the process-wide realtime provider, created on first use."""
     global _provider_instance

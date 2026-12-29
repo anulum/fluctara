@@ -45,6 +45,7 @@ from fluctara.clinicalcert.reference import (
     procedure_codes_naming,
 )
 from fluctara.contracts.self_tracking_study import adverse_severity_label
+from fluctara.first_use import made_once
 
 #: The ClinicalTrials.gov identifier as the registry publishes it: ``NCT`` and eight digits.
 NCT_NUMBER_PATTERN = re.compile(r"NCT[0-9]{8}")
@@ -425,6 +426,7 @@ class ClinicalCertificationSuite:
 _instance: ClinicalCertificationSuite | None = None
 
 
+@made_once
 def get_suite() -> ClinicalCertificationSuite:
     """Return the shared suite for this module, creating it on first use."""
     global _instance

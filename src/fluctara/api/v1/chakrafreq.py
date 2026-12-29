@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
 
+from fluctara.first_use import made_once
+
 if TYPE_CHECKING:
     from fluctara.atlas.body_atlas import BodyAtlas
 
@@ -164,6 +166,7 @@ _DOMAIN_BY_KEY = {
 _QUESTION_TO_CHAKRA = {f"q{index}": index for index in range(1, 8)}
 
 
+@made_once
 def _get_engine() -> BodyAtlas:
     global _engine
     if _engine is None:

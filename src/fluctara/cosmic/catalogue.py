@@ -51,6 +51,7 @@ from fluctara.cosmic.geometry import (
     EquatorialCoord,
     equatorial_to_ecliptic,
 )
+from fluctara.first_use import made_once
 
 _ZODIAC_SIGNS: tuple[str, ...] = (
     "Aries",
@@ -987,6 +988,7 @@ class CosmicCatalogue:
 _catalogue: CosmicCatalogue | None = None
 
 
+@made_once
 def get_catalogue() -> CosmicCatalogue:
     """Return the process-wide :class:`CosmicCatalogue` singleton."""
     global _catalogue
