@@ -117,14 +117,21 @@
       "taxonomy_category": 9,
       "workflow": ".github/workflows/release-packaging.yml",
       "triggers": ["workflow_call", "workflow_dispatch"],
-      "jobs": ["release-source-distributions", "release-native-wheels", "compare-release", "sign-release"]
+      "jobs": ["release-source-distributions", "release-native-wheels", "compare-release", "attest-release"]
     },
     {
       "id": "release-provenance",
       "taxonomy_category": 9,
       "workflow": ".github/workflows/release-provenance.yml",
       "triggers": ["push"],
-      "jobs": ["release-provenance"]
+      "jobs": ["release-provenance", "release-signatures"]
+    },
+    {
+      "id": "release-signatures",
+      "taxonomy_category": 9,
+      "workflow": ".github/workflows/release-signatures.yml",
+      "triggers": ["workflow_call"],
+      "jobs": ["sign-release"]
     },
     {
       "id": "supply-chain-scorecard",

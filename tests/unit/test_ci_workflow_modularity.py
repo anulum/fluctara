@@ -347,7 +347,7 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
     assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 42
-    assert len(policy["standalone_workflows"]) == 10
+    assert len(policy["standalone_workflows"]) == 11
     assert inventory.workflow_path_for_job("redis").name == "ci-integration-runtime.yml"
     assert inventory.workflow_path_for_job("python-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-review").name == "dependency-review.yml"
@@ -371,11 +371,12 @@ def _run_step(job: str, name: str, cwd: Path, **env: str) -> subprocess.Complete
     """Run the script of one release step as the hosted runner does."""
     path = inventory.workflow_path_for_job(job)
     steps = yaml.load(path.read_text(), Loader=yaml.BaseLoader)["jobs"][job]["steps"]
-    script = next(step["run"] for step in steps if step.get("name") == name)
+    step = next(step for step in steps if step.get("name") == name)
+    fixed = {key: value for key, value in step.get("env", {}).items() if "${{" not in value}
     return subprocess.run(
-        ["bash", "-e", "-c", script],
-        cwd=cwd,
-        env={**os.environ, **env},
+        ["bash", "-e", "-c", step["run"]],
+        cwd=cwd / step.get("working-directory", "."),
+        env={**os.environ, **fixed, **env},
         capture_output=True,
         text=True,
         check=False,
@@ -435,11 +436,14 @@ def _compared_release(root: Path) -> None:
     assert bound.returncode == 0, bound.stderr
 
 
-def test_the_signer_takes_the_compared_release_and_refuses_any_other(tmp_path: Path) -> None:
+@pytest.mark.parametrize("job", ["attest-release", "sign-release"])
+def test_each_signer_takes_the_compared_release_and_refuses_any_other(
+    tmp_path: Path, job: str
+) -> None:
     """The first tagged release failed here: the step counted the files of an older Python set."""
     _compared_release(tmp_path)
     release = tmp_path / "release"
-    check = ("sign-release", "Check the downloaded release digests", tmp_path)
+    check = (job, "Check the downloaded release digests", tmp_path)
     accepted = _run_step(*check)
     assert accepted.returncode == 0, accepted.stderr
 
@@ -477,8 +481,17 @@ def test_the_evidence_archive_takes_the_compared_release(tmp_path: Path) -> None
     assert not refused.exists()
 
 
-def test_the_signer_keeps_a_release_only_with_every_signature(tmp_path: Path) -> None:
-    """The bundle joins the release when each file, the inventory and the list are signed."""
+@pytest.mark.parametrize("job", ["attest-release", "sign-release"])
+def test_each_signer_requires_the_number_of_one_artifact(tmp_path: Path, job: str) -> None:
+    """A skipped or renamed output is empty, and a download without a number takes everything."""
+    name = "Require the previous job to identify its output"
+    assert _run_step(job, name, tmp_path, ARTIFACT_ID="7654321").returncode == 0
+    for value in ("", "0", "-1", "7 8", "7,8", "release"):
+        assert _run_step(job, name, tmp_path, ARTIFACT_ID=value).returncode != 0, value
+
+
+def test_the_provenance_joins_the_release_and_no_file_stays_unsigned(tmp_path: Path) -> None:
+    """The release is kept when it has its provenance and each file and list is signed."""
     release = tmp_path / "release"
     release.mkdir()
     for name in ("a.whl", "a.tar.gz", "SBOM.sha256", "SHA256SUMS"):
@@ -486,28 +499,45 @@ def test_the_signer_keeps_a_release_only_with_every_signature(tmp_path: Path) ->
         (release / f"{name}.sigstore.json").write_text("{}")
     bundle = tmp_path / "bundle.jsonl"
     bundle.write_text("{}")
-    collect = (
+    present = (
         "sign-release",
-        "Collect the provenance bundle and check each signature is present",
+        "Check that the provenance bundle and each signature are present",
         tmp_path,
     )
+    assert _run_step(*present).returncode != 0
+    collect = ("attest-release", "Collect the provenance bundle", tmp_path)
     collected = _run_step(*collect, BUNDLE=str(bundle))
     assert collected.returncode == 0, collected.stderr
     assert (release / "provenance.jsonl").read_text() == "{}"
+    complete = _run_step(*present)
+    assert complete.returncode == 0, complete.stderr
     (release / "a.whl.sigstore.json").unlink()
+    assert _run_step(*present).returncode != 0
+    bundle.write_text("")
     assert _run_step(*collect, BUNDLE=str(bundle)).returncode != 0
 
 
 def test_only_verified_rebuilds_can_reach_release_signing() -> None:
-    """Check the actual signer, artifact handoff and tag trigger in both workflows."""
+    """Check both signers, each artifact handoff and the tag trigger in the three workflows."""
     caller_path = inventory.workflow_path_for_job("release-provenance")
     builder_path = inventory.workflow_path_for_job("compare-release")
+    signer_path = inventory.workflow_path_for_job("sign-release")
     caller = yaml.load(caller_path.read_text(), Loader=yaml.BaseLoader)
     builder = yaml.load(builder_path.read_text(), Loader=yaml.BaseLoader)
+    signatures = yaml.load(signer_path.read_text(), Loader=yaml.BaseLoader)
     assert caller["on"] == {"push": {"tags": ["v*.*.*"]}}
     delegation = caller["jobs"]["release-provenance"]
     assert delegation["uses"] == f"./.github/workflows/{builder_path.name}"
-    assert caller["permissions"] == builder["permissions"] == {"contents": "read"}
+    signing = caller["jobs"]["release-signatures"]
+    assert signing["uses"] == f"./.github/workflows/{signer_path.name}"
+    assert signing["needs"] == "release-provenance"
+    assert signing["with"] == {"artifact-id": "${{ needs.release-provenance.outputs.artifact-id }}"}
+    for workflow in (caller, builder, signatures):
+        assert workflow["permissions"] == {"contents": "read"}
+    assert builder["on"]["workflow_call"]["outputs"]["artifact-id"]["value"] == (
+        "${{ jobs.attest-release.outputs.artifact-id }}"
+    )
+    assert signatures["on"]["workflow_call"]["inputs"]["artifact-id"]["required"] == "true"
     jobs = builder["jobs"]
     compare = jobs["compare-release"]
     assert compare["needs"] == ["release-source-distributions", "release-native-wheels"]
@@ -527,50 +557,50 @@ def test_only_verified_rebuilds_can_reach_release_signing() -> None:
     assert "sha256sum -- SBOM.sha256 >> SHA256SUMS" in binding
     assert compare["steps"][-1]["id"] == "verified"
     assert compare["outputs"]["artifact-id"] == "${{ steps.verified.outputs.artifact-id }}"
-    signer = jobs["sign-release"]
-    assert signer["needs"] == "compare-release"
-    assert (
-        signer["if"].strip()
-        == delegation["if"].strip()
-        == (
+    attester = jobs["attest-release"]
+    signer = signatures["jobs"]["sign-release"]
+    assert attester["needs"] == "compare-release"
+    assert attester["steps"][-1]["id"] == "attested"
+    assert attester["outputs"]["artifact-id"] == "${{ steps.attested.outputs.artifact-id }}"
+    for job in (attester, signer, delegation, signing):
+        assert job["if"].strip() == (
             "github.event_name == 'push' && github.ref_type == 'tag' && "
             "github.repository == 'anulum/fluctara' && "
             "github.event.repository.visibility == 'public'"
         )
-    )
+    token = {"contents": "read", "id-token": "write"}
+    assert signing["permissions"] == signer["permissions"] == token
     assert (
-        delegation["permissions"]
-        == signer["permissions"]
-        == {
-            "contents": "read",
-            "id-token": "write",
-            "attestations": "write",
-        }
+        delegation["permissions"] == attester["permissions"] == {**token, "attestations": "write"}
     )
-    actions = {
-        step["uses"].split("@")[0]: step["with"] for step in signer["steps"] if "uses" in step
+    source = {
+        "actions/attest": (attester, "${{ needs.compare-release.outputs.artifact-id }}"),
+        "sigstore/gh-action-sigstore-python": (signer, "${{ inputs.artifact-id }}"),
     }
-    assert list(actions) == [
-        "step-security/harden-runner",
-        "actions/download-artifact",
-        "sigstore/gh-action-sigstore-python",
-        "actions/attest",
-        "actions/upload-artifact",
-    ]
-    assert actions["actions/download-artifact"]["artifact-ids"] == (
-        "${{ needs.compare-release.outputs.artifact-id }}"
-    )
-    sigstore = actions["sigstore/gh-action-sigstore-python"]
+    given: dict[str, dict[str, str]] = {}
+    for action, (job, artifact) in source.items():
+        actions = {
+            step["uses"].split("@")[0]: step["with"] for step in job["steps"] if "uses" in step
+        }
+        assert list(actions) == [
+            "step-security/harden-runner",
+            "actions/download-artifact",
+            action,
+            "actions/upload-artifact",
+        ]
+        assert actions["actions/download-artifact"]["artifact-ids"] == artifact
+        given[action] = actions[action]
+    sigstore = given["sigstore/gh-action-sigstore-python"]
     assert sigstore["release-signing-artifacts"] == "false"
     assert sigstore["verify"] == "true"
     assert sigstore["verify-cert-identity"] == (
         "https://github.com/anulum/fluctara/.github/workflows/"
-        "release-packaging.yml@${{ github.ref }}"
+        "release-signatures.yml@${{ github.ref }}"
     )
     assert sigstore["verify-oidc-issuer"] == "https://token.actions.githubusercontent.com"
     assert (
         sigstore["inputs"].split()
-        == actions["actions/attest"]["subject-path"].split()
+        == given["actions/attest"]["subject-path"].split()
         == [
             "release/*.whl",
             "release/*.tar.gz",
@@ -616,7 +646,7 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert inventory.workflow_path_for_job("deploy").name == "pages.yml"
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
-    assert [path.name for path in paths[-10:]] == [
+    assert [path.name for path in paths[-11:]] == [
         "image-security.yml",
         "dependency-canary.yml",
         "dependency-review.yml",
@@ -624,6 +654,7 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
         "rust-validation.yml",
         "release-packaging.yml",
         "release-provenance.yml",
+        "release-signatures.yml",
         "scorecard.yml",
         "pages.yml",
         "manual.yml",

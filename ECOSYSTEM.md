@@ -689,6 +689,7 @@ flowchart LR
 | `pages.yml` | Deploy Site | its own triggers |
 | `release-packaging.yml` | Release packaging | its own triggers |
 | `release-provenance.yml` | Release provenance | its own triggers |
+| `release-signatures.yml` | Release signatures | its own triggers |
 | `rust-validation.yml` | Rust Validation | its own triggers |
 | `scorecard.yml` | Scorecard | its own triggers |
 <!-- ecosystem:end workflows -->

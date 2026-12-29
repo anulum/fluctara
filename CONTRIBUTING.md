@@ -350,10 +350,12 @@ to a new `release/` directory. Retain all of these files and their
 
 The release-provenance workflow calls release-packaging on public version
 tags in `anulum/fluctara`. The tag must equal `v` followed by the application
-version from `pyproject.toml`. Only the isolated signing job receives the
-verified output and signing permissions. It signs and verifies each file
-with Sigstore, attests the same subjects and retains the files and bundles
-as `fluctara-signed-release` for 14 days. Manual dispatch stops before signing.
+version from `pyproject.toml`. An isolated job receives the compared files,
+checks their digests and attests them. It has no checkout and starts no tool
+that a build produced. The separate release-signatures workflow then takes the
+attested files, checks the same digests, signs and verifies each file with
+Sigstore and retains the files and bundles as `fluctara-signed-release` for
+14 days. Manual dispatch stops after the comparison.
 Publishing packages and attaching release assets are separate operations.
 
 The comparison job records the SHA-256 digest of each source inventory
@@ -367,20 +369,24 @@ tag name including `v` and the full commit SHA. Retain the matching
 ```bash
 set -euo pipefail
 repo=anulum/fluctara
-workflow="$repo/.github/workflows/release-packaging.yml"
+builder="$repo/.github/workflows/release-packaging.yml"
+signer="$repo/.github/workflows/release-signatures.yml"
 ref="refs/tags/${TAG:?}"
 for file in SHA256SUMS SBOM.sha256 *.whl *.tar.gz; do
   gh attestation verify "$file" --bundle provenance.jsonl --repo "$repo" \
-    --signer-workflow "$workflow" --source-ref "$ref" \
+    --signer-workflow "$builder" --source-ref "$ref" \
     --source-digest "${COMMIT:?}" --deny-self-hosted-runners
   python -m sigstore verify identity "$file" \
-    --cert-identity "https://github.com/$workflow@$ref" \
+    --cert-identity "https://github.com/$signer@$ref" \
     --cert-oidc-issuer https://token.actions.githubusercontent.com
 done
 sha256sum --strict --check SHA256SUMS
 manifest="$PWD/SBOM.sha256"
 (cd "${SOURCE:?}" && sha256sum --strict --check "$manifest")
 ```
+
+Version 0.5.0 and the versions before it were signed in the builder workflow.
+Set `signer` to the value of `builder` for them.
 
 See the [release evidence procedure](docs/trust/release-evidence.md) for the lifecycle and advisory archive.
 

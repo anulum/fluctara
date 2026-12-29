@@ -9,8 +9,8 @@
   crates.io (checked 2026-12-27).
 - **Built packages are signed, not published.** On a version tag,
   `release-provenance.yml` builds the source distributions and the native
-  wheels twice, compares both builds byte for byte, signs each file with
-  Sigstore and attests its origin. It passed for v0.4.1 and v0.4.2. The
+  wheels twice, compares both builds byte for byte, attests the origin of each
+  file and signs it with Sigstore. It passed for v0.4.1, v0.4.2 and v0.5.0. The
   signed files stay with the workflow run for 14 days and are not attached
   to the release; the [verification commands](../../CONTRIBUTING.md#verify-release-packages)
   work on them during that time.
