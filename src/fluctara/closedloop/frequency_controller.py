@@ -79,6 +79,8 @@ class FrequencyController:
         Lower bound on the controlled beat frequency in hertz.
     MAX_BEAT_HZ
         Upper bound on the controlled beat frequency in hertz.
+    MAX_HISTORY
+        Number of adjustments kept in the history.
     """
 
     #: Safe entrainment beat band the adapted frequency is clamped to (Hz) —

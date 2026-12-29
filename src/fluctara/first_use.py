@@ -32,12 +32,12 @@ def made_once[**P, T](provider: Callable[P, T]) -> Callable[P, T]:
 
     Parameters
     ----------
-    provider : callable
+    provider : Callable[P, T]
         A function that returns the object of its module and creates it when there is none.
 
     Returns
     -------
-    callable
+    Callable[P, T]
         ``provider`` behind a lock of its own.
     """
     lock = threading.RLock()
