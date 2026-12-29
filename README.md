@@ -11,6 +11,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara)](https://api.reuse.software/info/github.com/anulum/fluctara)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/anulum/fluctara/badge)](https://scorecard.dev/viewer/?uri=github.com/anulum/fluctara)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17888/badge)](https://www.bestpractices.dev/projects/17888)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24985458.svg)](https://doi.org/10.5281/zenodo.24985458)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
