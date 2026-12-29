@@ -319,7 +319,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     load_after = list(os.getloadavg())
     result = {
         "measured_at": datetime.now(UTC).isoformat(),
-        "host": platform.node(),
         "platform": platform.platform(),
         "processor": _processor(),
         "python": platform.python_version(),

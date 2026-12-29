@@ -1,6 +1,5 @@
 {
   "measured_at": "2026-12-10T16:31:01.793806+00:00",
-  "host": "aaarthuus",
   "platform": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39",
   "processor": "11th Gen Intel(R) Core(TM) i5-11600K @ 3.90GHz",
   "python": "3.12.16",

@@ -41,6 +41,12 @@ def test_one_sample_has_no_uncertainty_and_none_is_refused() -> None:
         mean_uncertainty([])
 
 
+@pytest.mark.parametrize("record", sorted(RESULTS.glob("*.json")), ids=lambda path: path.name)
+def test_no_published_record_names_the_machine_of_its_run(record: Path) -> None:
+    """The processor and the system explain a timing; the name of a computer is private."""
+    assert not {"host", "hostname", "node"} & json.loads(record.read_text()).keys()
+
+
 def test_the_stored_device_stages_carry_the_uncertainty_of_their_samples() -> None:
     """The published record may not drift from the samples it retains."""
     stages = json.loads((RESULTS / "device_bench.json").read_text())["python_results"]["stages"]

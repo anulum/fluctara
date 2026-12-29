@@ -88,6 +88,7 @@ def test_real_comparison_records_all_operations_and_actual_source(tmp_path: Path
         )
     assert "same loaded native kernel" in receipt["limitations"]
     assert receipt["cpu_affinity"]
+    assert "host" not in receipt
     assert receipt["warmup_samples_per_operation"] == 1
     expected = {
         f"{operation}/{implementation}"

@@ -193,6 +193,7 @@ def test_measure_command_reports_the_input_and_all_stage_medians(tmp_path: Path)
     )
     receipt = json.loads(output.read_bytes())
     assert receipt["isolation"] == isolation
+    assert receipt["processor"] and "host" not in receipt
     assert receipt["samples_per_stage"] == 2
     assert receipt["warmup_runs"] == 1
     assert receipt["workload"] == {

@@ -257,7 +257,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     receipt = {
         "measured_at": datetime.now(UTC).isoformat(),
-        "host": platform.node(),
         "platform": platform.platform(),
         "python": platform.python_version(),
         "cpu_affinity": sorted(os.sched_getaffinity(0)),
