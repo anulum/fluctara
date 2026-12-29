@@ -8,65 +8,154 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Bilateral surface relief, clipped by the selected anatomical outline
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 760">
+  <title>Surface anatomy for the sensory map</title>
+  <desc>Illustrative shading only. Each view supplies its own outline and sensor locations.</desc>
   <defs>
-    <linearGradient id="rim">
-      <stop stop-color="#8cf9ff"/>
-      <stop offset=".1" stop-color="#39879f"/>
-      <stop offset=".28" stop-color="#184961"/>
-      <stop offset=".62" stop-color="#0e263e"/>
-      <stop offset=".9" stop-color="#326f86"/>
-      <stop offset="1" stop-color="#88defa"/>
-    </linearGradient>
-    <radialGradient id="light" cx=".34" cy=".23" r=".8">
-      <stop stop-color="#a0f6ff" stop-opacity=".7"/>
-      <stop offset=".35" stop-color="#5196b8" stop-opacity=".5"/>
-      <stop offset="1" stop-color="#031426" stop-opacity=".16"/>
+    <radialGradient id="dome" cx=".36" cy=".24" r=".78">
+      <stop stop-color="#8cd9e8"/>
+      <stop offset=".28" stop-color="#488dab"/>
+      <stop offset=".69" stop-color="#1e4d6b"/>
+      <stop offset=".9" stop-color="#102b44"/>
+      <stop offset="1" stop-color="#4691a4"/>
     </radialGradient>
-    <radialGradient id="core">
-      <stop stop-color="#08182b"/>
-      <stop offset=".74" stop-color="#12304b"/>
-      <stop offset="1" stop-color="#3c809a"/>
+    <linearGradient id="shaft">
+      <stop stop-color="#74cddb"/>
+      <stop offset=".12" stop-color="#255c75"/>
+      <stop offset=".33" stop-color="#5298ac"/>
+      <stop offset=".64" stop-color="#234d6b"/>
+      <stop offset=".9" stop-color="#0a2339"/>
+      <stop offset="1" stop-color="#26667d"/>
+    </linearGradient>
+    <linearGradient id="fibre" x1="0" x2=".82" y1="0" y2=".76">
+      <stop stop-color="#85d4df"/>
+      <stop offset=".45" stop-color="#4b91ad"/>
+      <stop offset=".93" stop-color="#1d455e"/>
+      <stop offset="1" stop-color="#122b41"/>
+    </linearGradient>
+    <radialGradient id="falloff" r=".5">
+      <stop stop-color="#a5fcff" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#5acee0" stop-opacity="0"/>
     </radialGradient>
     <pattern id="cells" width="6" height="6" patternUnits="userSpaceOnUse">
-      <circle cx="3" cy="3" r=".68" fill="#bdffff" opacity=".36"/>
+      <circle cx="3" cy="3" r=".61" fill="#bdffff" opacity=".29"/>
     </pattern>
-    <g id="half">
-      <path fill="url(#rim)" d="M230 109H209Q222 148 196 154L147 171 159 241Q190 310 151 377L230 394Z"/>
-      <path fill="url(#core)" d="M230 124Q202 162 166 168L183 243Q204 300 168 359L230 390Z"/>
-      <path fill="url(#rim)" d="M156 158L75 373 79 482 111 453 135 339 171 193Z"/>
-      <path fill="url(#rim)" d="M148 345L157 521 159 751H230V367Z"/>
-      <g fill="url(#light)" stroke="#8ee5ef" stroke-opacity=".28" stroke-width=".85">
-        <path d="M205 108Q216 136 229 173L209 157Q210 136 193 123Z"/>
-        <path d="M226 174Q186 146 145 178Q164 182 180 173Q200 167 226 174Z"/>
-        <path d="M176 164Q137 156 136 227Q156 221 163 198Q164 184 176 164Z"/>
-        <path d="M170 182Q192 169 227 181L226 223Q210 234 185 224L168 210Z"/>
-        <path d="M179 228Q197 246 209 240L185 264Z"/>
-        <path d="M184 267L203 251 194 296 177 300Z"/>
-        <path d="M186 304Q207 321 227 359Q202 333 171 325Z"/>
-        <path d="M157 210Q127 230 125 289Q131 302 144 277Z"/>
-        <path d="M120 273Q129 284 120 326L99 391Q95 343 120 273Z"/>
-        <path d="M139 288Q141 315 109 386L121 333Z"/>
-        <path d="M100 388L115 401 92 456 77 426Z"/>
-        <path d="M170 326Q207 349 214 448L202 510Q162 430 170 326Z"/>
-        <path d="M179 334Q206 359 224 372L223 481Q211 412 179 334Z"/>
-        <path d="M161 375Q159 434 192 507Q178 444 161 375Z"/>
-        <path d="M219 446Q226 485 211 520Q197 501 219 446Z"/>
-        <path d="M188 517Q199 508 211 521L207 545Q191 555 188 517Z"/>
-        <path d="M184 539Q170 603 200 679Q198 584 184 539Z"/>
-        <path d="M210 546Q182 560 211 647Q222 593 210 546Z"/>
-        <path d="M198 671Q213 688 216 720L188 720Z"/>
+    <g id="anterior-half">
+      <!-- Brow, zygomatic arch, mandible and paired neck contours. -->
+      <path fill="url(#fibre)" d="M199 82Q208 62 228 82L226 89Q212 81 199 88Z"/>
+      <path fill="#0d233d" opacity=".68" d="M202 89Q211 82 224 90Q220 101 210 98Z"/>
+      <path fill="url(#dome)" d="M200 93Q210 103 222 99L228 109Q213 107 211 119Q202 110 200 93Z"/>
+      <path fill="url(#fibre)" d="M205 110Q214 126 229 123L229 133Q211 129 205 110Z"/>
+      <path fill="url(#shaft)" d="M206 117Q222 135 228 175Q214 162 210 141Z"/>
+      <path fill="url(#dome)" opacity=".72" d="M212 127C209 164 173 161 149 174Q194 165 221 177Z"/>
+      <!-- Clavicle, pectoral plane and the turning edge of the rib cage. -->
+      <path fill="url(#fibre)" d="M151 177C175 160 202 166 228 180Q195 176 178 197L163 212Z"/>
+      <path fill="url(#dome)" d="M164 202C178 180 198 174 226 183C228 194 228 217 226 226C203 238 186 226 169 214Z"/>
+      <path fill="url(#shaft)" opacity=".76" d="M168 217Q178 225 198 233L207 246Q185 260 179 293Q181 258 168 217Z"/>
+      <path fill="url(#fibre)" d="M178 234Q194 237 204 232Q187 247 179 253Z"/>
+      <path fill="url(#fibre)" d="M180 252Q190 250 203 241Q188 262 181 269Z"/>
+      <path fill="url(#fibre)" d="M181 269Q191 263 201 251Q194 273 183 285Z"/>
+      <!-- Soft abdominal divisions taper towards the centre of the pelvis. -->
+      <path fill="url(#dome)" opacity=".65" d="M202 240Q222 244 228 233L228 348Q217 343 205 326Q193 275 202 240Z"/>
+      <path fill="url(#shaft)" opacity=".59" d="M176 267Q177 300 202 264Q189 314 212 344Q176 321 176 267Z"/>
+      <path fill="url(#fibre)" d="M177 306C190 322 212 325 225 368Q198 337 169 337Z"/>
+      <path fill="url(#dome)" opacity=".7" d="M169 335C196 339 207 354 227 379L227 391Q188 373 165 390Z"/>
+      <!-- Deltoid, upper arm and tapered flexor and extensor groups. -->
+      <path fill="url(#dome)" d="M174 171C140 153 131 194 131 237C151 233 157 201 174 171Z"/>
+      <path fill="url(#shaft)" transform="rotate(15 143 248)" d="M127 204Q147 215 157 201C161 243 148 272 144 306C123 291 122 251 127 204Z"/>
+      <path fill="url(#dome)" d="M158 206C158 235 148 279 129 290Q121 235 158 206Z"/>
+      <path fill="url(#fibre)" d="M155 238Q148 293 125 314Q132 285 155 238Z"/>
+      <path fill="url(#shaft)" transform="rotate(14 117 348)" d="M101 303Q116 286 132 304Q139 328 124 398H108Q92 328 101 303Z"/>
+      <path fill="url(#fibre)" d="M126 283C139 328 112 340 103 390C97 341 113 311 126 283Z"/>
+      <path fill="url(#dome)" d="M140 299Q134 350 109 391Q117 327 140 299Z"/>
+      <path fill="url(#dome)" d="M97 386Q111 387 117 399L109 434L90 454L79 426Z"/>
+      <!-- Thigh compartments, patellar surface and tibial crest. -->
+      <path fill="url(#shaft)" d="M157 357C181 338 217 372 230 393L222 547Q201 531 184 558Q159 451 157 357Z"/>
+      <path fill="url(#dome)" d="M165 341C153 410 172 481 197 528Q190 407 165 341Z"/>
+      <path fill="url(#fibre)" d="M176 355Q230 391 207 531Q182 455 176 355Z"/>
+      <path fill="url(#dome)" d="M181 359Q209 384 222 463C231 414 228 392 222 386Z"/>
+      <path fill="url(#dome)" d="M222 451C213 483 194 512 214 540Q229 526 222 451Z"/>
+      <path fill="url(#dome)" d="M189 536Q201 523 218 537Q219 555 206 567Q188 561 189 536Z"/>
+      <path fill="url(#shaft)" d="M185 547C170 600 187 663 201 705L218 710Q211 605 221 551Q212 576 199 561Z"/>
+      <path fill="url(#dome)" d="M190 553Q168 602 203 687Q203 601 190 553Z"/>
+      <path fill="url(#fibre)" d="M198 567Q221 568 217 612L209 680Q207 615 198 567Z"/>
+      <path fill="url(#dome)" d="M201 685Q204 693 217 691L225 735H193Q195 710 201 685Z"/>
+      <g fill="none" stroke="#b4f6fa" stroke-linecap="round" stroke-width="1.15" opacity=".5">
+        <path d="M203 87Q215 82 225 90L226 104M207 101Q210 114 218 117M207 122Q219 140 224 167"/>
+        <path d="M150 179C172 164 190 170 207 175Q219 178 226 182M228 188Q229 208 227 223"/>
+        <path d="M169 193Q150 197 143 227M154 228C140 243 140 267 128 293M126 313Q108 346 104 386"/>
+        <path d="M133 322Q120 345 109 387M103 399L90 436M109 405L101 445M99 404L87 428"/>
+        <path d="M173 332C199 340 221 365 224 380M171 370Q179 464 196 515M191 408Q204 475 203 511"/>
+        <path d="M217 478Q206 515 211 530M193 538Q201 532 214 539M193 566C198 616 204 644 206 693M203 698L198 721M210 701L207 725"/>
       </g>
-      <g fill="none" stroke="#a3edff" stroke-opacity=".37" stroke-width=".9">
-        <path d="M201 127Q218 149 224 175M155 178Q145 203 138 251L127 288M127 307L106 383M111 402L98 445M103 402L91 439"/>
-        <path d="M167 326Q171 378 191 447L198 506M185 564Q194 606 202 688M210 548Q204 605 211 660"/>
-        <path d="M191 195Q204 185 229 185M185 202Q204 194 229 194M182 211Q199 202 229 203M182 220Q203 211 229 212M185 229Q201 222 229 221M189 238Q204 231 229 230"/>
+      <g fill="none" stroke="#c4f7ff" stroke-width="1.3" opacity=".24">
+        <path d="M192 193Q207 186 226 188M185 202Q202 194 226 197M182 212Q200 204 226 206M180 222Q204 214 226 215M182 233Q206 222 226 225M184 244Q204 233 225 234M187 256Q200 251 220 244"/>
+        <path d="M203 263Q217 257 226 261M201 285Q212 282 226 284M202 308Q217 306 226 309M228 246V342"/>
       </g>
     </g>
+    <!-- Both clients reference this same symbol. Its contours do not contain the
+         anterior facial planes, ribs or patellae. The rear view never flips the sites. -->
+    <symbol id="posterior" viewBox="0 0 460 760" preserveAspectRatio="none">
+      <defs>
+        <radialGradient id="posterior-dome" cx=".42" cy=".28" r=".77">
+          <stop stop-color="#74c2d1"/>
+          <stop offset=".32" stop-color="#3f829f"/>
+          <stop offset=".72" stop-color="#1f4b67"/>
+          <stop offset="1" stop-color="#0b243b"/>
+        </radialGradient>
+        <linearGradient id="posterior-rim">
+          <stop stop-color="#8ad6e2"/>
+          <stop offset=".24" stop-color="#3e7a96"/>
+          <stop offset=".63" stop-color="#1f4b68"/>
+          <stop offset="1" stop-color="#0b253e"/>
+        </linearGradient>
+        <g id="posterior-half">
+          <!-- Trapezius, scapular spine, infraspinous surface and latissimus. -->
+          <path fill="url(#posterior-rim)" d="M211 106Q223 126 228 121V248Q215 201 148 177C186 162 209 165 211 106Z"/>
+          <path fill="url(#posterior-dome)" d="M216 115Q211 161 189 170Q208 168 225 179Z"/>
+          <path fill="url(#posterior-dome)" d="M160 172Q186 161 215 207L210 240Q174 229 160 172Z"/>
+          <path fill="url(#posterior-dome)" d="M162 182C178 198 203 187 210 209Q190 228 162 182Z"/>
+          <path fill="url(#posterior-rim)" d="M158 200Q187 229 214 240L222 318Q174 298 158 200Z"/>
+          <path fill="url(#posterior-dome)" d="M176 234Q201 249 217 272L225 326Q188 306 176 234Z"/>
+          <path fill="url(#posterior-rim)" d="M170 262C185 291 205 304 224 329Q193 312 173 341Q187 312 170 262Z"/>
+          <path fill="url(#posterior-dome)" d="M223 191C204 237 204 302 228 349Q221 288 226 248Z"/>
+          <!-- Shoulder, triceps and dorsal hand. -->
+          <path fill="url(#posterior-dome)" d="M179 171Q132 150 128 238Q161 229 179 171Z"/>
+          <path fill="url(#posterior-rim)" transform="rotate(15 144 251)" d="M129 224Q147 215 158 199Q160 277 144 310Q119 284 129 224Z"/>
+          <path fill="url(#posterior-dome)" d="M148 220Q156 259 128 292Q119 255 148 220Z"/>
+          <path fill="url(#posterior-dome)" d="M131 291Q139 312 112 363L102 398Q97 335 131 291Z"/>
+          <path fill="url(#posterior-rim)" d="M138 305Q131 343 112 394L102 409Q120 321 138 305Z"/>
+          <path fill="url(#posterior-dome)" d="M98 386Q111 388 116 401Q105 441 92 461Q77 448 79 415Z"/>
+          <!-- Iliac crest, hamstrings, popliteal fossa, calf and heel. -->
+          <path fill="url(#posterior-dome)" d="M167 336Q187 301 223 334Q230 372 226 388Q182 420 155 381Z"/>
+          <path fill="url(#posterior-rim)" d="M166 369Q181 319 211 330Q189 336 166 369Z"/>
+          <path fill="url(#posterior-rim)" d="M158 379Q194 410 228 386L222 547Q198 522 188 553Q159 437 158 379Z"/>
+          <path fill="url(#posterior-dome)" d="M166 387Q184 401 196 395Q184 422 193 539Q176 501 166 387Z"/>
+          <path fill="url(#posterior-dome)" d="M204 393Q211 397 224 390Q225 466 214 539Q197 477 204 393Z"/>
+          <path fill="url(#posterior-dome)" d="M191 534C167 567 184 627 205 650Q212 572 191 534Z"/>
+          <path fill="url(#posterior-rim)" d="M212 536Q228 557 208 642Q193 579 212 536Z"/>
+          <path fill="url(#posterior-dome)" d="M192 602Q201 625 215 610L211 688Q222 712 216 726H198Q198 687 192 602Z"/>
+          <g fill="none" stroke="#bdf3fa" stroke-width="1.08" stroke-linecap="round" opacity=".44">
+            <path d="M211 123Q201 160 169 172M158 184C175 186 194 183 210 201Q204 220 211 237M169 210Q188 225 200 232"/>
+            <path d="M223 192Q211 255 221 314M179 332Q199 312 217 330L226 345M188 397Q212 400 221 391"/>
+            <path d="M148 202Q135 230 129 261M145 247Q142 269 131 300M126 320Q116 359 106 389M100 396L90 443M106 398L97 444"/>
+            <path d="M177 413Q184 451 192 521M212 424Q208 494 217 534M192 556Q187 594 203 629L206 691"/>
+          </g>
+        </g>
+      </defs>
+      <path fill="#10324b" d="M0 0H460V760H0Z"/>
+      <use href="#posterior-half"/>
+      <use href="#posterior-half" transform="translate(460 0) scale(-1 1)"/>
+      <ellipse cx="230" cy="83" rx="37" ry="47" fill="url(#posterior-dome)"/>
+      <path fill="none" stroke="#a6ebf3" stroke-opacity=".32" stroke-width="2.8" stroke-linecap="round"
+            stroke-dasharray="1 6" d="M230 133V295"/>
+    </symbol>
   </defs>
-  <path fill="#123751" d="M0 0H460V760H0Z"/>
-  <use href="#half"/>
-  <use href="#half" transform="translate(460 0) scale(-1 1)"/>
-  <ellipse cx="230" cy="87" rx="37" ry="48" fill="url(#rim)"/>
-  <ellipse cx="230" cy="84" rx="31" ry="40" fill="url(#light)"/>
+  <path fill="#10304a" d="M0 0H460V760H0Z"/>
+  <path fill="url(#dome)" d="M201 54Q230 38 259 54L265 95Q245 135 230 139Q215 135 195 95Z"/>
+  <path fill="url(#shaft)" d="M209 112H251L255 173L247 326L230 384L213 326L205 173Z"/>
+  <use href="#anterior-half"/>
+  <use href="#anterior-half" transform="translate(460 0) scale(-1 1)"/>
+  <ellipse cx="216" cy="66" rx="28" ry="27" fill="url(#falloff)"/>
+  <path fill="none" stroke="#b4ecf6" stroke-width="1.15" opacity=".5" d="M225 108Q230 111 235 108M221 117Q230 115 239 117M225 119Q230 121 235 119"/>
   <path fill="url(#cells)" d="M0 0H460V760H0Z"/>
 </svg>

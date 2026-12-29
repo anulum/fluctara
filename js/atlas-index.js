@@ -8,6 +8,12 @@ Fluctara — Human Holonomic Atlas research viewer
 Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein (2026).
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425.
 Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and Aydinalp et al., doi:10.3390/diagnostics11020338. */
+{
+const lights=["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"];
+document.querySelectorAll('.atlas-model canvas').forEach((canvas,i)=>{
+ canvas.dataset.relief=lights[i];
+});
+}
 /* SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
 © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
@@ -267,13 +273,65 @@ function follow(){
 render();addEventListener('hashchange',follow);follow();
 })();
 (()=>{
-// Name the organ under the pointer. The list beside the drawing holds the names.
+// Shading is optional. The original paths carry all links and hit targets.
+async function shade(canvas){
+ if(!window.DecompressionStream||!window.Path2D)return;
+ const {width,height}=canvas,svg=canvas.nextElementSibling,box=svg.viewBox.baseVal;
+ const packed=Uint8Array.from(atob(canvas.dataset.relief),c=>c.charCodeAt(0));
+ const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const light=new Uint8Array(await new Response(stream).arrayBuffer());
+ if(light.length!==width*height)return;
+ const tile=document.createElement('canvas');
+ tile.width=width;tile.height=height;
+ const grid=tile.getContext('2d'),surface=canvas.getContext('2d');
+ if(!grid||!surface)return;
+ const pixels=grid.createImageData(width,height);
+ for(let i=0;i<light.length;i++){
+  const t=light[i];
+  if(!t)continue;
+  const p=4*i;
+  pixels.data[p]=7+2*t;
+  pixels.data[p+1]=27+4*t;
+  pixels.data[p+2]=41+4*t;
+  pixels.data[p+3]=255;
+ }
+ grid.putImageData(pixels,0,0);
+ canvas.width=box.width*2;canvas.height=box.height*2;
+ surface.setTransform(2,0,0,2,-2*box.x,-2*box.y);
+ const skin=svg.querySelector('a[href$="/skin"] path');
+ surface.clip(new Path2D(skin.getAttribute('d')));
+ surface.drawImage(tile,box.x,box.y,box.width,box.height);
+ canvas.hidden=false;
+}
+for(const canvas of document.querySelectorAll('.atlas-model canvas'))shade(canvas).catch(()=>{
+ // A saved page still has its vector drawing if the local decoder is unavailable.
+ canvas.hidden=true;
+});
 const caption=document.getElementById('structureName'),rest=caption.textContent;
-const last=address=>address.split('/').pop(),names={};
-for(const link of document.querySelectorAll('.atlas-start li a'))names[last(link.hash)]=link.textContent;
-for(const shape of document.querySelectorAll('.atlas-figure a')){
- const name=names[last(shape.getAttribute('href'))];
- shape.onpointerenter=()=>{caption.textContent=name};
- shape.onpointerleave=()=>{caption.textContent=rest};
+const items=[...document.querySelectorAll('.atlas-start li a')];
+const shapes=[...document.querySelectorAll('.atlas-figure a')];
+const key=link=>link.getAttribute('href').split('/').pop();
+const names=new Map(items.map(link=>[key(link),link.textContent])),links=[...items,...shapes];
+// Read all bounds before changing the layout. Each key uses the model its card opens.
+const paths=new Map(shapes.map(link=>[link.getAttribute('href'),link.firstElementChild]));
+const icons=items.map(link=>{
+ const path=paths.get(link.getAttribute('href')),box=path.getBBox();
+ const icon=document.createElementNS(path.namespaceURI,'svg');
+ icon.setAttribute('aria-hidden','true');
+ icon.setAttribute('viewBox',[box.x,box.y,box.width,box.height].join(' '));
+ icon.append(path.cloneNode());
+ return icon;
+});
+items.forEach((link,i)=>link.prepend(icons[i]));
+let pointed,focused;
+function mark(active){
+ caption.textContent=names.get(active)||rest;
+ for(const link of links)link.classList.toggle('atlas-match',key(link)===active);
+}
+for(const link of links){
+ link.onpointerenter=()=>{pointed=key(link);mark(pointed)};
+ link.onpointerleave=()=>{pointed=null;mark(focused)};
+ link.onfocus=()=>{focused=key(link);mark(focused)};
+ link.onblur=()=>{focused=null;mark(pointed)};
 }
 })();

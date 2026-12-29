@@ -34,7 +34,7 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform vec4 colour;
-uniform bool skinLayer;
+uniform int surface;
 uniform float cut;
 in vec3 n;
 in float depth;
@@ -49,12 +49,22 @@ void main(){
   float spec=pow(max(0.,dot(norm,normalize(key+vec3(0,0,1)))),32.);
   float fill=max(0.,dot(norm,normalize(vec3(.85,.35,.4))));
   float edge=max(0.,dot(norm,normalize(vec3(.65,-.4,-.45))));
+  // Draw the reference skin behind the nerves. Keep the centre transparent
+  // enough to see the grid and let the contour follow the actual mesh.
+  if (surface == 2) {
+    float contour = 1. - smoothstep(.05, .68, norm.z);
+    float a = .07 + .10*diff + .47*contour;
+    vec3 ink = mix(vec3(.09,.32,.46), vec3(.44,.86,.94), contour)
+             + vec3(.09,.16,.17)*(diff + .45*fill);
+    pixel = vec4(ink*a,a);
+    return;
+  }
   // Keep the tissue hue in shadow and lift the contour against the grid.
   vec3 c=colour.rgb*(vec3(.25,.30,.36)+vec3(.83,.77,.69)*diff+.19*fill)
        +vec3(.20,.36,.41)*rim+vec3(.08,.29,.30)*edge+vec3(.18,.17,.16)*spec;
   // Soft grazing light separates overlapping digits without changing
   // the opacity of the surface or relighting structures beneath it.
-  if (skinLayer && colour.a < 1.) {
+  if (surface == 1 && colour.a < 1.) {
     float grazing = 1. - smoothstep(.08,.76,norm.z);
     const vec3 sideLight = vec3(-.55296633,-.12064720,.82442252);
     float sheen = smoothstep(.72,.98,dot(norm,sideLight));
@@ -299,12 +309,32 @@ function upload(gl, geometry) {
 			scale = loc('scale'),
 			origin = loc('origin'),
 			cut = loc('cut'),
-			skinLayer = loc('skinLayer'),
+			surface = loc('surface'),
 			colour = loc('colour');
+		function paint(mesh, alpha, guide) {
+			if (guide || alpha < 1) {
+				gl.enable(gl.BLEND);
+				// Destination over leaves even the fine nerve edges at their original brightness.
+				if (guide) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
+				else
+					gl.blendFuncSeparate(
+						gl.SRC_ALPHA,
+						gl.ONE_MINUS_SRC_ALPHA,
+						gl.ONE,
+						gl.ONE_MINUS_SRC_ALPHA,
+					);
+				gl.enable(gl.CULL_FACE);
+				gl.depthMask(false);
+			}
+			gl.uniform1i(surface, guide ? 2 : Number(mesh.skin));
+			gl.uniform4f(colour, ...mesh.colour, alpha);
+			gl.bindVertexArray(mesh.vao);
+			gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+		}
 		return {
 			dispose,
 			radius: Math.sqrt(radiusSquared),
-			draw(camera, bounds, section, enabled, opacity, isolated, margin) {
+			draw(camera, bounds, section, enabled, opacity, isolated, margin, outline) {
 				gl.useProgram(program);
 				const width = gl.drawingBufferWidth;
 				const inset = Math.round(margin * width / gl.canvas.width);
@@ -318,23 +348,10 @@ function upload(gl, geometry) {
 				gl.uniform1f(cut, section);
 				for (const mesh of meshes) {
 					const i = mesh.index;
-					if (!enabled[i].checked || (isolated >= 0 && isolated !== i)) continue;
+					const guide = mesh.skin && outline;
+					if ((!enabled[i].checked && !guide) || (isolated >= 0 && isolated !== i)) continue;
 					const alpha = mesh.translucent && isolated < 0 ? opacity : 1;
-					if (alpha < 1) {
-						gl.enable(gl.BLEND);
-						gl.blendFuncSeparate(
-							gl.SRC_ALPHA,
-							gl.ONE_MINUS_SRC_ALPHA,
-							gl.ONE,
-							gl.ONE_MINUS_SRC_ALPHA,
-						);
-						gl.enable(gl.CULL_FACE);
-						gl.depthMask(false);
-					}
-					gl.uniform1i(skinLayer, Number(mesh.skin));
-					gl.uniform4f(colour, ...mesh.colour, alpha);
-					gl.bindVertexArray(mesh.vao);
-					gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+					paint(mesh, alpha, guide);
 				}
 				gl.bindVertexArray(null);
 				gl.depthMask(true);
@@ -350,6 +367,68 @@ function upload(gl, geometry) {
 	} finally {
 		gl.bindVertexArray(null);
 	}
+}
+
+// This outline is a visual guide only. It never joins the list of layers
+// used for depth readings, marker occlusion or placement.
+function nerveGuide(scene, peripheral, invalidate, previous) {
+	if (!peripheral.length) return null;
+	let shown = previous?.outline ?? true;
+	const sources = {
+		peripheral: 'Left arm, neck and trunk · BodyParts3D',
+		arm: 'Right arm · Z-Anatomy · symmetric reference',
+		legs: 'Legs · Z-Anatomy · symmetric reference',
+		limbs: 'Left arm, neck and trunk · BodyParts3D. Right arm and legs · Z-Anatomy · symmetric reference.',
+	};
+	const row = document.createElement('p');
+	row.className = 'nerve-guide';
+	const name = document.createElement('span');
+	const toggle = document.createElement('button');
+	toggle.type = 'button';
+	toggle.textContent = 'Body outline';
+	toggle.title = 'Show the BodyParts3D surface for orientation. Hidden during depth inspection.';
+	row.append(name, toggle);
+	scene.before(row);
+	function reflect() {
+		toggle.setAttribute('aria-pressed', String(shown && !toggle.disabled));
+	}
+	toggle.onclick = () => {
+		shown = !shown;
+		reflect();
+		invalidate();
+	};
+	return {
+		row,
+		get selected() {
+			return shown;
+		},
+		get visible() {
+			return !row.hidden && shown && !toggle.disabled;
+		},
+		update(preset, probing) {
+			row.hidden = !Object.hasOwn(sources, preset);
+			name.textContent = row.hidden ? '' : sources[preset];
+			toggle.disabled = probing;
+			reflect();
+		},
+	};
+}
+
+// Keep the visible key and its accessible description tied to the rendered layer.
+function layerKey(layer, label, toggle, hra) {
+	const paired = layer.group === 'arm' || layer.group === 'legs';
+	const origin = paired ? 'Symmetric reference' : hra ? 'HuBMAP v1.10' : 'BodyParts3D';
+	toggle.setAttribute('aria-description', origin + ' · ' + label.title);
+	const swatch = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	swatch.setAttribute('aria-hidden', 'true');
+	swatch.setAttribute('viewBox', '0 0 12 12');
+	const mark = document.createElementNS(swatch.namespaceURI, 'circle');
+	mark.setAttribute('cx', '6');
+	mark.setAttribute('cy', '6');
+	mark.setAttribute('r', '5');
+	mark.setAttribute('fill', layer.colour);
+	swatch.append(mark);
+	label.append(swatch);
 }
 
 // Nearest skin vertices to illustrative device landmarks, in centimetres relative
@@ -538,6 +617,7 @@ export function mountAtlas(
 		label.title = layer.source ?? layer.fma.join(', ');
 		const toggle = document.createElement('input');
 		toggle.type = 'checkbox';
+		if (!scan) layerKey(layer, label, toggle, hra);
 		toggle.checked = !['arm', 'legs'].includes(layer.group);
 		label.append(toggle, layer.title);
 		grid.append(label);
@@ -621,6 +701,7 @@ export function mountAtlas(
 	}
 	function update() {
 		discardLayerFrame();
+		guide?.update(preset.value, !report.hidden);
 		const count = toggles.filter((input) => input.checked).length;
 		structureLink(card, reference, count === 1 ? layers[toggles.findIndex(input => input.checked)] : null);
 		summary.textContent = 'Anatomical layers · ' + count + ' / ' + layers.length;
@@ -907,11 +988,13 @@ export function mountAtlas(
 		cancelPick();
 		calibration.hidden = !enabled || !whole || !skin || !!scan?.regional;
 		isolate.hidden = report.hidden = !enabled;
+		const hideOutline = guide?.visible;
+		guide?.update(preset.value, enabled);
 		if (!enabled) {
 			isolated = -1;
 			query = '';
-			invalidate();
 		}
+		if (!enabled || hideOutline) invalidate();
 		probe.setAttribute('aria-pressed', String(!report.hidden));
 	}
 	// A wrapped toolbar and the new readout can move the crosshair out
@@ -965,6 +1048,7 @@ export function mountAtlas(
 		move(...previous.cursor);
 		return unavailable;
 	}
+	const guide = nerveGuide(scene, peripheral, invalidate, previous);
 	const unavailable = previous ? restoreLayers() : 0;
 	scene.before(box, card, report, isolate);
 	if (whole && !scan?.regional) scene.before(calibration);
@@ -978,6 +1062,7 @@ export function mountAtlas(
 			return {
 				region: region.value,
 				preset: preset.value,
+				outline: guide?.selected,
 				zoom: zoom.value,
 				opacity: opacity.value,
 				section: section.value,
@@ -1108,10 +1193,11 @@ export function mountAtlas(
 		heartVisible: () =>
 			heartIndex >= 0 && toggles[heartIndex].checked && (isolated < 0 || isolated === heartIndex),
 		draw(camera, bounds, section, margin = 0) {
-			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated, margin);
+			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated, margin, guide?.visible);
 		},
 		dispose() {
 			card.remove();
+			guide?.row.remove();
 			box.remove();
 			probe.remove();
 			report.remove();

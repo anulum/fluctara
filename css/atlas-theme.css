@@ -51,9 +51,6 @@
   & #human :is(#hzRead, output), & #mat #mtError, & #conditions output, & #whole output {
     color: #8c4300;
   }
-  & .atlas-figure { background: #061015; border-radius: 4px; padding: 12px; }
-  & .atlas-figure svg { background: none; }
-  & .atlas-figure p { color: #b7c8cb; }
   & #moDetail { background: var(--bg-card); border-color: var(--atlas-link); }
   & #conditions .contextLimit { color: #713c00; background: #fff1d8; }
   & #humanResults div:nth-child(1) { color: #006957; }
@@ -68,6 +65,9 @@
     color: #eef7f5;
   }
   & #mtKey { padding: 8px; }
+  /* The overview stacks the links above the shaded skin on one dark field. */
+  & #atlasReferences :is(canvas, svg) { background: transparent; }
+  & #atlasReferences #structureName { color: #eef7f5; }
   & article { color: #eef7f5; }
   & :is(canvas, svg, article button):focus-visible { outline: 3px solid #007382; outline-offset: 3px; }
 }

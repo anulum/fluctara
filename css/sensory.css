@@ -3966,6 +3966,37 @@
 .thorax-layers { padding: 0 12px 10px; }
 .thorax-layers + a:not([hidden]) { display: block; margin-inline: 18px; padding-block: 6px; }
 .thorax-layers summary { padding: 6px; color: #9df4ed; cursor: pointer; }
+.thorax-layers label svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+}
+.sensory-volume .nerve-guide:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin: 0;
+  padding: 4px 14px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.sensory-volume .nerve-guide span { flex: 1 1 17rem; }
+.sensory-volume .nerve-guide button { flex: 0 1 auto; }
+.sensory-volume .nerve-guide button:disabled { opacity: .65; }
+.sensory-volume .nerve-guide button::before {
+  content: "";
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  margin-right: .5em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.sensory-volume .nerve-guide button[aria-pressed="true"]::before {
+  background: #73efdc;
+  box-shadow: 0 0 7px #68e4d477;
+}
 .thorax-layers > div {
   max-height: min(38vh, 320px);
   overflow-y: auto;

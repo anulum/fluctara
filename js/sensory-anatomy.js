@@ -590,9 +590,8 @@
     },
   });
 
-  // The anterior illustration contains ribs and kneecaps. On the posterior
-  // view, shade the back separately under each figure's own relief lines.
-  // These highlights have no site IDs or role in hit testing.
+  // Use the same posterior illustration as Devices. Keep the inline planes
+  // beneath it for standalone documents that cannot load external symbols.
   function posteriorRelief() {
     var group = svgEl('g', {
       class: 'surface-relief',
@@ -629,6 +628,11 @@
     planes.forEach(function (d) { side.appendChild(svgEl('path', { d: d })); });
     group.appendChild(side);
     group.appendChild(svgEl('use', { href: '#back-planes', transform: 'translate(460 0) scale(-1 1)' }));
+    group.appendChild(svgEl('use', {
+      href: '../assets/sensory-relief.svg#posterior',
+      width: 460,
+      height: 760,
+    }));
     return group;
   }
 
