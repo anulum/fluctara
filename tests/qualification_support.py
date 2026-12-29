@@ -15,9 +15,29 @@ refusal of expired evidence has its own tests in ``tests/unit/test_qualification
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from copy import deepcopy
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fluctara.contracts.qualification import QualificationClaim, QualificationEvidence
+
+
+def current_claim_request(example: dict[str, Any]) -> dict[str, Any]:
+    """Make a fresh draft request for an API that checks expiry against its own clock.
+
+    Parameters
+    ----------
+    example
+        The published create request, including its nested target and evidence.
+
+    Returns
+    -------
+    dict[str, Any]
+        An independent copy with a future claim expiry. Evidence dates stay intact.
+    """
+    request = deepcopy(example)
+    request["expires_at"] = (datetime.now(UTC) + timedelta(days=30)).isoformat()
+    return request
 
 
 def current_evidence(claim: QualificationClaim, now: datetime) -> tuple[QualificationEvidence, ...]:

@@ -54,6 +54,11 @@ class PolarState:
     #: after ``answers``.
     slow: int = 0
     changes: list[dict[str, object]] = field(default_factory=list)
+    period_start: str = "2026-12-01T00:00:00Z"
+    #: Other plans that the same customer holds at the same time.
+    other_plans: tuple[PolarState, ...] = ()
+    #: The path and presence of bearer authentication, without retaining credentials.
+    last_read: tuple[str, bool] | None = None
 
     def subscription(self) -> dict[str, object]:
         """Return the running subscription as the provider shows it."""
@@ -61,7 +66,7 @@ class PolarState:
             "id": self.subscription_id,
             "product_id": self.product,
             "status": "active",
-            "current_period_start": "2026-12-01T00:00:00Z",
+            "current_period_start": self.period_start,
             "current_period_end": self.period_end.isoformat(),
             "cancel_at_period_end": self.scheduled,
             "canceled_at": "2026-12-20T09:00:00Z" if self.scheduled else None,
@@ -80,7 +85,10 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            """Serve a customer-state read and keep its path and authentication scheme."""
             polar = customers[self.path.split("/")[4]]
+            authenticated = self.headers.get("Authorization", "").startswith("Bearer ")
+            polar.last_read = (self.path, authenticated)
             polar.reads += 1
             lost, slow = polar.reads == polar.lost, polar.reads == polar.slow
             then = self._customer(polar)
@@ -94,8 +102,12 @@ def membership_provider(customers: Mapping[str, PolarState]) -> Iterator[str]:
             self._answer(200, then if slow else self._customer(polar))
 
         def _customer(self, polar: PolarState) -> dict[str, object]:
-            active = polar.known and not polar.ended
-            subscriptions = [polar.subscription()] if active else []
+            """List every running plan of this customer in the order supplied."""
+            subscriptions = [
+                plan.subscription()
+                for plan in (polar, *polar.other_plans)
+                if polar.known and not plan.ended
+            ]
             return {"id": "customer-1", "active_subscriptions": subscriptions}
 
         def do_PATCH(self) -> None:

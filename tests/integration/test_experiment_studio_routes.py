@@ -34,6 +34,7 @@ from fluctara.db.models import (
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.qualification_support import current_claim_request
 
 PROGRAMME_FIXTURE = Path("tests/fixtures/programme_catalogue_v1.json")
 QUALIFICATION_FIXTURE = Path("tests/fixtures/qualification_claim_v1_examples.json")
@@ -135,8 +136,9 @@ def _qualification(
     label: str,
     programme_id: str,
 ) -> str:
+    """Create and qualify a separate unexpired claim for one programme."""
     qualification_id = f"qualification.{label}"
-    create = deepcopy(fixture["create_request"])
+    create = current_claim_request(fixture["create_request"])
     create["qualification_id"] = qualification_id
     create["target"]["protocol_id"] = programme_id
     create["target"]["protocol_version"] = "1.0.0"
@@ -370,6 +372,7 @@ def test_authority_and_ineligible_inputs_fail_closed(
     monkeypatch: pytest.MonkeyPatch,
     examples: dict[str, Any],
 ) -> None:
+    """Refuse ineligible studies, including one linked to a valid but unqualified draft."""
     owner, request, _ = _setup(monkeypatch, examples)
     clinical = deepcopy(request)
     clinical["authority"] = "clinical_research"
@@ -393,7 +396,7 @@ def test_authority_and_ineligible_inputs_fail_closed(
     mismatch["programme_a"]["qualification_id"] = request["programme_b"]["qualification_id"]
     assert owner.post(API, json=mismatch).status_code == 422
 
-    draft = deepcopy(examples["qualification"]["create_request"])
+    draft = current_claim_request(examples["qualification"]["create_request"])
     draft["qualification_id"] = "qualification.draft"
     draft["target"]["protocol_id"] = request["programme_a"]["programme_id"]
     draft["target"]["protocol_version"] = "1.0.0"

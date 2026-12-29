@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,6 +25,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.qualification_support import current_claim_request
 
 FIXTURE = Path("tests/fixtures/qualification_claim_v1_examples.json")
 API = "/api/v1/qualification"
@@ -54,13 +56,37 @@ def _fresh_db() -> Iterator[None]:
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
-    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
+    """Load the published examples with a current deadline for new drafts."""
+    payload = cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
+    payload["create_request"] = current_claim_request(payload["create_request"])
+    return payload
 
 
 def _as(user_id: str) -> TestClient:
     client = TestClient(_app)
     client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return client
+
+
+def test_expired_request_leaves_the_claim_id_available(examples: dict[str, Any]) -> None:
+    """Reject an expired draft before writing its first version or reserving its id."""
+    alice = _as("alice-qualification")
+    request = examples["create_request"]
+    expired = {**request, "expires_at": (datetime.now(UTC) - timedelta(days=1)).isoformat()}
+    refused = alice.post(f"{API}/claims", json=expired)
+    assert (refused.status_code, refused.json()) == (
+        422,
+        {"detail": "claim expiry must be in the future"},
+    )
+    assert alice.get(f"{API}/claims").json() == []
+    created = alice.post(f"{API}/claims", json=request)
+    assert created.status_code == 201
+    draft = created.json()
+    assert draft["qualification_id"] == request["qualification_id"]
+    assert draft["version"] == 1
+    assert datetime.fromisoformat(draft["expires_at"]) == datetime.fromisoformat(
+        request["expires_at"]
+    )
 
 
 def test_claim_query_transition_and_history_round_trip(examples: dict[str, Any]) -> None:

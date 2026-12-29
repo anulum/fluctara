@@ -164,10 +164,19 @@ def _script(service: WearablesCompatibilityService, via_alias: bool) -> tuple[li
 
 
 def test_every_pre_split_method_answers_as_its_bridge_does() -> None:
-    """Each alias returns, or refuses with, exactly what its bridge method does."""
-    through_aliases, used = _script(WearablesCompatibilityService(), via_alias=True)
-    through_bridges, _ = _script(WearablesCompatibilityService(), via_alias=False)
+    """Compare every alias and bridge on the same UTC day, including their refusals."""
+    # The simulator seeds values from the day, so even the readings can differ at midnight.
+    # Select a comparable pair by date alone, before examining either set of answers.
+    for _ in range(2):
+        day = datetime.now(UTC).date()
+        through_aliases, used = _script(WearablesCompatibilityService(), via_alias=True)
+        through_bridges, compared = _script(WearablesCompatibilityService(), via_alias=False)
+        if datetime.now(UTC).date() == day:
+            break
+    else:
+        raise AssertionError("Could not observe the two wearable interfaces on one UTC day")
 
+    assert used == compared
     assert through_aliases == through_bridges
     refused = [
         name

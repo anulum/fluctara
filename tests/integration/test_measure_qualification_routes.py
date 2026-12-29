@@ -25,6 +25,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base, MeasureQualificationRevisionRecord
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.qualification_support import current_claim_request
 
 FIXTURE = Path("tests/fixtures/measure_qualification_v1_examples.json")
 BASE_FIXTURE = Path("tests/fixtures/qualification_claim_v1_examples.json")
@@ -66,7 +67,7 @@ def examples() -> dict[str, Any]:
 def base_example() -> dict[str, Any]:
     """Load the prerequisite claim that each actual measurement pipeline references."""
     payload = json.loads(BASE_FIXTURE.read_text(encoding="utf-8"))
-    return cast(dict[str, Any], payload["create_request"])
+    return current_claim_request(payload["create_request"])
 
 
 def _as(user_id: str) -> TestClient:
@@ -100,7 +101,7 @@ def test_complete_verification_route_round_trip(
     examples: dict[str, Any],
     base_example: dict[str, Any],
 ) -> None:
-    """Refuse expired evidence activation, then retain a valid verified pipeline and history."""
+    """Refuse an elapsed stage expiry, then verify and retain the pipeline and its history."""
     client = _operator(monkeypatch)
     templates = client.get(f"{API}/templates")
     assert templates.status_code == 200
@@ -112,11 +113,12 @@ def test_complete_verification_route_round_trip(
     created = _create_pipeline(client, examples, base_example)
     aggregate_id = created["measure_qualification_id"]
 
+    positive = {**examples["verification_positive"], "expires_at": base_example["expires_at"]}
     retained = client.post(
         f"{API}/{aggregate_id}/evidence",
         json={
             "expected_revision": 1,
-            "evidence": [examples["verification_positive"]],
+            "evidence": [positive],
             "reviews": [examples["verification_review"]],
         },
     )

@@ -13,12 +13,14 @@ import hmac
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 
+from fluctara.billing.listening_policy import listening_policy
 from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.billing.subscriptions import (
     WEBHOOK_TOLERANCE_S,
@@ -26,6 +28,7 @@ from fluctara.billing.subscriptions import (
 )
 from fluctara.platform import user_store_provider
 from fluctara.platform.store import UserStore
+from tests.membership_provider import PolarState, membership_provider
 
 
 @pytest.fixture
@@ -507,60 +510,50 @@ def test_non_self_service_tiers_do_not_create_checkout(tier: str) -> None:
     assert engine.get_subscription("u1") is None
 
 
+@pytest.mark.parametrize("pro_first", [False, True])
 def test_polar_customer_state_maps_active_subscription_to_tier(
     monkeypatch: pytest.MonkeyPatch,
+    pro_first: bool,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Choose the higher of two current plans over HTTP in either provider order."""
     monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
     monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
     monkeypatch.setenv("POLAR_PRODUCT_PRO_YEARLY", "prod_pro_yearly")
-    monkeypatch.setenv("POLAR_API_BASE", "https://polar.test")
-
-    def fake_get(
-        url: str,
-        *,
-        headers: dict[str, str],
-        timeout: float,
-    ) -> httpx.Response:
-        assert url == "https://polar.test/v1/customers/external/user-1/state"
-        assert headers["Authorization"].startswith("Bearer ")
-        assert timeout == 10.0
-        return httpx.Response(
-            200,
-            json={
-                "id": "cust_1",
-                "active_subscriptions": [
-                    {
-                        "id": "sub_premium",
-                        "product_id": "prod_premium_monthly",
-                        "status": "active",
-                        "current_period_start": "2026-06-01T00:00:00Z",
-                        "current_period_end": "2026-07-01T00:00:00Z",
-                        "created_at": "2026-06-01T00:00:00Z",
-                        "canceled_at": None,
-                    },
-                    {
-                        "id": "sub_pro",
-                        "product_id": "prod_pro_yearly",
-                        "status": "active",
-                        "current_period_start": "2026-06-01T00:00:00Z",
-                        "current_period_end": "2027-06-01T00:00:00Z",
-                        "created_at": "2026-06-01T00:00:00Z",
-                        "canceled_at": None,
-                    },
-                ],
-            },
-            request=httpx.Request("GET", url),
+    start = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
+    premium = PolarState(
+        subscription_id="sub_premium",
+        product="prod_premium_monthly",
+        period_start=start.isoformat(),
+        period_end=start + timedelta(days=30),
+    )
+    pro = PolarState(
+        subscription_id="sub_pro",
+        product="prod_pro_yearly",
+        period_start=start.isoformat(),
+        period_end=start + timedelta(days=365),
+    )
+    first, second = (pro, premium) if pro_first else (premium, pro)
+    first.other_plans = (second,)
+    with membership_provider({"user-1": first}) as address:
+        monkeypatch.setenv("POLAR_API_BASE", address)
+        engine = SubscriptionBilling()
+        # Observe the timeout passed to the connection without delaying the response.
+        with caplog.at_level("DEBUG", logger="httpcore.connection"):
+            sub = engine.get_subscription("user-1")
+        assert first.last_read == ("/v1/customers/external/user-1/state", True)
+        assert any(
+            message.startswith("connect_tcp.started ") and "timeout=10.0" in message.split()
+            for message in caplog.messages
         )
-
-    monkeypatch.setattr(httpx, "get", fake_get)
-    engine = SubscriptionBilling()
-    sub = engine.get_subscription("user-1")
-
-    assert sub is not None
-    assert sub["subscription_id"] == "sub_pro"
-    assert sub["tier"] == "PRO"
-    assert sub["interval"] == "yearly"
-    assert engine.user_tier("user-1") == "PRO"
+        assert sub is not None
+        assert sub["subscription_id"] == "sub_pro"
+        assert sub["tier"] == "PRO"
+        assert sub["interval"] == "yearly"
+        assert sub["current_period_end"] == pro.period_end.isoformat()
+        assert engine.user_tier("user-1") == "PRO"
+        after = pro.period_end + timedelta(hours=1)
+        assert listening_policy(engine, "user-1", now=after).tier == "FREE"
 
 
 def test_polar_without_paid_subscription_falls_back_to_granted_access(
