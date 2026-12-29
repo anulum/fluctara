@@ -97,10 +97,10 @@ wheels = [
 
 [[packages]]
 name = "boto3"
-version = "1.45.9"
-sdist = { url = "https://files.pythonhosted.org/packages/48/13/e4bf18ed63950fc5a3b4093e887c0979d214405836e6b8d422d2ef5a5f93/boto3-1.45.9.tar.gz", upload-time = 2026-12-28T20:20:33Z, size = 113973, hashes = { sha256 = "01ab4eed3d280e3904c042db9e031f4cb40bfdd0d3d949bb8b69f454300dbef8" } }
+version = "1.45.10"
+sdist = { url = "https://files.pythonhosted.org/packages/56/f5/24b577748c22133a9d3d41aaf3469371463865d8936b80af39992e6b9603/boto3-1.45.10.tar.gz", upload-time = 2026-12-29T20:25:07Z, size = 113998, hashes = { sha256 = "0c9260b2338b9999ee5efcd6a5932198021f59e1981f6ea8b3c3fc62d6a5d5ce" } }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/36/4011342804c054e81ba301141873ddb4503c30fed0ad9b23260201989a1a/boto3-1.45.9-py3-none-any.whl", upload-time = 2026-12-28T20:20:30Z, size = 140983, hashes = { sha256 = "e812ebc9814cf9c651d0af598aca8e0ea391a1f6318e798e7deb37d895b8f25a" } },
+    { url = "https://files.pythonhosted.org/packages/f0/d4/041bf29700c6efc6e5a87976cd897a12e9115401c14a8212085d58c4dc57/boto3-1.45.10-py3-none-any.whl", upload-time = 2026-12-29T20:25:06Z, size = 140996, hashes = { sha256 = "03ee394fcb7d3afe7b3c77b4f107275f0794ec87ed0c238c1551b3dfcca330de" } },
 ]
 
 [[packages]]
@@ -113,10 +113,10 @@ wheels = [
 
 [[packages]]
 name = "botocore"
-version = "1.45.9"
-sdist = { url = "https://files.pythonhosted.org/packages/8f/68/cbab79a297c3d69d450ab69d14e92f839ded4a52602d3ef462b96e7ea763/botocore-1.45.9.tar.gz", upload-time = 2026-12-28T20:20:26Z, size = 18023026, hashes = { sha256 = "857414935cdea08675fce33a557246af2cacccb30e9f0017347ab8659ea39e0f" } }
+version = "1.45.10"
+sdist = { url = "https://files.pythonhosted.org/packages/d4/56/097072b339572c1cbc630dce2b4f28b19268a99980f05b5b097ab42054ec/botocore-1.45.10.tar.gz", upload-time = 2026-12-29T20:25:03Z, size = 18033884, hashes = { sha256 = "1e7842e370a9a7fa865b633148d457942d06668a175fdf0d93bbaf52bf92ab1f" } }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/d9/910d90b25bfa1aff6afe51ff1c8ab3e2b7c5d33f971fc571cececeb56312/botocore-1.45.9-py3-none-any.whl", upload-time = 2026-12-28T20:20:21Z, size = 17710292, hashes = { sha256 = "dba4c1df6fc3ee5e4f718332628146c87f1897877ddfcb733a9de0670ece6973" } },
+    { url = "https://files.pythonhosted.org/packages/31/6e/79166496fab2331d9e5fa06215fb2e09927eac1dd6c00e0451bdc1fa4966/botocore-1.45.10-py3-none-any.whl", upload-time = 2026-12-29T20:25:00Z, size = 17718951, hashes = { sha256 = "67dfd98caae4a7ded91be14dfb1c162e520b51e557e6e4a5d755d131bb758a39" } },
 ]
 
 [[packages]]
@@ -208,10 +208,10 @@ wheels = [
 
 [[packages]]
 name = "fastapi"
-version = "0.170.2"
-sdist = { url = "https://files.pythonhosted.org/packages/5a/66/59b0c868f11b4e0834aacd158c1657dbad58b61a5775589c2cb654c0b6b0/fastapi-0.170.2.tar.gz", upload-time = 2026-12-29T10:58:14Z, size = 582264, hashes = { sha256 = "fc899877963fd03556655e6cd7b470f232911b9d156c00c4cfed686858d58efa" } }
+version = "0.170.3"
+sdist = { url = "https://files.pythonhosted.org/packages/94/91/a3fd65972b31254ee279dc4c1c42d58444ea38deee46c0a23fc7caf108ef/fastapi-0.170.3.tar.gz", upload-time = 2026-12-29T15:49:28Z, size = 582865, hashes = { sha256 = "cf1487c3dd14e500d41cf15b3ffe0f926f31a167954941ebd3f4406f2a5c22c0" } }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/d4/8749b77b3432664d5b96e0104522d9dfa126babd569df5ed5f0ae001a0ac/fastapi-0.170.2-py3-none-any.whl", upload-time = 2026-12-29T10:58:13Z, size = 170436, hashes = { sha256 = "2ca4cbef1a1bcc0a948802a65b713d07edd2bc47c47fcca001cc8b7926738b15" } },
+    { url = "https://files.pythonhosted.org/packages/31/7d/52223defcf5d50a218e447a5b37088757c78f2d1baf417762e4efa39e365/fastapi-0.170.3-py3-none-any.whl", upload-time = 2026-12-29T15:49:27Z, size = 170545, hashes = { sha256 = "1bc7bfcd9fdc0eea8817a9e97b1eb4dddbe0fa0fd1518e6635eb38e2412655f9" } },
 ]
 
 [[packages]]

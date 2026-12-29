@@ -199,13 +199,13 @@ bleak==3.1.0 \
     --hash=sha256:3cb08e03039f6e477c276252540416b287d4e3de63a86732780ff93a2f6e73ef \
     --hash=sha256:e37fd30c4691c908d31c8b92ca55b92a22ab924a77c35579822c859042992145
     # via fluctara (pyproject.toml)
-boto3==1.45.9 \
-    --hash=sha256:01ab4eed3d280e3904c042db9e031f4cb40bfdd0d3d949bb8b69f454300dbef8 \
-    --hash=sha256:e812ebc9814cf9c651d0af598aca8e0ea391a1f6318e798e7deb37d895b8f25a
+boto3==1.45.10 \
+    --hash=sha256:03ee394fcb7d3afe7b3c77b4f107275f0794ec87ed0c238c1551b3dfcca330de \
+    --hash=sha256:0c9260b2338b9999ee5efcd6a5932198021f59e1981f6ea8b3c3fc62d6a5d5ce
     # via fluctara (pyproject.toml)
-botocore==1.45.9 \
-    --hash=sha256:857414935cdea08675fce33a557246af2cacccb30e9f0017347ab8659ea39e0f \
-    --hash=sha256:dba4c1df6fc3ee5e4f718332628146c87f1897877ddfcb733a9de0670ece6973
+botocore==1.45.10 \
+    --hash=sha256:1e7842e370a9a7fa865b633148d457942d06668a175fdf0d93bbaf52bf92ab1f \
+    --hash=sha256:67dfd98caae4a7ded91be14dfb1c162e520b51e557e6e4a5d755d131bb758a39
     # via
     #   boto3
     #   s3transfer
@@ -695,9 +695,9 @@ dbus-fast==5.2.0 \
     --hash=sha256:fc5845602cd734e01bcee84fc2ff08642987d95d42edb434d048103905d3173f \
     --hash=sha256:ff55fddbc7567cb39f10b5d7e9bed1f2b19c88fc1d18c86fa67ca06becfe8fe7
     # via bleak
-fastapi==0.170.2 \
-    --hash=sha256:2ca4cbef1a1bcc0a948802a65b713d07edd2bc47c47fcca001cc8b7926738b15 \
-    --hash=sha256:fc899877963fd03556655e6cd7b470f232911b9d156c00c4cfed686858d58efa
+fastapi==0.170.3 \
+    --hash=sha256:1bc7bfcd9fdc0eea8817a9e97b1eb4dddbe0fa0fd1518e6635eb38e2412655f9 \
+    --hash=sha256:cf1487c3dd14e500d41cf15b3ffe0f926f31a167954941ebd3f4406f2a5c22c0
     # via fluctara (pyproject.toml)
 frozenlist==1.8.0 \
     --hash=sha256:0325024fe97f94c41c08872db482cf8ac4800d80e79222c6b0b7b162d5b13686 \
