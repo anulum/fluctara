@@ -1,0 +1,26 @@
+error: No solution found when resolving dependencies
+  cause: Because psycopg-binary{implementation_name != 'pypy'}==3.3.4 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.4 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.4, we can conclude that psycopg[binary]==3.3.4 cannot be used. (1)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.5 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.5 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.5, we can conclude that psycopg[binary]==3.3.5 cannot be used.
+         And because we know from (1) that psycopg[binary]==3.3.4 cannot be used, we can conclude that psycopg[binary]>=3.3.4,<=3.3.5 cannot be used. (2)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.6 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.6 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.6, we can conclude that psycopg[binary]==3.3.6 cannot be used.
+         And because we know from (2) that psycopg[binary]>=3.3.4,<=3.3.5 cannot be used, we can conclude that psycopg[binary]>=3.3.4,<=3.3.6 cannot be used. (3)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.7 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.7 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.7, we can conclude that psycopg[binary]==3.3.7 cannot be used.
+         And because we know from (3) that psycopg[binary]>=3.3.4,<=3.3.6 cannot be used, we can conclude that psycopg[binary]>=3.3.4,<=3.3.7 cannot be used. (4)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.8 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.8 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.8, we can conclude that psycopg[binary]==3.3.8 cannot be used.
+         And because we know from (4) that psycopg[binary]>=3.3.4,<=3.3.7 cannot be used, we can conclude that psycopg[binary]>=3.3.4,<=3.3.8 cannot be used. (5)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.9 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.9 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.9, we can conclude that psycopg[binary]==3.3.9 cannot be used.
+         And because we know from (5) that psycopg[binary]>=3.3.4,<=3.3.8 cannot be used, we can conclude that psycopg[binary]>=3.3.4,<=3.3.9 cannot be used. (6)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.10 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]==3.3.10 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.10, we can conclude that psycopg[binary]==3.3.10 cannot be used.
+         And because we know from (6) that psycopg[binary]>=3.3.4,<=3.3.9 cannot be used, we can conclude that psycopg[binary]>=3.3.4,<=3.3.10 cannot be used. (7)
+
+         Because psycopg-binary{implementation_name != 'pypy'}==3.3.11 has no wheels with a matching Python ABI tag (e.g., `cp316`) and psycopg[binary]>=3.3.11 depends on psycopg-binary{implementation_name != 'pypy'}==3.3.11, we can conclude that psycopg[binary]>=3.3.11 cannot be used.
+         And because we know from (7) that psycopg[binary]>=3.3.4,<=3.3.10 cannot be used, we can conclude that psycopg[binary]>=3.3.4 cannot be used.
+         And because fluctara depends on psycopg[binary]>=3.3.4, we can conclude that your requirements are unsatisfiable.
+
+hint: You require CPython 3.16 (`cp316`), but we only found wheels for `psycopg-binary` (v3.3.4) with the following Python ABI tags: `cp310`, `cp311`, `cp312`, `cp313`, `cp314`

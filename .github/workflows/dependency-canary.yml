@@ -48,7 +48,18 @@ jobs:
         env:
           LANE: ${{ matrix.lane }}
           COMPATIBILITY_OUTPUT: ${{ runner.temp }}/fluctara-compatibility
-        run: bash tools/run_python_compatibility.sh "$LANE" "$(command -v python)" "$COMPATIBILITY_OUTPUT"
+        # Exit code 75 means that wheels for a prerelease are not published yet. The run
+        # then says "not tested" in a warning and in its summary. Any other failure stays red.
+        run: |
+          result=0
+          bash tools/run_python_compatibility.sh "$LANE" "$(command -v python)" "$COMPATIBILITY_OUTPUT" || result=$?
+          if [[ "$result" -eq 75 ]]; then
+            reason=$(<"$COMPATIBILITY_OUTPUT/not-tested.txt")
+            printf '::warning title=Not tested (%s)::%s\n' "$LANE" "$reason"
+            printf '## Not tested: %s\n\n%s\n' "$LANE" "$reason" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$result"
       - name: Retain the interpreter and dependency resolution
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -57,4 +68,5 @@ jobs:
           path: |
             ${{ runner.temp }}/fluctara-compatibility/environment.txt
             ${{ runner.temp }}/fluctara-compatibility/requirements.txt
+            ${{ runner.temp }}/fluctara-compatibility/resolution.txt
           retention-days: 14

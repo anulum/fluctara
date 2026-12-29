@@ -56,9 +56,22 @@ if [[ "$lane" == stable ]]; then
     cp -- "pylock.ci-py${minor/.}.toml" "$lock"
   fi
 else
+  resolved=0
   uv pip compile pyproject.toml --python "$python" --resolution "$strategy" \
     --prerelease if-necessary "${profile[@]}" \
-    --generate-hashes --quiet --output-file "$lock"
+    --generate-hashes --quiet --output-file "$lock" 2> "$output/resolution.txt" || resolved=$?
+  cat -- "$output/resolution.txt" >&2
+  if [[ "$resolved" -ne 0 ]]; then
+    # Only a prerelease may wait for wheels. Exit code 75 says "not tested", never "passed".
+    abi=$("$python" -I -c 'import sys; print(f"cp{sys.version_info.major}{sys.version_info.minor}")')
+    if [[ "$lane" == prerelease ]] \
+      && "$python" -I tools/prerelease_wheel_gap.py "$output/resolution.txt" "$abi" \
+        > "$output/not-tested.txt"; then
+      printf 'Not tested: %s\n' "$(<"$output/not-tested.txt")"
+      exit 75
+    fi
+    exit "$resolved"
+  fi
 fi
 uv venv --python "$python" "$output/runtime"
 uv pip sync --python "$env_python" --require-hashes "$lock"

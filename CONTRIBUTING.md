@@ -251,6 +251,8 @@ lane uses the minimal install because the PostgreSQL binary extra lacks a
 compatible wheel. The public Dependency Canary runs Tuesdays at 05:37 UTC
 and supports manual dispatch. It resolves the latest compatible dependencies
 and reports the separate CPython 3.16 alpha results.
+While a dependency has no wheel for the alpha, that lane ends with a warning
+that says "Not tested" and names the project. Every other failure is red.
 
 Replay a lane with uv 0.14.0 and the Python interpreter listed in the workflow.
 The stable, free-threaded and ARM64 lanes also require Rust 1.100.1.
