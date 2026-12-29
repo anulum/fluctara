@@ -2,6 +2,18 @@
 
 Fluctara requires Python 3.14+ and optionally a Rust toolchain for the native computation extension.
 
+## Supported platforms
+
+| System | Processor | CPython |
+|--------|-----------|---------|
+| Linux with glibc 2.39 or newer | x86-64 | 3.14, 3.14 free-threaded, 3.15 |
+| Linux with glibc 2.39 or newer | ARM64 | 3.14, 3.14 free-threaded, 3.15 |
+
+The release build makes a wheel of the native extension for each of these
+combinations, installs it and tests it. No other system is tested, macOS and
+Windows included. There the Python package may work, and the native extension has
+to be built from source.
+
 ## Minimal Install (Python Only)
 
 ``` bash
@@ -68,10 +80,8 @@ The extension is imported automatically when available; the system degrades grac
 The `fluctara` application wheel provides the Python SDK and CLI. The
 `fluctara-python` wheel provides the compiled `fluctara_engine` module.
 
-For the native extension, choose a wheel that matches your Linux
-architecture and CPython ABI. The release build matrix covers Linux x86-64
-and ARM64 with glibc 2.39 or newer, stable CPython 3.14 and 3.15 and
-free-threaded CPython 3.14.
+For the native extension, choose the wheel that matches your processor and
+CPython ABI among the [supported platforms](#supported-platforms).
 
 ## Verify the API server
 

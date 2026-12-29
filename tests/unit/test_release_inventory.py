@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import tomllib
 from pathlib import Path
@@ -81,3 +82,30 @@ def test_reject_damaged_workspace(tmp_path: Path, change: str, reason: str) -> N
     path.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(ValueError, match=reason):
         inventory("api", TAG, tmp_path, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        "docs/manual/getting-started/installation.md",
+        "docs/sphinx/getting-started/installation.rst",
+    ],
+)
+def test_the_installation_guides_name_the_platforms_of_the_native_wheels(guide: str) -> None:
+    """A wheel that joins or leaves the release changes the list of supported platforms."""
+    comparison = (ROOT / "tools/compare_release_builds.sh").read_text("utf-8")
+    [targets] = re.findall(r"^for target in (.*); do$", comparison, re.MULTILINE)
+    [abis] = re.findall(r"^ *for abi in (.*); do$", comparison, re.MULTILINE)
+    [glibc] = re.findall(r"manylinux_(\d+_\d+)_", comparison)
+    pythons = [
+        re.sub(r"cp3(\d+)(t?)", lambda tag: f"3.{tag[1]}{' free-threaded' * bool(tag[2])}", abi)
+        for abi in re.findall(r"-(cp\d+t?)", abis)
+    ]
+    processors = {"x86_64": "x86-64", "aarch64": "ARM64"}
+    expected = {
+        (glibc.replace("_", "."), processors[machine], ", ".join(pythons))
+        for machine in re.findall(r"native-(\w+)", targets)
+    }
+    row = r"Linux with glibc (\S+) or newer\W+([\w-]+)\W+(3\.[^\n|]*\w)"
+    assert len(expected) == 2
+    assert set(re.findall(row, (ROOT / guide).read_text("utf-8"))) == expected
