@@ -60,6 +60,16 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
        entered until it is handled, so the erasure after a withdrawal waits for
        it.
 
+HEAD Requests
+-------------
+
+A route answers ``HEAD`` only when it declares it. ``refuse_undeclared_head``
+(``src/fluctara/api/v1/head_requests.py``) runs before the plan check of every
+API route and answers any other ``HEAD`` request with status 405 and the
+declared methods in ``Allow``. FastAPI 0.170 and later would otherwise run the
+``GET`` function of the route, and the plan check, which knows a paid route by
+its method, would let it pass.
+
 Validation-Error Responses
 --------------------------
 

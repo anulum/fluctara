@@ -654,12 +654,14 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Dispatch probes before scanning or building unrelated application routers.
     app.include_router(probe_router(redis_configured=bool(cfg.redis_url)))
 
+    from fluctara.api.v1.head_requests import refuse_undeclared_head
     from fluctara.api.v1.plan_access import require_plan
 
-    # Every route asks the table of paid routes; a route outside it runs on every plan.
-    plan_check = [Depends(require_plan)]
+    # Every route asks the table of paid routes; a route outside it runs on every plan. The table
+    # knows a route by its method, so a HEAD request that no route declares is refused first.
+    route_checks = [Depends(refuse_undeclared_head), Depends(require_plan)]
     for lazy in ROUTERS + WS_ROUTERS:
-        app.include_router(lazy.load(), dependencies=plan_check)
+        app.include_router(lazy.load(), dependencies=route_checks)
 
     if metrics is not None:
         from fluctara.telemetry import refresh_runtime_metrics

@@ -312,3 +312,15 @@ def test_the_vault_names_the_first_download_of_each_file(recovery: RecoveryHarne
     page = shown()
     assert page.count("Not downloaded yet") == files - 1
     assert f"First download {NOW:%Y-%m-%d %H:%M} UTC" in page
+
+
+def test_a_head_request_does_not_spend_the_emailed_link(recovery: RecoveryHarness) -> None:
+    """A mail scanner that asks for the headers of the link leaves it to the buyer."""
+    _paid_session(recovery.purchase)
+    recovery.client.post(RECOVERY_PATH, data={"email": "buyer@example.com"})
+    link = "/api/v1/public-purchases/access-link/" + _mail_token(recovery.purchase)
+    assert recovery.client.head(link).status_code == 401
+    assert SESSION_COOKIE not in recovery.client.cookies
+    opened = recovery.client.get(link)
+    assert opened.status_code == 200
+    assert "Your programme is ready" in opened.text
