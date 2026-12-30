@@ -935,6 +935,30 @@ def test_socket_without_a_send_method_fails_its_first_frame_and_is_evicted() -> 
     assert refused is False
 
 
+def test_a_sender_of_json_objects_gets_the_decoded_frames_in_order() -> None:
+    """The mailbox decodes its frames for a sender that offers only ``send_json``."""
+    received: list[dict[str, object]] = []
+
+    class _ObjectQueue:
+        async def send_json(self, data: dict[str, object]) -> None:
+            received.append(data)
+
+    async def _exercise() -> None:
+        mailbox = ClientMailbox(_ObjectQueue(), on_dead=lambda: None)
+        assert mailbox.enqueue_text('{"type":"chat","text":"\u010daj"}')
+        mailbox.send_direct({"type": "room_created", "room_id": "r-json"})
+        mailbox.start()
+        while len(received) < 2:
+            await asyncio.sleep(0)
+        await mailbox.close()
+
+    asyncio.run(asyncio.wait_for(_exercise(), 120))
+    assert received == [
+        {"type": "room_created", "room_id": "r-json"},
+        {"type": "chat", "text": "\u010daj"},
+    ]
+
+
 def test_send_direct_priority_lane_survives_broadcast_flood() -> None:
     """Direct control replies are never dropped even when the broadcast queue overflows."""
     delivered: list[str] = []
