@@ -283,8 +283,8 @@ def inverse_a_weighting(frequencies: Signal) -> Signal:
     ra = (12194.0**2 * f**4) / (
         (f**2 + 20.6**2) * np.sqrt((f**2 + 107.7**2) * (f**2 + 737.9**2)) * (f**2 + 12194.0**2)
     )
-    gains = ra.max() / ra
-    return np.where(frequencies < 20.0, 0.0, gains)
+    gains: Signal = np.where(frequencies < 20.0, 0.0, ra.max() / ra)
+    return gains
 
 
 class GreyNoise:
@@ -506,7 +506,8 @@ def scratching_layer(seed: np.random.SeedSequence, sample_rate: int, intensity: 
         """Render the scratching block."""
         t = sample_indices(start, stop) / sample_rate
         movement = 0.3 + 0.7 * (np.sin(_TAU * 2.0 * t) > 0)
-        return noise(start, stop) * movement * intensity * 0.3
+        block: Signal = noise(start, stop) * movement * intensity * 0.3
+        return block
 
     return layer
 

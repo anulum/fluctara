@@ -192,7 +192,8 @@ def body_waveform(waveform: Waveform, carrier_hz: float, modulation_hz: float, t
         )
     else:
         shape = np.sin(2.0 * np.pi * cycles)
-    return shape * 0.5 * (1.0 + np.sin(2.0 * np.pi * modulation_hz * t))
+    body: Signal = shape * 0.5 * (1.0 + np.sin(2.0 * np.pi * modulation_hz * t))
+    return body
 
 
 def ultrasonic_waveform(ultrasonic_hz: float, modulation_hz: float, t: Signal) -> Signal:

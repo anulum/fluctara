@@ -433,7 +433,7 @@ def rle_pixels(ds: Any, frames: int, bits: int) -> np.ndarray:
                 pixels[index] <<= 8
                 pixels[index] |= plane
         pos += 8 + len(frame)
-    if pos != len(data) or (bits == 1 and pixels.max() > 1):
+    if pos != len(data) or (bits == 1 and int(pixels.max()) > 1):
         raise ValueError("Unexpected DICOM RLE data or nonbinary values")
     return pixels
 

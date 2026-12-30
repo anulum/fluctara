@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -269,7 +270,8 @@ def _normalize_to_amplitude(
     peak = float(np.max(np.abs(samples))) if samples.size else 0.0
     if peak <= 0.0:
         return samples.astype(np.float32)
-    return (samples * (amp / peak)).astype(np.float32)
+    scaled: npt.NDArray[np.float32] = (samples * (amp / peak)).astype(np.float32)
+    return scaled
 
 
 def engine_class(name: str) -> Any | None:
@@ -921,7 +923,7 @@ class AudioSynthesizer:
 
     def environmental_mix(
         self,
-        carrier_channels: list[npt.NDArray[np.floating[Any]]],
+        carrier_channels: Sequence[npt.NDArray[np.floating[Any]]],
         params: EnvironmentalMixParams,
         *,
         sample_budget: int = 2_000_000,
@@ -1014,7 +1016,7 @@ class AudioSynthesizer:
 
     def granular_environmental_mix(
         self,
-        carrier_channels: list[npt.NDArray[np.floating[Any]]],
+        carrier_channels: Sequence[npt.NDArray[np.floating[Any]]],
         params: EnvironmentalMixParams,
         *,
         library_manifest_json: str,
@@ -1028,7 +1030,7 @@ class AudioSynthesizer:
 
         Parameters
         ----------
-        carrier_channels : list[npt.NDArray[np.floating[Any]]]
+        carrier_channels : Sequence[npt.NDArray[np.floating[Any]]]
             Planar finite float arrays of equal length.
         params : EnvironmentalMixParams
             Environmental mix configuration whose source declares granular parameters

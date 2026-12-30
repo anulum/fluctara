@@ -595,7 +595,8 @@ def encode_mono_wav(
         raise RequestRefusal("sample_rate_hz must be in 8000..=192000")
     if bit_depth == 16:
         audio_format = 1
-        data = np.clip(pcm * 32767.0, -32768.0, 32767.0).astype("<i2").tobytes()
+        whole: npt.NDArray[np.float32] = np.clip(pcm * 32767.0, -32768.0, 32767.0)
+        data = whole.astype("<i2").tobytes()
     elif bit_depth == 24:
         audio_format = 1
         quantized = np.clip(pcm * 8_388_607.0, -8_388_608.0, 8_388_607.0).astype(np.int32)

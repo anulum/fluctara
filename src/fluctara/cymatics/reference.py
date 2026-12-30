@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 import numpy as np
 
 from fluctara.constants import SPEED_OF_SOUND_AIR_M_S
@@ -49,7 +47,8 @@ def chladni_grid(resolution: int, m: int, n: int, frequency: float) -> list[floa
     peak = float(np.max(np.abs(field)))
     if peak > 0:
         field /= peak
-    return cast(list[float], field.ravel().tolist())
+    values: list[float] = field.ravel().tolist()
+    return values
 
 
 def faraday_grid(resolution: int, frequency: float, damping: float) -> list[float]:
@@ -84,7 +83,8 @@ def faraday_grid(resolution: int, frequency: float, damping: float) -> list[floa
     radial = j0(2.0 * np.pi * req.frequency * 10.0 * radius / SPEED_OF_SOUND_AIR_M_S)
     radial *= np.exp(-req.viscosity * radius)
     field = np.outer(np.cos(3.0 * theta), radial)
-    return cast(list[float], field.ravel().tolist())
+    values: list[float] = field.ravel().tolist()
+    return values
 
 
 def lissajous_points(

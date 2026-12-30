@@ -241,8 +241,9 @@ def _integrated_loudness_from_power(power: FloatArray, sample_rate_hz: int) -> f
 def _loudness_range_from_power(power: FloatArray, sample_rate_hz: int) -> float | None:
     """Measure the spread between the 10th and 95th percentiles of gated short-term loudness."""
     energies = _window_energies(power, round(3.0 * sample_rate_hz), round(0.1 * sample_rate_hz))
-    levels = np.array(
-        [level for energy in energies if (level := _loudness(float(energy))) is not None]
+    levels: FloatArray = np.array(
+        [level for energy in energies if (level := _loudness(float(energy))) is not None],
+        dtype=np.float64,
     )
     absolute = levels[levels >= -70.0]
     if not absolute.size:

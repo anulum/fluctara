@@ -506,12 +506,10 @@ def coverage(pair: FieldPair, angle: float, *, limit: float = 0.035) -> np.ndarr
     angle advances, because the figure moves rather than pulses.
     """
     value = pair.mix(angle)
-    visible: np.ndarray
     if pair.style is Style.BANDS:
-        visible = np.clip((value + BAND_EDGE) / (2.0 * BAND_EDGE), 0.0, 1.0)
+        share = np.clip((value + BAND_EDGE) / (2.0 * BAND_EDGE), 0.0, 1.0)
     else:
         magnitude = np.abs(value)
-        visible = np.where(magnitude < limit, 1.0 - magnitude / limit, 0.0)
-    if pair.support is None:
-        return visible
-    return np.where(pair.support, visible, 0.0)
+        share = np.where(magnitude < limit, 1.0 - magnitude / limit, 0.0)
+    visible: np.ndarray = share if pair.support is None else np.where(pair.support, share, 0.0)
+    return visible

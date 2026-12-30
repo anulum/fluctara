@@ -170,7 +170,8 @@ def cut(points: Points, faces: Faces, level: float) -> list[Outline]:
     """
     below = points[:, 1] >= level
     edges = np.stack([faces, np.roll(faces, -1, axis=1)], axis=2)
-    crossed = np.sort(edges[below[edges[:, :, 0]] != below[edges[:, :, 1]]], axis=1)
+    first, second = below[edges[:, :, 0]], below[edges[:, :, 1]]
+    crossed = np.sort(edges[first != second], axis=1)
     places, links = np.unique(crossed, axis=0, return_inverse=True)
     one, other = points[places[:, 0]], points[places[:, 1]]
     share = (level - one[:, 1]) / (other[:, 1] - one[:, 1])

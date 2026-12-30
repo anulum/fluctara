@@ -382,7 +382,8 @@ def test_events_are_rendered_only_where_blocks_reach_them() -> None:
     def ramp(index: int) -> npt.NDArray[np.float64]:
         """Return event ``index``'s ramp and record the call."""
         calls.append(index)
-        return np.arange(1.0, 7.0) * (index + 1)
+        samples: npt.NDArray[np.float64] = np.arange(1.0, 7.0) * (index + 1)
+        return samples
 
     events = EventTrain(
         np.array([0, 5, 16], dtype=np.int64), np.array([6, 6, 6], dtype=np.int64), ramp
