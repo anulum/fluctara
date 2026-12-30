@@ -25,7 +25,6 @@ import textwrap
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -38,9 +37,11 @@ import fluctara.ws.group_session as ws_group
 from fluctara.api.v1.registry import ROUTERS
 from fluctara.db.deps import get_db
 from fluctara.db.engine import sqlite_url_for_path
+from fluctara.db.models import Base
 from fluctara.ops.service_health import database_state, service_health
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.asgi_websocket_support import json_socket
 from tests.request_cost_support import request_cost
 
 #: How long a request waits for a slot of the pool. The tests hold the slots on purpose, so
@@ -333,66 +334,27 @@ async def test_group_session_create_does_not_block_health_when_pool_is_held(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A room creation that waits for the only slot of the pool does not hold the event loop."""
-    import asyncio
-    from typing import cast
-
-    from fastapi import WebSocket
-    from starlette.websockets import WebSocketDisconnect
-
-    from fluctara.db import engine as engine_mod
-    from fluctara.db.models import Base
-    from fluctara.ws import group_session as gs_mod
-
-    db_file = tmp_path / "ws_pool_starve.db"
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "1")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
     monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", str(POOL_WAIT_S))
-    engine_mod.init_db(sqlite_url_for_path(db_file))
+    engine_mod.init_db(sqlite_url_for_path(tmp_path / "ws_pool_starve.db"))
     Base.metadata.create_all(engine_mod.get_engine())
+    app = create_app()
 
-    # Hold the sole pool connection on the test side until the event loop gives it back.
-    held = engine_mod.get_engine().connect()
-    sent: list[dict[str, object]] = []
-    inbox: asyncio.Queue[dict[str, object] | None] = asyncio.Queue()
-    await inbox.put({"action": "create", "protocol_id": "alpha_relaxation"})
-    await inbox.put(None)
-
-    class _FakeWS:
-        query_params: dict[str, str] = {}
-        headers: dict[str, str] = {}
-        cookies: dict[str, str] = {}
-        # A Starlette socket exposes its application; this one has no metrics registry.
-        app = SimpleNamespace(state=SimpleNamespace())
-
-        async def accept(self) -> None:
-            return None
-
-        async def receive_json(self) -> dict[str, object]:
-            item = await inbox.get()
-            if item is None:
-                raise WebSocketDisconnect()
-            return item
-
-        async def send_json(self, data: dict[str, object]) -> None:
-            sent.append(data)
-
-    monkeypatch.setattr(gs_mod, "authenticate_ws", _async_return("ws-pool-user"))
-    ws_task = asyncio.create_task(gs_mod.group_session_stream(cast(WebSocket, _FakeWS())))
-    # Only this loop gives the slot back. A creation that waited for it on the loop would
-    # stop the loop, give up after the pool's own limit and never report a room.
-    await asyncio.sleep(0.25)
-    assert not any(msg.get("type") == "room_created" for msg in sent)
-    held.close()
-    await ws_task
-
-    assert any(msg.get("type") == "room_created" for msg in sent)
-
-
-def _async_return(value: str) -> Any:
-    async def _inner(*_args: object, **_kwargs: object) -> str:
-        return value
-
-    return _inner
+    async with (
+        json_socket(app, "ws-pool-host", ws_group.GROUP_SESSION_PATH) as host,
+        json_socket(app, "ws-pool-other", ws_group.GROUP_SESSION_PATH) as other,
+    ):
+        # The test holds the sole connection until this loop gives it back.
+        with engine_mod.get_engine().connect():
+            await host.send({"action": "create", "protocol_id": "alpha_relaxation"})
+            for count in range(3):
+                await other.send({"action": "ping", "t0": count})
+                pong = await other.receive()
+                assert isinstance(pong, dict) and pong["type"] == "pong"
+            assert host.outbound.empty()
+        created = await host.receive()
+        assert isinstance(created, dict) and created["type"] == "room_created"
 
 
 def test_ws_group_create_feeling_and_rest_checkin_run_zero_sql_on_event_loop(
