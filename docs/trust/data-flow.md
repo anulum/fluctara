@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Data flow
+-->
+
 # Fluctara Data Flow
 
 Where data enters, moves, rests, and leaves the backend. Companion to
@@ -15,6 +25,7 @@ graph LR
         N[Caddy + TLS<br/>automatic ACME]
         subgraph "FastAPI (uvicorn, non-root)"
             MW[Middleware stack<br/>RequestID → AccessLog → CORS →<br/>RateLimiter(auth) → Auth(JWT) →<br/>QuotaManager → InputValidator(1MiB) →<br/>SecurityHeaders(HSTS) → FrontendCompat]
+            V[Tracker notice verification]
             H[Per-handler identity<br/>Depends(get_current_user_id)]
             E[Domain engines<br/>37 ORM-backed + in-memory compat]
             R[Rust FFI<br/>fluctara-python via maturin]
@@ -24,7 +35,7 @@ graph LR
         ENVF[/etc/fluctara/fluctara.env<br/>root-only secrets/]
     end
 
-    subgraph Egress
+    subgraph "External services"
         SMTP[WebHouse SMTP<br/>gated, evidence-required]
         STR[Stripe<br/>billing]
         DEV[Device clouds<br/>Google Health · Oura · WHOOP · Withings · Polar<br/>off until the operator configures one]
@@ -32,13 +43,16 @@ graph LR
     end
 
     U -->|HTTPS + Bearer JWT| N --> MW --> H --> E
+    MW -->|Tracker notice| V -->|Request a new scan| E
     T -->|HTTPS + HMAC| N
     E <--> DB
     E --> R
     DB --> BK
     E -->|outbox drain, systemd timer| SMTP
     E --> STR
-    E <--> DEV
+    E -->|Reading request| DEV
+    DEV -->|Saved readings| E
+    DEV -->|Tracker notices| N
     SW --> E
 ```
 
@@ -53,8 +67,8 @@ graph LR
 | Oura and WHOOP notices | HMAC-SHA256 over timestamp and body, at most five minutes old | machine-to-machine; a notice only asks for a new import |
 | Withings notices | a secret in the callback address, one per connection; Withings does not sign the body | machine-to-machine; a notice only asks for a new import |
 | Polar notices | HMAC-SHA256 over the body; before the signing key is installed only the set-up PING is answered | machine-to-machine; a notice only asks for a new import |
-| OAuth callbacks (Google Health, Oura, WHOOP, Withings, Polar) | the signed-in account posts the code with a one-use state | tokens are sealed; answers 501 until the operator configures the provider |
-| OAuth callbacks (other wearables, Huawei) | refused with 501 — no provider `code` exchange is integrated | no token is created or stored |
+| Tracker callbacks (Google Health, Oura, WHOOP, Withings, Polar) | The signed-in user submits a code and a single-use state for their account. | The server checks the import permission. A missing provider configuration returns 501. |
+| Legacy wearable callbacks | The compatibility routes refuse the exchange with 501. | These routes create no token. |
 
 ## Data at rest
 
@@ -63,7 +77,8 @@ graph LR
 | SQLite (`/var/lib/fluctara`) | accounts, ORM engine state, durable mail outbox | filesystem perms (service user); stores with health data seal their records with AES-256-GCM ([database architecture](../manual/architecture/database.md)); host FDE not assumed — single-tenant host |
 | Backups (`/var/backups/anulum`, `/var/backups/fluctara`) | host dump snapshots (scheduled dump paused; taken manually before risky deploys), mail-readiness evidence | root-managed |
 | **In-process dicts (compat modules)** | mock-PHI-shaped demo/clinical state | **NONE — gap G1 in the threat model; not for real patient data** |
-| `/etc/fluctara/fluctara.env` | JWT secret, SMTP, Stripe, Terra secrets | root-only, never in repo |
+| Tracker storage | Linked account credentials, import position, observations and digests of deleted source records | The server seals these records under the account. The database does not hold the encryption key. |
+| `/etc/fluctara/fluctara.env` | JWT secret, SMTP, Stripe, Terra and configured tracker application secrets | Only the host administrator can read the file. |
 
 ## Egress
 
@@ -71,9 +86,35 @@ graph LR
 | --- | --- | --- |
 | WebHouse SMTP | transactional mail from role mailboxes | durable outbox → oneshot drain; REAL send requires seed-send evidence + role-mailbox inventory + legal review in a passing `fluctara ops mail-readiness` report; until then deterministic `sink:` records, zero network |
 | Stripe | checkout/webhook billing events | live mode only with SDK + keys present; demo fallback otherwise |
-| Google Health, Oura, WHOOP, Withings, Polar | access token, requested data types and, where the provider accepts one, the time range; for Withings also the callback address of the notices; for Polar a random member identifier; no reading is sent | operator configuration, an active consent and an account that linked itself; otherwise zero network |
-| Other device clouds (Terra, Dexcom, LibreLink, Garmin/…) | none — no client is wired; provider operations answer 501 | nothing leaves the box |
+| Google Health, Oura, WHOOP, Withings, Polar | The selected provider receives its credentials, the requested data types and any supported time range. Withings receives a callback address. Polar receives a random member identifier. | A reading request needs a configured provider, a linked account and its current import permission. The server sends no readings back. |
+| Other device clouds (including Terra, Dexcom, Garmin and Huawei) | The tracker has no outbound import for these providers. | The separate Terra webhook accepts incoming notices. |
 | NOAA SWPC / USGS | none (read-only collectors IN) | public data sources |
+
+## Saved tracker readings
+
+The account holder chooses the source and observation types, then signs in
+with the provider. The server binds the connection to that permission.
+A change notice can request another scan. The next authenticated sync
+checks the original permission before importing observations. The notice
+itself cannot add or erase a reading.
+
+A late upload can change a completed hour in Google Health. A sync under
+the original permission updates the average heart rate for that UTC hour
+in place. If the user deleted the reading, the tracker recognises its
+source record and skips it.
+
+| User action | Effect |
+| --- | --- |
+| Withdraw an import permission | Stop imports under that permission. Keep earlier readings. |
+| Disconnect | Remove local access first. Then request revocation or deregistration where supported. Withings users also unlink the app at Withings. |
+| Delete an imported reading | Remove that reading and retain a sealed digest of its source key to prevent reimport. |
+| Erase the account | Remove the account’s imported readings, connection records, pending notices and deletion digests. |
+
+Remote cleanup can require a provider request even after permission ends.
+For example, a disconnect can renew an expired access token solely to
+revoke access or cancel notices. The server does not save the replacement
+token for another sync. See the [tracker API](../manual/api/wellness-tracker.md)
+for provider-specific steps.
 
 ## Client-local opt-in acoustic breath sensing (`/breathe`)
 
@@ -89,13 +130,13 @@ sensor (`public/breath-mic-worklet.js` + `src/lib/sensors/acoustic-breath.ts`):
 | Derived telemetry & SensorBus boundary | Only scalar derived measurements (`respiration.phase`, `respiration.rate`, periodicity SNR, quality annotations) are emitted as canonical `fluctara.frame.v1` `SignalFrame` records (`privacy_class: "health"`, `uncertainty_ns: 25_000_000`) onto the in-browser `LocalAcousticBreathBus` consumed by `/breathe`. Trust is strictly capped at `tier2_macro_control` (bounded ±15% opt-in macro pacer cadence) or `tier3_observational` (on low SNR, silence, or clipping) and never escalates to Tier-1 sub-cycle phase locking. Any future remote transport requires explicit caller-supplied `AuthorizationReference` objects matching `schemas/fluctara.frame.v1.schema.json`. |
 | Stop, navigation & error teardown | One `AbortSignal`-backed lifetime governs `getUserMedia`, `AudioContext` creation/resume, module integrity verification, and `addModule`. Clicking Stop, cancelling startup, navigating off `/breathe`, or hitting any startup error immediately stops every `MediaStreamTrack` (`readyState === "ended"`), closes the `AudioContext`, and clears the local bus consumer. |
 
-## What never leaves the box
+## Local data and credentials
 
-JWT secret and all other credentials (env-only), SQLite files (except into
-local backups), the Rust engine internals, and raw client
-microphone PCM from the local acoustic breath AudioWorklet (never leaves the
-browser). A push publishes the website only; it carries no OpenAPI schema and no
-user data (gap G2).
+The server keeps its JWT signing secret and database encryption key local.
+Only local backups receive copies of the database files. The Rust engine
+runs on the server. The browser keeps raw microphone audio on the device.
+Publishing the website includes neither an OpenAPI schema nor any user
+records (see G2 in the [threat model](threat-model.md)).
 
-The OAuth tokens of a linked device cloud are stored sealed. They and the client
-secret of that provider go only to the provider itself.
+The server sends each provider’s tokens only to that provider.
+It stores the account tokens separately from the operator’s application secrets.

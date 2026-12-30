@@ -1,10 +1,20 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Record of processing activities
+-->
+
 # Verzeichnis der Bearbeitungstätigkeiten / Record of Processing Activities
 
 **Controller:** Miroslav Šotek, ANULUM / Fortis Studio, Marbach SG, Switzerland
 **Contact:** protoscience@anulum.li
 **Platform:** Fluctara (app.fluctara.com / api.fluctara.com)
 **Created:** 2026-04-04
-**Last Updated:** 2026-11-18
+**Last Updated:** 2026-12-30
 
 Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 
@@ -39,16 +49,25 @@ Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 
 ## 3. Wearable Device Integration
 
+This entry covers the [tracker’s saved readings](docs/manual/api/wellness-tracker.md).
+Live feedback uses a separate input path. The [privacy policy](docs/site/privacy-policy.html)
+describes the choices available to people who link a health account.
+
 | Field | Value |
-|-------|-------|
-| **Purpose** | Receive biometric data from wearable devices for real-time feedback |
-| **Data categories** | Heart rate, HRV, sleep data, activity data (varies by provider) |
-| **Data subjects** | Users who connect wearable devices via OAuth |
-| **Legal basis** | Explicit consent (OAuth authorisation) |
-| **Retention** | Duration of account or until device disconnected |
-| **Recipients** | Data received FROM providers (Fitbit/Google, Oura, Garmin, Polar, Withings, WHOOP, Huawei, Samsung, Terra). We do not send user data TO them. |
-| **Transfer abroad** | Provider APIs may be in USA — covered by Swiss-US DPF |
-| **Technical measures** | OAuth tokens, HTTPS, minimal data scope |
+| --- | --- |
+| **Purpose** | Import selected readings from a linked account for personal tracking and trends. |
+| **Data categories** | Linked account identifier, access credentials, import permission and selected observations, such as heart rate, heart rate variability, sleep, steps, exercise, breathing rate or weight. |
+| **Data subjects** | People who link Google Health, Oura, WHOOP, Withings or Polar to their tracker. |
+| **Legal basis** | Explicit consent. The user selects the source and observation types in Fluctara and separately authorises access at the provider. |
+| **Retention** | Withdrawal stops imports under that permission. Disconnect removes local access. Earlier readings remain until the user deletes them or erases the account. The tracker keeps a sealed digest of each deleted reading’s source key until account erasure to prevent reimport. |
+| **Recipients** | The selected provider receives the credentials it issued, the requested data types and any supported date range. Withings receives the callback address and Polar a random member identifier. The tracker sends no readings back. |
+| **Transfer abroad** | Processing locations depend on the provider. This record does not establish a transfer mechanism for any particular recipient. See the [FDPIC guidance on international transfers](https://www.edoeb.admin.ch/en/cross-border-transfer-of-personal-data). |
+| **Technical measures** | HTTPS, account-bound authorisation, a separate check of the import permission and encrypted storage of account credentials and readings. |
+
+Polar offers one permission for the whole account. The tracker requests
+sleep and exercise records and retains the selected readings. Withings
+users also need to unlink the app at Withings to revoke remote access.
+See the [data flow](docs/trust/data-flow.md) for notices and deletion.
 
 ## 4. Entrainment Sessions
 

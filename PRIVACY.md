@@ -1,7 +1,17 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Privacy summary
+-->
+
 # Privacy Policy — Fluctara
 
 **Effective date:** 2026-04-04
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-30
 
 The [published policy](https://fluctara.com/privacy-policy.html) gives the details, among them the
 retention of each kind of record. This file is a short form for readers of the repository. Where the
@@ -21,6 +31,21 @@ protoscience@anulum.li
 | **Session telemetry** | EVS scores, protocol parameters, timestamps | Entrainment optimisation, recommendations | Until account deletion |
 | **Biometric** | Heart rate (BPM), HRV (RMSSD), EEG band power | Closed-loop entrainment, research analytics | Until account deletion or consent withdrawal |
 | **Device identifiers** | Device type; the address or serial number you enter for a connection | Device connection | Until account deletion |
+
+## Saved readings from linked accounts
+
+You can link Google Health, Oura, WHOOP, Withings or Polar to the tracker.
+You choose what to import and sign in at the provider. The provider learns
+that you use Fluctara. We request your chosen data from the provider without
+sending it your readings. Polar offers one permission for the whole account. We request sleep
+and exercise records and keep only the readings you selected.
+
+You can withdraw permission to stop imports. Disconnecting removes local
+access. If you use Withings, also unlink the app in your Withings account.
+Earlier readings stay in your tracker until you delete them or erase your
+account. When you delete an imported reading, an encrypted digest of its
+source key prevents the next sync from restoring it. Account erasure removes
+that record too. See [tracker controls](docs/manual/api/wellness-tracker.md).
 
 ## How we process biometric data
 
@@ -56,7 +81,9 @@ Requests are processed within 30 days.
 
 ## Third-party services
 
-Fluctara does **not** share biometric data with third parties. The following external services may process non-biometric data:
+Fluctara does **not** share biometric data with third parties. Linked
+providers receive requests for the readings you choose. These services
+support hosting and development.
 
 | Service | Data | Purpose |
 |---------|------|---------|

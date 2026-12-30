@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Threat model
+-->
+
 # Fluctara Threat Model
 
 Scope: the Fluctara backend — Python API (`src/fluctara/`), Rust workspace
@@ -23,11 +33,12 @@ These are accepted, tracked, and owner-gated — not silently absent:
 
 1. **User data**: accounts (SQLite via SQLAlchemy ORM at `/var/lib/fluctara`),
    session/biometric-shaped research data, questionnaire outcomes (PHQ-9,
-   GAD-7, ISI — research collection only).
-2. **Secrets**: JWT auth secret, role-mailbox SMTP credentials, Stripe keys,
-   Terra webhook signing secret — all environment-only, root-owned
-   `/etc/fluctara/fluctara.env` on the host; never in the repo (grep-gated at
-   commit time).
+   GAD-7, ISI — research collection only), saved tracker readings and
+   provider account identifiers.
+2. **Secrets** include the JWT signing secret, mail and payment credentials,
+   webhook secrets and the application credentials of configured trackers.
+   The host keeps these settings outside the repository. The tracker seals
+   each linked account’s tokens in the database.
 3. **Integrity of the engine**: the Rust workspace (audio synthesis, SCPN
    physics, EVS scoring) is public under AGPL-3.0-or-later. What needs
    protection is that the code people run is the code that was reviewed.
@@ -40,8 +51,8 @@ These are accepted, tracked, and owner-gated — not silently absent:
 Controls: the global `AuthMiddleware` rejects any request to a non-exempt
 path without a valid bearer/cookie token with 401 before it reaches a
 handler — the primary control (exempt set is small and deliberate: health,
-auth, signed audio stream, Stripe webhook, a few public reference
-catalogues, docs). Per-handler identity (`Depends(get_current_user_id)` /
+auth, signed audio stream, payment and device webhooks, a few public
+reference catalogues, docs). Per-handler identity (`Depends(get_current_user_id)` /
 `_user_id` / `request.state.user_id`) is layered on top as defence-in-depth
 and to make the requirement explicit in the public OpenAPI schema; the
 2026-07 E2E authz campaign verified every per-user/PHI surface returns 401
@@ -59,18 +70,33 @@ that declares no length is refused at the cap instead of being buffered whole); 
 
 ### A2 — Authenticated cross-tenant abuser (BOLA/IDOR)
 
-Controls: owner-scoped reads/writes (foreign or unknown ids are
-indistinguishable 404s), per-caller namespaces for caller-chosen ids (keyed
-`(user_id, resource_id)` — kills squatting and existence oracles), OAuth
-callbacks are refused with 501 and create no token. Regression-pinned by dedicated authz
-suites per module. Residual: G3 candidates above.
+The API scopes reads and writes to the account. It returns the same 404
+for an unknown identifier and one belonging to someone else. A caller
+choosing an identifier can use it only within their own namespace.
+The account checks have dedicated regression tests. G3 lists the remaining cases.
+
+The [tracker](../manual/api/wellness-tracker.md) can link Google Health,
+Oura, WHOOP, Withings and Polar. The signed-in account must complete its
+own authorisation with a single-use state. Each import checks the permission
+attached to that connection. Another permission cannot replace a withdrawn
+one. Without operator configuration the connection routes return 501.
+Legacy wearable callbacks still refuse the exchange.
 
 ### A3 — Webhook forger / machine ingress
 
-Controls: Terra webhook is fail-closed — absent signing secret raises
-`WebhookConfigurationError` → 503 (server misconfig), present secret
-requires a matching HMAC-SHA256 or the payload is rejected 400 before any
-processing. Pinned by unit + integration tests with genuine HMACs.
+The tracker treats a notification as a request to check the provider
+again. A notice cannot write observations. The next authenticated sync
+checks the account and its permission. A replay cannot restore a reading
+the account holder deleted.
+
+Google Health signs notices. Oura and WHOOP authenticate the timestamp and
+body together. Polar signs the body. Withings uses a secret in the callback
+address, so that address needs the same protection as a credential. The
+[data flow](data-flow.md) describes each channel and how disconnect works.
+
+The separate Terra webhook requires a signing secret. It returns 503 when
+the secret is missing. If the signature fails verification, it returns 400
+before accepting the notification.
 
 ### A4 — Supply-chain (compromised dependency or action)
 
@@ -84,9 +110,9 @@ before landing.
 
 ### A5 — Network MitM
 
-Controls: TLS enforced (HSTS), Caddy-managed ACME certificates, webhook HMAC
-independent of transport. Internal traffic is same-host (uvicorn on 127.0.0.1
-behind Caddy).
+Caddy manages certificates and enforces HTTPS with HSTS. Caddy forwards requests
+to uvicorn on the same host at 127.0.0.1. Webhook checks depend on
+the provider as described in A3.
 
 ### A6 — Host compromise / operational failure
 
@@ -131,11 +157,9 @@ the tracked pre-commit hook scans each staged change with the same rules.
 
 ## Out of scope
 
-Frontend repo internals beyond documented client-backend and SensorBus trust
-boundaries, user-device OS security, third-party device-cloud breaches
-(no device-cloud client is wired today: OAuth callbacks are refused with 501,
-no provider token is exchanged or held, and Dexcom credentials are never
-accepted; Terra reaches the server only through signed inbound webhooks).
+The model covers the backend’s handling of provider data and credentials.
+The provider’s own systems, user device security and the frontend beyond
+the documented authentication and SensorBus boundaries fall outside it.
 
 ## Review cadence
 
