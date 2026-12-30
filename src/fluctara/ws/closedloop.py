@@ -29,6 +29,7 @@ from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_ee
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
 from fluctara.ws.auth import biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 from fluctara.ws.sensor_socket import SensorAccount
 from fluctara.ws.socket_sensors import SocketSensors
 
@@ -392,9 +393,8 @@ async def closedloop_stream(ws: WebSocket, user_id: SensorAccount = None) -> Non
     sources = SocketSensors(user_id)
     try:
         while True:
-            msg = await ws.receive_json()
-            if not isinstance(msg, dict):
-                await ws.send_json({"type": "error", "msg": "message must be an object"})
+            msg = await receive_command(ws)
+            if msg is None:
                 continue
             action = msg.get("action")
             if action == "start":

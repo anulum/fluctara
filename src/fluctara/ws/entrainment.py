@@ -16,6 +16,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.entrainment.runner import ProtocolRunner, UnknownProtocolError
 from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.command_frames import receive_command
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -31,9 +32,8 @@ async def entrainment_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg: object = await ws.receive_json()
-            if not isinstance(msg, dict):
-                await ws.send_json({"type": "error", "msg": "message must be an object"})
+            msg = await receive_command(ws)
+            if msg is None:
                 continue
             action = msg.get("action")
 

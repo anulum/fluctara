@@ -14,7 +14,6 @@ public brand); the implementation is the content-named
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -28,6 +27,7 @@ from fluctara.coherencehealing.simulator import (
     with_provenance,
 )
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -81,7 +81,9 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
     # result. The path session_id is not an ownership token and is not consulted.
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await receive_command(ws)
+            if msg is None:
+                continue
             action = msg.get("action")
             db = _session_factory()
             try:
@@ -105,11 +107,11 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
                 elif action == "update":
                     dt = msg.get("dt", 0.01)
                     bio = msg.get("biometric_coherence", 0.0)
+                    # The comparisons refuse NaN too, and a whole number that no float can hold.
                     if (
                         isinstance(dt, bool)
                         or not isinstance(dt, int | float)
-                        or not math.isfinite(float(dt))
-                        or not (0.0 < float(dt) <= 60.0)
+                        or not 0.0 < dt <= 60.0
                     ):
                         await ws.send_json(
                             {"type": "error", "msg": "dt must be finite and in (0, 60]"}
@@ -118,8 +120,7 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
                     if (
                         isinstance(bio, bool)
                         or not isinstance(bio, int | float)
-                        or not math.isfinite(float(bio))
-                        or not (0.0 <= float(bio) <= 1.0)
+                        or not 0.0 <= bio <= 1.0
                     ):
                         await ws.send_json(
                             {

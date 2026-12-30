@@ -27,6 +27,7 @@ from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -126,9 +127,8 @@ async def notifications_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg = await ws.receive_json()
-            if not isinstance(msg, dict):
-                await ws.send_json({"type": "error", "msg": "message must be an object"})
+            msg = await receive_command(ws)
+            if msg is None:
                 continue
             action = msg.get("action")
 

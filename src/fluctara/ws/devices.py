@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import logging
 import math
 from threading import Lock
@@ -28,6 +27,7 @@ from fluctara.api.v1.privacy import (
 )
 from fluctara.platform.waiting_threads import run_waiting
 from fluctara.ws.auth import biometric_choice_required_frame, device_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 from fluctara.ws.device_samples import SampleQueue
 from fluctara.ws.sensor_socket import SensorAccount
 from fluctara.ws.socket_sensors import SocketSensors
@@ -446,26 +446,6 @@ def _answer_command(
         )
 
 
-async def _receive_command(ws: WebSocket) -> dict[str, Any] | None:
-    """Decode one text command and report framing errors without ending the stream."""
-    event = await ws.receive()
-    if event["type"] == "websocket.disconnect":
-        raise WebSocketDisconnect(event["code"])
-    text = event.get("text")
-    if text is not None:
-        try:
-            command = json.loads(text)
-        except ValueError, RecursionError:
-            pass
-        else:
-            if isinstance(command, dict):
-                return command
-            await ws.send_json({"type": "error", "msg": "message must be an object"})
-            return None
-    await ws.send_json({"type": "error", "msg": "expected a JSON text message"})
-    return None
-
-
 def _release_devices(mgr: DeviceOrchestrator, device_ids: set[str]) -> None:
     """Disconnect the devices of an ended socket that a withdrawal has not disconnected yet."""
     # The stack calls every step even when one of them fails, and raises the failure after.
@@ -514,7 +494,7 @@ async def devices_stream(ws: WebSocket, user_id: SensorAccount = None) -> None:
 
     try:
         while True:
-            msg = await _receive_command(ws)
+            msg = await receive_command(ws)
             if msg is None:
                 continue
             in_thread = run_waiting if sources.may_wait(msg) else asyncio.to_thread

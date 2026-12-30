@@ -20,15 +20,19 @@ from starlette.concurrency import run_in_threadpool
 from fluctara.api.v1._breath_choice import PacerChoiceRequired, pacer_choice
 from fluctara.first_use import made_once
 from fluctara.privacy.score_retention import score_write
-from fluctara.protocols.breath_pacer import BreathPacer
+from fluctara.protocols.breath_pacer import PATTERNS, BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED as BIOMETRIC_CHOICE_REQUIRED
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+#: The longest session in minutes, as on the REST route.
+MAX_SESSION_MIN = 60
 
 _engine: BreathPacer | None = None
 
@@ -60,11 +64,26 @@ def _get_engine() -> BreathPacer:
     return _engine
 
 
+def _start_refusal(pattern_id: object, duration_min: object) -> str | None:
+    """Say why a session cannot start with these fields, or return None when it can."""
+    if not isinstance(pattern_id, str) or pattern_id not in PATTERNS:
+        return f"pattern_id must be one of: {', '.join(sorted(PATTERNS))}"
+    if (
+        isinstance(duration_min, bool)
+        or not isinstance(duration_min, int | float)
+        or not 0 < duration_min <= MAX_SESSION_MIN
+    ):
+        return f"duration_min must be a number above 0 and at most {MAX_SESSION_MIN}"
+    return None
+
+
 def _measurement(
     engine: BreathPacer, user: str, session_id: str, action: str, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """Check and mutate a native window off the event loop, before sending its frame."""
     test_id = msg.get("test_id", "")
+    if not isinstance(test_id, str):
+        return {"type": "error", "msg": "test_id must be a string"}
     align = (
         partial(engine.align_test_choice, test_id, user)
         if action.startswith("resonance_")
@@ -107,12 +126,18 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
     # read, tamper with or stop another user's session by its id.
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await receive_command(ws)
+            if msg is None:
+                continue
             action = msg.get("action")
 
             if action == "start":
                 pattern_id = msg.get("pattern_id", "coherence")
                 duration_min = msg.get("duration_min", 10)
+                refusal = _start_refusal(pattern_id, duration_min)
+                if refusal is not None:
+                    await ws.send_json({"type": "error", "msg": refusal})
+                    continue
                 session = engine.create_session(pattern_id, duration_min, user_id, owner=user_id)
                 await ws.send_json(
                     {

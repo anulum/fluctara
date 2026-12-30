@@ -17,7 +17,7 @@ The table lists ten WebSocket endpoints for real-time streaming. All endpoints f
 3. Client and server exchange JSON messages. The client sends a JSON object with an `"action"` field; the server responds with a JSON object containing a `"type"` field.
 4. Connection remains open until the client disconnects or an error occurs.
 
-All endpoints return `{"type": "error", "msg": "..."}` for unknown actions.
+All endpoints return `{"type": "error", "msg": "..."}` for unknown actions. A frame that is no JSON text, or whose JSON is not an object, is answered the same way (`expected a JSON text message`, `message must be an object`), and the socket stays open.
 
 **Module directory:** `src/fluctara/ws/`
 

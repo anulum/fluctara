@@ -22,6 +22,9 @@ endpoints follow the same connection pattern:
 
 All endpoints return ``{"type": "error", "msg": "..."}`` for unknown
 actions.
+A frame that is no JSON text, or whose JSON is not an object, is answered the same
+way (``expected a JSON text message``, ``message must be an object``), and the socket
+stays open.
 
 **Module directory:** ``src/fluctara/ws/``
 

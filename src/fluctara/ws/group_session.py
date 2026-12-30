@@ -120,6 +120,7 @@ from fluctara.sessions.group import (
 )
 from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import read_command
 
 router = APIRouter()
 
@@ -930,10 +931,13 @@ async def _action_create(
         conn.refuse(f"max_participants must be {MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}")
         return
     visibility = msg.get("visibility", RoomVisibility.INVITE.value)
-    if visibility not in ROOM_VISIBILITIES:
+    if not isinstance(visibility, str) or visibility not in ROOM_VISIBILITIES:
         conn.refuse(f"visibility must be one of: {', '.join(sorted(ROOM_VISIBILITIES))}")
         return
     host_name = msg.get("display_name", "Host")
+    if not isinstance(host_name, str):
+        conn.refuse("display_name must be a string")
+        return
     room = await _run_mgr(
         _mgr_create_and_join, conn.user_id, protocol_id, max_p, visibility, host_name
     )
@@ -956,6 +960,9 @@ async def _join_snapshot(conn: _GroupConnection, msg: dict[str, Any]) -> GroupRo
     display_name = msg.get("display_name", "")
     rid = msg.get("room_id")
     code = msg.get("code")
+    if not isinstance(display_name, str) or not isinstance(rid, str | None):
+        conn.refuse("room_id and display_name must be strings")
+        return None
     if rid:
         snapshot = await _run_mgr(GroupRoomManager.join_by_id, rid, conn.auth_user_id, display_name)
     elif isinstance(code, str) and code:
@@ -1367,7 +1374,10 @@ async def group_session_stream(ws: WebSocket) -> None:
     mailbox.start()
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await read_command(ws)
+            if isinstance(msg, str):
+                conn.refuse(msg)
+                continue
             action = msg.get("action")
             if action == "ping":
                 _send_pong(conn, msg)

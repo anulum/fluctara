@@ -290,7 +290,7 @@ def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
     )
     with client.websocket_connect(_url()) as ws:
         ws.send_json([1, 2, 3])
-        assert ws.receive_json() == {"type": "error", "msg": "message must be a JSON object"}
+        assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
 
         # Observations before compiling are refused cleanly.
         ws.send_json({"action": "observe", "observations": []})

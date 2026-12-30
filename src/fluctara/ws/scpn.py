@@ -41,6 +41,7 @@ from fluctara.scpn.kuramoto_compiler import (
     resolve_seed_value,
 )
 from fluctara.ws.auth import authenticate_paid_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 
 router = APIRouter()
 
@@ -206,7 +207,9 @@ async def scpn_stream(ws: WebSocket) -> None:
         try:
             while True:
                 try:
-                    await _handle_message(ws, user_id, state, await ws.receive_json())
+                    command = await receive_command(ws)
+                    if command is not None:
+                        await _handle_message(ws, user_id, state, command)
                 except ProgrammeWithdrawn as exc:
                     frame = biometric_choice_required_frame("withdrawn")
                     if exc.changed_purpose is not None:
@@ -220,11 +223,10 @@ _Send = Callable[[dict[str, Any]], Awaitable[None]]
 _Bridge = SCPNBridge | CompiledKuramotoBridge
 
 
-async def _handle_message(ws: WebSocket, user_id: str, state: ProgrammeState, msg: object) -> None:
+async def _handle_message(
+    ws: WebSocket, user_id: str, state: ProgrammeState, msg: dict[str, Any]
+) -> None:
     """Keep solver inputs and snapshots local to a single frame, even on an idle socket."""
-    if not isinstance(msg, dict):
-        await ws.send_json({"type": "error", "msg": "message must be a JSON object"})
-        return
     action = msg.get("action")
     revision = state.revision
     bridge = state.bridge

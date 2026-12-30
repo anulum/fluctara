@@ -31,6 +31,7 @@ from fluctara.sessions.orchestrator import (
 )
 from fluctara.sessions.registry import orchestrator_for
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -143,9 +144,8 @@ async def orchestrator_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg = await ws.receive_json()
-            if not isinstance(msg, dict):
-                await ws.send_json({"type": "error", "msg": "message must be an object"})
+            msg = await receive_command(ws)
+            if msg is None:
                 continue
             # Await each reply before receiving the next command on this socket.
             reply = await run_in_threadpool(_reply, user_id, msg)

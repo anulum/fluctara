@@ -14,7 +14,6 @@ account, so withdrawing ``PUR-BIOMETRIC`` clears the voltages of every open sock
 
 from __future__ import annotations
 
-import math
 import threading
 import time
 from dataclasses import dataclass
@@ -26,6 +25,7 @@ from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.processing import EEG_SAMPLE_RATE_RANGE_HZ
 from fluctara.evs.scorer import EVSScorer
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
+from fluctara.ws.command_frames import receive_command
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -44,20 +44,14 @@ def _parse_sample_rate(raw: object) -> float | dict[str, str]:
     if raw is None:
         return SAMPLE_RATE_REQUIRED
     low, high = EEG_SAMPLE_RATE_RANGE_HZ
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+    # The comparison refuses NaN too, and a whole number that no float can hold.
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not low <= raw <= high:
         return {
             "type": "error",
             "code": "invalid_sample_rate",
             "msg": f"sample_rate must be a finite number from {low:g} to {high:g} Hz",
         }
-    rate = float(raw)
-    if not math.isfinite(rate) or not low <= rate <= high:
-        return {
-            "type": "error",
-            "code": "invalid_sample_rate",
-            "msg": f"sample_rate must be a finite number from {low:g} to {high:g} Hz",
-        }
-    return rate
+    return float(raw)
 
 
 @dataclass(eq=False)
@@ -124,7 +118,9 @@ async def evs_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await receive_command(ws)
+            if msg is None:
+                continue
             action = msg.get("action")
 
             if action == "configure":
