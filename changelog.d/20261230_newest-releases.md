@@ -10,5 +10,4 @@ Fluctara — Newest releases of the dependencies
 
 # Changed (2026-12-30 — newest releases of the dependencies)
 
-- Move NumPy to 2.6.0.
 - Move boto3-stubs to 1.45.10 (type check only).
