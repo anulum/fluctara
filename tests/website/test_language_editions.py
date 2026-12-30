@@ -17,10 +17,13 @@ from shutil import copy2, copytree
 
 from bs4 import BeautifulSoup, Tag
 from tools.public_locale_site import (
+    LANGUAGES,
     PAGE_FORMAT,
     SOURCE_LANGUAGE_NOTE,
     assemble,
     numbers,
+    protected,
+    read_json,
     routes,
     source_receipt,
     strings,
@@ -68,6 +71,49 @@ class LanguagePublicationTest(unittest.TestCase):
             digest = hashlib.sha256((self.tables / f"{code}.json").read_bytes()).hexdigest()
             approvals[code] = {"source_sha256": receipt, "translation_sha256": digest}
         (self.tables / "publication.json").write_text(json.dumps({"approved": approvals}))
+
+    def test_draft_tables_are_free_of_translation_memory_artifacts(self) -> None:
+        """Validate stored strings even when their edition has no publication receipt."""
+        terms = protected(self.offers)
+        residue = re.compile(
+            r"\. ?kgm\b|[a-z]City (?:name \(|in )|语Name|⁇|\ufffd"
+            r"|([\u4e00-\u9fff])\1{5,}"
+        )
+        identifiers = re.compile(
+            r"\bfluctara\.(?:devices|evidence)\.[\w-]+|\b(?:app\.)?fluctara\.com\b"
+            r"|\b[a-z]+(?:_[a-z]+)+\b|/statistics/|GET /api/v1/public/statistics"
+            r"|\b(?:connect-src|no-referrer|0x[0-9A-Fa-f]{4})\b"
+        )
+        status_symbols = re.compile("[◆●◈○✓]")
+        for code in LANGUAGES:
+            table = read_json(self.tables / f"{code}.json")
+            with self.subTest(language=code):
+                for source, target in table.items():
+                    self.assertNotRegex(target, residue, msg=source)
+                    rendered = translated(source, table, terms)
+                    self.assertEqual(
+                        status_symbols.findall(target), status_symbols.findall(source), msg=source
+                    )
+                    for name in identifiers.findall(source):
+                        self.assertIn(name, rendered, msg=source)
+
+    def test_draft_device_names_and_terminal_commands_remain_usable(self) -> None:
+        """Keep model labels identifiable and the developer page commands copyable."""
+        terms = protected(self.offers)
+        page = (ROOT / "docs/site/developers/index.html").read_text()
+        labels = BeautifulSoup(page, "html.parser").select("dt")
+        commands = [tag.get_text() for tag in labels if tag.get_text().startswith("fluctara ")]
+        self.assertIn("fluctara serve", commands)
+        for code in LANGUAGES:
+            table = read_json(self.tables / f"{code}.json")
+            for label in [*commands, "Garmin", "Spire", "Mendi fNIRS", "Faraday"]:
+                with self.subTest(language=code, label=label):
+                    rendered = translated(label, table, terms)
+                    if " and " in label:
+                        for command in label.split(" and "):
+                            self.assertIn(command, rendered)
+                    else:
+                        self.assertEqual(rendered, label)
 
     def test_only_reviewed_edition_appears_in_artifact(self) -> None:
         self.approve("de")
