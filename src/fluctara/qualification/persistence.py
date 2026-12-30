@@ -12,12 +12,16 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from fluctara.contracts.qualification import QualificationClaim, QualificationStatus
+from fluctara.contracts.qualification import (
+    QualificationAuditEvent,
+    QualificationClaim,
+    QualificationStatus,
+)
 from fluctara.db.models import QualificationAuditRecord, QualificationClaimRecord
 from fluctara.qualification.policy import QualificationConflictError
 
@@ -64,6 +68,87 @@ def decode_claim(row: QualificationClaimRecord) -> QualificationClaim:
     if not claim.verify_hash() or claim.claim_sha256 != row.claim_sha256:
         raise QualificationConflictError("persisted qualification digest mismatch")
     return claim
+
+
+def read_audit_events(
+    db: Session, owner_id: str, qualification_id: str
+) -> tuple[QualificationAuditEvent, ...]:
+    """Decode the ordered operator history for one owner's claim."""
+    rows = (
+        db.query(QualificationAuditRecord)
+        .filter(
+            QualificationAuditRecord.owner_id == owner_id,
+            QualificationAuditRecord.qualification_id == qualification_id,
+        )
+        .order_by(QualificationAuditRecord.sequence)
+        .all()
+    )
+    try:
+        return tuple(
+            QualificationAuditEvent(
+                event_id=row.event_id,
+                qualification_id=row.qualification_id,
+                claim_version=row.claim_version,
+                operator_id=row.operator_id,
+                action=row.action,
+                from_status=(
+                    QualificationStatus(row.from_status) if row.from_status is not None else None
+                ),
+                to_status=QualificationStatus(row.to_status),
+                reason_code=row.reason_code,
+                evidence_ids=json.loads(row.evidence_ids_json),
+                occurred_at=row.occurred_at.replace(tzinfo=UTC)
+                if row.occurred_at.tzinfo is None
+                else row.occurred_at,
+                previous_event_sha256=row.previous_event_sha256,
+                event_sha256=row.event_sha256,
+            )
+            for row in rows
+        )
+    except (ValueError, TypeError) as exc:
+        raise QualificationConflictError("invalid qualification audit") from exc
+
+
+def valid_audit_chain(events: tuple[QualificationAuditEvent, ...]) -> bool:
+    """Check each version, event digest and predecessor before using decision citations."""
+    previous: str | None = None
+    for version, event in enumerate(events, 1):
+        if event.claim_version != version or event.previous_event_sha256 != previous:
+            return False
+        expected = event_digest(
+            event_id=event.event_id,
+            qualification_id=event.qualification_id,
+            claim_version=event.claim_version,
+            operator_id=event.operator_id,
+            action=event.action,
+            from_status=event.from_status,
+            to_status=event.to_status,
+            reason_code=event.reason_code,
+            evidence_ids=event.evidence_ids,
+            occurred_at=event.occurred_at,
+            previous_event_sha256=event.previous_event_sha256,
+        )
+        if event.event_sha256 != expected:
+            return False
+        previous = event.event_sha256
+    return True
+
+
+def approved_evidence_ids(db: Session, owner_id: str, claim: QualificationClaim) -> frozenset[str]:
+    """Recover the last approval's citations from the verified owner-scoped audit trail."""
+    events = read_audit_events(db, owner_id, claim.qualification_id)
+    # Appending observations does not select them as the basis of a new decision.
+    approval = next(
+        (event for event in reversed(events) if event.action == "status_transition"), None
+    )
+    if (
+        len(events) != claim.version
+        or approval is None
+        or approval.to_status is not claim.status
+        or not valid_audit_chain(events)
+    ):
+        raise QualificationConflictError("cannot verify the active qualification decision")
+    return frozenset(approval.evidence_ids)
 
 
 def persist_claim(

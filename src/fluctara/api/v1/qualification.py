@@ -76,17 +76,20 @@ def query_claims(
     site_id: Annotated[str | None, Query(max_length=128)] = None,
 ) -> list[QualificationClaim]:
     """Query latest claims by exact tuple dimensions and effective status."""
-    return list(
-        registry.list_claims(
-            user_id,
-            status=status,
-            device_id=device_id,
-            protocol_id=protocol_id,
-            measure_id=measure_id,
-            actuator_id=actuator_id,
-            site_id=site_id,
+    try:
+        return list(
+            registry.list_claims(
+                user_id,
+                status=status,
+                device_id=device_id,
+                protocol_id=protocol_id,
+                measure_id=measure_id,
+                actuator_id=actuator_id,
+                site_id=site_id,
+            )
         )
-    )
+    except QualificationConflictError as exc:
+        _raise_registry_error(exc)
 
 
 @router.get("/claims/{qualification_id}", response_model=QualificationClaim)
@@ -98,7 +101,7 @@ def get_claim(
     """Read one latest owner-scoped qualification claim."""
     try:
         return registry.get_claim(user_id, qualification_id)
-    except QualificationNotFoundError as exc:
+    except (QualificationNotFoundError, QualificationConflictError) as exc:
         _raise_registry_error(exc)
 
 
@@ -127,7 +130,7 @@ def list_audit(
     """Read the hash-chained operator audit trail."""
     try:
         return list(registry.list_audit(user_id, qualification_id))
-    except QualificationNotFoundError as exc:
+    except (QualificationNotFoundError, QualificationConflictError) as exc:
         _raise_registry_error(exc)
 
 

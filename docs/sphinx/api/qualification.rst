@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Qualification claim evidence
+
 Qualification Registry
 ======================
 
@@ -21,16 +29,42 @@ and adverse evidence is retained rather than overwritten.
 Lifecycle
 ---------
 
-Claims start as ``draft``. An operator must move a claim through
-``under_review`` before ``qualified`` or ``limited``. Active status requires
-current positive evidence. ``limited`` also requires explicit limitations;
-``qualified`` rejects them. Unresolved negative or adverse evidence blocks
-active status and automatically suspends an active claim when appended.
+A claim starts as ``draft``. An operator moves it through ``under_review``
+before assigning ``qualified`` or ``limited``. A limited claim must state its
+limitations. A qualified claim cannot have any. Revocation is terminal.
 
-Corrective evidence may name retained negative evidence that it resolves.
-Revocation is terminal. Reached expiry is materialized as a new immutable
-``expired`` version and a hash-chained operator event. No transition deletes a
-prior result.
+At least one positive observation cited in the active decision must still be
+current. The claim retains other observations for review. Appending another
+positive observation does not change the citations of that decision. To
+approve a different set after suspension, review the claim again and
+explicitly cite the replacement evidence.
+
+A positive observation stops counting at its exact expiry time. If it has no
+deadline it continues to count. Negative results and adverse events still
+block approval after their own deadlines. A corrective action can resolve the
+results it names while that correction is current. If the last correction of
+a result expires, the result blocks the claim again.
+
+Effective status and history
+----------------------------
+
+Reading a claim or listing claims updates the effective status before
+applying filters. Evidence appends and transitions also check it before
+accepting a version number. When a claim reaches its own deadline, it becomes
+``expired``. This takes precedence over a simultaneous loss of evidence.
+Earlier loss of support changes an active claim to ``suspended``.
+
+One immutable version and one linked audit event record each automatic
+change. The event ``automatic_suspension`` names the expired citations or the
+results whose corrections lapsed. Repeated reads at the same instant leave
+the history unchanged. The versions and audit endpoints inspect existing
+records without triggering a decision.
+
+A write against an older version returns ``409``. Read the current claim and
+review the change before retrying. If the registry cannot verify the approval
+record needed to reassess evidence, it returns ``409`` without creating a new
+version. Check the recorded decision and its audit history before proceeding.
+The audit endpoint also returns ``409`` if it cannot decode a record.
 
 HTTP API
 --------

@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import json
 import threading
 import uuid
 from collections.abc import Callable
@@ -19,6 +18,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.qualification import (
+    EvidenceResult,
     QualificationAuditEvent,
     QualificationClaim,
     QualificationClaimCreate,
@@ -30,11 +30,13 @@ from fluctara.contracts.qualification import (
     qualification_claim_digest,
     qualification_target_digest,
 )
-from fluctara.db.models import QualificationAuditRecord, QualificationClaimRecord
+from fluctara.db.models import QualificationClaimRecord
 from fluctara.qualification.persistence import (
+    approved_evidence_ids,
     decode_claim,
-    event_digest,
     persist_claim,
+    read_audit_events,
+    valid_audit_chain,
 )
 from fluctara.qualification.policy import (
     ACTIVE_STATUSES,
@@ -116,10 +118,10 @@ class QualificationRegistry:
             return claim
 
     def get_claim(self, owner_id: str, qualification_id: str) -> QualificationClaim:
-        """Return the latest owner-scoped claim, materialising reached expiry."""
+        """Apply claim and evidence deadlines before returning the current owner-scoped version."""
         with self._lock(owner_id, qualification_id):
             claim = self._latest(owner_id, qualification_id)
-            return self._expire_if_due(owner_id, claim)
+            return self._apply_deadlines(owner_id, claim, now=self._now())
 
     def list_claims(
         self,
@@ -157,7 +159,7 @@ class QualificationRegistry:
         for row in rows:
             with self._lock(owner_id, row.qualification_id):
                 current = self._latest(owner_id, row.qualification_id)
-                claims.append(self._expire_if_due(owner_id, current))
+                claims.append(self._apply_deadlines(owner_id, current, now=self._now()))
         return tuple(
             claim
             for claim in claims
@@ -196,36 +198,7 @@ class QualificationRegistry:
         """Return the append-only operator trail after owner verification."""
         if self._latest_row(owner_id, qualification_id) is None:
             raise QualificationNotFoundError("qualification not found")
-        rows = (
-            self._db.query(QualificationAuditRecord)
-            .filter(
-                QualificationAuditRecord.owner_id == owner_id,
-                QualificationAuditRecord.qualification_id == qualification_id,
-            )
-            .order_by(QualificationAuditRecord.sequence)
-            .all()
-        )
-        return tuple(
-            QualificationAuditEvent(
-                event_id=row.event_id,
-                qualification_id=row.qualification_id,
-                claim_version=row.claim_version,
-                operator_id=row.operator_id,
-                action=row.action,
-                from_status=(
-                    QualificationStatus(row.from_status) if row.from_status is not None else None
-                ),
-                to_status=QualificationStatus(row.to_status),
-                reason_code=row.reason_code,
-                evidence_ids=tuple(json.loads(row.evidence_ids_json)),
-                occurred_at=row.occurred_at.replace(tzinfo=UTC)
-                if row.occurred_at.tzinfo is None
-                else row.occurred_at,
-                previous_event_sha256=row.previous_event_sha256,
-                event_sha256=row.event_sha256,
-            )
-            for row in rows
-        )
+        return read_audit_events(self._db, owner_id, qualification_id)
 
     def append_evidence(
         self,
@@ -236,7 +209,9 @@ class QualificationRegistry:
     ) -> QualificationClaim:
         """Retain evidence in a new version and quarantine active harmful results."""
         with self._lock(owner_id, qualification_id):
-            current = self._expire_if_due(owner_id, self._latest(owner_id, qualification_id))
+            latest = self._latest(owner_id, qualification_id)
+            now = self._now()
+            current = self._apply_deadlines(owner_id, latest, now=now)
             expect_version(current, request.expected_version)
             if current.status is QualificationStatus.REVOKED:
                 raise QualificationTransitionError("revoked qualification is terminal")
@@ -255,17 +230,18 @@ class QualificationRegistry:
                 else tuple(sorted(set(value.strip() for value in request.limitations)))
             )
             expires_at = request.expires_at or current.expires_at
-            if expires_at is not None and expires_at <= self._now():
+            if expires_at is not None and expires_at <= now:
                 raise QualificationTransitionError("updated expiry must be in the future")
             target_status = current.status
             action = "evidence_appended"
             reason_code = "evidence_retained"
-            if current.status in ACTIVE_STATUSES and unresolved_harm(all_evidence, now=self._now()):
+            if current.status in ACTIVE_STATUSES and unresolved_harm(all_evidence, now=now):
                 target_status = QualificationStatus.SUSPENDED
                 action = "evidence_quarantine"
                 reason_code = "adverse_or_negative_evidence"
             claim = self._next_claim(
                 current=current,
+                now=now,
                 operator_id=operator_id,
                 status=target_status,
                 evidence=all_evidence,
@@ -291,7 +267,9 @@ class QualificationRegistry:
     ) -> QualificationClaim:
         """Apply one evidence-bound, fail-closed status transition."""
         with self._lock(owner_id, qualification_id):
-            current = self._expire_if_due(owner_id, self._latest(owner_id, qualification_id))
+            latest = self._latest(owner_id, qualification_id)
+            now = self._now()
+            current = self._apply_deadlines(owner_id, latest, now=now)
             expect_version(current, request.expected_version)
             target = request.target_status
             if target not in TRANSITIONS[current.status]:
@@ -308,11 +286,11 @@ class QualificationRegistry:
             if target in REVIEW_OR_ACTIVE_STATUSES and not selected:
                 raise QualificationTransitionError("review or active status requires evidence")
             if target in ACTIVE_STATUSES:
-                if not has_current_positive(selected, now=self._now()):
+                if not has_current_positive(selected, now=now):
                     raise QualificationTransitionError(
                         "active qualification requires current positive evidence"
                     )
-                if unresolved_harm(current.evidence, now=self._now()):
+                if unresolved_harm(current.evidence, now=now):
                     raise QualificationTransitionError(
                         "unresolved negative or adverse evidence blocks qualification"
                     )
@@ -323,11 +301,12 @@ class QualificationRegistry:
             if target is QualificationStatus.LIMITED and not current.limitations:
                 raise QualificationTransitionError("limited status requires explicit limitations")
             if target is QualificationStatus.EXPIRED and (
-                current.expires_at is None or current.expires_at > self._now()
+                current.expires_at is None or current.expires_at > now
             ):
                 raise QualificationTransitionError("expiry transition requires reached expires_at")
             claim = self._next_claim(
                 current=current,
+                now=now,
                 operator_id=operator_id,
                 status=target,
                 evidence=current.evidence,
@@ -346,27 +325,7 @@ class QualificationRegistry:
 
     def verify_audit_chain(self, owner_id: str, qualification_id: str) -> bool:
         """Verify every event digest and predecessor link for one owner claim."""
-        previous: str | None = None
-        for event in self.list_audit(owner_id, qualification_id):
-            if event.previous_event_sha256 != previous:
-                return False
-            expected = event_digest(
-                event_id=event.event_id,
-                qualification_id=event.qualification_id,
-                claim_version=event.claim_version,
-                operator_id=event.operator_id,
-                action=event.action,
-                from_status=event.from_status,
-                to_status=event.to_status,
-                reason_code=event.reason_code,
-                evidence_ids=event.evidence_ids,
-                occurred_at=event.occurred_at,
-                previous_event_sha256=event.previous_event_sha256,
-            )
-            if event.event_sha256 != expected:
-                return False
-            previous = event.event_sha256
-        return True
+        return valid_audit_chain(self.list_audit(owner_id, qualification_id))
 
     def _latest(self, owner_id: str, qualification_id: str) -> QualificationClaim:
         row = self._latest_row(owner_id, qualification_id)
@@ -393,41 +352,77 @@ class QualificationRegistry:
     def _decode(row: QualificationClaimRecord) -> QualificationClaim:
         return decode_claim(row)
 
-    def _expire_if_due(self, owner_id: str, claim: QualificationClaim) -> QualificationClaim:
-        if (
-            claim.status not in {QualificationStatus.REVOKED, QualificationStatus.EXPIRED}
-            and claim.expires_at is not None
-            and claim.expires_at <= self._now()
+    def _lapsed_support(
+        self, owner_id: str, claim: QualificationClaim, now: datetime
+    ) -> tuple[str, tuple[str, ...]] | None:
+        """Reopen adverse results and check only the positives used for the active decision."""
+        elapsed = {
+            item.evidence_id
+            for item in claim.evidence
+            if item.result is EvidenceResult.POSITIVE
+            and item.expires_at is not None
+            and item.expires_at <= now
+        }
+        if not elapsed:
+            return None
+        cited = approved_evidence_ids(self._db, owner_id, claim)
+        harm = unresolved_harm(claim.evidence, now=now)
+        if harm:
+            return "correction_expired", tuple(sorted(harm))
+        selected = (item for item in claim.evidence if item.evidence_id in cited)
+        if not has_current_positive(selected, now=now):
+            return "positive_evidence_expired", tuple(sorted(elapsed & cited))
+        return None
+
+    def _apply_deadlines(
+        self, owner_id: str, claim: QualificationClaim, *, now: datetime
+    ) -> QualificationClaim:
+        """Commit at most one automatic status change for this decision instant."""
+        if claim.status in {QualificationStatus.REVOKED, QualificationStatus.EXPIRED}:
+            return claim
+        evidence_ids: tuple[str, ...] = ()
+        if claim.expires_at is not None and claim.expires_at <= now:
+            status = QualificationStatus.EXPIRED
+            action, reason = "automatic_expiry", "expires_at_reached"
+        elif claim.status in ACTIVE_STATUSES and (
+            lapse := self._lapsed_support(owner_id, claim, now)
         ):
-            expired = self._next_claim(
-                current=claim,
-                operator_id="system.expiry",
-                status=QualificationStatus.EXPIRED,
-                evidence=claim.evidence,
-                limitations=claim.limitations,
-                expires_at=claim.expires_at,
-            )
-            self._persist(
-                owner_id=owner_id,
-                claim=expired,
-                action="automatic_expiry",
-                from_status=claim.status,
-                reason_code="expires_at_reached",
-                evidence_ids=(),
-            )
-            return expired
-        return claim
+            status = QualificationStatus.SUSPENDED
+            action = "automatic_suspension"
+            reason, evidence_ids = lapse
+        else:
+            return claim
+        updated = self._next_claim(
+            current=claim,
+            now=now,
+            operator_id="system.expiry",
+            status=status,
+            evidence=claim.evidence,
+            limitations=claim.limitations,
+            expires_at=claim.expires_at,
+        )
+        self._persist(
+            owner_id=owner_id,
+            claim=updated,
+            action=action,
+            from_status=claim.status,
+            reason_code=reason,
+            evidence_ids=evidence_ids,
+        )
+        return updated
 
     def _next_claim(
         self,
         *,
         current: QualificationClaim,
+        now: datetime,
         operator_id: str,
         status: QualificationStatus,
         evidence: tuple[QualificationEvidence, ...],
         limitations: tuple[str, ...],
         expires_at: datetime | None,
     ) -> QualificationClaim:
+        """Bind the version timestamp to the exact decision instant."""
         return self._build_claim(
             qualification_id=current.qualification_id,
             version=current.version + 1,
@@ -436,7 +431,7 @@ class QualificationRegistry:
             evidence=evidence,
             limitations=limitations,
             expires_at=expires_at,
-            created_at=self._now(),
+            created_at=now,
             operator_id=operator_id,
             previous_claim_sha256=current.claim_sha256,
         )
