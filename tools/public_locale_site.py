@@ -16,7 +16,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -256,7 +256,7 @@ def translated(text: str, translations: dict[str, str], terms: re.Pattern[str]) 
     return "".join(result)
 
 
-def localized_url(url: str, route: str, lang: str, pages: dict[str, Path]) -> str:
+def localized_url(url: str, route: str, lang: str, pages: Collection[str]) -> str:
     """Map public routes and translated scripts to an edition, preserving query and fragment."""
     if not url or url.startswith(("#", "mailto:", "tel:", "data:")):
         return url
@@ -266,7 +266,7 @@ def localized_url(url: str, route: str, lang: str, pages: dict[str, Path]) -> st
     path = parts.path
     if path.endswith("/index.html") and path[:-10] in pages:
         path = path[:-10]
-    if path in pages or path in ("/js/main.js", "/js/preview.js", "/js/share.js"):
+    if path in pages:
         path = f"/{lang}{path}" if lang else path
     return urlunsplit(("", "", path, parts.query, parts.fragment))
 
@@ -344,7 +344,7 @@ def translate_page(
     doc: BeautifulSoup,
     route: str,
     lang: str,
-    pages: dict[str, Path],
+    pages: Collection[str],
     translations: dict[str, str],
     terms: re.Pattern[str],
 ) -> None:
@@ -438,6 +438,60 @@ def disable_review_actions(doc: BeautifulSoup) -> None:
         policy["content"] = "; ".join([*directives, "form-action 'none'"])
 
 
+# Only these expressions supply numbers to localised labels. Catalogues supply
+# text and placeholder order, never JavaScript operands.
+COUNTER_VALUES = {
+    "main.js": {"visible": "visible", "total": "evidenceCards.length"},
+    "sensory-map.js": {
+        "visible": "shown",
+        "total": "snapshot.interfaces.length",
+        "count": "count",
+        "routes": "total",
+    },
+    "sensory-guide.js": {
+        "visible": "Math.min(filtered.length, state.limit)",
+        "total": "filtered.length",
+        "remaining": "remaining",
+        "devices": "directory.length",
+        "sites": "snapshot.interfaces.length",
+        "available": "goal.recommended.length",
+        "planned": "goal.planned.length",
+    },
+    "sensory-ecosystem.js": {
+        "visible": "visible.length",
+        "total": "filtered.length",
+        "remaining": "remaining",
+        "all": "counts.total_manufacturers",
+        "sensing": "counts.sensing_modalities",
+        "actuation": "counts.actuation_modalities",
+    },
+}
+
+
+def runtime_label(filename: str, source: str, target: str) -> str:
+    """Quote a translated label and bind its counters in the owning script."""
+    bindings = COUNTER_VALUES.get(filename, {})
+    names = re.findall(r"\{([a-z]+)\}", source)
+    fields = re.findall(r"\{([^{}]*)\}", target)
+    if sorted(names) != sorted(fields) or not set(names).issubset(bindings):
+        raise ValueError(f"Invalid counter placeholders in {filename}: {source}")
+    code = json.dumps(target, ensure_ascii=False)
+    for name in names:
+        code += f'.replace("{{{name}}}", {bindings[name]})'
+    return code
+
+
+def rewrite_runtime(filename: str, script: str, replacements: dict[str, str]) -> str:
+    """Substitute reviewed expressions once, without changing inserted text."""
+    # Some labels are suffixes of longer expressions. Match the longest first
+    # and never reprocess text inserted by a translation.
+    pattern = re.compile("|".join(map(re.escape, sorted(replacements, key=len, reverse=True))))
+    missing = replacements.keys() - set(pattern.findall(script))
+    if missing:
+        raise ValueError(f"Runtime source changed: {filename}: {min(missing)}")
+    return pattern.sub(lambda match: replacements[match.group()], script)
+
+
 def compile_runtime(
     site: Path,
     out: Path,
@@ -449,16 +503,16 @@ def compile_runtime(
     (out / "js").mkdir(parents=True, exist_ok=True)
     for filename, expressions in runtime.items():
         script = (site / "js" / filename).read_text()
-        for expression, source in expressions.items():
-            if expression not in script:
-                raise ValueError(f"Runtime source changed: {filename}: {source}")
-            target = translated(source, translations, terms)
-            code = json.dumps(target, ensure_ascii=False)
-            if "{visible}" in source:
-                if not all(target.count(i) == 1 for i in ("{visible}", "{total}")):
-                    raise ValueError("Evidence counter needs both placeholders")
-                code += '.replace("{visible}", visible).replace("{total}", evidenceCards.length)'
-            script = script.replace(expression, code)
+        replacements = {
+            expression: runtime_label(filename, source, translated(source, translations, terms))
+            for expression, source in expressions.items()
+        }
+        if filename == "sensory-anatomy.js":
+            # SVG links resolve relative to the page, one level deeper in an edition.
+            for fragment in ("", "#posterior"):
+                path = f"assets/sensory-relief.svg{fragment}"
+                replacements[f"'../{path}'"] = json.dumps(f"/{path}")
+        script = rewrite_runtime(filename, script, replacements)
         (out / "js" / filename).write_text(script, encoding="utf-8")
 
 
@@ -546,6 +600,7 @@ def assemble(site: Path, catalogues: Path, offers: Path, out: Path, *, draft: bo
     phases = read_json(offers.with_name("offer_phase_plans.json"))["plans"]
     terms = protected(offers)
     runtime = read_json(catalogues / "runtime.json")
+    destinations = pages.keys() | {f"/js/{name}" for name in runtime}
     receipt = source_receipt(site, pages, offers, catalogues / "runtime.json")
     approvals = read_json(catalogues / "publication.json")["approved"]
     if any((site / code).exists() for code in LANGUAGES):
@@ -579,7 +634,7 @@ def assemble(site: Path, catalogues: Path, offers: Path, out: Path, *, draft: bo
                         elif node.parent and node.parent.name == "span":
                             node.parent.decompose()
                 if lang:
-                    translate_page(doc, route, lang, pages, tables[lang], terms)
+                    translate_page(doc, route, lang, destinations, tables[lang], terms)
                 if selected:
                     navigation(doc, route, selected, lang or "en-GB")
                 if draft:

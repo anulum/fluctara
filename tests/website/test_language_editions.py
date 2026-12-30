@@ -115,6 +115,96 @@ class LanguagePublicationTest(unittest.TestCase):
                     else:
                         self.assertEqual(rendered, label)
 
+    def test_sensory_edition_loads_its_counters_and_the_shared_relief(self) -> None:
+        """Keep the real atlas script list, including the shared untranslated data scripts."""
+        origin = ROOT / "docs/site"
+        source = BeautifulSoup((origin / "sensory/index.html").read_text(), "html.parser")
+        (self.site / "assets").mkdir()
+        copy2(origin / "assets/sensory-relief.svg", self.site / "assets")
+        page = self.add_page("/sensory/", self.site / "index.html")
+        doc = BeautifulSoup(page.read_text(), "html.parser")
+        one(doc, 'link[rel="canonical"]')["href"] = "https://fluctara.com/sensory/"
+        # Isolate the atlas script declarations from separately reviewed catalogue prose.
+        for script in source.select('script[src*="/sensory-"]'):
+            one(doc, "head").append(script)
+        page.write_text(doc.decode(formatter=PAGE_FORMAT))
+        assemble(self.site, self.tables, self.offers, self.out, draft=True)
+        for code in LANGUAGES:
+            with self.subTest(language=code):
+                path = self.out / code / "sensory/index.html"
+                edition = BeautifulSoup(path.read_text(), "html.parser")
+                one(edition, 'script[src="/js/sensory-data.js"]')
+                for name in ("map", "guide", "ecosystem", "anatomy"):
+                    url = f"/{code}/js/sensory-{name}.js"
+                    one(edition, f'script[src="{url}"]')
+                    script_text = (self.out / url.lstrip("/")).read_text()
+                    self.assertNotIn("'Showing ' +", script_text)
+                    self.assertNotIn(" remaining)'", script_text)
+                anatomy = (self.out / code / "js/sensory-anatomy.js").read_text()
+                self.assertNotIn("../assets/sensory-relief.svg", anatomy)
+                self.assertIn("/assets/sensory-relief.svg#posterior", anatomy)
+                self.assertIn("/assets/sensory-relief.svg", anatomy)
+        relief = Path("assets/sensory-relief.svg")
+        self.assertEqual((self.out / relief).read_bytes(), (origin / relief).read_bytes())
+        for name in ("map", "guide", "ecosystem", "anatomy"):
+            path = Path(f"js/sensory-{name}.js")
+            self.assertEqual((self.out / path).read_bytes(), (origin / path).read_bytes())
+
+    def test_runtime_counters_preserve_their_own_operands_in_translation_order(self) -> None:
+        """Check independent numeric expressions and literal quotes in a compiled edition."""
+        path = self.tables / "sk.json"
+        table = read_json(path)
+        table["Showing {visible} of {total} interfaces"] = (
+            "Z celkového počtu {total} sa zobrazuje {visible} · 'Play'"
+        )
+        path.write_text(json.dumps(table))
+        self.approve("sk")
+        assemble(self.site, self.tables, self.offers, self.out)
+        scripts = self.out / "sk/js"
+        self.assertTrue((scripts / "sensory-map.js").is_file())
+        sensory = (scripts / "sensory-map.js").read_text()
+        self.assertIn("Z celkového počtu", sensory)
+        self.assertIn("· 'Play'", sensory)
+        self.assertIn('.replace("{visible}", shown)', sensory)
+        self.assertIn('.replace("{total}", snapshot.interfaces.length)', sensory)
+        guide = (scripts / "sensory-guide.js").read_text()
+        self.assertIn('.replace("{visible}", Math.min(filtered.length, state.limit))', guide)
+        self.assertIn('.replace("{total}", filtered.length)', guide)
+        self.assertIn('.replace("{remaining}", remaining)', guide)
+        ecosystem = (scripts / "sensory-ecosystem.js").read_text()
+        self.assertIn('.replace("{visible}", visible.length)', ecosystem)
+        self.assertIn('.replace("{all}", counts.total_manufacturers)', ecosystem)
+        main = (scripts / "main.js").read_text()
+        self.assertIn('.replace("{total}", evidenceCards.length)', main)
+        self.assertIn('.replace("{visible}", visible)', main)
+
+    def test_invalid_runtime_counters_stop_the_build_before_publication(self) -> None:
+        """Reject missing, duplicate and unbound counter fields even with a fresh receipt."""
+        path = self.tables / "sk.json"
+        table = read_json(path)
+        for target, error in (
+            ("{visible}", "Lost identifier"),
+            ("{visible} {total} {visible}", "placeholder"),
+            ("{visible} {total} {other}", "placeholder"),
+        ):
+            with self.subTest(target=target):
+                destination = self.out / error / str(len(target))
+                table["Showing {visible} of {total} interfaces"] = target
+                path.write_text(json.dumps(table))
+                self.approve("sk")
+                with self.assertRaisesRegex(ValueError, error):
+                    assemble(self.site, self.tables, self.offers, destination)
+                self.assertFalse(destination.exists())
+
+    def test_changed_atlas_script_stops_the_build(self) -> None:
+        """The manifest may only rewrite expressions present in the reviewed scripts."""
+        path = self.site / "js/sensory-anatomy.js"
+        path.write_text(path.read_text().replace("sensory-relief.svg#posterior", "back.svg"))
+        self.approve("sk")
+        with self.assertRaisesRegex(ValueError, "Runtime source changed.*sensory-anatomy"):
+            assemble(self.site, self.tables, self.offers, self.out)
+        self.assertFalse(self.out.exists())
+
     def test_only_reviewed_edition_appears_in_artifact(self) -> None:
         self.approve("de")
         assemble(self.site, self.tables, self.offers, self.out)
