@@ -456,7 +456,7 @@ when all of them pass.
 |----------|------|----------------|
 | Unit quality | `host-core`, `native-wheels`, `python`, `python-gates`, `test-rigour`, `python-compatibility`, `development-container`, `storefront-coverage`, `coverage`, `shard-timings`, `rust` | Plain full-suite pass on 3.15 in eight duration-balanced shards; the 3.14 coverage run in fourteen shards; exact-coverage gates; run-time type checks and warnings as errors; arm64 and free-threaded Python; the development container; cargo test |
 | Compiler and FFI | `native-runtime`, `python-with-rust`, `python-with-rust-suite`, `rust-shard-timings` | The suite against the shared maturin-built Rust extension, in eight shards, and the Rust-runtime coverage artefact |
-| Coverage evidence | `coverage-gate` | Holds the unit shards to 99.81 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->100.00 %<!-- /metric --> floor on the union; a push then shows the result on [Codecov](https://codecov.io/gh/anulum/fluctara) |
+| Coverage evidence | `coverage-gate` | Holds the unit shards to 99.85 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->100.00 %<!-- /metric --> floor on the union; a push then shows the result on [Codecov](https://codecov.io/gh/anulum/fluctara) |
 | Integration runtime | `postgres`, `redis`, `browser-fixture-lifetime` | PostgreSQL migrations and stores; the stores shared through Redis; the disposable browser fixture lifetime |
 | Product validation | `studio-export-qualification`, `browser-smoke` | Studio export qualification and a Playwright browser smoke |
 | Experience bundles | `experience-bundles` | The packaged experience bundles |
