@@ -28,18 +28,20 @@ Device status
      - A local installation with the device attached (BrainFlow over USB, a
        serial port, Bluetooth or LAN; or local-network LSL outlet).
    * - Adapter implemented, unqualified
-     - Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, generic
-       Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion,
-       Muse 2/S
+     - Polar H10, Polar Verity Sense, generic Bluetooth SIG heart rate / PLX /
+       thermometer, OpenBCI Cyton/Daisy/Ganglion, Muse 2/S
      - Browser Chromium Web Bluetooth: Polar H10 PMD (``130 Hz`` ECG,
        Pan-Tompkins RR, causal ``4 Hz`` ECG-derived respiration surrogate per
        Moody et al. 1985 [not validated against a respiration reference], and
        ``25/50/100/200 Hz`` ACC), Polar Verity Sense PMD (``55/135 Hz``
        4-channel optical PPG, quality-gated optical PPI with ``[250, 2,000] ms``
-       artefact bounds, and ``52 Hz`` ACC), Movesense open GATT SensorData
-       Protocol (``125–500 Hz`` ECG, HR/RR, 9-axis IMU, temperature; Movesense
-       MD medical firmware not integrated), standard ``0x180D``/``0x1822``/``0x1809``,
+       artefact bounds, and ``52 Hz`` ACC), standard ``0x180D``/``0x1822``/``0x1809``,
        WebSerial or WebUSB; Safari, iOS WebKit and Firefox need a local host.
+   * - Decoder only
+     - Movesense HR2 and Flash
+     - The Python decoder reads GATT SensorData Protocol frames (``125–500 Hz``
+       ECG, HR/RR, ``13–208 Hz`` nine-axis motion, temperature). Pairing in the
+       browser is unavailable. Movesense MD is excluded.
    * - Simulated
      - Synthetic EEG, Synthetic Heart Rate
      - Generated in the server for testing; never a physical signal.
