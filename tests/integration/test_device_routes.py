@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
 from sqlalchemy.orm import Session
 
 import fluctara.api.v1.devices as devices_mod
@@ -92,6 +93,22 @@ def test_get_catalog(client: TestClient) -> None:
     assert "synthetic_eeg" in types
     assert r.json()["authority"] == "catalogue_only"
     assert r.json()["negotiation_required_for_physical"] is True
+
+
+def test_catalog_reference_covers_each_device_without_a_connection(client: TestClient) -> None:
+    """Check the wire format, identities and read-only authority through the real route."""
+    payload = client.get("/api/v1/devices/catalog").json()
+    reference = payload["reference"]
+    path = (
+        Path(__file__).resolve().parents[2] / "schemas" / "fluctara.device-reference.v1.schema.json"
+    )
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(reference)
+    covered = [key for group in reference["profiles"] for key in group["devices"]]
+    assert sorted(covered) == sorted(row["device_type"] for row in payload["devices"])
+    assert set(covered) == {device.value for device in DeviceType}
+    assert client.get("/api/v1/devices/status").json() == {"connections": {}}
 
 
 def test_connect_synthetic_eeg(client: TestClient) -> None:

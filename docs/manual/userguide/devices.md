@@ -2,6 +2,27 @@
 
 `GET /api/v1/devices/catalog` lists the device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. [Devices & Hardware Integration](../api/devices.md) describes the statuses.
 
+## Check a model before connecting
+
+The catalogue response includes a `reference` object with schema
+`fluctara.device-reference.v1`. Its `checked_on` date applies to the sources
+for the listed models. Find a device type in `profiles[].devices` for the
+published interface, account requirements, terms, product availability and
+regions. Follow the cited sources to confirm the model and current conditions.
+A shop listing does not establish compatibility.
+
+For a BrainFlow recording, match the original integer `board_id` against
+`reference.brainflow.boards`. Check `local_adapter` and `file_replay`
+independently. A null `device_type` has no device card to connect. For example,
+board 67 identifies a Muse S Athena recording. Selecting a Muse S Gen 2 as the
+live device would use a different layout.
+
+The reference describes the reviewed software release. To see the presets that
+the local installation can open, use `DeviceOrchestrator.list_brainflow_recordings()`.
+A missing driver or a different driver version can make a reader unavailable.
+[Local file replay](../api/devices.md#replaying-a-recording) checks
+consent separately. No file is uploaded by browsing the catalogue.
+
 ## Device status
 
 | Status | Devices | How |

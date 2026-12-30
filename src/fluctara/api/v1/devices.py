@@ -82,11 +82,14 @@ class DisconnectRequest(BaseModel):
 
 @router.get("/catalog")
 def get_catalog() -> Any:
-    """Return the device catalogue with each device's transport paths and integration status."""
+    """List device paths and reviewed references without opening any hardware."""
+    from fluctara.devices.catalog_reference import device_reference
+
     return {
         "authority": "catalogue_only",
         "negotiation_required_for_physical": True,
         "devices": _lazy_manager().list_catalog(),
+        "reference": device_reference(),
     }
 
 

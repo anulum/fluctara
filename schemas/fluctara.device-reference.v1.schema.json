@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.device-reference.v1.schema.json",
+  "title": "Fluctara device references and local recording formats",
+  "description": "Editorial access conditions and software support only. No discovery, permission or hardware qualification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "checked_on",
+    "profiles",
+    "brainflow"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.device-reference.v1"
+    },
+    "checked_on": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/profile"
+      }
+    },
+    "brainflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "source",
+        "boards"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "boards": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/board"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "device": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_0-9]*$"
+    },
+    "source": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[a-z0-9.-]+/[A-Za-z0-9._%/-]*$"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "devices",
+        "protocol",
+        "account",
+        "terms",
+        "availability",
+        "regions",
+        "sources"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "devices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/device"
+          }
+        },
+        "protocol": {
+          "$ref": "#/$defs/text"
+        },
+        "account": {
+          "$ref": "#/$defs/text"
+        },
+        "terms": {
+          "$ref": "#/$defs/text"
+        },
+        "availability": {
+          "$ref": "#/$defs/text"
+        },
+        "regions": {
+          "$ref": "#/$defs/text"
+        },
+        "sources": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/text"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      }
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board_id",
+        "display_name",
+        "device_type",
+        "local_adapter",
+        "file_replay"
+      ],
+      "properties": {
+        "board_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "display_name": {
+          "$ref": "#/$defs/text"
+        },
+        "device_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/device"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "local_adapter": {
+          "type": "boolean"
+        },
+        "file_replay": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "device_type": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "local_adapter": {
+            "const": false
+          }
+        }
+      }
+    }
+  }
+}
