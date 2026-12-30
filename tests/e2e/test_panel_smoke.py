@@ -13,18 +13,20 @@ panel section becomes visible without JS errors.
 
 **Caveats:**
 - Panel navigation checks rendering. The twin, therapy and wellness tests also exercise consent.
-- API calls from panels may return errors (no seed data) — the test
-  only checks that the panel HTML appears, not API success.
+- Navigation alone allows an empty database. The devices tests use a private server,
+  check the actual responses and keep physical hardware disabled.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
 import sys
 import time
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 
@@ -51,6 +53,8 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
     env = {
         **os.environ,
         "FLUCTARA_AUTH_SECRET": _SHARED_SECRET,
+        "FLUCTARA_LOCAL_HARDWARE_ENABLED": "0",
+        "FLUCTARA_ENTERPRISE_USERS": "panel_device_entitled",
         "FLUCTARA_RIGHTS_DB_PATH": str(tmp_path_factory.mktemp("voice") / "rights.db"),
     }
     # Server logs go to a FILE, never a PIPE: the access log writes a line per
@@ -209,6 +213,370 @@ def test_panel_renders(loaded_page: Page, panel_id: str) -> None:
     nav_btn.click()
     panel = loaded_page.locator(f"#panel-{panel_id}")
     expect(panel).to_be_visible(timeout=120_000)
+
+
+def test_device_status_started_before_sign_in_keeps_the_new_account(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """An anonymous status request must not sign out someone who just signed in."""
+    browser = loaded_page.context.browser
+    assert browser is not None
+    tab = browser.new_page()
+    try:
+        tab.goto(server_url + "/", timeout=120_000)
+        tab.wait_for_function("() => typeof window.api?.get === 'function'")
+        result = tab.evaluate(
+            """async token => {
+                const path = '/api/v1/devices/status';
+                const pending = api.get(path).then(
+                    () => false, error => error.message.startsWith('401:')
+                );
+                localStorage.setItem('fluctara_token', token);
+                if (!await pending) return 'missing refusal';
+                if (localStorage.getItem('fluctara_token') !== token) return 'forgot sign-in';
+                const status = await api.get(path);
+                return status.connections ? 'signed in' : 'missing status';
+            }""",
+            auth_token,
+        )
+        assert result == "signed in"
+    finally:
+        tab.close()
+
+
+def test_device_catalogue_respects_access_and_recording_paths(loaded_page: Page) -> None:
+    """Read real catalogue keys, discover without opening hardware and follow file-only IDs."""
+    page = loaded_page
+    nav = page.locator('button[data-panel="devices"]')
+    with page.expect_response("**/api/v1/devices/catalog", timeout=120_000) as requested:
+        nav.click()
+    assert requested.value.ok
+    payload = requested.value.json()
+    panel = page.locator("#panel-devices")
+    entries = payload["devices"]
+    cards = panel.locator("#dev-catalog [data-type]")
+    expect(cards).to_have_count(len(entries), timeout=120_000)
+    rendered = cards.evaluate_all(
+        """cards => cards.map(card => ({
+            key: card.dataset.type, title: card.querySelector('h3').textContent,
+            actions: [...card.querySelectorAll('button')].map(button => button.textContent),
+            text: card.textContent,
+            sources: Object.fromEntries([...card.querySelectorAll('details a')].map(link =>
+                [link.textContent, link.getAttribute('href')])),
+            inline: card.querySelectorAll('[onclick]').length
+        }))"""
+    )
+    assert [row["key"] for row in rendered] == [entry["device_type"] for entry in entries]
+    guide = payload["reference"]
+    profiles = {kind: item for item in guide["profiles"] for kind in item["devices"]}
+    statuses = {
+        "simulated_unqualified": "Simulation",
+        "adapter_implemented_unqualified": "Adapter available · hardware unverified",
+        "operator_access_required": "Operator access required",
+        "not_integrated": "Not integrated",
+    }
+    for row, entry in zip(rendered, entries, strict=True):
+        assert row["title"] == entry["display_name"]
+        assert row["inline"] == 0
+        assert statuses[entry["integration"]] in row["text"]
+        profile = profiles[entry["device_type"]]
+        assert row["sources"] == profile["sources"]
+        for field in ("protocol", "account", "terms", "availability", "regions"):
+            assert profile[field] in row["text"]
+        if entry["device_type"] in {"synthetic_hr", "synthetic_eeg"}:
+            assert row["actions"] == ["Start simulation"]
+        elif entry["server_connectable"]:
+            assert row["actions"] == ["Find discovered devices"]
+        else:
+            assert row["actions"] == []
+
+    expect(panel.locator("#dev-reviewed")).to_contain_text(guide["checked_on"])
+    formats = panel.locator("#dev-layouts li").all_text_contents()
+    for board, text in zip(guide["brainflow"]["boards"], formats, strict=True):
+        if board["local_adapter"]:
+            expected = "Local adapter and file replay"
+        elif board["file_replay"]:
+            expected = "File replay only"
+        else:
+            expected = "No local adapter or file replay"
+        assert text == f"ID {board['board_id']} · {board['display_name']} · {expected}"
+    for key, route in {
+        "polar_h10": "polar",
+        "polar_verity": "polar",
+        "fitbit": "google-health",
+        "withings": "withings",
+        "whoop_band": "whoop",
+        "oura_ring": "oura",
+    }.items():
+        link = panel.locator(f'[data-type="{key}"] a[href^="/static/"]')
+        expect(link).to_have_attribute("href", f"/static/{route}.html")
+        assert page.request.get(link.evaluate("a => a.href"), timeout=120_000).ok
+    search = panel.get_by_role("searchbox", name="Search devices or board IDs")
+    visible = panel.locator("#dev-catalog [data-type]:visible")
+    search.fill("Polar H10")
+    expect(visible).to_have_count(1)
+    expect(visible).to_have_attribute("data-type", "polar_h10")
+    search.fill("board 47")
+    expect(visible).to_have_count(1)
+    expect(visible).to_have_attribute("data-type", "emotibit")
+    expect(visible).to_contain_text("File replay only")
+    visible.locator("summary").press("Enter")
+    profile = profiles["emotibit"]
+    for key in ("protocol", "account", "terms", "availability", "regions"):
+        expect(visible.locator("details")).to_contain_text(profile[key])
+    for name, url in profile["sources"].items():
+        link = visible.get_by_role("link", name=name, exact=True)
+        expect(link).to_have_attribute("href", url)
+        expect(link).to_have_attribute("rel", "noreferrer")
+    original = page.viewport_size
+    assert original is not None
+    try:
+        for width in (320, 390, 768, 981, 1360):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert panel.evaluate("p => p.scrollWidth - p.clientWidth") <= 1, width
+    finally:
+        page.set_viewport_size(original)
+    search.fill("#67")
+    expect(visible).to_have_count(0)
+    panel.locator("#dev-recordings > summary").click()
+    expect(panel.locator("#dev-layouts li:visible")).to_have_count(1)
+    expect(panel.locator("#dev-layouts li:visible")).to_contain_text("MuseAthena")
+    expect(panel.locator("#dev-layouts li:visible")).to_contain_text("File replay only")
+    search.fill("Muse S")
+    with page.expect_response("**/api/v1/capabilities/devices", timeout=120_000) as checked:
+        panel.locator('[data-type="muse_s"] button').click()
+    assert checked.value.ok
+    assert checked.value.json() == []
+    expect(panel.locator('[data-type="muse_s"]')).to_contain_text("No matching device")
+    expect(panel.get_by_role("button", name="Connect device")).to_have_count(0)
+    page.locator('button[data-panel="hardwarev2"]').click()
+    settings = page.get_by_role("link", name="Settings → Integrations", exact=True)
+    expect(settings).to_have_attribute("href", "/static/settings.html#integrations")
+    response = page.request.get(settings.evaluate("a => a.href"), timeout=120_000)
+    assert response.ok
+    assert 'id="integrations"' in response.text()
+    page.locator('button[data-panel="dashboard"]').click()
+
+
+@pytest.mark.parametrize(
+    ("user", "status", "code", "notice"),
+    [
+        ("panel_device_free", 402, "membership_required", "Check your plan"),
+        ("panel_device_entitled", 403, "privacy_choice_required", "Check your privacy choices"),
+    ],
+)
+def test_device_discovery_keeps_approval_with_the_selected_source(
+    loaded_page: Page, server_url: str, user: str, status: int, code: str, notice: str
+) -> None:
+    """Choose real descriptors in the UI. Neither test account can start a physical driver."""
+    from fluctara.platform.auth import create_token
+
+    browser = loaded_page.context.browser
+    assert browser is not None
+    token = create_token(user, _SHARED_SECRET)
+    page = browser.new_page(extra_http_headers={"Authorization": f"Bearer {token}"})
+    try:
+        fixtures = Path(__file__).parents[1] / "fixtures"
+        fixture = fixtures / "capability_descriptor_v1_examples.json"
+        unknown = json.loads(fixture.read_text(encoding="utf-8"))["unknown"]
+        for number in (1, 2):
+            key = f"panel_usb_{number}"
+            descriptor = {
+                **unknown,
+                "descriptor_id": key,
+                "identity": {
+                    **unknown["identity"],
+                    "runtime_device_id": key,
+                    "model_name": f"USB board {number}",
+                    "catalogue_type": "openbci_cyton",
+                },
+            }
+            registered = page.request.post(
+                server_url + "/api/v1/capabilities/devices", data=descriptor
+            )
+            assert registered.status == 200
+        page.goto(server_url + "/", timeout=120_000)
+        page.locator('button[data-panel="devices"]').click()
+        panel = page.locator("#panel-devices")
+        panel.get_by_role("searchbox").fill("board 0")
+        card = panel.locator('[data-type="openbci_cyton"]')
+        card.get_by_role("button", name="Find discovered devices").press("Enter")
+        selector = card.get_by_label("Discovered device")
+        expect(selector).to_be_focused()
+        expect(selector.locator("option")).to_have_count(2)
+        port = card.get_by_label("Server serial port")
+        approve = card.get_by_role(
+            "checkbox", name="Use this unrecognised device without qualification"
+        )
+        submit = card.get_by_role("button", name="Connect device")
+        selector.select_option("panel_usb_1")
+        port.fill("COM3")
+        approve.check()
+        selector.select_option("panel_usb_2")
+        expect(approve).not_to_be_checked()
+        expect(port).to_have_value("")
+        expect(card.locator("form:invalid")).to_have_count(1)
+        port.fill("   ")
+        approve.check()
+        expect(card.locator("form:invalid")).to_have_count(1)
+        port.fill(" COM4 ")
+        expect(card.locator("form:valid")).to_have_count(1)
+        with page.expect_response("**/api/v1/devices/connect", timeout=120_000) as refused:
+            submit.press("Enter")
+        response = refused.value
+        assert response.request.post_data_json == {
+            "device_type": "openbci_cyton",
+            "discovery_device_id": "panel_usb_2",
+            "allow_unqualified_device": True,
+            "serial_port": "COM4",
+        }
+        assert response.status == status
+        assert response.json()["detail"]["code"] == code
+        expect(panel.locator("#dev-message")).to_contain_text(notice)
+        expect(panel.locator("#dev-connections")).to_have_text("No devices connected")
+        expect(selector).to_have_count(0)
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(("kind", "reading"), [("synthetic_eeg", "EEG"), ("synthetic_hr", "R–R")])
+def test_devices_use_the_account_rest_stream(
+    loaded_page: Page, server_url: str, kind: str, reading: str
+) -> None:
+    """Open and close the public generators and discard stale account data in another tab."""
+    page = loaded_page
+    nav = page.locator('button[data-panel="devices"]')
+    dashboard = page.locator('button[data-panel="dashboard"]')
+    panel = page.locator("#panel-devices")
+    data = panel.locator("#dev-live-data")
+    sessions = panel.locator("#dev-connections")
+    other = page.context.new_page()
+    device_id = None
+    try:
+        nav.click()
+        card = panel.locator(f'[data-type="{kind}"]')
+        start = card.get_by_role("button", name="Start simulation")
+        with page.expect_response("**/api/v1/devices/connect", timeout=120_000) as opened:
+            start.click(timeout=120_000)
+        assert opened.value.ok
+        assert opened.value.request.post_data_json == {"device_type": kind}
+        device_id = opened.value.json()["device_id"]
+        expect(sessions).to_contain_text(device_id[:8], timeout=120_000)
+        expect(sessions).to_contain_text("Simulated")
+        expect(data).to_contain_text(reading, timeout=120_000)
+        assert "undefined" not in data.inner_text()
+        dashboard.click()
+        expect(sessions).to_be_empty()
+        expect(data).to_be_empty()
+        nav.click()
+        expect(sessions).to_contain_text(device_id[:8], timeout=120_000)
+
+        other.goto(server_url + "/health", timeout=120_000)
+        other.evaluate("localStorage.setItem('fluctara_token', '')")
+        expect(sessions).to_be_empty(timeout=120_000)
+        expect(data).to_be_empty()
+        expect(panel.locator("#dev-catalog")).to_be_empty()
+        other.evaluate("localStorage.removeItem('fluctara_token')")
+        dashboard.click()
+        nav.click()
+        with page.expect_response("**/api/v1/devices/disconnect", timeout=120_000) as closed:
+            sessions.get_by_role("button", name="Disconnect").click(timeout=120_000)
+        assert closed.value.ok
+        assert closed.value.request.post_data_json == {"device_id": device_id}
+        device_id = None
+        expect(sessions).to_have_text("No devices connected", timeout=120_000)
+        expect(data).to_be_empty()
+    finally:
+        page.evaluate("localStorage.removeItem('fluctara_token')")
+        other.close()
+        dashboard.click()
+        if device_id:
+            page.request.post(
+                server_url + "/api/v1/devices/disconnect", data={"device_id": device_id}
+            )
+
+
+def test_device_readings_are_scoped_to_each_running_generator(
+    loaded_page: Page, server_url: str
+) -> None:
+    """Disconnecting one stream must leave the other connection and its own signal visible."""
+    page = loaded_page
+    panel = page.locator("#panel-devices")
+    readings = panel.locator("#dev-live-data p")
+    active: list[str] = []
+    try:
+        page.locator('button[data-panel="devices"]').click()
+        for model in ("synthetic_eeg", "synthetic_hr"):
+            card = panel.locator(f'[data-type="{model}"]')
+            with page.expect_response("**/api/v1/devices/connect", timeout=120_000) as opened:
+                card.get_by_role("button", name="Start simulation").click(timeout=120_000)
+            assert opened.value.ok
+            active.append(opened.value.json()["device_id"])
+            expect(readings.filter(has_text=active[-1][:8]).first).to_be_visible()
+        eeg, pulse = active
+        expect(readings.filter(has_text=eeg[:8])).to_contain_text(["EEG"])
+        expect(readings.filter(has_text=pulse[:8])).to_contain_text(["R–R"])
+        for stream in (eeg, pulse):
+            row = panel.locator("#dev-connections .dev-row").filter(has_text=stream[:8])
+            with page.expect_response("**/api/v1/devices/disconnect", timeout=120_000) as closed:
+                row.get_by_role("button", name="Disconnect").press("Enter")
+            assert closed.value.ok
+            assert closed.value.request.post_data_json == {"device_id": stream}
+            active.remove(stream)
+            expect(row).to_have_count(0)
+            expect(readings.filter(has_text=stream[:8])).to_have_count(0)
+            if active:
+                expect(readings.filter(has_text=pulse[:8])).to_contain_text(["R–R"])
+        expect(panel.locator("#dev-connections")).to_have_text("No devices connected")
+    finally:
+        page.locator('button[data-panel="dashboard"]').click()
+        for stream in active:
+            page.request.post(server_url + "/api/v1/devices/disconnect", data={"device_id": stream})
+
+
+def test_device_expiry_leaves_other_signals_visible(loaded_page: Page, server_url: str) -> None:
+    """The simulated pulse expires between beats while the same source keeps sending EEG."""
+    page = loaded_page
+    api = server_url + "/api/v1/devices/"
+    # Give the synthetic generator an eight-second interval, longer than the signal window.
+    opened = page.request.post(
+        api + "connect", data={"device_type": "synthetic_eeg", "hr_bpm": 7.5}
+    )
+    assert opened.ok
+    device_id = opened.json()["device_id"]
+    try:
+        page.locator('button[data-panel="devices"]').click()
+        readings = page.locator("#dev-live-data")
+        # A later status poll can restore a wrongly removed row. Observe the first
+        # visible transition from both signals to one, before the next poll.
+        remaining = readings.evaluate(
+            """panel => new Promise((resolve, reject) => {
+                let both = false;
+                const observer = new MutationObserver(check);
+                const deadline = setTimeout(() => {
+                    observer.disconnect();
+                    reject(new Error('No R–R expiry while EEG was streaming'));
+                }, 120000);
+                function check() {
+                    const text = panel.textContent;
+                    if (text.includes('R–R')) {
+                        both = text.includes('EEG');
+                    } else if (both) {
+                        clearTimeout(deadline);
+                        observer.disconnect();
+                        resolve(text);
+                    }
+                }
+                observer.observe(panel, {childList: true});
+                check();
+            })"""
+        )
+        assert "EEG" in remaining
+        assert "Simulated" in remaining
+        assert device_id[:8] in remaining
+    finally:
+        page.locator('button[data-panel="dashboard"]').click()
+        assert page.request.post(api + "disconnect", data={"device_id": device_id}).ok
 
 
 def test_voice_twin_checks_before_upload_and_resets_on_denial(

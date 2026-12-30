@@ -1,3 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Panel controls and device directory */
+
 .panel-header {
     margin-bottom: var(--space-lg);
 }
@@ -164,3 +172,55 @@ tr:hover td { background: var(--bg-hover); }
 }
 .sub-tab:hover { color: var(--text-primary); }
 .sub-tab.active { background: var(--bg-card); color: var(--text-primary); }
+
+/* Device directory */
+#panel-devices { overflow-wrap: anywhere; }
+#panel-devices [hidden] { display: none; }
+#panel-devices :is(.panel-header p, .meta, dt, #dev-count, #dev-reviewed) { color: var(--text-secondary); }
+#panel-devices :is(.flex-between, .dev-row) { flex-wrap: wrap; gap: var(--space-sm); }
+#panel-devices :is(.card, #dev-count, dd) { margin-bottom: var(--space-md); }
+#panel-devices :is(h3, summary, #dev-filter, .dev-row, #dev-message:not(:empty)) { margin-block: var(--space-sm); }
+#panel-devices :is(a, .dev-label) { color: var(--accent-cyan); }
+#panel-devices a { text-decoration: underline; text-underline-offset: 0.2em; }
+#panel-devices :is(a, button, summary, input, select):focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 3px;
+}
+#panel-devices summary { cursor: pointer; font-weight: 600; }
+#panel-devices :is(.dev-row, .protocol-card) { padding: var(--space-md); }
+#panel-devices .dev-row + .dev-row { border-top: 1px solid var(--text-muted); }
+#panel-devices .dev-row p { flex: 1 1 16rem; }
+#panel-devices .protocol-grid {
+    align-items: start;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+}
+#panel-devices .protocol-card { min-width: 0; cursor: default; transform: none; }
+#panel-devices .protocol-card h3 { margin-top: 0; }
+#panel-devices .btn { min-height: 40px; white-space: normal; color: var(--text-primary); background: var(--bg-hover); }
+#panel-devices .btn-primary { color: var(--bg-primary); background: var(--accent-cyan); }
+#panel-devices .btn-danger { color: var(--text-primary); background: #991b1b; }
+#panel-devices .btn:hover { text-decoration: underline; }
+#panel-devices .btn:disabled { opacity: 0.65; cursor: wait; }
+#panel-devices :is(details, p, form, label) + :is(details, button, a, p, label, select) {
+    display: block;
+    margin-top: var(--space-sm);
+}
+#panel-devices :is(input:not([type="checkbox"]), select) {
+    display: block;
+    width: 100%;
+    max-width: 40rem;
+    min-height: 44px;
+    margin-top: var(--space-xs);
+    padding: var(--space-sm);
+    border: 1px solid var(--text-secondary);
+    border-radius: var(--radius-md);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 16px;
+}
+#panel-devices label { display: block; margin-top: var(--space-md); }
+#panel-devices ul { padding-left: 1.25rem; }
+#panel-devices li { margin-block: var(--space-sm); }
+#dev-layouts { columns: 20rem; column-gap: var(--space-xl); }
+#dev-layouts li { break-inside: avoid; }

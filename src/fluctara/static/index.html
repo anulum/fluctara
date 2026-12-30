@@ -512,15 +512,35 @@ Fluctara — Geometry dashboard
 </section>
 
 <!-- ═══════════ Devices ═══════════ -->
-<section id="panel-devices" class="panel">
-    <div class="panel-header"><h2>Devices</h2><p>EEG and heart rate device management</p></div>
-    <div class="card">
-        <h4>Connected Devices</h4>
-        <div id="dev-connections"><p class="text-muted">No devices connected</p></div>
-        <div style="margin-top:var(--space-sm)" class="text-sm mono" id="dev-live-data">--</div>
+<section id="panel-devices" class="panel" aria-labelledby="dev-title">
+    <div class="panel-header">
+        <h2 id="dev-title">Devices</h2>
+        <p>Manage EEG and heart rate connections, find local drivers and check recording formats.</p>
     </div>
-    <h3 style="margin:var(--space-md) 0">Device Catalog</h3>
-    <div id="dev-catalog" class="protocol-grid"><p class="text-muted">Loading catalog...</p></div>
+    <div class="card">
+        <div class="flex-between">
+            <h3>Connected devices</h3>
+            <button type="button" class="btn btn-sm" id="dev-refresh">Refresh status</button>
+        </div>
+        <p id="dev-message" role="status"></p>
+        <p id="dev-problem" role="alert"></p>
+        <div id="dev-connections"></div>
+        <div class="text-sm mono" id="dev-live-data"></div>
+    </div>
+    <h3>Device catalog</h3>
+    <p>Simulations use generated signals. Physical adapters still need hardware verification.
+        Discovery looks for devices already known to your local server.</p>
+    <p id="dev-reviewed"></p>
+    <label for="dev-filter">Search devices or board IDs</label>
+    <input type="search" id="dev-filter" placeholder="Model, signal, transport or ID" autocomplete="off">
+    <p id="dev-count" role="status"></p>
+    <details id="dev-recordings" class="card" hidden>
+        <summary>BrainFlow board IDs and file support</summary>
+        <p>Use the original board ID to replay a file in Python. Replay requires consent.
+            A recording does not establish a live connection.</p>
+        <ul id="dev-layouts"></ul>
+    </details>
+    <div id="dev-catalog" class="protocol-grid"></div>
 </section>
 
 <!-- ═══════════ Bio Monitor (Phase 6) ═══════════ -->
@@ -1334,7 +1354,12 @@ Fluctara — Geometry dashboard
 
 <!-- ═══════════ Hardware v2 ═══════════ -->
 <section id="panel-hardwarev2" class="panel">
-    <div class="panel-header"><h2>Wearables v2</h2><p>Oura, WHOOP, Apple Watch, Garmin, Polar — not integrated; each card states what the operator would need</p></div>
+    <div class="panel-header">
+        <h2>Wearables v2</h2>
+        <p>Review older connections for Oura, WHOOP, Apple Watch, Garmin and Polar.
+            The cards describe support in this panel. For available imports, open
+            <a href="/static/settings.html#integrations">Settings → Integrations</a>.</p>
+    </div>
     <div id="hw-providers" class="protocol-grid"><p class="text-muted">Loading providers...</p></div>
 </section>
 
