@@ -14,3 +14,6 @@ Fluctara — Measure qualification evidence deadlines
   still support the decision. When support lapses, the next read or write
   records the suspension of the affected stage and its active dependants.
   A stage that reaches its own deadline still expires.
+- Python callers can still use `unresolved_measure_adverse(evidence, stage)`.
+  It checks corrections at the current UTC time. Pass `now` by keyword to
+  check a past decision. A correction without a deadline does not expire.

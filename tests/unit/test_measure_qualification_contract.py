@@ -218,30 +218,37 @@ def test_only_positive_evidence_may_resolve_prior_evidence() -> None:
         QualificationEvidence.model_validate(value)
 
 
-@pytest.mark.parametrize(("days_left", "blocks"), [(1, False), (-1, True)])
+@pytest.mark.parametrize(("days_left", "blocks"), [(1, False), (-1, True), (None, False)])
 def test_a_correction_covers_adverse_evidence_until_its_deadline(
-    days_left: int, blocks: bool
+    days_left: int | None, blocks: bool
 ) -> None:
-    adverse = _evidence("verification_negative")
-    deadline = datetime.now(UTC) + timedelta(days=days_left)
+    """Check dated and open-ended corrections at call time and at explicit review times."""
+    now = datetime.now(UTC)
+    examples = _examples()
+    adverse = QualificationEvidence.model_validate(
+        examples["verification_negative"] | {"observed_at": now - timedelta(days=3)}
+    )
+    deadline = now + timedelta(days=days_left) if days_left is not None else None
     correction = QualificationEvidence.model_validate(
-        _evidence().model_dump()
+        examples["verification_positive"]
         | {
             "evidence_id": "measure-evidence.verification.correction",
-            "observed_at": adverse.observed_at,
+            "observed_at": now - timedelta(days=2),
             "expires_at": deadline,
             "resolves_evidence_ids": (adverse.evidence_id,),
         }
     )
     expected = {adverse.evidence_id} if blocks else set()
     items = (adverse, correction)
-    # Without an instant the present moment counts, as before the parameter existed.
-    assert unresolved_measure_adverse(items, QualificationStage.VERIFICATION) == expected
+    stage = QualificationStage.VERIFICATION
+    assert unresolved_measure_adverse(items, stage) == expected
+    if deadline is None:
+        last = datetime.max.replace(tzinfo=UTC)
+        assert unresolved_measure_adverse(iter(items), stage, now=last) == set()
+        return
     before = deadline - timedelta(microseconds=1)
-    assert unresolved_measure_adverse(items, QualificationStage.VERIFICATION, now=before) == set()
-    assert unresolved_measure_adverse(items, QualificationStage.VERIFICATION, now=deadline) == {
-        adverse.evidence_id
-    }
+    assert unresolved_measure_adverse(items, stage, now=before) == set()
+    assert unresolved_measure_adverse(items, stage, now=deadline) == {adverse.evidence_id}
 
 
 def test_negative_and_inconclusive_evidence_require_limitations() -> None:
