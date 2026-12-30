@@ -15,3 +15,6 @@ Fluctara — Sockets that wait
   delivery.
 - The notification socket asks the database outside the event loop. A busy
   database holds up only the client that asked.
+- The socket of the coherence steps does the same, and gives its database
+  connection back before it answers. Steps from two tabs of one account still
+  follow one after the other.

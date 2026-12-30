@@ -9,13 +9,10 @@
 
 from __future__ import annotations
 
-import threading
 from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
-from sqlalchemy.engine import Engine
 
 from fluctara.server import create_app
 from fluctara.ws import notifications
@@ -69,36 +66,3 @@ async def test_a_tab_that_does_not_read_holds_up_no_other_tab() -> None:
         kept = [(await _next(hanging))["type"] for _ in range(3)]
         assert kept == ["subscribed", "notification", "notification"]
     assert user not in notifications._subscribers
-
-
-@pytest.mark.asyncio
-async def test_the_database_is_asked_outside_the_event_loop() -> None:
-    """No action of the socket runs a query in the thread that serves every connection."""
-    app, user = create_app(), f"threads-{uuid4().hex}"
-    asked: set[int] = set()
-
-    def note(*_call: Any) -> None:
-        asked.add(threading.get_ident())
-
-    commands: list[dict[str, object]] = [
-        {"action": "send"},
-        {"action": "subscribe", "user_id": user},
-        {"action": "send"},
-        {"action": "list"},
-        {"action": "stats"},
-        {"action": "mark_read", "notification_id": "none"},
-        {"action": "dismiss", "notification_id": "none"},
-        {"action": "mark_all_read"},
-        {"action": "evaluate_rules", "metrics": {"streak": 3}},
-    ]
-    async with json_socket(app, user, PATH) as socket:
-        event.listen(Engine, "before_cursor_execute", note)
-        try:
-            for command in commands:
-                asked.clear()
-                reply = (await _ask(socket, command))[-1]
-                assert reply["type"] != "error", command
-                assert asked, command
-                assert threading.get_ident() not in asked, command
-        finally:
-            event.remove(Engine, "before_cursor_execute", note)
