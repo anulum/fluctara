@@ -1,3 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Navigation for desktop and compact screens */
+
 .app-header {
     height: var(--header-height);
     background: var(--bg-secondary);
@@ -19,13 +27,21 @@
     background-clip: text;
 }
 
+.app-header .btn {
+    min-height: 44px;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+.app-header .btn:hover { text-decoration: underline; }
+
 .header-status {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
     margin-left: auto;
     font-size: 0.8rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .status-dot {
@@ -51,10 +67,10 @@
 }
 
 .nav-section-label {
-    font-size: 0.65rem;
+    font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     padding: var(--space-xs) 0;
 }
 
@@ -78,13 +94,54 @@
 .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
 .nav-item.active {
     background: rgba(59,130,246,.1);
-    color: var(--accent-blue);
-    font-weight: 500;
+    color: var(--accent-cyan);
+    box-shadow: inset 3px 0 currentColor;
+    font-weight: 600;
 }
 
 .nav-icon { width: 18px; text-align: center; font-size: 1rem; flex-shrink: 0; }
 
+#panel-menu { display: none; }
+
+.app-header .btn:focus-visible, #panel-menu:focus-visible, .nav-item:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: -3px;
+}
+
 @media (max-width: 768px) {
-    .sidebar { display: none; }
-    .app-layout { flex-direction: column; }
+    body { min-height: 100dvh; }
+    .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
+    .header-status { overflow-wrap: anywhere; }
+    .status-dot { flex: none; }
+    .app-layout {
+        flex-direction: column;
+        height: calc(100dvh - var(--header-height));
+    }
+    .main-content { min-height: 0; padding: var(--space-md); }
+    #panel-menu {
+        flex: none;
+        display: flex;
+        min-height: 44px;
+        padding-inline: var(--space-md);
+        color: var(--text-primary);
+        font: inherit;
+        font-weight: 600;
+        background: var(--bg-secondary);
+        border: 0;
+        border-bottom: 1px solid var(--text-muted);
+        cursor: pointer;
+    }
+    #panel-menu::after {
+        content: "";
+        width: 0.5rem;
+        height: 0.5rem;
+        border: solid var(--accent-cyan);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+    #panel-menu[aria-expanded="true"]::after { transform: rotate(225deg); }
+    #panel-menu[aria-expanded="false"] + .sidebar,
+    #panel-menu[aria-expanded="true"] ~ .main-content { display: none; }
+    .sidebar { width: 100%; flex: 1; min-height: 0; border-right: 0; }
+    .nav-item { min-height: 44px; font-size: 1rem; }
 }

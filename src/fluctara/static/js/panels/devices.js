@@ -131,8 +131,10 @@
             else models++;
         }
         field('recordings').hidden = formats === 0;
+        const deviceCount = models === 1 ? '1 device' : models + ' devices';
+        const layoutCount = formats === 1 ? '1 board layout' : formats + ' board layouts';
         field('count').textContent = models || formats
-            ? models + ' devices · ' + formats + ' board layouts'
+            ? deviceCount + ' · ' + layoutCount
             : 'No matches. Try another name or clear the search.';
     }
 

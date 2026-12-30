@@ -215,6 +215,72 @@ def test_panel_renders(loaded_page: Page, panel_id: str) -> None:
     expect(panel).to_be_visible(timeout=120_000)
 
 
+def test_devices_from_a_narrow_first_load(loaded_page: Page, server_url: str) -> None:
+    """Open the real device list from a phone and keep the selection across a resize."""
+    page = loaded_page.context.new_page()
+    try:
+        page.set_viewport_size({"width": 320, "height": 640})
+        page.goto(server_url + "/", timeout=120_000)
+        menu = page.get_by_role("button", name="Panels", exact=True)
+        nav = page.get_by_role("navigation", name="Application panels")
+        home = nav.get_by_role("button", name="Dashboard", exact=True)
+        devices = nav.get_by_role("button", name="Devices", exact=True)
+        panel = page.locator("#panel-devices")
+        expect(menu).to_have_attribute("aria-expanded", "false")
+        expect(nav).to_be_hidden()
+        menu.press("Enter")
+        expect(menu).to_have_attribute("aria-expanded", "true")
+        page.keyboard.press("Tab")
+        expect(home).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(menu).to_be_focused()
+        expect(nav).to_be_hidden()
+
+        menu.press("Enter")
+        with page.expect_response("**/api/v1/devices/catalog", timeout=120_000) as response:
+            devices.press("Enter")
+        assert response.value.ok
+        expect(menu).to_have_attribute("aria-expanded", "false")
+        expect(panel.get_by_role("heading", name="Devices", exact=True)).to_be_focused()
+        search = panel.get_by_role("searchbox", name="Search devices or board IDs")
+        search.fill("board 47")
+        count = panel.locator("#dev-count")
+        expect(count).to_have_text("1 device · 1 board layout", timeout=120_000)
+        search.fill("#67")
+        expect(count).to_have_text("0 devices · 1 board layout")
+        search.fill("Polar H10")
+        expect(count).to_have_text("1 device · 0 board layouts")
+        card = panel.locator('[data-type="polar_h10"]')
+        expect(card).to_be_visible(timeout=120_000)
+        card.locator("summary").press("Enter")
+        for width in (320, 390, 768):
+            page.set_viewport_size({"width": width, "height": 740})
+            expect(menu).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth") <= width
+            assert panel.evaluate("p => p.scrollWidth - p.clientWidth") <= 1
+            expect(card.locator("details a").first).to_be_visible()
+
+        menu.click()
+        expect(devices).to_have_attribute("aria-current", "true")
+        expect(panel).to_be_hidden()
+        page.set_viewport_size({"width": 769, "height": 740})
+        expect(menu).to_be_hidden()
+        expect(page.locator("#panel-menu")).to_have_attribute("aria-expanded", "false")
+        expect(devices).to_be_visible()
+        expect(panel).to_be_visible()
+        expect(search).to_have_value("Polar H10")
+        page.set_viewport_size({"width": 390, "height": 740})
+        expect(nav).to_be_hidden()
+        expect(card.locator("details a").first).to_be_visible()
+        menu.click()
+        home.click()
+        expect(page.locator("#panel-dashboard")).to_be_visible()
+        expect(panel).to_be_hidden()
+        expect(panel.locator("#dev-catalog")).to_be_empty()
+    finally:
+        page.close()
+
+
 def test_device_status_started_before_sign_in_keeps_the_new_account(
     loaded_page: Page, server_url: str, auth_token: str
 ) -> None:

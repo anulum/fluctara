@@ -36,116 +36,119 @@ Fluctara — Geometry dashboard
 <div class="app-layout">
 
 <!-- ── Sidebar ── -->
-<nav class="sidebar">
+<button id="panel-menu" class="flex-between" type="button" aria-controls="panel-navigation" aria-expanded="false">
+    Panels
+</button>
+<nav class="sidebar" id="panel-navigation" aria-label="Application panels">
     <div class="nav-section">
         <div class="nav-section-label">Overview</div>
-        <button class="nav-item active" data-panel="dashboard"><span class="nav-icon">&#9678;</span> Dashboard</button>
-        <button class="nav-item" data-panel="orchestrator"><span class="nav-icon">&#9654;</span> Session</button>
+        <button class="nav-item active" data-panel="dashboard" aria-current="true"><span class="nav-icon" aria-hidden="true">&#9678;</span> Dashboard</button>
+        <button class="nav-item" data-panel="orchestrator"><span class="nav-icon" aria-hidden="true">&#9654;</span> Session</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Audio Engine</div>
-        <button class="nav-item" data-panel="audio"><span class="nav-icon">&#9835;</span> Audio Generator</button>
-        <button class="nav-item" data-panel="entrainment"><span class="nav-icon">&#9881;</span> Entrainment</button>
-        <button class="nav-item" data-panel="cymatics"><span class="nav-icon">&#9686;</span> Cymatics</button>
-        <button class="nav-item" data-panel="immersive"><span class="nav-icon">&#9728;</span> Immersive</button>
+        <button class="nav-item" data-panel="audio"><span class="nav-icon" aria-hidden="true">&#9835;</span> Audio Generator</button>
+        <button class="nav-item" data-panel="entrainment"><span class="nav-icon" aria-hidden="true">&#9881;</span> Entrainment</button>
+        <button class="nav-item" data-panel="cymatics"><span class="nav-icon" aria-hidden="true">&#9686;</span> Cymatics</button>
+        <button class="nav-item" data-panel="immersive"><span class="nav-icon" aria-hidden="true">&#9728;</span> Immersive</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Verification</div>
-        <button class="nav-item" data-panel="evs"><span class="nav-icon">&#10004;</span> EVS Monitor</button>
+        <button class="nav-item" data-panel="evs"><span class="nav-icon" aria-hidden="true">&#10004;</span> EVS Monitor</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Physics</div>
-        <button class="nav-item" data-panel="scpn"><span class="nav-icon">&#8982;</span> SCPN Bridge</button>
-        <button class="nav-item" data-panel="ssgf"><span class="nav-icon">&#9670;</span> SSGF Geometry</button>
+        <button class="nav-item" data-panel="scpn"><span class="nav-icon" aria-hidden="true">&#8982;</span> SCPN Bridge</button>
+        <button class="nav-item" data-panel="ssgf"><span class="nav-icon" aria-hidden="true">&#9670;</span> SSGF Geometry</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Clinical</div>
-        <button class="nav-item" data-panel="protocols"><span class="nav-icon">&#9879;</span> Protocols</button>
-        <button class="nav-item" data-panel="expansion"><span class="nav-icon">&#10010;</span> Clinical Expansion</button>
-        <button class="nav-item" data-panel="clinical"><span class="nav-icon">&#9764;</span> Outcomes</button>
-        <button class="nav-item" data-panel="sleep"><span class="nav-icon">&#9790;</span> Sleep &amp; Dreams</button>
+        <button class="nav-item" data-panel="protocols"><span class="nav-icon" aria-hidden="true">&#9879;</span> Protocols</button>
+        <button class="nav-item" data-panel="expansion"><span class="nav-icon" aria-hidden="true">&#10010;</span> Clinical Expansion</button>
+        <button class="nav-item" data-panel="clinical"><span class="nav-icon" aria-hidden="true">&#9764;</span> Outcomes</button>
+        <button class="nav-item" data-panel="sleep"><span class="nav-icon" aria-hidden="true">&#9790;</span> Sleep &amp; Dreams</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Biometrics</div>
-        <button class="nav-item" data-panel="biometrics"><span class="nav-icon">&#9825;</span> HRV &amp; EEG</button>
-        <button class="nav-item" data-panel="devices"><span class="nav-icon">&#9889;</span> Devices</button>
-        <button class="nav-item" data-panel="monitor"><span class="nav-icon">&#9829;</span> Bio Monitor</button>
-        <button class="nav-item" data-panel="breathpacer"><span class="nav-icon">&#127756;</span> Breath Pacer</button>
-        <button class="nav-item" data-panel="spaceweather"><span class="nav-icon">&#9788;</span> Space Weather</button>
-        <button class="nav-item" data-panel="closedloop"><span class="nav-icon">&#8634;</span> Closed Loop</button>
+        <button class="nav-item" data-panel="biometrics"><span class="nav-icon" aria-hidden="true">&#9825;</span> HRV &amp; EEG</button>
+        <button class="nav-item" data-panel="devices"><span class="nav-icon" aria-hidden="true">&#9889;</span> Devices</button>
+        <button class="nav-item" data-panel="monitor"><span class="nav-icon" aria-hidden="true">&#9829;</span> Bio Monitor</button>
+        <button class="nav-item" data-panel="breathpacer"><span class="nav-icon" aria-hidden="true">&#127756;</span> Breath Pacer</button>
+        <button class="nav-item" data-panel="spaceweather"><span class="nav-icon" aria-hidden="true">&#9788;</span> Space Weather</button>
+        <button class="nav-item" data-panel="closedloop"><span class="nav-icon" aria-hidden="true">&#8634;</span> Closed Loop</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Content &amp; AI</div>
-        <button class="nav-item" data-panel="content"><span class="nav-icon">&#9836;</span> Content Library</button>
-        <button class="nav-item" data-panel="voiceai"><span class="nav-icon">&#9834;</span> Voice &amp; AI</button>
-        <button class="nav-item" data-panel="intelligence"><span class="nav-icon">&#9733;</span> Intelligence</button>
+        <button class="nav-item" data-panel="content"><span class="nav-icon" aria-hidden="true">&#9836;</span> Content Library</button>
+        <button class="nav-item" data-panel="voiceai"><span class="nav-icon" aria-hidden="true">&#9834;</span> Voice &amp; AI</button>
+        <button class="nav-item" data-panel="intelligence"><span class="nav-icon" aria-hidden="true">&#9733;</span> Intelligence</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Data &amp; Analytics</div>
-        <button class="nav-item" data-panel="sessions"><span class="nav-icon">&#128203;</span> Sessions</button>
-        <button class="nav-item" data-panel="analytics"><span class="nav-icon">&#9652;</span> Analytics</button>
-        <button class="nav-item" data-panel="datacollection"><span class="nav-icon">&#9744;</span> Data &amp; GDPR</button>
+        <button class="nav-item" data-panel="sessions"><span class="nav-icon" aria-hidden="true">&#128203;</span> Sessions</button>
+        <button class="nav-item" data-panel="analytics"><span class="nav-icon" aria-hidden="true">&#9652;</span> Analytics</button>
+        <button class="nav-item" data-panel="datacollection"><span class="nav-icon" aria-hidden="true">&#9744;</span> Data &amp; GDPR</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Platform</div>
-        <button class="nav-item" data-panel="multitenant"><span class="nav-icon">&#9874;</span> Tenants</button>
-        <button class="nav-item" data-panel="hub"><span class="nav-icon">&#9741;</span> Integration Hub</button>
-        <button class="nav-item" data-panel="marketplace"><span class="nav-icon">&#9733;</span> Marketplace</button>
-        <button class="nav-item" data-panel="sdkadmin"><span class="nav-icon">&#9881;</span> SDK Admin</button>
+        <button class="nav-item" data-panel="multitenant"><span class="nav-icon" aria-hidden="true">&#9874;</span> Tenants</button>
+        <button class="nav-item" data-panel="hub"><span class="nav-icon" aria-hidden="true">&#9741;</span> Integration Hub</button>
+        <button class="nav-item" data-panel="marketplace"><span class="nav-icon" aria-hidden="true">&#9733;</span> Marketplace</button>
+        <button class="nav-item" data-panel="sdkadmin"><span class="nav-icon" aria-hidden="true">&#9881;</span> SDK Admin</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">AI &amp; Automation</div>
-        <button class="nav-item" data-panel="protocolgen"><span class="nav-icon">&#9881;</span> Protocol Gen</button>
-        <button class="nav-item" data-panel="predictive"><span class="nav-icon">&#9670;</span> Predictive Health</button>
-        <button class="nav-item" data-panel="voicecmd"><span class="nav-icon">&#9834;</span> Voice Commands</button>
-        <button class="nav-item" data-panel="federated"><span class="nav-icon">&#9679;</span> Federated ML</button>
+        <button class="nav-item" data-panel="protocolgen"><span class="nav-icon" aria-hidden="true">&#9881;</span> Protocol Gen</button>
+        <button class="nav-item" data-panel="predictive"><span class="nav-icon" aria-hidden="true">&#9670;</span> Predictive Health</button>
+        <button class="nav-item" data-panel="voicecmd"><span class="nav-icon" aria-hidden="true">&#9834;</span> Voice Commands</button>
+        <button class="nav-item" data-panel="federated"><span class="nav-icon" aria-hidden="true">&#9679;</span> Federated ML</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Research</div>
-        <button class="nav-item" data-panel="research"><span class="nav-icon">&#9878;</span> Studies</button>
-        <button class="nav-item" data-panel="researchcollab"><span class="nav-icon">&#9733;</span> Collaboration</button>
+        <button class="nav-item" data-panel="research"><span class="nav-icon" aria-hidden="true">&#9878;</span> Studies</button>
+        <button class="nav-item" data-panel="researchcollab"><span class="nav-icon" aria-hidden="true">&#9733;</span> Collaboration</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Immersive</div>
-        <button class="nav-item" data-panel="webxr"><span class="nav-icon">&#9678;</span> WebXR / VR</button>
+        <button class="nav-item" data-panel="webxr"><span class="nav-icon" aria-hidden="true">&#9678;</span> WebXR / VR</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Compliance</div>
-        <button class="nav-item" data-panel="reporting"><span class="nav-icon">&#9744;</span> Reports</button>
-        <button class="nav-item" data-panel="globalexp"><span class="nav-icon">&#9729;</span> Global Regions</button>
-        <button class="nav-item" data-panel="i18nui"><span class="nav-icon">&#9776;</span> i18n &amp; A11y</button>
+        <button class="nav-item" data-panel="reporting"><span class="nav-icon" aria-hidden="true">&#9744;</span> Reports</button>
+        <button class="nav-item" data-panel="globalexp"><span class="nav-icon" aria-hidden="true">&#9729;</span> Global Regions</button>
+        <button class="nav-item" data-panel="i18nui"><span class="nav-icon" aria-hidden="true">&#9776;</span> i18n &amp; A11y</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Communication</div>
-        <button class="nav-item" data-panel="realtime"><span class="nav-icon">&#9993;</span> Messaging</button>
-        <button class="nav-item" data-panel="notifications"><span class="nav-icon">&#9888;</span> Alerts</button>
+        <button class="nav-item" data-panel="realtime"><span class="nav-icon" aria-hidden="true">&#9993;</span> Messaging</button>
+        <button class="nav-item" data-panel="notifications"><span class="nav-icon" aria-hidden="true">&#9888;</span> Alerts</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Advanced AI</div>
-        <button class="nav-item" data-panel="advancedai"><span class="nav-icon">&#9733;</span> AI Coach</button>
-        <button class="nav-item" data-panel="therapy"><span class="nav-icon">&#9829;</span> Therapy</button>
-        <button class="nav-item" data-panel="wellnessai"><span class="nav-icon">&#9730;</span> Wellness AI</button>
+        <button class="nav-item" data-panel="advancedai"><span class="nav-icon" aria-hidden="true">&#9733;</span> AI Coach</button>
+        <button class="nav-item" data-panel="therapy"><span class="nav-icon" aria-hidden="true">&#9829;</span> Therapy</button>
+        <button class="nav-item" data-panel="wellnessai"><span class="nav-icon" aria-hidden="true">&#9730;</span> Wellness AI</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Community</div>
-        <button class="nav-item" data-panel="community"><span class="nav-icon">&#9742;</span> Social</button>
-        <button class="nav-item" data-panel="gamification"><span class="nav-icon">&#9813;</span> Rewards</button>
+        <button class="nav-item" data-panel="community"><span class="nav-icon" aria-hidden="true">&#9742;</span> Social</button>
+        <button class="nav-item" data-panel="gamification"><span class="nav-icon" aria-hidden="true">&#9813;</span> Rewards</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Clinical Validation</div>
-        <button class="nav-item" data-panel="clinicalcert"><span class="nav-icon">&#9878;</span> Certification</button>
-        <button class="nav-item" data-panel="clinicalvalidation"><span class="nav-icon">&#9879;</span> RCT Studies</button>
+        <button class="nav-item" data-panel="clinicalcert"><span class="nav-icon" aria-hidden="true">&#9878;</span> Certification</button>
+        <button class="nav-item" data-panel="clinicalvalidation"><span class="nav-icon" aria-hidden="true">&#9879;</span> RCT Studies</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Hardware &amp; Enterprise</div>
-        <button class="nav-item" data-panel="hardwarev2"><span class="nav-icon">&#9889;</span> Wearables v2</button>
-        <button class="nav-item" data-panel="enterprise"><span class="nav-icon">&#9874;</span> Enterprise</button>
-        <button class="nav-item" data-panel="mobile"><span class="nav-icon">&#9742;</span> Mobile</button>
-        <button class="nav-item" data-panel="fnirs"><span class="nav-icon">&#9670;</span> fNIRS</button>
+        <button class="nav-item" data-panel="hardwarev2"><span class="nav-icon" aria-hidden="true">&#9889;</span> Wearables v2</button>
+        <button class="nav-item" data-panel="enterprise"><span class="nav-icon" aria-hidden="true">&#9874;</span> Enterprise</button>
+        <button class="nav-item" data-panel="mobile"><span class="nav-icon" aria-hidden="true">&#9742;</span> Mobile</button>
+        <button class="nav-item" data-panel="fnirs"><span class="nav-icon" aria-hidden="true">&#9670;</span> fNIRS</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Account</div>
-        <button class="nav-item" data-panel="auth"><span class="nav-icon">&#9786;</span> Profile</button>
+        <button class="nav-item" data-panel="auth"><span class="nav-icon" aria-hidden="true">&#9786;</span> Profile</button>
     </div>
 </nav>
 
