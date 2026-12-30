@@ -662,13 +662,14 @@ class TestBounds:
             return response.status_code, response.json().get("content_id")
 
         previous = threading.getprofile()
-        threading.setprofile(observe)
+        # A request may run in a worker thread that an earlier request left waiting.
+        threading.setprofile_all_threads(observe)
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 writers = [pool.submit(submit) for _ in range(2)]
                 results = sorted(writer.result(timeout=120) for writer in writers)
         finally:
-            threading.setprofile(previous)
+            threading.setprofile_all_threads(previous)
 
         assert [status for status, _ in results] == [200, 409]
         # CPython may unwind the refusal without an explicit __exit__ event.

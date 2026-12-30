@@ -570,12 +570,13 @@ class TestStorageHonesty:
             return response.status_code, response.json().get("outcome_id")
 
         previous = threading.getprofile()
-        threading.setprofile(observe)
+        # A request may run in a worker thread that an earlier request left waiting.
+        threading.setprofile_all_threads(observe)
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = sorted(pool.map(submit, (8.0, 9.0)))
         finally:
-            threading.setprofile(previous)
+            threading.setprofile_all_threads(previous)
 
         # CPython can unwind the refusing writer without a C call event
         # for __exit__. Check release directly from a different thread.
