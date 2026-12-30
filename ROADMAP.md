@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-28. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-30. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -135,6 +135,13 @@ A sensory atlas, privacy and verification release:
 - Health accounts: Google Health, Oura, WHOOP, Withings and Polar AccessLink, each under its own consent
 - Devices: local adapters for Muse 2016, FreeEEG, IronBCI, Enophone, BrainBit, Callibri, Mentalab Explore, NeuroPawn Knight and the Ganglion over Bluetooth, all still to be verified on hardware
 - Human Holonomic Atlas: 39 structures in the whole-body sections, replay of landmark cohorts, comparison of CT masks
+
+## v0.5.1 — Released 2026-12-30
+
+- Connections: one wrong frame no longer ends a socket, a stalled tab no longer holds up the others, and a busy database holds up only the client that asked
+- Accounts: a sign-in that somebody locked from outside no longer keeps the signed-in owner from changing the address, a passkey or the second factor
+- Devices: a guide for each model with its connection, account, terms and regions; every sample time of a BrainFlow block is checked
+- Human Holonomic Atlas and Sensory map: front and back relief, both reference bodies at one scale, structures highlighted by their name
 
 ## Next
 

@@ -15,6 +15,263 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-30
+
+A release of repairs. One wrong frame no longer ends a socket, a second tab keeps its place in a group
+session, and a tab that stops reading no longer holds up the notifications of the others. Somebody who
+locks the sign-in of an account from outside can no longer keep its signed-in owner from protecting it.
+The Sensory map and the Human Holonomic Atlas show the reference bodies more clearly, and each device has
+a guide with its connection, account and terms. No device has been verified on hardware yet.
+
+### Before you upgrade
+
+- Update a server that can be reached from the internet soon. In 0.5.0 five wrong passwords from outside
+  keep a signed-in owner from changing the email address, a passkey or the second factor.
+- No migration runs. Install the server and the website together.
+- A socket answers a frame that is no command with an error frame and stays open. A client that waited for
+  the end of the connection has to read that frame.
+- A session of the breath pacer lasts at most 60 minutes over its socket too, as it does over REST.
+- The extra `billing` installs the client of Stripe. New checkouts through Stripe stay closed.
+- The signatures of the release files come from the workflow `release-signatures.yml`. The contributing
+  guide shows how to verify them.
+
+### Fixed (2026-12-30 — BrainFlow sample times)
+
+- Report backwards steps within a block and between successive blocks
+  of the same preset, even if the final timestamp catches up.
+- Keep signal samples when a timestamp is invalid. Omit the affected
+  block's timing without disturbing the clock used by subsequent blocks.
+
+### Added (2026-12-30 — Sensory device guides)
+
+- Open a model name in the Sensory directory to check its connection,
+  account requirements, terms, availability and regional limits against
+  dated sources. The recording guide distinguishes local adapters, file
+  replay and unsupported board IDs. All four guides work without scripts.
+
+### Added (2026-12-30 — device access and local recording formats)
+
+- The device catalogue now includes dated protocol, account and regional
+  information with links to the sources. It distinguishes a local adapter from
+  a reader for an existing BrainFlow file, including formats with no live
+  device entry. Opening the catalogue does not scan for hardware or read files.
+
+### Fixed (2026-12-30 — device connections)
+
+- The built-in Devices panel now uses the selected model ID and checks for a
+  discovered device before offering a physical connection. Look up file formats
+  and account requirements separately. The panel reads the signed-in account’s
+  connections, marks simulated readings and clears them on account changes.
+- Wearables v2 points to Settings for supported account imports. Device
+  connections distinguish plan limits from missing privacy choices.
+
+### Fixed (2026-12-30 — manual links)
+
+- The synthetic EEG and heart rate entries now open the published FLUCTARA
+  manual and name the Device Integration section. The link stays valid
+  when a new version of the manual replaces the previous one.
+
+### Fixed (2026-12-30 — measure qualification evidence)
+
+- Measure qualification now checks whether the cited evidence and corrections
+  still support the decision. When support lapses, the next read or write
+  records the suspension of the affected stage and its active dependants.
+  A stage that reaches its own deadline still expires.
+- Python callers can still use `unresolved_measure_adverse(evidence, stage)`.
+  It checks corrections at the current UTC time. Pass `now` by keyword to
+  check a past decision. A correction without a deadline does not expire.
+
+### Fixed (2026-12-30 — device catalogue)
+
+- The API and Sensory directory now distinguish the Movesense HR2 and Flash
+  frame decoders from live browser pairing. Both models remain searchable,
+  with links to the protocol and terms. The guide no longer recommends
+  them for live feedback.
+
+### Changed (2026-12-30 — newest releases of the dependencies)
+
+- Move FastAPI to 0.170.6. It no longer repeats the values of a request parameter
+  whose list type has a name of its own, and reads such a name in the return type
+  of a stream.
+- Move boto3-stubs to 1.45.10 and types-jsonschema to 4.26.0.20261230 (type
+  check only).
+
+### Fixed (2026-12-30 — notification storage)
+
+- Direct notifications and alerts sent through REST or WebSocket now appear
+  in the same database inbox without leaving a second copy in server memory.
+  Withdrawing consent still removes messages that carry body readings.
+
+### Fixed (2026-12-30 — navigation on phones)
+
+- On a narrow screen, use **Panels** to open Devices and the other built-in
+  panels. Escape closes the list. Turning the screen keeps the selected
+  panel and its filters. A late server status response leaves the selection
+  in place. The sidebar marks the current panel visually and by name
+  for screen readers. Search announces how many devices and recording
+  layouts match.
+
+### Security (2026-12-30 — password proof of a signed-in account)
+
+- Wrong passwords that a signed-in account gives before a sensitive change are
+  counted apart from the sign-in. Somebody who locks the sign-in of an account
+  from outside can no longer keep its owner, who is signed in, from changing
+  the email address, the passkeys or the second factor.
+
+### Fixed (2026-12-30 — qualification claim evidence)
+
+- A qualification claim loses its active status when the last cited positive
+  observation expires or an adverse result loses its correction. The claim
+  and its audit trail now record the suspension together. A later observation
+  must be part of a new decision before it can sustain the claim.
+
+### Fixed (2026-12-30 — Sensory map)
+
+- The Sensory map now measures the height of the reader’s font before
+  placing device labels and status lines. Tall letters have room on
+  narrower screens. Sensor positions stay fixed when the text moves.
+
+### Fixed (2026-12-30 — sensory atlas controls)
+
+- The sensory atlas now finds both body views in local language previews.
+  Filtering the map, device catalogue or manufacturer directory keeps the
+  counts in the selected language. The public site remains in English.
+
+### Fixed (2026-12-30 — website translation drafts)
+
+- Corrected mistranslated device names, recording lengths, consent text and
+  safety warnings in the nine draft languages. Website tests now check the
+  drafts for stray translation notes and changes to commands, routes and
+  evidence identifiers. The public site remains in English.
+
+### Fixed (2026-12-30 — frames of the sockets)
+
+- A text that is no JSON, a binary frame or a list no longer ends a socket. The
+  client receives an error frame, and what the socket holds for it stays: the
+  seat in a group session, a running measurement, the subscription.
+- The breath pacer names an unknown pattern, a wrong duration or a wrong test,
+  and a group session a wrong visibility, room or name. Before, each of them
+  ended the socket. A session of the pacer lasts at most 60 minutes, as over
+  REST.
+- A sample rate or a coherence input that no float can hold is refused by name.
+
+### Changed (2026-12-30 — Stripe client)
+
+- Move the Stripe client to 17.2.0 and its checkout call to the current
+  interface. The new extra `billing` installs the client. New checkouts
+  through Stripe stay closed until this provider is qualified.
+- Report a checkout that Stripe refuses as an unavailable provider.
+
+### Fixed (2026-12-30 — tracker documentation)
+
+- The data flow, threat model and processing record now describe the five
+  supported tracker connections. The privacy summary explains what happens
+  to saved readings when you withdraw permission, disconnect or delete a
+  reading.
+
+### Fixed (2026-12-30 — sockets that wait)
+
+- A tab that stops reading no longer keeps the notifications of an account from
+  its other tabs, and a tab that opens or closes meanwhile no longer ends the
+  delivery.
+- The notification socket asks the database outside the event loop. A busy
+  database holds up only the client that asked.
+- The socket of the coherence steps does the same, and gives its database
+  connection back before it answers. Steps from two tabs of one account still
+  follow one after the other.
+
+### Changed (2026-12-29 — anatomical reference views)
+
+- The Sensory map shows distinct front and back relief. A colour key identifies
+  each reference layer. The optional body outline keeps the peripheral nerves
+  in context and switches off during depth inspection.
+- The Human Holonomic Atlas shows both HuBMAP references at the same scale,
+  with links to the source models. Pointing to a structure or focusing its name
+  highlights it in each reference that contains it.
+
+### Changed (2026-12-29 — benchmark records)
+
+- The benchmark scripts no longer write the name of the computer into their records, and the two published records no longer carry it. No measured value changed.
+
+### Fixed (2026-12-29 — Closed-loop observations)
+
+- Keep EEG channel profiles, the stream membership log and admission
+  decisions intact when Python callers edit returned data. Asking for
+  zero or fewer admission receipts now returns an empty list.
+- Exercise scoring, rule selection, sensor admission and EEG pooling
+  with the production signal processors. Check strap recovery and
+  disconnection with both the native and Python projectors.
+
+### Fixed (2026-12-29 — first requests after a start)
+
+- Requests that arrive together right after a start share one session store,
+  one sign-in guard and one of every other object that the server creates at
+  its first use. Before, each of them could create its own, and what the first
+  one kept in memory was lost.
+
+### Fixed (2026-12-29 — HEAD requests)
+
+- An API route answers a HEAD request only when it declares HEAD. FastAPI 0.170 would run the GET function of every route for it, and a paid route would run without the plan check.
+
+### Changed (2026-12-29 — newest releases of the dependencies)
+
+- Move httpx2 and httpcore2 to 2.18.4 (test client and optional SCPN comparison).
+- Move boto3 and botocore to 1.45.10.
+- Move anyio to 4.17.0. A program that is started from a single path no longer
+  goes through the shell; Fluctara starts none that way.
+- Move FastAPI to 0.170.4. Its automatic answer to HEAD stays off for routes that do not declare it.
+- Move maturin to 1.17.3 in the project, the deployment script and every lock.
+- Move coverage to 7.18.1 and typeguard to 4.8.0 (tests only), python-debian
+  to 1.2.0 (licence check only) and hadolint to 2.19.0 (Dockerfile check only).
+
+### Changed (2026-12-29 — weekly dependency check for a Python prerelease)
+
+- When a dependency has no wheel yet for the Python prerelease, the weekly
+  dependency check ends with a warning that says "Not tested" and names the
+  project. Every other failure still turns the run red.
+
+### Fixed (2026-12-29 — qualification, membership and wearable tests)
+
+- Qualification and experiment studio tests can still create drafts after the
+  published example expires on 30 July 2027. A separate check confirms that
+  an expired request leaves the claim ID available.
+- The membership check compares two current plans over HTTP in both orders
+  and checks that paid access ends after the renewal grace period.
+- The wearable compatibility check compares the same day's readings when
+  midnight falls between the two interfaces.
+
+### Changed (2026-12-29 — Cross-worker delivery checks)
+
+- Verify that an alert reaches the signed-in user once and that a room
+  message reaches the host through the room's Redis channel.
+- Check that the same group connection receives messages before and after
+  Redis restarts, including one from a newly started worker.
+
+### Changed (2026-12-29 — release files)
+
+- The GitHub release of 0.5.0 carries the packages with their signatures and build provenance. The provenance page, the threat model and the OSPS Baseline record say so.
+
+### Changed (2026-12-29 — release provenance)
+
+- The job that attests a release does only that. It takes the compared files, checks their digests and writes the provenance. The Sigstore signatures moved to the separate workflow `release-signatures.yml`, which has no permission to attest. A verification of the signatures names that workflow; the guide says which name the releases up to 0.5.0 carry.
+
+### Changed (2026-12-29 — supported platforms)
+
+- The installation guide names the supported platforms: Linux with glibc 2.39 or newer on x86-64 and ARM64, with CPython 3.14, free-threaded 3.14 and 3.15. It also says that no other system is tested. A test compares the list with the wheels of the release build.
+
+### Fixed (2026-12-29 — WebSocket delivery)
+
+- Keep the new group connection subscribed when an older tab for the
+  same account closes on that worker. Other members no longer see a
+  false departure.
+- Keep a tab in its room when an older tab of the same account moves to
+  another room at the same moment.
+- Repeated or concurrent starts of one Redis backplane now share a
+  single reader. One stop releases its subscriptions, including after
+  recovery from an outage.
+- Check room membership, private scores, feelings and synchrony on
+  authenticated sockets across a real Redis relay.
+
 ## [0.5.0] — 2026-12-28
 
 A release about memberships, purchases and measuring devices. One table decides which tools belong to a
