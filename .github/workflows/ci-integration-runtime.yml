@@ -101,15 +101,12 @@ jobs:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
           COVERAGE_FILE: .coverage.postgres-runtime
         run: |
+          # Every module that asks for both databases, so that a new one cannot be left out.
+          mapfile -t both_databases < <(git grep -lw studio_database_url -- 'tests/integration/test_*.py')
+          test "${#both_databases[@]}" -ge 13
           coverage run --branch --source=src/fluctara -m pytest \
+            "${both_databases[@]}" \
             tests/integration/test_postgres_parity.py \
-            tests/integration/test_group_consent_order.py \
-            tests/integration/test_order_turns.py \
-            tests/integration/test_cognitive_result_store.py \
-            tests/integration/test_studio_processes.py \
-            tests/integration/test_studio_deletion.py \
-            tests/integration/test_studio_project_schema.py \
-            tests/integration/test_ssgf_workspace.py \
             tests/integration/test_evidence_findings_postgres.py \
             tests/unit/test_persistent_dialect.py \
             tests/unit/test_alembic.py::test_questionnaire_session_fk_dropped_but_user_fk_kept \
