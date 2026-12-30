@@ -36,12 +36,13 @@ from fluctara.telemetry.metrics import WS_DROPPED_MESSAGES_TOTAL
 from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws as orig_authenticate_ws
 from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_channel
-from fluctara.ws.group_session import (
+from fluctara.ws.client_mailbox import (
     DEFAULT_SEND_QUEUE_MAXSIZE,
-    GROUP_SESSION_PATH,
+    ClientMailbox,
     dropped_messages_total,
     reset_dropped_messages_total,
 )
+from fluctara.ws.group_session import GROUP_SESSION_PATH
 from tests.ws_backplane_delivery_support import worker_settings
 from tests.ws_backplane_discard_support import isolated_redis, wait_subscribers
 from tests.ws_backplane_room_support import open_room
@@ -911,7 +912,7 @@ def test_socket_without_a_send_method_fails_its_first_frame_and_is_evicted() -> 
     dead: list[str] = []
     # The constructor's annotation admits only a text or JSON sender. A caller that passes
     # anything else reaches the runtime guard, so the mailbox is built through an untyped view.
-    untyped_mailbox: Callable[..., ws_group._ClientMailbox] = ws_group._ClientMailbox
+    untyped_mailbox: Callable[..., ClientMailbox] = ClientMailbox
 
     async def _exercise() -> bool:
         direct = untyped_mailbox(object(), maxsize=4, on_dead=lambda: None)
@@ -945,7 +946,7 @@ def test_send_direct_priority_lane_survives_broadcast_flood() -> None:
             delivered.append(text)
 
     async def _exercise() -> None:
-        mb = ws_group._ClientMailbox(_SlowTextWs(), maxsize=4, on_dead=lambda: None)
+        mb = ClientMailbox(_SlowTextWs(), maxsize=4, on_dead=lambda: None)
         mb.start()
         try:
             mb.send_direct({"type": "room_created", "room_id": "r-prio"})
