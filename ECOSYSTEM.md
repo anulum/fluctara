@@ -636,7 +636,7 @@ which is how the closed loop is tested.
 ## 9. Quality system
 
 Tests: <!-- metric:python_test_files -->1,600+<!-- /metric --> Python test files with
-<!-- metric:python_tests -->18,000+<!-- /metric --> tests, and
+<!-- metric:python_tests -->19,000+<!-- /metric --> tests, and
 <!-- metric:rust_tests -->1,200+<!-- /metric --> Rust tests. Unit, integration
 (real SQLite and PostgreSQL), end-to-end and cross-runtime parity suites run in
 CI in timed parallel shards.
