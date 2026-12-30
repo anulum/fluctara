@@ -282,11 +282,20 @@ def validate_measure_resolutions(
                 raise QualificationTransitionError("corrective evidence predates resolved evidence")
 
 
+def _current_positive(item: MeasureQualificationEvidence, now: datetime) -> bool:
+    """Count positive support only before its optional deadline."""
+    return item.result is QualificationEvidenceResult.POSITIVE and (
+        item.expires_at is None or item.expires_at > now
+    )
+
+
 def unresolved_measure_adverse(
     evidence: Iterable[MeasureQualificationEvidence],
     stage: QualificationStage,
+    *,
+    now: datetime,
 ) -> set[str]:
-    """Return unresolved negative or inconclusive evidence for one stage."""
+    """Keep adverse evidence blocking unless a current same-stage correction covers it."""
     items = tuple(item for item in evidence if item.stage is stage)
     adverse = {
         item.evidence_id
@@ -296,10 +305,24 @@ def unresolved_measure_adverse(
     resolved = {
         resolved_id
         for item in items
-        if item.result is QualificationEvidenceResult.POSITIVE
+        if _current_positive(item, now)
         for resolved_id in item.resolves_evidence_ids
     }
     return adverse - resolved
+
+
+def _suspended_stage(stage: StageAssessment, reason: str) -> StageAssessment:
+    """Preserve every operator limitation, even when the 64 entries are already full."""
+    limits = stage.limitations
+    if len(limits) < 64 and reason not in limits:
+        limits = (*limits, reason)
+    return StageAssessment(
+        stage=stage.stage,
+        state=AssessmentState.SUSPENDED,
+        evidence_ids=stage.evidence_ids,
+        review_ids=stage.review_ids,
+        limitations=limits,
+    )
 
 
 def suspend_measure_downstream(
@@ -311,15 +334,7 @@ def suspend_measure_downstream(
     for position in range(start, len(stages)):
         stage = stages[position]
         if stage.state in MEASURE_ACTIVE_STATES:
-            stages[position] = StageAssessment(
-                stage=stage.stage,
-                state=AssessmentState.SUSPENDED,
-                evidence_ids=stage.evidence_ids,
-                review_ids=stage.review_ids,
-                limitations=tuple(
-                    sorted(set(stage.limitations + ("Upstream stage is not current",)))
-                ),
-            )
+            stages[position] = _suspended_stage(stage, "Upstream stage is not current")
 
 
 def validate_measure_transition(
@@ -336,12 +351,10 @@ def validate_measure_transition(
         if request.expires_at is None or request.expires_at <= now:
             raise QualificationTransitionError("active stage requires a future expiry")
         _require_measure_prerequisite(current, request.stage)
-        _require_positive_measure_evidence(request.stage, evidence)
+        reason = _measure_evidence_error(request.stage, evidence, current.evidence, now)
+        if reason is not None:
+            raise QualificationTransitionError(reason)
         _require_measure_reviews(request.stage, reviews)
-        if unresolved_measure_adverse(current.evidence, request.stage):
-            raise QualificationTransitionError(
-                "unresolved negative or inconclusive evidence blocks active state"
-            )
     elif target is AssessmentState.FAILED and not any(
         item.result is QualificationEvidenceResult.NEGATIVE for item in evidence
     ):
@@ -374,24 +387,50 @@ def _require_measure_prerequisite(
         raise QualificationTransitionError(f"{stage.value} requires current {predecessor.value}")
 
 
-def _require_positive_measure_evidence(
+def _measure_evidence_error(
     stage: QualificationStage,
-    evidence: tuple[MeasureQualificationEvidence, ...],
-) -> None:
-    positive = tuple(
-        item for item in evidence if item.result is QualificationEvidenceResult.POSITIVE
-    )
-    if not positive:
-        raise QualificationTransitionError("active stage requires positive evidence")
-    metrics = {metric.kind: metric for item in positive for metric in item.metrics}
-    missing = required_metric_kinds(stage) - metrics.keys()
+    cited: tuple[MeasureQualificationEvidence, ...],
+    retained: tuple[MeasureQualificationEvidence, ...],
+    now: datetime,
+) -> str | None:
+    """Check the cited metrics and all retained adverse results at one decision instant."""
+    current = tuple(item for item in cited if _current_positive(item, now))
+    if not current:
+        return "active stage requires current positive evidence"
+    metrics = [metric for item in current for metric in item.metrics]
+    missing = required_metric_kinds(stage) - {metric.kind for metric in metrics}
     if missing:
-        raise QualificationTransitionError(
-            f"active stage lacks required metric: {sorted(item.value for item in missing)[0]}"
-        )
-    failed = [item.kind.value for item in metrics.values() if not item.meets_acceptance()]
+        return f"active stage lacks required metric: {min(item.value for item in missing)}"
+    failed = [metric.kind.value for metric in metrics if not metric.meets_acceptance()]
     if failed:
-        raise QualificationTransitionError(f"metric does not meet acceptance: {sorted(failed)[0]}")
+        return f"metric does not meet acceptance: {min(failed)}"
+    if unresolved_measure_adverse(retained, stage, now=now):
+        return "unresolved negative or inconclusive evidence blocks active state"
+    return None
+
+
+def current_measure_stages(
+    current: MeasureQualificationRevision, *, now: datetime
+) -> tuple[StageAssessment, ...]:
+    """Apply stage and evidence deadlines in prerequisite order, without editing history."""
+    stages = list(current.stages)
+    by_id = {item.evidence_id: item for item in current.evidence}
+    # Read the original deadlines even if an upstream stage has just suspended this one.
+    for position, stage in enumerate(current.stages):
+        if stage.state not in MEASURE_ACTIVE_STATES:
+            continue
+        if stage.expires_at is not None and stage.expires_at <= now:
+            stages[position] = stage.model_copy(update={"state": AssessmentState.EXPIRED})
+        elif stages[position].state is AssessmentState.SUSPENDED:
+            continue
+        else:
+            cited = tuple(by_id[key] for key in stage.evidence_ids)
+            reason = _measure_evidence_error(stage.stage, cited, current.evidence, now)
+            if reason is None:
+                continue
+            stages[position] = _suspended_stage(stage, reason)
+        suspend_measure_downstream(stages, stage.stage)
+    return tuple(stages)
 
 
 def _require_measure_reviews(

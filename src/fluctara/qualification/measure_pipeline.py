@@ -38,6 +38,7 @@ from fluctara.qualification.policy import (
     MEASURE_TRANSITIONS,
     QualificationNotFoundError,
     QualificationTransitionError,
+    current_measure_stages,
     resolve_measure_evidence,
     resolve_measure_reviews,
     suspend_measure_downstream,
@@ -132,10 +133,10 @@ class MeasureQualificationPipeline:
             return revision
 
     def get(self, owner_id: str, measure_qualification_id: str) -> MeasureQualificationRevision:
-        """Return the latest verified revision, materialising stage expiry."""
+        """Return the latest verified revision after applying stage and evidence deadlines."""
         with self._lock(owner_id, measure_qualification_id):
             current = self._latest(owner_id, measure_qualification_id)
-            return self._expire_if_due(owner_id, current)
+            return self._expire_if_due(owner_id, current, now=self._now())
 
     def history(
         self,
@@ -203,7 +204,7 @@ class MeasureQualificationPipeline:
         for row in rows:
             with self._lock(owner_id, row.measure_qualification_id):
                 current = self._latest(owner_id, row.measure_qualification_id)
-                results.append(self._expire_if_due(owner_id, current))
+                results.append(self._expire_if_due(owner_id, current, now=self._now()))
         return tuple(results)
 
     def append_evidence(
@@ -215,9 +216,9 @@ class MeasureQualificationPipeline:
     ) -> MeasureQualificationRevision:
         """Append evidence/reviews and suspend active stages on adverse results."""
         with self._lock(owner_id, measure_qualification_id):
-            current = self._expire_if_due(
-                owner_id, self._latest(owner_id, measure_qualification_id)
-            )
+            latest = self._latest(owner_id, measure_qualification_id)
+            now = self._now()
+            current = self._expire_if_due(owner_id, latest, now=now)
             self._expect_revision(current, request.expected_revision)
             existing_evidence = {item.evidence_id: item for item in current.evidence}
             existing_reviews = {item.review_id: item for item in current.reviews}
@@ -255,6 +256,7 @@ class MeasureQualificationPipeline:
                     suspend_measure_downstream(stages, item.stage)
             revision = self._next_revision(
                 current,
+                now=now,
                 operator_id=operator_id,
                 stages=tuple(stages),
                 evidence=all_evidence,
@@ -272,9 +274,9 @@ class MeasureQualificationPipeline:
     ) -> MeasureQualificationRevision:
         """Apply one evidence-bound stage transition and downstream fail-close."""
         with self._lock(owner_id, measure_qualification_id):
-            current = self._expire_if_due(
-                owner_id, self._latest(owner_id, measure_qualification_id)
-            )
+            latest = self._latest(owner_id, measure_qualification_id)
+            now = self._now()
+            current = self._expire_if_due(owner_id, latest, now=now)
             self._expect_revision(current, request.expected_revision)
             position = builtins.list(QualificationStage).index(request.stage)
             existing = current.stages[position]
@@ -295,7 +297,7 @@ class MeasureQualificationPipeline:
                     request,
                     evidence,
                     reviews,
-                    now=self._now(),
+                    now=now,
                 )
             except QualificationTransitionError as exc:
                 raise MeasureQualificationTransitionError(str(exc)) from None
@@ -313,6 +315,7 @@ class MeasureQualificationPipeline:
                 suspend_measure_downstream(stages, request.stage)
             revision = self._next_revision(
                 current,
+                now=now,
                 operator_id=operator_id,
                 stages=tuple(stages),
                 evidence=current.evidence,
@@ -330,31 +333,18 @@ class MeasureQualificationPipeline:
         self,
         owner_id: str,
         current: MeasureQualificationRevision,
+        *,
+        now: datetime,
     ) -> MeasureQualificationRevision:
-        stages = builtins.list(current.stages)
-        changed = False
-        for position, stage in enumerate(tuple(stages)):
-            if (
-                stage.state in MEASURE_ACTIVE_STATES
-                and stage.expires_at is not None
-                and stage.expires_at <= self._now()
-            ):
-                stages[position] = StageAssessment(
-                    stage=stage.stage,
-                    state=AssessmentState.EXPIRED,
-                    evidence_ids=stage.evidence_ids,
-                    review_ids=stage.review_ids,
-                    expires_at=stage.expires_at,
-                    limitations=stage.limitations,
-                )
-                suspend_measure_downstream(stages, stage.stage)
-                changed = True
-        if not changed:
+        """Persist all changes due at the decision instant in one auditable revision."""
+        stages = current_measure_stages(current, now=now)
+        if stages == current.stages:
             return current
         revision = self._next_revision(
             current,
+            now=now,
             operator_id="system.expiry",
-            stages=tuple(stages),
+            stages=stages,
             evidence=current.evidence,
             reviews=current.reviews,
         )
@@ -365,11 +355,13 @@ class MeasureQualificationPipeline:
         self,
         current: MeasureQualificationRevision,
         *,
+        now: datetime,
         operator_id: str,
         stages: tuple[StageAssessment, ...],
         evidence: tuple[QualificationEvidence, ...],
         reviews: tuple[EligibleReview, ...],
     ) -> MeasureQualificationRevision:
+        """Use the same timestamp for policy decisions and their persisted revision."""
         return build_measure_qualification_revision(
             measure_qualification_id=current.measure_qualification_id,
             revision=current.revision + 1,
@@ -383,7 +375,7 @@ class MeasureQualificationPipeline:
             evidence=evidence,
             reviews=reviews,
             operator_id=operator_id,
-            created_at=self._now(),
+            created_at=now,
             previous_revision_sha256=current.revision_sha256,
         )
 

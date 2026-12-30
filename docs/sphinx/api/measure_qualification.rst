@@ -47,18 +47,40 @@ responsiveness for separately authorised evidence; it requires both study and
 ethics or regulatory references plus distinct eligible clinical and
 statistical reviewers.
 
-An active ``passed`` or ``limited`` stage requires current positive evidence,
-all prespecified metrics to meet their acceptance bounds, the stage-specific
-supporting review, a current prerequisite stage, and a future expiry.
-``limited`` also requires explicit limitations. Negative or inconclusive
-evidence is retained; newly appended adverse evidence suspends an active stage
-and every active downstream stage. A later positive correction must point to
-the exact retained adverse evidence, occur later, and remain within the same
-stage.
+An operator can mark a stage ``passed`` or ``limited`` only with a current
+prerequisite stage, supporting review and a future stage deadline. A
+``limited`` decision also requires explicit limitations.
 
-Expiry is automatic and audited as a new immutable revision. ``expired`` is
-not an operator transition, so a caller cannot select an arbitrary expiry
-outcome.
+Only the positive observations cited for that decision can supply required
+metrics. Together they must cover every required metric, and every current
+criterion must meet its bounds. One passing estimate cannot hide another that
+failed. An observation with no expiry continues to count. An observation
+stops counting at its exact deadline. A stage can remain active if other
+current citations still meet all requirements.
+
+Negative and inconclusive results continue to block a stage after their own
+deadlines. A positive correction must identify the exact result in the same
+stage and cannot predate it. When a correction expires, the result blocks the
+stage again unless another current correction covers it. A newly recorded
+adverse result immediately suspends the active stage and its active
+dependants.
+
+What a later request sees
+-------------------------
+
+Reading a measurement or the filtered list checks the deadlines again. So
+does an evidence append or a transition, before checking the caller's
+revision. Loss of required support changes the stage and its active
+dependants to ``suspended``. A stage that reaches its own deadline becomes
+``expired``, even if it loses support at the same instant. Operators cannot
+set ``expired`` directly.
+
+The service records all changes to one measurement at that instant in one
+immutable revision under ``system.expiry``. It keeps the evidence and review
+references. Repeating the read without another change returns the same
+revision. History and integrity requests only inspect stored revisions. If a
+write returns ``409`` after a deadline, read the current revision and review
+the evidence before submitting a new decision.
 
 External Data Custody and Partner Verification
 -----------------------------------------------
