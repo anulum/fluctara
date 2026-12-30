@@ -371,6 +371,8 @@ def device_platforms(info: DeviceInfo) -> list[str]:
         ]
     if info.device_type in CLOUD_IMPORTS:
         return [f"{CLOUD_IMPORTS[info.device_type]} (cloud import)"]
+    if info.device_type in {DeviceType.MOVESENSE_HR2, DeviceType.MOVESENSE_FLASH}:
+        return ["Web Bluetooth (planned)"]
     if info.device_type in {DeviceType.GFORCE_PRO, DeviceType.GFORCE_DUAL}:
         return ["Windows (planned)"]
     if info.device_type in SYNCHRONI_MODELS:
@@ -397,6 +399,8 @@ def loop_source_sites(dt: DeviceType, sites: Sequence[str]) -> list[str]:
         *SYNCHRONI_MODELS,
         DeviceType.CALLIBRI_ECG,
         DeviceType.EMOTIBIT,
+        DeviceType.MOVESENSE_HR2,
+        DeviceType.MOVESENSE_FLASH,
         *CLOUD_IMPORTS,
         DeviceType.PIEEG,
         DeviceType.GFORCE_PRO,

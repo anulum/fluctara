@@ -1290,19 +1290,20 @@
       "category": "hr",
       "sample_rate": 250,
       "eeg_channel_count": 0,
-      "integration": "adapter_implemented_unqualified",
-      "public_status": "works_today",
+      "integration": "not_integrated",
+      "public_status": "planned",
       "paths": [
         {
           "transport": "web_bluetooth",
-          "status": "adapter_implemented_unqualified",
-          "requirement": "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+          "status": "not_integrated",
+          "requirement": "The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration."
         }
       ],
       "manufacturer": {
         "manufacturer": "Movesense",
-        "url": "https://www.movesense.com/",
-        "hint": "opens the manufacturer's site"
+        "url": "https://www.movesense.com/product/movesense-sensor-hr2/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Python decoder only. GSP browser pairing is unavailable."
       }
     },
     "movesense_flash": {
@@ -1311,19 +1312,20 @@
       "category": "hr",
       "sample_rate": 250,
       "eeg_channel_count": 0,
-      "integration": "adapter_implemented_unqualified",
-      "public_status": "works_today",
+      "integration": "not_integrated",
+      "public_status": "planned",
       "paths": [
         {
           "transport": "web_bluetooth",
-          "status": "adapter_implemented_unqualified",
-          "requirement": "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+          "status": "not_integrated",
+          "requirement": "The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration. Movesense MD is excluded."
         }
       ],
       "manufacturer": {
         "manufacturer": "Movesense",
-        "url": "https://www.movesense.com/",
-        "hint": "opens the manufacturer's site"
+        "url": "https://www.movesense.com/product/movesense-flash/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Python decoder only. GSP browser pairing is unavailable."
       }
     },
     "fitbit": {
@@ -3730,12 +3732,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 3,
+        "works_today": 1,
         "simulated": 0,
-        "planned": 0
+        "planned": 2
       },
-      "status_breakdown": "✓ Adapter ready · hardware unverified",
-      "callout_status": "✓ Adapter ready · hardware unverified",
+      "status_breakdown": "✓ 1 with adapters · hardware unverified · ○ 2 planned",
+      "callout_status": "✓1 · ○2",
       "has_simulated": false,
       "views": [
         "front"
@@ -3765,7 +3767,7 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
+          "detail": "Polar H10 supports 25–200 Hz on three axes. The browser requests 200 Hz. The Python decoder reads 13–208 Hz nine-axis motion from Movesense GSP. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (Adapter ready · hardware unverified): Register an application in Polar Flow for AccessLink credentials. In the built-in web app, open Settings → Integrations → Polar. With consent, import saved exercises and sleep from the Polar Flow account. These records cannot drive live feedback.",
           "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -3779,18 +3781,19 @@
           "display_name": "Movesense HR2",
           "source": "catalog",
           "device_type": "movesense_hr2",
-          "integration": "adapter_implemented_unqualified",
-          "public_status": "works_today",
-          "status_plain": "Adapter ready · hardware unverified",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
-          "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "detail": "Polar H10 supports 25–200 Hz on three axes. The browser requests 200 Hz. The Python decoder reads 13–208 Hz nine-axis motion from Movesense GSP. Web Bluetooth (planned · not integrated yet): The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration.",
+          "technical_detail": "device_type=movesense_hr2 · integration=not_integrated · paths: web_bluetooth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Movesense",
-            "url": "https://www.movesense.com/",
-            "hint": "opens the manufacturer's site"
+            "url": "https://www.movesense.com/product/movesense-sensor-hr2/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Python decoder only. GSP browser pairing is unavailable."
           },
           "secondary_modality": true
         },
@@ -3799,23 +3802,24 @@
           "display_name": "Movesense Flash",
           "source": "catalog",
           "device_type": "movesense_flash",
-          "integration": "adapter_implemented_unqualified",
-          "public_status": "works_today",
-          "status_plain": "Adapter ready · hardware unverified",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
-          "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "detail": "Polar H10 supports 25–200 Hz on three axes. The browser requests 200 Hz. The Python decoder reads 13–208 Hz nine-axis motion from Movesense GSP. Web Bluetooth (planned · not integrated yet): The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration. Movesense MD is excluded.",
+          "technical_detail": "device_type=movesense_flash · integration=not_integrated · paths: web_bluetooth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Movesense",
-            "url": "https://www.movesense.com/",
-            "hint": "opens the manufacturer's site"
+            "url": "https://www.movesense.com/product/movesense-flash/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Python decoder only. GSP browser pairing is unavailable."
           },
           "secondary_modality": true
         }
       ],
-      "note": "Pairs alongside ECG over Polar H10 PMD or open Movesense GATT SensorData Protocol.",
+      "note": "Polar H10 can send motion alongside ECG. FLUCTARA can decode Movesense GATT SensorData frames, but browser pairing for that protocol is unavailable.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -3854,12 +3858,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 15,
+        "works_today": 13,
         "simulated": 1,
-        "planned": 4
+        "planned": 6
       },
-      "status_breakdown": "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned",
-      "callout_status": "✓15 · ◈1 · ○4",
+      "status_breakdown": "✓ 13 with adapters · hardware unverified · ◈ 1 simulated · ○ 6 planned",
+      "callout_status": "✓13 · ◈1 · ○6",
       "has_simulated": true,
       "views": [
         "front"
@@ -3875,7 +3879,7 @@
       },
       "short_label": "ECG & IBI",
       "wave_kind": "ecg",
-      "summary": "Single-lead ECG and beat-to-beat RR intervals over Polar H10 PMD and open Movesense GATT SensorData Protocol driving 0.1 Hz RSA baroreflex and Server Macro.",
+      "summary": "FLUCTARA derives R–R intervals from the Polar H10 single-lead ECG. The 0.1 Hz RSA and Server Macro examples use beat intervals.",
       "devices": [
         {
           "name": "Polar H10 (130 Hz)",
@@ -3902,18 +3906,19 @@
           "display_name": "Movesense HR2",
           "source": "catalog",
           "device_type": "movesense_hr2",
-          "integration": "adapter_implemented_unqualified",
-          "public_status": "works_today",
-          "status_plain": "Adapter ready · hardware unverified",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
-          "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "detail": "Web Bluetooth (planned · not integrated yet): The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration.",
+          "technical_detail": "device_type=movesense_hr2 · integration=not_integrated · paths: web_bluetooth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Movesense",
-            "url": "https://www.movesense.com/",
-            "hint": "opens the manufacturer's site"
+            "url": "https://www.movesense.com/product/movesense-sensor-hr2/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Python decoder only. GSP browser pairing is unavailable."
           }
         },
         {
@@ -3921,18 +3926,19 @@
           "display_name": "Movesense Flash",
           "source": "catalog",
           "device_type": "movesense_flash",
-          "integration": "adapter_implemented_unqualified",
-          "public_status": "works_today",
-          "status_plain": "Adapter ready · hardware unverified",
+          "integration": "not_integrated",
+          "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
-          "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "detail": "Web Bluetooth (planned · not integrated yet): The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration. Movesense MD is excluded.",
+          "technical_detail": "device_type=movesense_flash · integration=not_integrated · paths: web_bluetooth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Movesense",
-            "url": "https://www.movesense.com/",
-            "hint": "opens the manufacturer's site"
+            "url": "https://www.movesense.com/product/movesense-flash/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Python decoder only. GSP browser pairing is unavailable."
           }
         },
         {
@@ -4270,7 +4276,7 @@
           }
         }
       ],
-      "note": "Callibri ECG and serial boards provide voltage, not derived beat intervals. Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. Movesense MD medical firmware is not integrated. Polar AccessLink imports saved sleep and exercise readings, not live ECG.",
+      "note": "Callibri ECG and serial boards provide voltage only. Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. Movesense HR2 and Flash have a Python decoder only. The MD model is excluded. Polar AccessLink imports saved sleep and exercise readings.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -6090,7 +6096,7 @@
       "routing_tier": "tier2_macro_control",
       "max_latency_ms": null,
       "steps": [
-        "1 · MEASURE — Chest ECG (Polar H10 130 Hz) or BLE HR strap (0x180D) streams heart rhythm and beat-to-beat intervals into fluctara.frame.v1.",
+        "1 · MEASURE — FLUCTARA derives intervals from Polar H10 ECG at 130 Hz. Some BLE heart rate straps (0x180D) supply intervals directly. Both paths use fluctara.frame.v1.",
         "2 · DECIDE — Causal sensor projector evaluates frame quality annotations and computes a bounded macro beat-frequency adjustment without abrupt jumps.",
         "3 · ACT — Stereo headphone channels (Ch 1–2) smoothly ramp the dichotic beat frequency while keeping carrier loudness within EBU R128 bounds."
       ]
@@ -6159,7 +6165,7 @@
       "routing_tier": "tier1_sub_cycle_phase_lock",
       "max_latency_ms": 40,
       "steps": [
-        "1 · MEASURE — Chest ECG (Polar H10) streams beat-to-beat IBI into Worklet Slot 2 to track respiratory sinus arrhythmia around 0.1 Hz.",
+        "1 · MEASURE — FLUCTARA derives beat intervals from Polar H10 ECG. Worklet Slot 2 uses them to track respiratory sinus arrhythmia around 0.1 Hz.",
         "2 · DECIDE — rsa_baroreflex controller aligns pacing period to the user's calibration-passport resonance frequency and verifies the somatic safety screen.",
         "3 · ACT — Coordinated breath and resonance pacing acts simultaneously through Ears (Ch 1–2) and the disjoint multichannel tactile stem (Ch 3–4)."
       ],
@@ -13873,7 +13879,7 @@
         "safari_ios": "No",
         "firefox": "No",
         "catalog_devices": 12,
-        "implemented_devices": 10,
+        "implemented_devices": 8,
         "note": "BLE straps, Muse 2/S, Ganglion"
       },
       {
@@ -13941,11 +13947,11 @@
         "recommended": [
           "generic_ble_hr",
           "polar_h10",
-          "polar_verity",
-          "movesense_hr2",
-          "movesense_flash"
+          "polar_verity"
         ],
         "planned": [
+          "movesense_hr2",
+          "movesense_flash",
           "garmin",
           "samsung_health",
           "huawei_health",
@@ -17366,9 +17372,9 @@
         ],
         "primary_site_id": "chest-ecg",
         "manufacturer_name": "Movesense",
-        "public_status": "works_today",
-        "integration": "adapter_implemented_unqualified",
-        "status_plain": "Adapter ready · hardware unverified",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
         "transports": [
           "web_bluetooth"
         ],
@@ -17376,44 +17382,29 @@
           "Web Bluetooth"
         ],
         "platforms": [
-          "Chromium desktop",
-          "Chrome Android"
+          "Web Bluetooth (planned)"
         ],
         "price_class": "low",
         "price_label": "Under €250",
         "goals": [
           "hrv-breath"
         ],
-        "loops": [
-          {
-            "id": "server-macro",
-            "anchor_id": "loop-server-macro",
-            "name": "Server Macro",
-            "role": "Measures input",
-            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
-          },
-          {
-            "id": "rsa-01hz",
-            "anchor_id": "loop-rsa-01hz",
-            "name": "0.1 Hz RSA",
-            "role": "Measures input",
-            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
-          }
-        ],
+        "loops": [],
         "qualification": {
-          "rung": 1,
+          "rung": 0,
           "total_rungs": 4,
-          "stage_id": "adapter_implemented",
-          "label": "1/4 · Adapter implemented",
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
-        "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+        "detail": "Web Bluetooth (planned · not integrated yet): The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration.",
+        "technical_detail": "device_type=movesense_hr2 · integration=not_integrated · paths: web_bluetooth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Movesense",
-          "url": "https://www.movesense.com/",
-          "hint": "opens the manufacturer's site"
+          "url": "https://www.movesense.com/product/movesense-sensor-hr2/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Python decoder only. GSP browser pairing is unavailable."
         }
       },
       {
@@ -17432,9 +17423,9 @@
         ],
         "primary_site_id": "chest-ecg",
         "manufacturer_name": "Movesense",
-        "public_status": "works_today",
-        "integration": "adapter_implemented_unqualified",
-        "status_plain": "Adapter ready · hardware unverified",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
         "transports": [
           "web_bluetooth"
         ],
@@ -17442,44 +17433,29 @@
           "Web Bluetooth"
         ],
         "platforms": [
-          "Chromium desktop",
-          "Chrome Android"
+          "Web Bluetooth (planned)"
         ],
         "price_class": "mid",
         "price_label": "€250–€1,500",
         "goals": [
           "hrv-breath"
         ],
-        "loops": [
-          {
-            "id": "server-macro",
-            "anchor_id": "loop-server-macro",
-            "name": "Server Macro",
-            "role": "Measures input",
-            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
-          },
-          {
-            "id": "rsa-01hz",
-            "anchor_id": "loop-rsa-01hz",
-            "name": "0.1 Hz RSA",
-            "role": "Measures input",
-            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
-          }
-        ],
+        "loops": [],
         "qualification": {
-          "rung": 1,
+          "rung": 0,
           "total_rungs": 4,
-          "stage_id": "adapter_implemented",
-          "label": "1/4 · Adapter implemented",
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (Adapter ready · hardware unverified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
-        "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+        "detail": "Web Bluetooth (planned · not integrated yet): The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, 13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. Confirm firmware and licensing before live integration. Movesense MD is excluded.",
+        "technical_detail": "device_type=movesense_flash · integration=not_integrated · paths: web_bluetooth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Movesense",
-          "url": "https://www.movesense.com/",
-          "hint": "opens the manufacturer's site"
+          "url": "https://www.movesense.com/product/movesense-flash/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Python decoder only. GSP browser pairing is unavailable."
         }
       },
       {
@@ -21230,9 +21206,9 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 21,
+        "works_today": 20,
         "open_bridge": 58,
-        "planned_sdk_oauth": 40,
+        "planned_sdk_oauth": 41,
         "excluded_boundary": 35
       }
     },
@@ -23067,11 +23043,11 @@
           "chest-motion",
           "chest-scg"
         ],
-        "access_tier": "works_today",
+        "access_tier": "planned_sdk_oauth",
         "transports": [
-          "Open BLE GATT SensorData"
+          "Bluetooth GATT SensorData (decoder only)"
         ],
-        "qualification_note": "Rung 1/4 · Open BLE GATT SensorData Protocol (ECG, HR/RR, 9-axis IMU, Temp) implemented for HR2 & Flash; Movesense MD medical firmware not integrated; bench qualification pending.",
+        "qualification_note": "FLUCTARA can decode HR2 and Flash frames in Python. GSP browser pairing is unavailable. Check firmware and vendor terms before any integration. Movesense MD is excluded.",
         "catalog_device_types": [
           "movesense_hr2",
           "movesense_flash"
@@ -24763,7 +24739,7 @@
         "site_id": "chest-ecg",
         "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
         "status": "works_today",
-        "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
+        "boundary_note": "Polar H10 PMD and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. Movesense HR2 and Flash have a decoder only. LSL remains planned."
       },
       {
         "id": "egg-mod",
@@ -26530,12 +26506,12 @@
         "device_type": "movesense_hr2",
         "display_name": "Movesense HR2",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 1,
-        "rung_label": "1/4 · Adapter implemented",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
         "verified": false,
-        "bench_state": "awaiting_physical_unit",
-        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
-        "v3_stage": "V3 Verification pending physical hardware replay",
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
         "acceptance_gates": {
           "latency_p99_max_ms": 150.0,
           "jitter_max_ms": 5.0,
@@ -26550,12 +26526,12 @@
         "device_type": "movesense_flash",
         "display_name": "Movesense Flash",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 1,
-        "rung_label": "1/4 · Adapter implemented",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
         "verified": false,
-        "bench_state": "awaiting_physical_unit",
-        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
-        "v3_stage": "V3 Verification pending physical hardware replay",
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
         "acceptance_gates": {
           "latency_p99_max_ms": 150.0,
           "jitter_max_ms": 5.0,

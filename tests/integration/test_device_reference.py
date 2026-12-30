@@ -75,6 +75,16 @@ def test_board_references_follow_the_real_recording_directory() -> None:
     assert manager.status()["connections"] == {}
 
 
+def test_movesense_profiles_cover_the_protocol_and_terms_separately() -> None:
+    """A protocol reference does not promise pairing or commercial permission."""
+    profile = next(row for row in PROFILES if "movesense_hr2" in row.devices)
+    assert profile.devices == ("movesense_hr2", "movesense_flash")
+    assert "no browser pairing" in profile.account
+    assert "commercial licence" in profile.terms
+    assert "standard Bluetooth Heart Rate Service" in profile.protocol
+    assert ("Terms and evaluation licence", "https://www.movesense.com/terms/") in profile.sources
+
+
 def test_profiles_link_to_direct_dated_sources() -> None:
     """Reject repetitive labels, ambiguous links, URL credentials and tracking parameters."""
     assert date.fromisoformat(REVIEWED_ON).isoformat() == REVIEWED_ON

@@ -18,12 +18,10 @@ from fluctara.devices.catalog import (
 
 
 def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
-    """Polar H10, Verity Sense, Movesense, Muse 2/S, and Bluetooth SIG drivers advertise Web BLE."""
+    """Polar H10, Verity Sense, Muse 2/S and Bluetooth SIG drivers advertise Web BLE."""
     expected = {
         DeviceType.POLAR_H10: (130, False),
         DeviceType.POLAR_VERITY: (55, False),
-        DeviceType.MOVESENSE_HR2: (250, False),
-        DeviceType.MOVESENSE_FLASH: (250, False),
         DeviceType.MUSE_2: (256, True),
         DeviceType.MUSE_S: (256, True),
         DeviceType.GENERIC_BLE_HR: (1, False),
@@ -37,6 +35,27 @@ def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
         ble_paths = [p for p in info.paths if p.transport is DeviceTransport.WEB_BLUETOOTH]
         assert len(ble_paths) == 1
         assert ble_paths[0].status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+
+
+def test_advertised_browser_bluetooth_paths_match_the_pairing_controls() -> None:
+    """Only models that ship a browser control may advertise Web Bluetooth as implemented."""
+    available = {
+        device_type
+        for device_type, info in DEVICE_CATALOG.items()
+        for path in info.paths
+        if path.transport is DeviceTransport.WEB_BLUETOOTH
+        and path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+    }
+    assert available == {
+        DeviceType.POLAR_H10,
+        DeviceType.POLAR_VERITY,
+        DeviceType.MUSE_2,
+        DeviceType.MUSE_S,
+        DeviceType.GENERIC_BLE_HR,
+        DeviceType.GENERIC_BLE_PLX,
+        DeviceType.GENERIC_BLE_THERMOMETER,
+        DeviceType.OPENBCI_GANGLION,
+    }
 
 
 def test_polar_verity_sense_advertises_optical_pmd_and_never_claims_ecg() -> None:

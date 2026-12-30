@@ -1831,11 +1831,11 @@
         "chest-motion",
         "chest-scg"
       ],
-      "access_tier": "works_today",
+      "access_tier": "planned_sdk_oauth",
       "transports": [
-        "Open BLE GATT SensorData"
+        "Bluetooth GATT SensorData (decoder only)"
       ],
-      "qualification_note": "Rung 1/4 · Open BLE GATT SensorData Protocol (ECG, HR/RR, 9-axis IMU, Temp) implemented for HR2 & Flash; Movesense MD medical firmware not integrated; bench qualification pending.",
+      "qualification_note": "FLUCTARA can decode HR2 and Flash frames in Python. GSP browser pairing is unavailable. Check firmware and vendor terms before any integration. Movesense MD is excluded.",
       "catalog_device_types": [
         "movesense_hr2",
         "movesense_flash"
@@ -3527,7 +3527,7 @@
       "site_id": "chest-ecg",
       "rate_and_unit": "125–1000 Hz · mV or µV by adapter / ms RR where available",
       "status": "works_today",
-      "boundary_note": "Polar H10 PMD, Movesense HR2/Flash GSP and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. LSL remains planned."
+      "boundary_note": "Polar H10 PMD and local BrainFlow adapters for Callibri Yellow in ECG mode or assigned Explore, FreeEEG and IronBCI32 inputs await hardware verification. Movesense HR2 and Flash have a decoder only. LSL remains planned."
     },
     {
       "id": "egg-mod",

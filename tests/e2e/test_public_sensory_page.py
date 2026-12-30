@@ -301,6 +301,7 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
             "eyes-gaze",
             "face-expression",
             "chest-ecg",
+            "chest-motion",
             "chest-hr",
             "chest-breath",
             "wrist-emotibit",
@@ -311,6 +312,15 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         assert _visible_marker_ids() == expected_planned
         assert _visible_row_count() == len(expected_planned)
         assert set(_inventory_links(page, "planned")) == expected_planned
+        chest = page.locator('#markers-layer .site-marker[data-site-id="chest-motion"]')
+        chest.dispatch_event("click")
+        motion = page.locator("#insp-devices li")
+        assert motion.evaluate_all("els => els.map(el => el.dataset.deviceType)") == [
+            "movesense_hr2",
+            "movesense_flash",
+        ]
+        for note in motion.all_text_contents():
+            assert "GSP browser pairing is unavailable" in note
         eyes = page.locator('#markers-layer .site-marker[data-site-id="eyes-gaze"]')
         eyes.dispatch_event("click")
         optical = page.locator("#insp-devices li")
@@ -804,6 +814,8 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
                 )
             )
             assert rec_statuses <= {"works_today"}
+            movesense = '#goal-results .goal-rec-grid [data-device-type^="movesense_"]'
+            assert page.locator(movesense).count() == 0
 
         # 3. Search, 7 facets, qualification ladder, Device -> Loop, and pagination work.
         assert page.locator("#device-cards .dev-card").count() == 24
@@ -887,10 +899,22 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         assert cards.count() == 0
         page.locator("#facet-reset").click()
 
+        page.locator("#facet-manufacturer").select_option("Movesense")
+        assert set(cards.evaluate_all("els => els.map(el => el.dataset.deviceType)")) == {
+            "movesense_hr2",
+            "movesense_flash",
+        }
+        assert cards.locator(".loop-chip").count() == 0
+        for card in cards.all():
+            assert card.get_attribute("data-public-status") == "planned"
+            assert "GSP browser pairing is unavailable" in (card.text_content() or "")
+        page.locator("#facet-reset").click()
+
         page.locator("#facet-status").select_option("works_today")
         assert page.locator("#device-cards .dev-card").count() == 24
         page.locator("#dir-more-btn").click()
-        assert page.locator("#device-cards .dev-card").count() == 40
+        assert page.locator("#device-cards .dev-card").count() == 38
+        assert page.locator('#device-cards [data-device-type^="movesense_"]').count() == 0
         assert page.locator('#device-cards [data-device-type="emotibit"]').count() == 0
         for kind, provider in (
             ("fitbit", "Google Health"),

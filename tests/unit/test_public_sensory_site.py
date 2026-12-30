@@ -618,9 +618,9 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 40
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 38
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 40
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 42
 
     html = _published_inventory()
     assert MANUFACTURER_DISCLAIMER in html
@@ -684,8 +684,20 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     )
     assert (
         by_id["chest-ecg"]["status_breakdown"]
-        == "✓ 15 with adapters · hardware unverified · ◈ 1 simulated · ○ 4 planned"
+        == "✓ 13 with adapters · hardware unverified · ◈ 1 simulated · ○ 6 planned"
     )
+    assert (
+        by_id["chest-motion"]["status_breakdown"]
+        == "✓ 1 with adapters · hardware unverified · ○ 2 planned"
+    )
+    for site in ("chest-ecg", "chest-motion"):
+        chest = by_id[site]
+        assert "decode" in chest["note"]
+        rows = {d["device_type"]: d for d in chest["devices"] if d.get("source") == "catalog"}
+        assert rows["polar_h10"]["public_status"] == "works_today"
+        for model in ("movesense_hr2", "movesense_flash"):
+            assert rows[model]["public_status"] == "planned"
+            assert "GSP browser pairing is unavailable" in rows[model]["detail"]
     assert (
         by_id["chest-hr"]["status_breakdown"]
         == "✓ 2 with adapters · hardware unverified · ○ 1 planned"

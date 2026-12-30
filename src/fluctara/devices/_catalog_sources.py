@@ -648,17 +648,26 @@ PROFILES = (
         devices=("movesense_hr2", "movesense_flash"),
         protocol=(
             "The published GATT SensorData Protocol exposes measurements over Bluetooth "
-            "LE. Check the installed firmware. This excludes the MD model."
+            "LE. The standard Bluetooth Heart Rate Service listed for HR2 is a separate "
+            "interface. Check the installed firmware. This excludes the MD model."
         ),
-        account=_BLUETOOTH_PERMISSION,
-        terms="Consult the SDK and firmware terms before redistributing software.",
+        account=(
+            "The Python decoder needs no vendor account. FLUCTARA has no browser pairing "
+            "control for the Movesense GATT SensorData Protocol."
+        ),
+        terms=(
+            "Movesense lists evaluation terms and a separate commercial licence. "
+            "Confirm which terms cover the firmware and intended use."
+        ),
         availability=(
             "The vendor lists HR2 and Flash variants. Confirm GATT support on the exact unit."
         ),
         regions="Check distributor coverage for the hardware revision.",
         sources=(
-            ("Sensors", "https://www.movesense.com/"),
+            ("HR2", "https://www.movesense.com/product/movesense-sensor-hr2/"),
+            ("Flash", "https://www.movesense.com/product/movesense-flash/"),
             ("GATT protocol", "https://www.movesense.com/docs/esw/gatt_sensordata_protocol/"),
+            ("Terms and evaluation licence", "https://www.movesense.com/terms/"),
             ("Developer FAQ", "https://www.movesense.com/faq/"),
             ("Model list", "https://www.movesense.com/shop/"),
         ),

@@ -236,6 +236,16 @@ def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None
         ]
     assert by_dt["garmin"]["platforms"] == ["Planned (cloud OAuth)"]
     assert by_dt["garmin"]["public_status"] == "planned"
+    assert by_transport["web_bluetooth"]["implemented_devices"] == 8
+    for kind in ("movesense_hr2", "movesense_flash"):
+        entry = by_dt[kind]
+        assert entry["public_status"] == "planned"
+        assert entry["platforms"] == ["Web Bluetooth (planned)"]
+        assert entry["loops"] == []
+        assert entry["qualification"]["stage_id"] == "not_integrated"
+        assert "GSP browser pairing is unavailable" in entry["detail"]
+        assert "Python decoder only" in entry["manufacturer"]["model_note"]
+        assert all(kind not in goal["recommended"] for goal in goals)
 
     for model, channels, placement in (("gforce_pro", 8, "Arm"), ("gforce_dual", 2, "Wrist")):
         item = by_dt[model]

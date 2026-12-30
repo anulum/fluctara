@@ -79,6 +79,19 @@ def test_ecosystem_dataset_and_payload_validate_against_draft_2020_12_schema() -
             }
 
 
+def test_decoder_without_browser_controls_does_not_offer_live_measurements() -> None:
+    """The directory and the ECG guide must describe the same limit as the catalogue."""
+    payload = build_ecosystem_payload()
+    rows = cast(list[dict[str, Any]], payload["manufacturers"])
+    vendor = next(row for row in rows if row["id"] == "movesense")
+    assert vendor["catalog_device_types"] == ["movesense_hr2", "movesense_flash"]
+    assert vendor["access_tier"] == "planned_sdk_oauth"
+    assert "GSP browser pairing is unavailable" in vendor["qualification_note"]
+    modalities = cast(list[dict[str, Any]], payload["sensing_modalities"])
+    ecg = next(row for row in modalities if row["site_id"] == "chest-ecg")
+    assert "Movesense HR2 and Flash have a decoder only" in ecg["boundary_note"]
+
+
 def test_saved_imports_advertise_only_supported_readings() -> None:
     """Connectors import selected records without streaming raw sensor data."""
     rows = cast(list[dict[str, Any]], build_ecosystem_payload()["manufacturers"])

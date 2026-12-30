@@ -573,17 +573,19 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.MOVESENSE_HR2: ManufacturerLink(
         manufacturer="Movesense",
-        url="https://www.movesense.com/",
+        model_note="Python decoder only. GSP browser pairing is unavailable.",
+        url="https://www.movesense.com/product/movesense-sensor-hr2/",
         allowed_host="www.movesense.com",
-        checked_date="2026-12-06",
-        page_kind="home",
+        checked_date="2026-12-30",
+        page_kind="product",
     ),
     DeviceType.MOVESENSE_FLASH: ManufacturerLink(
         manufacturer="Movesense",
-        url="https://www.movesense.com/",
+        model_note="Python decoder only. GSP browser pairing is unavailable.",
+        url="https://www.movesense.com/product/movesense-flash/",
         allowed_host="www.movesense.com",
-        checked_date="2026-12-06",
-        page_kind="home",
+        checked_date="2026-12-30",
+        page_kind="product",
     ),
     DeviceType.FITBIT: ManufacturerLink(
         manufacturer="Google Fitbit",
@@ -1096,7 +1098,10 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "3-axis and 9-axis chest-strap inertial sensing for posture, breathing chest-wall "
             "excursion, and motion artefact gating."
         ),
-        note=("Pairs alongside ECG over Polar H10 PMD or open Movesense GATT SensorData Protocol."),
+        note=(
+            "Polar H10 can send motion alongside ECG. FLUCTARA can decode Movesense GATT "
+            "SensorData frames, but browser pairing for that protocol is unavailable."
+        ),
         views=("front",),
         front=MarkerPlacement(x=230, y=226, lx=32, ly=244, align="end"),
         catalog_devices=(
@@ -1105,8 +1110,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.MOVESENSE_FLASH,
         ),
         catalog_modality_filter=(
-            "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU "
-            "over Web Bluetooth."
+            "Polar H10 supports 25–200 Hz on three axes. The browser requests 200 Hz. "
+            "The Python decoder reads 13–208 Hz nine-axis motion from Movesense GSP."
         ),
     ),
     InterfaceSpec(
@@ -1117,14 +1122,14 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         short_label="ECG & IBI",
         wave_kind="ecg",
         summary=(
-            "Single-lead ECG and beat-to-beat RR intervals over Polar H10 PMD and open "
-            "Movesense GATT SensorData Protocol driving 0.1 Hz RSA baroreflex and Server Macro."
+            "FLUCTARA derives R–R intervals from the Polar H10 single-lead ECG. The "
+            "0.1 Hz RSA and Server Macro examples use beat intervals."
         ),
         note=(
-            "Callibri ECG and serial boards provide voltage, not derived beat intervals. "
-            "Assign ECG inputs in local BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. "
-            "Movesense MD medical firmware is not integrated. Polar AccessLink imports "
-            "saved sleep and exercise readings, not live ECG."
+            "Callibri ECG and serial boards provide voltage only. Assign ECG inputs in local "
+            "BrainFlow for Explore, FreeEEG, IronBCI or OpenBCI. Movesense HR2 and Flash "
+            "have a Python decoder only. The MD model is excluded. Polar AccessLink "
+            "imports saved sleep and exercise readings."
         ),
         views=("front",),
         front=MarkerPlacement(x=252, y=268, lx=428, ly=294, align="start"),
@@ -1483,8 +1488,9 @@ LOOP_SPECS: tuple[LoopSpec, ...] = (
         max_latency_ms=None,
         steps=(
             (
-                "1 · MEASURE — Chest ECG (Polar H10 130 Hz) or BLE HR strap (0x180D) "
-                "streams heart rhythm and beat-to-beat intervals into fluctara.frame.v1."
+                "1 · MEASURE — FLUCTARA derives intervals from Polar H10 ECG at 130 Hz. "
+                "Some BLE heart rate straps (0x180D) supply intervals directly. "
+                "Both paths use fluctara.frame.v1."
             ),
             (
                 "2 · DECIDE — Causal sensor projector evaluates frame quality annotations "
@@ -1575,8 +1581,8 @@ LOOP_SPECS: tuple[LoopSpec, ...] = (
         max_latency_ms=40,
         steps=(
             (
-                "1 · MEASURE — Chest ECG (Polar H10) streams beat-to-beat IBI into "
-                "Worklet Slot 2 to track respiratory sinus arrhythmia around 0.1 Hz."
+                "1 · MEASURE — FLUCTARA derives beat intervals from Polar H10 ECG. "
+                "Worklet Slot 2 uses them to track respiratory sinus arrhythmia around 0.1 Hz."
             ),
             (
                 "2 · DECIDE — rsa_baroreflex controller aligns pacing period to the user's "

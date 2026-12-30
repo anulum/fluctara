@@ -1092,11 +1092,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
-                "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol "
-                "125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and "
-                "temperature; hardware timing qualification open); Safari, iOS WebKit, and "
-                "Firefox require a native host.",
+                IntegrationStatus.NOT_INTEGRATED,
+                "The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, "
+                "13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. "
+                "Confirm firmware and licensing before live integration.",
             ),
         ),
     ),
@@ -1110,12 +1109,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
-                "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol "
-                "125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and "
-                "temperature on non-medical Flash firmware; Movesense MD medical firmware is not "
-                "integrated; hardware timing qualification open); Safari, iOS WebKit, and "
-                "Firefox require a native host.",
+                IntegrationStatus.NOT_INTEGRATED,
+                "The Python GATT SensorData Protocol decoder handles 125–500 Hz ECG, HR/RR, "
+                "13–208 Hz 9-axis motion and temperature. GSP browser pairing is unavailable. "
+                "Confirm firmware and licensing before live integration. Movesense MD is excluded.",
             ),
         ),
     ),

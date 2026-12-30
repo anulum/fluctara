@@ -464,12 +464,15 @@ def test_signal_frames_and_reference_sensor_projector_routing() -> None:
 
 
 def test_movesense_catalog_entries_honest_status() -> None:
-    """Verify Movesense HR2 and Flash catalogue entries advertise unqualified Web BLE honestly."""
+    """A codec can decode a frame without giving either model a browser connection."""
     for dt in (DeviceType.MOVESENSE_HR2, DeviceType.MOVESENSE_FLASH):
         info = DEVICE_CATALOG[dt]
         assert info.sample_rate == 250
         assert info.board_id == -1
         assert info.server_connectable is False
-        assert info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        assert info.integration is IntegrationStatus.NOT_INTEGRATED
+        assert info.paths[0].status is IntegrationStatus.NOT_INTEGRATED
+        assert "decoder" in info.paths[0].requirement
+        assert "GSP browser pairing is unavailable" in info.paths[0].requirement
         assert [p.transport for p in info.paths] == [DeviceTransport.WEB_BLUETOOTH]
     assert "movesense md" in DEVICE_CATALOG[DeviceType.MOVESENSE_FLASH].paths[0].requirement.lower()
