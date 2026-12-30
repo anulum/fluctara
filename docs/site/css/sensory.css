@@ -833,8 +833,8 @@
   --map-room: calc(100svh - var(--nav-height) - var(--jump-offset) - var(--map-tools, 154px) - 36px);
   --map-width: clamp(512px, var(--map-room) * 792 / 760, 820px);
   width: min(100%, var(--map-width));
-  /* Two linear intervals follow the 12 px minimum at 512, 640 and
-     792 px without crowding the two lines of each 46-unit row. */
+  /* Two linear intervals keep the type at least 12 px at 512, 640 and
+     792 px. The map spaces each column from the rendered font metrics. */
   --drawing: min(100cqw, var(--map-width));
   --label-floor: min(18.6px, max(33px - var(--drawing) * .0275, 26.4px - var(--drawing) * .018));
 }
@@ -868,7 +868,6 @@
   font-family: inherit;
   font-variant-numeric: tabular-nums;
   font-size: max(12px, var(--label-floor));
-  transform: translateY(6px);
 }
 
 @keyframes pulseRing {

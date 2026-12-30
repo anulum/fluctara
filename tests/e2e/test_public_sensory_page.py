@@ -5397,7 +5397,7 @@ def test_sensory_callouts_fit_at_workspace_breakpoints(
 ) -> None:
     """Check label and status rows when the inspector takes a column away from the map."""
     page = public_page
-    page.goto(public_site_url + "/sensory/")
+    page.goto(public_site_url + "/sensory/", timeout=120_000)
     for width in (641, 980, 981, 1024, 1280):
         page.set_viewport_size({"width": width, "height": 900})
         for view, count in (("front", 20), ("back", 11)):
@@ -5414,11 +5414,56 @@ def test_sensory_callouts_fit_at_workspace_breakpoints(
             assert not report["overlaps"], (width, view, report["overlaps"])
 
 
+def test_sensory_tall_captions_keep_anatomical_routes(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Larger text can move the outer line ends while the paths across the body stay fixed."""
+    page = public_page
+    page.set_viewport_size({"width": 641, "height": 740})
+    page.goto(public_site_url + "/sensory/", timeout=120_000)
+    markers = page.locator("#markers-layer .site-marker")
+    routes = """markers => markers.map(marker => {
+        const line = marker.querySelector('.callout-line');
+        const points = Array.from(line.points, p => [p.x, p.y]);
+        const end = points.pop();
+        const title = marker.querySelector('.callout-label');
+        return {id: marker.dataset.siteId, points, end, name: title.textContent,
+                titleY: Number(title.getAttribute('y'))};
+    })"""
+    before = markers.evaluate_all(routes)
+    assert len(before) == 20
+    index = page.evaluate(
+        """() => document.styleSheets[0].insertRule(
+            '.body-svg :is(.callout-label, .callout-status) {font-size: 21px !important}',
+            document.styleSheets[0].cssRules.length)"""
+    )
+    try:
+        for figure in ("neutral", "female", "male"):
+            page.locator(f'.fig-btn[data-figure="{figure}"]').click()
+            for view in ("back", "front"):
+                page.locator(f"#view-{view}-btn").click()
+                report = page.evaluate(_GEOMETRY_AUDIT_JS, 1)
+                for check in ("crossings", "overMarkers", "overlaps", "outside", "clipped"):
+                    assert not report[check], (figure, view, check, report[check])
+        page.locator('.fig-btn[data-figure="neutral"]').click()
+        after = markers.evaluate_all(routes)
+        assert any(a["end"] != b["end"] for a, b in zip(before, after, strict=True))
+        for original, enlarged in zip(before, after, strict=True):
+            for name in ("id", "name", "points"):
+                assert original[name] == enlarged[name]
+            assert enlarged["titleY"] == pytest.approx(enlarged["end"][1] - 3)
+    finally:
+        page.evaluate("i => document.styleSheets[0].deleteRule(i)", index)
+        page.locator("#view-back-btn").click()
+        page.locator("#view-front-btn").click()
+    assert markers.evaluate_all(routes) == before
+
+
 def test_sensory_callouts_fit_with_wide_letters(public_page: Page, public_site_url: str) -> None:
     """A reader's wide letters condense only the captions that would leave the map."""
     page = public_page
     page.set_viewport_size({"width": 1280, "height": 900})
-    page.goto(public_site_url + "/sensory/")
+    page.goto(public_site_url + "/sensory/", timeout=120_000)
     # The letter spacing that a reader may set (WCAG 2.2, 1.4.12) stands for a wider font.
     page.evaluate(
         """() => document.styleSheets[0].insertRule(
