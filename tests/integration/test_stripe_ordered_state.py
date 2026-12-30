@@ -22,7 +22,6 @@ import hashlib
 import hmac
 import json
 import sqlite3
-import sys
 import time
 from collections.abc import Iterator
 from contextlib import closing
@@ -30,7 +29,6 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -43,6 +41,7 @@ from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit.stripe_api_support import StripeApi, stripe_api
 from tests.unit.stripe_event_support import (
     NEXT_PERIOD_END,
     PERIOD_END,
@@ -54,17 +53,13 @@ from tests.unit.stripe_event_support import (
 WEBHOOK_SECRET = "whsec_stripe_ordered_state"
 
 
-class StripeRefusal(Exception):
-    """Stands in for ``stripe.StripeError``."""
-
-
 @dataclass
 class StripeAccount:
-    """A signed-in account in Stripe mode with the SDK calls it made."""
+    """A signed-in account in Stripe mode with the calls that reached Stripe."""
 
     client: TestClient
     user_id: str
-    stripe: MagicMock
+    stripe: StripeApi
     mail_db: Path
     billing_db: Path
 
@@ -73,7 +68,7 @@ class StripeAccount:
         response = self.client.post("/api/v1/billing/checkout/session", json={"tier": "PREMIUM"})
         assert response.status_code == 503, response.text
         assert response.json()["detail"] == CHECKOUT_UNAVAILABLE
-        self.stripe.checkout.Session.create.assert_not_called()
+        assert self.stripe.calls == []
         session_id = uuid4().hex[:16]
         persisted = CheckoutSession(
             session_id=session_id,
@@ -156,12 +151,6 @@ def account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StripeA
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
     monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
-    stripe = MagicMock()
-    stripe.StripeError = StripeRefusal
-    stripe.checkout.Session.create.return_value.url = "https://checkout.stripe.com/c/pay/cs_test"
-    # Replace only the ``stripe`` entry: patching the whole module table would drop every
-    # module the app imports lazily during the test and break later imports.
-    monkeypatch.setitem(sys.modules, "stripe", stripe)
     reset_user_store()
     reset_mail_provider(close_store=True)
     billing_mod._engine = SubscriptionBilling()
@@ -169,7 +158,8 @@ def account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StripeA
     user = get_user_store().create_user("stripe-ordered@test.io", "Stripe User", "supersecret1")
     client = TestClient(create_app(), base_url="https://testserver")
     client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
-    yield StripeAccount(client, user.id, stripe, tmp_path / "mail.db", tmp_path / "billing.db")
+    with stripe_api() as stripe:
+        yield StripeAccount(client, user.id, stripe, tmp_path / "mail.db", tmp_path / "billing.db")
     billing_mod._engine = None
     reset_user_store()
     reset_mail_provider(close_store=True)
@@ -232,9 +222,9 @@ def test_cancellation_is_scheduled_at_stripe_and_the_provider_drives_every_notic
     account.subscription_event("customer.subscription.created", 160)
 
     assert account.client.post("/api/v1/billing/subscription/cancel").json() == {"ok": True}
-    account.stripe.Subscription.modify.assert_called_once_with(
-        "sub_ordered", cancel_at_period_end=True
-    )
+    (call,) = account.stripe.calls
+    assert call.path == "/v1/subscriptions/sub_ordered"
+    assert call.form == {"cancel_at_period_end": "true"}
     assert account.notices() == ["billing.subscription_active"]
 
     scheduled = account.subscription_event(
@@ -268,7 +258,7 @@ def test_a_refused_stripe_cancellation_changes_nothing(account: StripeAccount) -
     """When Stripe refuses cancellation the route answers 503 and access is unchanged."""
     session_id = account.checkout()
     account.complete(session_id, 150)
-    account.stripe.Subscription.modify.side_effect = StripeRefusal("No such subscription")
+    account.stripe.refusal = "No such subscription"
 
     response = account.client.post("/api/v1/billing/subscription/cancel")
 

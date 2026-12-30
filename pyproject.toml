@@ -86,6 +86,11 @@ devices = [
     "setuptools>=83",    # Avoid vulnerable transitive BrainFlow dependency
     "pylsl>=1.18.2",
 ]
+billing = [
+    # The secondary payment provider (fluctara.billing.stripe_provider), import-guarded.
+    # The version fixes the API version that the calls are written for.
+    "stripe>=17.2,<18",
+]
 observability = [
     "prometheus-client>=0.25.0",
     # Sentry 3 uses explicit zero-PII data_collection and allowlisted envelopes.
@@ -107,6 +112,7 @@ dev = [
     "httpx2>=2.18.2",             # Starlette TestClient transport
     "jsonschema>=4.23.0",         # Draft 2020-12 contract fixtures (tests only)
     "pyswisseph>=2.10.3",         # Swiss Ephemeris — house/ascendant validation oracle (tests only)
+    "stripe>=17.2,<18",           # its real client speaks to a local server (tests only)
 ]
 parity = [
     "httpx2>=2.18.2", # optional SCPN comparison CLI
@@ -169,6 +175,7 @@ test = [
     "httpx2>=2.18.2",         # Starlette TestClient transport
     "jsonschema>=4.23.0",     # Draft 2020-12 contract fixtures (tests only)
     "pyswisseph>=2.10.3",     # Swiss Ephemeris — house/ascendant validation oracle (tests only)
+    "stripe>=17.2,<18",       # its real client speaks to a local server (tests only)
 ]
 quality = [
     "ruff>=0.17.8",

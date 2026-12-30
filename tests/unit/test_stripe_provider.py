@@ -5,194 +5,143 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Tests for the Stripe checkout transport
-"""Exercise the Stripe adapter directly, without the billing engine around it."""
+"""Send the calls of the Stripe adapter through the installed client to a local server."""
 
 from __future__ import annotations
 
-import sys
-from typing import Any
-from unittest.mock import MagicMock, patch
+from collections.abc import Iterator
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+import stripe
 
 from fluctara.billing.provider_contracts import BillingProviderError
 from fluctara.billing.stripe_provider import StripeProvider
 from fluctara.platform.membership import Tier
+from tests.device_driver_installation import check_installation
+from tests.unit.stripe_api_support import CHECKOUTS, StripeApi, stripe_api
+
+KEY = "sk_test_local"
 
 
-def _provider() -> StripeProvider:
-    return StripeProvider(secret_key="sk_test_fake")
+@pytest.fixture
+def api() -> Iterator[StripeApi]:
+    """A local server in the place of Stripe for one test."""
+    with stripe_api() as server:
+        yield server
 
 
-def _stripe_module(url: object) -> MagicMock:
-    module = MagicMock()
-    session = MagicMock()
-    session.url = url
-    module.checkout.Session.create.return_value = session
-    return module
-
-
-class TestStripeProviderConfiguration:
-    """Whether the adapter counts as configured."""
-
-    def test_reports_configured_only_with_a_secret_key(self) -> None:
-        """Only a non-empty secret key configures the adapter."""
-        assert _provider().configured is True
-        assert StripeProvider(secret_key=None).configured is False
-        assert StripeProvider(secret_key="").configured is False
-
-
-class TestStripeProviderCheckout:
-    """Hosted checkout creation."""
-
-    def test_missing_dependency_cannot_fabricate_a_checkout(self) -> None:
-        """A missing live dependency must never fabricate a demo checkout."""
-        original_import: Any = (
-            __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
-        )
-
-        def mock_import(name: Any, *args: object, **kwargs: object) -> Any:
-            if name == "stripe":
-                raise ImportError("No module named 'stripe'")
-            return original_import(name, *args, **kwargs)
-
-        with (
-            patch("builtins.__import__", side_effect=mock_import),
-            pytest.raises(BillingProviderError, match="dependency is unavailable"),
-        ):
-            _provider().create_checkout(
-                user_id="user1",
-                tier=Tier.PREMIUM,
-                interval="monthly",
-                amount_minor=999,
-                local_session_id="checkout-1",
-                success_url="",
-                cancel_url="",
-            )
-
-    def test_creates_a_real_session_and_returns_its_url(self) -> None:
-        """The session carries price, redirects and correlation ids on session and subscription."""
-        stripe_module = _stripe_module("https://checkout.stripe.com/test123")
-        with patch.dict(sys.modules, {"stripe": stripe_module}):
-            url = _provider().create_checkout(
-                user_id="user1",
-                tier=Tier.PRO,
-                interval="yearly",
-                amount_minor=19999,
-                local_session_id="checkout-pro",
-                success_url="https://example.com/success",
-                cancel_url="https://example.com/cancel",
-            )
-
-        assert url == "https://checkout.stripe.com/test123"
-        stripe_module.checkout.Session.create.assert_called_once()
-        kwargs = stripe_module.checkout.Session.create.call_args.kwargs
-        assert kwargs["mode"] == "subscription"
-        assert kwargs["line_items"][0]["price_data"]["currency"] == "chf"
-        assert kwargs["line_items"][0]["price_data"]["unit_amount"] == 19999
-        assert kwargs["success_url"] == "https://example.com/success"
-        assert kwargs["cancel_url"] == "https://example.com/cancel"
-        expected_metadata = {
-            "user_id": "user1",
-            "tier": "PRO",
-            "interval": "yearly",
-            "fluctara_session_id": "checkout-pro",
-        }
-        assert kwargs["client_reference_id"] == "checkout-pro"
-        assert kwargs["metadata"] == expected_metadata
-        # The subscription's own metadata names the account, so later subscription events can.
-        assert kwargs["subscription_data"] == {"metadata": expected_metadata}
-
-    @pytest.mark.parametrize("url", [None, "", 123, True, {"url": "https://checkout.stripe.com"}])
-    def test_invalid_provider_url_cannot_become_a_redirect(self, url: object) -> None:
-        """Missing or non-string provider URLs cannot become checkout redirects."""
-        with (
-            patch.dict(sys.modules, {"stripe": _stripe_module(url)}),
-            pytest.raises(BillingProviderError, match="URL is unavailable"),
-        ):
-            _provider().create_checkout(
-                user_id="u1",
-                tier=Tier.PREMIUM,
-                interval="monthly",
-                amount_minor=999,
-                local_session_id="checkout-1",
-                success_url="",
-                cancel_url="",
-            )
-
-    def test_empty_redirects_fall_back_to_the_declared_defaults(self) -> None:
-        """Empty redirect URLs use the declared FLUCTARA defaults."""
-        stripe_module = _stripe_module("https://checkout.stripe.com/test")
-        with patch.dict(sys.modules, {"stripe": stripe_module}):
-            _provider().create_checkout(
-                user_id="u1",
-                tier=Tier.PRO,
-                interval="monthly",
-                amount_minor=1999,
-                local_session_id="checkout-1",
-                success_url="",
-                cancel_url="",
-            )
-
-        kwargs = stripe_module.checkout.Session.create.call_args.kwargs
-        assert (urlsplit(kwargs["success_url"]).hostname or "").endswith(".fluctara.com")
-        assert (urlsplit(kwargs["cancel_url"]).hostname or "").endswith(".fluctara.com")
-
-    @pytest.mark.parametrize(
-        ("interval", "expected"),
-        [("monthly", "month"), ("yearly", "year"), ("anything-else", "year")],
+def _open_checkout(interval: str = "monthly", success_url: str = "", cancel_url: str = "") -> str:
+    """Open the checkout of one plan with the given interval and redirects."""
+    return StripeProvider(secret_key=KEY).create_checkout(
+        user_id="user1",
+        tier=Tier.PRO,
+        interval=interval,
+        amount_minor=19999,
+        local_session_id="checkout-pro",
+        success_url=success_url,
+        cancel_url=cancel_url,
     )
-    def test_interval_maps_to_the_provider_recurrence(self, interval: str, expected: str) -> None:
-        """Monthly bills monthly; every other value bills yearly rather than guessing."""
-        stripe_module = _stripe_module("https://stripe.com/test")
-        with patch.dict(sys.modules, {"stripe": stripe_module}):
-            _provider().create_checkout(
-                user_id="u1",
-                tier=Tier.PREMIUM,
-                interval=interval,
-                amount_minor=999,
-                local_session_id="checkout-1",
-                success_url="",
-                cancel_url="",
-            )
-        line_items = stripe_module.checkout.Session.create.call_args.kwargs["line_items"]
-        assert line_items[0]["price_data"]["recurring"]["interval"] == expected
 
 
-class StripeRefusal(Exception):
-    """Stands in for ``stripe.StripeError`` on the fake module."""
+def test_reports_configured_only_with_a_secret_key() -> None:
+    """Only a non-empty secret key configures the adapter."""
+    assert StripeProvider(secret_key=KEY).configured is True
+    assert StripeProvider(secret_key=None).configured is False
+    assert StripeProvider(secret_key="").configured is False
 
 
-class TestStripeProviderCancellation:
-    """Scheduling the end of a subscription at Stripe."""
+def test_an_installation_without_the_client_refuses_both_calls(tmp_path: Path) -> None:
+    """A missing client never leads to an invented checkout or cancellation."""
+    script = str(Path(__file__).with_name("stripe_without_client.py"))
+    assert check_installation(tmp_path, "absent", script, driver="stripe") == "both refused\n"
 
-    def test_schedules_the_end_at_the_period_end(self) -> None:
-        """Cancellation asks Stripe to end the subscription at the period end."""
-        stripe_module = MagicMock()
-        stripe_module.StripeError = StripeRefusal
-        with patch.dict(sys.modules, {"stripe": stripe_module}):
-            _provider().schedule_cancellation("sub_123")
-        stripe_module.Subscription.modify.assert_called_once_with(
-            "sub_123", cancel_at_period_end=True
-        )
-        assert stripe_module.api_key == "sk_test_fake"
 
-    def test_a_refused_change_raises_the_provider_error(self) -> None:
-        """A Stripe refusal becomes the provider error the route maps to 503."""
-        stripe_module = MagicMock()
-        stripe_module.StripeError = StripeRefusal
-        stripe_module.Subscription.modify.side_effect = StripeRefusal("No such subscription")
-        with (
-            patch.dict(sys.modules, {"stripe": stripe_module}),
-            pytest.raises(BillingProviderError, match="could not be cancelled"),
-        ):
-            _provider().schedule_cancellation("sub_missing")
+def test_the_checkout_carries_price_redirects_and_the_account(api: StripeApi) -> None:
+    """The form names the plan, and the account on the session and on its subscription."""
+    url = _open_checkout("yearly", "https://example.com/success", "https://example.com/cancel")
 
-    def test_missing_dependency_refuses(self) -> None:
-        """Without the Stripe SDK the cancellation refuses instead of pretending."""
-        with (
-            patch.dict(sys.modules, {"stripe": None}),
-            pytest.raises(BillingProviderError, match="cancellation dependency is unavailable"),
-        ):
-            _provider().schedule_cancellation("sub_123")
+    assert url == "https://checkout.stripe.com/c/pay/cs_test_1"
+    (call,) = api.calls
+    assert (call.path, call.authorization) == (CHECKOUTS, f"Bearer {KEY}")
+    assert call.version == stripe.api_version
+    account = {
+        "user_id": "user1",
+        "tier": "PRO",
+        "interval": "yearly",
+        "fluctara_session_id": "checkout-pro",
+    }
+    price = "line_items[0][price_data]"
+    assert call.form == {
+        "allowed_payment_method_types[0]": "card",
+        "mode": "subscription",
+        f"{price}[currency]": "chf",
+        f"{price}[unit_amount]": "19999",
+        f"{price}[recurring][interval]": "year",
+        f"{price}[product_data][name]": "Fluctara PRO",
+        "line_items[0][quantity]": "1",
+        "success_url": "https://example.com/success",
+        "cancel_url": "https://example.com/cancel",
+        "client_reference_id": "checkout-pro",
+        **{f"metadata[{name}]": value for name, value in account.items()},
+        # Later events of the subscription name the account through its own metadata.
+        **{f"subscription_data[metadata][{name}]": value for name, value in account.items()},
+    }
+
+
+@pytest.mark.parametrize("url", [None, "", 123, True, {"url": "https://checkout.stripe.com"}])
+def test_an_unusable_url_cannot_become_a_redirect(api: StripeApi, url: object) -> None:
+    """An address that is empty or no text refuses the checkout."""
+    api.checkout["url"] = url
+    with pytest.raises(BillingProviderError, match="URL is unavailable"):
+        _open_checkout()
+
+
+def test_an_answer_without_a_url_refuses(api: StripeApi) -> None:
+    """A document that lacks the field altogether refuses the same way."""
+    del api.checkout["url"]
+    with pytest.raises(BillingProviderError, match="URL is unavailable"):
+        _open_checkout()
+
+
+def test_a_refused_checkout_raises_the_provider_error(api: StripeApi) -> None:
+    """The text of Stripe stays with the cause and out of the message for the caller."""
+    api.refusal = "Invalid currency: chf"
+    with pytest.raises(BillingProviderError, match="^Stripe checkout could not be opened$") as seen:
+        _open_checkout()
+    assert "Invalid currency: chf" in str(seen.value.__cause__)
+
+
+def test_empty_redirects_fall_back_to_the_declared_defaults(api: StripeApi) -> None:
+    """Without redirects of its own a checkout returns to the application."""
+    _open_checkout()
+    (call,) = api.calls
+    assert (urlsplit(call.form["success_url"]).hostname or "").endswith(".fluctara.com")
+    assert (urlsplit(call.form["cancel_url"]).hostname or "").endswith(".fluctara.com")
+
+
+@pytest.mark.parametrize(
+    ("interval", "expected"),
+    [("monthly", "month"), ("yearly", "year"), ("anything-else", "year")],
+)
+def test_the_interval_maps_to_the_recurrence(api: StripeApi, interval: str, expected: str) -> None:
+    """Monthly bills monthly; every other value bills yearly rather than guessing."""
+    _open_checkout(interval)
+    (call,) = api.calls
+    assert call.form["line_items[0][price_data][recurring][interval]"] == expected
+
+
+def test_a_cancellation_ends_the_subscription_with_its_period(api: StripeApi) -> None:
+    """Stripe is asked to end the named subscription when the paid period ends."""
+    StripeProvider(secret_key=KEY).schedule_cancellation("sub_123")
+    (call,) = api.calls
+    assert (call.path, call.authorization) == ("/v1/subscriptions/sub_123", f"Bearer {KEY}")
+    assert call.form == {"cancel_at_period_end": "true"}
+
+
+def test_a_refused_cancellation_raises_the_provider_error(api: StripeApi) -> None:
+    """A refusal of Stripe becomes the error that the route answers with 503."""
+    api.refusal = "No such subscription: 'sub_missing'"
+    with pytest.raises(BillingProviderError, match="could not be cancelled"):
+        StripeProvider(secret_key=KEY).schedule_cancellation("sub_missing")

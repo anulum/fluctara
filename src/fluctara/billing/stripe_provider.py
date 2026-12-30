@@ -87,20 +87,23 @@ class StripeProvider:
         Raises
         ------
         BillingProviderError
-            The Stripe dependency is unavailable or the response carries no URL.
+            The Stripe dependency is unavailable, Stripe refuses the checkout, or its
+            answer carries no URL.
         """
         try:
             import stripe
-
-            stripe.api_key = self._secret_key
-            metadata = {
-                "user_id": user_id,
-                "tier": tier.name,
-                "interval": interval,
-                "fluctara_session_id": local_session_id,
-            }
+        except ImportError as exc:
+            raise BillingProviderError("Stripe checkout dependency is unavailable") from exc
+        stripe.api_key = self._secret_key
+        metadata = {
+            "user_id": user_id,
+            "tier": tier.name,
+            "interval": interval,
+            "fluctara_session_id": local_session_id,
+        }
+        try:
             session = stripe.checkout.Session.create(
-                payment_method_types=["card"],
+                allowed_payment_method_types=["card"],
                 mode="subscription",
                 line_items=[
                     {
@@ -119,12 +122,13 @@ class StripeProvider:
                 metadata=metadata,
                 subscription_data={"metadata": metadata},
             )
-            url = session.url
-            if not isinstance(url, str) or not url:
-                raise BillingProviderError("Stripe checkout URL is unavailable")
-            return url
-        except ImportError as exc:
-            raise BillingProviderError("Stripe checkout dependency is unavailable") from exc
+        except stripe.StripeError as exc:
+            raise BillingProviderError("Stripe checkout could not be opened") from exc
+        # An answer without the field has no attribute of that name.
+        url: object = getattr(session, "url", None)
+        if not isinstance(url, str) or not url:
+            raise BillingProviderError("Stripe checkout URL is unavailable")
+        return url
 
     def schedule_cancellation(self, stripe_subscription_id: str) -> None:
         """Ask Stripe to end a subscription at its current period end.

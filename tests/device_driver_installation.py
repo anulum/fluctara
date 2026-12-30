@@ -19,7 +19,7 @@ from typing import Literal
 
 from tests.device_python import run_device_python
 
-Driver = Literal["bleak", "brainflow", "h5py", "pyarrow", "pylsl"]
+Driver = Literal["bleak", "brainflow", "h5py", "pyarrow", "pylsl", "stripe"]
 INSTALLATIONS = ("absent", "metadata-only", "missing-library", "unversioned")
 
 
