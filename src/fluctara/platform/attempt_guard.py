@@ -70,7 +70,7 @@ class AttemptGuard:
         ----------
         table : AttemptTable
             The statements of the table that holds the attempts.
-        db_path : str or Path
+        db_path : str | Path
             The database file, or ``":memory:"``.
         """
         self._table = table
