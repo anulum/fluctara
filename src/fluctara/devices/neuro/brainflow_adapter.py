@@ -15,8 +15,8 @@ synthetic board and stream generated samples under that device's name.
 Multi-modal boards expose EEG, PPG, EDA, skin temperature, accelerometer, gyroscope and
 marker channels across one or more BrainFlow presets, together with BrainFlow's
 ``timestamp_channel``. Each emitted canonical :class:`~fluctara.contracts.frames.SignalFrame`
-retains host-monotonic receipt time alongside hardware ``source_timestamp_ns`` and measured
-``clock_drift_ns`` extensions.
+keeps host-monotonic receipt time separate from the board's sample times. Valid clock
+rows supply ``source_timestamp_ns`` and ``clock_drift_ns``.
 
 A transport failure while streaming (a USB or radio drop, or a board session released
 underneath the adapter) ends the stream instead of leaving it frozen: the adapter marks
@@ -45,7 +45,7 @@ import math
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
@@ -89,6 +89,7 @@ from fluctara.devices.neuro.brainflow_biolistener import (
     matches_biolistener,
 )
 from fluctara.devices.neuro.brainflow_biolistener import IMU_SOURCE as BIOLISTENER_IMU
+from fluctara.devices.neuro.brainflow_clock import PresetClock
 from fluctara.devices.neuro.brainflow_explore import (
     EXPLORE_BOARDS,
     EXPLORE_MODALITIES,
@@ -928,9 +929,7 @@ class _PresetStreamState:
     stream_id: str
     factory: SignalFrameFactory
     sequence: int = 0
-    anchor_source_ns: int | None = None
-    anchor_monotonic_ns: int | None = None
-    last_source_ts_ns: int | None = None
+    clock: PresetClock = field(default_factory=PresetClock)
 
 
 def default_poll_interval_s(sample_rate_hz: float) -> float:
@@ -1940,67 +1939,13 @@ class BrainFlowAdapter:
         if on_lost is not None:
             on_lost(reason)
 
-    def _build_timestamp_extensions(
-        self,
-        state: _PresetStreamState,
-        data: Any,
-        arrival_ns: int,
-    ) -> tuple[dict[str, Any], list[QualityAnnotation]]:
-        """Extract hardware ``source_timestamp_ns`` and measured ``clock_drift_ns``."""
-        ts_ch = state.layout.timestamp_channel
-        if ts_ch is None or ts_ch >= data.shape[0]:
-            return {}, []
-        ts_row = data[ts_ch]
-        first_s = float(ts_row[0])
-        last_s = float(ts_row[-1])
-        if not (
-            math.isfinite(first_s) and math.isfinite(last_s) and first_s >= 0.0 and last_s >= 0.0
-        ):
-            return {}, [
-                QualityAnnotation(
-                    code="source_timestamp_invalid",
-                    severity=QualitySeverity.WARNING,
-                    channel_index=None,
-                    detail="BrainFlow timestamp channel contained a non-finite or negative value",
-                )
-            ]
-        src_first_ns = int(round(first_s * 1_000_000_000))
-        src_last_ns = int(round(last_s * 1_000_000_000))
-        quality: list[QualityAnnotation] = []
-        if state.last_source_ts_ns is not None and src_last_ns < state.last_source_ts_ns:
-            quality.append(
-                QualityAnnotation(
-                    code="source_timestamp_non_monotonic",
-                    severity=QualitySeverity.WARNING,
-                    channel_index=None,
-                    detail="BrainFlow hardware timestamp regressed relative to previous frame",
-                )
-            )
-        if state.anchor_source_ns is None or state.anchor_monotonic_ns is None:
-            state.anchor_source_ns = src_last_ns
-            state.anchor_monotonic_ns = arrival_ns
-            drift_ns = 0
-        else:
-            drift_ns = (src_last_ns - state.anchor_source_ns) - (
-                arrival_ns - state.anchor_monotonic_ns
-            )
-        state.last_source_ts_ns = src_last_ns
-        return (
-            {
-                "source_timestamp_ns": src_last_ns,
-                "source_timestamp_first_ns": src_first_ns,
-                "arrival_monotonic_ns": arrival_ns,
-                "clock_drift_ns": drift_ns,
-                "timestamp_channel_index": ts_ch,
-            },
-            quality,
-        )
-
     def build_frame(self, state: _PresetStreamState, data: Any, arrival_ns: int) -> SignalFrame:
         """Build the next canonical frame of one preset stream from a BrainFlow block.
 
         The live poll loop and recorded-session replay both build frames here, so a
         replayed block yields the same decoded content as the live one.
+        Each preset checks every timestamp. Unusable times leave the last
+        valid clock reading intact and do not suppress signal samples.
 
         Parameters
         ----------
@@ -2018,7 +1963,13 @@ class BrainFlowAdapter:
             The canonical frame with hardware timestamp extensions where available.
         """
         channels = [data[ch].tolist() for ch in state.layout.row_indices]
-        extensions, quality = self._build_timestamp_extensions(state, data, arrival_ns)
+        extensions: dict[str, int] = {}
+        quality: list[QualityAnnotation] = []
+        timestamp = state.layout.timestamp_channel
+        if timestamp is not None and timestamp < data.shape[0]:
+            extensions, quality = state.clock.measure(
+                data[timestamp].tolist(), timestamp, arrival_ns
+            )
         # Every path that builds frames (the live stream, its chunk consumers and the bench
         # recorder, and recorded-session replay) marks the driver's placeholders the same way.
         quality.extend(not_reported_quality(state.layout, channels))

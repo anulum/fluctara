@@ -113,6 +113,18 @@ enables four EEG channels at 256 Hz and motion at 52 Hz. A recording
 with an ancillary file also replays the three 64 Hz optical rows as signed
 counts. This does not establish that every sensor was active during capture.
 
+Each BrainFlow preset has its own clock. The adapter checks every
+timestamp in a block and compares the first one with the previous block's
+last valid time. Equal times are allowed. A backwards step adds one
+``source_timestamp_non_monotonic`` warning. The frame still carries its
+original first and last times. Drift is measured from the end of the
+first valid block, relative to the host's monotonic clock.
+
+A negative, non-finite or unrepresentable time anywhere in a block adds
+``source_timestamp_invalid``. That frame keeps its samples and sequence
+but omits source timing and drift. The next block uses the last valid
+clock reading. Live sessions and recorded captures apply the same checks.
+
 For BrainFlow IDs 58 through 63, use the original board ID with a local
 default preset recording. Playback marks all frames as simulated. The
 files omit individual sample loss flags. On Sync-Trio, Sync-Octo and
@@ -134,8 +146,8 @@ signal frames. ``BrainFlowAdapter`` queries BrainFlow board descriptors dynamica
 across default, auxiliary and ancillary presets (``eeg``, ``ppg``, ``eda``,
 ``temperature``, ``accel``, ``gyro`` and ``marker`` channels), adapts its
 polling cadence (6 ms default within 4–8 ms at ``>= 250 Hz``; configurable in
-4–250 ms), and attaches BrainFlow's hardware ``source_timestamp_ns`` and
-measured ``clock_drift_ns`` extensions alongside host-monotonic receipt ticks.
+4–250 ms), and reports ``source_timestamp_ns`` and ``clock_drift_ns``
+for valid timestamp rows alongside host-monotonic receipt ticks.
 ``LslAdapter`` is wired into ``DeviceOrchestrator`` (``device_type:
 lsl_stream``), polls locally every 10 ms, periodically samples
 ``inlet.time_correction()`` (default every 5 s, bounded by

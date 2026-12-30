@@ -75,6 +75,7 @@ SOURCES = (
     "src/fluctara/devices/bench/replay.py",
     "src/fluctara/devices/exg_montage.py",
     "src/fluctara/devices/neuro/brainflow_adapter.py",
+    "src/fluctara/devices/neuro/brainflow_clock.py",
     "fluctara-rs/crates/fluctara-types/src/device_bench.rs",
     "fluctara-rs/crates/fluctara-types/benches/types_bench.rs",
 )
@@ -146,6 +147,7 @@ def synthetic_cyton_capture(seconds: int) -> DeviceSessionCapture:
 
 
 def _seal(recorder: CaptureRecorder) -> DeviceSessionCapture:
+    """Seal the current packets and frame digests with the same synthetic Cyton identity."""
     return recorder.seal(
         capture_id="benchmark.cyton.long",
         target=BenchTarget(
@@ -237,17 +239,20 @@ class _Laps:
     """Consecutive stage timings of one pipeline run."""
 
     def __init__(self, timings: dict[str, list[float]], *, measured: bool) -> None:
+        """Start the timer for a warmup or a measured pass over the same capture."""
         self._timings = timings
         self._measured = measured
         self._started = time.perf_counter_ns()
 
     def lap(self, stage: str) -> None:
+        """Record elapsed seconds outside warmup and start timing the next stage."""
         now = time.perf_counter_ns()
         if self._measured:
             self._timings[stage].append((now - self._started) / 1e9)
         self._started = now
 
     def restart(self) -> None:
+        """Exclude intervening setup, such as serialising a record before parsing it."""
         self._started = time.perf_counter_ns()
 
 
@@ -367,6 +372,7 @@ def _read_capture(path: Path) -> tuple[str, int]:
 
 
 def _capture(text: str) -> DeviceSessionCapture:
+    """Validate the contract and reject inventory or record JSON supplied as a capture."""
     capture = parse_device_bench_contract(text)
     if not isinstance(capture, DeviceSessionCapture):
         raise RuntimeError("the benchmark input is not a device session capture")
@@ -374,6 +380,7 @@ def _capture(text: str) -> DeviceSessionCapture:
 
 
 def _summary(values: list[float]) -> dict[str, Any]:
+    """Keep each observation alongside the median, extrema and uncertainty of the mean."""
     return {
         "samples_s": values,
         "median_s": statistics.median(values),
@@ -384,24 +391,28 @@ def _summary(values: list[float]) -> dict[str, Any]:
 
 
 def _processor() -> str:
+    """Read the CPU model when present, falling back to the machine architecture."""
     lines = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
     names = [line.split(":", 1)[1].strip() for line in lines if line.startswith("model name")]
     return names[0] if names else platform.machine()
 
 
 def _distribution_version(name: str) -> str:
+    """Report the installed distribution version used for this measurement."""
     from importlib.metadata import version
 
     return version(name)
 
 
 def _git(*arguments: str) -> str:
+    """Query the benchmark checkout even when launched from another directory."""
     return subprocess.run(
         ["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
 def _file_digest(path: Path) -> str:
+    """Identify the exact source bytes used for this stage, including local edits."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 

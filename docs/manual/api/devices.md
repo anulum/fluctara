@@ -84,7 +84,7 @@ limit the size of an EmotiBit packet. REST returns HTTP 409 and WebSocket
 returns an error before opening the device. File playback remains available
 for recorded signals and never opens the EmotiBit network transport.
 
-Replay, BrainFlow, LSL and browser `WebBluetooth` / `WebSerial` / `WebUSB` clients (including Chromium OpenBCI Cyton/Daisy 33-byte ADS1299 binary streams, OpenBCI Ganglion `0xFE84` 18/19-bit delta decompression, and FTDI/CP2102 WebUSB serial bridges, each reported as `adapter_implemented_unqualified` with default 10-20 `channel_map` labels) emit canonical `fluctara.frame.v1` signal frames (`1–4000 Hz`, open `measure_id` / `unit_ucum`). `BrainFlowAdapter` queries BrainFlow board descriptors dynamically across default, auxiliary and ancillary presets (`eeg`, `ppg`, `eda`, `temperature`, `accel`, `gyro` and `marker` channels), adapts its polling cadence (`6 ms` default within the bounded `4–8 ms` window at `>= 250 Hz`; configurable in `4–250 ms`), and attaches BrainFlow's hardware `source_timestamp_ns` and measured `clock_drift_ns` extensions alongside host-monotonic receipt ticks. `LslAdapter` is wired into `DeviceOrchestrator` (`device_type: lsl_stream`), polls locally every `10 ms`, periodically samples `inlet.time_correction()` (default every `5 s`, bounded by `min(0.1, stall_timeout / 4)` s), converts remote LSL timestamps into host-monotonic nanoseconds (`TimeRole.EXPERIMENT_CORRECTED`), and records `lsl_time_correction_s` and residual `lsl_clock_uncertainty_ns` in frame provenance; opt-in local-runtime `LslStimulusOutlet` broadcasts synchronised `FluctaraStimulus` (carrier/beat/AM envelope, phase and marker code) and `FluctaraMetrics` (order parameter, trust-gate state, coherence and refusal code — omitting raw identity fields, though discoverable on the local LAN and carrying biometric-derived metrics, so account-scoped callers supply both `owner` and `biometric_consent_checker`) streams for research rigs.
+Replay, BrainFlow, LSL and browser `WebBluetooth` / `WebSerial` / `WebUSB` clients (including Chromium OpenBCI Cyton/Daisy 33-byte ADS1299 binary streams, OpenBCI Ganglion `0xFE84` 18/19-bit delta decompression, and FTDI/CP2102 WebUSB serial bridges, each reported as `adapter_implemented_unqualified` with default 10-20 `channel_map` labels) emit canonical `fluctara.frame.v1` signal frames (`1–4000 Hz`, open `measure_id` / `unit_ucum`). `BrainFlowAdapter` queries BrainFlow board descriptors dynamically across default, auxiliary and ancillary presets (`eeg`, `ppg`, `eda`, `temperature`, `accel`, `gyro` and `marker` channels), adapts its polling cadence (`6 ms` default within the bounded `4–8 ms` window at `>= 250 Hz`; configurable in `4–250 ms`), and reports `source_timestamp_ns` and `clock_drift_ns` for valid timestamp rows alongside host-monotonic receipt ticks. `LslAdapter` is wired into `DeviceOrchestrator` (`device_type: lsl_stream`), polls locally every `10 ms`, periodically samples `inlet.time_correction()` (default every `5 s`, bounded by `min(0.1, stall_timeout / 4)` s), converts remote LSL timestamps into host-monotonic nanoseconds (`TimeRole.EXPERIMENT_CORRECTED`), and records `lsl_time_correction_s` and residual `lsl_clock_uncertainty_ns` in frame provenance; opt-in local-runtime `LslStimulusOutlet` broadcasts synchronised `FluctaraStimulus` (carrier/beat/AM envelope, phase and marker code) and `FluctaraMetrics` (order parameter, trust-gate state, coherence and refusal code — omitting raw identity fields, though discoverable on the local LAN and carrying biometric-derived metrics, so account-scoped callers supply both `owner` and `biometric_consent_checker`) streams for research rigs.
 
 On a local runtime, `LslAdapter` and `LslMarkersAdapter` open the first
 stream that matches the requested type and, if supplied, the exact name.
@@ -337,6 +337,18 @@ The routes above refuse operations on devices the catalogue records as unreachab
 - EmotiBit and Spire convert payloads received elsewhere. Mendi and Emotiv expose local session controls. None of these four classes opens a device link. Calling `stop_stream()` releases the subscriber and preserves the current session state. Calling `close_session()` also ends the session. After reopening, call `start_stream(callback)` to receive subsequent payloads. A delivery already in progress can finish with its original subscriber.
 
 ## BrainFlow rows
+
+**Sample timing.** Each preset has its own clock. The adapter checks every
+timestamp in a block and compares the first one with the previous block's
+last valid time. Equal times are allowed. A backwards step adds one
+`source_timestamp_non_monotonic` warning. The frame still carries its
+original first and last times. Drift is measured from the end of the
+first valid block, relative to the host's monotonic clock.
+
+A negative, non-finite or unrepresentable time anywhere in a block adds
+`source_timestamp_invalid`. That frame keeps its samples and sequence
+but omits source timing and drift. The next block uses the last valid
+clock reading. Live sessions and recorded captures apply the same checks.
 
 **Electrode sites of fixed-montage boards** (since 2026-12-06). The EEG channels of the boards whose montage the hardware
 fixes carry their electrode site as the frame's `body_site` (`placement: device_fixed_montage`), in row order:
