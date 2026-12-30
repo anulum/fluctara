@@ -292,9 +292,9 @@ boto3==1.45.10 \
     # via
     #   -c requirements/ci/requirements-ci-py3.14.txt
     #   fluctara (pyproject.toml)
-boto3-stubs==1.45.8 \
-    --hash=sha256:1b04f1cb832dfaaaf43ba22eaa62c8f65e799c676fe284c89df59409cb930d2c \
-    --hash=sha256:b6f6d1ef0f2d5ef98cbd6cc9df8fe726428290932bc1b8c472d20e9b0ca48f52
+boto3-stubs==1.45.10 \
+    --hash=sha256:33ae05c96adbdaf979ae9f5b4023a49b8edcdb4cca0d2d9d455417379430c63a \
+    --hash=sha256:b322f6dc4645cb951bea76a7c0349536a72191c42a3565502edf8674c0a9f2e8
     # via
     #   -c requirements/ci/requirements-ci-py3.14.txt
     #   fluctara (pyproject.toml)
