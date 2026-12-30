@@ -11,6 +11,6 @@ Fluctara — Stripe client
 # Changed (2026-12-30 — Stripe client)
 
 - Move the Stripe client to 17.2.0 and its checkout call to the current
-  interface. The extra `fluctara[billing]` installs the client. New checkouts
+  interface. The new extra `billing` installs the client. New checkouts
   through Stripe stay closed until this provider is qualified.
 - Report a checkout that Stripe refuses as an unavailable provider.
