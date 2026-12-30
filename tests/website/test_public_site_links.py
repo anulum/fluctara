@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from bs4 import BeautifulSoup
 from tools.public_atlas_addresses import FOLDER
 from tools.public_site_links import check_links
 
@@ -20,6 +21,18 @@ SITE = Path(__file__).resolve().parents[2] / "docs/site"
 
 class ArtifactLinksTest(unittest.TestCase):
     """The link check on small sites with one known fault, and on the published one."""
+
+    def test_simulation_guide_reaches_the_released_manual(self) -> None:
+        """Both synthetic cards must lead to the manual entry available beside Pages."""
+        page = SITE / "sensory/devices/signals/index.html"
+        doc = BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser")
+        for model in ("synthetic_hr", "synthetic_eeg"):
+            with self.subTest(model):
+                source = doc.select_one(f"article:has(#{model}) .ref-sources a")
+                assert source is not None
+                self.assertEqual(source.get("href"), "https://fluctara.com/manual/")
+                self.assertIn("Device Integration", source.get_text())
+        check_links(SITE)
 
     def test_navigation_files_and_fragments(self) -> None:
         """Files, encoded fragments and addresses that only search engines see are followed."""

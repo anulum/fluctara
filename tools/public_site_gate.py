@@ -215,7 +215,7 @@ DEVICE_REFERENCES = frozenset(
         "https://docs.openbci.com/Ganglion/GanglionSDK/",
         "https://docs.tryterra.co/introduction/account-setup-and-api-keys",
         "https://emotiv.gitbook.io/cortex-api",
-        "https://fluctara.com/manual/latest/userguide/devices/",
+        "https://fluctara.com/manual/",
         "https://focuscalm.com/",
         "https://focuscalm.com/pages/support",
         "https://github.com/Mentalab-hub/explorepy",

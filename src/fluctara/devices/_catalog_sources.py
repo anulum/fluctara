@@ -538,9 +538,7 @@ PROFILES = (
         terms="Use generated samples for testing. They do not establish hardware performance.",
         availability="Included with the server.",
         regions="No physical product or shipping region applies.",
-        sources=(
-            ("FLUCTARA device guide", "https://fluctara.com/manual/latest/userguide/devices/"),
-        ),
+        sources=(("FLUCTARA manual (Device Integration)", "https://fluctara.com/manual/"),),
     ),
     AccessProfile(
         title="Heart rate over Bluetooth",
