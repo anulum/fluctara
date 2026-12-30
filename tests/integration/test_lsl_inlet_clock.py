@@ -22,12 +22,14 @@ from tests.device_driver_installation import check_installation
 
 def test_late_clock_recovers_after_inlet_connection(tmp_path: Path) -> None:
     """Force native clock probes to finish after the inlet's two-second handshake."""
+    # A hundred probes close their window about 2.6 s after the start, however many answers are
+    # asked for. Nearly 90 arrive on a fast machine, so asking for 80 left none on a slow one.
     config = tmp_path / "lsl.cfg"
     config.write_text(
         "[ports]\nIPv6 = disable\n[multicast]\nResolveScope = machine\nListenAddress = 127.0.0.1\n"
         f"[lab]\nSessionID = clock-{uuid4().hex}\n[log]\nlevel = -1\n"
         "[tuning]\nTimeSameClockDetection = 0\nTimeProbeInterval = 0.05\n"
-        "TimeProbeCount = 100\nTimeUpdateMinProbes = 80\nTimeUpdateInterval = 30\n",
+        "TimeProbeCount = 100\nTimeUpdateMinProbes = 6\nTimeUpdateInterval = 30\n",
         encoding="utf-8",
     )
     # liblsl reads its clock configuration once per process.
