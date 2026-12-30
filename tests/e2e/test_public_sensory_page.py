@@ -5445,6 +5445,12 @@ def test_sensory_tall_captions_keep_anatomical_routes(
     page = public_page
     page.set_viewport_size({"width": 641, "height": 740})
     page.goto(public_site_url + "/sensory/", timeout=120_000)
+    # A busy computer lays the page out in the former height first. The map is then wider, its
+    # captions are smaller, and they move once more when the new height arrives.
+    page.wait_for_function("() => innerWidth === 641 && innerHeight === 740", timeout=120_000)
+    page.evaluate(
+        "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
     markers = page.locator("#markers-layer .site-marker")
     routes = """markers => markers.map(marker => {
         const line = marker.querySelector('.callout-line');
