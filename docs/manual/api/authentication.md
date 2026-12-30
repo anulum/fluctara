@@ -52,6 +52,10 @@ advances the account security epoch, immediately rejecting prior access
 tokens and closing open WebSockets (expired WebSocket tokens close with
 code `4401`).
 
+## Limits on Guessing
+
+Five wrong passwords in a row lock the sign-in of an account for 15 minutes. Each further lock lasts twice as long, up to 24 hours, and a successful sign-in clears the count. A signed-in account that proves its password before a sensitive change (a new email address, a passkey, the second factor) has a count of its own under the same rules. Somebody who locks the sign-in from outside therefore cannot keep the owner from protecting the account. The codes of the second factor are counted for each action. A locked request answers `429` with `Retry-After`.
+
 ## Verified Account Email Change
 
 The account holder starts the change from the app's Security page, proves the current password, and confirms the link sent to the new inbox while signed in to the same account. The old inbox receives a token-free security notice. The proof is stored only as a hash, expires after 30 minutes, and is consumed once. The old address remains reserved after confirmation so another registration cannot inherit rights from stale external configuration.

@@ -456,7 +456,7 @@ def test_a_valid_token_without_an_account_changes_nothing(
 def test_repeated_wrong_passwords_lock_the_request(
     email_change_client: tuple[TestClient, Path, Path],
 ) -> None:
-    """The route shares the account lock of the sign-in, also for a correct password."""
+    """The lock holds for a correct password too, and leaves the sign-in open."""
     client, auth_db, _ = email_change_client
     user = get_user_store().create_user("locked@example.test", "Owner", _PASSWORD)
     headers = {"Authorization": f"Bearer {create_token(user.id, get_auth_secret())}"}
@@ -481,6 +481,31 @@ def test_repeated_wrong_passwords_lock_the_request(
         "locked",
         "locked",
     ]
+    signed_in = client.post("/api/v1/auth/login", json={"email": user.email, "password": _PASSWORD})
+    assert signed_in.status_code == 200
+
+
+def test_a_sign_in_locked_from_outside_leaves_the_owner_the_change(
+    email_change_client: tuple[TestClient, Path, Path],
+) -> None:
+    """Wrong passwords of a stranger lock the sign-in, not the account that is signed in."""
+    client, auth_db, _ = email_change_client
+    user = get_user_store().create_user("besieged@example.test", "Owner", _PASSWORD)
+    guesses = [
+        client.post("/api/v1/auth/login", json={"email": user.email, "password": f"guess-{n}"})
+        for n in range(MAX_FAILURES)
+    ]
+    assert [guess.status_code for guess in guesses] == [401] * (MAX_FAILURES - 1) + [429]
+
+    changed = client.post(
+        f"{_CHANGE}/request",
+        json={"new_email": "besieged-new@example.test", "password": _PASSWORD},
+        headers={"Authorization": f"Bearer {create_token(user.id, get_auth_secret())}"},
+    )
+    assert changed.status_code == 202
+    assert _audited(auth_db, "email_change_request") == ["accepted"]
+    still = client.post("/api/v1/auth/login", json={"email": user.email, "password": _PASSWORD})
+    assert still.status_code == 429
 
 
 @pytest.mark.parametrize(

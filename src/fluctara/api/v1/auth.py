@@ -24,7 +24,7 @@ import sqlite3
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, TypedDict
+from typing import Any, NoReturn, TypedDict
 
 import pyotp
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -89,6 +89,8 @@ _REFRESH_PATH = "/api/v1/auth"
 MFA_COOKIE = "fl_mfa"
 MFA_TTL_S = 300  # 5 minutes to enter the code
 _TOTP_ISSUER = "Fluctara"
+# The count of wrong passwords that a signed-in account gives before a sensitive change.
+_PASSWORD_PROOF = "password"
 
 
 class _AuditRequestContext(TypedDict):
@@ -109,50 +111,52 @@ def _new_recovery_codes(n: int = 10) -> list[str]:
     return codes
 
 
+def _raise_password_locked(
+    request: Request, user_id: str, event_type: str, reason: str, retry_after: int
+) -> NoReturn:
+    _audit_event(request, event_type, "locked", user_id=user_id, metadata={"reason": reason})
+    raise HTTPException(
+        429,
+        "Too many wrong passwords; this check is temporarily locked.",
+        headers={"Retry-After": str(retry_after)},
+    ) from None
+
+
 def _verify_reauth_password(
     request: Request,
     user: User,
     password: str,
     *,
     event_type: str,
+    refusal: str = "Password reauthentication failed",
 ) -> None:
-    """Verify fresh password proof guarded by ``LoginGuard`` for sensitive security actions."""
-    guard = _guard()
-    retry = guard.claim(user.email)
+    """Verify fresh password proof for a sensitive change of a signed-in account.
+
+    The attempts are counted apart from the sign-in. Whoever locks the sign-in from
+    outside with wrong passwords therefore cannot keep the owner, who is signed in, from
+    protecting the account, and a wrong password here does not lock the sign-in.
+    """
+    guard = _mfa_attempts()
+    retry = guard.claim(user.id, _PASSWORD_PROOF)
     if retry > 0:
-        _audit_event(
-            request,
-            event_type,
-            "locked",
-            user_id=user.id,
-            metadata={"reason": "account_lockout"},
-        )
-        raise HTTPException(
-            429,
-            "Too many failed attempts; the account is temporarily locked.",
-            headers={"Retry-After": str(retry)},
-        ) from None
+        _raise_password_locked(request, user.id, event_type, "password_proof_lockout", retry)
     if _lazy_store().verify_password(user.email, password) is None:
-        locked_for = guard.retry_after(user.email)
+        locked_for = guard.retry_after(user.id, _PASSWORD_PROOF)
+        if locked_for:
+            _raise_password_locked(
+                request, user.id, event_type, "reauthentication_failed", locked_for
+            )
         _audit_event(
             request,
             event_type,
-            "locked" if locked_for else "denied",
+            "denied",
             user_id=user.id,
             metadata={"reason": "reauthentication_failed"},
         )
-        if locked_for:
-            raise HTTPException(
-                429,
-                "Too many failed attempts; the account is temporarily locked.",
-                headers={"Retry-After": str(locked_for)},
-            ) from None
         raise HTTPException(
-            401,
-            "Password reauthentication failed",
-            headers={"X-Fluctara-Auth-Error": "step_up_failed"},
+            401, refusal, headers={"X-Fluctara-Auth-Error": "step_up_failed"}
         ) from None
-    guard.record_success(user.email)
+    guard.record_success(user.id, _PASSWORD_PROOF)
 
 
 def _lazy_store() -> UserStore:

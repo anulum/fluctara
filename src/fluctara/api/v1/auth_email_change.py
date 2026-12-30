@@ -16,7 +16,11 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.auth import _audit_event, _clear_session_cookies
+from fluctara.api.v1.auth import (
+    _audit_event,
+    _clear_session_cookies,
+    _verify_reauth_password,
+)
 from fluctara.api.v1.billing import _get_engine
 from fluctara.mail.bootstrap import ensure_email_change_mail_contract
 from fluctara.mail.models import MailQueueRequest
@@ -81,8 +85,6 @@ def request_email_change(body: EmailChangeRequest, request: Request) -> dict[str
     """Queue a short-lived proof for the new address and token-free old notice."""
     user_id = _authenticated_user_id(request)
     store = get_user_store()
-    from fluctara.api.v1.auth import _guard
-
     user = store.get_user(user_id)
     if user is None:
         _audit_event(request, "email_change_request", "denied", user_id=user_id)
@@ -91,35 +93,13 @@ def request_email_change(body: EmailChangeRequest, request: Request) -> dict[str
             "Invalid account proof",
             headers={"X-Fluctara-Auth-Error": "step_up_failed"},
         ) from None
-    guard = _guard()
-    retry = guard.claim(user.email)
-    if retry > 0:
-        _audit_event(request, "email_change_request", "locked", user_id=user_id)
-        raise HTTPException(
-            429,
-            "Too many failed attempts; the account is temporarily locked.",
-            headers={"Retry-After": str(retry)},
-        ) from None
-    if store.verify_password(user.email, body.password) is None:
-        locked_for = guard.retry_after(user.email)
-        _audit_event(
-            request,
-            "email_change_request",
-            "locked" if locked_for else "denied",
-            user_id=user_id,
-        )
-        if locked_for:
-            raise HTTPException(
-                429,
-                "Too many failed attempts; the account is temporarily locked.",
-                headers={"Retry-After": str(locked_for)},
-            ) from None
-        raise HTTPException(
-            401,
-            "Invalid account proof",
-            headers={"X-Fluctara-Auth-Error": "step_up_failed"},
-        ) from None
-    guard.record_success(user.email)
+    _verify_reauth_password(
+        request,
+        user,
+        body.password,
+        event_type="email_change_request",
+        refusal="Invalid account proof",
+    )
     email = _valid_new_email(body.new_email)
     issued = store.request_email_change(user_id, email)
     if issued is None:
