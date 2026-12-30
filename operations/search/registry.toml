@@ -204,6 +204,42 @@ last_reviewed = 2026-12-24
 review_interval_days = 45
 
 [[pages]]
+id = "sensory_devices_boards"
+path = "/sensory/devices/boards/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["EEG board requirements", "EEG headset connection"]
+last_reviewed = 2026-12-30
+review_interval_days = 45
+
+[[pages]]
+id = "sensory_devices_signals"
+path = "/sensory/devices/signals/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["biosignal sensor connection", "Bluetooth heart rate sensor access"]
+last_reviewed = 2026-12-30
+review_interval_days = 45
+
+[[pages]]
+id = "sensory_devices_accounts"
+path = "/sensory/devices/accounts/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["wearable account import", "sleep tracker data access"]
+last_reviewed = 2026-12-30
+review_interval_days = 45
+
+[[pages]]
+id = "sensory_devices_recordings"
+path = "/sensory/devices/recordings/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["BrainFlow board ID list", "BrainFlow file replay"]
+last_reviewed = 2026-12-30
+review_interval_days = 45
+
+[[pages]]
 id = "atlas_index"
 path = "/human-holonomic-atlas/"
 indexable = true
