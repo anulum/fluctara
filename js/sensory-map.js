@@ -179,6 +179,9 @@
     return 'idle';
   }
 
+  var captionRows = { start: [], end: [] };
+  var captionLine = 21;
+
   function renderMarkers() {
     var activeEl = document.activeElement;
     var refocusSiteId = null;
@@ -192,6 +195,9 @@
     }
 
     markersLayer.textContent = '';
+    captionRows.start.length = 0;
+    captionRows.end.length = 0;
+    captionLine = 21;
     var loop = routeForView(state.activeLoopId) ? loopById[state.activeLoopId] : null;
     var loopNodes = null;
     if (loop) {
@@ -284,19 +290,15 @@
           var wx = wp[0] >= 60 && wp[0] <= 400 ? scaleXPos(wp[0]) : wp[0];
           pts.push(wx + ',' + wp[1]);
         });
-        pts.push(p.lx + ',' + p.ly);
         polyPoints = pts.join(' ');
       } else {
         var elbowX =
           p.align === 'end' ? Math.min(ax - 16, p.lx + 24) : Math.max(ax + 16, p.lx - 24);
-        polyPoints = ax + ',' + p.y + ' ' + elbowX + ',' + p.ly + ' ' + p.lx + ',' + p.ly;
+        polyPoints = ax + ',' + p.y + ' ' + elbowX + ',' + p.ly;
       }
-      g.appendChild(
-        svgEl('polyline', {
-          class: 'callout-line',
-          points: polyPoints,
-        })
-      );
+      var route = polyPoints + ' ' + p.lx + ',';
+      var leader = svgEl('polyline', { class: 'callout-line', points: route + p.ly });
+      g.appendChild(leader);
 
       var labelX = p.align === 'end' ? p.lx - 6 : p.lx + 6;
       var lbl = svgEl('text', {
@@ -313,7 +315,7 @@
         id: statusId,
         class: 'callout-status',
         x: labelX,
-        y: p.ly + 12,
+        y: p.ly + 18,
         'text-anchor': p.align,
       });
       if (liveState === 'refused') {
@@ -331,6 +333,13 @@
           : caption;
       }
       g.appendChild(stText);
+      captionRows[p.align].push({
+        port: p.ly,
+        leader: leader,
+        route: route,
+        label: lbl,
+        status: stText,
+      });
 
       var hitR = Math.round(Math.max(10, 15 * sc) * 10) / 10;
       var pulseR = Math.round(12 * sc * 10) / 10;
@@ -409,6 +418,9 @@
       markersLayer.appendChild(g);
     });
 
+    function portOrder(a, b) { return a.port - b.port; }
+    captionRows.start.sort(portOrder);
+    captionRows.end.sort(portOrder);
     fitCaptions();
 
     if (toRefocus && typeof toRefocus.focus === 'function') {
@@ -421,11 +433,41 @@
   // natural letters. Captions are hidden on narrow screens and in the crops.
   var CAPTION_EDGES = { start: 624, end: -164 };
 
+  // Leave the path across the anatomy fixed. The outer segment has no
+  // markers, so its endpoints can fan out in order without crossing.
+  function placeColumn(rows, line) {
+    if (!rows.length) return;
+    var previous = -Infinity;
+    var heights = rows.map(function (row) {
+      previous = Math.max(row.port, previous + line * 2 + 2);
+      return previous;
+    });
+    // Share the extra height between the two ends, allowing room above
+    // the first baseline for the ascent of the reader's font.
+    var last = rows.length - 1;
+    var extra = heights[last] - rows[last].port;
+    var shift = Math.min(extra / 2, Math.max(0, heights[0] - 40));
+    rows.forEach(function (row, index) {
+      var y = heights[index] - shift;
+      row.leader.setAttribute('points', row.route + y);
+      row.label.setAttribute('y', y - 3);
+      row.status.setAttribute('y', y - 3 + line);
+    });
+  }
+
   function fitCaptions() {
+    var line = 21;
     fitText(markersLayer.querySelectorAll('.callout-label, .callout-status'), function (caption) {
+      // Read the font metrics in the same layout pass as the natural widths.
+      line = Math.max(line, Math.ceil(caption.getBBox().height) + 1);
       var edge = CAPTION_EDGES[caption.getAttribute('text-anchor')];
       return Math.abs(edge - Number(caption.getAttribute('x')));
     });
+    if (captionLine !== line) {
+      placeColumn(captionRows.start, line);
+      placeColumn(captionRows.end, line);
+      captionLine = line;
+    }
     fitController();
   }
 
