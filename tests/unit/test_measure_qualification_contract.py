@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -39,6 +39,7 @@ from fluctara.contracts.measure_qualification import (
     stage_evidence_templates,
 )
 from fluctara.contracts.qualification import QualificationTarget
+from fluctara.qualification.policy import unresolved_measure_adverse
 
 FIXTURE = Path("tests/fixtures/measure_qualification_v1_examples.json")
 BASE_FIXTURE = Path("tests/fixtures/qualification_claim_v1_examples.json")
@@ -215,6 +216,32 @@ def test_only_positive_evidence_may_resolve_prior_evidence() -> None:
     value["resolves_evidence_ids"] = ["measure-evidence.prior"]
     with pytest.raises(ValidationError, match="only positive evidence"):
         QualificationEvidence.model_validate(value)
+
+
+@pytest.mark.parametrize(("days_left", "blocks"), [(1, False), (-1, True)])
+def test_a_correction_covers_adverse_evidence_until_its_deadline(
+    days_left: int, blocks: bool
+) -> None:
+    adverse = _evidence("verification_negative")
+    deadline = datetime.now(UTC) + timedelta(days=days_left)
+    correction = QualificationEvidence.model_validate(
+        _evidence().model_dump()
+        | {
+            "evidence_id": "measure-evidence.verification.correction",
+            "observed_at": adverse.observed_at,
+            "expires_at": deadline,
+            "resolves_evidence_ids": (adverse.evidence_id,),
+        }
+    )
+    expected = {adverse.evidence_id} if blocks else set()
+    items = (adverse, correction)
+    # Without an instant the present moment counts, as before the parameter existed.
+    assert unresolved_measure_adverse(items, QualificationStage.VERIFICATION) == expected
+    before = deadline - timedelta(microseconds=1)
+    assert unresolved_measure_adverse(items, QualificationStage.VERIFICATION, now=before) == set()
+    assert unresolved_measure_adverse(items, QualificationStage.VERIFICATION, now=deadline) == {
+        adverse.evidence_id
+    }
 
 
 def test_negative_and_inconclusive_evidence_require_limitations() -> None:

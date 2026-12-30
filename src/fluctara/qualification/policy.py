@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fluctara.contracts.measure_qualification import (
     AssessmentState,
@@ -293,9 +293,13 @@ def unresolved_measure_adverse(
     evidence: Iterable[MeasureQualificationEvidence],
     stage: QualificationStage,
     *,
-    now: datetime,
+    now: datetime | None = None,
 ) -> set[str]:
-    """Keep adverse evidence blocking unless a current same-stage correction covers it."""
+    """Keep adverse evidence blocking unless a current same-stage correction covers it.
+
+    A correction is current before its deadline at ``now``, by default the present moment.
+    """
+    at = datetime.now(UTC) if now is None else now
     items = tuple(item for item in evidence if item.stage is stage)
     adverse = {
         item.evidence_id
@@ -305,7 +309,7 @@ def unresolved_measure_adverse(
     resolved = {
         resolved_id
         for item in items
-        if _current_positive(item, now)
+        if _current_positive(item, at)
         for resolved_id in item.resolves_evidence_ids
     }
     return adverse - resolved
