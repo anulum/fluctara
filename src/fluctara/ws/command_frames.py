@@ -64,8 +64,8 @@ async def read_command(ws: WebSocket) -> dict[str, Any] | str:
     return command if isinstance(command, dict) else NOT_AN_OBJECT
 
 
-async def receive_command(ws: WebSocket) -> dict[str, Any] | None:
-    """Return the next command, or answer an error frame and return None.
+async def receive_command(ws: WebSocket) -> dict[str, Any]:
+    """Return the next command, and answer every frame before it that is none.
 
     Parameters
     ----------
@@ -74,11 +74,9 @@ async def receive_command(ws: WebSocket) -> dict[str, Any] | None:
 
     Returns
     -------
-    dict[str, Any] | None
-        The decoded JSON object, or None after a frame that is no command.
+    dict[str, Any]
+        The decoded JSON object.
     """
-    command = await read_command(ws)
-    if isinstance(command, str):
+    while isinstance(command := await read_command(ws), str):
         await ws.send_json({"type": "error", "msg": command})
-        return None
     return command

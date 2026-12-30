@@ -394,8 +394,6 @@ async def closedloop_stream(ws: WebSocket, user_id: SensorAccount = None) -> Non
     try:
         while True:
             msg = await receive_command(ws)
-            if msg is None:
-                continue
             action = msg.get("action")
             if action == "start":
                 choice = await _start_choice(ws, user_id, msg)

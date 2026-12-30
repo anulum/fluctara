@@ -33,8 +33,6 @@ async def entrainment_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await receive_command(ws)
-            if msg is None:
-                continue
             action = msg.get("action")
 
             if action == "start":

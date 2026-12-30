@@ -170,8 +170,6 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
     try:
         while True:
             msg = await receive_command(ws)
-            if msg is None:
-                continue
             async with _turn(user_id):
                 reply = await run_in_threadpool(_reply, user_id, msg)
             await ws.send_json(reply)

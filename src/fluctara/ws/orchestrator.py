@@ -145,8 +145,6 @@ async def orchestrator_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await receive_command(ws)
-            if msg is None:
-                continue
             # Await each reply before receiving the next command on this socket.
             reply = await run_in_threadpool(_reply, user_id, msg)
             await ws.send_json(reply)

@@ -207,9 +207,7 @@ async def scpn_stream(ws: WebSocket) -> None:
         try:
             while True:
                 try:
-                    command = await receive_command(ws)
-                    if command is not None:
-                        await _handle_message(ws, user_id, state, command)
+                    await _handle_message(ws, user_id, state, await receive_command(ws))
                 except ProgrammeWithdrawn as exc:
                     frame = biometric_choice_required_frame("withdrawn")
                     if exc.changed_purpose is not None:

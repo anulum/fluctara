@@ -495,8 +495,6 @@ async def devices_stream(ws: WebSocket, user_id: SensorAccount = None) -> None:
     try:
         while True:
             msg = await receive_command(ws)
-            if msg is None:
-                continue
             in_thread = run_waiting if sources.may_wait(msg) else asyncio.to_thread
             responses, start_drain = await in_thread(
                 _answer_command, mgr, user_id, msg, owned_device_ids, sources

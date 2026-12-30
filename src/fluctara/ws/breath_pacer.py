@@ -127,8 +127,6 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
     try:
         while True:
             msg = await receive_command(ws)
-            if msg is None:
-                continue
             action = msg.get("action")
 
             if action == "start":
