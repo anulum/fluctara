@@ -415,6 +415,39 @@ def test_rule_evaluation_applies_configured_preferences(durable_client: TestClie
     assert payload[0]["channels"] == []
 
 
+def test_one_evaluation_keeps_each_matching_rule_once(durable_client: TestClient) -> None:
+    """Two matching rules share the inbox and respect its preferences and their cooldowns."""
+    root = "/api/v1/notifications"
+    configured = durable_client.put(f"{root}/preferences", json={"enabled_channels": ["push"]})
+    assert configured.status_code == 200, configured.text
+    for priority, channel in (("high", "in_app"), ("urgent", "push")):
+        response = durable_client.post(
+            f"{root}/rules",
+            json={
+                "name": f"Score alert by {channel}",
+                "conditions": [{"metric": "score", "operator": "gte", "threshold": 10}],
+                "template_id": "evs_milestone",
+                "priority": priority,
+                "cooldown_seconds": 86400,
+                "channels": [channel],
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    metrics = {"metrics": {"score": 11}}
+    fired = durable_client.post(f"{root}/rules/evaluate", json=metrics).json()["fired"]
+    assert [(row["priority"], row["channels"]) for row in fired] == [
+        ("high", []),
+        ("urgent", ["push"]),
+    ]
+    assert [row["channel"] for row in fired] == ["in_app", "push"]
+    assert durable_client.post(f"{root}/rules/evaluate", json=metrics).json() == {"fired": []}
+    assert notifications.erase_user_data("durable_user") == 0
+    inbox = durable_client.get(root).json()["notifications"]
+    assert len(inbox) == 2
+    assert {row["notification_id"] for row in inbox} == {row["notification_id"] for row in fired}
+
+
 def test_bulk_read_preserves_legacy_reads_and_dismissals(durable_client: TestClient) -> None:
     """A migration default must not overwrite earlier reads or their timestamps."""
     root = "/api/v1/notifications"
@@ -515,7 +548,7 @@ def test_invalid_rule_never_reaches_the_inbox(durable_client: TestClient) -> Non
 
 
 def test_notification_cleanup_with_and_without_a_live_centre(durable_client: TestClient) -> None:
-    """Account cleanup drops process copies while leaving ordinary database messages intact."""
+    """Repeated sends populate only the database, even with an active template catalogue."""
     root = "/api/v1/notifications"
     with engine_mod.get_session() as db:
         assert notifications.forget_biometric_notifications("durable_user", db) == 0
@@ -525,18 +558,24 @@ def test_notification_cleanup_with_and_without_a_live_centre(durable_client: Tes
     )
     assert denied.status_code == 400
     assert denied.json()["detail"]["code"] == "legacy_notification_email_disabled"
-    assert (
-        durable_client.post(f"{root}/send", json={"template_id": "system_alert"}).status_code == 200
-    )
-    assert notifications.erase_user_data("durable_user") == 1
+    received: set[str] = set()
+    for index in range(24):
+        payload = {"template_id": "device_disconnect", "context": {"device_name": f"Pad {index}"}}
+        result = durable_client.post(f"{root}/send", json=payload)
+        assert result.status_code == 200, result.text
+        received.add(result.json()["notification_id"])
+    assert len(received) == 24
     assert notifications.erase_user_data("durable_user") == 0
-    assert durable_client.get(f"{root}/unread_count").json() == {"unread": 1}
+    inbox = durable_client.get(root).json()["notifications"]
+    assert len(inbox) == 24
+    assert {item["notification_id"] for item in inbox} == received
+    assert durable_client.get(f"{root}/unread_count").json() == {"unread": 24}
 
 
 def test_notification_withdrawal_clears_only_biometric_copies(
     durable_client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
-    """Remove a nested reading and fired metric from both stores, preserving a plain message."""
+    """Withdrawal removes two database records, preserving the ordinary message."""
     root = "/api/v1/notifications"
     payload = {"template_id": "system_alert", "context": {"nested": [{"pulse": 60}]}}
     assert durable_client.post(f"{root}/send", json=payload).status_code == 403
@@ -555,7 +594,7 @@ def test_notification_withdrawal_clears_only_biometric_copies(
     )
     assert plain.status_code == 200
     with engine_mod.get_session() as db:
-        assert notifications.forget_biometric_notifications("durable_user", db) == 4
+        assert notifications.forget_biometric_notifications("durable_user", db) == 2
         assert notifications.forget_biometric_notifications("durable_user", db) == 0
-    assert notifications.erase_user_data("durable_user") == 1
+    assert notifications.erase_user_data("durable_user") == 0
     assert durable_client.get(root).json()["notifications"] == [plain.json()]

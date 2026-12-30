@@ -212,7 +212,9 @@ fit a nonnegative signed 32-bit integer. An unsupported operator, a missing
 condition field or a nonfinite threshold or metric returns 422.
 Muted messages still appear in the inbox with an empty channel list.
 
-Message metadata retains the supplied context or the metrics that triggered a rule.
+Direct sends and alerts go to the database inbox. The template renderer keeps
+no second copy. Message metadata retains the supplied context or the metrics
+that triggered a rule.
 Body-reading keys, including a `pulse` nested in a list, require the explicit
 `PUR-BIOMETRIC` choice. Withdrawing it deletes those messages. The same rule applies
 to `POST /api/v3/notifications/send`, `/send-template`, `/rules/{rule_id}/evaluate`

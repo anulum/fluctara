@@ -96,9 +96,8 @@ class NotificationTemplate:
 class Notification:
     """Store a rendered inbox record and its lifecycle timestamps.
 
-    The channels describe the record's destination metadata. The centre
-    keeps the render context as metadata and records creation, read and
-    dismissal timestamps as ISO 8601 strings in UTC.
+    The record carries the rendering context as metadata, the selected
+    channels and UTC timestamps. The caller decides which inbox stores it.
     """
 
     notification_id: str
@@ -222,6 +221,7 @@ OPERATOR_FNS = {
 
 
 def _render(pattern: str, ctx: dict[str, Any]) -> str:
+    """Fill a template pattern, leaving it intact if a context key is missing."""
     try:
         return pattern.format(**ctx)
     except KeyError:
@@ -279,24 +279,39 @@ class NotificationCenter:
         priority: str | None = None,
         category: str = "system",
     ) -> Notification:
-        """Render and store an in-memory notification for the account.
+        """Render a notification and retain it in this centre's local inbox.
 
-        Missing template IDs use the context title and body, with a generic
-        title and an empty body as defaults. Explicit channels are normalised
-        and legacy email raises a channel policy violation. An omitted or
-        empty list uses template defaults, or in-app for an unknown template.
+        Callers with a database inbox use ``render`` instead. Local rules
+        use ``send`` so that a new alert affects this centre's unread count.
+        """
+        notification = self.render(user_id, template_id, context, channels, priority, category)
+        self._notifications[notification.notification_id] = notification
+        return notification
 
-        Muted categories produce an empty channel list. Otherwise configured
-        preferences filter the channels. The method stores the original
-        context and marks the inbox record delivered, including when its
-        channel list is empty.
+    def render(
+        self,
+        user_id: str,
+        template_id: str,
+        context: dict[str, Any] | None = None,
+        channels: list[str] | None = None,
+        priority: str | None = None,
+        category: str = "system",
+    ) -> Notification:
+        """Build a delivered record without changing the local inbox.
+
+        Unknown templates use the context title and body, defaulting to
+        "Notification" and an empty body. Explicit email channels are
+        rejected. When channels are omitted or empty, use the template
+        defaults or in-app for an unknown template. Apply local preferences
+        and retain an empty list for a muted category. The caller can
+        adjust the result's channels without editing the template.
         """
         ctx = context or {}
         tpl = self._templates.get(template_id)
         title = _render(tpl.title_pattern, ctx) if tpl else ctx.get("title", "Notification")
         body = _render(tpl.body_pattern, ctx) if tpl else ctx.get("body", "")
         ch = validate_legacy_notification_channels(channels) or (
-            tpl.default_channels if tpl else ["in_app"]
+            tpl.default_channels.copy() if tpl else ["in_app"]
         )
         pri = priority or (tpl.default_priority if tpl else "normal")
 
@@ -307,9 +322,8 @@ class NotificationCenter:
             else:
                 ch = [c for c in ch if c in prefs.enabled_channels]
 
-        nid = uuid.uuid4().hex[:16]
-        notif = Notification(
-            notification_id=nid,
+        return Notification(
+            notification_id=uuid.uuid4().hex[:16],
             user_id=user_id,
             template_id=template_id or "",
             title=title,
@@ -321,8 +335,6 @@ class NotificationCenter:
             metadata=ctx,
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._notifications[nid] = notif
-        return notif
 
     def get_notification(self, notification_id: str) -> dict[str, Any] | None:
         """Return a serialised record by notification ID, or None if absent.
@@ -334,7 +346,7 @@ class NotificationCenter:
 
     def forget_with_metadata_keys(self, user_id: str, matches: Callable[[str], bool]) -> int:
         """Drop ``user_id``'s notifications with a metadata key ``matches`` accepts (any depth)."""
-        # A copy, because a socket may add one from another thread meanwhile.
+        # Snapshot the local inbox before removing entries.
         doomed = [
             nid
             for nid, notification in list(self._notifications.items())
@@ -502,6 +514,7 @@ class NotificationCenter:
 
     @staticmethod
     def _check_condition(cond: AlertCondition, metrics: dict[str, float]) -> bool:
+        """Match a local alert only when both its metric and operator are available."""
         val = metrics.get(cond.metric)
         if val is None:
             return False

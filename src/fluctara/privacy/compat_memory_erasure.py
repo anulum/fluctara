@@ -94,7 +94,7 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.api.v1.multiprotocolentrainmentcompat:erase_user_data",
     # Natural language compat: per-account conversation histories.
     "fluctara.api.v1.naturallanguagecompat:erase_user_data",
-    # Notifications: the REST in-memory centre's notifications, alert rules and preferences.
+    # The REST centre can own local inbox entries, rules and preferences.
     "fluctara.api.v1.notifications:erase_user_data",
     # Notifications compat: per-account notification preferences and owned alert rules.
     "fluctara.api.v1.notificationscompat:erase_user_data",
@@ -138,7 +138,7 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     # Voice AI compat service: per-account digital-twin profiles and in-memory twin states.
     "fluctara.voiceai.compat:erase_user_data",
     "fluctara.ws.breath_pacer:erase_user_data",
-    # Notification socket: the notifications it rendered, with their context, in memory.
+    # Clear local socket centre state independently of the shared database inbox.
     "fluctara.ws.notifications:erase_user_data",
 )
 """Registered process-local account erasers, as ``"module:function"``."""

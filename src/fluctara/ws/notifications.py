@@ -22,11 +22,9 @@ from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.db.engine import get_session
 from fluctara.first_use import made_once
 from fluctara.notifications.center import NotificationCenter
+from fluctara.notifications.delivery import store_notification, store_triggered_alerts
 from fluctara.notifications.metadata_keys import nested_keys
-from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore, apply_preferences
-from fluctara.notifications.orm_rules import ORMNotificationRuleStore
 from fluctara.notifications.orm_store import ORMNotificationStore
-from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
@@ -56,16 +54,11 @@ def _lazy_engine() -> NotificationCenter:
 
 
 def forget_socket_biometric_notifications(user_id: str, db: Session) -> int:
-    """Drop ``user_id``'s in-memory socket notifications that carry body-reading context.
+    """Drop explicit local deliveries containing body readings when consent is withdrawn.
 
-    The socket keeps every notification it renders, with the ``send`` context or the
-    ``evaluate_rules`` metrics as metadata, in its process-wide :class:`NotificationCenter`.
-    The database copies are deleted by
-    :func:`fluctara.api.v1.notifications.forget_biometric_notifications`. This clears the copy in
-    memory, matching keys at any depth with
-    :func:`fluctara.privacy.biometric_routes.is_biometric_name`. Registered in
-    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`, so withdrawing
-    ``PUR-BIOMETRIC`` or erasing an account calls it. Returns how many were dropped.
+    Socket sends and rule matches use only the database inbox. The REST forgetter
+    deletes those rows for both transports. The centre also supports direct local
+    delivery, so the biometric registry still clears that inbox when it exists.
     """
     del db
     if _engine is None:
@@ -76,10 +69,9 @@ def forget_socket_biometric_notifications(user_id: str, db: Session) -> int:
 def erase_user_data(user_id: str) -> int:
     """Forget ``user_id``'s notifications, rules and preferences held in the socket's memory.
 
-    Account erasure calls this through
-    :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`, after
-    :func:`forget_socket_biometric_notifications` has removed the biometric ones, so ordinary
-    notifications the socket rendered do not outlive the account. Returns how many records went.
+    Socket rendering leaves no local copy. The centre can still hold its own
+    rules, preferences and explicit local deliveries. Account erasure clears these
+    through :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`.
     """
     if _engine is None:
         return 0
@@ -291,28 +283,9 @@ async def notifications_stream(ws: WebSocket) -> None:
 
 def _send_notification(user_id: str, template_id: str, context: dict[str, Any]) -> dict[str, Any]:
     """Render and persist a WebSocket notification for one authenticated user."""
-    rendered = _lazy_engine().send(user_id, template_id, context)
+    rendered = _lazy_engine().render(user_id, template_id, context)
     with get_session() as db:
-        ensure_orm_user(db, user_id)
-        preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
-        channels = rendered.channels
-        if preferences is not None:
-            channels = apply_preferences(
-                channels=channels,
-                category=rendered.category,
-                preferences=preferences,
-            )
-        return ORMNotificationStore(db).send(
-            user_id,
-            rendered.title,
-            rendered.body,
-            channels[0] if channels else "in_app",
-            template_id=rendered.template_id,
-            channels=channels,
-            priority=rendered.priority,
-            category=rendered.category,
-            metadata=rendered.metadata,
-        )
+        return store_notification(db, rendered)
 
 
 def _list_notifications(
@@ -364,37 +337,4 @@ def _evaluate_rules(user_id: str, metrics: dict[str, Any]) -> list[dict[str, Any
         and math.isfinite(value)
     }
     with get_session() as db:
-        ensure_orm_user(db, user_id)
-        rules = ORMNotificationRuleStore(db).evaluate_rules(user_id, numeric_metrics)
-        preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
-        fired: list[dict[str, Any]] = []
-        for rule in rules:
-            rendered = _lazy_engine().send(
-                user_id,
-                rule.template_id,
-                numeric_metrics,
-                rule.channels,
-                rule.priority,
-                "alert",
-            )
-            channels = rendered.channels
-            if preferences is not None:
-                channels = apply_preferences(
-                    channels=channels,
-                    category=rendered.category,
-                    preferences=preferences,
-                )
-            fired.append(
-                ORMNotificationStore(db).send(
-                    user_id,
-                    rendered.title,
-                    rendered.body,
-                    channels[0] if channels else "in_app",
-                    template_id=rendered.template_id,
-                    channels=channels,
-                    priority=rendered.priority,
-                    category=rendered.category,
-                    metadata=rendered.metadata,
-                )
-            )
-        return fired
+        return store_triggered_alerts(db, _lazy_engine(), user_id, numeric_metrics)

@@ -449,6 +449,10 @@ for the legacy ``email`` channel is rejected with
 ``legacy_notification_email_disabled`` because real email must go through the
 durable, consent-aware mail outbox documented under the mail API.
 
+Direct sends and alerts go to the database inbox. The template renderer
+keeps no second copy. Message metadata retains the supplied context or
+the metrics that triggered a rule.
+
 Templates
 ~~~~~~~~~
 

@@ -48,6 +48,22 @@ def test_create_template() -> None:
     assert eng.get_template(tpl.template_id) is not None
 
 
+def test_render_leaves_the_existing_inbox_and_template_unchanged() -> None:
+    """Rendering many database messages leaves only the explicit in-memory delivery."""
+    centre = NotificationCenter()
+    saved = centre.send("listener", "device_disconnect", {"device_name": "Band"})
+    for score in range(1024):
+        rendered = centre.render("listener", "evs_milestone", {"score": score})
+        assert rendered.body == f"Congratulations! Your EVS score hit {score}."
+        assert rendered.metadata == {"score": score}
+        assert rendered.channels == ["in_app", "push"]
+        rendered.channels.clear()
+    assert centre.unread_count("listener") == 1
+    assert centre.get_notification(rendered.notification_id) is None
+    assert centre.list_notifications("listener") == [centre.get_notification(saved.notification_id)]
+    assert centre.erase_user("listener") == 1
+
+
 def test_send_notification() -> None:
     eng = NotificationCenter()
     notif = eng.send("u1", "session_complete", {"protocol": "focus", "duration_min": "30"})

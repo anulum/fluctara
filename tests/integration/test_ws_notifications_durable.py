@@ -111,25 +111,34 @@ def test_outbound_notification_closes_socket_after_verified_email_change(
 def test_ws_account_erasure_reports_removed_socket_notifications(
     durable_ws_client: TestClient, render_before_erasure: bool
 ) -> None:
-    """The real erasure receipt accounts for notifications held by the socket."""
+    """The erasure receipt counts no socket copies, on a cold or a busy connection."""
     user = provider.get_user_store().create_user("ws-erase@example.test", "Owner", "valid-password")
     token = create_token(user.id, _AUTH_SECRET)
     if render_before_erasure:
         with durable_ws_client.websocket_connect(_ws_url(user.id)) as socket:
             socket.send_json({"action": "subscribe", "user_id": user.id})
             assert socket.receive_json()["type"] == "subscribed"
-            socket.send_json(
-                {
-                    "action": "send",
-                    "template_id": "system_alert",
-                    "context": {"alert_title": "Account notice", "alert_body": "A routine notice"},
-                }
-            )
-            pushed = socket.receive_json()
-            sent = socket.receive_json()
-            assert pushed["type"] == "notification"
-            assert sent["type"] == "sent"
-            assert pushed["data"]["notification_id"] == sent["notification_id"]
+            received: set[str] = set()
+            for index in range(24):
+                socket.send_json(
+                    {
+                        "action": "send",
+                        "template_id": "device_disconnect",
+                        "context": {"device_name": f"Pad {index}"},
+                    }
+                )
+                pushed = socket.receive_json()
+                sent = socket.receive_json()
+                assert pushed["type"] == "notification"
+                assert sent["type"] == "sent"
+                assert pushed["data"]["notification_id"] == sent["notification_id"]
+                received.add(sent["notification_id"])
+            assert len(received) == 24
+            socket.send_json({"action": "list"})
+            inbox = socket.receive_json()["items"]
+            assert len(inbox) == 24
+            assert {item["notification_id"] for item in inbox} == received
+            assert _socket_engine_metadata(user.id) == []
 
     erased = durable_ws_client.delete(
         "/api/v1/privacy/data?idempotency_key=erase-ws-notification-account",
@@ -143,7 +152,7 @@ def test_ws_account_erasure_reports_removed_socket_notifications(
         for component in receipt["components"]
         if component["component_id"] == "CMP-COMPAT-MEMORY"
     )
-    assert memory["record_count"] == int(render_before_erasure)
+    assert memory["record_count"] == 0
 
     with ExitStack() as stack, pytest.raises(WebSocketDisconnect) as rejected:
         stack.enter_context(durable_ws_client.websocket_connect(f"/ws/notifications?token={token}"))
@@ -416,7 +425,7 @@ def test_ws_send_with_biometric_context_needs_choice_and_leaves_with_it(
 
     kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
     assert [item["metadata"] for item in kept] == [plain_context]
-    assert _socket_engine_metadata(user_id) == [plain_context]
+    assert _socket_engine_metadata(user_id) == []
 
     with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
         ws.send_json({"action": "send", "template_id": "system_alert", "context": nested_context})
@@ -464,6 +473,7 @@ def test_ws_evaluate_rules_with_biometric_metric_needs_choice_and_leaves_with_it
         assert ws.receive_json()["type"] == "notification"
         assert ws.receive_json() == {"type": "rules_evaluated", "fired_count": 1}
 
+    assert _socket_engine_metadata(user_id) == []
     withdrawn = durable_ws_client.post(
         "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
         headers=headers,
@@ -473,7 +483,7 @@ def test_ws_evaluate_rules_with_biometric_metric_needs_choice_and_leaves_with_it
 
     kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
     assert [item["metadata"] for item in kept] == [{"streak_days": 3.0}]
-    assert _socket_engine_metadata(user_id) == [{"streak_days": 3.0}]
+    assert _socket_engine_metadata(user_id) == []
 
     with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
         ws.send_json({"action": "evaluate_rules", "metrics": {metric: 20}})

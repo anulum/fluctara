@@ -46,6 +46,7 @@ from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore, Profile
 from fluctara.entrainment.runner import _HAS_RUST as _HAS_PROTOCOL_RUNNER
 from fluctara.intelligence.arsis import existing_arsis_service, reset_arsis_service
+from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.orm_store import ORMUserStore
@@ -888,11 +889,10 @@ def test_anonymize_pseudonymises_device_and_voice_identifiers(privacy_app: Any) 
 def test_account_erasure_clears_both_in_memory_notification_centres_and_keeps_others(
     privacy_app: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Erasure removes every notification the REST route and the socket kept for the owner.
+    """Account erasure distinguishes durable notifications from explicit local deliveries.
 
-    The biometric ones go through ``CMP-BIOMETRIC`` first; the two ordinary ones (one per
-    centre) go through ``CMP-COMPAT-MEMORY``, which therefore counts exactly two records. The
-    other owner keeps all four.
+    Each transport writes two messages to the database per account. Separately exercise
+    the centre's own inbox to verify withdrawal and account erasure for local users.
     """
     monkeypatch.setattr(notifications_mod, "_inmem", None)
     monkeypatch.setattr(ws_notifications, "_engine", None)
@@ -930,6 +930,11 @@ def test_account_erasure_clears_both_in_memory_notification_centres_and_keeps_ot
     engine = ws_notifications._engine
     rest = notifications_mod._inmem
     assert engine is not None and rest is not None
+    for centre in (engine, rest):
+        for user in (owner, other):
+            assert centre.list_notifications(user) == []
+            centre.send(user, "system_alert", plain)
+            centre.send(user, "system_alert", reading)
     erased = clients[owner].delete("/api/v1/privacy/data?idempotency_key=erase-socket-memory")
     assert erased.status_code == 200, erased.text
     receipt = erased.json()["receipt"]
@@ -938,13 +943,23 @@ def test_account_erasure_clears_both_in_memory_notification_centres_and_keeps_ot
         row for row in receipt["components"] if row["component_id"] == "CMP-COMPAT-MEMORY"
     )
     assert compat["component_status"] == "completed"
+    # Only the two local, ordinary deliveries reach the memory eraser.
     assert compat["record_count"] == 2
 
-    expected = sorted([plain, reading], key=str)
+    with engine_mod.get_session() as db:
+        store = ORMNotificationStore(db)
+        assert store.list_for_user(owner) == []
+        durable = [item["metadata"] for item in store.list_for_user(other)]
+        assert len(durable) == 4
+        assert durable.count(plain) == 2
+        assert durable.count(reading) == 2
+
     for centre in (engine, rest):
         assert centre.list_notifications(owner) == []
-        kept = sorted((item["metadata"] for item in centre.list_notifications(other)), key=str)
-        assert kept == expected
+        kept = [item["metadata"] for item in centre.list_notifications(other)]
+        assert len(kept) == 2
+        assert plain in kept
+        assert reading in kept
 
 
 def _seed_noncompat_route_memory(client: TestClient, user_id: str) -> dict[str, str]:

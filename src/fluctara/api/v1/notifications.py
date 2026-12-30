@@ -25,12 +25,10 @@ from fluctara.notifications.channel_policy import (
     scrub_legacy_template_channels,
     validate_legacy_notification_channels,
 )
+from fluctara.notifications.delivery import store_notification, store_triggered_alerts
 from fluctara.notifications.metadata_keys import nested_keys
 from fluctara.notifications.orm_escalation import ORMNotificationEscalationStore
-from fluctara.notifications.orm_preferences import (
-    ORMNotificationPreferenceStore,
-    apply_preferences,
-)
+from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
@@ -139,7 +137,7 @@ def send_notification(
     if any(is_biometric_name(key) for key in nested_keys(req.context)):
         require_biometric_choice(user_id)
     channels = _validated_channels(req.channels)
-    rendered = _get_inmem().send(
+    rendered = _get_inmem().render(
         user_id,
         req.template_id,
         req.context,
@@ -147,25 +145,7 @@ def send_notification(
         req.priority,
         req.category,
     )
-    preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
-    if preferences is not None:
-        rendered.channels = apply_preferences(
-            channels=rendered.channels,
-            category=rendered.category,
-            preferences=preferences,
-        )
-    ensure_orm_user(db, user_id)
-    return ORMNotificationStore(db).send(
-        user_id,
-        rendered.title,
-        rendered.body,
-        rendered.channels[0] if rendered.channels else "in_app",
-        template_id=rendered.template_id,
-        channels=rendered.channels,
-        priority=rendered.priority,
-        category=rendered.category,
-        metadata=rendered.metadata,
-    )
+    return store_notification(db, rendered)
 
 
 @router.get("")
@@ -288,39 +268,7 @@ def evaluate_rules(
     """
     if any(is_biometric_name(name) for name in req.metrics):
         require_biometric_choice(user_id)
-    ensure_orm_user(db, user_id)
-    rules = ORMNotificationRuleStore(db).evaluate_rules(user_id, req.metrics)
-    preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
-    fired = []
-    for rule in rules:
-        rendered = _get_inmem().send(
-            user_id,
-            rule.template_id,
-            req.metrics,
-            rule.channels,
-            rule.priority,
-            "alert",
-        )
-        if preferences is not None:
-            rendered.channels = apply_preferences(
-                channels=rendered.channels,
-                category=rendered.category,
-                preferences=preferences,
-            )
-        fired.append(
-            ORMNotificationStore(db).send(
-                user_id,
-                rendered.title,
-                rendered.body,
-                rendered.channels[0] if rendered.channels else "in_app",
-                template_id=rendered.template_id,
-                channels=rendered.channels,
-                priority=rendered.priority,
-                category=rendered.category,
-                metadata=rendered.metadata,
-            )
-        )
-    return {"fired": fired}
+    return {"fired": store_triggered_alerts(db, _get_inmem(), user_id, req.metrics)}
 
 
 @router.post("/escalation")
@@ -378,11 +326,10 @@ def update_preferences(
 
 
 def forget_biometric_notifications(user_id: str, db: Session) -> int:
-    """Delete ``user_id``'s notifications fired from metrics named like body readings.
+    """Delete notifications with body-reading metadata from this account's inboxes.
 
-    The ``PUR-BIOMETRIC`` withdrawal calls this through
-    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`; it clears both the
-    database and the in-process notification centre. Returns how many were deleted.
+    Withdrawal clears the durable records from both REST and WebSocket delivery. Also
+    clear any explicit local deliveries held by this centre. Return the number deleted.
     """
     deleted = ORMNotificationStore(db).delete_with_metadata_keys(user_id, is_biometric_name)
     if _inmem is not None:
@@ -393,10 +340,10 @@ def forget_biometric_notifications(user_id: str, db: Session) -> int:
 def erase_user_data(user_id: str) -> int:
     """Forget ``user_id``'s notifications, rules and preferences held by the in-memory centre.
 
-    Account erasure calls this through
-    :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`, after
-    :func:`forget_biometric_notifications` has removed the biometric ones. The database rows
-    belong to the SQLAlchemy rights adapter. Returns how many records went.
+    Rendering for the database adds no local entry. The centre can still own rules,
+    preferences and explicit local deliveries. Account erasure clears those through
+    :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`. The SQLAlchemy
+    rights adapter handles the database rows.
     """
     if _inmem is None:
         return 0

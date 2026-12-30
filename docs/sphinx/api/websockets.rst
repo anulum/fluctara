@@ -725,10 +725,11 @@ to receive live notifications on the connection. The server sends live
 events to the account's subscriptions on its own worker and relays them
 to other workers when Redis is configured.
 
-The in-memory ``NotificationCenter`` renders message templates. The
-socket uses database-backed notifications, alert rules and preferences.
-Enabled channels and muted categories filter each record's channel
-metadata. Quiet hours and digest frequency are stored as configuration.
+The socket and REST API share the same database inbox, alert rules and
+preferences. For direct sends and alerts, ``NotificationCenter`` renders
+the message without adding it to its local inbox. Enabled channels and
+muted categories filter each record's channel metadata. Quiet hours and
+digest frequency are stored as configuration.
 
 Actions
 ~~~~~~~
