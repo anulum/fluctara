@@ -444,9 +444,14 @@ class TestBroadcastWrappers:
             assert await notifications.broadcast_to_user("5", {"type": "first"}) == 2
             assert await live.receive() == await gone.receive() == {"type": "first"}
             gone.outbound.shutdown()
-            for name in ("second", "third"):
-                assert await notifications.broadcast_to_user("5", {"type": name}) == 1
-                assert await live.receive() == {"type": name}
+            # Both take the frame; the failure shows when the writer of the second sends it.
+            assert await notifications.broadcast_to_user("5", {"type": "second"}) == 2
+            assert await live.receive() == {"type": "second"}
+            async with asyncio.timeout(120):
+                while len(notifications._subscribers["5"]) > 1:
+                    await asyncio.sleep(0)
+            assert await notifications.broadcast_to_user("5", {"type": "third"}) == 1
+            assert await live.receive() == {"type": "third"}
         assert await notifications.broadcast_to_user("5", {"type": "last"}) == 0
 
     async def test_room_registry_drops_dead_sockets(

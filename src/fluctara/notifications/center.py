@@ -334,9 +334,10 @@ class NotificationCenter:
 
     def forget_with_metadata_keys(self, user_id: str, matches: Callable[[str], bool]) -> int:
         """Drop ``user_id``'s notifications with a metadata key ``matches`` accepts (any depth)."""
+        # A copy, because a socket may add one from another thread meanwhile.
         doomed = [
             nid
-            for nid, notification in self._notifications.items()
+            for nid, notification in list(self._notifications.items())
             if notification.user_id == user_id
             and any(matches(key) for key in nested_keys(notification.metadata))
         ]
@@ -349,7 +350,9 @@ class NotificationCenter:
 
         Escalation policies belong to no account and stay. Returns how many records went.
         """
-        notifications = [nid for nid, n in self._notifications.items() if n.user_id == user_id]
+        notifications = [
+            nid for nid, n in list(self._notifications.items()) if n.user_id == user_id
+        ]
         rules = [rid for rid, rule in self._rules.items() if rule.user_id == user_id]
         for nid in notifications:
             del self._notifications[nid]

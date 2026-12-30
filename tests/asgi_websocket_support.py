@@ -40,9 +40,15 @@ class JsonSocket:
 
 
 @asynccontextmanager
-async def json_socket(app: ASGIApp, user: str, path: str) -> AsyncIterator[JsonSocket]:
-    """Authenticate one actual endpoint, then disconnect and join its real application task."""
-    socket = JsonSocket(asyncio.Queue(), asyncio.Queue())
+async def json_socket(
+    app: ASGIApp, user: str, path: str, unread_frames: int = 0
+) -> AsyncIterator[JsonSocket]:
+    """Authenticate one actual endpoint, then disconnect and join its real application task.
+
+    With ``unread_frames`` the connection takes no more than so many frames that the client
+    has not read, like the network buffer of a client that has stopped.
+    """
+    socket = JsonSocket(asyncio.Queue(), asyncio.Queue(unread_frames))
     token = create_token(user, get_auth_secret())
     scope: Scope = {
         "type": "websocket",

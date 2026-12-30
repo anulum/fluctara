@@ -10,9 +10,12 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+from starlette.websockets import WebSocketDisconnected
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
@@ -27,15 +30,20 @@ from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
-from fluctara.ws.command_frames import receive_command
+from fluctara.ws.client_mailbox import ClientMailbox, encode_frame, metrics_drop_observer
+from fluctara.ws.command_frames import read_command
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 router = APIRouter()
 
+#: Route path of the notification WebSocket; also its endpoint label in the metrics registry.
+NOTIFICATIONS_PATH = "/ws/notifications"
+
 _engine: NotificationCenter | None = None
-_subscribers: dict[str, set[WebSocket]] = {}
+# The mailboxes of an account's subscribed sockets.
+_subscribers: dict[str, set[ClientMailbox]] = {}
 
 
 @made_once
@@ -78,35 +86,161 @@ def erase_user_data(user_id: str) -> int:
     return _engine.erase_user(user_id)
 
 
-async def _local_broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
-    """Push a payload to this worker's connections for a user; return send count."""
-    sockets = _subscribers.get(user_id, set())
-    dead: list[WebSocket] = []
-    sent = 0
-    for ws in sockets:
-        try:
-            await ws.send_json(payload)
-            sent += 1
-        except Exception:
-            dead.append(ws)
-    for ws in dead:
-        sockets.discard(ws)
-    return sent
+async def _local_broadcast_to_user(
+    user_id: str, payload: dict[str, Any], exclude: ClientMailbox | None = None
+) -> int:
+    """Queue a payload on this worker's subscriptions of a user; return how many took it."""
+    subscribed = _subscribers.get(user_id, set()) - {exclude}
+    if not subscribed:
+        return 0
+    encoded = encode_frame(payload)
+    return sum(mailbox.enqueue_text(encoded) for mailbox in subscribed)
 
 
-async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
-    """Push a payload to all WebSocket connections for a user.
+async def broadcast_to_user(
+    user_id: str, payload: dict[str, Any], exclude: ClientMailbox | None = None
+) -> int:
+    """Queue a payload on every subscription of a user, except ``exclude``.
 
-    Returns the count sent from *this* worker's sockets; the Redis backplane
-    relay (a no-op unless ``FLUCTARA_REDIS_URL`` is configured) additionally
+    Each subscription is written by itself, so a tab that does not read holds up no other
+    one. Returns how many subscriptions of *this* worker took the payload; the Redis
+    backplane relay (a no-op unless ``FLUCTARA_REDIS_URL`` is configured) additionally
     delivers to the user's connections on the other workers.
     """
-    sent = await _local_broadcast_to_user(user_id, payload)
+    taken = await _local_broadcast_to_user(user_id, payload, exclude)
     await backplane.publish("user", user_id, payload)
-    return sent
+    return taken
 
 
-@router.websocket("/ws/notifications")
+def _forget_subscription(user_id: str, mailbox: ClientMailbox) -> None:
+    """Remove one subscription, and the entry of the account with its last one."""
+    subscribed = _subscribers.get(user_id)
+    if subscribed is not None:
+        subscribed.discard(mailbox)
+        if not subscribed:
+            del _subscribers[user_id]
+
+
+def _refused(message: str) -> dict[str, Any]:
+    """Return the error frame with an authored message."""
+    return {"type": "error", "msg": message}
+
+
+async def _announce(user_id: str, mailbox: ClientMailbox, notification: dict[str, Any]) -> None:
+    """Deliver a notification to this subscription before its reply, and to the others."""
+    payload = {"type": "notification", "data": notification}
+    if mailbox in _subscribers.get(user_id, ()):
+        mailbox.send_direct(payload)
+    await broadcast_to_user(user_id, payload, exclude=mailbox)
+
+
+async def _choice_refusal(user_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    """Ask for the biometric choice when a field names a body reading at any depth."""
+    if not any(is_biometric_name(key) for key in nested_keys(fields)):
+        return None
+    reason = await run_in_threadpool(biometric_choice_refusal_reason, user_id)
+    return None if reason is None else biometric_choice_required_frame(reason)
+
+
+async def _on_subscribe(
+    user_id: str, mailbox: ClientMailbox, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Register this socket for the account's notifications."""
+    uid = msg.get("user_id")
+    if not uid:
+        return _refused("user_id required")
+    if uid != user_id:
+        return _refused("forbidden user_id")
+    _subscribers.setdefault(user_id, set()).add(mailbox)
+    unread = await run_in_threadpool(_unread_count, user_id)
+    return {"type": "subscribed", "user_id": user_id, "unread_count": unread}
+
+
+async def _on_list(user_id: str, _mailbox: ClientMailbox, msg: dict[str, Any]) -> dict[str, Any]:
+    """Return the newest notifications, with a checked limit and status."""
+    limit = msg.get("limit", 50)
+    status = msg.get("status")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIST_LIMIT:
+        return _refused(f"list.limit must be an integer from 1 to {MAX_LIST_LIMIT}")
+    if status is not None and not isinstance(status, str):
+        return _refused("list.status must be a string")
+    items = await run_in_threadpool(_list_notifications, user_id, limit=limit, status=status)
+    return {"type": "notifications", "items": items}
+
+
+async def _on_send(user_id: str, mailbox: ClientMailbox, msg: dict[str, Any]) -> dict[str, Any]:
+    """Render, store and deliver one notification to the account itself."""
+    if msg.get("target_user_id", user_id) != user_id:
+        return _refused("forbidden target_user_id")
+    context = msg.get("context", {})
+    context = context if isinstance(context, dict) else {}
+    refusal = await _choice_refusal(user_id, context)
+    if refusal is not None:
+        return refusal
+    template_id = str(msg.get("template_id", "system_alert"))
+    notification = await run_in_threadpool(_send_notification, user_id, template_id, context)
+    await _announce(user_id, mailbox, notification)
+    return {"type": "sent", "notification_id": notification["notification_id"]}
+
+
+async def _on_mark_read(
+    user_id: str, _mailbox: ClientMailbox, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Mark one notification read."""
+    nid = msg.get("notification_id")
+    if not nid:
+        return _refused("notification_id required")
+    return {"type": "marked_read", "ok": await run_in_threadpool(_mark_read, str(nid), user_id)}
+
+
+async def _on_mark_all_read(
+    user_id: str, _mailbox: ClientMailbox, _msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Mark every notification read."""
+    return {"type": "all_read", "count": await run_in_threadpool(_mark_all_read, user_id)}
+
+
+async def _on_dismiss(user_id: str, _mailbox: ClientMailbox, msg: dict[str, Any]) -> dict[str, Any]:
+    """Dismiss one notification."""
+    nid = msg.get("notification_id")
+    if not nid:
+        return _refused("notification_id required")
+    return {"type": "dismissed", "ok": await run_in_threadpool(_dismiss, str(nid), user_id)}
+
+
+async def _on_stats(user_id: str, _mailbox: ClientMailbox, _msg: dict[str, Any]) -> dict[str, Any]:
+    """Return the counts of the account's notifications."""
+    return {"type": "stats", **await run_in_threadpool(_stats, user_id)}
+
+
+async def _on_evaluate_rules(
+    user_id: str, mailbox: ClientMailbox, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Evaluate the account's rules over the metrics and deliver what they fire."""
+    metrics = msg.get("metrics", {})
+    metrics = metrics if isinstance(metrics, dict) else {}
+    refusal = await _choice_refusal(user_id, metrics)
+    if refusal is not None:
+        return refusal
+    fired = await run_in_threadpool(_evaluate_rules, user_id, metrics)
+    for notification in fired:
+        await _announce(user_id, mailbox, notification)
+    return {"type": "rules_evaluated", "fired_count": len(fired)}
+
+
+_ACTIONS: dict[str, Callable[[str, ClientMailbox, dict[str, Any]], Awaitable[dict[str, Any]]]] = {
+    "subscribe": _on_subscribe,
+    "list": _on_list,
+    "send": _on_send,
+    "mark_read": _on_mark_read,
+    "mark_all_read": _on_mark_all_read,
+    "dismiss": _on_dismiss,
+    "stats": _on_stats,
+    "evaluate_rules": _on_evaluate_rules,
+}
+
+
+@router.websocket(NOTIFICATIONS_PATH)
 async def notifications_stream(ws: WebSocket) -> None:
     """Serve the caller's notification subscription, messages, statistics and rules.
 
@@ -119,137 +253,40 @@ async def notifications_stream(ws: WebSocket) -> None:
     :func:`~fluctara.ws.auth.biometric_choice_required_frame` with the gate's coded denial
     reason, store
     nothing, and keep the socket open (since 2026-11-24).
-    """
-    auth_user_id = await authenticate_ws(ws)
-    if auth_user_id is None:
-        return
-    user_id = auth_user_id
 
+    The socket is written through its :class:`~fluctara.ws.client_mailbox.ClientMailbox`, and
+    the database is asked outside the event loop, so neither a tab that does not read nor a
+    database that is busy holds up anybody else.
+    """
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+
+    def _forget() -> None:
+        """Remove this subscription when its writer fails."""
+        _forget_subscription(user_id, mailbox)
+
+    mailbox = ClientMailbox(
+        ws, on_dead=_forget, on_drop=metrics_drop_observer(ws, NOTIFICATIONS_PATH)
+    )
+    mailbox.start()
     try:
         while True:
-            msg = await receive_command(ws)
-            if msg is None:
+            msg = await read_command(ws)
+            if isinstance(msg, str):
+                mailbox.send_direct(_refused(msg))
                 continue
             action = msg.get("action")
-
-            if action == "subscribe":
-                uid = msg.get("user_id")
-                if not uid:
-                    await ws.send_json({"type": "error", "msg": "user_id required"})
-                    continue
-                if uid != auth_user_id:
-                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
-                    continue
-                if user_id and user_id in _subscribers:
-                    _subscribers[user_id].discard(ws)
-                user_id = uid
-                _subscribers.setdefault(user_id, set()).add(ws)
-                unread = _unread_count(user_id)
-                await ws.send_json(
-                    {
-                        "type": "subscribed",
-                        "user_id": user_id,
-                        "unread_count": unread,
-                    }
-                )
-
-            elif action == "list":
-                limit = msg.get("limit", 50)
-                status = msg.get("status")
-                if (
-                    isinstance(limit, bool)
-                    or not isinstance(limit, int)
-                    or not 1 <= limit <= MAX_LIST_LIMIT
-                ):
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": f"list.limit must be an integer from 1 to {MAX_LIST_LIMIT}",
-                        }
-                    )
-                    continue
-                if status is not None and not isinstance(status, str):
-                    await ws.send_json({"type": "error", "msg": "list.status must be a string"})
-                    continue
-                items = _list_notifications(user_id, limit=limit, status=status)
-                await ws.send_json({"type": "notifications", "items": items})
-
-            elif action == "send":
-                target = msg.get("target_user_id", user_id)
-                if target != auth_user_id:
-                    await ws.send_json({"type": "error", "msg": "forbidden target_user_id"})
-                    continue
-                template_id = msg.get("template_id", "system_alert")
-                context = msg.get("context", {})
-                context_dict = context if isinstance(context, dict) else {}
-                if any(is_biometric_name(key) for key in nested_keys(context_dict)):
-                    send_refusal = biometric_choice_refusal_reason(auth_user_id)
-                    if send_refusal is not None:
-                        await ws.send_json(biometric_choice_required_frame(send_refusal))
-                        continue
-                notif = _send_notification(target, str(template_id), context_dict)
-                payload = {"type": "notification", "data": notif}
-                await broadcast_to_user(target, payload)
-                await ws.send_json({"type": "sent", "notification_id": notif["notification_id"]})
-
-            elif action == "mark_read":
-                nid = msg.get("notification_id")
-                if not nid:
-                    await ws.send_json({"type": "error", "msg": "notification_id required"})
-                    continue
-                ok = _mark_read(str(nid), auth_user_id)
-                await ws.send_json({"type": "marked_read", "ok": ok})
-
-            elif action == "mark_all_read":
-                count = _mark_all_read(user_id)
-                await ws.send_json({"type": "all_read", "count": count})
-
-            elif action == "dismiss":
-                nid = msg.get("notification_id")
-                if not nid:
-                    await ws.send_json({"type": "error", "msg": "notification_id required"})
-                    continue
-                ok = _dismiss(str(nid), auth_user_id)
-                await ws.send_json({"type": "dismissed", "ok": ok})
-
-            elif action == "stats":
-                stats = _stats(user_id)
-                await ws.send_json({"type": "stats", **stats})
-
-            elif action == "evaluate_rules":
-                metrics = msg.get("metrics", {})
-                metrics_dict = metrics if isinstance(metrics, dict) else {}
-                if any(is_biometric_name(key) for key in nested_keys(metrics_dict)):
-                    eval_refusal = biometric_choice_refusal_reason(auth_user_id)
-                    if eval_refusal is not None:
-                        await ws.send_json(biometric_choice_required_frame(eval_refusal))
-                        continue
-                fired = _evaluate_rules(user_id, metrics_dict)
-                for notif in fired:
-                    await broadcast_to_user(
-                        user_id,
-                        {
-                            "type": "notification",
-                            "data": notif,
-                        },
-                    )
-                await ws.send_json(
-                    {
-                        "type": "rules_evaluated",
-                        "fired_count": len(fired),
-                    }
-                )
-
-            else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
-
-    except WebSocketDisconnect:
+            handler = _ACTIONS.get(action) if isinstance(action, str) else None
+            if handler is None:
+                mailbox.send_direct(_refused(f"unknown action: {action}"))
+                continue
+            mailbox.send_direct(await handler(user_id, mailbox, msg))
+    except WebSocketDisconnect, WebSocketDisconnected:
         pass
     finally:
-        if user_id and user_id in _subscribers:
-            _subscribers[user_id].discard(ws)
-            if not _subscribers[user_id]:
-                del _subscribers[user_id]
+        _forget_subscription(user_id, mailbox)
+        await mailbox.close()
 
 
 def _send_notification(user_id: str, template_id: str, context: dict[str, Any]) -> dict[str, Any]:
