@@ -20,7 +20,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect, status
+from starlette.websockets import WebSocketState
 
 NOT_JSON = "expected a JSON text message"
 NOT_AN_OBJECT = "message must be an object"
@@ -42,8 +43,11 @@ async def read_command(ws: WebSocket) -> dict[str, Any] | str:
     Raises
     ------
     WebSocketDisconnect
-        The client has closed the socket.
+        The client has closed the socket, or an answer could not be delivered to it.
     """
+    if ws.application_state is not WebSocketState.CONNECTED:
+        # A writer beside the handler met the broken connection; nothing more will arrive.
+        raise WebSocketDisconnect(status.WS_1006_ABNORMAL_CLOSURE)
     event = await ws.receive()
     if event["type"] == "websocket.disconnect":
         raise WebSocketDisconnect(event["code"])
