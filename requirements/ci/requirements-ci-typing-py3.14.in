@@ -10,4 +10,4 @@
 beautifulsoup4==4.15.0
 pillow==13.0.0
 playwright==1.66.1
-types-jsonschema==4.26.0.20261224
+types-jsonschema==4.26.0.20261230

@@ -10,4 +10,7 @@ Fluctara — Newest releases of the dependencies
 
 # Changed (2026-12-30 — newest releases of the dependencies)
 
-- Move boto3-stubs to 1.45.10 (type check only).
+- Move FastAPI to 0.170.5. It no longer repeats the values of a request parameter
+  whose list type has a name of its own.
+- Move boto3-stubs to 1.45.10 and types-jsonschema to 4.26.0.20261230 (type
+  check only).
