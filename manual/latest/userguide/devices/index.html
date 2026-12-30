@@ -4258,6 +4258,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#check-a-model-before-connecting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check a model before connecting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#device-status" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5349,6 +5360,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#check-a-model-before-connecting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check a model before connecting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#device-status" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5455,6 +5477,23 @@
 
 <h1 id="device-integration">Device Integration<a class="headerlink" href="#device-integration" title="Permanent link">&para;</a></h1>
 <p><code>GET /api/v1/devices/catalog</code> lists the device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. <a href="../../api/devices/">Devices &amp; Hardware Integration</a> describes the statuses.</p>
+<h2 id="check-a-model-before-connecting">Check a model before connecting<a class="headerlink" href="#check-a-model-before-connecting" title="Permanent link">&para;</a></h2>
+<p>The catalogue response includes a <code>reference</code> object with schema
+<code>fluctara.device-reference.v1</code>. Its <code>checked_on</code> date applies to the sources
+for the listed models. Find a device type in <code>profiles[].devices</code> for the
+published interface, account requirements, terms, product availability and
+regions. Follow the cited sources to confirm the model and current conditions.
+A shop listing does not establish compatibility.</p>
+<p>For a BrainFlow recording, match the original integer <code>board_id</code> against
+<code>reference.brainflow.boards</code>. Check <code>local_adapter</code> and <code>file_replay</code>
+independently. A null <code>device_type</code> has no device card to connect. For example,
+board 67 identifies a Muse S Athena recording. Selecting a Muse S Gen 2 as the
+live device would use a different layout.</p>
+<p>The reference describes the reviewed software release. To see the presets that
+the local installation can open, use <code>DeviceOrchestrator.list_brainflow_recordings()</code>.
+A missing driver or a different driver version can make a reader unavailable.
+<a href="../../api/devices/#replaying-a-recording">Local file replay</a> checks
+consent separately. No file is uploaded by browsing the catalogue.</p>
 <h2 id="device-status">Device status<a class="headerlink" href="#device-status" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -5472,8 +5511,13 @@
 </tr>
 <tr>
 <td>Adapter implemented, unqualified</td>
-<td>Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, generic Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion, Muse 2/S</td>
-<td>Browser Chromium Web Bluetooth: Polar H10 PMD (<code>130 Hz</code> ECG, Pan-Tompkins RR, causal <code>4 Hz</code> ECG-derived respiration surrogate per Moody et al. 1985 [not validated against a respiration reference], and <code>25/50/100/200 Hz</code> ACC), Polar Verity Sense PMD (<code>55/135 Hz</code> 4-channel optical PPG, quality-gated optical PPI with <code>[250, 2,000] ms</code> artefact bounds, and <code>52 Hz</code> ACC), Movesense open GATT SensorData Protocol (<code>125–500 Hz</code> ECG, HR/RR, 9-axis IMU, temperature; Movesense MD medical firmware not integrated), standard Bluetooth SIG <code>0x180D</code>/<code>0x1822</code>/<code>0x1809</code>, WebSerial or WebUSB; Safari, iOS WebKit and Firefox need a local host.</td>
+<td>Polar H10, Polar Verity Sense, generic Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion, Muse 2/S</td>
+<td>In Chromium, use Web Bluetooth for Polar H10 PMD (<code>130 Hz</code> ECG, Pan-Tompkins RR, causal <code>4 Hz</code> ECG-derived respiration surrogate per Moody et al. 1985 [not validated against a respiration reference], and <code>25/50/100/200 Hz</code> ACC), Polar Verity Sense PMD (<code>55/135 Hz</code> 4-channel optical PPG, quality-gated optical PPI with <code>[250, 2,000] ms</code> artefact bounds, and <code>52 Hz</code> ACC), standard Bluetooth SIG <code>0x180D</code>/<code>0x1822</code>/<code>0x1809</code>, Muse 2/S or the Ganglion. For Cyton and Cyton+Daisy, use Web Serial or WebUSB. Safari, iOS WebKit and Firefox need a local host.</td>
+</tr>
+<tr>
+<td>Decoder only</td>
+<td>Movesense HR2 and Flash</td>
+<td>The Python decoder reads GATT SensorData Protocol frames for <code>125–500 Hz</code> ECG, HR/RR, <code>13–208 Hz</code> nine-axis motion and temperature. GSP pairing and live GSP feedback are unavailable. The HR2 also lists the standard Bluetooth Heart Rate Service. The separate Generic BLE Heart Rate control reads that service only. Compatibility with an individual unit is unverified. Check firmware and the <a href="https://www.movesense.com/terms/">manufacturer’s terms</a>. Movesense MD is excluded.</td>
 </tr>
 <tr>
 <td>Simulated</td>

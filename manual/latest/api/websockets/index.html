@@ -6085,7 +6085,7 @@ Fluctara — websockets documentation
 <li>Client and server exchange JSON messages. The client sends a JSON object with an <code>"action"</code> field; the server responds with a JSON object containing a <code>"type"</code> field.</li>
 <li>Connection remains open until the client disconnects or an error occurs.</li>
 </ol>
-<p>All endpoints return <code>{"type": "error", "msg": "..."}</code> for unknown actions.</p>
+<p>All endpoints return <code>{"type": "error", "msg": "..."}</code> for unknown actions. A frame that is no JSON text, or whose JSON is not an object, is answered the same way (<code>expected a JSON text message</code>, <code>message must be an object</code>), and the socket stays open.</p>
 <p><strong>Module directory:</strong> <code>src/fluctara/ws/</code></p>
 <h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Permanent link">&para;</a></h2>
 <table>
@@ -6650,7 +6650,11 @@ numerical observables in this twelve-field log are dimensionless model values.</
 other numbers/flags represent the simulation, not measured biological effects.</p>
 <h2 id="wsnotifications">/ws/notifications<a class="headerlink" href="#wsnotifications" title="Permanent link">&para;</a></h2>
 <p>Authenticated clients can read and update their durable inbox. Subscribe to receive live notifications on the connection. The server sends live events to the account's subscriptions on its own worker and relays them to other workers when Redis is configured.</p>
-<p>The in-memory <code>NotificationCenter</code> renders message templates. The socket uses database-backed notifications, alert rules and preferences. Enabled channels and muted categories filter each record's channel metadata. Quiet hours and digest frequency are stored as configuration.</p>
+<p>The socket and REST API share the same database inbox, alert rules and
+preferences. For direct sends and alerts, <code>NotificationCenter</code> renders the
+message without adding it to its local inbox. Enabled channels and muted
+categories filter each record's channel metadata. Quiet hours and digest
+frequency are stored as configuration.</p>
 <h3 id="actions_7">Actions<a class="headerlink" href="#actions_7" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -6823,6 +6827,10 @@ to <code>none</code> remains available without a grant.</p>
 </tbody>
 </table>
 <p>When a participant disconnects, <code>{"type": "participant_left", "user_id": "..."}</code> is broadcast to remaining room members. That frame reports presence only: the seat stays and the room does not end. An explicit <code>leave</code> sends the same type with <code>"left": true</code>; after it, the account's socket — on any worker — receives nothing more from the room, and its <code>status</code>, <code>chat</code> and other room actions answer <code>not in a room</code>.</p>
+<p><strong>Two tabs on one worker.</strong> If the same account opens a second connection
+to the same room on a worker, that connection receives the room's broadcasts.
+Closing the older tab leaves the new connection subscribed. It does not tell
+the other members that the account has left.</p>
 <p><strong>Per-room sharding, backpressure &amp; reconnect.</strong> Multi-worker fan-out publishes room events on per-room Redis channels (<code>fluctara:ws:room:&lt;room_id&gt;</code>) so workers subscribe only to rooms with local sockets; when Redis drops, the listener reconnects with bounded exponential backoff and automatically re-subscribes the base channel and every active room. Each connection writes through a bounded send queue (64 frames by default, drop-oldest under backpressure with an in-process drop counter and per-frame write timeout) with pre-encoded room broadcasts so a slow client cannot stall other room members, and synchronous room database work runs off the asyncio event loop on a dedicated dialect-sized worker pool (serialised on SQLite, bounded pool on PostgreSQL).</p>
 <h2 id="wscymatics">/ws/cymatics<a class="headerlink" href="#wscymatics" title="Permanent link">&para;</a></h2>
 <p>The six actions are <code>configure</code>, <code>chladni</code>, <code>faraday</code>, <code>lissajous</code>, <code>oscilloscope</code>

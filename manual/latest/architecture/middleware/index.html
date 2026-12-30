@@ -1365,6 +1365,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#head-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HEAD Requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#validation-error-responses" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5338,6 +5349,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#head-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HEAD Requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#validation-error-responses" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5476,6 +5498,8 @@
 </tr>
 </tbody>
 </table>
+<h2 id="head-requests">HEAD Requests<a class="headerlink" href="#head-requests" title="Permanent link">&para;</a></h2>
+<p>A route answers <code>HEAD</code> only when it declares it. <code>refuse_undeclared_head</code> (<code>src/fluctara/api/v1/head_requests.py</code>) runs before the plan check of every API route and answers any other <code>HEAD</code> request with status 405 and the declared methods in <code>Allow</code>. FastAPI 0.170 and later would otherwise run the <code>GET</code> function of the route, and the plan check, which knows a paid route by its method, would let it pass.</p>
 <h2 id="validation-error-responses">Validation-Error Responses<a class="headerlink" href="#validation-error-responses" title="Permanent link">&para;</a></h2>
 <p><code>fluctara.middleware.validation_errors</code> pairs <code>JsonUnicodeBoundaryMiddleware</code> (the ASGI JSON boundary refusing unpaired UTF-16 surrogates before routing, bounded to <code>MAX_BODY_BYTES</code>) with the <code>RequestValidationError</code> handler <code>validation_error_response</code>.</p>
 <p><code>validation_error_response</code> and <code>json_safe</code> encode validation error details iteratively (no Python recursion) under explicit bounds so deeply nested or oversized client payloads never turn a <code>422</code> into a <code>500</code>:</p>

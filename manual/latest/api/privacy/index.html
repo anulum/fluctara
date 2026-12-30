@@ -5841,7 +5841,9 @@ A missing metric does not match. The cooldown defaults to 300 seconds and must
 fit a nonnegative signed 32-bit integer. An unsupported operator, a missing
 condition field or a nonfinite threshold or metric returns 422.
 Muted messages still appear in the inbox with an empty channel list.</p>
-<p>Message metadata retains the supplied context or the metrics that triggered a rule.
+<p>Direct sends and alerts go to the database inbox. The template renderer keeps
+no second copy. Message metadata retains the supplied context or the metrics
+that triggered a rule.
 Body-reading keys, including a <code>pulse</code> nested in a list, require the explicit
 <code>PUR-BIOMETRIC</code> choice. Withdrawing it deletes those messages. The same rule applies
 to <code>POST /api/v3/notifications/send</code>, <code>/send-template</code>, <code>/rules/{rule_id}/evaluate</code>

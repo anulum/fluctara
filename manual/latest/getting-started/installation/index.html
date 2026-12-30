@@ -626,6 +626,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#supported-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported platforms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#minimal-install-python-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5327,6 +5338,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#supported-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported platforms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#minimal-install-python-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5411,6 +5433,32 @@
 
 <h1 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h1>
 <p>Fluctara requires Python 3.14+ and optionally a Rust toolchain for the native computation extension.</p>
+<h2 id="supported-platforms">Supported platforms<a class="headerlink" href="#supported-platforms" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Processor</th>
+<th>CPython</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux with glibc 2.39 or newer</td>
+<td>x86-64</td>
+<td>3.14, 3.14 free-threaded, 3.15</td>
+</tr>
+<tr>
+<td>Linux with glibc 2.39 or newer</td>
+<td>ARM64</td>
+<td>3.14, 3.14 free-threaded, 3.15</td>
+</tr>
+</tbody>
+</table>
+<p>The release build makes a wheel of the native extension for each of these
+combinations, installs it and tests it. No other system is tested, macOS and
+Windows included. There the Python package may work, and the native extension has
+to be built from source.</p>
 <h2 id="minimal-install-python-only">Minimal Install (Python Only)<a class="headerlink" href="#minimal-install-python-only" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># Clone the repository</span>
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/anulum/fluctara.git
@@ -5490,10 +5538,8 @@ maturin<span class="w"> </span>develop<span class="w"> </span>--release<span cla
 <h2 id="installing-from-release-wheels">Installing from release wheels<a class="headerlink" href="#installing-from-release-wheels" title="Permanent link">&para;</a></h2>
 <p>The <code>fluctara</code> application wheel provides the Python SDK and CLI. The
 <code>fluctara-python</code> wheel provides the compiled <code>fluctara_engine</code> module.</p>
-<p>For the native extension, choose a wheel that matches your Linux
-architecture and CPython ABI. The release build matrix covers Linux x86-64
-and ARM64 with glibc 2.39 or newer, stable CPython 3.14 and 3.15 and
-free-threaded CPython 3.14.</p>
+<p>For the native extension, choose the wheel that matches your processor and
+CPython ABI among the <a href="#supported-platforms">supported platforms</a>.</p>
 <h2 id="verify-the-api-server">Verify the API server<a class="headerlink" href="#verify-the-api-server" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># Check version</span>
 fluctara<span class="w"> </span>--version

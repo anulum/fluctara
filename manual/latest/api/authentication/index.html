@@ -1757,6 +1757,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#limits-on-guessing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits on Guessing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#verified-account-email-change" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5371,6 +5382,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#limits-on-guessing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits on Guessing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#verified-account-email-change" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5661,6 +5683,8 @@ a captured challenge cookie cannot be replayed. Calling <code>/logout-all</code>
 advances the account security epoch, immediately rejecting prior access
 tokens and closing open WebSockets (expired WebSocket tokens close with
 code <code>4401</code>).</p>
+<h2 id="limits-on-guessing">Limits on Guessing<a class="headerlink" href="#limits-on-guessing" title="Permanent link">&para;</a></h2>
+<p>Five wrong passwords in a row lock the sign-in of an account for 15 minutes. Each further lock lasts twice as long, up to 24 hours, and a successful sign-in clears the count. A signed-in account that proves its password before a sensitive change (a new email address, a passkey, the second factor) has a count of its own under the same rules. Somebody who locks the sign-in from outside therefore cannot keep the owner from protecting the account. The codes of the second factor are counted for each action. A locked request answers <code>429</code> with <code>Retry-After</code>.</p>
 <h2 id="verified-account-email-change">Verified Account Email Change<a class="headerlink" href="#verified-account-email-change" title="Permanent link">&para;</a></h2>
 <p>The account holder starts the change from the app's Security page, proves the current password, and confirms the link sent to the new inbox while signed in to the same account. The old inbox receives a token-free security notice. The proof is stored only as a hash, expires after 30 minutes, and is consumed once. The old address remains reserved after confirmation so another registration cannot inherit rights from stale external configuration.</p>
 <p>Confirmation rotates the account security epoch, closes existing browser sessions, revokes refresh tokens and passkey registration ceremonies, and rejects stale bearer tokens and WebSocket connections. Both authority holds remain durable until a <strong>different active operator</strong> approves each one separately; self-approval is refused. An account without a configured operator role or direct grant can still clear both holds without acquiring those rights.</p>

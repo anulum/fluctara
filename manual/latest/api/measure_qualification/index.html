@@ -2401,6 +2401,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-a-later-request-sees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a later request sees
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#external-data-custody-and-partner-verification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6699,6 +6710,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-a-later-request-sees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a later request sees
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#external-data-custody-and-partner-verification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8109,6 +8131,16 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Measure and setup qualification manual
+-->
+
 <h1 id="measure-and-setup-qualification">Measure and Setup Qualification<a class="headerlink" href="#measure-and-setup-qualification" title="Permanent link">&para;</a></h1>
 <p>The measure-qualification pipeline records what has actually been established for one exact device, firmware, operating system, application, protocol, measure, actuator, population context, and context of use. It is anchored to an immutable base qualification claim and never reduces the result to a composite <code>validated</code> flag.</p>
 <h2 id="three-independent-responsibilities">Three Independent Responsibilities<a class="headerlink" href="#three-independent-responsibilities" title="Permanent link">&para;</a></h2>
@@ -8126,8 +8158,12 @@
 </ul>
 <h2 id="evidence-and-decision-policy">Evidence and Decision Policy<a class="headerlink" href="#evidence-and-decision-policy" title="Permanent link">&para;</a></h2>
 <p>The verification template requires objective accuracy and precision criteria. Analytical validation requires agreement, reliability, bias, missingness, and change-detection criteria. Clinical validation reserves construct validity and responsiveness for separately authorised evidence; it requires both study and ethics or regulatory references plus distinct eligible clinical and statistical reviewers.</p>
-<p>An active <code>passed</code> or <code>limited</code> stage requires current positive evidence, all prespecified metrics to meet their acceptance bounds, the stage-specific supporting review, a current prerequisite stage, and a future expiry. <code>limited</code> also requires explicit limitations. Negative or inconclusive evidence is retained; newly appended adverse evidence suspends an active stage and every active downstream stage. A later positive correction must point to the exact retained adverse evidence, occur later, and remain within the same stage.</p>
-<p>Expiry is automatic and audited as a new immutable revision. <code>expired</code> is not an operator transition, so a caller cannot select an arbitrary expiry outcome.</p>
+<p>An operator can mark a stage <code>passed</code> or <code>limited</code> only with a current prerequisite stage, supporting review and a future stage deadline. A <code>limited</code> decision also requires explicit limitations.</p>
+<p>Only the positive observations cited for that decision can supply required metrics. Together they must cover every required metric, and every current criterion must meet its bounds. One passing estimate cannot hide another that failed. An observation with no expiry continues to count. An observation stops counting at its exact deadline. A stage can remain active if other current citations still meet all requirements.</p>
+<p>Negative and inconclusive results continue to block a stage after their own deadlines. A positive correction must identify the exact result in the same stage and cannot predate it. When a correction expires, the result blocks the stage again unless another current correction covers it. A newly recorded adverse result immediately suspends the active stage and its active dependants.</p>
+<h2 id="what-a-later-request-sees">What a later request sees<a class="headerlink" href="#what-a-later-request-sees" title="Permanent link">&para;</a></h2>
+<p>Reading a measurement or the filtered list checks the deadlines again. So does an evidence append or a transition, before checking the caller's revision. Loss of required support changes the stage and its active dependants to <code>suspended</code>. A stage that reaches its own deadline becomes <code>expired</code>, even if it loses support at the same instant. Operators cannot set <code>expired</code> directly.</p>
+<p>The service records all changes to one measurement at that instant in one immutable revision under <code>system.expiry</code>. It keeps the evidence and review references. Repeating the read without another change returns the same revision. History and integrity requests only inspect stored revisions. If a write returns <code>409</code> after a deadline, read the current revision and review the evidence before submitting a new decision.</p>
 <h2 id="external-data-custody-and-partner-verification">External Data Custody and Partner Verification<a class="headerlink" href="#external-data-custody-and-partner-verification" title="Permanent link">&para;</a></h2>
 <p>Raw participant or partner data are not embedded in the registry. Each external dataset record carries a dataset digest, manifest digest, custody class, durable reference, access conditions, retention policy, and withdrawal or deletion policy. The complete revision is canonical JSON with its own SHA-256 digest and predecessor digest.</p>
 <p><code>schemas/fluctara.measure-qualification.v1.schema.json</code> is the published Draft 2020-12 structural contract. A partner can validate the JSON offline, recompute the canonical revision digest, and verify the predecessor chain without access to FLUCTARA's database. Pydantic validation and the transition service add cross-record scientific constraints beyond the structural schema.</p>
@@ -10769,8 +10805,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">50</span>
-<span class="normal">51</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationNotFoundError</span><span class="p">(</span><span class="ne">LookupError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">51</span>
+<span class="normal">52</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationNotFoundError</span><span class="p">(</span><span class="ne">LookupError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Measure qualification is absent or belongs to another owner."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -10807,8 +10843,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">54</span>
-<span class="normal">55</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationConflictError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">55</span>
+<span class="normal">56</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationConflictError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Identifier, revision or immutable-content conflict."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -10845,8 +10881,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">58</span>
-<span class="normal">59</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationTransitionError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">59</span>
+<span class="normal">60</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationTransitionError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Stage mutation violates evidence or dependency policy."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -10883,8 +10919,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">62</span>
-<span class="normal">63</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationIntegrityError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">63</span>
+<span class="normal">64</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationIntegrityError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Persisted revision content or predecessor chain is invalid."""</span>
 </code></pre></div></td></tr></table></div>
               </details>
@@ -10919,8 +10955,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 66</span>
-<span class="normal"> 67</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 67</span>
 <span class="normal"> 68</span>
 <span class="normal"> 69</span>
 <span class="normal"> 70</span>
@@ -11326,15 +11361,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="normal">470</span>
 <span class="normal">471</span>
 <span class="normal">472</span>
-<span class="normal">473</span>
-<span class="normal">474</span>
-<span class="normal">475</span>
-<span class="normal">476</span>
-<span class="normal">477</span>
-<span class="normal">478</span>
-<span class="normal">479</span>
-<span class="normal">480</span>
-<span class="normal">481</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationPipeline</span><span class="p">:</span>
+<span class="normal">473</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MeasureQualificationPipeline</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Relational owner-scoped aggregate with independent V3 stage states."""</span>
 
     <span class="n">_LOCK_COUNT</span> <span class="o">=</span> <span class="mi">64</span>
@@ -11403,10 +11430,10 @@ responsibility; it is never a composite product-validation or clinical claim.</p
             <span class="k">return</span> <span class="n">revision</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return the latest verified revision, materialising stage expiry."""</span>
+<span class="w">        </span><span class="sd">"""Return the latest verified revision after applying stage and evidence deadlines."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">):</span>
             <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">())</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">history</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
@@ -11474,7 +11501,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
         <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
             <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">row</span><span class="o">.</span><span class="n">measure_qualification_id</span><span class="p">):</span>
                 <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">row</span><span class="o">.</span><span class="n">measure_qualification_id</span><span class="p">)</span>
-                <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">))</span>
+                <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()))</span>
         <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">results</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">append_evidence</span><span class="p">(</span>
@@ -11486,9 +11513,9 @@ responsibility; it is never a composite product-validation or clinical claim.</p
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Append evidence/reviews and suspend active stages on adverse results."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">):</span>
-            <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span>
-                <span class="n">owner_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
-            <span class="p">)</span>
+            <span class="n">latest</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
+            <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()</span>
+            <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_expect_revision</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">expected_revision</span><span class="p">)</span>
             <span class="n">existing_evidence</span> <span class="o">=</span> <span class="p">{</span><span class="n">item</span><span class="o">.</span><span class="n">evidence_id</span><span class="p">:</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">current</span><span class="o">.</span><span class="n">evidence</span><span class="p">}</span>
             <span class="n">existing_reviews</span> <span class="o">=</span> <span class="p">{</span><span class="n">item</span><span class="o">.</span><span class="n">review_id</span><span class="p">:</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">current</span><span class="o">.</span><span class="n">reviews</span><span class="p">}</span>
@@ -11526,6 +11553,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
                     <span class="n">suspend_measure_downstream</span><span class="p">(</span><span class="n">stages</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
             <span class="n">revision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_next_revision</span><span class="p">(</span>
                 <span class="n">current</span><span class="p">,</span>
+                <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
                 <span class="n">operator_id</span><span class="o">=</span><span class="n">operator_id</span><span class="p">,</span>
                 <span class="n">stages</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">stages</span><span class="p">),</span>
                 <span class="n">evidence</span><span class="o">=</span><span class="n">all_evidence</span><span class="p">,</span>
@@ -11543,9 +11571,9 @@ responsibility; it is never a composite product-validation or clinical claim.</p
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Apply one evidence-bound stage transition and downstream fail-close."""</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">):</span>
-            <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span>
-                <span class="n">owner_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
-            <span class="p">)</span>
+            <span class="n">latest</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
+            <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()</span>
+            <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_expect_revision</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">expected_revision</span><span class="p">)</span>
             <span class="n">position</span> <span class="o">=</span> <span class="n">builtins</span><span class="o">.</span><span class="n">list</span><span class="p">(</span><span class="n">QualificationStage</span><span class="p">)</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
             <span class="n">existing</span> <span class="o">=</span> <span class="n">current</span><span class="o">.</span><span class="n">stages</span><span class="p">[</span><span class="n">position</span><span class="p">]</span>
@@ -11566,7 +11594,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
                     <span class="n">request</span><span class="p">,</span>
                     <span class="n">evidence</span><span class="p">,</span>
                     <span class="n">reviews</span><span class="p">,</span>
-                    <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">(),</span>
+                    <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
                 <span class="p">)</span>
             <span class="k">except</span> <span class="n">QualificationTransitionError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="n">MeasureQualificationTransitionError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
@@ -11584,6 +11612,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
                 <span class="n">suspend_measure_downstream</span><span class="p">(</span><span class="n">stages</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
             <span class="n">revision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_next_revision</span><span class="p">(</span>
                 <span class="n">current</span><span class="p">,</span>
+                <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
                 <span class="n">operator_id</span><span class="o">=</span><span class="n">operator_id</span><span class="p">,</span>
                 <span class="n">stages</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">stages</span><span class="p">),</span>
                 <span class="n">evidence</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">evidence</span><span class="p">,</span>
@@ -11601,31 +11630,18 @@ responsibility; it is never a composite product-validation or clinical claim.</p
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">current</span><span class="p">:</span> <span class="n">MeasureQualificationRevision</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
-        <span class="n">stages</span> <span class="o">=</span> <span class="n">builtins</span><span class="o">.</span><span class="n">list</span><span class="p">(</span><span class="n">current</span><span class="o">.</span><span class="n">stages</span><span class="p">)</span>
-        <span class="n">changed</span> <span class="o">=</span> <span class="kc">False</span>
-        <span class="k">for</span> <span class="n">position</span><span class="p">,</span> <span class="n">stage</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">stages</span><span class="p">)):</span>
-            <span class="k">if</span> <span class="p">(</span>
-                <span class="n">stage</span><span class="o">.</span><span class="n">state</span> <span class="ow">in</span> <span class="n">MEASURE_ACTIVE_STATES</span>
-                <span class="ow">and</span> <span class="n">stage</span><span class="o">.</span><span class="n">expires_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-                <span class="ow">and</span> <span class="n">stage</span><span class="o">.</span><span class="n">expires_at</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()</span>
-            <span class="p">):</span>
-                <span class="n">stages</span><span class="p">[</span><span class="n">position</span><span class="p">]</span> <span class="o">=</span> <span class="n">StageAssessment</span><span class="p">(</span>
-                    <span class="n">stage</span><span class="o">=</span><span class="n">stage</span><span class="o">.</span><span class="n">stage</span><span class="p">,</span>
-                    <span class="n">state</span><span class="o">=</span><span class="n">AssessmentState</span><span class="o">.</span><span class="n">EXPIRED</span><span class="p">,</span>
-                    <span class="n">evidence_ids</span><span class="o">=</span><span class="n">stage</span><span class="o">.</span><span class="n">evidence_ids</span><span class="p">,</span>
-                    <span class="n">review_ids</span><span class="o">=</span><span class="n">stage</span><span class="o">.</span><span class="n">review_ids</span><span class="p">,</span>
-                    <span class="n">expires_at</span><span class="o">=</span><span class="n">stage</span><span class="o">.</span><span class="n">expires_at</span><span class="p">,</span>
-                    <span class="n">limitations</span><span class="o">=</span><span class="n">stage</span><span class="o">.</span><span class="n">limitations</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="n">suspend_measure_downstream</span><span class="p">(</span><span class="n">stages</span><span class="p">,</span> <span class="n">stage</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
-                <span class="n">changed</span> <span class="o">=</span> <span class="kc">True</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">changed</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Persist all changes due at the decision instant in one auditable revision."""</span>
+        <span class="n">stages</span> <span class="o">=</span> <span class="n">current_measure_stages</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">stages</span> <span class="o">==</span> <span class="n">current</span><span class="o">.</span><span class="n">stages</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">current</span>
         <span class="n">revision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_next_revision</span><span class="p">(</span>
             <span class="n">current</span><span class="p">,</span>
+            <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
             <span class="n">operator_id</span><span class="o">=</span><span class="s2">"system.expiry"</span><span class="p">,</span>
-            <span class="n">stages</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">stages</span><span class="p">),</span>
+            <span class="n">stages</span><span class="o">=</span><span class="n">stages</span><span class="p">,</span>
             <span class="n">evidence</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">evidence</span><span class="p">,</span>
             <span class="n">reviews</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">reviews</span><span class="p">,</span>
         <span class="p">)</span>
@@ -11636,11 +11652,13 @@ responsibility; it is never a composite product-validation or clinical claim.</p
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">current</span><span class="p">:</span> <span class="n">MeasureQualificationRevision</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
         <span class="n">operator_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">stages</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">StageAssessment</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
         <span class="n">evidence</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">QualificationEvidence</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
         <span class="n">reviews</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">EligibleReview</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Use the same timestamp for policy decisions and their persisted revision."""</span>
         <span class="k">return</span> <span class="n">build_measure_qualification_revision</span><span class="p">(</span>
             <span class="n">measure_qualification_id</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">measure_qualification_id</span><span class="p">,</span>
             <span class="n">revision</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">revision</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
@@ -11654,7 +11672,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
             <span class="n">evidence</span><span class="o">=</span><span class="n">evidence</span><span class="p">,</span>
             <span class="n">reviews</span><span class="o">=</span><span class="n">reviews</span><span class="p">,</span>
             <span class="n">operator_id</span><span class="o">=</span><span class="n">operator_id</span><span class="p">,</span>
-            <span class="n">created_at</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">(),</span>
+            <span class="n">created_at</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
             <span class="n">previous_revision_sha256</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">revision_sha256</span><span class="p">,</span>
         <span class="p">)</span>
 
@@ -11784,15 +11802,15 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">72</span>
-<span class="normal">73</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">73</span>
 <span class="normal">74</span>
 <span class="normal">75</span>
 <span class="normal">76</span>
 <span class="normal">77</span>
 <span class="normal">78</span>
 <span class="normal">79</span>
-<span class="normal">80</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">80</span>
+<span class="normal">81</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">db</span><span class="p">:</span> <span class="n">Session</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -11825,8 +11843,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 86</span>
-<span class="normal"> 87</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 87</span>
 <span class="normal"> 88</span>
 <span class="normal"> 89</span>
 <span class="normal"> 90</span>
@@ -11871,7 +11888,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="normal">129</span>
 <span class="normal">130</span>
 <span class="normal">131</span>
-<span class="normal">132</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create</span><span class="p">(</span>
+<span class="normal">132</span>
+<span class="normal">133</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">operator_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -11937,20 +11955,20 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
     <div class="doc doc-contents ">
 
-        <p>Return the latest verified revision, materialising stage expiry.</p>
+        <p>Return the latest verified revision after applying stage and evidence deadlines.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">134</span>
-<span class="normal">135</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">135</span>
 <span class="normal">136</span>
 <span class="normal">137</span>
-<span class="normal">138</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Return the latest verified revision, materialising stage expiry."""</span>
+<span class="normal">138</span>
+<span class="normal">139</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the latest verified revision after applying stage and evidence deadlines."""</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">):</span>
         <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">())</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -11975,8 +11993,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">140</span>
-<span class="normal">141</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">141</span>
 <span class="normal">142</span>
 <span class="normal">143</span>
 <span class="normal">144</span>
@@ -11995,7 +12012,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="normal">157</span>
 <span class="normal">158</span>
 <span class="normal">159</span>
-<span class="normal">160</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">history</span><span class="p">(</span>
+<span class="normal">160</span>
+<span class="normal">161</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">history</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">measure_qualification_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -12040,8 +12058,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">162</span>
-<span class="normal">163</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">163</span>
 <span class="normal">164</span>
 <span class="normal">165</span>
 <span class="normal">166</span>
@@ -12085,7 +12102,8 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="normal">204</span>
 <span class="normal">205</span>
 <span class="normal">206</span>
-<span class="normal">207</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list</span><span class="p">(</span>
+<span class="normal">207</span>
+<span class="normal">208</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -12129,7 +12147,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
     <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">row</span><span class="o">.</span><span class="n">measure_qualification_id</span><span class="p">):</span>
             <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">row</span><span class="o">.</span><span class="n">measure_qualification_id</span><span class="p">)</span>
-            <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">))</span>
+            <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()))</span>
     <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">results</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -12155,8 +12173,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">209</span>
-<span class="normal">210</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">210</span>
 <span class="normal">211</span>
 <span class="normal">212</span>
 <span class="normal">213</span>
@@ -12210,7 +12227,9 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="normal">261</span>
 <span class="normal">262</span>
 <span class="normal">263</span>
-<span class="normal">264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">append_evidence</span><span class="p">(</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">append_evidence</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">operator_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -12219,9 +12238,9 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Append evidence/reviews and suspend active stages on adverse results."""</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">):</span>
-        <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span>
-            <span class="n">owner_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
-        <span class="p">)</span>
+        <span class="n">latest</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
+        <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()</span>
+        <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_expect_revision</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">expected_revision</span><span class="p">)</span>
         <span class="n">existing_evidence</span> <span class="o">=</span> <span class="p">{</span><span class="n">item</span><span class="o">.</span><span class="n">evidence_id</span><span class="p">:</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">current</span><span class="o">.</span><span class="n">evidence</span><span class="p">}</span>
         <span class="n">existing_reviews</span> <span class="o">=</span> <span class="p">{</span><span class="n">item</span><span class="o">.</span><span class="n">review_id</span><span class="p">:</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">current</span><span class="o">.</span><span class="n">reviews</span><span class="p">}</span>
@@ -12259,6 +12278,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
                 <span class="n">suspend_measure_downstream</span><span class="p">(</span><span class="n">stages</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
         <span class="n">revision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_next_revision</span><span class="p">(</span>
             <span class="n">current</span><span class="p">,</span>
+            <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
             <span class="n">operator_id</span><span class="o">=</span><span class="n">operator_id</span><span class="p">,</span>
             <span class="n">stages</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">stages</span><span class="p">),</span>
             <span class="n">evidence</span><span class="o">=</span><span class="n">all_evidence</span><span class="p">,</span>
@@ -12290,9 +12310,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">266</span>
-<span class="normal">267</span>
-<span class="normal">268</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">268</span>
 <span class="normal">269</span>
 <span class="normal">270</span>
 <span class="normal">271</span>
@@ -12346,7 +12364,10 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="normal">319</span>
 <span class="normal">320</span>
 <span class="normal">321</span>
-<span class="normal">322</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">transition</span><span class="p">(</span>
+<span class="normal">322</span>
+<span class="normal">323</span>
+<span class="normal">324</span>
+<span class="normal">325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">transition</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">operator_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -12355,9 +12376,9 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeasureQualificationRevision</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Apply one evidence-bound stage transition and downstream fail-close."""</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">):</span>
-        <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span>
-            <span class="n">owner_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
-        <span class="p">)</span>
+        <span class="n">latest</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_latest</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
+        <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">()</span>
+        <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expire_if_due</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_expect_revision</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">expected_revision</span><span class="p">)</span>
         <span class="n">position</span> <span class="o">=</span> <span class="n">builtins</span><span class="o">.</span><span class="n">list</span><span class="p">(</span><span class="n">QualificationStage</span><span class="p">)</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="n">current</span><span class="o">.</span><span class="n">stages</span><span class="p">[</span><span class="n">position</span><span class="p">]</span>
@@ -12378,7 +12399,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
                 <span class="n">request</span><span class="p">,</span>
                 <span class="n">evidence</span><span class="p">,</span>
                 <span class="n">reviews</span><span class="p">,</span>
-                <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_now</span><span class="p">(),</span>
+                <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="n">QualificationTransitionError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">MeasureQualificationTransitionError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
@@ -12396,6 +12417,7 @@ responsibility; it is never a composite product-validation or clinical claim.</p
             <span class="n">suspend_measure_downstream</span><span class="p">(</span><span class="n">stages</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">stage</span><span class="p">)</span>
         <span class="n">revision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_next_revision</span><span class="p">(</span>
             <span class="n">current</span><span class="p">,</span>
+            <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
             <span class="n">operator_id</span><span class="o">=</span><span class="n">operator_id</span><span class="p">,</span>
             <span class="n">stages</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">stages</span><span class="p">),</span>
             <span class="n">evidence</span><span class="o">=</span><span class="n">current</span><span class="o">.</span><span class="n">evidence</span><span class="p">,</span>
@@ -12427,10 +12449,10 @@ responsibility; it is never a composite product-validation or clinical claim.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/fluctara/qualification/measure_pipeline.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">324</span>
-<span class="normal">325</span>
-<span class="normal">326</span>
-<span class="normal">327</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">327</span>
+<span class="normal">328</span>
+<span class="normal">329</span>
+<span class="normal">330</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Verify canonical digests and predecessor links."""</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">measure_qualification_id</span><span class="p">)</span>
     <span class="k">return</span> <span class="kc">True</span>
