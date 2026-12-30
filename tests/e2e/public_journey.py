@@ -129,10 +129,11 @@ ATLAS_ROUTES = (
 )
 
 #: The device inventory: an index of every catalogued device and one page each for
-#: EEG devices, other sensors and outputs.
+#: EEG devices, other sensors and outputs. The access guides share the same navigation.
 DEVICE_ROUTES = (
     "/sensory/devices/",
     *(f"/sensory/devices/{name}/" for name in ("eeg", "outputs", "sensors")),
+    *(f"/sensory/devices/{name}/" for name in ("boards", "signals", "accounts", "recordings")),
 )
 
 PUBLIC_ROUTES = (

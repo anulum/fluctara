@@ -18,12 +18,14 @@ import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 import pytest
-from tools.public_sensory.inventory import render_inventory
+from tools.public_sensory.access import profile_url
+from tools.public_sensory.inventory import render_inventory, render_references
 from tools.public_sensory_content import (
     INTERFACE_SPECS,
     MANUFACTURER_DISCLAIMER,
@@ -57,6 +59,8 @@ from tools.public_sensory_site import (
     validate_snapshot,
 )
 from tools.public_site_gate import (
+    DEVICE_REFERENCE_PAGES,
+    DEVICE_REFERENCES,
     SENSORY_MANUFACTURER_HOSTS,
     STALE_OR_UNSAFE_COPY,
     SiteParser,
@@ -64,10 +68,18 @@ from tools.public_site_gate import (
     validate_page_basics,
     validate_strict_page,
 )
+from tools.public_site_gate import validate as validate_public_site
 from tools.public_site_shell import FOOTER_MAP, PRIMARY_NAVIGATION
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
+from fluctara.devices.catalog_reference import (
+    BOARD_SOURCE,
+    BRAINFLOW_VERSION,
+    PROFILES,
+    REVIEWED_ON,
+    board_references,
+)
 from fluctara.visualization.vocabulary import FIGURE_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -479,8 +491,14 @@ def test_manufacturer_links_contract_and_refusals() -> None:
     muse_s_note = "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
     assert MANUFACTURER_LINKS[DeviceType.MUSE_S].model_note == muse_s_note
     assert MANUFACTURER_LINKS[DeviceType.GARMIN].url.startswith("https://www.garmin.com/en-GB/")
-    assert MANUFACTURER_LINKS[DeviceType.SAMSUNG_HEALTH].url.startswith(
-        "https://www.samsung.com/global/"
+    assert MANUFACTURER_LINKS[DeviceType.SAMSUNG_HEALTH].url == (
+        "https://www.samsung.com/uk/apps/samsung-health/"
+    )
+    assert MANUFACTURER_LINKS[DeviceType.MUSE_S].url == (
+        "https://ca.choosemuse.com/pages/muse-s-gen2"
+    )
+    assert MANUFACTURER_LINKS[DeviceType.FITBIT].url == (
+        "https://store.google.com/category/watches_trackers"
     )
 
     snapshot = _load_snapshot_from_js()
@@ -636,7 +654,8 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
         assert f'<b class="dc {expected_chip[0]}">{expected_chip[1]}</b>' in block
         _assert_playback_and_import_labels(dt, block)
         if dt in NON_PRODUCT_CATALOG_DEVICES:
-            assert "<a " not in block, f"non-product device {dt_val} must not carry a link"
+            expected_links = [f"/sensory/devices/signals/#{dt_val}"] if id_match else []
+            assert re.findall(r'<a href="([^"]+)"', block) == expected_links
         elif id_match is not None:
             expected_url = MANUFACTURER_LINKS[dt].url
             assert f'href="{expected_url}"' in block
@@ -1057,6 +1076,91 @@ def test_generated_device_rows_carry_no_class_and_no_indentation() -> None:
     html = SENSORY_HTML.read_text(encoding="utf-8")
     assert 'class="tbl-dev"' not in html
     assert not [line for line in html.split("\n") if line.startswith(" ")]
+
+
+def test_public_site_follows_guide_fragments_from_a_relative_root() -> None:
+    """Follow links from the current working directory to the actual published pages."""
+    relative = SITE.relative_to(Path.cwd(), walk_up=True)
+    assert validate_public_site(relative) == []
+
+
+def test_published_access_notes_match_the_reviewed_model_and_sources() -> None:
+    """Every model and family can be reached by name, including file-only models."""
+    pages = render_references(HTML_BYTE_BUDGET, site_root=SITE)
+    assert set(pages) == DEVICE_REFERENCE_PAGES
+    sitemap = (SITE / "sitemap.xml").read_text(encoding="utf-8")
+    for relative, html in pages.items():
+        url = "/" + relative.removesuffix("index.html")
+        assert (SITE / relative).read_text(encoding="utf-8") == html
+        assert html.count(f'href="{url}" aria-current="page"') == 1
+        assert f"<time>{REVIEWED_ON}</time>" in html
+        assert f"<loc>https://fluctara.com{url}</loc>" in sitemap
+        assert len(html.encode()) <= HTML_BYTE_BUDGET
+    largest = max(len(html.encode()) for html in pages.values())
+    assert render_references(largest, site_root=SITE) == pages
+    with pytest.raises(ValueError, match="exceeds HTML byte budget"):
+        render_references(largest - 1, site_root=SITE)
+
+    assert {BOARD_SOURCE} | {
+        url for profile in PROFILES for _, url in profile.sources
+    } == DEVICE_REFERENCES
+    inventory = _published_inventory()
+    targets: list[str] = []
+    for profile in PROFILES:
+        for key in profile.devices:
+            url = profile_url(key)
+            route, fragment = url.split("#")
+            assert key == fragment
+            guide = pages[route.lstrip("/") + "index.html"]
+            model = DEVICE_CATALOG[DeviceType(key)]
+            name = escape(model.display_name, quote=False)
+            assert f'<a href="{url}">{name}</a>' in inventory
+            articles = re.findall(r"<article>(.*?)</article>", guide, re.DOTALL)
+            (article,) = [item for item in articles if f'id="{key}"' in item]
+            assert f"<h2>{escape(profile.title)}</h2>" in article
+            assert f'<li id="{key}" tabindex="-1">{escape(model.display_name)}' in article
+            if model.board_id >= 0:
+                assert f'href="/sensory/devices/recordings/#board-{model.board_id}"' in article
+            if model.brainflow_replayable and not model.brainflow_connectable:
+                assert "Local file only · no live connection" in article
+            for fact in (
+                profile.protocol,
+                profile.account,
+                profile.terms,
+                profile.availability,
+                profile.regions,
+            ):
+                assert escape(fact) in article
+            for label, source in profile.sources:
+                assert f'href="{escape(source)}" rel="noreferrer">{escape(label)}</a>' in article
+            targets.append(key)
+    assert len(targets) == len(set(targets)) == len(DEVICE_CATALOG)
+    assert set(targets) == {model.value for model in DEVICE_CATALOG}
+
+
+def test_recording_guide_distinguishes_all_board_paths() -> None:
+    """A board link must not imply that a local capture is available."""
+    html = (DIRECTORY / "recordings/index.html").read_text(encoding="utf-8")
+    assert f'href="{BOARD_SOURCE}" rel="noreferrer">BrainFlow {BRAINFLOW_VERSION}' in html
+    rows = re.findall(r'<li id="board-(\d+)" tabindex="-1">(.*?)</li>', html)
+    assert len(rows) == len(dict(rows)) == 63
+    for board in board_references():
+        board_id = board["board_id"]
+        row = dict(rows)[str(board_id)]
+        assert f"ID {board_id}</span>" in row
+        assert escape(board["display_name"]) in row
+        if (key := board["device_type"]) is None:
+            assert "<a " not in row
+        else:
+            assert f'href="{profile_url(key)}"' in row
+        if board["local_adapter"]:
+            assert board["file_replay"]
+            expected = "Local adapter and file replay"
+        elif board["file_replay"]:
+            expected = "File replay only"
+        else:
+            expected = "No local adapter or file replay"
+        assert f"<small>{expected}</small>" in row
 
 
 def test_directory_links_survive_family_split_and_page_limits() -> None:

@@ -257,9 +257,8 @@ class ManufacturerLink:
 
 
 #: Editorial links for every real-product device in ``fluctara.devices.catalog``.
-#: Kept out of the product contract (``catalog.py``) on purpose; every URL was checked
-#: live on 2026-12-03, uses HTTPS on the manufacturer's own domain, and carries no
-#: affiliate, retailer, or tracking parameters.
+#: Keep these links separate from the device contract. Each entry records its own
+#: review date and a direct HTTPS address without sales or tracking parameters.
 MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     DeviceType.OPENBCI_CYTON: ManufacturerLink(
         manufacturer="OpenBCI",
@@ -299,9 +298,9 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.MUSE_S: ManufacturerLink(
         manufacturer="Muse (Interaxon)",
-        url="https://choosemuse.com/products/muse-s-athena",
-        allowed_host="choosemuse.com",
-        checked_date="2026-12-03",
+        url="https://ca.choosemuse.com/pages/muse-s-gen2",
+        allowed_host="ca.choosemuse.com",
+        checked_date="2026-12-30",
         page_kind="product",
         model_note="Muse S (Gen 2). Muse S Athena (board 67) supports file playback only.",
     ),
@@ -591,7 +590,7 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         model_note="Google Health import requires fresh Google OAuth consent. No live stream.",
         url="https://store.google.com/category/watches_trackers",
         allowed_host="store.google.com",
-        checked_date="2026-12-03",
+        checked_date="2026-12-30",
         page_kind="product",
     ),
     DeviceType.GARMIN: ManufacturerLink(
@@ -603,9 +602,9 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.SAMSUNG_HEALTH: ManufacturerLink(
         manufacturer="Samsung",
-        url="https://www.samsung.com/global/galaxy/apps/samsung-health/",
+        url="https://www.samsung.com/uk/apps/samsung-health/",
         allowed_host="www.samsung.com",
-        checked_date="2026-12-03",
+        checked_date="2026-12-30",
         page_kind="product",
     ),
     DeviceType.HUAWEI_HEALTH: ManufacturerLink(

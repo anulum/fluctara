@@ -356,7 +356,7 @@
       ],
       "manufacturer": {
         "manufacturer": "Muse (Interaxon)",
-        "url": "https://choosemuse.com/products/muse-s-athena",
+        "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
         "hint": "opens the manufacturer's site",
         "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
       }
@@ -1386,7 +1386,7 @@
       ],
       "manufacturer": {
         "manufacturer": "Samsung",
-        "url": "https://www.samsung.com/global/galaxy/apps/samsung-health/",
+        "url": "https://www.samsung.com/uk/apps/samsung-health/",
         "hint": "opens the manufacturer's site"
       }
     },
@@ -2003,7 +2003,7 @@
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
-            "url": "https://choosemuse.com/products/muse-s-athena",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           }
@@ -3106,7 +3106,7 @@
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
-            "url": "https://choosemuse.com/products/muse-s-athena",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           },
@@ -3225,7 +3225,7 @@
           "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "Muse (Interaxon)",
-            "url": "https://choosemuse.com/products/muse-s-athena",
+            "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
           },
@@ -4803,7 +4803,7 @@
           "technical_detail": "device_type=samsung_health · integration=not_integrated · paths: companion_app [not_integrated]",
           "manufacturer": {
             "manufacturer": "Samsung",
-            "url": "https://www.samsung.com/global/galaxy/apps/samsung-health/",
+            "url": "https://www.samsung.com/uk/apps/samsung-health/",
             "hint": "opens the manufacturer's site"
           }
         },
@@ -14956,7 +14956,7 @@
         "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "Muse (Interaxon)",
-          "url": "https://choosemuse.com/products/muse-s-athena",
+          "url": "https://ca.choosemuse.com/pages/muse-s-gen2",
           "hint": "opens the manufacturer's site",
           "model_note": "Muse S (Gen 2). Muse S Athena (board 67) supports file playback only."
         }
@@ -17621,7 +17621,7 @@
         "technical_detail": "device_type=samsung_health · integration=not_integrated · paths: companion_app [not_integrated]",
         "manufacturer": {
           "manufacturer": "Samsung",
-          "url": "https://www.samsung.com/global/galaxy/apps/samsung-health/",
+          "url": "https://www.samsung.com/uk/apps/samsung-health/",
           "hint": "opens the manufacturer's site"
         }
       },

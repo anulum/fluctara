@@ -18,6 +18,7 @@ from pathlib import Path
 
 from scripts.generated_header import dated_output
 
+from tools.public_sensory.access import profile_url, reference_nav, reference_sections
 from tools.public_sensory_content import (
     BOUNDARY_TEXT,
     MANUFACTURER_DISCLAIMER,
@@ -103,6 +104,8 @@ def _render_device_cell(
             )
         else:
             link_html = ""
+        if is_primary:
+            name_html = f'<a href="{profile_url(str(dt_val))}">{name_html}</a>'
         parts.append(
             f'<span{id_attr} data-status="{_esc_attr(tier)}" '
             f'data-integration="{_esc_attr(str(dev["integration"]))}">'
@@ -125,18 +128,22 @@ def _header(year: int) -> str:
     )
 
 
-def _body(route: str, title: str, content: str) -> str:
+def _body(route: str, title: str, content: str, lead: str = "") -> str:
     canonical = BASE_URL + route
     depth = route.count("/") - 1
     trail: list[tuple[str, str | None]] = [("Home", "/"), ("Sensory body map", "/sensory/")]
     if route != ROOT:
         trail.append(("Device inventory", ROOT))
     trail.append((title, None))
+    intro = lead or ("Choose a body site, then select a model for connection and account details.")
     return (
         page_head(
             f"{title} — Fluctara",
-            f"{title} by body site. Check adapter status, simulated signals, "
-            "planned devices and manufacturer links on the Fluctara sensory map.",
+            lead
+            or (
+                f"{title} by body site. Check adapter status, simulated signals, "
+                "planned devices and manufacturer links on the Fluctara sensory map."
+            ),
             canonical,
             depth,
             marker=MARKER,
@@ -148,13 +155,46 @@ def _body(route: str, title: str, content: str) -> str:
         + breadcrumb(trail)
         + '<header class="sensory-header"><div><p class="sensory-eyebrow">Sensory</p>'
         f"<h1>{escape(title)}</h1>"
-        "<p>Choose a body site to check what each device measures or controls.</p></div></header>"
+        f"<p>{escape(intro)}</p></div></header>"
         f"<p>{escape(BOUNDARY_TEXT)}</p>"
         f'<p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER)}</p>'
+        + reference_nav(route)
         + content
         + '<p><a href="/sensory/">Return to the interactive body map</a></p></div>'
         + footer(depth, canonical)
     )
+
+
+def _dated_page(route: str, body: str, site_root: Path | None, today: date | None) -> str:
+    target = site_root / route.lstrip("/") / "index.html" if site_root is not None else None
+    return dated_output(target, today, lambda year: _header(year) + body)
+
+
+def _checked_files(pages: Mapping[str, str], budget: int) -> dict[str, str]:
+    files = {}
+    for route, html in pages.items():
+        path = route.lstrip("/") + "index.html"
+        parser = SiteParser()
+        parser.feed(html)
+        errors = validate_strict_page(path, parser, html, BASE_URL + route, generated_marker=MARKER)
+        # A duplicated body site can also exceed the budget. Report both.
+        if len(html.encode()) > budget:
+            errors.append(f"{path} exceeds HTML byte budget of {budget}")
+        if errors:
+            raise ValueError("; ".join(errors))
+        files[path] = html
+    return files
+
+
+def render_references(
+    budget: int, *, site_root: Path | None = None, today: date | None = None
+) -> dict[str, str]:
+    """Apply the directory's page constraints and publication dates to every guide."""
+    pages = {
+        route: _dated_page(route, _body(route, title, content, lead), site_root, today)
+        for route, title, lead, content in reference_sections()
+    }
+    return _checked_files(pages, budget)
 
 
 def _family(item: Mapping[str, object]) -> tuple[str, str]:
@@ -196,9 +236,7 @@ def render_inventory(
     anchors: dict[str, str] = {}
 
     def _document(route: str, title: str, content: str) -> str:
-        body = _body(route, title, content)
-        target = site_root / route.lstrip("/") / "index.html" if site_root is not None else None
-        return dated_output(target, today, lambda year: _header(year) + body)
+        return _dated_page(route, _body(route, title, content), site_root, today)
 
     def render_sites(route: str, items: Sequence[Mapping[str, object]]) -> str:
         seen: set[str] = set()
@@ -247,17 +285,7 @@ def render_inventory(
             ROOT, title, '<nav id="sites" aria-label="Device families">' + "".join(links) + "</nav>"
         )
     pages[ROOT] = index
-    files = {}
-    for route, html in pages.items():
-        path = route.lstrip("/") + "index.html"
-        if len(html.encode()) > budget:
-            raise ValueError(f"{path} exceeds HTML byte budget of {budget}")
-        parser = SiteParser()
-        parser.feed(html)
-        errors = validate_strict_page(path, parser, html, BASE_URL + route, generated_marker=MARKER)
-        if errors:
-            raise ValueError("; ".join(errors))
-        files[path] = html
+    files = _checked_files(pages, budget)
     return Inventory(
         files, sites, '<div class="device-targets">' + "".join(anchors.values()) + "</div>"
     )

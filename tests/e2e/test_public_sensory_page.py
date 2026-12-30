@@ -499,7 +499,12 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
                         assert "Adapter ready" not in (row.text_content() or "")
                     if dt in NON_PRODUCT_CATALOG_DEVICES:
                         non_products.add(dt)
-                        assert row.locator("a").count() == 0
+                        if row.get_attribute("id"):
+                            assert row.locator("a").get_attribute("href") == (
+                                f"/sensory/devices/signals/#{dt.value}"
+                            )
+                        else:
+                            assert row.locator("a").count() == 0
                         continue
                     if not row.get_attribute("id"):
                         assert row.locator("a").get_attribute("href") == f"#{dt.value}"
@@ -3867,6 +3872,63 @@ def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_device_guides_without_scripts(public_page: Page, public_site_url: str) -> None:
+    """Traverse a file-only model in both directions and reflow each guide."""
+    context = _browser_from_page(public_page).new_context(
+        java_script_enabled=False, reduced_motion="reduce", viewport={"width": 320, "height": 844}
+    )
+    try:
+        page = context.new_page()
+        base = public_site_url + "/sensory/devices/"
+        page.goto(base)
+        guides = page.locator(".ref-links a").evaluate_all("els => els.map(a => a.href)")
+        assert set(guides) == {
+            base + route + "/" for route in ("boards", "signals", "accounts", "recordings")
+        }
+        for url in guides:
+            response = page.goto(url)
+            assert response is not None and response.status == 200
+            active = page.locator('.ref-links a[aria-current="page"]')
+            assert active.evaluate("a => a.href") == url
+            for width in (320, 390, 768, 1360):
+                page.set_viewport_size({"width": width, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth") <= width, url
+                assert page.locator(
+                    ".ref-links a, article, .ref-boards li, .ref-sources a"
+                ).evaluate_all(
+                    """els => els.every(el => {
+                        const box = el.getBoundingClientRect();
+                        return box.height >= 24 && box.left >= -1 && box.right <= innerWidth + 1 &&
+                            el.scrollWidth <= el.clientWidth + 1;
+                    })"""
+                ), (url, width)
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(base + "sensors/#emotibit")
+        model = page.locator(".dl > span:target").get_by_role("link", name="EmotiBit", exact=True)
+        model.press("Enter")
+        page.wait_for_url(base + "boards/#emotibit")
+        assert page.locator(".ref-models li:target:focus small").inner_text() == (
+            "Local file only · no live connection"
+        )
+        page.keyboard.press("Tab")
+        assert page.locator("a:focus").inner_text() == "ID 47"
+        page.keyboard.press("Enter")
+        page.wait_for_url(base + "recordings/#board-47")
+        assert page.locator(".ref-boards li:target:focus small").inner_text() == "File replay only"
+        for board in (3, 4, 5, 6, 67):
+            row = page.locator(f"#board-{board}")
+            assert row.locator("small").inner_text() == "File replay only"
+            assert row.locator("a").count() == 0
+        page.keyboard.press("Tab")
+        assert page.locator("a:focus").inner_text() == "EmotiBit"
+        page.keyboard.press("Enter")
+        page.wait_for_url(base + "boards/#emotibit")
+        assert page.locator(".ref-models li:target:focus").is_visible()
+    finally:
+        context.close()
 
 
 def test_sensory_inventory_reflow_without_scripts(public_page: Page, public_site_url: str) -> None:

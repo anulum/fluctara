@@ -52,7 +52,7 @@ from tools.public_sensory import (
     validate_lab_payload,
     validate_layers_payload,
 )
-from tools.public_sensory.inventory import Inventory, render_inventory
+from tools.public_sensory.inventory import Inventory, render_inventory, render_references
 from tools.public_sensory_anatomy import (
     FIGURE_VARIANTS,
     MARKER_OVERRIDES_BY_FIGURE,
@@ -1075,6 +1075,7 @@ def _generated_files(
         "sensory/index.html": render_html(snapshot, inventory=inventory, records=records),
         script: render_data_js(snapshot, target=site_root / script, today=today, records=records),
         **inventory.pages,
+        **render_references(HTML_BYTE_BUDGET, site_root=site_root, today=today),
     }
 
 

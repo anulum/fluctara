@@ -167,6 +167,125 @@ ATLAS_REFERENCES = frozenset(
     }
 )
 
+# Only these four documents may cite the protocol and access materials.
+DEVICE_REFERENCE_PAGES = frozenset(
+    {
+        "sensory/devices/boards/index.html",
+        "sensory/devices/signals/index.html",
+        "sensory/devices/accounts/index.html",
+        "sensory/devices/recordings/index.html",
+    }
+)
+
+# Review exact destinations independently of the renderer. A source entry
+# never gives a third-party host blanket access to other pages.
+DEVICE_REFERENCES = frozenset(
+    {
+        "https://apolloneuro.com/",
+        "https://brainbit.com/hardware-solutions/brainbit-headband/",
+        "https://brainbit.com/hardware-solutions/callibri-sensors/",
+        "https://brainflow.readthedocs.io/en/stable/SupportedBoards.html",
+        "https://buy.lief.ai/",
+        "https://ca.choosemuse.com/pages/muse-s-gen2",
+        "https://choosemuse.com/blogs/news/athena-vs-muse-s-g2-the-biggest-brain-tech-upgrade-yet",
+        "https://choosemuse.com/pages/sdk-partners",
+        "https://choosemuse.com/policies/shipping-policy",
+        "https://choosemuse.com/products/muse-2",
+        "https://cloud.ouraring.com/docs",
+        "https://cloud.ouraring.com/docs/authentication",
+        "https://consumer.huawei.com/en/mobileservices/health/",
+        "https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data",
+        "https://developer.apple.com/health-fitness/",
+        "https://developer.dexcom.com/docs/dexcom/getting-started/",
+        "https://developer.garmin.com/gc-developer-program/enterprise/health-api/",
+        "https://developer.huawei.com/consumer/en/doc/hms-guides/apply_kitservice-0000001050071707/",
+        "https://developer.oymotion.com/gForcePro/gForcePro/",
+        "https://developer.samsung.com/health/data/process.html",
+        "https://developer.whoop.com/docs/developing/oauth/",
+        "https://developer.whoop.com/docs/developing/overview/",
+        "https://developer.withings.com/api-reference/",
+        "https://developer.withings.com/developer-guide/v3/integration-guide/public-health-data-api/get-access/oauth-web-flow/",
+        "https://developers.google.com/health/migration",
+        "https://developers.google.com/health/policies/health-api-developer-user-data-policy",
+        "https://docs.neuropawn.tech/knight-board/data-format/",
+        "https://docs.neuropawn.tech/knight-board/imu/",
+        "https://docs.neurosity.co/docs/overview/",
+        "https://docs.openbci.com/Cyton/CytonDataFormat/",
+        "https://docs.openbci.com/Ganglion/GanglionDataFormat/",
+        "https://docs.openbci.com/Ganglion/GanglionSDK/",
+        "https://docs.tryterra.co/introduction/account-setup-and-api-keys",
+        "https://emotiv.gitbook.io/cortex-api",
+        "https://fluctara.com/manual/latest/userguide/devices/",
+        "https://focuscalm.com/",
+        "https://focuscalm.com/pages/support",
+        "https://github.com/Mentalab-hub/explorepy",
+        "https://github.com/ShimmerResearch/shimmer3-firmware",
+        "https://github.com/brainflow-dev/brainflow/blob/915009afb0a0ea41095dc9cf90e28a99bef8c38f/src/board_controller/brainflow_boards.cpp",
+        "https://github.com/neuroidss/FreeEEG128-alpha",
+        "https://github.com/neuroidss/FreeEEG32-beta",
+        "https://github.com/oymotion/SynchroniSDKPython",
+        "https://github.com/polarofficial/polar-ble-sdk/blob/master/Polar_SDK_License.txt",
+        "https://github.com/sccn/liblsl/blob/dev/LICENSE",
+        "https://help.apolloneuro.com/hc/en-us/articles/39481416733847-Frequently-Asked-Questions",
+        "https://help.mendi.io/hc/en-gb/articles/23409197704476-Where-Do-You-Deliver-To",
+        "https://help.mendi.io/hc/en-gb/articles/23409381176220-Does-Mendi-have-a-subscription",
+        "https://kb.heartmath.com/en/inner-balance/inner-balance-faq",
+        "https://labstreaminglayer.readthedocs.io/info/intro.html",
+        "https://lief.ai/",
+        "https://mentalab.com/about/",
+        "https://neurosity.co/crown",
+        "https://ouraring.com/",
+        "https://sdk.brainbit.com/device-recommendation/",
+        "https://sdk.brainbit.com/sdk2_overview/",
+        "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+        "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
+        "https://shop.openbci.com/products/ganglion-board",
+        "https://store.brainbit.com/en-nl/collections/hardware/products/brainbit-sdk",
+        "https://store.brainbit.com/en-nl/collections/hardware/products/callibri-sdk",
+        "https://store.google.com/us/category/watches_trackers",
+        "https://support.ouraring.com/hc/en-us/articles/41056787356307-Supported-Countries",
+        "https://support.whoop.com/s/article/Where-does-WHOOP-ship-to",
+        "https://tryterra.co/",
+        "https://tryterra.co/terms-of-service",
+        "https://www.ant-neuro.com/products/eeg-solutions",
+        "https://www.apple.com/watch/",
+        "https://www.bluetooth.com/specifications/specs/health-thermometer-service-1-0/",
+        "https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRS_v1.0/out/en/index-en.html",
+        "https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/PLXS_v1.0.1/out/en/index-en.html",
+        "https://www.dexcom.com/",
+        "https://www.eightsleep.com/",
+        "https://www.eightsleep.com/eu/bed-cooling-hsa/",
+        "https://www.emotibit.com/",
+        "https://www.emotiv.com/epoc-x",
+        "https://www.emotiv.com/insight",
+        "https://www.eno.fm/",
+        "https://www.freestyle.abbott/",
+        "https://www.garmin.com/en-GB/c/wearables-smartwatches/",
+        "https://www.gtec.at/product/unicorn-hybrid-black-bci-platform/",
+        "https://www.heartmath.com/products/",
+        "https://www.librelinkup.com/",
+        "https://www.librelinkup.com/articles/getting-started",
+        "https://www.mendi.io/products/mendi",
+        "https://www.movesense.com/",
+        "https://www.movesense.com/docs/esw/gatt_sensordata_protocol/",
+        "https://www.movesense.com/faq/",
+        "https://www.movesense.com/shop/",
+        "https://www.oymotion.com/en/product51/171",
+        "https://www.pieeg.com/store/ironbci-32",
+        "https://www.pieeg.com/store/pieeg",
+        "https://www.polar.com/accesslink-api/",
+        "https://www.polar.com/en/products/accessories/polar-verity-sense",
+        "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+        "https://www.samsung.com/uk/apps/samsung-health/",
+        "https://www.samsung.com/us/apps/samsung-health/",
+        "https://www.shimmersensing.com/product/shimmer3-gsr-unit/",
+        "https://www.wellinks.com/legal/terms-of-services",
+        "https://www.wellinks.com/spire",
+        "https://www.whoop.com/",
+        "https://www.withings.com/",
+    }
+)
+
 SENSORY_INVENTORY_PAGES = frozenset(
     {
         "sensory/devices/index.html",
@@ -1179,6 +1298,9 @@ def pages_missing_from_footer(sitemap: str, footer: str) -> list[str]:
 
 
 def validate(site_root: Path) -> list[str]:
+    # Parsed pages and their link targets use resolved paths, including when
+    # the caller supplies the public directory relative to the checkout.
+    site_root = site_root.resolve()
     errors: list[str] = []
     index = site_root / "index.html"
     css_path = site_root / "css/main.css"
@@ -1195,6 +1317,7 @@ def validate(site_root: Path) -> list[str]:
         site_root / "reliability/index.html",
         site_root / "sensory/index.html",
         site_root / "sensory/devices/index.html",
+        *(site_root / path for path in sorted(DEVICE_REFERENCE_PAGES)),
         *(site_root / slug / "index.html" for slug in sorted(TOPIC_SLUGS)),
     )
     for path in (
@@ -1233,7 +1356,7 @@ def validate(site_root: Path) -> list[str]:
         elif relative == "accessibility.html":
             errors.extend(validate_accessibility_statement(parser, html))
         elif relative.startswith("sensory/devices/"):
-            if relative not in SENSORY_INVENTORY_PAGES:
+            if relative not in SENSORY_INVENTORY_PAGES | DEVICE_REFERENCE_PAGES:
                 errors.append(f"{relative}: unexpected inventory page")
             errors.extend(
                 validate_strict_page(
@@ -1279,7 +1402,12 @@ def validate(site_root: Path) -> list[str]:
                 atlas_reference = (
                     relative.startswith("human-holonomic-atlas/") and href in ATLAS_REFERENCES
                 )
-                if parsed.hostname not in allowed_hosts and not atlas_reference:
+                device_reference = relative in DEVICE_REFERENCE_PAGES and href in DEVICE_REFERENCES
+                if (
+                    parsed.hostname not in allowed_hosts
+                    and not atlas_reference
+                    and not device_reference
+                ):
                     errors.append(f"{relative}: unapproved external link host: {parsed.hostname}")
                 elif (
                     relative in SENSORY_INVENTORY_PAGES
