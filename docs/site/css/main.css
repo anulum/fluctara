@@ -89,6 +89,8 @@ h1, h2 {
 :where(a) { color: var(--accent-cyan); text-underline-offset: 0.2em; }
 :where(a:hover) { color: var(--accent-cyan-hover); }
 
+.atlas-workspace details p code { overflow-wrap: anywhere; }
+
 .container { max-width: var(--container-max); margin: 0 auto; padding: 0 24px; }
 
 /* ── Nav ── */

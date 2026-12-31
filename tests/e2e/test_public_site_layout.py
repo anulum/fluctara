@@ -111,41 +111,46 @@ def test_navigation_matches_home_across_page_families(
             assert button.evaluate("button => document.activeElement === button")
 
 
+def _edition_labels(page: Page, base: str, language: str) -> dict[str, str]:
+    """Use the edition stylesheet and load the catalogue for the public page under test."""
+    page.add_style_tag(url=f"{base}/css/editions.css")
+    page.evaluate("lang => { document.documentElement.lang = lang; }", language)
+    table = SITE.parents[1] / "operations" / "locales" / f"{language}.json"
+    labels: dict[str, str] = json.loads(table.read_bytes())
+    return labels
+
+
+def _resize_edition(page: Page, width: int) -> None:
+    """Wait for the requested viewport and font metrics before measuring or clicking."""
+    page.set_viewport_size({"width": width, "height": 900})
+    page.wait_for_function("w => innerWidth === w && innerHeight === 900", arg=width)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+
+
 @pytest.mark.parametrize("language", ["de", "sk", "fr", "it", "cs", "pl", "ru", "zh-Hans", "ja"])
 def test_navigation_fits_translated_labels(
     public_page: Page, public_site_url: str, language: str
 ) -> None:
     """Measure the shared header with each catalogue's labels and the app language note."""
-    table = SITE.parents[1] / "operations" / "locales" / f"{language}.json"
-    translations = json.loads(table.read_bytes())
     public_page.goto(f"{public_site_url}/human-holonomic-atlas/")
-    public_page.add_style_tag(url=f"{public_site_url}/css/editions.css")
+    translations = _edition_labels(public_page, public_site_url, language)
     links = public_page.locator(".nav-links a")
     labels = [translations[text] for text in links.all_text_contents()]
     assert len(labels) == 9
     # The app link also carries the destination language in every non-English edition.
     links.evaluate_all(
-        """(links, {language, labels}) => {
-            document.documentElement.lang = language;
-            links.forEach((link, i) => {
-                const note = link.matches('.nav-app-link') ? ' (English)' : '';
-                link.textContent = labels[i] + note;
-            });
-        }""",
-        {"language": language, "labels": labels},
+        """(links, labels) => links.forEach((link, i) => {
+            const note = link.matches('.nav-app-link') ? ' (English)' : '';
+            link.textContent = labels[i] + note;
+        })""",
+        labels,
     )
 
-    def resize(width: int) -> None:
-        """Wait for the requested viewport and font metrics before measuring or clicking."""
-        public_page.set_viewport_size({"width": width, "height": 900})
-        public_page.wait_for_function("w => innerWidth === w && innerHeight === 900", arg=width)
-        public_page.evaluate("() => document.fonts.ready")
-        public_page.evaluate(
-            "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
-        )
-
     for width in (769, 900, 1080, 1081, 1199, 1200, 1280):
-        resize(width)
+        _resize_edition(public_page, width)
         assert public_page.locator(".nav").evaluate(
             """nav => {
                 const bar = nav.getBoundingClientRect();
@@ -164,11 +169,138 @@ def test_navigation_fits_translated_labels(
             }"""
         ), (language, width)
     for width in (769, 1280):
-        resize(width)
+        _resize_edition(public_page, width)
         public_page.locator('a[href="#human"]').click()
         top = public_page.locator("#human").evaluate("el => el.getBoundingClientRect().top")
         edge = public_page.locator(".nav").evaluate("el => el.getBoundingClientRect().bottom")
         assert abs(top - edge) <= 1, (language, width, top, edge)
+
+
+@pytest.mark.parametrize("language", ["ja", "zh-Hans"])
+def test_translated_heading_wraps_with_effects(
+    public_page: Page, public_site_url: str, language: str
+) -> None:
+    """Run the real letter effect on a translated line without spaces."""
+    public_page.goto(f"{public_site_url}/")
+    translations = _edition_labels(public_page, public_site_url, language)
+    label = translations["acts on it, and closes a loop."]
+    heading = public_page.locator("#sensory-map h2")
+    heading.evaluate(
+        """(node, label) => {
+            const fresh = node.cloneNode(false);
+            fresh.textContent = label;
+            node.replaceWith(fresh);
+        }""",
+        label,
+    )
+    public_page.add_script_tag(url=f"{public_site_url}/js/fx.js")
+    assert heading.locator(".sr-only").text_content() == label
+    assert heading.locator(".fx-vis").text_content() == label
+    for width in (320, 390, 769, 1280):
+        _resize_edition(public_page, width)
+        assert heading.evaluate(
+            """h => {
+                const box = h.getBoundingClientRect();
+                const chars = [...h.querySelectorAll('.fx-ch')];
+                if (box.left < -1 || box.right > innerWidth + 1) return false;
+                return chars.length > 0 && chars.every(c => {
+                    const r = c.getBoundingClientRect();
+                    return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1;
+                });
+            }"""
+        ), (language, width)
+
+
+@pytest.mark.parametrize("language", ["de", "ru"])
+def test_translated_atlas_names_fit_their_columns(
+    public_page: Page, public_site_url: str, language: str
+) -> None:
+    """Keep the structure name and its icon inside the same column."""
+    public_page.goto(f"{public_site_url}/human-holonomic-atlas/")
+    translations = _edition_labels(public_page, public_site_url, language)
+    links = public_page.locator(".atlas-start li a")
+    names = [translations[text] for text in links.all_text_contents()]
+    assert links.locator("svg").count() == len(names) == 39
+    links.evaluate_all(
+        "(links, names) => links.forEach((a, i) => { a.lastChild.textContent = names[i]; })", names
+    )
+    assert links.all_text_contents() == names
+    _resize_edition(public_page, 769)
+    assert links.evaluate_all(
+        """links => links.every(a => a.getBoundingClientRect().right <=
+            a.parentElement.getBoundingClientRect().right + 1)"""
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "route", "labels"),
+    [
+        ("cs", "human-holonomic-atlas/interior.html", "#metric option"),
+        ("pl", "human-holonomic-atlas/interior.html", "#metric option"),
+        ("ru", "human-holonomic-atlas/interior.html", "#metric option"),
+        ("sk", "human-holonomic-atlas/interior.html", "#metric option"),
+        ("de", "statistics/", ".statistics-metric dt"),
+        ("ru", "statistics/", ".statistics-metric dt"),
+    ],
+)
+def test_translated_controls_fit_a_narrow_viewport(
+    public_page: Page, public_site_url: str, language: str, route: str, labels: str
+) -> None:
+    """Keep units visible in the native profile selector and wrap statistic names at 320 px."""
+    browser = public_page.context.browser
+    assert browser is not None
+    page = browser.new_page(viewport={"width": 320, "height": 800})
+    try:
+        # Load the Atlas example but keep the statistics reader offline.
+        page.route("https://**", lambda request: request.abort())
+        page.goto(f"{public_site_url}/{route}")
+        translations = _edition_labels(page, public_site_url, language)
+        items = page.locator(labels)
+        names = [translations[text] for text in items.all_text_contents()]
+        assert names
+        items.evaluate_all(
+            "(items, names) => items.forEach((el, i) => { el.textContent = names[i]; })", names
+        )
+        assert items.all_text_contents() == names
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        if route == "statistics/":
+            assert items.evaluate_all(
+                "terms => terms.every(t => t.clientWidth > 0 && t.scrollWidth <= t.clientWidth)"
+            )
+        else:
+            # A select can fit its column while clipping the active option.
+            assert page.locator("#metric").evaluate(
+                """select => {
+                    const width = select.offsetWidth;
+                    select.style.maxWidth = 'none';
+                    return width > 0 && select.offsetWidth <= width;
+                }"""
+            ), (language, names)
+    finally:
+        page.close()
+
+
+def test_atlas_validation_command_wraps_when_expanded(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Opening the instructions must keep the full script name readable on a small phone."""
+    public_page.set_viewport_size({"width": 320, "height": 800})
+    public_page.goto(f"{public_site_url}/human-holonomic-atlas/validation.html")
+    details = public_page.locator("details").filter(has_text="scripts/validate_sensory_motion.py")
+    details.locator("summary").click()
+    command = details.locator("code").filter(has_text="scripts/validate_sensory_motion.py")
+    assert command.is_visible()
+    assert command.text_content() == "scripts/validate_sensory_motion.py"
+    for width in (320, 360, 390):
+        public_page.set_viewport_size({"width": width, "height": 800})
+        assert command.evaluate(
+            """code => {
+                const box = code.parentElement.getBoundingClientRect();
+                return Array.from(code.getClientRects()).every(r =>
+                    r.left >= box.left - 1 && r.right <= box.right + 1);
+            }"""
+        )
+        assert public_page.evaluate("document.documentElement.scrollWidth") <= width
 
 
 @pytest.mark.parametrize("width", [320, 390, 768, 1280])
