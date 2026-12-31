@@ -115,7 +115,8 @@ def test_committed_runtime_sbom_is_current_and_complete() -> None:
     assert report.errors == ()
     # 80 since the OpenTelemetry 1.45.2 exporters pulled in requests and charset-normalizer.
     assert report.packages == 80
-    assert report.direct_dependencies == 32
+    # 33 since cbor2 is declared: our own code reads the answers of a passkey with it.
+    assert report.direct_dependencies == 33
 
 
 def test_valid_fixture_and_check_command(
