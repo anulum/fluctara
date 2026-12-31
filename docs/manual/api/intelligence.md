@@ -22,7 +22,7 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 
 | Method | Path                           | Request Model          | Description                                                                                                                                                                                                                            |
 |--------|--------------------------------|------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/recommend`                   | Query params           | Get protocol recommendations based on recent session outcomes. `limit` controls how many past outcomes to consider (1–200, default 5). Returns a ranked list of recommended protocols with confidence scores.                                 |
+| GET    | `/recommend`                   | `limit`, `projection_minutes` | Rank protocols by recent outcomes. `limit` accepts 1–200 and defaults to 5. Set `projection_minutes` to request an EVS estimate alongside each result.                                                                                        |
 | GET    | `/insights/{session_id}`       | ---                    | Retrieve AI-generated insights for a specific session. Analyses the session outcome and returns observations, strengths, and improvement suggestions. 404 if the session is not found.                                                 |
 | POST   | `/optimize`                    | `OptimizeRequest`      | UCB1 bandit over 100 arms spread through the whole 8-parameter box, hydrated from the caller's stored outcomes. `goal` is one of `maximize_entrainment`, `maximize_coherence`, `minimize_time`, `deep_state`, `quick_recovery`. Returns `params`, a `rationale` that says whether it is still exploring, `observed_sessions`, and `confidence: null` (nothing is calibrated). |
 | POST   | `/optimize/adapt`              | `AdaptRequest`         | Real-time adaptation from the caller's own Q-table. Send a `biometric_state` vector (values in [0, 1]; the first eight are used). Returns `action` and `basis`: `learned` (the caller's best reported parameters for this state), `exploration` (a random proposal, about one answer in five once the state is learned) or `no_learned_policy` with `action: null`. Other accounts' outcomes never reach it. |
@@ -37,6 +37,35 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 **Biometric choice.** `/optimize/adapt`, `/optimize/outcome` with a `biometric_state` or `next_biometric_state`, `/monitor/start`, `/monitor/sample` and `/effectiveness` process reported biometric states (heart rate, heart-rate variability, stress, coherence), so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`); an outcome with only a reward needs no choice. Withdrawing `PUR-BIOMETRIC` drops the Q-table learned from the caller's states and the caller's monitoring sessions with their samples; bandits learned from rewards stay. Until 2026-11-19 these routes processed the states without checking the choice.
 
 **Request validation.** `OptimizeRequest.goal` and `OutcomeRequest.goal` accept the five `OptimizationGoal` literals (`maximize_entrainment`, `maximize_coherence`, `minimize_time`, `deep_state`, `quick_recovery`); `OptimizeRequest` ignores legacy extra keys such as `user_id` in favour of the authenticated bearer token. `OutcomeRequest`, `AdaptRequest`, and `MonitorSampleRequest` enforce strict finite JSON numbers (`int` or `float`, rejecting booleans, strings, `NaN`, and `Infinity`) with HTTP 422. `OutcomeRequest.params` requires non-blank parameter names with finite numeric values (`{}` is allowed); `biometric_state` and `next_biometric_state` must be non-empty vectors supplied together or omitted together. `MonitorSampleRequest` requires non-blank `session_id` and `source` strings and non-negative finite metric readings.
+
+### Optional session score estimate
+
+To estimate the Entrainment Verification Score (EVS) for a planned 20-minute
+session, request `GET /api/v1/intelligence/recommend?projection_minutes=20`.
+The duration can range from 5 to 60 minutes. The caller needs both
+`PUR-BIOMETRIC` and `PUR-PERSONALISE`. A missing choice returns HTTP 403
+with `privacy_choice_required`. Omit the duration to keep the original
+response without requesting an estimate.
+
+Each ranked protocol gains an `evs_projection` field. Its `kind` is
+`uncalibrated_session_evs`, `duration_min` is the requested duration,
+`history_count` counts the scores used and `predicted_evs` estimates a
+supplied score on the 0–100 scale. With no eligible scores the field is
+`null`. The estimate leaves the ranking and its existing `confidence`
+unchanged. It gives no probability of success or evidence of a health effect.
+
+The rank uses recent outcomes. The estimate uses a separate window of up to
+`limit` recent scored sessions under the same account. Each needs a protocol,
+a duration from 5 to 60 minutes and an average EVS supplied through
+`PATCH /api/v1/sessions/{session_id}`. Zero counts. Missing or cleared scores
+and clinical outcome defaults do not. The server compares session starts in UTC
+before selecting the latest scores. It treats dates without an offset as UTC
+and ignores unreadable dates and future sessions. The model learns in start
+order, uses the account's current time zone and assumes no device bonus. It
+keeps no weights between requests. Deleting a session removes it from the
+next estimate.
+Withdrawing either choice stops estimates. Withdrawing the biometric choice
+also clears the stored session scores.
 
 ### Request Models
 
@@ -528,6 +557,7 @@ device prior.
 |-----------------------------|---------------------------------------------------|
 | Intelligence routes         | `src/fluctara/api/v1/intelligence.py`             |
 | Protocol recommender        | `src/fluctara/intelligence/recommender.py`        |
+| Session score projection    | `src/fluctara/intelligence/session_projection.py` |
 | Protocol optimiser          | `src/fluctara/intelligence/optimizer.py`          |
 | Effectiveness scorer        | `src/fluctara/intelligence/effectiveness.py`      |
 | Sensor fusion                | `src/fluctara/intelligence/sensor_fusion.py` |

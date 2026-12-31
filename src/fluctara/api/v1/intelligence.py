@@ -22,15 +22,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, fields
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
 from fluctara.db.deps import Session, get_db
 from fluctara.first_use import made_once
+from fluctara.privacy.registry import ProcessingAction
 
 if TYPE_CHECKING:
     from fluctara.clinical.outcomes import OutcomeTracker
@@ -196,12 +202,46 @@ def erase_user_data(user_id: str) -> int:
 
 
 @router.get("/recommend")
-def get_recommendations(limit: ListLimit = 5, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Ranked protocol recommendations from the caller's recent recorded outcomes."""
-    tracker = _lazy_tracker()
-    recommender = _lazy_recommender()
-    outcomes = tracker.list_recent(limit, user_id=user_id)
-    return {"recommendations": recommender.recommend(outcomes)}
+def get_recommendations(
+    limit: ListLimit = 5,
+    user_id: str = Depends(get_current_user_id),
+    *,
+    projection_minutes: Annotated[
+        float | None,
+        Query(
+            ge=5.0,
+            le=60.0,
+            description="Optional session duration in minutes for an uncalibrated score estimate.",
+        ),
+    ] = None,
+) -> Any:
+    """Rank protocols and optionally estimate supplied EVS without changing the order.
+
+    The estimate uses the caller's scored sessions and needs active biometric
+    and personalisation choices. Omit the duration to get the original list.
+    """
+    if projection_minutes is not None:
+        rights = get_rights_store()
+        require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, rights)
+        require_processing_allowed(user_id, "PUR-PERSONALISE", ProcessingAction.DERIVE, rights)
+
+    outcomes = _lazy_tracker().list_recent(limit, user_id=user_id)
+    ranked = _lazy_recommender().recommend(outcomes)
+    if projection_minutes is not None:
+        from fluctara.api.v1.sessions import get_store
+        from fluctara.intelligence.session_projection import project_session_evs
+
+        estimates = project_session_evs(
+            get_store(),
+            user_id,
+            (row["protocol_id"] for row in ranked),
+            duration_min=projection_minutes,
+            limit=limit,
+            instant=datetime.now(UTC),
+        )
+        for row in ranked:
+            row["evs_projection"] = estimates[row["protocol_id"]]
+    return {"recommendations": ranked}
 
 
 @router.get("/insights/{session_id}")

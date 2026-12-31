@@ -53,6 +53,7 @@ DOMAINS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "canonical.py",
             "constants.py",
             "utc_instants.py",
+            "session_time.py",
             "size_limits.py",
             "first_use.py",
             "refusals.py",

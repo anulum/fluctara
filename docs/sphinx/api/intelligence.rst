@@ -38,11 +38,10 @@ REST Endpoints
      - Description
    * - GET
      - ``/recommend``
-     - Query params
-     - Get protocol recommendations based on recent session outcomes.
-       ``limit`` controls how many past outcomes to consider (1–200, default 5).
-       Returns a ranked list of recommended protocols with confidence
-       scores.
+     - ``limit``, ``projection_minutes``
+     - Rank protocols by recent outcomes. ``limit`` accepts 1–200 and
+       defaults to 5. Set ``projection_minutes`` to request an EVS estimate
+       alongside each result.
    * - GET
      - ``/insights/{session_id}``
      - ---
@@ -136,6 +135,36 @@ parameter names with finite numeric values (``{}`` is allowed);
 supplied together or omitted together. ``MonitorSampleRequest`` requires
 non-blank ``session_id`` and ``source`` strings and non-negative finite metric
 readings.
+
+Optional session score estimate
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+To estimate the Entrainment Verification Score (EVS) for a planned 20-minute
+session, request ``GET /api/v1/intelligence/recommend?projection_minutes=20``.
+The duration can range from 5 to 60 minutes. The caller needs both
+``PUR-BIOMETRIC`` and ``PUR-PERSONALISE``. A missing choice returns HTTP 403
+with ``privacy_choice_required``. Omit the duration to keep the original
+response without requesting an estimate.
+
+Each ranked protocol gains an ``evs_projection`` field. Its ``kind`` is
+``uncalibrated_session_evs``, ``duration_min`` is the requested duration,
+``history_count`` counts the scores used and ``predicted_evs`` estimates a
+supplied score on the 0–100 scale. With no eligible scores the field is
+``null``. The estimate leaves the ranking and its existing ``confidence``
+unchanged. It gives no probability of success or evidence of a health effect.
+
+The rank uses recent outcomes. The estimate uses a separate window of up to
+``limit`` recent scored sessions under the same account. Each needs a protocol,
+a duration from 5 to 60 minutes and an average EVS supplied through
+``PATCH /api/v1/sessions/{session_id}``. Zero counts. Missing or cleared scores
+and clinical outcome defaults do not. The server compares session starts in UTC
+before selecting the latest scores. It treats dates without an offset as UTC
+and ignores unreadable dates and future sessions. The model learns in start
+order, uses the account's current time zone and assumes no device bonus. It
+keeps no weights between requests. Deleting a session removes it from the
+next estimate.
+Withdrawing either choice stops estimates. Withdrawing the biometric choice
+also clears the stored session scores.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -924,6 +953,8 @@ Source Files
      - ``src/fluctara/api/v1/intelligence.py``
    * - Protocol recommender
      - ``src/fluctara/intelligence/recommender.py``
+   * - Session score projection
+     - ``src/fluctara/intelligence/session_projection.py``
    * - Protocol optimiser
      - ``src/fluctara/intelligence/optimizer.py``
    * - Effectiveness scorer

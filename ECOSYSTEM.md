@@ -278,6 +278,7 @@ none yet.
 | `canonical.py` | The one canonical JSON encoding, and the distinction that must not be lost. |
 | `constants.py` | Physical constants used by Fluctara, each taken from one named source. |
 | `utc_instants.py` | Offset-aware instants normalised to UTC, refused as field errors when they cannot be. |
+| `session_time.py` | Interpret session clock values without consulting the host's local time zone. |
 | `size_limits.py` | Byte limits that the server reads at import time. |
 | `first_use.py` | One maker for each object that a process creates at its first use. |
 | `refusals.py` | Keep authored validation messages separate from library diagnostics. |

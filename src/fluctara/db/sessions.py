@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fluctara.db.session_scores import CREATE_SCORE_INDEX, SessionScore, recent_scores
 from fluctara.platform.sqlite_paths import close_with_owner
 
 _CREATE_TABLE = """
@@ -127,6 +128,7 @@ class Session:
 
 
 def _row_to_session(row: sqlite3.Row) -> Session:
+    """Read the header and saved state, including rows that predate account attribution."""
     keys = row.keys()
     return Session(
         id=row["id"],
@@ -143,6 +145,7 @@ def _row_to_session(row: sqlite3.Row) -> Session:
 
 
 def _recording_row(session_id: str, sample: RecordingSample) -> tuple[Any, ...]:
+    """Bind one recording sample in the column order of the session recording insert."""
     return (
         session_id,
         sample.t_s,
@@ -187,6 +190,7 @@ class SessionStore:
             self._conn.execute(_CREATE_RECORDING_TABLE)
             self._conn.execute(_CREATE_RECORDING_IDX)
             self._migrate_user_id()
+            self._conn.execute(CREATE_SCORE_INDEX)
             self._conn.commit()
 
     def _configure_connection(self) -> None:
@@ -344,6 +348,19 @@ class SessionStore:
                 (user_id, "" if since is None else since.isoformat(), limit),
             ).fetchall()
         return [_row_to_session(r) for r in rows]
+
+    def recent_scores_for_user(
+        self, user_id: str, limit: int, duration_range_s: tuple[float, float], *, through: datetime
+    ) -> list[SessionScore]:
+        """Read the caller's latest eligible scores, returned oldest first for replay.
+
+        Filter by the UTC start time through the requested instant before
+        applying the limit. A supplied zero is a score. Unscored sessions,
+        cleared scores and unattributed rows cannot enter the history.
+        No session state, recording or other account's data is loaded.
+        """
+        with self._locked() as conn:
+            return recent_scores(conn, user_id, limit, duration_range_s, through)
 
     @contextmanager
     def score_transaction(self) -> Iterator[None]:

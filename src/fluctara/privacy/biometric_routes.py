@@ -332,6 +332,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/research/bids-export"),
         ("POST", "/api/v1/optical/mbll"),
         ("POST", "/api/v1/optical/bids-nirs-export"),
+        ("GET", "/api/v1/intelligence/recommend"),
         ("POST", "/api/v1/intelligence/optimize/adapt"),
         ("POST", "/api/v1/intelligence/optimize/outcome"),
         ("POST", "/api/v1/intelligence/monitor/start"),
@@ -476,6 +477,9 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        ("GET", "/api/v1/intelligence/recommend"): (
+            "An optional duration requests a projection from the caller's stored session scores."
+        ),
         ("POST", "/api/v1/personalization/preferences"): (
             "Preferences can contain nested readings alongside unrelated settings."
         ),

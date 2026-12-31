@@ -5,12 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Session Predictor
-"""Session outcome predictor: learns from historical sessions to predict EVS grade/score.
+"""Estimate supplied session EVS with a linear model and online gradient descent.
 
-Uses online logistic regression (no sklearn dependency). Features are extracted from
-user profile, protocol parameters, time-of-day, and recent session history.
-
-Rust path: predict → py_predict_linear (1.9µs/100 features), update → py_gradient_update.
+The Python and compiled paths use the same features and updates. The optional
+recommendation projection exposes only the score, without a probability of benefit.
 """
 
 from __future__ import annotations
@@ -19,7 +17,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from fluctara.platform.account_time import account_local_time
+from fluctara.intelligence.session_features import SessionFeatures as SessionFeatures
+from fluctara.intelligence.session_features import SessionHistory
+from fluctara.platform.account_time import account_time_zone
 
 if TYPE_CHECKING:
     from fluctara_engine import py_gradient_update as _rust_grad
@@ -33,24 +33,6 @@ else:
         _rust_predict = None
 
 _HAS_RUST = _rust_grad is not None
-
-
-@dataclass
-class SessionFeatures:
-    """Feature vector for session prediction."""
-
-    user_session_count: int = 0
-    protocol_session_count: int = 0
-    avg_prior_evs: float = 50.0
-    best_prior_evs: float = 50.0
-    trend_slope: float = 0.0  # EVS improvement rate over recent sessions
-    hour_of_day: int = 12
-    is_morning: bool = False
-    is_evening: bool = False
-    duration_min: float = 30.0
-    has_biometric_device: bool = False
-    experience_sessions: int = 0
-    days_since_last_session: float = 7.0
 
 
 @dataclass
@@ -85,15 +67,11 @@ _DEFAULT_WEIGHTS: dict[str, float] = {
 
 
 def _grade_from_evs(evs: float) -> str:
+    """Map the bounded EVS value to its grade before display rounding."""
     for grade, threshold in _GRADE_THRESHOLDS:
         if evs >= threshold:
             return grade
     return "F"
-
-
-def _as_utc(value: datetime) -> datetime:
-    """Normalise instants for elapsed-time arithmetic, treating legacy naive stamps as UTC."""
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 class SessionPredictor:
@@ -189,56 +167,15 @@ class SessionPredictor:
         Offset-free timestamps are UTC. Elapsed days count 24-hour intervals across clock changes.
         Each history dict should have: protocol_id, evs_avg, created_at (ISO string or datetime).
         """
-        now = _as_utc(session_time) if session_time is not None else datetime.now(UTC)
-        protocol_sessions = [h for h in user_history if h.get("protocol_id") == protocol_id]
-        evs_values = [h["evs_avg"] for h in user_history if h.get("evs_avg") is not None]
-
-        avg_evs = sum(evs_values) / len(evs_values) if evs_values else 50.0
-        best_evs = max(evs_values) if evs_values else 50.0
-
-        # Trend: slope of last 10 EVS values
-        recent = evs_values[-10:]
-        slope = 0.0
-        if len(recent) >= 3:
-            n = len(recent)
-            x_mean = (n - 1) / 2.0
-            y_mean = sum(recent) / n
-            num = sum((i - x_mean) * (y - y_mean) for i, y in enumerate(recent))
-            den = sum((i - x_mean) ** 2 for i in range(n))
-            slope = num / den if den > 0 else 0.0
-
-        # Days since last session
-        days_gap = 7.0
-        if user_history:
-            last = user_history[-1]
-            last_time = last.get("created_at")
-            if isinstance(last_time, str):
-                try:
-                    last_time = datetime.fromisoformat(last_time)
-                except ValueError:
-                    last_time = None
-            if isinstance(last_time, datetime):
-                days_gap = max(0.0, (now - _as_utc(last_time)).total_seconds() / 86400.0)
-
-        hour = account_local_time(user_id, now).hour
-
-        return SessionFeatures(
-            user_session_count=len(user_history),
-            protocol_session_count=len(protocol_sessions),
-            avg_prior_evs=avg_evs,
-            best_prior_evs=best_evs,
-            trend_slope=slope,
-            hour_of_day=hour,
-            is_morning=5 <= hour < 12,
-            is_evening=hour >= 20,
-            duration_min=duration_min,
-            has_biometric_device=has_biometric,
-            experience_sessions=len(user_history),
-            days_since_last_session=days_gap,
-        )
+        now = session_time if session_time is not None else datetime.now(UTC)
+        history = SessionHistory(account_time_zone(user_id))
+        for row in user_history:
+            history.observe(row.get("protocol_id"), row.get("evs_avg"), row.get("created_at"))
+        return history.features(protocol_id, now, duration_min, has_biometric)
 
     @staticmethod
     def _featurize(f: SessionFeatures) -> dict[str, float]:
+        """Scale the inputs identically for the native and Python implementations."""
         return {
             "user_session_count": min(f.user_session_count, 100) / 100.0,
             "protocol_session_count": min(f.protocol_session_count, 50) / 50.0,
@@ -255,6 +192,7 @@ class SessionPredictor:
 
     @staticmethod
     def _build_rationale(importances: dict[str, float], features: SessionFeatures) -> list[str]:
+        """Describe the strongest contributions and flag a short history."""
         rationale: list[str] = []
         top = sorted(importances.items(), key=lambda x: -abs(x[1]))[:3]
         for name, contrib in top:
