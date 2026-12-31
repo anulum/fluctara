@@ -6,4 +6,4 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Scheduled Python dependency and unused-code review tools
 deptry==0.25.1
-vulture==2.16
+vulture==2.17

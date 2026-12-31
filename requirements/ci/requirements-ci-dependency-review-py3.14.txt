@@ -97,7 +97,7 @@ tomli==2.5.0 \
     --hash=sha256:f79203b3965b4000e91808aaa7c040206093f2b8bf86f455982f2274c9ccf442 \
     --hash=sha256:fd4dc129784e0c5335bd4e61dfcc4487499a013419e655cf2da1d091b7e0efdc
     # via deptry
-vulture==2.16 \
-    --hash=sha256:6e0f1c312cef1c87856957e5c2ca9608834a7c794c2180477f30bf0e4cc58eee \
-    --hash=sha256:f8d9f6e2af03011664a3c6c240c9765b3f392917d3135fddca6d6a68d359f717
+vulture==2.17 \
+    --hash=sha256:46e17380ff394ab343fe052a8740a8996725860aae8a48ec0619c8bcf00e3395 \
+    --hash=sha256:b4356e4971ee408a90dfb201cdc7d37b2147d44df81812bf87bd09f68d626864
     # via -r requirements/ci/requirements-ci-dependency-review-py3.14.in

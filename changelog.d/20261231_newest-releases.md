@@ -10,5 +10,5 @@ Fluctara — Newest releases of the dependencies
 
 # Changed (2026-12-31 — newest releases)
 
-- Move FastAPI to 0.170.8, boto3 and boto3-stubs to 1.45.11 and wcwidth to
-  0.9.7 (checks only).
+- Move FastAPI to 0.170.8, boto3 and boto3-stubs to 1.45.11, wcwidth to 0.9.7
+  and vulture to 2.17 (the last two run in checks only).
