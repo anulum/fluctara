@@ -6085,7 +6085,7 @@ Fluctara — websockets documentation
 <li>Client and server exchange JSON messages. The client sends a JSON object with an <code>"action"</code> field; the server responds with a JSON object containing a <code>"type"</code> field.</li>
 <li>Connection remains open until the client disconnects or an error occurs.</li>
 </ol>
-<p>All endpoints return <code>{"type": "error", "msg": "..."}</code> for unknown actions. A frame that is no JSON text, or whose JSON is not an object, is answered the same way (<code>expected a JSON text message</code>, <code>message must be an object</code>), and the socket stays open.</p>
+<p>All endpoints return <code>{"type": "error", "msg": "..."}</code> for unknown actions. A frame that is no JSON text, or whose JSON is not an object, is answered the same way (<code>expected a JSON text message</code>, <code>message must be an object</code>), and the socket stays open. <code>/ws/breath-pacer</code>, <code>/ws/closedloop</code>, <code>/ws/devices</code>, <code>/ws/entrainment</code>, <code>/ws/evs</code>, <code>/ws/group</code>, <code>/ws/lazarus</code>, <code>/ws/notifications</code>, <code>/ws/orchestrator</code> and <code>/ws/scpn</code> also answer a command longer than 2 097 152 characters that way (<code>message is longer than 2097152 characters</code>).</p>
 <p><strong>Module directory:</strong> <code>src/fluctara/ws/</code></p>
 <h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Permanent link">&para;</a></h2>
 <table>
@@ -6160,8 +6160,8 @@ frame. <code>start</code> with <code>demo: true</code> is open. A frame <code>me
 with close code 1013 means that the plan could not be confirmed; try again
 later.</p>
 <h2 id="number-of-sensor-sockets">Number of sensor sockets<a class="headerlink" href="#number-of-sensor-sockets" title="Permanent link">&para;</a></h2>
-<p>An account may hold 20 sockets of <code>/ws/devices</code> and <code>/ws/closedloop</code> open at a
-time, counted together. The web client opens at most two in a tab, and one
+<p>An account may hold 20 sockets of <code>/ws/devices</code>, <code>/ws/closedloop</code> and
+<code>/ws/evs</code> open at a time, counted together. The web client opens at most two in a tab, and one
 socket carries all sensors of its tab. One more socket receives this frame and
 closes with 1013:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"error"</span><span class="p">,</span><span class="w"> </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"socket_limit_reached"</span><span class="p">,</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">20</span><span class="p">,</span><span class="w"> </span><span class="nt">"msg"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">}</span>
@@ -6268,7 +6268,8 @@ token.</p>
 </tr>
 </tbody>
 </table>
-<p>A message that is not a JSON object, a <code>history</code> count outside 1–200, ingest data that is not an object, a
+<p>A message that is not a JSON object, a <code>history</code> count outside 1–200, ingest data that is not an object or holds
+more than 256 channels, 65 536 samples of a channel or 4 096 heart intervals, a
 <code>demo</code> flag that is not a boolean, <code>demo_ingest</code> settings outside their ranges or outside a demonstration loop, or
 <code>ingest</code> inside one is answered with <code>{"type": "error", "msg": ...}</code>; the socket stays open.</p>
 <p>The server checks every <code>channel_bindings</code> entry before applying <code>attach_kuramoto</code>.
@@ -6403,6 +6404,7 @@ the names, so give a sensor the same <code>stream_id</code> each time.</p>
 <p>Real-time Entrainment Verification Scoring. The client streams EEG voltage samples; the server computes running EVS metrics (spectral power ratio, phase-locking value, temporal stability) and emits periodic snapshots.</p>
 <p>For the theory behind EVS, see <a href="../../theory/evs/">EVS — Entrainment Verification Score</a>.</p>
 <p>The voltages of <code>baseline_data</code> and <code>samples</code> are EEG readings, so both need the explicit <code>PUR-BIOMETRIC</code> choice (since 2026-11-21). Without it the socket answers <code>{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "&lt;reason&gt;"}</code> (carrying the <code>ProcessingGate</code> denial code: <code>missing_grant</code>, <code>withdrawn</code>, <code>expired</code>, <code>restricted</code>, or <code>objected</code>), drops the connection's scorer with every voltage it already holds, and stays open. Withdrawing the choice drops the scorer of every open <code>/ws/evs</code> socket of the account at once, so a following <code>baseline_finalize</code> or <code>stop</code> answers <code>not configured</code>.</p>
+<p>Every number of a frame has a range, and a frame outside it is answered with an error that names the field; see <a href="../evs/#websocket">the ranges</a>.</p>
 <h3 id="actions_3">Actions<a class="headerlink" href="#actions_3" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

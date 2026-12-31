@@ -678,6 +678,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Rust Extension (Optional)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#optional-onnx-models-and-cpu-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional ONNX Models and CPU Requirements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5390,6 +5407,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Rust Extension (Optional)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#optional-onnx-models-and-cpu-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional ONNX Models and CPU Requirements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5535,6 +5569,8 @@ maturin<span class="w"> </span>develop<span class="w">          </span><span cla
 maturin<span class="w"> </span>develop<span class="w"> </span>--release<span class="w">  </span><span class="c1"># Release build (LTO, optimised)</span>
 </code></pre></div>
 <p>The extension is imported automatically when available; the system degrades gracefully to NumPy-based fallbacks when it is not.</p>
+<h3 id="optional-onnx-models-and-cpu-requirements">Optional ONNX Models and CPU Requirements<a class="headerlink" href="#optional-onnx-models-and-cpu-requirements" title="Permanent link">&para;</a></h3>
+<p>Server-configured ONNX models (<code>FLUCTARA_GENERATIVE_MODEL_PATH</code> and <code>FLUCTARA_ARCANE_MODEL</code>) require a matching 64-character SHA-256 hex digest in <code>FLUCTARA_GENERATIVE_MODEL_SHA256</code> or <code>FLUCTARA_ARCANE_MODEL_SHA256</code>. Every model file is verified in memory before ONNX Runtime builds a single-threaded session; missing or mismatched digests fail closed without loading weights. On x86-64 hosts without AVX2 instructions, ONNX Runtime stays unavailable and both endpoints keep their documented unavailable or template fallback behaviour.</p>
 <h2 id="installing-from-release-wheels">Installing from release wheels<a class="headerlink" href="#installing-from-release-wheels" title="Permanent link">&para;</a></h2>
 <p>The <code>fluctara</code> application wheel provides the Python SDK and CLI. The
 <code>fluctara-python</code> wheel provides the compiled <code>fluctara_engine</code> module.</p>

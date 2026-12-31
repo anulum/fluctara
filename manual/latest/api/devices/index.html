@@ -6145,9 +6145,11 @@ runtime and validate the recording target before opening the outlet.</p>
 <h3 id="request-models">Request Models<a class="headerlink" href="#request-models" title="Permanent link">&para;</a></h3>
 <p>REST and WebSocket clients must send <code>allow_unqualified_device</code> as a JSON boolean
 when supplied. Both transports reject strings and numeric substitutes. Synthetic
-<code>hr_bpm</code> and <code>eeg_frequency_hz</code> accept positive finite JSON numbers. Omit them or
-send <code>null</code> to use the defaults. Invalid fields return HTTP 422 or a socket error
-before a driver starts.</p>
+<code>hr_bpm</code> accepts a JSON number above 0 and at most 300, and <code>eeg_frequency_hz</code> one
+above 0 and at most 128. Omit them or send <code>null</code> to use the defaults. Invalid
+fields return HTTP 422 or a socket error before a driver starts. An account runs at
+most 8 synthetic devices over REST and 8 over its sockets; one more is refused
+with HTTP 400 or a socket error until another one is disconnected.</p>
 <p><strong>ConnectRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"device_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"synthetic_eeg"</span><span class="p">,</span>
@@ -6312,8 +6314,8 @@ Earlier versions accepted any string as an access token, reported the provider a
 </tr>
 <tr>
 <td><code>/api/v2/terra</code></td>
-<td><code>POST /connect/simulated</code> creates a simulated Terra user owned by the caller; its data routes return generated values marked <code>simulated: true</code>. Each signed <code>auth</code> event establishes a connection and checks the incoming account's <code>PUR-BIOMETRIC</code> choice before storing the event. A change of owner removes previous events. Readings require an established connection and the owner's consent. A reading received before linking, with a conflicting account, or during a replacement that invalidates its consent check returns <code>retained: false</code>. Matching <code>deauth</code> and <code>access_revoked</code> events remove the connection and its readings. <code>GET /status</code> reports <code>simulated_only</code>.</td>
-<td><code>POST /connect/widget</code> answers 501 and returns no widget URL. Data routes for a user added by a real webhook answer 501, because nothing can read that user's data.</td>
+<td><code>POST /connect/simulated</code> creates a simulated Terra user owned by the caller; its data routes return generated values marked <code>simulated: true</code> for an inclusive date range of up to 90 days. Each signed <code>auth</code> event establishes a connection and checks the incoming account's <code>PUR-BIOMETRIC</code> choice before storing the event. A change of owner removes previous events. Readings require an established connection and the owner's consent. A reading received before linking, with a conflicting account, or during a replacement that invalidates its consent check returns <code>retained: false</code>. Matching <code>deauth</code> and <code>access_revoked</code> events remove the connection and its readings. <code>GET /status</code> reports <code>simulated_only</code>.</td>
+<td><code>POST /connect/widget</code> answers 501 and returns no widget URL. Data routes for a user added by a real webhook answer 501, because nothing can read that user's data. A date range spanning more than 90 days answers 400.</td>
 </tr>
 <tr>
 <td><code>/api/v2/emotibit</code></td>

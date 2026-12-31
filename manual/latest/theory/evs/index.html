@@ -5516,6 +5516,7 @@
 </tr>
 </tbody>
 </table>
+<p>The Python facade and the socket accept a window of 0.5–30 s, an interval of 100–60 000 ms and a threshold of 1–10 000 µV. The window may hold 131 072 samples and a baseline 600 s of signal.</p>
 <h2 id="spectrum-and-bands">Spectrum and bands<a class="headerlink" href="#spectrum-and-bands" title="Permanent link">&para;</a></h2>
 <p>Each window is Hann-windowed and transformed with one FFT; the power of a bin is <code>|X|² / n²</code>. No averaging across segments is applied (Welch's method exists in <code>fluctara-signal</code> as <code>welch_psd</code>, but the scorer does not use it).</p>
 <p>Two band models answer different questions.</p>

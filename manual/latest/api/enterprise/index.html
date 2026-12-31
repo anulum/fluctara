@@ -5899,13 +5899,13 @@ Fluctara — enterprise documentation
 <td>PATCH</td>
 <td><code>/{tenant_id}</code></td>
 <td><code>UpdateTenantRequest</code></td>
-<td>Update tenant properties. Accepts partial updates for name, plan, branding configuration, and custom domain. Returns 404 if the tenant is not found.</td>
+<td>Update tenant properties. Accepts partial updates for name, branding configuration, and custom domain. A <code>plan</code> is refused with 403. Returns 404 if the tenant is not found.</td>
 </tr>
 <tr>
 <td>DELETE</td>
 <td><code>/{tenant_id}</code></td>
 <td>---</td>
-<td>Delete a tenant and all associated data. Returns 404 if not found.</td>
+<td>Delete a tenant and all associated data; only an owner may (403 for an admin). Returns 404 if not found.</td>
 </tr>
 </tbody>
 </table>
@@ -5946,6 +5946,8 @@ Fluctara — enterprise documentation
 </tr>
 </tbody>
 </table>
+<p>The roles are <code>owner</code>, <code>admin</code> and <code>member</code>; another one is refused with 422. Owners and admins
+manage the members, but only an owner gives, changes or removes the role <code>owner</code> (403 for an admin).</p>
 <h3 id="usage-audit">Usage &amp; Audit<a class="headerlink" href="#usage-audit" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

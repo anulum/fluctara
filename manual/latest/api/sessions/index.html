@@ -5879,7 +5879,7 @@ They do not choose a protocol or change its frequency.</p>
 </tr>
 <tr>
 <td><code>tick</code></td>
-<td><code>data</code>: <code>eeg_channels</code> (list of channels, each a list of voltages; the first channel is scored), <code>hr_rr_ms</code> (one R-R interval), <code>cgm_readings</code> (list of <code>{value_mg_dl, timestamp, device}</code>); a <code>data</code> that is not an object answers an error frame</td>
+<td><code>data</code>: <code>eeg_channels</code> (list of channels, each a list of voltages; the first channel is scored), <code>hr_rr_ms</code> (one R-R interval), <code>cgm_readings</code> (list of <code>{value_mg_dl, timestamp, device}</code>); a <code>data</code> that is not an object answers an error frame, and so do more than 256 channels, more than 65 536 samples of a channel and a reading that is no finite number</td>
 <td><code>{"type": "tick_result", ...}</code> with the telemetry event for the tick, the summary when cooldown ends, or <code>{"type": "tick_result", "state": "idle"}</code> without a session. A tick with data needs the <code>PUR-BIOMETRIC</code> choice; without it the socket answers <code>{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "&lt;reason&gt;"}</code> (carrying the <code>ProcessingGate</code> denial code such as <code>missing_grant</code>, <code>withdrawn</code>, <code>expired</code>, <code>restricted</code>, or <code>objected</code>) and stays open.</td>
 </tr>
 </tbody>

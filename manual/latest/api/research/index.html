@@ -6883,6 +6883,8 @@ calibration or unrepresentable release returns 400.</p>
 <span class="w">  </span><span class="nt">"mechanism"</span><span class="p">:</span><span class="w"> </span><span class="s2">"laplace"</span>
 <span class="p">}</span>
 </code></pre></div>
+<p>A release takes at most 1 000 updates, and all of them together name at most
+1 000 different parameters; more is refused with HTTP 422.</p>
 <h2 id="bids-multimodal-export-and-validation-v190-eeg-v1111-multimodal">BIDS multimodal export and validation (v1.9.0 EEG / v1.11.1 multimodal)<a class="headerlink" href="#bids-multimodal-export-and-validation-v190-eeg-v1111-multimodal" title="Permanent link">&para;</a></h2>
 <p><code>POST /api/v2/research-export/export</code> with <code>format="bids"</code> exports pure EEG rows as a BIDS Specification v1.9.0 dataset, and <code>POST /api/v1/research/bids-export</code> exports structured multimodal BIDS v1.11.1 EEG, continuous physiological (<code>*_physio.tsv.gz</code>, <code>PhysioType: "generic"</code>), and eye-tracking (<code>*_recording-&lt;label&gt;_physio.tsv.gz</code>, <code>PhysioType: "eyetrack"</code>) datasets with Hierarchical Event Descriptors (HED v8.3.0) annotations as a deterministic ZIP archive. The code is split by responsibility:</p>
 <table>

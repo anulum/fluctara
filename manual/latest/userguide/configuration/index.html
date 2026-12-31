@@ -5499,7 +5499,12 @@ Fluctara — Configuration guide
 <tr>
 <td><code>FLUCTARA_SKYFIELD_EPHEMERIS</code></td>
 <td>unset</td>
-<td>Path to a JPL SPK planetary ephemeris (for example DE421). When the file exists, chart and realtime positions come from it through Skyfield; see <a href="../../api/cosmic-ephemeris/">COSMIC Ephemeris</a>.</td>
+<td>Path to a JPL SPK planetary ephemeris (for example DE440s). When the file exists, chart and realtime positions come from it through Skyfield; see <a href="../../api/cosmic-ephemeris/">COSMIC Ephemeris</a>.</td>
+</tr>
+<tr>
+<td><code>FLUCTARA_SKYFIELD_EPHEMERIS_SHA256</code></td>
+<td>unset</td>
+<td>SHA-256 that the file has to have. With another digest it does not serve, and the approximate model answers.</td>
 </tr>
 <tr>
 <td><code>FLUCTARA_SKYFIELD_CACHE</code></td>
@@ -5507,9 +5512,39 @@ Fluctara — Configuration guide
 <td>Directory searched for <code>de421.bsp</code> when <code>FLUCTARA_SKYFIELD_EPHEMERIS</code> is unset.</td>
 </tr>
 <tr>
+<td><code>FLUCTARA_STREAM_CACHE_DIR</code></td>
+<td><code>fluctara_stream_cache</code> in the temporary directory</td>
+<td>Directory of the rendered WAV files that <code>GET /api/v1/stream/audio</code> serves.</td>
+</tr>
+<tr>
+<td><code>FLUCTARA_STREAM_CACHE_MAX_BYTES</code></td>
+<td><code>8589934592</code> (8 GiB)</td>
+<td>Size of these files together. The ones that nobody asked for longest make room; when all are in use, a new stream answers <code>503</code>.</td>
+</tr>
+<tr>
 <td><code>FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD</code></td>
 <td>unset</td>
 <td><code>1</code> lets the first position request download <code>de421.bsp</code> (16.8 MB) from JPL into the configured location. Leave unset in production and provision the file at deploy time.</td>
+</tr>
+<tr>
+<td><code>FLUCTARA_GENERATIVE_MODEL_PATH</code></td>
+<td>unset</td>
+<td>Path to the server-selected ONNX soundscape model for <code>/api/v1/audio/generative</code>. When unset, generative requests answer <code>503</code>.</td>
+</tr>
+<tr>
+<td><code>FLUCTARA_GENERATIVE_MODEL_SHA256</code></td>
+<td>unset</td>
+<td>64-character hexadecimal SHA-256 digest that <code>FLUCTARA_GENERATIVE_MODEL_PATH</code> must match before ONNX Runtime loads it. Missing or mismatched digests log an error and answer <code>503</code>.</td>
+</tr>
+<tr>
+<td><code>FLUCTARA_ARCANE_MODEL</code></td>
+<td>unset</td>
+<td>Path to the optional local ONNX model for the coaching facade. When unset, the coach answers with deterministic templates.</td>
+</tr>
+<tr>
+<td><code>FLUCTARA_ARCANE_MODEL_SHA256</code></td>
+<td>unset</td>
+<td>64-character hexadecimal SHA-256 digest that <code>FLUCTARA_ARCANE_MODEL</code> must match before ONNX Runtime loads it. Missing or mismatched digests log an error and keep template replies.</td>
 </tr>
 <tr>
 <td><code>FLUCTARA_CORS_ORIGINS</code></td>

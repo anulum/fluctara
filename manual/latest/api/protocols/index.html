@@ -5866,7 +5866,7 @@ Fluctara — protocols documentation
 <td>POST</td>
 <td><code>/api/v2/breath-pacer/session/{session_id}/hrv</code></td>
 <td><code>{"rr_intervals": [ms, …]}</code></td>
-<td>Adds beats to the session's window; returns <code>coherence</code>, <code>coherence_avg</code> (last ten scores), <code>coherence_level</code> and <code>sample_count</code> (HRV updates so far).</td>
+<td>Adds beats (2 to 4 096 in a request) to the session's window; returns <code>coherence</code>, <code>coherence_avg</code> (last ten scores), <code>coherence_level</code> and <code>sample_count</code> (HRV updates so far).</td>
 </tr>
 <tr>
 <td>POST</td>

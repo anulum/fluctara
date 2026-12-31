@@ -5618,7 +5618,7 @@ undo earlier steps. An empty observation list leaves existing slots alone.</p>
 <td>POST</td>
 <td><code>/step</code></td>
 <td>Query params</td>
-<td>Advance the caller's active UPDE or compiled Kuramoto integrator by <code>n_steps</code> (<code>1..100000</code>, default 1) on the worker threadpool. Returns <code>snapshot</code> and derived <code>audio_mapping</code>.</td>
+<td>Advance the caller's active UPDE or compiled Kuramoto integrator by <code>n_steps</code> (<code>1..100000</code>, default 1; at most 10000 without the compiled engine) on the worker threadpool. Returns <code>snapshot</code> and derived <code>audio_mapping</code>.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5698,7 +5698,7 @@ undo earlier steps. An empty observation list leaves existing slots alone.</p>
 </tr>
 <tr>
 <td><code>step</code></td>
-<td><code>n_steps</code> (default 1), optional <code>include_topology</code> (bool, default false)</td>
+<td><code>n_steps</code> (<code>1..100000</code>, default 1), optional <code>include_topology</code> (bool, default false)</td>
 <td>Two frames: <code>{"type": "upde_snapshot" \| "compiled_snapshot", "data": {...}}</code> followed by <code>{"type": "audio_mapping", "data": {...}}</code> (plus an optional <code>{"type": "topology_snapshot", "data": {...}}</code> frame when <code>include_topology: true</code>).</td>
 </tr>
 <tr>
