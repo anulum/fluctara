@@ -13,8 +13,10 @@ from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 
+from fluctara.cosmic.ephemeris import EPHEMERIS_PATH_ENV, EPHEMERIS_SHA256_ENV
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.ephemeris_support import DE440S, ephemeris_settings
 
 
 def _client() -> TestClient:
@@ -31,6 +33,19 @@ def test_realtime_status_reports_provider() -> None:
     assert body["provider"] == "fluctara.cosmic.ephemeris"
     assert body["method"] in {"jpl_spk", "approximate"}
     assert (body["kernel"] != "") is (body["method"] == "jpl_spk")
+    assert (body["kernel_state"] == "in_use") is (body["method"] == "jpl_spk")
+
+
+def test_realtime_status_names_a_file_that_does_not_serve() -> None:
+    """The status tells an operator that the named file is not the one that answers."""
+    client, named = _client(), {EPHEMERIS_PATH_ENV: str(DE440S)}
+    with ephemeris_settings(**named):
+        serving = client.get("/api/v1/cgp/realtime/status").json()
+    with ephemeris_settings(**named, **{EPHEMERIS_SHA256_ENV: "0" * 64}):
+        refused = client.get("/api/v1/cgp/realtime/status").json()
+    names = ("method", "kernel", "kernel_state")
+    assert [serving[name] for name in names] == ["jpl_spk", DE440S.name, "in_use"]
+    assert [refused[name] for name in names] == ["approximate", "", "unusable"]
 
 
 def test_realtime_positions_contains_core_planets() -> None:

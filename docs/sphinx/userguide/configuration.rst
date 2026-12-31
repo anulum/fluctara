@@ -79,9 +79,13 @@ Environment Variables
        exports, subject mappings and authenticated chain heads.
    * - ``FLUCTARA_SKYFIELD_EPHEMERIS``
      - unset
-     - Path to a JPL SPK planetary ephemeris (for example DE421). When the file
+     - Path to a JPL SPK planetary ephemeris (for example DE440s). When the file
        exists, chart and realtime positions come from it through Skyfield; see
        :doc:`../api/cosmic-ephemeris`.
+   * - ``FLUCTARA_SKYFIELD_EPHEMERIS_SHA256``
+     - unset
+     - SHA-256 that the file has to have. With another digest it does not serve,
+       and the approximate model answers.
    * - ``FLUCTARA_SKYFIELD_CACHE``
      - ``~/.cgp_ephemeris``
      - Directory searched for ``de421.bsp`` when ``FLUCTARA_SKYFIELD_EPHEMERIS``

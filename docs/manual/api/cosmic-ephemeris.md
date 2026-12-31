@@ -20,7 +20,7 @@ Until 2026-09-14 the module took heliocentric mean longitudes for geocentric pos
 
 ## Sources
 
-**JPL development ephemeris.** When an SPK file is present, Skyfield observes the Sun, Moon and planets from the Earth with light time, aberration, gravitational deflection, precession and nutation. The file is found at `FLUCTARA_SKYFIELD_EPHEMERIS`, or as `de421.bsp` inside `FLUCTARA_SKYFIELD_CACHE` (default `~/.cgp_ephemeris`). Against JPL Horizons apparent longitudes sampled every 37 days over 1900–2052, DE421 through this path is within 1.2″ for the Sun and planets and 1.8″ for the Moon. DE421 covers 1899-07-29 to 2053-10-09. A request whose moments fall outside the file is answered entirely by the approximate model, so one response never mixes sources. The server downloads nothing while serving requests unless `FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD=1`.
+**JPL development ephemeris.** When an SPK file is present, Skyfield observes the Sun, Moon and planets from the Earth with light time, aberration, gravitational deflection, precession and nutation. The file is found at `FLUCTARA_SKYFIELD_EPHEMERIS`, or as `de421.bsp` inside `FLUCTARA_SKYFIELD_CACHE` (default `~/.cgp_ephemeris`). Against JPL Horizons apparent longitudes sampled every 37 days over 1900–2052, DE421 through this path is within 1.2″ for the Sun and planets and 1.8″ for the Moon, and DE440s within 0.6″ and 1.7″. DE421 covers 1899-07-29 to 2053-10-09, DE440s 1849-12-26 to 2150-01-22. After 2052 the difference grows because the rotation of the Earth can only be predicted: by 2149 it is 47″ for the Moon and at most 6.7″ for the others. DE430, DE440 and DE441 leave out the centre of Mars. The barycentre of Mars and its moons, a few centimetres away, stands in for it. A request whose moments fall outside the file is answered entirely by the approximate model, so one response never mixes sources. The server downloads nothing while serving requests unless `FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD=1`.
 
 **Approximate model.** Used without the file, or outside its coverage:
 
@@ -54,7 +54,7 @@ Chart payloads (`POST /api/v1/cosmic/chart`, `POST /api/v1/cgp/temporal/natal-ch
 {"source": "approximate", "kernel": "", "extrapolated_bodies": []}
 ```
 
-`source` is `jpl_spk` or `approximate`. `kernel` names the SPK file when one served the request. `extrapolated_bodies` lists every body served outside the span its model is validated for: Pluto and Chiron outside 1800–2200 (only Chiron when a JPL file is in use), and every body after AD 3000. `GET /api/v1/cgp/realtime/status` reports the source currently configured (`method`) and the kernel.
+`source` is `jpl_spk` or `approximate`. `kernel` names the SPK file when one served the request. `extrapolated_bodies` lists every body served outside the span its model is validated for: Pluto and Chiron outside 1800–2200 (only Chiron when a JPL file is in use), and every body after AD 3000. `GET /api/v1/cgp/realtime/status` reports the source currently configured (`method`), the kernel and its state (`kernel_state`).
 
 ## Derived results
 
@@ -184,7 +184,14 @@ contributions. The derived settings are exploratory.
 
 ## Operating the JPL file
 
-Production runs on the approximate model until an operator provisions the file. To provision it, download `https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de421.bsp` (16 788 480 bytes, SHA-256 `a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc` as fetched on 2026-09-14). Place it on the server and set `FLUCTARA_SKYFIELD_EPHEMERIS` to its path. A file that exists but cannot be opened is logged once per process, and the approximate model serves in its place.
+Without the file the approximate model serves. To provide it, download one of these files from `https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/`:
+
+| File | Size in bytes | SHA-256 | Fetched |
+|---|---|---|---|
+| `de440s.bsp` | 32 726 016 | `c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2` | 2026-12-31 |
+| `de421.bsp` | 16 788 480 | `a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc` | 2026-09-14 |
+
+Place it on the server outside `/home`, which the service cannot read. Set `FLUCTARA_SKYFIELD_EPHEMERIS` to its path and `FLUCTARA_SKYFIELD_EPHEMERIS_SHA256` to its digest. The server compares the digest once per process, when the first position is asked for. A file that is named and missing, that cannot be opened or that has another digest is logged once as an error, and the approximate model serves in its place. `GET /api/v1/cgp/realtime/status` then answers `kernel_state` `unusable`; it is `in_use` when the file serves and `absent` when none is installed.
 
 ## Python API
 

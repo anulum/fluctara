@@ -18,10 +18,11 @@ Two sources meet that contract.
 ``de421.bsp`` in ``FLUCTARA_SKYFIELD_CACHE``, default ``~/.cgp_ephemeris``), Skyfield observes the
 Sun, Moon and planets from the Earth with light time, aberration, light deflection, precession and
 nutation. Against JPL Horizons apparent longitudes sampled every 37 days over 1900–2052, DE421
-through this path agrees to within 1.2″ for the Sun and planets and 1.8″ for the Moon. DE421
-covers 1899-07-29 to 2053-10-09; a request outside the file's coverage is answered by the
-approximate model. The file is never downloaded while serving a request unless
-``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD=1``.
+through this path agrees to within 1.2″ for the Sun and planets and 1.8″ for the Moon, DE440s to
+within 0.6″ and 1.7″. DE421 covers 1899-07-29 to 2053-10-09 and DE440s 1849-12-26 to 2150-01-22,
+where the unknown future rotation of the Earth adds up to 47″ for the Moon by 2149. A request
+outside the file's coverage is answered by the approximate model. The file is never downloaded
+while serving a request unless ``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD=1``.
 
 **Approximate model.** Without the file, or outside its coverage:
 
@@ -52,6 +53,7 @@ the product is cultural tradition, not evidence-based science.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import logging
 import math
@@ -98,6 +100,7 @@ BODIES: tuple[str, ...] = (
 """Chart bodies in output order."""
 
 EPHEMERIS_PATH_ENV = "FLUCTARA_SKYFIELD_EPHEMERIS"
+EPHEMERIS_SHA256_ENV = "FLUCTARA_SKYFIELD_EPHEMERIS_SHA256"
 EPHEMERIS_CACHE_ENV = "FLUCTARA_SKYFIELD_CACHE"
 EPHEMERIS_DOWNLOAD_ENV = "FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD"
 DEFAULT_EPHEMERIS_CACHE = "~/.cgp_ephemeris"
@@ -130,6 +133,10 @@ _SPK_TARGETS: dict[str, str] = {
     "neptune": "neptune barycenter",
     "pluto": "pluto barycenter",
 }
+_SPK_BARYCENTRES: dict[str, str] = {"mars": "mars barycenter"}
+"""What stands in for a centre that a file leaves out, as DE430, DE440 and DE441 do for Mars.
+
+Its moons are so light that the two points lie a few centimetres apart."""
 SPK_BODIES: tuple[str, ...] = tuple(_SPK_TARGETS)
 """Bodies a JPL planetary file can serve; the others always come from the approximate model."""
 
@@ -638,7 +645,10 @@ class SpkEphemeris:
         self._closer = weakref.finalize(self, self._kernel.close)
         self._earth: Any = self._kernel["earth"]
         self._targets: dict[str, Any] = {
-            body: self._kernel[target] for body, target in _SPK_TARGETS.items()
+            body: self._kernel[
+                target if target in self._kernel else _SPK_BARYCENTRES.get(body, target)
+            ]
+            for body, target in _SPK_TARGETS.items()
         }
 
     def close(self) -> None:
@@ -727,25 +737,55 @@ def _download_spk(path: Path) -> None:
     loader.download(DEFAULT_EPHEMERIS_FILE, filename=path.name)
 
 
+def _check_digest(path: Path) -> None:
+    """Refuse a file whose SHA-256 is not the one that the operator configured."""
+    expected = os.getenv(EPHEMERIS_SHA256_ENV)
+    if not expected:
+        return
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != expected.strip().lower():
+        raise ValueError(f"its SHA-256 is {actual}, not the one in {EPHEMERIS_SHA256_ENV}")
+
+
 @cache
 def spk_ephemeris() -> SpkEphemeris | None:
     """Return the configured SPK ephemeris, opened once per process; ``None`` when unavailable.
 
-    A missing file is the normal state of a deployment without the ephemeris and is silent.
-    A file that exists but cannot be used, or a failed opt-in download, is logged once, because
-    that is a misconfiguration serving approximate positions. Tests reset the cache with
-    ``spk_ephemeris.cache_clear()``.
+    A deployment without the ephemeris is normal and silent. A file that is named and missing,
+    that cannot be used or has another digest than configured, and a failed opt-in download are
+    logged once, because approximate positions are then served by mistake; see
+    :func:`spk_file_state`. Tests reset the cache with ``spk_ephemeris.cache_clear()``.
     """
     path = configured_spk_path()
     try:
         if not path.is_file():
-            if os.getenv(EPHEMERIS_DOWNLOAD_ENV) != "1":
+            if os.getenv(EPHEMERIS_DOWNLOAD_ENV) == "1":
+                _download_spk(path)
+            elif not os.getenv(EPHEMERIS_PATH_ENV):
                 return None
-            _download_spk(path)
+        _check_digest(path)
         return SpkEphemeris(path)
     except (OSError, ValueError, KeyError) as exc:
-        logger.warning("JPL ephemeris at %s unusable, serving approximate positions: %s", path, exc)
+        logger.error("JPL ephemeris at %s unusable, serving approximate positions: %s", path, exc)
         return None
+
+
+class SpkFileState(StrEnum):
+    """What became of the JPL file in this process."""
+
+    IN_USE = "in_use"
+    ABSENT = "absent"
+    UNUSABLE = "unusable"
+
+
+def spk_file_state() -> SpkFileState:
+    """Tell a server without a JPL file from one whose file is named or present and not usable."""
+    if spk_ephemeris() is not None:
+        return SpkFileState.IN_USE
+    if os.getenv(EPHEMERIS_PATH_ENV) or configured_spk_path().is_file():
+        return SpkFileState.UNUSABLE
+    return SpkFileState.ABSENT
 
 
 def range_error() -> type[Exception]:

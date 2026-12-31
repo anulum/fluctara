@@ -498,8 +498,10 @@ async def cgp_realtime_status() -> dict[str, Any]:
 
     ``jpl_spk`` means a JPL development ephemeris file is open (named in ``kernel``); otherwise
     positions come from the approximate model documented in :mod:`fluctara.cosmic.ephemeris`.
+    ``kernel_state`` is ``unusable`` when the operator has configured a file that does not serve,
+    and ``absent`` when none is installed.
     """
-    from fluctara.cosmic.ephemeris import EphemerisSource, spk_ephemeris
+    from fluctara.cosmic.ephemeris import EphemerisSource, spk_ephemeris, spk_file_state
 
     ephemeris = spk_ephemeris()
     source = EphemerisSource.APPROXIMATE if ephemeris is None else EphemerisSource.JPL_SPK
@@ -507,6 +509,7 @@ async def cgp_realtime_status() -> dict[str, Any]:
         "provider": "fluctara.cosmic.ephemeris",
         "method": source.value,
         "kernel": "" if ephemeris is None else ephemeris.path.name,
+        "kernel_state": spk_file_state().value,
         "last_update": _now_utc().isoformat(),
     }
 
