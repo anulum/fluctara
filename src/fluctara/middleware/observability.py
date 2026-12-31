@@ -15,9 +15,8 @@ import time
 import uuid
 
 import structlog
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.datastructures import URL, Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = structlog.get_logger("fluctara.access")
 
@@ -56,56 +55,91 @@ def accept_traceparent(header: str | None) -> tuple[str, str]:
     return trace_id, f"00-{trace_id}-{span_id}-{flags}"
 
 
-class TraceparentMiddleware(BaseHTTPMiddleware):
+class TraceparentMiddleware:
     """Accept a W3C ``traceparent``, emit one, and put the trace id on log lines."""
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap the downstream application."""
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Bind the trace id for every log written while the request runs."""
-        trace_id, emitted = accept_traceparent(request.headers.get(TRACEPARENT_HEADER))
-        request.state.trace_id = trace_id
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        trace_id, emitted = accept_traceparent(Headers(scope=scope).get(TRACEPARENT_HEADER))
+        scope.setdefault("state", {})["trace_id"] = trace_id
+
+        async def traced_send(message: Message) -> None:
+            """Name the span of this request in the response."""
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)[TRACEPARENT_HEADER] = emitted
+            await send(message)
+
         structlog.contextvars.bind_contextvars(trace_id=trace_id)
         try:
-            response = await call_next(request)
-            response.headers[TRACEPARENT_HEADER] = emitted
-            return response
+            await self.app(scope, receive, traced_send)
         finally:
             structlog.contextvars.unbind_contextvars("trace_id")
 
 
-class RequestIDMiddleware(BaseHTTPMiddleware):
+class RequestIDMiddleware:
     """Propagate a request ID through the request and response."""
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap the downstream application."""
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Use the supplied request ID or generate one, then echo it in the response.
 
         Store the ID on request state before calling the downstream handler.
         """
-        rid = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex[:16]
-        request.state.request_id = rid
-        response: Response = await call_next(request)
-        response.headers[REQUEST_ID_HEADER] = rid
-        return response
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        rid = Headers(scope=scope).get(REQUEST_ID_HEADER) or uuid.uuid4().hex[:16]
+        scope.setdefault("state", {})["request_id"] = rid
+
+        async def identified_send(message: Message) -> None:
+            """Echo the request ID with the response headers."""
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = rid
+            await send(message)
+
+        await self.app(scope, receive, identified_send)
 
 
-class AccessLogMiddleware(BaseHTTPMiddleware):
-    """Log method, safe path, status and duration for completed requests."""
+class AccessLogMiddleware:
+    """Log method, safe path, status and duration of every answered request."""
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Log the completed HTTP response and its elapsed time.
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap the downstream application."""
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Log the response and the time that passed until its headers were ready.
 
         Include the request ID and redact bearer credentials carried in
         designated URL path segments before writing the log.
         """
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
         start = time.monotonic()
-        response: Response = await call_next(request)
-        elapsed_ms = (time.monotonic() - start) * 1000
-        rid = getattr(request.state, "request_id", "-")
-        logger.info(
-            "request",
-            method=request.method,
-            path=_safe_path(request.url.path),
-            status=response.status_code,
-            duration_ms=round(elapsed_ms, 1),
-            request_id=rid,
-        )
-        return response
+
+        async def logged_send(message: Message) -> None:
+            """Write one line when the response starts."""
+            if message["type"] == "http.response.start":
+                logger.info(
+                    "request",
+                    method=scope["method"],
+                    # The parsed address drops tabs and line breaks, which could forge a line.
+                    path=_safe_path(URL(scope=scope).path),
+                    status=message["status"],
+                    duration_ms=round((time.monotonic() - start) * 1000, 1),
+                    request_id=scope.get("state", {}).get("request_id", "-"),
+                )
+            await send(message)
+
+        await self.app(scope, receive, logged_send)

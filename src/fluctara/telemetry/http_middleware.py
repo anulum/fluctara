@@ -17,11 +17,9 @@ handler that raises is still counted as a ``500`` and gauges return to zero.
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
 from time import monotonic
 from typing import Any
 
-from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from fluctara.telemetry.metrics import MetricsRegistry
@@ -103,17 +101,14 @@ class MetricsMiddleware:
                 self._registry.dec_ws_connections(tracked_label)
 
 
-def _route_label(target: Request | MutableMapping[str, Any]) -> str:
+def _route_label(scope: Scope) -> str:
     """Return the matched route template, or a placeholder when unmatched.
 
-    Accepts either an ASGI ``scope`` mapping or a Starlette :class:`Request`
-    (used by :mod:`fluctara.telemetry.tracing`). Starlette populates
-    ``scope["endpoint"]`` and ``scope["path_params"]`` when a route matches: an
-    unmatched request is bucketed as ``<unmatched>``, and each path segment
-    equal to a captured value is replaced by ``{name}`` so per-request
+    Starlette populates ``scope["endpoint"]`` and ``scope["path_params"]`` when a
+    route matches: an unmatched request is bucketed as ``<unmatched>``, and each
+    path segment equal to a captured value is replaced by ``{name}`` so per-request
     identifiers collapse to one template.
     """
-    scope: MutableMapping[str, Any] = target.scope if isinstance(target, Request) else target
     if scope.get("endpoint") is None:
         return _UNMATCHED
     path = str(scope.get("path", ""))

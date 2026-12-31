@@ -19,9 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from fluctara.telemetry.http_middleware import _route_label
 
@@ -95,39 +93,49 @@ def get_tracer() -> Any:
     return trace.get_tracer(DEFAULT_SERVICE_NAME)
 
 
-class TracingMiddleware(BaseHTTPMiddleware):
+class TracingMiddleware:
     """Wrap each request in a span named by its route template."""
 
-    def __init__(self, app: Any, *, tracer: Any) -> None:
+    def __init__(self, app: ASGIApp, *, tracer: Any) -> None:
         """Bind the ASGI application and the OpenTelemetry tracer.
 
         Parameters
         ----------
-        app : Any
-            Application that owns the render stores and workers.
+        app : ASGIApp
+            The downstream application.
         tracer : Any
             The OpenTelemetry tracer to open spans on.
         """
-        super().__init__(app)
+        self.app = app
         self._tracer = tracer
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Open a span for the request and tag it with method, route and status.
 
         The span is created before routing (so it wraps the whole request), then
         renamed to include the route template once routing has resolved it — the
-        matched route is not on the scope until ``call_next`` has run. Unhandled
+        matched route is not on the scope until the application has run. Unhandled
         exceptions still receive the matched route template and status ``500``.
         """
-        with self._tracer.start_as_current_span(request.method) as span:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = scope["method"]
+        with self._tracer.start_as_current_span(method) as span:
             status_code = 500
+
+            async def observed_send(message: Message) -> None:
+                """Remember the status of the response."""
+                nonlocal status_code
+                if message["type"] == "http.response.start":
+                    status_code = message["status"]
+                await send(message)
+
             try:
-                response = await call_next(request)
-                status_code = response.status_code
-                return response
+                await self.app(scope, receive, observed_send)
             finally:
-                route = _route_label(request)
-                span.update_name(f"{request.method} {route}")
-                span.set_attribute("http.request.method", request.method)
+                route = _route_label(scope)
+                span.update_name(f"{method} {route}")
+                span.set_attribute("http.request.method", method)
                 span.set_attribute("http.route", route)
                 span.set_attribute("http.response.status_code", status_code)

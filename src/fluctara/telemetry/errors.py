@@ -75,8 +75,8 @@ def allowlisted_sentry_event(event: dict[str, Any], hint: dict[str, Any]) -> dic
     if isinstance(exception, dict):
         values = exception.get("values")
         if isinstance(values, list):
-            # Sentry lists chained exceptions oldest first. A route error is
-            # wrapped in ExceptionGroup by BaseHTTPMiddleware; the last value
+            # Sentry lists chained exceptions oldest first. A task group
+            # can wrap a route error in an ExceptionGroup; the last value
             # that is not that wrapper is the one the route raised.
             for item in values:
                 if not isinstance(item, dict):

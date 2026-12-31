@@ -11,3 +11,43 @@
 # a base class that a class no longer has as "module.Class(package.Base)".
 # tools/check_python_api.py refuses every other removal. The release that ships the removals
 # empties the list.
+
+[[removed]]
+name = "fluctara.middleware.observability.TraceparentMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.observability.TraceparentMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.middleware.observability.RequestIDMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.observability.RequestIDMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.middleware.observability.AccessLogMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.observability.AccessLogMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.middleware.security_headers.SecurityHeadersMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.security_headers.SecurityHeadersMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.telemetry.tracing.TracingMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.telemetry.tracing.TracingMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."

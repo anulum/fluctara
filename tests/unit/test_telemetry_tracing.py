@@ -199,6 +199,13 @@ class TestMiddleware:
         spans = exporter.get_finished_spans()
         assert any(s.name == "GET /item/{item_id}" for s in spans)
 
+    def test_the_start_of_the_server_opens_no_span(self) -> None:
+        """Only HTTP requests are traced; start-up and shutdown pass untouched."""
+        client, exporter = self._client_and_exporter()
+        with client:
+            assert client.get("/ok").status_code == 200
+        assert [span.name for span in exporter.get_finished_spans()] == ["GET /ok"]
+
     def test_get_tracer_returns_a_tracer(self) -> None:
         """``get_tracer()`` returns a tracer exposing ``start_as_current_span``."""
         tracer = get_tracer()

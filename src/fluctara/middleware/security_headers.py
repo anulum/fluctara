@@ -9,11 +9,8 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -52,31 +49,37 @@ _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 PAGE_HEADERS = {**SECURITY_HEADERS, HSTS_HEADER: HSTS_VALUE, CSP_HEADER: CSP_DEFAULT}
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+class SecurityHeadersMiddleware:
     """Inject security headers into every response."""
 
-    def __init__(self, app: Any, *, enable_hsts: bool = True, csp: str | None = None) -> None:
+    def __init__(self, app: ASGIApp, *, enable_hsts: bool = True, csp: str | None = None) -> None:
         """Configure response policies, optional HSTS and the default CSP."""
-        super().__init__(app)
+        self.app = app
         self._enable_hsts = enable_hsts
         self._csp = csp or CSP_DEFAULT
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Apply security headers to the response returned by the downstream handler.
 
         Preserve a route's explicit referrer policy and use the
         documentation CSP on the interactive API documentation routes.
         """
-        response: Response = await call_next(request)
-        for name, value in SECURITY_HEADERS.items():
-            if name == "Referrer-Policy" and name in response.headers:
-                continue
-            response.headers[name] = value
-        if self._enable_hsts:
-            response.headers[HSTS_HEADER] = HSTS_VALUE
-        # Relax CSP for Swagger/ReDoc so CDN scripts load.
-        if any(request.scope["path"].startswith(p) for p in _DOCS_PATHS):
-            response.headers[CSP_HEADER] = CSP_DOCS
-        else:
-            response.headers[CSP_HEADER] = self._csp
-        return response
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        # Relax CSP for Swagger/ReDoc so CDN scripts load. The router matches this same path.
+        csp = CSP_DOCS if scope["path"].startswith(_DOCS_PATHS) else self._csp
+
+        async def protected_send(message: Message) -> None:
+            """Set the headers before the response leaves."""
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    if name != "Referrer-Policy" or name not in headers:
+                        headers[name] = value
+                if self._enable_hsts:
+                    headers[HSTS_HEADER] = HSTS_VALUE
+                headers[CSP_HEADER] = csp
+            await send(message)
+
+        await self.app(scope, receive, protected_send)
