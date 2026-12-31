@@ -16,7 +16,8 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -28,6 +29,7 @@ from bs4.element import NavigableString, Tag
 from bs4.formatter import HTMLFormatter
 from PIL import Image
 
+from tools.public_atlas_addresses import ATLAS_VALUES, atlas_edits
 from tools.public_seo_site import INDEX_ROBOTS, NOINDEX_PAGES, NOINDEX_ROBOTS, VERIFICATION_FILE
 from tools.public_share_cards import attach_card, card_path
 from tools.public_site_gate import SiteParser, validate_csp_declarations
@@ -48,6 +50,7 @@ SKIP_TAGS = {"script", "style", "code", "pre", "kbd", "svg", "math"}
 TEXT_ATTRS = (
     "alt",
     "aria-label",
+    "aria-valuetext",
     "title",
     "placeholder",
     "data-preview-title",
@@ -132,9 +135,25 @@ def protected(offers: Path) -> re.Pattern[str]:
     )
 
 
+# Short interface labels that need a different word order around a name.
+# They are translated as a unit and the name is checked before rendering.
+WHOLE_LABELS = {
+    "Open Fluctara App",
+    "Founder ORCID ↗",
+    "Recommend Fluctara",
+    "Ways to use Fluctara",
+    "Pricing — Ready-Made Fluctara Programmes",
+    "Building on Fluctara",
+    "Return to the Fluctara landing page",
+    "Who publishes Fluctara",
+    "Fluctara home",
+    "Fluctara Updates",
+}
+
+
 def pieces(text: str, terms: re.Pattern[str]) -> list[str]:
     """Split source text into alternating editable and protected segments."""
-    return terms.split(text)
+    return [text] if text.strip() in WHOLE_LABELS else terms.split(text)
 
 
 def slots(soup: BeautifulSoup) -> Iterator[tuple[Tag | NavigableString, str | None, str]]:
@@ -191,6 +210,7 @@ def source_receipt(site: Path, pages: dict[str, Path], terms_path: Path, runtime
             ("runtime", runtime_path),
             ("phase-plans", terms_path.with_name("offer_phase_plans.json")),
             ("assembler", Path(__file__)),
+            ("atlas-titles", Path(__file__).with_name("public_atlas_addresses.py")),
             ("share-cards", Path(__file__).with_name("public_share_cards.py")),
         ]
     ):
@@ -236,6 +256,8 @@ def translated(text: str, translations: dict[str, str], terms: re.Pattern[str]) 
             target = translations.get(key, "")
             if not target.strip():
                 raise ValueError(f"Missing translation: {key[:100]}")
+            if key in WHOLE_LABELS and terms.findall(target) != terms.findall(key):
+                raise ValueError(f"Changed protected name: {key}")
             expected_numbers = numbers(key)
             if (
                 expected_numbers
@@ -252,6 +274,9 @@ def translated(text: str, translations: dict[str, str], terms: re.Pattern[str]) 
                     raise ValueError(f"Lost identifier: {token}")
             if "▁" in target or "@@ " in target:
                 raise ValueError(f"Tokenizer residue in translation: {key[:100]}")
+            # Removing an English possessive can leave two words joined at the brand.
+            if index and piece.startswith("'s ") and re.match(r"[A-Za-zÀ-žА-Яа-яЁё]", target):
+                result.append(" ")
             result.append(piece.replace(key, target, 1))
     return "".join(result)
 
@@ -358,6 +383,8 @@ def translate_page(
     if doc.html is None:
         raise ValueError("Missing HTML element")
     doc.html["lang"] = lang
+    for section in doc.select('section[lang="en"]:not([translate="no"])'):
+        section["lang"] = lang
     for node in doc.select("[href], [src]"):
         for attr in ("href", "src"):
             if node.has_attr(attr):
@@ -381,6 +408,8 @@ def translate_page(
         }[lang]
     for tag in doc.select("[data-share-url]"):
         tag["data-share-url"] = canonical
+        for field in tag.select("input[readonly]"):
+            field["value"] = canonical
         for link in tag.select('a[href^="mailto:?"]'):
             from urllib.parse import quote
 
@@ -438,39 +467,22 @@ def disable_review_actions(doc: BeautifulSoup) -> None:
         policy["content"] = "; ".join([*directives, "form-action 'none'"])
 
 
-# Only these expressions supply numbers to localised labels. Catalogues supply
-# text and placeholder order, never JavaScript operands.
-COUNTER_VALUES = {
-    "main.js": {"visible": "visible", "total": "evidenceCards.length"},
-    "sensory-map.js": {
-        "visible": "shown",
-        "total": "snapshot.interfaces.length",
-        "count": "count",
-        "routes": "total",
+# Catalogues supply text and placeholder order. Only these script expressions
+# may supply the matching values.
+RUNTIME_VALUES = {
+    "main.js": {
+        "visible": "visible",
+        "total": "evidenceCards.length",
+        "value": "coherence.toFixed(2)",
+        "level": "label.toLowerCase()",
     },
-    "sensory-guide.js": {
-        "visible": "Math.min(filtered.length, state.limit)",
-        "total": "filtered.length",
-        "remaining": "remaining",
-        "devices": "directory.length",
-        "sites": "snapshot.interfaces.length",
-        "available": "goal.recommended.length",
-        "planned": "goal.planned.length",
-    },
-    "sensory-ecosystem.js": {
-        "visible": "visible.length",
-        "total": "filtered.length",
-        "remaining": "remaining",
-        "all": "counts.total_manufacturers",
-        "sensing": "counts.sensing_modalities",
-        "actuation": "counts.actuation_modalities",
-    },
+    **ATLAS_VALUES,
 }
 
 
 def runtime_label(filename: str, source: str, target: str) -> str:
-    """Quote a translated label and bind its counters in the owning script."""
-    bindings = COUNTER_VALUES.get(filename, {})
+    """Quote a translated label and bind its values in the owning script."""
+    bindings = RUNTIME_VALUES.get(filename, {})
     names = re.findall(r"\{([a-z]+)\}", source)
     fields = re.findall(r"\{([^{}]*)\}", target)
     if sorted(names) != sorted(fields) or not set(names).issubset(bindings):
@@ -496,24 +508,21 @@ def compile_runtime(
     site: Path,
     out: Path,
     runtime: dict[str, dict[str, str]],
-    translations: dict[str, str],
-    terms: re.Pattern[str],
+    translate: Callable[[str], str],
 ) -> None:
-    """Write translated browser scripts using the reviewed runtime string manifest."""
+    """Write each script once with local labels, shared imports and links to its edition."""
     (out / "js").mkdir(parents=True, exist_ok=True)
+    lang = out.name
     for filename, expressions in runtime.items():
-        script = (site / "js" / filename).read_text()
+        script = (site / "js" / filename).read_text(encoding="utf-8")
+        atlas, constants = atlas_edits(site, filename, lang, translate)
         replacements = {
-            expression: runtime_label(filename, source, translated(source, translations, terms))
+            expression: runtime_label(filename, source, translate(source))
             for expression, source in expressions.items()
         }
-        if filename == "sensory-anatomy.js":
-            # SVG links resolve relative to the page, one level deeper in an edition.
-            for fragment in ("", "#posterior"):
-                path = f"assets/sensory-relief.svg{fragment}"
-                replacements[f"'../{path}'"] = json.dumps(f"/{path}")
-        script = rewrite_runtime(filename, script, replacements)
-        (out / "js" / filename).write_text(script, encoding="utf-8")
+        replacements.update(atlas)
+        output = rewrite_runtime(filename, script, replacements) + constants
+        (out / "js" / filename).write_text(output, encoding="utf-8")
 
 
 def verify_artifact(
@@ -622,7 +631,9 @@ def assemble(site: Path, catalogues: Path, offers: Path, out: Path, *, draft: bo
         stage = Path(tmp) / "site"
         shutil.copytree(site, stage)
         for lang, values in tables.items():
-            compile_runtime(site, stage / lang, runtime, values, terms)
+            compile_runtime(
+                site, stage / lang, runtime, partial(translated, translations=values, terms=terms)
+            )
         for route, path in pages.items():
             source = (site / path).read_text()
             for lang in ["", *selected]:

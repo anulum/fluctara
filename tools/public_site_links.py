@@ -14,7 +14,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from tools.public_atlas_addresses import has_fragment, view_patterns
+from tools.public_atlas_addresses import FOLDER, has_fragment, view_patterns
+from tools.public_locale_site import LANGUAGES
 from tools.public_seo_site import BASE_URL, VERIFICATION_FILE
 
 # The releases publish the versioned manual here, beside the site, and the address leads to the
@@ -22,9 +23,35 @@ from tools.public_seo_site import BASE_URL, VERIFICATION_FILE
 RELEASED_MANUAL = "/manual/"
 
 
+def _edition_source(site: Path, page: Path, doc: BeautifulSoup) -> Path | None:
+    """Match an edition of an atlas only when it loads its viewer and data in order."""
+    parts = page.relative_to(site).parts
+    if len(parts) != 3:
+        return None
+    lang, folder, name = parts
+    if lang not in LANGUAGES or doc.html is None or doc.html.get("lang") != lang:
+        return None
+    handlers = {
+        (FOLDER, "body.html"): ["/js/atlas-body-sections.js", "/js/atlas-body.js"],
+        (FOLDER, "conditions.html"): ["/js/atlas-conditions.js"],
+        (FOLDER, "index.html"): ["/js/atlas-index.js"],
+        ("sensory", "index.html"): ["/js/sensory-data.js", f"/{lang}/js/sensory-map.js"],
+    }
+    expected = handlers.get((folder, name))
+    if not expected:
+        return None
+    loaded = [
+        tag["src"]
+        for tag in doc.select("script[src][defer]:not([async]):not([type])")
+        if tag["src"] in expected
+    ]
+    return site / folder / name if loaded == expected else None
+
+
 def check_links(site: Path) -> tuple[int, int]:
     """Resolve local references and require a navigation path to every canonical page."""
     site = site.resolve(strict=True)
+    views = view_patterns(site)
     anchors = {}
     references = []
     navigation: dict[Path, set[Path]] = defaultdict(set)
@@ -37,6 +64,9 @@ def check_links(site: Path) -> tuple[int, int]:
         if path.name == "index.html":
             route = route.removesuffix("index.html")
         doc = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        source = _edition_source(site, path, doc)
+        if source is not None and source in views:
+            views[path] = views[source]
         anchors[path] = {str(tag["id"]) for tag in doc.select("[id]")}
         if doc.select_one('link[rel~="canonical"]'):
             indexable.add(path)
@@ -50,7 +80,6 @@ def check_links(site: Path) -> tuple[int, int]:
                         and url.hostname == urlsplit(BASE_URL).hostname
                     ):
                         references.append((path, url, element.name == "a"))
-    views = view_patterns(site)
     errors = set()
     for source, url, link in references:
         if url.path == RELEASED_MANUAL:

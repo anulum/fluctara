@@ -97,6 +97,112 @@ class LanguagePublicationTest(unittest.TestCase):
                     for name in identifiers.findall(source):
                         self.assertIn(name, rendered, msg=source)
 
+    def test_all_public_pages_have_translations_in_each_draft(self) -> None:
+        """A new English route must not silently break all nine review builds."""
+        origin = ROOT / "docs/site"
+        terms = protected(self.offers)
+        required = strings(origin, routes(origin), terms)
+        self.assertIn("Illustrative coherence 0.15, low", required)
+        self.assertIn("Open Fluctara App", required)
+        for code in LANGUAGES:
+            with self.subTest(language=code):
+                table = read_json(self.tables / f"{code}.json")
+                self.assertEqual(required - table.keys(), set())
+
+    def test_phrases_preserve_names_and_allow_a_different_word_order(self) -> None:
+        """Keep names intact when a translated verb follows the programme or publisher."""
+        self.approve("de", "sk", "ja")
+        assemble(self.site, self.tables, self.offers, self.out)
+        for lang, label in (
+            ("de", "Fluctara-App öffnen"),
+            ("sk", "Otvoriť aplikáciu Fluctara"),
+            ("ja", "Fluctara アプリを開く"),
+        ):
+            with self.subTest(language=lang):
+                doc = BeautifulSoup((self.out / lang / "index.html").read_text(), "html.parser")
+                self.assertIn(label, one(doc, "#enter .app-primary-action").get_text())
+                table = read_json(self.tables / f"{lang}.json")
+                self.assertIn(table["Founder ORCID ↗"], doc.get_text())
+                share = one(doc, "[data-share-url]")
+                expected = f"https://fluctara.com/{lang}/"
+                self.assertEqual(share["data-share-url"], expected)
+                self.assertEqual(one(share, "input[readonly]")["value"], expected)
+                slider = one(doc, "#coherence-slider")
+                self.assertEqual(
+                    slider["aria-valuetext"], table["Illustrative coherence 0.15, low"]
+                )
+                main = (self.out / lang / "js/main.js").read_text()
+                self.assertIn(table["Illustrative coherence"], main)
+                self.assertNotIn("'Illustrative coherence '", main)
+                self.assertIn("coherence.toFixed(2)", main)
+
+        path = self.tables / "sk.json"
+        table = read_json(path)
+        for wrong in ("Otvoriť aplikáciu", "Fluctara Fluctara"):
+            table["Open Fluctara App"] = wrong
+            path.write_text(json.dumps(table))
+            self.approve("sk")
+            with self.assertRaisesRegex(ValueError, "protected name"):
+                assemble(self.site, self.tables, self.offers, self.out.with_name(wrong))
+
+    def test_genitive_markers_do_not_join_the_brand_to_the_next_word(self) -> None:
+        """A translated predicate after the brand may need a space or a Japanese particle."""
+        terms = protected(self.offers)
+        prose = (ROOT / "docs/site/developers/index.html").read_text()
+        document = BeautifulSoup(prose, "html.parser")
+        description = str(one(document, 'meta[name="description"]')["content"])
+        self.assertIn("Fluctara's programmable", description)
+        for lang, start in (
+            ("de", "Fluctara bietet"),
+            ("sk", "Fluctara ponúka"),
+            ("ru", "Fluctara предоставляет"),
+            ("ja", "Fluctaraの"),
+            ("zh-Hans", "Fluctara的"),
+        ):
+            with self.subTest(lang=lang):
+                table = read_json(self.tables / f"{lang}.json")
+                self.assertTrue(translated(description, table, terms).startswith(start))
+
+    def test_statistics_status_uses_the_edition_script(self) -> None:
+        """Both states of the live reader use the chosen language and the same endpoint."""
+        page = self.add_page("/statistics/", ROOT / "docs/site/statistics/index.html")
+        self.approve("sk")
+        assemble(self.site, self.tables, self.offers, self.out)
+        view = self.out / "sk" / page.relative_to(self.site)
+        one(BeautifulSoup(view.read_text(), "html.parser"), 'script[src="/sk/js/statistics.js"]')
+        reader = (self.out / "sk/js/statistics.js").read_text()
+        self.assertIn("https://app.fluctara.com/api/v1/public/statistics", reader)
+        self.assertIn("Denný stav (UTC)", reader)
+        self.assertIn("Štatistiky nie sú dostupné", reader)
+
+    def test_translated_atlas_sections_use_the_edition_language(self) -> None:
+        """Do not ask screen readers to pronounce translated controls as English."""
+        atlas = Path("human-holonomic-atlas")
+        (self.site / atlas).mkdir()
+        sections = {"body.html": "whole", "conditions.html": "conditions"}
+        for page in sections:
+            copy2(ROOT / "docs/site" / atlas / page, self.site / atlas)
+        assemble(self.site, self.tables, self.offers, self.out, draft=True)
+        for page, section in sections.items():
+            for code in ("", *LANGUAGES):
+                with self.subTest(page=page, language=code):
+                    path = self.out / code / atlas / page
+                    doc = BeautifulSoup(path.read_text(), "html.parser")
+                    self.assertEqual(one(doc, f"section#{section}")["lang"], code or "en")
+                    notice = one(doc, 'nav[lang="en"] span[translate="no"]')
+                    self.assertIn("English is the default", notice.get_text())
+
+    def test_ambiguous_labels_cannot_select_a_different_organ(self) -> None:
+        """The depth picker can only resolve titles unique in the active reference."""
+        path = self.tables / "sk.json"
+        table = read_json(path)
+        table["Trachea and bronchi"] = table["Heart"]
+        path.write_text(json.dumps(table))
+        self.approve("sk")
+        with self.assertRaisesRegex(ValueError, "Ambiguous anatomy label"):
+            assemble(self.site, self.tables, self.offers, self.out)
+        self.assertFalse(self.out.exists())
+
     def test_draft_device_names_and_terminal_commands_remain_usable(self) -> None:
         """Keep model labels identifiable and the developer page commands copyable."""
         terms = protected(self.offers)
@@ -118,16 +224,9 @@ class LanguagePublicationTest(unittest.TestCase):
     def test_sensory_edition_loads_its_counters_and_the_shared_relief(self) -> None:
         """Keep the real atlas script list, including the shared untranslated data scripts."""
         origin = ROOT / "docs/site"
-        source = BeautifulSoup((origin / "sensory/index.html").read_text(), "html.parser")
         (self.site / "assets").mkdir()
         copy2(origin / "assets/sensory-relief.svg", self.site / "assets")
-        page = self.add_page("/sensory/", self.site / "index.html")
-        doc = BeautifulSoup(page.read_text(), "html.parser")
-        one(doc, 'link[rel="canonical"]')["href"] = "https://fluctara.com/sensory/"
-        # Isolate the atlas script declarations from separately reviewed catalogue prose.
-        for script in source.select('script[src*="/sensory-"]'):
-            one(doc, "head").append(script)
-        page.write_text(doc.decode(formatter=PAGE_FORMAT))
+        self.add_page("/sensory/", origin / "sensory/index.html")
         assemble(self.site, self.tables, self.offers, self.out, draft=True)
         for code in LANGUAGES:
             with self.subTest(language=code):
@@ -144,6 +243,35 @@ class LanguagePublicationTest(unittest.TestCase):
                 self.assertNotIn("../assets/sensory-relief.svg", anatomy)
                 self.assertIn("/assets/sensory-relief.svg#posterior", anatomy)
                 self.assertIn("/assets/sensory-relief.svg", anatomy)
+                folder = self.out / code / "js"
+                table = read_json(self.tables / f"{code}.json")
+                self.assertIn(
+                    f"/{code}/sensory/devices/#site-", (folder / "sensory-map.js").read_text()
+                )
+                volume = (folder / "sensory-volume.js").read_text()
+                thorax = (folder / "sensory-thorax.js").read_text()
+                scan = (folder / "sensory-scan.js").read_text()
+                self.assertIn(table["Reference anatomy"], volume)
+                self.assertIn(table["Load calibration"], scan)
+                self.assertIn(table["Trachea and bronchi"], thorax)
+                self.assertNotIn('[aria-label="Reference anatomy"]', thorax)
+                self.assertIn(f"/{code}/human-holonomic-atlas/body.html#structure/", thorax)
+                self.assertIn(f"/{code}/human-holonomic-atlas/body.html#hra1/", volume)
+                self.assertIn(f"/{code}/human-holonomic-atlas/review.html", volume)
+                imports = set()
+                for importer in ("map", "volume", "thorax"):
+                    script = (folder / f"sensory-{importer}.js").read_text()
+                    for url in re.findall(r"""(?:from |import\()['"]([^'"]+\.js)['"]""", script):
+                        target = self.out / url.lstrip("/") if url.startswith("/") else folder / url
+                        self.assertTrue(target.is_file(), url)
+                        imports.add(target.relative_to(self.out).as_posix())
+                self.assertIn(f"{code}/js/sensory-volume.js", imports)
+                self.assertIn(f"{code}/js/sensory-thorax.js", imports)
+                self.assertIn(f"{code}/js/sensory-scan.js", imports)
+                self.assertIn("js/sensory-density.js", imports)
+                self.assertIn("js/sensory-surface.js", imports)
+                self.assertIn("js/sensory-female-data.js", imports)
+                self.assertFalse(list(folder.glob("sensory-*-data.js")))
         relief = Path("assets/sensory-relief.svg")
         self.assertEqual((self.out / relief).read_bytes(), (origin / relief).read_bytes())
         for name in ("map", "guide", "ecosystem", "anatomy"):
