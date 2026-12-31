@@ -513,7 +513,7 @@ A query parameter cannot select another account.
    * - ``/api/v2/terra``
      - ``POST /connect/simulated`` creates a simulated Terra user owned by the
        caller; its data routes return generated values marked
-       ``simulated: true``. Each signed ``auth`` event establishes a connection and checks the incoming
+       ``simulated: true`` for an inclusive date range of up to 90 days. Each signed ``auth`` event establishes a connection and checks the incoming
        account's ``PUR-BIOMETRIC`` choice before storing the event.
        A change of owner removes previous events.
        Readings require an established connection and the owner's consent.
@@ -523,7 +523,8 @@ A query parameter cannot select another account.
        ``GET /status`` reports ``simulated_only``.
      - ``POST /connect/widget`` answers 501 and returns no widget URL. Data
        routes for a user added by a real webhook answer 501, because nothing
-       can read that user's data.
+       can read that user's data. A date range spanning more than 90 days
+       answers 400.
    * - ``/api/v2/emotibit``
      - A simulated EmotiBit only (``POST /connect/simulated``); snapshots and
        signal views are generated, and ``GET /discover`` lists it with

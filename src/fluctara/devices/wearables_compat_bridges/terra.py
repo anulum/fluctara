@@ -56,6 +56,9 @@ from fluctara.webhooks.replay_store import (
 # Five minutes is the tolerance Terra's own help centre calls sensible.
 TERRA_SIGNATURE_TOLERANCE_S = 300
 
+MAX_TERRA_DATE_SPAN_DAYS = 90
+"""Most calendar days that one simulated Terra data query may span, inclusive."""
+
 
 def reset_terra_replay_cache() -> None:
     """Drop remembered Terra deliveries. Tests use this between cases."""
@@ -425,13 +428,16 @@ class TerraBridge(TerraConnections):
         return user
 
     def _dates(self, start_date: date, end_date: date | None) -> list[date]:
-        """Return every day from ``start_date`` to ``end_date`` inclusive, or the one day."""
+        """Return every day from ``start_date`` to ``end_date`` inclusive, up to 90 days."""
         end = end_date or start_date
         if end < start_date:
             raise RequestRefusal("end_date must be on or after start_date")
-        return [
-            start_date + timedelta(days=offset) for offset in range((end - start_date).days + 1)
-        ]
+        span_days = (end - start_date).days + 1
+        if span_days > MAX_TERRA_DATE_SPAN_DAYS:
+            raise RequestRefusal(
+                f"Terra date range may span at most {MAX_TERRA_DATE_SPAN_DAYS} days"
+            )
+        return [start_date + timedelta(days=offset) for offset in range(span_days)]
 
     def _identity(self, terra_user: TerraUserRecord) -> str:
         """Return what simulated values are seeded from: the owner, else the Terra user id."""

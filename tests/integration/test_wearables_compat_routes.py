@@ -22,9 +22,11 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.wearablescompat.terra import terra_router
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 from tests.account_clock import server_zone_on_another_day
@@ -400,6 +402,41 @@ def test_terra_routes_support_widget_connections_data_and_webhooks(
     disconnected = client.delete("/api/v2/terra/users/terra_webhook_user")
     assert disconnected.status_code == 200
     assert disconnected.json()["status"] == "disconnected"
+
+
+def test_terra_data_routes_limit_date_range_to_ninety_days(client: TestClient) -> None:
+    """Every Terra data route accepts 90 inclusive days and refuses 91 days with 400."""
+    connected = client.post("/api/v2/terra/connect/simulated", json={"provider": "GARMIN"})
+    assert connected.status_code == 200
+    terra_user_id = connected.json()["user"]["user_id"]
+
+    ninety = client.get(
+        "/api/v2/terra/data/sleep",
+        params={
+            "user_id": terra_user_id,
+            "start_date": "2026-01-01",
+            "end_date": "2026-03-31",
+        },
+    )
+    assert ninety.status_code == 200
+    assert ninety.json()["count"] == 90
+
+    routes = [route.path for route in terra_router.routes if isinstance(route, APIRoute)]
+    data_routes = [path for path in routes if "/data/" in path]
+    assert len(data_routes) == 6
+    for path in data_routes:
+        over = client.get(
+            path,
+            params={
+                "user_id": terra_user_id,
+                "start_date": "2026-01-01",
+                "end_date": "2026-04-01",
+            },
+        )
+        assert (over.status_code, over.json()) == (
+            400,
+            {"detail": "Terra date range may span at most 90 days"},
+        )
 
 
 def test_huawei_routes_support_simulated_connection_and_data_queries(client: TestClient) -> None:
