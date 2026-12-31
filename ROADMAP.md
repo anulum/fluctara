@@ -151,6 +151,14 @@ A sensory atlas, privacy and verification release:
 - Website: nine more languages, with safety and consent texts in English until they are reviewed
 - Recommendations: an optional, uncalibrated estimate of the session score for a planned duration
 
+## v0.5.3 — Released 2026-12-31
+
+- Requests: the layers around every request pass it on without a task of their own
+- Limits: live channels, simulated devices, rendered streams and several lists in requests have an upper bound
+- Sky: DE440s and the other JPL files without the centre of Mars serve, and the status route names the file
+- Local models: loaded from memory after their size, digest and structure were checked
+- Privacy: the policy names the mail provider and the seller, in ten languages
+
 ## Next
 
 - v0.6.0: a personal portal with a page for today, a journal, courses, a practice plan and the

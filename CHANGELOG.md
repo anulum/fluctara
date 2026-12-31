@@ -15,6 +15,170 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-31
+
+Every request costs the server less, live channels and several requests have upper limits where they had
+none, and a local model loads only with its digest. Slow-wave cues in the browser now wait for measured deep
+sleep; that repair is in the web application 0.5.3.
+
+### Before you upgrade
+
+- A server with FLUCTARA_GENERATIVE_MODEL_PATH or FLUCTARA_ARCANE_MODEL needs the SHA-256 of the file in
+  FLUCTARA_GENERATIVE_MODEL_SHA256 or FLUCTARA_ARCANE_MODEL_SHA256. Without it the model does not load.
+- The EVS socket and EVSScorer take a window of 0.5–30 s, an interval of 100–60,000 ms and a threshold of
+  1–10,000 µV. A client that asked for more gets an error that names the field.
+- Rendered streams take at most 8 GiB on the disk. FLUCTARA_STREAM_CACHE_MAX_BYTES sets another size.
+- An admin of a tenant no longer deletes it or makes somebody an owner, and nobody sets its plan by PATCH.
+- No migration runs. Install the server and the website together.
+- A JPL file that is named in the settings and missing is logged as an error. The optional setting
+  FLUCTARA_SKYFIELD_EPHEMERIS_SHA256 lets only the file with that digest serve.
+- Code that calls dispatch() of a request layer calls the layer as an ASGI application instead.
+
+### Changed (2026-12-31 — coherence auditor of the validation extra)
+
+- The extra `validation` asks for scpn-phase-orchestrator 2 and works on
+  Python 3.14. The checks on Python 3.14 run against the released package;
+  they left its two tests out before. It has no release for Python 3.15 yet.
+
+### Fixed (2026-12-31 — Limits of the EVS socket)
+
+- `/ws/evs` checks every number of a frame and answers one outside its range with
+  an error that names the field. It ended the connection, or took the number.
+- The scoring window is 0.5–30 s, the interval 100–60 000 ms and the artefact
+  threshold 1–10 000 µV, also for `EVSScorer` in Python. A frame carries at most
+  65,536 voltages and a baseline 600 s of signal.
+- The scoring runs in a thread, so other connections do not wait for it. The
+  sockets count towards the 20 sensor sockets of an account.
+
+### Fixed (2026-12-31 — Size of a federated release)
+
+- `POST /api/v1/federated/aggregate` takes at most 1,000 updates that name at
+  most 1,000 different parameters together. More is refused with 422.
+
+### Fixed (2026-12-31 — First read of a new worker thread)
+
+- The account, second-factor and email verification stores check their database
+  once instead of in every new worker thread. A request no longer waits for
+  another write, or fails with "database is locked", only because its thread is new.
+
+### Fixed (2026-12-31 — JPL file for the sky)
+
+- DE430, DE440 and DE441 serve the positions of the sky too. They leave out the
+  centre of Mars, and the server went back to its approximate model with only a
+  line in the log. The barycentre of Mars, a few centimetres away, stands in.
+- A file that is named and missing is an error now. The setting
+  `FLUCTARA_SKYFIELD_EPHEMERIS_SHA256` lets only the file with that digest serve.
+  `GET /api/v1/cgp/realtime/status` answers `kernel_state`: `in_use`, `absent`
+  or `unusable`.
+
+### Fixed (2026-12-31 — Length of a command)
+
+- Ten sockets answer a command longer than 2,097,152 characters with an error and
+  stay open. The longest one they need, 65,536 EEG voltages, takes about 1.5
+  million.
+
+### Fixed (2026-12-31 — Mail provider lock)
+
+- Mail provider teardown, shutdown cleanup, and transport creation now share the
+  module lock with store and service lookups, and unbind cached handles before
+  closing SQLite connections.
+
+### Removed (2026-12-31 — No rule makes playback louder)
+
+- The closed loop no longer lists the default rule `no_response_boost`. It was to
+  raise the amplitude when a session had little effect. It read a value that no
+  signature carries, so it never fired. No default rule changes the amplitude.
+
+### Fixed (2026-12-31 — Length of three lists)
+
+- A request of the breath pacer carries at most 4,096 beat intervals and a
+  resonance test at most 32 breathing rates. The somatic mapping takes at most
+  1,024 frequencies. Longer lists are answered with 422.
+
+### Fixed (2026-12-31 — Privacy texts name every recipient)
+
+- The privacy policy names WebHouse, s.r.o., which carries our email, and Polar
+  Software, Inc., which sells the memberships and programmes. It says that a
+  purchase without an account sends the buyer's email address to the seller.
+- The record of processing activities and the data flow no longer name Stripe and
+  Google fonts, which are not in use.
+
+### Fixed (2026-12-31 — Readings without a frame)
+
+- The `data` of a session tick and of `ingest` on `/ws/closedloop` holds at most
+  256 channels of each kind, 65,536 samples of a channel, 4,096 heart intervals
+  and 4,096 glucose readings. More, or a reading that is no finite number, is
+  refused with the name of the field, and the socket stays open. A frame had
+  such limits already.
+
+### Added (2026-12-31 — Repository domain descriptor)
+
+- Added `repository-domain.json` and its closed JSON Schema declaring the
+  Fluctara server and engine boundary, all 71 wire schema files, Python and
+  Rust language floors, and the biometric third-party sharing boundary.
+
+### Changed (2026-12-31 — Lighter request layers)
+
+- Eight layers around every request (trace, request id, access log, sign-in, daily
+  quota, input check, security headers and the optional tracing) pass it on
+  directly. Each of them opened a task and a message queue for every request
+  before. Answers, headers and log lines are the same.
+
+### Changed (2026-12-31 — Rust 1.101.0)
+
+- CI, both containers and the WebAssembly engines use Rust 1.101.0. The two
+  engines were built twice with the same bytes and are slightly smaller. Their
+  JavaScript interface has not changed.
+
+### Fixed (2026-12-31 — Isolated SCPN solver loading)
+
+- Loading an external SCPN solver now runs under a lock across the temporary
+  import and restores `sys.path` and `sys.modules` on both success and failure,
+  preventing concurrent cross-talk and persistent path pollution.
+
+### Fixed (2026-12-31 — Steps of one solver call)
+
+- `POST /api/v1/scpn/step` and the `step` action of `/ws/scpn` refuse more than
+  100,000 steps for every solver, as the manual says. Only the compiled Kuramoto
+  solver did. Without the compiled engine a call takes at most 10,000 steps.
+
+### Fixed (2026-12-31 — Number of simulated devices)
+
+- An account runs at most 8 simulated devices over REST and 8 over its sockets.
+  One more is refused until another one is disconnected. The simulated pulse is
+  at most 300 beats a minute and the simulated EEG rhythm at most 128 Hz.
+
+### Fixed (2026-12-31 — Size of the stream cache)
+
+- The rendered files of `GET /api/v1/stream/audio` stay within 8 GiB together, or
+  within `FLUCTARA_STREAM_CACHE_MAX_BYTES`. The files that nobody asked for
+  longest make room. Before, only files older than an hour were deleted.
+
+### Fixed (2026-12-31 — Rights of a tenant's owner)
+
+- Only an owner of a tenant deletes it and gives, changes or removes the role
+  `owner`. An admin could do all of it. The roles are `owner`, `admin` and
+  `member`; another word is refused.
+- `PATCH /api/v1/tenants/{tenant_id}` refuses a `plan`. No paid function reads
+  the plan of a tenant.
+
+### Fixed (2026-12-31 — Terra date span)
+
+- Simulated Terra data routes (`/api/v2/terra/data/*`) accept an inclusive date
+  range of at most 90 days, matching the neighbouring wearable routes, and
+  answer 400 for a longer span.
+
+### Fixed (2026-12-31 — Verified ONNX model loading)
+
+- Both `GenerativeEngine` and `ArcaneSapienceEngine` now load ONNX models
+  exclusively through `fluctara_onnx::load_verified_session`, verifying
+  bounded file size, constant-time SHA-256 digest, and protobuf wire structure
+  in memory before constructing a single-threaded session.
+- Added `FLUCTARA_GENERATIVE_MODEL_SHA256` and `FLUCTARA_ARCANE_MODEL_SHA256`
+  server settings; missing or mismatched digests fail closed without loading
+  weights.
+- Workspace Clippy policy now denies `SessionBuilder::commit_from_file`.
+
 ## [0.5.2] — 2026-12-31
 
 A security release. Sign-up and sign-in with a passkey refuse CBOR that refers to its own parts
