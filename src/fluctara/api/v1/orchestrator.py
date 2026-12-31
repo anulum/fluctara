@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.loop_plan import end_rules_with_plan
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.closedloop.raw_packet import RawPacketRejected, refuse_unusable_packet
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
 from fluctara.sessions.orchestrator import (
@@ -111,9 +112,12 @@ def tick_session(req: TickRequest, user_id: str = Depends(get_current_user_id)) 
     orch = orchestrator_for(user_id)
     end_rules_with_plan(user_id, orch.coordinator)
     try:
+        refuse_unusable_packet(req.data)
         event = orch.tick(req.data)
     except CgmReadingRejected:
         raise HTTPException(422, CGM_READING_REFUSED) from None
+    except RawPacketRejected as exc:
+        raise HTTPException(422, exc.detail) from None
     if event:
         return event
     return {"state": orch.state.value}

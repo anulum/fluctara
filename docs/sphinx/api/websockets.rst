@@ -217,7 +217,9 @@ The values of own-loop ``ingest`` ``data`` and every ``frame`` are heart or
 brain readings, so they need the explicit ``PUR-BIOMETRIC`` choice (since
 2026-11-22). Without it the socket answers the ``privacy_choice_required``
 error frame, takes nothing in, and stays open. ``ingest`` with empty ``data``
-and the demonstration loop need no choice.
+and the demonstration loop need no choice. A ``data`` with more than 256
+channels, 65 536 samples of a channel or 4 096 heart intervals is answered with
+an error, and the socket stays open.
 
 /ws/devices
 -----------

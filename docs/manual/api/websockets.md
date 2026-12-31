@@ -122,7 +122,8 @@ Streams closed-loop adaptation events from the `ClosedLoopCoordinator`. The coor
 | `unplug_sensor` | `{"action": "unplug_sensor", "stream_id": "ble.hr"}` | Detaches `stream_id` and zeroes bound Kuramoto observation slots (`{"type": "sensor_unplugged", ...}`). |
 | `sensor_summary` | `{"action": "sensor_summary"}` | Returns `{"type": "sensor_summary", "data": {...}}` with active streams, Tier 1/2 states and Tier-3 `PLV`/`wPLI` pairs. |
 
-A message that is not a JSON object, a `history` count outside 1–200, ingest data that is not an object, a
+A message that is not a JSON object, a `history` count outside 1–200, ingest data that is not an object or holds
+more than 256 channels, 65 536 samples of a channel or 4 096 heart intervals, a
 `demo` flag that is not a boolean, `demo_ingest` settings outside their ranges or outside a demonstration loop, or
 `ingest` inside one is answered with `{"type": "error", "msg": ...}`; the socket stays open.
 

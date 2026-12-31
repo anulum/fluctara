@@ -351,7 +351,9 @@ Actions
      - ``data``: ``eeg_channels`` (list of channels, each a list of
        voltages; the first channel is scored), ``hr_rr_ms`` (one R-R
        interval), ``cgm_readings`` (list of ``{value_mg_dl, timestamp,
-       device}``); a ``data`` that is not an object answers an error frame
+       device}``); a ``data`` that is not an object answers an error frame,
+       and so do more than 256 channels, more than 65 536 samples of a
+       channel and a reading that is no finite number
      - ``{"type": "tick_result", ...}`` with the telemetry event for the
        tick, the summary when cooldown ends, or
        ``{"type": "tick_result", "state": "idle"}`` without a session.

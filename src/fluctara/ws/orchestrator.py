@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
 from fluctara.api.v1.loop_plan import end_rules_with_plan
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
+from fluctara.closedloop.raw_packet import RawPacketRejected, refuse_unusable_packet
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
 from fluctara.sessions.orchestrator import (
@@ -100,9 +101,12 @@ def _tick(orch: SessionOrchestrator, user_id: str, msg: dict[str, Any]) -> dict[
             return biometric_choice_required_frame(refusal)
     end_rules_with_plan(user_id, orch.coordinator)
     try:
+        refuse_unusable_packet(data)
         event = orch.tick(data)
     except CgmReadingRejected:
         return {"type": "error", "msg": CGM_READING_REFUSED}
+    except RawPacketRejected as exc:
+        return {"type": "error", "msg": exc.detail}
     if event:
         return {"type": "tick_result", **event}
     return {"type": "tick_result", "state": orch.state.value}

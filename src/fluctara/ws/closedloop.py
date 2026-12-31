@@ -28,6 +28,7 @@ from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
+from fluctara.closedloop.raw_packet import RawPacketRejected, refuse_unusable_packet
 from fluctara.ws.auth import biometric_choice_required_frame
 from fluctara.ws.command_frames import receive_command
 from fluctara.ws.sensor_socket import SensorAccount
@@ -582,6 +583,11 @@ async def closedloop_stream(ws: WebSocket, user_id: SensorAccount = None) -> Non
                         await ws.send_json(
                             {"type": "error", "msg": "ingest.data must be an object"}
                         )
+                        continue
+                    try:
+                        refuse_unusable_packet(data)
+                    except RawPacketRejected as exc:
+                        await ws.send_json({"type": "error", "msg": exc.detail})
                         continue
                     event = await _offload(coord.on_data, data)
                     if event is None:

@@ -394,7 +394,8 @@ class SessionOrchestrator:
         """Advance the session state when device data arrives.
 
         A glucose reading that is not a finite value from 20 to 600 mg/dL raises
-        :class:`CgmReadingRejected` before any sample is scored.
+        :class:`CgmReadingRejected` before any sample is scored. The readings of a client are
+        measured before, with :func:`~fluctara.closedloop.raw_packet.refuse_unusable_packet`.
         """
         with self._lock:
             session_id, state = self._session_id, self._state
