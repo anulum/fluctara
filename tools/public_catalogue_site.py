@@ -33,6 +33,7 @@ from tools.public_offer_content import (
     OFFER_COPY,
     OFFER_STATE_NOTICES,
     PHASE_SHAPE_PRINCIPLE,
+    PHASE_TITLES,
 )
 from tools.public_offer_skus import (
     PublicationError,
@@ -1277,9 +1278,11 @@ def render_phase_table(plan: dict[str, Any]) -> str:
     rows = []
     for phase in plan["phases"]:
         start = float(phase["starts_at_minute"])
+        key = (str(plan.get("template_id", "")), str(phase["role"]))
+        title = PHASE_TITLES.get(key, str(phase["name"]))
         rows.append(
             "<tr>"
-            f"<td>{escape(str(phase['name']))}</td>"
+            f"<td>{escape(title)}</td>"
             f"<td>{escape(str(phase['role']))}</td>"
             f"<td>{start:g}&ndash;{start + float(phase['duration_minutes']):g} min</td>"
             f"<td>{float(phase['beat_hz']):g} Hz</td>"

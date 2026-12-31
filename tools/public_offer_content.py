@@ -46,12 +46,18 @@ CARRIER_PRINCIPLE = (
 #: Said on every offer page, next to the headline numbers, because a reader who
 #: does not know this will misread every programme in the catalogue.
 PHASE_SHAPE_PRINCIPLE = (
-    "The beat and carrier in the heading are the main phase — the part of the session it "
-    "was built around. They are not what plays for the whole length. Every programme here "
-    "opens in the alpha band, wherever it is going afterwards, and most come back up before "
-    "they finish. The full phase plan is on this page, and it is the honest picture of what "
-    "you would actually hear."
+    "The beat and carrier above describe the first main phase, not what plays for the whole "
+    "length. Every programme starts in the alpha band. The plan below shows the frequencies "
+    "and duration of each phase. In programmes with two main phases, check both rows for "
+    "changes in the beat."
 )
+
+#: Use the template descriptions for two otherwise ambiguous titles in the phase
+#: table. The recording metadata and the names used by the player stay unchanged.
+PHASE_TITLES = {
+    ("instant_calm", "emergence"): "Balanced return",
+    ("pre_performance", "induction"): "Alpha centring",
+}
 
 #: Said on every offer page. The catalogue is not open for sale.
 OFFER_STATE_NOTICE = (
@@ -112,26 +118,22 @@ class OfferCopy:
 #: alpha [8, 13), beta [13, 30).
 BAND_NOTES: dict[str, str] = {
     "delta": (
-        "Delta is the slowest band we publish, below four hertz. A beat this slow is felt "
-        "as a long swell rather than heard as a pulse, and it sits below the three-hertz "
-        "floor of the photosensitivity risk band, so no delta programme raises the "
-        "flashing question at all."
+        "Delta starts at half a hertz and ends just below four. In the main phase a beat of "
+        "two and a half hertz can sound like a long swell. The audio beat does not establish "
+        "that flashing visuals are safe. Follow the separate warnings in the visual preview."
     ),
     "theta": (
-        "Theta runs from four to eight hertz. It is the band most of this catalogue sits "
-        "in, and the one with the strongest published literature behind it — the reviewed "
-        "trials on procedural anxiety cluster here."
+        "Theta starts at four hertz and ends just below eight. More programmes in this "
+        "catalogue have their main phase in theta than in any other band."
     ),
     "alpha": (
-        "Alpha runs from eight to thirteen hertz. It is the most-studied band in the "
-        "consumer category and the one people usually mean when they say brainwave audio, "
-        "which also makes it the band with the most overstated marketing around it."
+        "Alpha starts at eight hertz and ends just below thirteen. Every programme in this "
+        "catalogue opens with a beat in this range. The band describes the audio signal."
     ),
     "beta": (
-        "Beta runs from thirteen to thirty hertz. The beat is fast enough to be heard as a "
-        "distinct flutter rather than a swell, and every beta programme sits inside the "
-        "three-to-sixty-hertz band that matters for photosensitivity — which is why the "
-        "visual layer, if you add one, never flashes at the beat."
+        "Beta starts at thirteen hertz and ends just below thirty. A beat in this range can "
+        "sound like a distinct flutter. The browser preview lists the visual rate separately. "
+        "Read its warning before enabling flashing."
     ),
 }
 
@@ -239,10 +241,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     "deep-sleep-induction": OfferCopy(
         lede=("A listening sequence for an evening wind-down. The beat slows in three steps."),
         signal=(
-            "Two and a half hertz is the slowest beat we publish. At this rate you stop "
-            "hearing a pulse and start feeling a swell — the two channels drift in and out "
-            "of step slowly enough that the ear reads it as the sound breathing rather than "
-            "as a rhythm to track."
+            "Two and a half hertz is the slowest beat in the catalogue. In the final phase you "
+            "may hear the sound swell and fade as the two channels drift in and out of step."
         ),
         phase_plan=(
             "Three phases across forty-five minutes, and the beat falls at every step: ten hertz "
@@ -252,27 +252,24 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "session simply ends at the bottom."
         ),
         not_claimed=(
-            "The name says induction, and it is the name this programme has always had. "
-            "What it is, is a forty-five minute structured audio session built to the "
-            "parameters above: it opens in alpha, descends through theta, and spends its "
-            "long middle in delta, which is the shape it was designed around. It belongs at "
-            "the end of a wind-down you already have. It is not a treatment for insomnia — "
-            "sleep that stays broken is a matter for a clinician, and audio is not one."
+            "Induction is part of the programme name. This forty-five-minute session starts in "
+            "alpha, moves through theta and ends with twenty-five minutes in delta. It fits at "
+            "the end of an evening routine. It is not a treatment for insomnia. Talk to a "
+            "clinician about persistent sleep problems."
         ),
         suited_to=(
-            "People who already have a wind-down and want something to occupy the last part "
-            "of it. Long enough that you are not meant to hear the end."
+            "For the last part of an evening routine. The session ends in its slowest phase, "
+            "without a faster closing passage."
         ),
     ),
     "instant-calm": OfferCopy(
         lede=(
-            "A ten-minute introduction to structured sound. Hear a short sample from the middle of "
-            "the session."
+            "A ten-minute introduction to structured sound. Hear a short sample made with the "
+            "settings of the middle phase."
         ),
         signal=(
-            "Ten hertz sits in the middle of the alpha band — the most-studied rate in the "
-            "category, and the one most consumer products build around. It is a distinct, "
-            "steady flutter that most people notice within the first minute."
+            "The steady flutter in the main phase is a ten-hertz beat in the alpha band. The "
+            "beat starts a little slower and ends a little faster."
         ),
         phase_plan=(
             "Three phases in ten minutes, and the only programme in the catalogue that stays "
@@ -281,13 +278,13 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "down, which is what makes it usable in the middle of a day."
         ),
         not_claimed=(
-            "Instant refers to the length, not to a result. Ten minutes at ten hertz — the "
-            "most-studied rate in the category — drifting slightly upward rather than "
-            "settling down, which is what makes it usable in the middle of a day."
+            "Instant refers to the short duration and promises no result. The main phase holds "
+            "ten hertz for five of the ten minutes. The slight rise in the beat suits a break "
+            "in the middle of the day."
         ),
         suited_to=(
-            "A first try, or a break in the middle of something. It is also the excerpt the "
-            "preview player uses, so you can hear this one before deciding anything."
+            "For a first listen or a short break. The player lets you hear a sample made "
+            "separately for this programme before you decide."
         ),
     ),
     "deep-focus-and-flow-state": OfferCopy(
@@ -308,12 +305,10 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "part of the design rather than a gap in it."
         ),
         not_claimed=(
-            "Flow state is a term from psychology with a specific meaning, and this "
-            "programme does not produce it. Our own evidence record says cognitive outcomes "
-            "are the least supported domain in the published literature; that record is "
-            "published on this site, and it applies to this programme exactly as it applies "
-            "to everyone else's. What you get is a structured session of a known length and "
-            "shape, and a full account of what it is made of."
+            "The name describes a setting for work. We make no claim that the programme "
+            "induces a flow state. Our evidence review found that cognitive outcomes were the "
+            "least supported. The hour includes two work blocks separated by a three-minute "
+            "break. The plan above gives the beat and carrier for each phase."
         ),
         suited_to=(
             "A work block you have already decided to do. It runs underneath the work rather "
@@ -349,25 +344,22 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "deep-relaxation-and-recovery": OfferCopy(
         lede=(
-            "A thirty-minute piece for a quiet break, with a long central passage and a seven- "
-            "minute return."
+            "A thirty-minute piece for a quiet break, with a long central passage and a "
+            "seven-minute return."
         ),
         signal=(
-            "Six hertz is the middle of the theta band, and theta is where the published "
-            "trials on procedural anxiety cluster. That does not make this programme those "
-            "trials — none of them tested audio generated by Fluctara — but of the rates we "
-            "publish, this is the one with the strongest literature behind it."
+            "Six hertz is the midpoint of the theta band. The dental studies in our review did "
+            "not test recordings by Fluctara and do not establish any effect of this "
+            "programme."
         ),
         phase_plan=(
-            "Three phases across thirty minutes: eight minutes of unwinding at ten hertz, fifteen "
-            "at six, then seven minutes back at ten. Symmetrical, and half the session is the "
-            "middle — the plainest arch in the catalogue."
+            "Three phases across thirty minutes. Eight minutes at ten hertz, fifteen at six, "
+            "then seven back at ten. The middle accounts for exactly half the session."
         ),
         not_claimed=(
-            "Recovery here names a use, not a physiological process. Nothing is being "
-            "repaired, restored, or measured. What it is, is half an hour of theta in the "
-            "plainest arch in the catalogue — eight minutes down, fifteen at the bottom, "
-            "seven back up."
+            "Recovery describes an intended use. The programme does not measure or promise a "
+            "physical change. In this half-hour session the middle fifteen minutes use a theta "
+            "beat, with eight minutes of alpha before and seven after."
         ),
         suited_to=(
             "The end of a demanding day, or the gap after something strenuous. The plainest "
@@ -385,10 +377,9 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "than winding down, faster than settling in for the night."
         ),
         phase_plan=(
-            "Three phases across twenty minutes, and it is the only sleep-category programme that "
-            "comes back up. Eight hertz to drop, five and a half for the ten-minute middle, "
-            "then twelve hertz for the last five — faster than it started. The session is built "
-            "to return you, not to leave you at the bottom."
+            "The twenty-minute session begins with five minutes at eight hertz. The beat slows "
+            "to five and a half hertz for ten minutes, then rises to twelve for the last five. "
+            "This is the only programme in the sleep category that ends faster than it starts."
         ),
         not_claimed=(
             "This is a twenty-minute audio session, not a nap. Whether you sleep is up to "
@@ -405,22 +396,19 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "A fifteen-minute morning piece with a rising beat and a change of pitch near the end."
         ),
         signal=(
-            "Fourteen hertz is the same beat as the hour-long focus session, in a quarter of "
-            "the time and with a very different shape. The rate is where the two programmes "
-            "agree; almost nothing else about them does."
+            "The main phase runs at fourteen hertz, the same beat as the first work block of "
+            "the hour-long focus session. This programme takes a quarter of the time and "
+            "follows a different pattern."
         ),
         phase_plan=(
-            "Three phases across fifteen minutes, rising the whole way: ten hertz, then fourteen "
-            "for the eight-minute middle, then sixteen to finish. It ends at its fastest, which "
-            "is the exact reverse of the sleep programmes and the reason it is where it is in "
-            "the day."
+            "Three phases across fifteen minutes. The beat starts at ten hertz, rises to "
+            "fourteen for the eight-minute middle and finishes at sixteen. The rising pattern "
+            "is designed for the morning."
         ),
         not_claimed=(
-            "Activation describes the shape of the phase plan — quiet to active — and "
-            "nothing about you. It is not a stimulant, it does not replace sleep you did not "
-            "get, and it makes no claim about alertness. What it is, is fifteen minutes that "
-            "rise the whole way and end at their fastest, which is the reverse of every "
-            "sleep programme here."
+            "Activation describes how the beat changes. The programme is not a stimulant, "
+            "cannot replace lost sleep and makes no claim about alertness. Over fifteen "
+            "minutes the beat rises in two steps and finishes at its fastest."
         ),
         suited_to=("A morning routine that already exists and has fifteen minutes in it."),
     ),
@@ -439,12 +427,11 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "long slow stretch after the work block is the largest part of the second half."
         ),
         not_claimed=(
-            "The name says enhancement, and the evidence does not support the word. "
-            "**Cognition is the least supported domain in the published literature** — the "
-            "reviews say so themselves, and one of the two evidence records we publish is "
-            "about exactly that. What this is instead is a forty-five minute session at the "
-            "top of the alpha band, with its whole phase plan on this page: a known shape, "
-            "for a known length, and the reasoning behind every number in it."
+            "The name says enhancement, and the evidence does not support the word. **In our "
+            "review, cognitive outcomes were the least supported** — one of the evidence "
+            "records on this site covers that question. This forty-five-minute session "
+            "includes a twenty-minute main phase near the top of the alpha band. The full "
+            "phase plan here shows every rate and duration."
         ),
         suited_to=(
             "Somebody who already studies with audio and wants something structured instead "
@@ -455,23 +442,19 @@ OFFER_COPY: dict[str, OfferCopy] = {
     "creative-flow-state": OfferCopy(
         lede=("A four-part accompaniment for time spent drawing, writing or making music."),
         signal=(
-            "Eight hertz is the floor of the alpha band. One step slower and it would be "
-            "theta and this would be a meditation programme. Sitting exactly on the boundary "
-            "is the whole idea of it."
+            "Eight hertz is the lower edge of the alpha band. The beat moves from theta back "
+            "into alpha at the start of the main phase."
         ),
         phase_plan=(
-            "Four phases across forty minutes, and it spends its middle sitting on the alpha-theta "
-            "boundary rather than crossing it decisively: ten hertz, then 7.83, then eight for "
-            "the twenty-minute main block, then twelve to finish. The whole session moves "
-            "through a range of about four hertz, which is narrow — the ambiguity is the point, "
-            "not the distance travelled."
+            "The forty-minute session has four phases. It starts at ten hertz for eight "
+            "minutes, drops to 7.83 for seven minutes, holds eight for twenty minutes and ends "
+            "at twelve for five minutes."
         ),
         not_claimed=(
-            "Creativity is not something we claim to affect, and not something anyone has "
-            "shown how to measure. The name describes the use somebody might put it to. Same "
-            "caution as the focus programmes: cognitive claims are the weakest ground in this "
-            "category. What is on offer is forty minutes sitting on the alpha-theta boundary, "
-            "which is the most unusual shape in the catalogue and a deliberate one."
+            "We make no claim about creativity and do not measure it in this session. The "
+            "title suggests a use. As with the focus programmes, cognitive effects have the "
+            "weakest support in our evidence review. The forty-minute session spends twenty "
+            "minutes at eight hertz, the lower edge of the alpha band."
         ),
         suited_to=(
             "Open-ended work with no defined finish, which is the shape the alpha-theta "
@@ -481,10 +464,9 @@ OFFER_COPY: dict[str, OfferCopy] = {
     "afternoon-energy-recharge": OfferCopy(
         lede=("A short afternoon listening break with a six-minute central passage."),
         signal=(
-            "Eighteen hertz is the quickest beat we publish. It is unmistakably a flutter "
-            "rather than a swell — pronounced, and meant to be. The morning session at "
-            "fourteen hertz is the softer of the two beta rates, if that is what you are "
-            "after."
+            "Eighteen hertz is the fastest beat in the catalogue. The pronounced flutter is "
+            "deliberate. For a slower beta beat, the main phase of the morning session runs at "
+            "fourteen hertz."
         ),
         phase_plan=(
             "Three phases across twelve minutes: ten hertz, eighteen for the six-minute middle, "
@@ -497,8 +479,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "from a screen."
         ),
         suited_to=(
-            "The mid-afternoon dip, if you have twelve minutes. The shortest session in the "
-            "catalogue and the sharpest, for the point in the day that usually needs it."
+            "For a mid-afternoon break when you have twelve minutes. This short session has "
+            "the fastest beat in the catalogue and a pronounced flutter in the middle."
         ),
     ),
     "528-hz-cellular-healing": OfferCopy(
@@ -507,27 +489,28 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "A cellular effect from this audio has not been established."
         ),
         signal=(
-            "Seven hertz in the upper theta band, the same rate as the meditation session. "
-            "What differs is the carrier and the length, not the structure of the beat."
+            "The main phase has a seven-hertz beat, just like the main phase of the Zen "
+            "programme. This session has three phases and a constant carrier of 528 hertz. The "
+            "Zen programme has four phases and a different carrier."
         ),
         phase_plan=(
-            "Three phases across thirty-five minutes on a single unchanging carrier — one of two "
-            "programmes here where the pitch never moves. Ten hertz for five minutes, seven for "
-            "twenty-five, then ten again. The middle is the longest single phase in the whole "
+            "Three phases across thirty-five minutes on a single carrier. This is one of two "
+            "programmes whose carrier never changes. Five minutes at ten hertz, twenty-five at "
+            "seven and five more at ten. The middle phase is among the longest in the "
             "catalogue."
         ),
         not_claimed=(
-            "The name puts a frequency and the word healing in the same phrase, and it is "
-            "the name this programme has always carried. So, plainly: **there is no cellular "
-            "effect and none is claimed.** 528 hertz is a pitch with a twentieth-century "
-            "story attached to it. This is not a medical device and it does not diagnose, "
-            "treat, cure or prevent anything. What it is, is thirty-five minutes of theta on "
-            "a tone a great many people simply like the sound of."
+            "The title pairs a frequency with the word “Healing”. **No cellular effect has "
+            "been established and none is claimed.** 528 hertz is a pitch with a "
+            "twentieth-century story attached to it. This is not a medical device and it does "
+            "not diagnose, treat, cure or prevent any condition. The thirty-five-minute "
+            "session includes twenty-five minutes of theta on a tone many people simply like "
+            "the sound of."
         ),
         suited_to=(
-            "Somebody who likes the tone and wants a half-hour theta session built on it. "
-            "The sound is the reason to choose this one; the story attached to the number is "
-            "not part of what is being sold."
+            "For someone who enjoys this tone and wants a thirty-five-minute session with a "
+            "theta main phase. The reason to choose it is the sound. The story attached to the "
+            "number is not part of the offer."
         ),
     ),
     "theta-gateway-deep-meditation": OfferCopy(
@@ -559,20 +542,18 @@ OFFER_COPY: dict[str, OfferCopy] = {
     "pre-performance-peak-state": OfferCopy(
         lede=("A twenty-minute listening piece for the period before a rehearsal or performance."),
         signal=(
-            "Eight and a half hertz sits just inside alpha, a half step above its boundary. "
-            "It is the settling end of the band rather than the alert end — which is the "
-            "opposite of what the name might lead you to expect, and is deliberate."
+            "The main phase uses a beat of eight and a half hertz, half a hertz above the "
+            "lower edge of alpha. It is the slowest beat in this programme."
         ),
         phase_plan=(
-            "Three phases across twenty minutes, and it deliberately ends faster than its middle: "
-            "ten hertz to centre, eight and a half for the eight-minute main phase, then "
-            "fourteen for the last seven. The quiet part is in the middle. The session is built "
-            "to leave you active, not settled."
+            "The twenty-minute session has three phases. Five minutes at ten hertz lead into "
+            "eight minutes at eight and a half. The last seven minutes use a faster beat of "
+            "fourteen hertz."
         ),
         not_claimed=(
-            "There is no performance effect here and none is claimed. Nothing about this has "
-            "been tested with athletes, in competition, or against any measure of "
-            "performance. The name describes when somebody might use it."
+            "We make no claim about performance. We have not tested the programme with "
+            "athletes, in competition or against any measure of performance. The name "
+            "describes when someone might use it."
         ),
         suited_to=("The waiting time before something you have already trained for."),
     ),
@@ -582,29 +563,26 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "recording has not been established."
         ),
         signal=(
-            "Four hertz is exactly on the theta floor — one step slower and it would be "
-            "delta. Paired with a 174 hertz carrier it is the lowest-sitting programme here "
-            "in both senses, which makes it physically the darkest-sounding of the fifteen."
+            "Four hertz is the lower edge of the theta band. Delta lies just below that "
+            "boundary. In the main phase the four-hertz beat is paired with a low carrier of "
+            "174 hertz."
         ),
         phase_plan=(
-            "Three phases across twenty-five minutes, symmetrical around a long middle: ten hertz "
-            "for five minutes, four hertz for fifteen, then ten again. The middle holds one "
-            "rate without variation for longer than any other three-phase plan here."
+            "Three phases across twenty-five minutes. Five minutes at ten hertz, fifteen at "
+            "four, then five back at ten. Two equal stretches frame the long middle phase with "
+            "its steady beat."
         ),
         not_claimed=(
             "**This is not a treatment for pain and not a medical device.** It does not "
-            "diagnose, treat, cure or prevent any condition, and it is not an alternative to "
-            "seeing somebody about pain you are in. The published literature we have read and "
-            "published records for is about anxiety in procedural settings; we will not "
-            "stretch it to cover this. The name is the name this programme has always had. "
-            "What it is, is twenty-five minutes of low theta on the lowest carrier in the "
-            "catalogue, which makes it the darkest-sounding and stillest session of the "
-            "fifteen."
+            "diagnose, treat, cure or prevent any condition and cannot replace a consultation "
+            "about pain. The dental trials in our review did not test this programme. Their "
+            "results do not establish pain relief from this recording. The programme keeps its "
+            "original name. The twenty-five-minute session includes fifteen minutes with a low "
+            "carrier and a beat at the lower edge of theta."
         ),
         suited_to=(
-            "Somebody already under care who wants a quiet twenty-five minutes to "
-            "themselves. It is the darkest-sounding session in the catalogue and the "
-            "stillest, which is the whole of what it offers."
+            "For someone already under care who wants twenty-five quiet minutes to themselves. "
+            "The low carrier gives the middle phase its dark tone."
         ),
     ),
     "sacred-connection": OfferCopy(
@@ -613,9 +591,9 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "in the story."
         ),
         signal=(
-            "Four hertz at the theta floor, the same rate as the pain-management session but "
-            "carried nearly six times higher. The carrier is what makes these two feel "
-            "nothing like each other despite sharing a beat."
+            "The main beat is four hertz, at the lower edge of theta. The programme on the "
+            "theme of comfort uses the same beat. Here the main carrier is nearly six times as "
+            "high."
         ),
         phase_plan=(
             "Five phases across forty-five minutes, and the carrier travels further than in any "

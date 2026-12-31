@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,8 @@ from tools.public_offer_content import (
     PHASE_SHAPE_PRINCIPLE,
     OfferCopy,
 )
+
+from fluctara.protocols.templates import PROTOCOL_TEMPLATES
 
 ROOT = Path(__file__).resolve().parents[2]
 OFFERS_PATH = ROOT / "operations/catalogue/build_offers.json"
@@ -179,6 +182,12 @@ def test_the_page_says_the_headline_numbers_are_the_main_phase() -> None:
 
     assert "main phase" in PHASE_SHAPE_PRINCIPLE
     assert "not what plays for the whole length" in PHASE_SHAPE_PRINCIPLE
+    assert "first main phase" in PHASE_SHAPE_PRINCIPLE
+    plans = phase_plans()
+    for offer in offers():
+        phases = plans[str(offer["slug"])]["phases"]
+        first = next(phase for phase in phases if phase["role"] == "main")
+        assert (offer["beat_hz"], offer["carrier_hz"]) == (first["beat_hz"], first["carrier_hz"])
 
 
 def test_every_programme_opens_in_alpha_as_the_shared_note_claims() -> None:
@@ -245,9 +254,7 @@ def test_an_outcome_verb_appears_only_where_it_is_being_refused(slug: str) -> No
 
 
 def test_the_shared_notes_only_name_brainwave_language_to_disown_it() -> None:
-    """The alpha note mentions the category by the name people use for it, and
-    says in the same breath that it carries the most overstatement. That is the
-    only place the word may appear."""
+    """Qualify any reference to brain states in the shared audio descriptions."""
 
     for band, note in BAND_NOTES.items():
         for match in BRAIN_STATE_LANGUAGE.finditer(note):
@@ -267,6 +274,86 @@ def test_the_carrier_and_phase_principles_stay_on_the_waveform() -> None:
 
 SITE = ROOT / "docs/site"
 MEDIA_ORIGIN = "https://app.fluctara.com"
+
+
+def test_phase_table_distinguishes_centring_from_a_location() -> None:
+    """Show the two template descriptions without renaming any recorded phase."""
+
+    use_description = {("pre_performance", "induction"), ("instant_calm", "emergence")}
+    for slug, plan in phase_plans().items():
+        template = PROTOCOL_TEMPLATES[plan["template_id"]]
+        expected = []
+        for phase, source in zip(plan["phases"], template.phases, strict=True):
+            assert phase["name"] == source.name
+            key = (template.id, source.phase_type)
+            expected.append(source.description if key in use_description else source.name)
+        page = (SITE / "programmes" / slug / "index.html").read_text("utf-8")
+        table = page.split('class="phase-table">', 1)[1].split("</table>", 1)[0]
+        assert [unescape(name) for name in re.findall(r"<tr><td>([^<]+)</td>", table)] == expected
+
+
+def test_afternoon_copy_distinguishes_speed_from_length() -> None:
+    """Check the two rankings independently against all published phases."""
+
+    plans = phase_plans()
+    key = "afternoon-energy-recharge"
+    durations = {k: sum(p["duration_minutes"] for p in v["phases"]) for k, v in plans.items()}
+    fastest = max(p["beat_hz"] for plan in plans.values() for p in plan["phases"])
+    assert durations[key] == 12 > min(durations.values()) == 10
+    assert plans[key]["phases"][1]["beat_hz"] == fastest == 18
+    description = OFFER_COPY[key].suited_to.lower()
+    assert "fastest beat" in description and "shortest" not in description
+
+
+def test_theta_descriptions_separate_session_and_main_phase_lengths() -> None:
+    """Distinguish a shared maximum from the duration of each complete recording."""
+
+    plans = phase_plans()
+    tone = "528-hz-cellular-healing"
+    pain = "natural-pain-relief"
+    assert [p["duration_minutes"] for p in plans[tone]["phases"]] == [5, 25, 5]
+    assert [p["duration_minutes"] for p in plans[pain]["phases"]] == [5, 15, 5]
+    assert sum(p["duration_minutes"] == 25 for v in plans.values() for p in v["phases"]) > 1
+    assert "among the longest" in OFFER_COPY[tone].phase_plan
+    assert "thirty-five-minute" in OFFER_COPY[tone].suited_to
+    assert "fifteen minutes" in OFFER_COPY[pain].not_claimed
+    assert "lowest carrier" not in OFFER_COPY[pain].not_claimed
+
+
+def test_home_preview_describes_the_separate_render_and_its_source_phase() -> None:
+    """Match the homepage player to the published file and the programme timeline."""
+
+    home = (SITE / "index.html").read_text("utf-8")
+    previews = json.loads((PLANS_PATH.parent / "offer_previews.json").read_text("utf-8"))
+    preview = next(p for p in previews["previews"] if p["slug"] == "instant-calm")
+    phases = phase_plans()[preview["slug"]]["phases"]
+    main = next(p for p in phases if p["role"] == "main")
+    assert preview["phase_starts_at_minute"] == main["starts_at_minute"]
+    assert preview["beat_hz"] == main["beat_hz"]
+    assert preview["carrier_hz"] == main["carrier_hz"]
+    demo = re.search(r'<p class="prebuilt-preview">[^<]*(<button [^>]+>)', home)
+    assert demo is not None
+    trigger = demo[1]
+    assert preview["file"] in trigger
+    assert "rendered separately" in trigger and "Exact excerpt" not in trigger
+    assert f"{sum(p['duration_minutes'] for p in phases)}-minute" in trigger
+    assert f"starts {main['starts_at_minute']:g} minutes in" in trigger
+    assert f"Carrier {main['carrier_hz']:g} Hz, beat {main['beat_hz']:g} Hz" in trigger
+
+
+def test_visual_copy_distinguishes_the_preview_from_the_profile_and_audio() -> None:
+    """Compare the explanation to the effective rates on the actual player controls."""
+
+    home = (SITE / "index.html").read_text("utf-8")
+    labels = re.findall(r'data-preview-profile="[^"]+">([^<]+)</button>', home)
+    assert len(labels) == 8
+    assert all("Hz preview" in label for label in labels)
+    assert any("(40 Hz)" in label and "2.5 Hz preview" in label for label in labels)
+    topic = (SITE / "visual/index.html").read_text("utf-8")
+    assert "central area" in topic and "effective rate" in topic
+    assert "Full-field flashing profiles" not in topic
+    assert "audio beat does not establish" in BAND_NOTES["delta"]
+    assert "visual rate separately" in BAND_NOTES["beta"]
 
 
 def pages_with_a_preview_control() -> list[Path]:

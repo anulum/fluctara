@@ -529,10 +529,11 @@ VISUAL = TopicPage(
                 ),
                 Row(
                     "Visual entrainment stimulus (1, opt-in)",
-                    "Full-field flashing profiles (2 to 40 Hz) gated behind a per-open "
-                    "photosensitivity warning and consent checkbox, automatically disabled "
-                    "when your system requests reduced motion and disarmed on full-screen "
-                    "transitions.",
+                    "The profiles have nominal rates from 2 to 40 Hz. In the preview, only a "
+                    "central area pulses at the effective rate shown on each button. Every "
+                    "time you open the player, you must read the photosensitivity warning and "
+                    "tick the consent box before starting the pulses. Reduced motion disables "
+                    "them. Entering or leaving full screen disarms them.",
                 ),
             ),
         ),
