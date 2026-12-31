@@ -27,7 +27,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
@@ -70,23 +70,36 @@ def cache_limit() -> int:
     return int(configured) if configured else DEFAULT_CACHE_BYTES
 
 
+def _by_last_use(cache: Path) -> list[tuple[float, int, Path]]:
+    """Return when each cached file was asked for last, its size and its path, oldest first."""
+    files = []
+    for entry in cache.glob("*.wav"):
+        # Another server process may use the same directory and delete a file in between.
+        with suppress(FileNotFoundError):
+            found = entry.stat()
+            files.append((found.st_mtime, found.st_size, entry))
+    return sorted(files)
+
+
 @contextmanager
 def _place(cache: Path, key: str, size: int) -> Iterator[None]:
     """Hold ``size`` bytes for a render, deleting the files unused longest to make room.
 
-    Raises :class:`StreamCacheFull` when the files in use and the other renders leave too little.
+    Raises :class:`StreamCacheFull`, and deletes nothing, when the files in use and the other
+    renders leave too little.
     """
     with _room:
-        files = sorted((entry.stat().st_mtime, entry) for entry in cache.glob("*.wav"))
-        taken = sum(entry.stat().st_size for _, entry in files) + sum(_reserved.values())
+        files = _by_last_use(cache)
+        free = cache_limit() - sum(taken for _, taken, _ in files) - sum(_reserved.values())
         in_use_since = time.time() - IN_USE_S
-        for modified, entry in files:
-            if taken + size <= cache_limit() or modified > in_use_since:
-                break
-            taken -= entry.stat().st_size
-            entry.unlink()
-        if taken + size > cache_limit():
+        idle = [(taken, entry) for used, taken, entry in files if used <= in_use_since]
+        if free + sum(taken for taken, _ in idle) < size:
             raise StreamCacheFull("no room for another stream")
+        for taken, entry in idle:
+            if free >= size:
+                break
+            entry.unlink(missing_ok=True)
+            free += taken
         _reserved[key] = size
     try:
         yield

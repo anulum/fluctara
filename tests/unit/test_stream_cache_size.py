@@ -85,11 +85,27 @@ def test_files_in_use_are_not_deleted(tmp_path: Path, room_for: Callable[[int], 
     assert _render(0.3).exists()
 
 
-def test_a_file_larger_than_the_cache_is_refused(room_for: Callable[[int], int]) -> None:
-    """One file over the limit deletes what is old and is refused then."""
-    room_for(0)
+def test_a_file_larger_than_the_cache_is_refused_and_deletes_nothing(
+    tmp_path: Path, room_for: Callable[[int], int]
+) -> None:
+    """Old files stay when even all of them together would not make room."""
+    room_for(1)
+    old = _render(0.1)
+    _asked_for(old, 10 * IN_USE_S)
     with pytest.raises(StreamCacheFull):
-        _render(0.1)
+        render_to_cache(
+            "power_nap", duration_s=0.5, sample_rate=8000, bit_depth=16, amplitude_scale=0.2
+        )
+    assert list(tmp_path.iterdir()) == [old]
+
+
+def test_a_file_that_is_gone_already_takes_no_room(
+    tmp_path: Path, room_for: Callable[[int], int]
+) -> None:
+    """A name without a file behind it is what another process leaves for a moment."""
+    room_for(1)
+    (tmp_path / "gone.wav").symlink_to(tmp_path / "deleted by another process")
+    assert _render(0.1).exists()
 
 
 def test_the_limit_is_eight_gibibytes_unless_the_settings_name_one(
