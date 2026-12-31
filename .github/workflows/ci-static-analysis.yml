@@ -268,14 +268,14 @@ jobs:
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install hadolint 2.19.0 at its release checksum
-        # The release binary, verified against the SHA-256 that the v2.19.0 release's
+      - name: Install hadolint 2.20.0 at its release checksum
+        # The release binary, verified against the SHA-256 that the v2.20.0 release's
         # checksums.sha256 lists for hadolint-linux-x86_64.
         run: |
           mkdir -p "$RUNNER_TEMP/hadolint-bin"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/hadolint-bin/hadolint" \
-            https://github.com/hadolint/hadolint/releases/download/v2.19.0/hadolint-linux-x86_64
-          echo "be87c92c3ffa61ebaaa241784b133250fdc024f3c15c3b86a02137d967af599c  $RUNNER_TEMP/hadolint-bin/hadolint" \
+            https://github.com/hadolint/hadolint/releases/download/v2.20.0/hadolint-linux-x86_64
+          echo "dd80566ef40c34262073b2a01cef83e1d7c7aabafcc389723cc8e2d8a1688c3a  $RUNNER_TEMP/hadolint-bin/hadolint" \
             | sha256sum -c -
           chmod 0755 "$RUNNER_TEMP/hadolint-bin/hadolint"
           echo "$RUNNER_TEMP/hadolint-bin" >> "$GITHUB_PATH"
