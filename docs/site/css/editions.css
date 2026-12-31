@@ -32,3 +32,20 @@ html:lang(zh-Hans) body {
   html:not(:lang(en)) body { overflow-wrap: anywhere; hyphens: auto; }
   html:not(:lang(en)) .btn { max-width: 100%; white-space: normal; }
 }
+
+/* Keep the mobile drawer below this range and the full menu in reading order. */
+@media (width > 768px) {
+  html:not(:lang(en)) .nav .container { column-gap: 16px; }
+  html:not(:lang(en)) .nav-brand { line-height: 44px; }
+}
+
+@media (768px < width < 1200px) {
+  html:not(:lang(en)) { --nav-height: 104px; }
+  html:not(:lang(en)) .nav-links {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    gap: 8px clamp(8px, 1.5vw, 20px);
+    line-height: 1.2;
+  }
+  html:not(:lang(en)) .nav-links li { display: flex; margin-inline: auto; }
+}

@@ -111,6 +111,66 @@ def test_navigation_matches_home_across_page_families(
             assert button.evaluate("button => document.activeElement === button")
 
 
+@pytest.mark.parametrize("language", ["de", "sk", "fr", "it", "cs", "pl", "ru", "zh-Hans", "ja"])
+def test_navigation_fits_translated_labels(
+    public_page: Page, public_site_url: str, language: str
+) -> None:
+    """Measure the shared header with each catalogue's labels and the app language note."""
+    table = SITE.parents[1] / "operations" / "locales" / f"{language}.json"
+    translations = json.loads(table.read_bytes())
+    public_page.goto(f"{public_site_url}/human-holonomic-atlas/")
+    public_page.add_style_tag(url=f"{public_site_url}/css/editions.css")
+    links = public_page.locator(".nav-links a")
+    labels = [translations[text] for text in links.all_text_contents()]
+    assert len(labels) == 9
+    # The app link also carries the destination language in every non-English edition.
+    links.evaluate_all(
+        """(links, {language, labels}) => {
+            document.documentElement.lang = language;
+            links.forEach((link, i) => {
+                const note = link.matches('.nav-app-link') ? ' (English)' : '';
+                link.textContent = labels[i] + note;
+            });
+        }""",
+        {"language": language, "labels": labels},
+    )
+
+    def resize(width: int) -> None:
+        """Wait for the requested viewport and font metrics before measuring or clicking."""
+        public_page.set_viewport_size({"width": width, "height": 900})
+        public_page.wait_for_function("w => innerWidth === w && innerHeight === 900", arg=width)
+        public_page.evaluate("() => document.fonts.ready")
+        public_page.evaluate(
+            "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
+
+    for width in (769, 900, 1080, 1081, 1199, 1200, 1280):
+        resize(width)
+        assert public_page.locator(".nav").evaluate(
+            """nav => {
+                const bar = nav.getBoundingClientRect();
+                const items = nav.querySelectorAll('.nav-brand, .nav-links a, .nav-links button');
+                const boxes = [...items].map(item => item.getBoundingClientRect());
+                return items.length === 11 && boxes.every((box, i) =>
+                    box.height >= 44 && box.top >= bar.top + 4 && box.bottom + 4 <= bar.bottom &&
+                    box.left >= 0 && box.right <= innerWidth &&
+                    items[i].contains(document.elementFromPoint(
+                        box.left + box.width / 2, box.top + box.height / 2
+                    )) && boxes.slice(0, i).every(other =>
+                        box.left >= other.right + 4 || box.right + 4 <= other.left ||
+                        box.top >= other.bottom + 4 || box.bottom + 4 <= other.top
+                    )
+                );
+            }"""
+        ), (language, width)
+    for width in (769, 1280):
+        resize(width)
+        public_page.locator('a[href="#human"]').click()
+        top = public_page.locator("#human").evaluate("el => el.getBoundingClientRect().top")
+        edge = public_page.locator(".nav").evaluate("el => el.getBoundingClientRect().bottom")
+        assert abs(top - edge) <= 1, (language, width, top, edge)
+
+
 @pytest.mark.parametrize("width", [320, 390, 768, 1280])
 def test_programme_spacing_and_evidence_reflow(
     public_page: Page, public_site_url: str, width: int
