@@ -173,7 +173,10 @@ def test_forgetting_counts_only_outcomes_with_readings() -> None:
     """An account without outcomes, or without readings in them, reports nothing."""
     nobody = cast("Session", None)
     assert state.forget_outcome_biometrics("advai-nobody", nobody) == 0
-    state._session_outcomes["advai-plain"] = [{"biometrics": None}, {"biometrics": {}}]
+    plain, learn = _as("advai-plain"), f"{_V3}/learn/session"
+    assert plain.post(learn, json=_outcome("advai-plain", None)).is_success
+    assert plain.post(learn, json=_outcome("advai-plain", {})).is_success
+    assert len(state._session_outcomes["advai-plain"]) == 2
     assert state.forget_outcome_biometrics("advai-plain", nobody) == 0
 
 
