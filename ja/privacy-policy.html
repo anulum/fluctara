@@ -36,7 +36,7 @@
 <main id="main-content">
 <article class="legal">
 <h1>プライバシーポリシー</h1>
-<p class="updated">現在の実装に沿った法務確認待ちの草案です。最終更新日 2026年12月26日</p>
+<p class="updated">現在の実装に沿った法務確認待ちの草案です。最終更新日 2026年12月31日</p>
 <h2>1. データ管理者</h2>
 <p>Fluctara の運営者は Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio、スイス、ザンクトガレン州マルバッハ。個人情報保護に関するお問い合わせ： <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a>。一般のお問い合わせ： <a href="mailto:protoscience@anulum.li">protoscience@anulum.li</a>.</p>
 <h2>2. 収集するデータ</h2>
@@ -81,10 +81,12 @@
 <h2>7. セキュリティ</h2>
 <p>現在のウェブアプリはアクセス用と更新用の認証情報を Secure と httpOnly の属性を持つ Cookie に保存します。リクエストの完全性のために別の読み取り可能な CSRF 値を使い、ローカルのアカウント画面を最新とみなす前にサーバーのセッションを確認します。ブラウザーがオフラインを報告すると、接続が回復してセッションを再確認するまで画面は未確認と表示されます。本番環境の通信には HTTPS と HSTS を設定しています。健康、臨床、睡眠、セッション解析の各保存領域の記録は、データベースへの書き込み前にアプリが AES-256-GCM で暗号化します。鍵はデータベースの外で保管します。アカウントやメール設定などのほかの記録はアプリで暗号化していません。サーバーのディスクが暗号化されているとも表明していません。</p>
 <h2>8. 第三者のサービス</h2>
-<p>現在の公開サイトとアプリには、第三者の分析ツール、追跡ピクセル、広告ネットワーク、外部フォント、セッション再生スクリプトを組み込んでいません。インフラや運営者が有効にしたサービスは、ホスティング、メール転送、セキュリティ、バックアップ、決済管理のためにデータを処理する場合があります。実機やプロバイダーに関する処理は、明示的な接続操作が行われ、該当する利用目的についての意思決定が有効な場合にのみ始まります。プロバイダーの有効化、地域、契約、再委託先の状況は実際の導入環境によって決まり、この草案では推定しません。</p>
+<p>現在の公開サイトとアプリには、第三者の分析ツール、追跡ピクセル、広告ネットワーク、外部フォント、セッション再生スクリプトを組み込んでいません。インフラや運営者が有効にしたサービスは、ホスティング、メール転送、セキュリティ、バックアップ、決済管理のためにデータを処理する場合があります。実機やプロバイダーに関する処理は、明示的な接続操作が行われ、該当する利用目的についての意思決定が有効な場合にのみ始まります。</p>
+<p>当方のサーバーは netcup GmbH（ドイツ、カールスルーエ）がホスティングしています。当方が送受信するメールは WebHouse, s.r.o.（スロバキア、トルナヴァ）が配送します。両社はデータ処理契約に基づき、当方に代わって個人データを処理します。</p>
 <p lang="en" translate="no">Linking a health account is your choice and needs your active decision. You sign in at the provider and choose what it shares. We then ask the provider for the selected readings from the time of your decision on. We send it the access credentials that it issued, the requested kinds of data and, where it accepts one, the time range, and no reading of yours. Polar, the maker of heart rate monitors, also receives a random identifier that we create for the link. It offers only one permission for all data of the account; we ask it only for sleep and exercise records and store only the readings that you selected. The provider learns that you use Fluctara, and its own privacy policy applies to what it does with your data.</p>
 <p lang="en" translate="no">You can end the connection at any time in the app. We then delete the stored credentials and ask the provider once to withdraw the access. For Withings we end its notices, and you end the link itself in your Withings account. Readings imported before stay until you erase them.</p>
 <p>Polar Software, Inc. が販売者として会員契約とプログラムの決済を処理します。同社から当方に注文内容、注文状況、メールアドレスが渡されます。支払い情報には同社のプライバシーポリシーが適用されます。</p>
+<p>アカウントなしで購入する場合、入力されたメールアドレスを注文内容とともに販売者に送信します。</p>
 <h2>9. メールの設定と配信停止</h2>
 <p lang="en" translate="no">Required account, security, billing, product, and legal notices are sent where needed to operate the Service and cannot be disabled through optional-mail preferences. Optional digest, research, and marketing messages require consent and can be withdrawn in the app or through an unsubscribe link. Public unsubscribe links use expiring single-use tokens and do not reveal the recipient address in the response.</p>
 <h2>10. ブラウザーのストレージとプライバシー設定</h2>
