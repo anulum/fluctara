@@ -90,6 +90,14 @@ Environment Variables
      - ``~/.cgp_ephemeris``
      - Directory searched for ``de421.bsp`` when ``FLUCTARA_SKYFIELD_EPHEMERIS``
        is unset.
+   * - ``FLUCTARA_STREAM_CACHE_DIR``
+     - ``fluctara_stream_cache`` in the temporary directory
+     - Directory of the rendered WAV files that ``GET /api/v1/stream/audio``
+       serves.
+   * - ``FLUCTARA_STREAM_CACHE_MAX_BYTES``
+     - ``8589934592`` (8 GiB)
+     - Size of these files together. The ones that nobody asked for longest make
+       room; when all are in use, a new stream answers ``503``.
    * - ``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD``
      - unset
      - ``1`` lets the first position request download ``de421.bsp`` (16.8 MB)

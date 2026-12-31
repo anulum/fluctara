@@ -116,6 +116,8 @@ class TestRender:
         class Broken:
             """A stream whose bytes fail after the header."""
 
+            content_length = 8
+
             def iter_bytes(self) -> object:
                 """Yield a header, then fail."""
                 yield b"RIFF"

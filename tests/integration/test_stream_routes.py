@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -258,3 +259,21 @@ def test_render_failures_after_admission_are_answered_without_serving(
     response = authed.get(activated["url"])
     assert response.status_code == 403
     assert "cancelled" in response.text
+
+
+def test_a_full_stream_cache_asks_to_come_back(authed: TestClient) -> None:
+    """Without room for the file the answer is 503 with the time to wait."""
+    prepared = authed.post(
+        "/api/v1/stream/tokens", json={"protocol_id": "power_nap", "duration_s": 1}
+    ).json()
+    activated = authed.post(
+        "/api/v1/stream/activate", json={"token": prepared["token"], "intent_id": "full"}
+    ).json()
+    os.environ["FLUCTARA_STREAM_CACHE_MAX_BYTES"] = "1"
+    try:
+        refused = authed.get(activated["url"])
+    finally:
+        del os.environ["FLUCTARA_STREAM_CACHE_MAX_BYTES"]
+    assert (refused.status_code, refused.headers["retry-after"]) == (503, "60")
+    assert refused.json()["detail"].startswith("Too many streams are being prepared")
+    assert authed.get(activated["url"]).status_code == 200

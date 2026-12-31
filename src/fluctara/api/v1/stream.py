@@ -37,7 +37,7 @@ from fluctara.platform.stream_tokens import (
     create_stream_token,
     verify_stream_token,
 )
-from fluctara.protocols.stream_cache import prune_cache, render_to_cache
+from fluctara.protocols.stream_cache import StreamCacheFull, prune_cache, render_to_cache
 from fluctara.protocols.templates import PROTOCOL_TEMPLATES, protocol_template_wav_bytes
 from fluctara.refusals import refusal_detail
 
@@ -195,6 +195,10 @@ def stream_audio(token: str, request: Request) -> FileResponse:
         )
     except KeyError as exc:
         raise HTTPException(404, "Protocol template not found") from exc
+    except StreamCacheFull as exc:
+        raise HTTPException(
+            503, "Too many streams are being prepared; try again in a minute", {"Retry-After": "60"}
+        ) from exc
     current = store.get(admission.admission_id, admission.user_id)
     if current is None or current.status == "cancelled":
         raise HTTPException(403, "Listening preparation was cancelled")
