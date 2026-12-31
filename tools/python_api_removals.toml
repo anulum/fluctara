@@ -7,6 +7,7 @@
 # Fluctara — Approved removals of public Python names
 
 # One [[removed]] table for each public name that was removed on purpose: its full "name" and
-# the "reason" with the date of the decision. A parameter is named as "module.function(name)".
+# the "reason" with the date of the decision. A parameter is named as "module.function(name)",
+# a base class that a class no longer has as "module.Class(package.Base)".
 # tools/check_python_api.py refuses every other removal. The release that ships the removals
 # empties the list.

@@ -12,6 +12,7 @@ no way to accept a removal that was decided, so a deliberate one could never pas
 tool runs the same comparison and accepts a removed name, or a parameter that is gone or has
 moved, only when ``tools/python_api_removals.toml`` lists it with a reason. A field that
 leaves a dataclass changes the constructor too, so each parameter needs its own entry.
+A base class that a public class no longer has is named the same way, one entry each.
 Every other finding, every line that it cannot read and a comparison that did not finish
 fail the gate.
 
@@ -38,6 +39,7 @@ _APPROVABLE = frozenset(
         "Positional parameter was moved",
     }
 )
+_LOST_BASE = re.compile(r"Base class was removed: \[(?P<base>[\w.]+)\] -> \[\]")
 _FINDING = re.compile(r"src/(?P<module>\S+?)(?:/__init__)?\.py:\d+: (?P<name>\S+): (?P<what>.+)")
 
 
@@ -97,7 +99,10 @@ def decide(
             continue
         module = found["module"].replace("/", ".")
         name = module if found["name"] == "<module>" else f"{module}.{found['name']}"
-        if found["what"] in _APPROVABLE and name in approved:
+        lost_base = _LOST_BASE.fullmatch(found["what"])
+        if lost_base is not None:
+            name = f"{name}({lost_base['base']})"
+        if (lost_base is not None or found["what"] in _APPROVABLE) and name in approved:
             accepted.append(f"{name}: {approved[name]}")
         else:
             errors.append(line)

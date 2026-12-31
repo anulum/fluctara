@@ -28,21 +28,23 @@ class Filter:
 _ENTRY = '[[removed]]\nname = "{}"\nreason = "It gave invented values."\n'
 
 
+def _commit(root: Path, files: dict[str, str]) -> None:
+    """Write ``files`` and record the state of the whole folder."""
+    for name, content in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.org"]
+    for command in (["add", "."], [*identity, "commit", "--quiet", "--message", "state"]):
+        subprocess.run(["git", *command], cwd=root, check=True)
+
+
 def _repository(root: Path, change: dict[str, str]) -> Path:
     """Commit the base package, then a second commit with ``change``."""
-
-    def commit(files: dict[str, str]) -> None:
-        for name, content in files.items():
-            path = root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-        identity = ["-c", "user.name=Test", "-c", "user.email=test@example.org"]
-        for command in (["add", "."], [*identity, "commit", "--quiet", "--message", "state"]):
-            subprocess.run(["git", *command], cwd=root, check=True)
-
     subprocess.run(["git", "init", "--quiet", str(root)], check=True)
-    commit({"src/sample/__init__.py": "", "src/sample/signal.py": _BASE, str(REMOVALS): "\n"})
-    commit({"README.md": "Second state\n", **change})
+    package = {"src/sample/__init__.py": "", "src/sample/signal.py": _BASE}
+    _commit(root, {**package, str(REMOVALS): "\n"})
+    _commit(root, {"README.md": "Second state\n", **change})
     return root
 
 
@@ -101,6 +103,22 @@ def test_each_changed_parameter_needs_an_entry_of_its_own(
         output = capsys.readouterr()
         assert "approved removal: sample.signal.mix(left)" in output.out
         assert ("mix(right): Positional parameter was moved" in output.err) == bool(status)
+
+
+def test_each_removed_base_class_needs_an_entry_of_its_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Refuse a class that lost a base until every lost base is listed; the others may stay."""
+    with_bases = _BASE + "\n\nclass Layer(ValueError, dict, Filter):\n    pass\n"
+    entries = [_ENTRY.format(f"sample.signal.Layer({base})") for base in ("ValueError", "dict")]
+    for folder, removals, status in (("one", entries[0], 1), ("both", "".join(entries), 0)):
+        repository = _repository(tmp_path / folder, {"src/sample/signal.py": with_bases})
+        shorter = with_bases.replace("ValueError, dict, Filter", "Filter")
+        _commit(repository, {"src/sample/signal.py": shorter, str(REMOVALS): removals})
+        assert check(repository, "HEAD^", "sample") == status
+        output = capsys.readouterr()
+        assert "approved removal: sample.signal.Layer(ValueError)" in output.out
+        assert ("Base class was removed: [dict]" in output.err) == bool(status)
 
 
 def test_a_comparison_that_did_not_finish_fails(
