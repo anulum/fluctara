@@ -205,10 +205,10 @@ wheels = [
 
 [[packages]]
 name = "fastapi"
-version = "0.170.8"
-sdist = { url = "https://files.pythonhosted.org/packages/87/01/d06ed80b4faf9952d904eb62c8624bc2dfa0e26fbaa102794e5935afeb65/fastapi-0.170.8.tar.gz", upload-time = 2026-12-30T18:54:23Z, size = 585213, hashes = { sha256 = "f73dcb3d193a2ad9bdeb811e12498bf874ca686e38443d6c674a69f423abd677" } }
+version = "0.170.9"
+sdist = { url = "https://files.pythonhosted.org/packages/15/69/e6b2e1334dc6cf898c838d34fe7191fbefc0c06873385d8ef9f7ce3f314d/fastapi-0.170.9.tar.gz", upload-time = 2026-12-31T15:00:26Z, size = 585323, hashes = { sha256 = "c1297aecff12d940a4aa9f0ca5225718f728dc5dea6302b6e2a9b09d72ea7ad7" } }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/ab/6e6a35ffe23776482ca377e2efa54540ba48803d3d2597b5cb063ca744b1/fastapi-0.170.8-py3-none-any.whl", upload-time = 2026-12-30T18:54:22Z, size = 171123, hashes = { sha256 = "f0e181b83c1b1f6e340d74e1506ff6c344495273b5bf910f6f73af6a9961f8ce" } },
+    { url = "https://files.pythonhosted.org/packages/04/da/82074fce093bdd2c73fcc701647c237950ed0cf447edb42feff6f4def3d5/fastapi-0.170.9-py3-none-any.whl", upload-time = 2026-12-31T15:00:24Z, size = 171227, hashes = { sha256 = "b2bf329442b4689cc48d9f9661fb233836406e737cba69be08b014ed57e137ec" } },
 ]
 
 [[packages]]
