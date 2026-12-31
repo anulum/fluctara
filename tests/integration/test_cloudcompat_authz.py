@@ -98,16 +98,21 @@ class TestSessionIsolation:
 
 
 class TestBackupOwnership:
+    """Check that session switches preserve the caller's backup history."""
+
     def test_backup_after_another_login_is_attributed_to_the_caller(
         self, app_client: TestClient
     ) -> None:
-        # The interleaving that a global session mis-handled: Alice logs in,
-        # Bob logs in, THEN Alice backs up. Her backup must be hers.
+        """Alice's backup remains hers after Bob signs in."""
         alice, bob = _as(app_client, "alice"), _as(app_client, "bob")
         alice.post("/api/v3/cloud/login", json={})
         bob.post("/api/v3/cloud/login", json={})
         _backup(alice, "alice_after_bob_login")
-        assert cloud_module._backups[-1]["owner"] == "alice"
+        backups = alice.get("/api/v3/cloud/backups").json()["backups"]
+        assert [(b["owner"], b["session_id"]) for b in backups] == [
+            ("alice", "alice_after_bob_login")
+        ]
+        assert bob.get("/api/v3/cloud/backups").json()["backups"] == []
 
     def test_each_caller_sees_only_its_own_backups(self, app_client: TestClient) -> None:
         alice, bob = _as(app_client, "alice"), _as(app_client, "bob")
@@ -123,7 +128,10 @@ class TestBackupOwnership:
 
 
 class TestRatingAttribution:
+    """Keep shared protocol ratings attached to the accounts that submit them."""
+
     def test_rating_records_the_caller_as_rater(self, app_client: TestClient) -> None:
+        """The retained rating names the account that made the request."""
         alice, bob = _as(app_client, "alice"), _as(app_client, "bob")
         alice.post("/api/v3/cloud/login", json={})
         bob.post("/api/v3/cloud/login", json={})
@@ -138,7 +146,9 @@ class TestRatingAttribution:
             },
         ).json()["protocol_id"]
         bob.post("/api/v3/cloud/protocols/rate", json={"protocol_id": pid, "rating": 5})
-        assert cloud_module._ratings[pid][0]["rater"] == "bob"
+        ratings = cloud_module._ratings.for_target(pid)
+        assert list(ratings) == ["bob"]
+        assert ratings["bob"]["rater"] == "bob"
 
 
 class TestBrowseDoesNotLeakOwner:

@@ -259,6 +259,12 @@ While erasure is pending, ``GET /api/v3/advanced-ai/learn/patterns/{user_id}``
 returns HTTP 503 with ``consent_cleanup_pending``. Once erasure finishes,
 ratings remain available. Renewing consent does not restore old readings.
 
+Under ``/api/v3/advanced-ai``, the mean and the list of ratings for each
+goal use the account's last 16 recorded outcomes across all goals. A
+goal disappears from learned patterns when its last outcome expires.
+An outcome over 64 KiB of UTF-8 JSON returns 422 and leaves the earlier
+ratings intact.
+
 **Coach status.** ``GET /api/v2/coach/status`` reports service capabilities
 and two counts for the signed-in account. ``user_count`` is 1 if the account
 has a coach profile and 0 otherwise. ``session_count`` includes the account's
@@ -875,6 +881,12 @@ coherence and EEG band values; ``GET /baseline/{id}`` and
 baseline and ``GET /session/{id}`` reads a score; a score is kept under the
 caller and the session id, so another account's session id answers 404 like a
 missing one. Baselines and scores live in the serving process.
+
+Each account retains one baseline and up to 16 session scores.
+Calculating a score again replaces it and moves that ID to the newest
+place. A seventeenth distinct session retires the oldest score.
+Statistics use the retained scores. A baseline or score over 64 KiB
+of UTF-8 JSON returns 422 before replacement.
 
 **Biometric choice.** ``POST /baseline`` and ``POST /calculate`` need the
 explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403

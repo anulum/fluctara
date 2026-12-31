@@ -128,7 +128,7 @@ Terra webhook events, ANS sessions with their autonomic metrics, and the
 closed loop's baseline and signature history together with the bridge's
 adaptation results, the account's readings in every multi-person room and
 its EVS score in every group room, and protocol-tuning sessions, achievement scores and scripts labelled from
-biometrics, XR gaze fixations, adaptive entrainment sessions, effectiveness
+biometrics, XR fixation counts and total durations, adaptive entrainment sessions, effectiveness
 baselines and scores, the VIBRANA bridge's HRV-scaled visual parameters, the
 biofeedback readings of a multi-protocol entrainment session
 (``/api/v2/phase14``) with the scores derived from them, the

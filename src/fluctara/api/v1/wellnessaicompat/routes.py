@@ -25,6 +25,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.deps import get_current_user_id, require_same_account
 from fluctara.api.v1.privacy import (
     get_rights_store,
@@ -106,7 +107,7 @@ def record_wellness_data(
             "timestamp": _now_iso(),
         }
         with _LOCK:
-            _store(user_id, entry)
+            _store(user_id, checked(entry))
         return {"success": True, **entry}
 
 
@@ -141,6 +142,9 @@ def record_batch_data(
                     "timestamp": _now_iso(),
                 }
             )
+        # Reject the whole batch before the first write, including on a late oversized point.
+        for entry in results:
+            checked(entry)
         with _LOCK:
             for entry in results:
                 _store(user_id, entry)

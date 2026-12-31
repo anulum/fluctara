@@ -7,7 +7,8 @@
 # Fluctara — Research Core Standalone Compatibility (Batch D)
 """Standalone-compatible /api/v3/research-core/* routes.
 
-Studies and participants live in one server process until restart.
+One server process keeps 16 studies per creator and 16 participants per
+study. A restart clears the records.
 The creator owns the study. Missing and foreign studies return 404 for
 details, IRB updates, enrolment and export. Participant lists are empty
 in either case. Status counts only the authenticated account's records.
@@ -34,6 +35,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara import stats
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 
@@ -126,8 +128,17 @@ class AbstractRequest(BaseModel):
 
 
 _LOCK = RLock()
-_studies: dict[str, dict[str, Any]] = {}
 _participants: dict[str, list[dict[str, Any]]] = {}
+
+
+def _retire_participants(study_id: str, study: dict[str, Any]) -> None:
+    """Drop the enrolment list when its study leaves the account."""
+    _participants.pop(study_id, None)
+
+
+_studies = AccountRecords[str, dict[str, Any]](
+    lambda _, study: study["user_id"], _retire_participants
+)
 
 
 def _now_iso() -> str:
@@ -215,7 +226,7 @@ def _one_way_anova(groups: list[list[float]]) -> dict[str, Any]:
 
 def _owned_study_ids(user_id: str) -> set[str]:
     """Collect the account's study identifiers while the caller holds the lock."""
-    return {sid for sid, s in _studies.items() if s.get("user_id") == user_id}
+    return set(_studies.keys_for(user_id))
 
 
 def _require_owned_study(study_id: str, user_id: str) -> dict[str, Any]:
@@ -270,7 +281,7 @@ def create_study(
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _studies[study_id] = study
+        _studies[study_id] = checked(study)
     return {
         "study_id": study_id,
         "title": study["title"],
@@ -304,9 +315,13 @@ def approve_irb(
     """Record the IRB number, set the approval flag and switch status to irb_pending."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
-        study["irb_approved"] = True
-        study["irb_number"] = request.irb_number
-        study["status"] = StudyStatus.IRB_PENDING.value
+        update = {
+            **study,
+            "irb_approved": True,
+            "irb_number": request.irb_number,
+            "status": StudyStatus.IRB_PENDING.value,
+        }
+        _studies[study_id] = checked(update)
     return {"success": True, "irb_number": request.irb_number}
 
 
@@ -328,8 +343,11 @@ def enroll_participant(
             "consent_version": request.consent_version,
             "enrolled_at": _now_iso(),
         }
-        _participants.setdefault(study_id, []).append(participant)
-        study["current_n"] = len(_participants[study_id])
+        checked(participant)
+        participants = _participants.setdefault(study_id, [])
+        participants.append(participant)
+        del participants[:-RECORDS_PER_ACCOUNT]
+        study["current_n"] = len(participants)
         if study["status"] == StudyStatus.DRAFT.value:
             study["status"] = StudyStatus.ENROLLING.value
     return {
@@ -469,7 +487,7 @@ def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s research-core studies and their enrolled participants."""
     removed = 0
     with _LOCK:
-        owned_studies = [sid for sid, study in _studies.items() if study.get("user_id") == user_id]
+        owned_studies = _studies.keys_for(user_id)
         for sid in owned_studies:
             del _studies[sid]
             parts = _participants.pop(sid, [])

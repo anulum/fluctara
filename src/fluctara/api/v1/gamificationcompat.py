@@ -66,6 +66,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import AccountOrder, checked, keep_latest
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.refusals import refusal_detail
 from fluctara.rewards.leaderboard import normalise_display_name
@@ -419,8 +420,9 @@ _LOCK = RLock()
 _progress: dict[str, dict[str, Any]] = {}
 _user_achievements: dict[str, list[dict[str, Any]]] = {}
 _challenges: dict[str, dict[str, Any]] = {}
+_enrolled: AccountOrder[str] = AccountOrder()
 _leaderboard: dict[str, dict[str, Any]] = {}
-_friend_requests: dict[str, set[str]] = {}
+_friend_requests: dict[str, dict[str, None]] = {}
 
 
 def _now() -> datetime:
@@ -921,6 +923,9 @@ def join_challenge(
             raise HTTPException(400, "Challenge is not active")
         if request.user_id in challenge["participants"]:
             raise HTTPException(400, "Already joined")
+        previous = _enrolled.add(request.user_id, challenge_id)
+        if previous is not None:
+            del _challenges[previous]["participants"][request.user_id]
         challenge["participants"][request.user_id] = {
             "joined_at": _now_iso(),
             "progress": 0,
@@ -953,6 +958,7 @@ def update_challenge_progress(
             raise HTTPException(
                 400, f"progress_data['sessions'] must be 0 to {MAX_PROGRESS_INCREMENT}"
             )
+        _enrolled.add(request.user_id, challenge_id)
         participant["progress"] += increment
         target = int(challenge["goal"].get("sessions", 1))
         if participant["progress"] >= target:
@@ -1111,8 +1117,9 @@ def add_friend(
     if request.user_id == request.friend_id:
         raise HTTPException(400, "Cannot befriend yourself")
     with _LOCK:
-        _friend_requests.setdefault(request.user_id, set()).add(request.friend_id)
-        mutual = request.user_id in _friend_requests.get(request.friend_id, set())
+        checked(request.friend_id)
+        keep_latest(_friend_requests.setdefault(request.user_id, {}), request.friend_id, None)
+        mutual = request.user_id in _friend_requests.get(request.friend_id, {})
     return {
         "success": True,
         "user_id": request.user_id,
@@ -1130,8 +1137,8 @@ def get_friend_leaderboard(
     with _LOCK:
         friend_ids = {
             other
-            for other in _friend_requests.get(user_id, set())
-            if user_id in _friend_requests.get(other, set())
+            for other in _friend_requests.get(user_id, {})
+            if user_id in _friend_requests.get(other, {})
         }
         entries = [
             row
@@ -1254,12 +1261,11 @@ def erase_user_data(user_id: str) -> int:
             removed += len(outbound) or 1
         for sender, targets in list(_friend_requests.items()):
             if user_id in targets:
-                targets.discard(user_id)
+                del targets[user_id]
                 removed += 1
                 if not targets:
                     del _friend_requests[sender]
-        for challenge in _challenges.values():
-            if user_id in challenge["participants"]:
-                del challenge["participants"][user_id]
-                removed += 1
+        for challenge_id in _enrolled.forget(user_id):
+            del _challenges[challenge_id]["participants"][user_id]
+            removed += 1
     return removed

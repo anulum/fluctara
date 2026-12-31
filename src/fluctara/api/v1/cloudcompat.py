@@ -26,13 +26,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from itertools import islice
 from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import AccountHistory, AccountLinks, AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/cloud", tags=["cloud-sync"])
@@ -88,9 +88,12 @@ _LOCK = RLock()
 # not stored: nothing here needs it, and storing it would put an address in process
 # memory that no export or erasure can reach.
 _sessions: dict[str, str] = {}
-_backups: list[dict[str, Any]] = []
-_protocols: dict[str, dict[str, Any]] = {}
-_ratings: dict[str, list[dict[str, Any]]] = {}
+_backups: AccountHistory[dict[str, Any]] = AccountHistory()
+_ratings: AccountLinks[dict[str, Any]] = AccountLinks()
+_protocols: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, protocol: protocol["owner"],
+    lambda pid, _: _ratings.drop_target(pid),
+)
 
 # Fields on a shared protocol that must not surface in the public browse view.
 _PRIVATE_PROTOCOL_FIELDS = frozenset({"owner"})
@@ -170,7 +173,7 @@ def backup_session(
     }
     with _LOCK:
         _require_login(user_id)
-        _backups.append(record)
+        _backups.append(user_id, checked(record))
     return {
         "backup_id": backup_id,
         "session_id": request.session_id,
@@ -187,9 +190,7 @@ def get_backups(
     """List the latest snapshots for the current account in insertion order."""
     with _LOCK:
         _require_login(user_id)
-        recent = (b for b in reversed(_backups) if b["owner"] == user_id)
-        page = list(islice(recent, limit))
-    page.reverse()
+        page = list(_backups.for_account(user_id)[-limit:])
     return {"backups": page}
 
 
@@ -215,8 +216,7 @@ def share_protocol(
         _require_login(user_id)
         if request.privacy not in {"public", "friends", "private"}:
             raise HTTPException(400, f"Invalid privacy value: {request.privacy}")
-        _protocols[protocol_id] = protocol
-        _ratings[protocol_id] = []
+        _protocols[protocol_id] = checked(protocol)
     return {
         "protocol_id": protocol_id,
         "name": request.name,
@@ -261,13 +261,10 @@ def rate_protocol(
             "review": request.review,
             "rated_at": _now_iso(),
         }
-        ratings = _ratings[request.protocol_id]
-        # One rating per account: a second rating replaces the first, so repeating cannot
-        # move the average.
-        ratings[:] = [entry for entry in ratings if entry["rater"] != user_id]
-        ratings.append(rating_entry)
+        _ratings.put(user_id, request.protocol_id, checked(rating_entry))
+        ratings = _ratings.for_target(request.protocol_id)
         count = len(ratings)
-        avg_rating = sum(r["rating"] for r in ratings) / count
+        avg_rating = sum(r["rating"] for r in ratings.values()) / count
     return {
         "protocol_id": request.protocol_id,
         "rating": request.rating,
@@ -282,7 +279,7 @@ def get_community_insights(_operator: str = Depends(require_operator)) -> dict[s
     with _LOCK:
         total_protocols = len(_protocols)
         public_count = sum(1 for p in _protocols.values() if p["privacy"] == "public")
-        all_ratings = [r for rs in _ratings.values() for r in rs]
+        all_ratings = list(_ratings.values())
         active_users = len(_sessions)
     avg_rating = (
         round(sum(r["rating"] for r in all_ratings) / len(all_ratings), 2) if all_ratings else 0.0
@@ -307,22 +304,10 @@ def erase_user_data(user_id: str) -> int:
     with _LOCK:
         if _sessions.pop(user_id, None) is not None:
             removed += 1
-        kept_backups = [b for b in _backups if b.get("owner") != user_id]
-        removed += len(_backups) - len(kept_backups)
-        _backups[:] = kept_backups
-
-        owned_protocols = [
-            pid for pid, proto in _protocols.items() if proto.get("owner") == user_id
-        ]
-        for pid in owned_protocols:
+        removed += _backups.forget(user_id)
+        for pid in _protocols.keys_for(user_id):
             del _protocols[pid]
-            _ratings.pop(pid, None)
+            _ratings.drop_target(pid)
             removed += 1
-
-        for ratings in _ratings.values():
-            kept = [entry for entry in ratings if entry.get("rater") != user_id]
-            dropped = len(ratings) - len(kept)
-            if dropped:
-                ratings[:] = kept
-                removed += dropped
+        removed += len(_ratings.forget(user_id))
     return removed

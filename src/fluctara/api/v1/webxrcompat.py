@@ -47,14 +47,16 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from fluctara.api.compat_rooms import HostedRooms
+from fluctara.api.retention import AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.privacy import require_biometric_choice
 
 router = APIRouter(prefix="/api/v3/webxr", tags=["webxr"])
 
 _LOCK = RLock()
-_sessions: dict[str, dict[str, Any]] = {}
-_rooms: dict[str, dict[str, Any]] = {}
+_sessions = AccountRecords[str, dict[str, Any]](lambda _, session: session["user_id"])
+_rooms = HostedRooms()
 
 _ENVIRONMENTS = [
     {"env_id": "calm_room", "name": "Calm Room", "type": "static"},
@@ -392,7 +394,7 @@ def create_webxr_room(
             "participants": [user_id],
             "created_at": time.time(),
         }
-        _rooms[room_id] = room
+        _rooms[room_id] = checked(room)
         return _room_snapshot(room)
 
 
@@ -409,7 +411,7 @@ def join_webxr_room(
         if user_id not in room["participants"]:
             if len(room["participants"]) >= room["max_participants"]:
                 raise HTTPException(409, "Room full")
-            room["participants"].append(user_id)
+            _rooms.join(room, user_id)
         return _room_snapshot(room)
 
 
@@ -423,8 +425,7 @@ def leave_webxr_room(
         room = _rooms.get(request.room_id)
         if room is None:
             raise HTTPException(404, "Room not found")
-        if user_id in room["participants"]:
-            room["participants"].remove(user_id)
+        _rooms.leave(room, user_id)
         return _room_snapshot(room)
 
 
@@ -442,16 +443,9 @@ def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s WebXR sessions, hosted rooms, and memberships in other rooms."""
     removed = 0
     with _LOCK:
-        owned_sessions = [sid for sid, sess in _sessions.items() if sess.get("user_id") == user_id]
+        owned_sessions = _sessions.keys_for(user_id)
         for sid in owned_sessions:
             del _sessions[sid]
             removed += 1
-        hosted_rooms = [rid for rid, room in _rooms.items() if room.get("host_user_id") == user_id]
-        for rid in hosted_rooms:
-            del _rooms[rid]
-            removed += 1
-        for room in _rooms.values():
-            if user_id in room["participants"]:
-                room["participants"].remove(user_id)
-                removed += 1
+        removed += _rooms.forget(user_id)
     return removed

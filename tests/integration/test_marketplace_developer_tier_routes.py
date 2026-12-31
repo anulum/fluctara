@@ -51,6 +51,10 @@ def app(app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
         mp_module._installs,
         mp_module._reviews,
         mp_module._collections,
+        mp_module._published,
+        mp_module._links,
+        mp_module._collection_creators,
+        mp_module._additions,
     ):
         state.clear()
     try:

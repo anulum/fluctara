@@ -86,6 +86,7 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.api.v1.i18ncompat:erase_user_data",
     "fluctara.api.v1.immersive:erase_user_data",
     "fluctara.api.v1.intelligence:erase_user_data",
+    "fluctara.api.v1.localizationcompat:erase_user_data",
     # Marketplace compat: developers, owned plugins, installs, and reviews.
     "fluctara.api.v1.marketplacecompat:erase_user_data",
     # Mobile compat: registered push notification tokens.

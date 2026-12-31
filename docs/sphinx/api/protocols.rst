@@ -662,6 +662,10 @@ Use ``GET /popular?limit=10`` for descending popularity (1 to 50 results),
 ``GET /search?q=alpha`` to match names, descriptions and tags with at
 least two characters.
 
+The process retains the last 16 sessions started by each account. A
+seventeenth start retires the oldest one even if it is still active.
+Reading, advancing or stopping a session leaves its place unchanged.
+
 ``POST /session/start/{protocol_id}`` starts at phase zero. Use the returned
 identifier with ``GET /session/{session_id}``. Only the account that started
 the session can read or change it. Missing and foreign sessions return 404.

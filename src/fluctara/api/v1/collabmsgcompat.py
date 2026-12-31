@@ -39,8 +39,8 @@ indicators, and notification preferences.
   full-text indexing, NO ranking, NO fuzzy match.
 - Presence/typing are state-only — there is NO timeout sweep, NO
   heartbeat, NO automatic offline transition.
-- Tests verify SHAPE only — they do NOT verify delivery semantics,
-  ordering guarantees under concurrency, or push fan-out behaviour.
+- Tests cover record expiry and the HTTP contract. The routes provide
+  no push delivery or ordering guarantee across simultaneous writes.
 """
 
 from __future__ import annotations
@@ -54,6 +54,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import AccountLinks, AccountOrder, AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/collab-msg", tags=["collab-msg"])
@@ -104,12 +105,88 @@ class NotificationLevel(StrEnum):
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
-_channels: dict[str, dict[str, Any]] = {}
-_messages: dict[str, dict[str, Any]] = {}
+_SEARCH_LIMIT = 50
 _channel_messages: dict[str, list[str]] = {}
 _presence: dict[str, dict[str, Any]] = {}
-_notification_prefs: dict[str, dict[str, Any]] = {}
+_notification_prefs: AccountLinks[dict[str, Any]] = AccountLinks()
 _typing: dict[str, dict[str, dict[str, Any]]] = {}
+_typing_rooms: AccountOrder[str] = AccountOrder()
+_memberships: AccountOrder[str] = AccountOrder()
+_invites: AccountOrder[tuple[str, str]] = AccountOrder()
+_reactions: AccountOrder[tuple[str, str]] = AccountOrder()
+
+
+def _stop_typing(channel_id: str, user_id: str) -> None:
+    """Release a typing marker and an empty channel bucket together."""
+    bucket = _typing.get(channel_id)
+    if bucket is not None and user_id in bucket:
+        del bucket[user_id]
+        _typing_rooms.discard(user_id, channel_id)
+        if not bucket:
+            del _typing[channel_id]
+
+
+def _leave(channel: dict[str, Any], user_id: str) -> None:
+    """Remove one membership without retaining its typing state."""
+    channel["members"].remove(user_id)
+    _memberships.discard(user_id, channel["id"])
+    _stop_typing(channel["id"], user_id)
+
+
+def _drop_reaction(message_id: str, emoji: str, user_id: str) -> None:
+    """Drop an individual contribution, leaving other senders' reactions intact."""
+    reactions = _messages[message_id]["reactions"]
+    reactors = reactions[emoji]
+    reactors.remove(user_id)
+    if not reactors:
+        del reactions[emoji]
+
+
+def _unpin(message_id: str, _owner: str) -> None:
+    """Take a pin out of the channel while the message is still available."""
+    _channels[_messages[message_id]["channel_id"]]["pinned_message_ids"].remove(message_id)
+
+
+def _release_message(message_id: str, message: dict[str, Any]) -> None:
+    """Release the indices that refer to a message."""
+    _pin_owners.pop(message_id, None)
+    for emoji, reactors in message["reactions"].items():
+        for reactor in reactors:
+            _reactions.discard(reactor, (message_id, emoji))
+
+
+def _retire_message(message_id: str, message: dict[str, Any]) -> None:
+    """Remove a message from its room and any pins in that room."""
+    _release_message(message_id, message)
+    channel_id = message["channel_id"]
+    if channel_id in _channel_messages:
+        _channel_messages[channel_id].remove(message_id)
+    channel = _channels.get(channel_id)
+    if channel is not None and message_id in channel["pinned_message_ids"]:
+        channel["pinned_message_ids"].remove(message_id)
+
+
+def _retire_channel(channel_id: str, channel: dict[str, Any]) -> None:
+    """Release all records attached to a channel, including those of other senders."""
+    for member in channel["members"]:
+        _memberships.discard(member, channel_id)
+    for guest, inviter in channel["invited"].items():
+        _invites.discard(inviter, (channel_id, guest))
+    for user_id in _typing.pop(channel_id, {}):
+        _typing_rooms.discard(user_id, channel_id)
+    _notification_prefs.drop_target(channel_id)
+    for message_id in _channel_messages.pop(channel_id):
+        _release_message(message_id, _messages.pop(message_id))
+
+
+_channels: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, channel: channel["created_by"], _retire_channel
+)
+# One sender can still fill the documented search page.
+_messages: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, message: message["sender_id"], _retire_message, limit=_SEARCH_LIMIT
+)
+_pin_owners: AccountRecords[str, str] = AccountRecords(lambda _, owner: owner, _unpin)
 
 
 def _now_iso() -> str:
@@ -385,7 +462,7 @@ def create_channel(
         members=request.members,
     )
     with _LOCK:
-        _channels[channel["id"]] = channel
+        _channels[channel["id"]] = checked(channel)
         _channel_messages[channel["id"]] = []
     return channel
 
@@ -443,8 +520,17 @@ def join_channel(
             raise HTTPException(400, "Cannot join channel")
         if ch["channel_type"] == ChannelType.DIRECT.value:
             raise HTTPException(400, "Cannot join channel")
-        ch["invited"].pop(user_id, None)
         if user_id not in ch["members"]:
+            invitations = dict(ch["invited"])
+            inviter = invitations.pop(user_id, None)
+            checked({**ch, "invited": invitations, "members": [*ch["members"], user_id]})
+            if inviter is not None:
+                _invites.discard(inviter, (channel_id, user_id))
+                del ch["invited"][user_id]
+            if user_id != ch["created_by"]:
+                oldest = _memberships.add(user_id, channel_id)
+                if oldest is not None:
+                    _leave(_channels[oldest], user_id)
             ch["members"].append(user_id)
     return {"channel_id": channel_id, "user_id": user_id, "joined": True}
 
@@ -471,6 +557,12 @@ def invite_member(
             raise HTTPException(400, "Only a private channel takes invitations")
         if request.user_id in ch["members"] or request.user_id in ch["invited"]:
             raise HTTPException(400, "That user is already a member or already invited")
+        invitations = {**ch["invited"], request.user_id: user_id}
+        checked({**ch, "invited": invitations})
+        oldest = _invites.add(user_id, (channel_id, request.user_id))
+        if oldest is not None:
+            previous, guest = oldest
+            del _channels[previous]["invited"][guest]
         ch["invited"][request.user_id] = user_id
         return ch
 
@@ -489,7 +581,8 @@ def revoke_invitation(
             raise HTTPException(404, "Invitation not found")
         if user_id not in (ch["invited"][invitee_id], ch["created_by"]):
             raise HTTPException(403, "Only the inviter or the channel creator can revoke it")
-        del ch["invited"][invitee_id]
+        inviter = ch["invited"].pop(invitee_id)
+        _invites.discard(inviter, (channel_id, invitee_id))
         return ch
 
 
@@ -517,7 +610,7 @@ def remove_member(
             raise HTTPException(400, "The creator leaves the channel instead")
         if member_id not in ch["members"]:
             raise HTTPException(404, "Member not found")
-        ch["members"].remove(member_id)
+        _leave(ch, member_id)
         return ch
 
 
@@ -551,7 +644,7 @@ def leave_channel(
             raise HTTPException(404, "Channel not found")
         if user_id not in ch["members"]:
             raise HTTPException(400, "Cannot leave channel")
-        ch["members"].remove(user_id)
+        _leave(ch, user_id)
     return {"channel_id": channel_id, "user_id": user_id, "left": True}
 
 
@@ -592,7 +685,7 @@ def get_or_create_dm(
             description="",
             members=[user_id, request.user_b],
         )
-        _channels[channel["id"]] = channel
+        _channels[channel["id"]] = checked(channel)
         _channel_messages[channel["id"]] = []
     return channel
 
@@ -623,7 +716,7 @@ def send_message(
             message_type=mt,
             reply_to=request.reply_to,
         )
-        _messages[msg["id"]] = msg
+        _messages[msg["id"]] = checked(msg)
         _channel_messages.setdefault(channel_id, []).append(msg["id"])
     return msg
 
@@ -679,7 +772,7 @@ def search_messages(
             continue
         if q in msg["content"].lower():
             results.append(msg)
-    capped = results[:50]
+    capped = results[:_SEARCH_LIMIT]
     return {"messages": capped, "count": len(capped)}
 
 
@@ -694,8 +787,7 @@ def edit_message(
         msg = _require_message(message_id)
         if msg["sender_id"] != user_id or msg["deleted"]:
             raise HTTPException(400, "Cannot edit (not found, not sender, or deleted)")
-        msg["content"] = request.content
-        msg["edited"] = True
+        _messages[message_id] = checked({**msg, "content": request.content, "edited": True})
     return {"message_id": message_id, "edited": True}
 
 
@@ -729,9 +821,14 @@ def add_reaction(
         ch = _channels.get(msg["channel_id"])
         if ch is None or not _can_read_channel(ch, user_id):
             raise HTTPException(404, "Message not found")
-        msg["reactions"].setdefault(request.emoji, [])
-        if user_id not in msg["reactions"][request.emoji]:
-            msg["reactions"][request.emoji].append(user_id)
+        bucket = msg["reactions"].get(request.emoji, [])
+        if user_id not in bucket:
+            reactions = {**msg["reactions"], request.emoji: [*bucket, user_id]}
+            checked({**msg, "reactions": reactions})
+            oldest = _reactions.add(user_id, (message_id, request.emoji))
+            if oldest is not None:
+                _drop_reaction(*oldest, user_id)
+            msg["reactions"].setdefault(request.emoji, []).append(user_id)
     return {"message_id": message_id, "emoji": request.emoji, "added": True}
 
 
@@ -747,9 +844,8 @@ def remove_reaction(
         bucket = msg["reactions"].get(emoji)
         if not bucket or user_id not in bucket:
             raise HTTPException(404, "Reaction not found")
-        bucket.remove(user_id)
-        if not bucket:
-            del msg["reactions"][emoji]
+        _drop_reaction(message_id, emoji, user_id)
+        _reactions.discard(user_id, (message_id, emoji))
     return {"message_id": message_id, "emoji": emoji, "removed": True}
 
 
@@ -771,6 +867,8 @@ def pin_message(
         if msg["deleted"]:
             raise HTTPException(400, "Cannot pin")
         if message_id not in ch["pinned_message_ids"]:
+            checked({**ch, "pinned_message_ids": [*ch["pinned_message_ids"], message_id]})
+            _pin_owners[message_id] = user_id
             ch["pinned_message_ids"].append(message_id)
     return {"message_id": message_id, "pinned": True}
 
@@ -791,6 +889,7 @@ def unpin_message(
         if message_id not in ch["pinned_message_ids"]:
             raise HTTPException(400, "Cannot unpin")
         ch["pinned_message_ids"].remove(message_id)
+        del _pin_owners[message_id]
     return {"message_id": message_id, "unpinned": True}
 
 
@@ -821,13 +920,7 @@ def set_presence(
     """Store the caller's process-memory presence status without push fan-out."""
     status = _parse_presence_status(request.status)
     with _LOCK:
-        existing = _presence.get(user_id)
-        if existing is not None:
-            existing["status"] = status.value
-            existing["status_text"] = request.status_text
-            existing["last_seen"] = _now_iso()
-            return existing
-        pres = _build_presence(user_id, status, request.status_text)
+        pres = checked(_build_presence(user_id, status, request.status_text))
         _presence[user_id] = pres
     return pres
 
@@ -882,6 +975,9 @@ def set_typing(
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
             raise HTTPException(404, "Channel not found")
+        oldest = _typing_rooms.add(user_id, channel_id)
+        if oldest is not None:
+            _stop_typing(oldest, user_id)
         _typing.setdefault(channel_id, {})[user_id] = {
             "user_id": user_id,
             "channel_id": channel_id,
@@ -897,9 +993,7 @@ def clear_typing(
 ) -> dict[str, Any]:
     """Clear the caller's process-memory typing indicator for a channel."""
     with _LOCK:
-        bucket = _typing.get(channel_id)
-        if bucket is not None and user_id in bucket:
-            del bucket[user_id]
+        _stop_typing(channel_id, user_id)
     return {"typing": False}
 
 
@@ -931,9 +1025,8 @@ def set_notification_pref(
     """Store the caller's process-memory notification preference for a channel."""
     level = _parse_notification_level(request.level)
     pref = _build_pref(user_id, request.channel_id, level, request.muted_until)
-    key = f"{user_id}:{request.channel_id}"
     with _LOCK:
-        _notification_prefs[key] = pref
+        _notification_prefs.put(user_id, request.channel_id, checked(pref))
     return pref
 
 
@@ -946,8 +1039,59 @@ def get_user_prefs(
     # Notification preferences are private; serve the token user's own prefs.
     del path_user_id
     with _LOCK:
-        prefs = [p for p in _notification_prefs.values() if p["user_id"] == user_id]
+        prefs = _notification_prefs.for_writer(user_id)
     return {"preferences": prefs, "count": len(prefs)}
+
+
+def _erase_channels(user_id: str) -> int:
+    """Remove the caller's channels and all memberships and invitations left elsewhere."""
+    removed = 0
+    drop_channels = [
+        cid
+        for cid, ch in _channels.items()
+        if ch.get("created_by") == user_id
+        or (ch.get("channel_type") == ChannelType.DIRECT.value and user_id in ch["members"])
+    ]
+    for cid in drop_channels:
+        removed += 1 + len(_channel_messages[cid])
+        _retire_channel(cid, _channels.pop(cid))
+
+    for cid, ch in list(_channels.items()):
+        if user_id in ch["members"]:
+            _leave(ch, user_id)
+            removed += 1
+        inv_drop = [
+            invitee
+            for invitee, inviter in ch["invited"].items()
+            if invitee == user_id or inviter == user_id
+        ]
+        for invitee in inv_drop:
+            inviter = ch["invited"].pop(invitee)
+            _invites.discard(inviter, (cid, invitee))
+            removed += 1
+        if (
+            ch.get("channel_type") == ChannelType.PRIVATE.value
+            and not ch["members"]
+            and not ch["invited"]
+        ):
+            removed += 1 + len(_channel_messages[cid])
+            _retire_channel(cid, _channels.pop(cid))
+    return removed
+
+
+def _erase_contributions(user_id: str) -> int:
+    """Release messages and remove the user's pins and reactions on surviving posts."""
+    removed = 0
+    for mid in _messages.keys_for(user_id):
+        _retire_message(mid, _messages.pop(mid))
+        removed += 1
+    for mid in _pin_owners.keys_for(user_id):
+        _unpin(mid, _pin_owners.pop(mid))
+        removed += 1
+    for mid, emoji in _reactions.forget(user_id):
+        _drop_reaction(mid, emoji, user_id)
+        removed += 1
+    return removed
 
 
 def erase_user_data(user_id: str) -> int:
@@ -963,76 +1107,8 @@ def erase_user_data(user_id: str) -> int:
         if _presence.pop(user_id, None) is not None:
             removed += 1
 
-        pref_keys = [
-            key for key, pref in _notification_prefs.items() if pref.get("user_id") == user_id
-        ]
-        for key in pref_keys:
-            del _notification_prefs[key]
+        removed += len(_notification_prefs.forget(user_id))
+        for cid in _typing_rooms.keys_for(user_id):
+            _stop_typing(cid, user_id)
             removed += 1
-
-        for cid, bucket in list(_typing.items()):
-            if user_id in bucket:
-                del bucket[user_id]
-                removed += 1
-                if not bucket:
-                    del _typing[cid]
-
-        drop_channels = [
-            cid
-            for cid, ch in _channels.items()
-            if ch.get("created_by") == user_id
-            or (ch.get("channel_type") == ChannelType.DIRECT.value and user_id in ch["members"])
-        ]
-        for cid in drop_channels:
-            del _channels[cid]
-            _typing.pop(cid, None)
-            mids = _channel_messages.pop(cid, [])
-            for mid in mids:
-                _messages.pop(mid, None)
-            removed += 1 + len(mids)
-
-        for cid, ch in list(_channels.items()):
-            if user_id in ch["members"]:
-                ch["members"].remove(user_id)
-                removed += 1
-            inv_drop = [
-                invitee
-                for invitee, inviter in ch["invited"].items()
-                if invitee == user_id or inviter == user_id
-            ]
-            for invitee in inv_drop:
-                del ch["invited"][invitee]
-                removed += 1
-            if (
-                ch.get("channel_type") == ChannelType.PRIVATE.value
-                and not ch["members"]
-                and not ch["invited"]
-            ):
-                del _channels[cid]
-                _typing.pop(cid, None)
-                mids = _channel_messages.pop(cid, [])
-                for mid in mids:
-                    _messages.pop(mid, None)
-                removed += len(mids)
-
-        sent_mids = [mid for mid, msg in _messages.items() if msg.get("sender_id") == user_id]
-        for mid in sent_mids:
-            msg = _messages.pop(mid)
-            cid = msg["channel_id"]
-            if cid in _channel_messages:
-                _channel_messages[cid] = [m for m in _channel_messages[cid] if m != mid]
-            target_ch = _channels.get(cid)
-            if target_ch is not None and mid in target_ch["pinned_message_ids"]:
-                target_ch["pinned_message_ids"].remove(mid)
-            removed += 1
-
-        for msg in _messages.values():
-            reactions = msg.get("reactions", {})
-            for emoji in list(reactions):
-                reactors = reactions[emoji]
-                if user_id in reactors:
-                    reactors.remove(user_id)
-                    removed += 1
-                    if not reactors:
-                        del reactions[emoji]
-    return removed
+        return removed + _erase_channels(user_id) + _erase_contributions(user_id)

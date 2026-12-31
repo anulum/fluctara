@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from datetime import date
 from threading import RLock
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from .models import AIModelProvider
 
@@ -25,9 +25,20 @@ if TYPE_CHECKING:
 
 # ── In-memory stores ─────────────────────────────────────────────────────────
 
+
+class _SessionOutcome(TypedDict):
+    """One reported result, with readings removable on consent withdrawal."""
+
+    goal: str
+    protocol: str
+    effectiveness: float
+    duration: int
+    biometrics: dict[str, Any] | None
+
+
 _LOCK = RLock()
 _birth_dates: dict[str, date] = {}
-_session_outcomes: dict[str, list[dict[str, Any]]] = {}
+_session_outcomes: dict[str, list[_SessionOutcome]] = {}
 _user_patterns: dict[str, dict[str, Any]] = {}
 _chat_history: dict[str, list[dict[str, Any]]] = {}
 _config: dict[str, Any] = {"provider": AIModelProvider.OPENAI.value}

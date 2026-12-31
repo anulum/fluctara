@@ -41,6 +41,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from fluctara.api.retention import checked, owners_of
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalcert.reference import (
     FDA_510K_CONTENTS,
@@ -171,8 +172,8 @@ _trials: dict[str, dict[str, Any]] = {}
 # learned a trial id could read its metrics and tamper with its enrolment and
 # adverse-event counters. The side tables below confine each record to its creator
 # without altering the wire response.
-_trial_owners: dict[str, str] = {}
-_submission_owners: dict[str, str] = {}
+_trial_owners = owners_of(_trials)
+_submission_owners = owners_of(_submissions)
 
 
 def _now_iso() -> str:
@@ -271,7 +272,7 @@ def create_submission(
         "submission_date": _now_iso(),
     }
     with _LOCK:
-        _submissions[submission_id] = submission
+        _submissions[submission_id] = checked(submission)
         _submission_owners[submission_id] = user_id
     return submission
 
@@ -311,7 +312,7 @@ def create_trial(
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _trials[trial_id] = trial
+        _trials[trial_id] = checked(trial)
         _trial_owners[trial_id] = user_id
     return trial
 
@@ -429,8 +430,8 @@ def calculate_reimbursement(
 def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Return caller-scoped submission and trial counts for clinical certification."""
     with _LOCK:
-        submission_count = sum(1 for owner in _submission_owners.values() if owner == user_id)
-        trial_count = sum(1 for owner in _trial_owners.values() if owner == user_id)
+        submission_count = len(_submission_owners.keys_for(user_id))
+        trial_count = len(_trial_owners.keys_for(user_id))
     return {
         "phase": 23,
         "name": "Clinical Certification",
@@ -450,12 +451,12 @@ def erase_user_data(user_id: str) -> int:
     """Erase process-memory clinical certification trials and submissions owned by ``user_id``."""
     removed = 0
     with _LOCK:
-        owned_trials = [tid for tid, owner in _trial_owners.items() if owner == user_id]
+        owned_trials = _trial_owners.keys_for(user_id)
         for tid in owned_trials:
             del _trial_owners[tid]
             del _trials[tid]
             removed += 1
-        owned_subs = [sid for sid, owner in _submission_owners.items() if owner == user_id]
+        owned_subs = _submission_owners.keys_for(user_id)
         for sid in owned_subs:
             del _submission_owners[sid]
             del _submissions[sid]

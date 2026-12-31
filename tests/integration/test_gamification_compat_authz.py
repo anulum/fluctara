@@ -47,6 +47,7 @@ def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
     gm_module._progress.clear()
     gm_module._user_achievements.clear()
     gm_module._challenges.clear()
+    gm_module._enrolled.clear()
     gm_module._leaderboard.clear()
     gm_module._friend_requests.clear()
 

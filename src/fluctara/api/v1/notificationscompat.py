@@ -38,8 +38,8 @@ preferences.
   shim does not implement.
 - Cooldown is applied at evaluation time but uses wall-clock UTC
   rather than a synchronised scheduler.
-- Tests verify SHAPE only (key set, types, status codes, filter
-  behaviour, 404 paths). They do NOT verify delivery semantics.
+- Tests cover the API contract and record expiry. Notification delivery
+  remains outside this compatibility service.
 """
 
 from __future__ import annotations
@@ -54,6 +54,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from fluctara.api.retention import AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
@@ -141,7 +142,7 @@ MAX_TEMPLATE_BODY = 20_000
 
 _templates: dict[str, dict[str, Any]] = {}
 _notifications: dict[str, dict[str, Any]] = {}
-_rules: dict[str, dict[str, Any]] = {}
+_rules = AccountRecords[str, dict[str, Any]](lambda _, rule: rule["owner_id"])
 _escalations: dict[str, dict[str, Any]] = {}
 _user_prefs: dict[str, dict[str, Any]] = {}
 
@@ -589,6 +590,8 @@ def create_alert_rule(
         "created_at": _now_iso(),
         "last_triggered_at": None,
     }
+    # Reserve room for the first delivery time so an accepted rule can still fire.
+    checked({**record, "last_triggered_at": record["created_at"]})
     with _LOCK:
         _rules[rule_id] = record
     return dict(record)
@@ -607,9 +610,9 @@ def list_alert_rules(
     st = _parse_enum(status, AlertRuleStatus, "status").value if status else None
     with _LOCK:
         items = [
-            dict(r)
-            for r in _rules.values()
-            if r["owner_id"] == user_id and (st is None or r["status"] == st)
+            dict(_rules[rid])
+            for rid in _rules.keys_for(user_id)
+            if st is None or _rules[rid]["status"] == st
         ]
     return {"rules": items}
 
@@ -805,7 +808,7 @@ def set_prefs(
         "updated_at": _now_iso(),
     }
     with _LOCK:
-        _user_prefs[user_id] = record
+        _user_prefs[user_id] = checked(record)
     return dict(record)
 
 
@@ -842,7 +845,7 @@ def erase_user_data(user_id: str) -> int:
     with _LOCK:
         if _user_prefs.pop(user_id, None) is not None:
             removed += 1
-        owned_rules = [rid for rid, rule in _rules.items() if rule.get("owner_id") == user_id]
+        owned_rules = _rules.keys_for(user_id)
         for rid in owned_rules:
             del _rules[rid]
             removed += 1

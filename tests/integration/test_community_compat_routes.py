@@ -48,6 +48,7 @@ def _as(user_id: str) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    """Clear community records and both directions of each contribution index."""
     cm_module._profiles.clear()
     cm_module._protocols.clear()
     cm_module._protocol_likes.clear()
@@ -56,6 +57,9 @@ def reset_state() -> None:
     cm_module._sessions.clear()
     cm_module._session_chat.clear()
     cm_module._challenges.clear()
+    cm_module._guest_sessions.clear()
+    cm_module._sent_chat.clear()
+    cm_module._challenge_entries.clear()
 
 
 def _create_profile(
@@ -838,6 +842,8 @@ class TestSessions:
 
 
 class TestChallenges:
+    """Exercise challenge creation, self-reported progress and enrolment expiry."""
+
     def test_create_names_the_creator_without_an_account_id(self, client: TestClient) -> None:
         """A challenge carries its creator's display name, never the account id."""
         body = _create_challenge(client)
@@ -1024,7 +1030,10 @@ class TestChallenges:
         assert "alice" not in cm_module._profiles["bob"]["following"]
         assert "alice" not in cm_module._user_libraries
         assert p_alice not in cm_module._protocols
-        assert p_alice not in cm_module._user_libraries["bob"]
+        assert "bob" not in cm_module._user_libraries
+        library = bob.get("/api/v3/community/marketplace/library/bob")
+        assert library.status_code == 200
+        assert library.json() == {"user_id": "bob", "protocols": [], "count": 0}
         assert cm_module._protocols[p_bob1]["downloads"] == 0
         assert cm_module._protocols[p_zero]["downloads"] == 0
         assert cm_module._protocols[p_bob1]["likes"] == 0

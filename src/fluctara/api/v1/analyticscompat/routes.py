@@ -20,6 +20,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
 from fluctara.api.v1.plan_access import visible_since, within_window
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -59,6 +60,8 @@ def _append_bounded(
     store: dict[str, list[dict[str, Any]]], user_id: str, items: list[dict[str, Any]]
 ) -> None:
     """Append ``items`` to the account's list, keeping the most recent; the lock is held."""
+    for item in items:
+        checked(item)
     entries = store.setdefault(user_id, [])
     entries.extend(items)
     del entries[:-MAX_ITEMS_PER_ACCOUNT]
@@ -327,10 +330,11 @@ def update_goal_progress(
     with _LOCK:
         for goal in _goals.get(user_id, []):
             if goal["goal_id"] == goal_id:
-                goal["current_value"] = request.current_value
-                if goal["target_value"] > 0 and goal["current_value"] >= goal["target_value"]:
-                    goal["active"] = False
-                return {"updated": True, "goal": goal}
+                updated = {**goal, "current_value": request.current_value}
+                if goal["target_value"] > 0 and request.current_value >= goal["target_value"]:
+                    updated["active"] = False
+                goal.update(checked(updated))
+                return {"updated": True, "goal": updated}
     raise HTTPException(404, "Goal not found")
 
 

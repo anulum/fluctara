@@ -33,16 +33,15 @@ account joined. ``/status`` counts across the whole platform, so it is operator-
 - All state is in-memory and process-local. Restart wipes profiles,
   followers, marketplace protocols, sessions, chat messages,
   challenges, and challenge progress.
-- "Likes" are recorded as a set per protocol — once a user likes,
-  the second like is a no-op (idempotent).
-- Marketplace ratings are an arithmetic mean over all submissions —
-  NO weighted averaging, NO outlier rejection.
+- Each account can like a protocol once. Repeating the request
+  leaves the like in its original place.
+- Marketplace ratings are the arithmetic mean of the retained ratings.
 - Group sessions support synchronous chat history but there is NO
   real-time delivery, NO presence, NO moderation tools.
 - Challenge "leaderboard" is the participants' self-reported progress, highest first,
   under their display names.
-- Tests verify SHAPE only — they do NOT verify privacy, moderation,
-  ranking quality, or anti-abuse properties.
+- Tests cover record ownership, votes, chat and expiry. Moderation and
+  ranking quality lie outside these checks.
 """
 
 from __future__ import annotations
@@ -57,6 +56,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
+from fluctara.api.retention import (
+    RECORDS_PER_ACCOUNT,
+    AccountLinks,
+    AccountOrder,
+    AccountRecords,
+    checked,
+    keep_latest,
+)
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.community.suite import protocol_visible_to
 
@@ -66,7 +73,7 @@ ANONYMOUS_NAME = "Member"
 """How a participant without a community profile is named."""
 
 MAX_CHAT_MESSAGES = 1000
-"""Most chat messages kept per group session; the oldest are dropped."""
+"""Most chat messages kept per group session and per sender across sessions."""
 
 MAX_CHALLENGE_PROGRESS = 1_000_000
 """Largest self-reported challenge progress accepted."""
@@ -118,13 +125,58 @@ class CommunityRole(StrEnum):
 
 _LOCK = RLock()
 _profiles: dict[str, dict[str, Any]] = {}
-_protocols: dict[str, dict[str, Any]] = {}
-_protocol_likes: dict[str, set[str]] = {}
-_protocol_ratings: dict[str, dict[str, float]] = {}
+_protocol_likes: AccountLinks[None] = AccountLinks()
+_protocol_ratings: AccountLinks[float] = AccountLinks()
 _user_libraries: dict[str, list[str]] = {}
-_sessions: dict[str, dict[str, Any]] = {}
 _session_chat: dict[str, list[dict[str, Any]]] = {}
-_challenges: dict[str, dict[str, Any]] = {}
+_guest_sessions: AccountOrder[str] = AccountOrder()
+_sent_chat: AccountOrder[tuple[str, str]] = AccountOrder(MAX_CHAT_MESSAGES)
+_challenge_entries: AccountOrder[str] = AccountOrder()
+
+
+def _retire_protocol(protocol_id: str, protocol: dict[str, Any]) -> None:
+    """Drop the votes and references to a departed protocol."""
+    _protocol_likes.drop_target(protocol_id)
+    _protocol_ratings.drop_target(protocol_id)
+    for reader in protocol["readers"]:
+        library = _user_libraries[reader]
+        library.remove(protocol_id)
+        if not library:
+            del _user_libraries[reader]
+
+
+def _update_rating(protocol_id: str) -> None:
+    """Recompute the public total and mean from votes still retained."""
+    protocol = _protocols[protocol_id]
+    ratings = _protocol_ratings.for_target(protocol_id)
+    protocol["rating_sum"] = math.fsum(ratings.values())
+    protocol["rating_count"] = len(ratings)
+    protocol["rating"] = protocol["rating_sum"] / len(ratings) if ratings else 0.0
+
+
+def _retire_session(session_id: str, session: dict[str, Any]) -> None:
+    """Release participant and sender indices along with the room's chat."""
+    for account in session["participants"]:
+        _guest_sessions.discard(account, session_id)
+    for message in _session_chat.pop(session_id):
+        _sent_chat.discard(message["user_id"], (session_id, message["message_id"]))
+
+
+def _retire_challenge(challenge_id: str, challenge: dict[str, Any]) -> None:
+    """Release enrolments when their challenge ends its lifetime in memory."""
+    for account in challenge["participants"]:
+        _challenge_entries.discard(account, challenge_id)
+
+
+_protocols: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, protocol: protocol["creator_id"], _retire_protocol
+)
+_sessions: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, session: session["host_id"], _retire_session
+)
+_challenges: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, challenge: challenge["creator_id"], _retire_challenge
+)
 
 
 def _now() -> datetime:
@@ -414,7 +466,7 @@ def create_profile(
             "total_sessions": 0,
             "protocols_shared": 0,
             "followers": set(),
-            "following": set(),
+            "following": {},
             "badges": [],
             "verified": False,
         }
@@ -484,14 +536,16 @@ def follow_user(
                 "total_sessions": 0,
                 "protocols_shared": 0,
                 "followers": set(),
-                "following": set(),
+                "following": {},
                 "badges": [],
                 "verified": False,
             },
         )
         if target_id in actor["following"]:
             return {"status": "already_following"}
-        actor["following"].add(target_id)
+        oldest = keep_latest(actor["following"], target_id, None)
+        if oldest is not None:
+            _profiles[oldest]["followers"].discard(user_id)
         _profiles[target_id]["followers"].add(user_id)
     return {"status": "followed"}
 
@@ -508,7 +562,7 @@ def unfollow_user(
         actor = _profiles.get(user_id)
         if actor is None or target_id not in actor.get("following", set()):
             return {"status": "not_following"}
-        actor["following"].discard(target_id)
+        del actor["following"][target_id]
         target = _profiles.get(target_id)
         if target is not None:
             target["followers"].discard(user_id)
@@ -560,11 +614,11 @@ def share_protocol(
             "rating_sum": 0.0,
             "tags": list(request.tags or []),
         }
+        checked(protocol)
+        protocol["readers"] = set()
         _protocols[protocol_id] = protocol
-        _protocol_likes[protocol_id] = set()
-        _protocol_ratings[protocol_id] = {}
         if user_id in _profiles:
-            _profiles[user_id]["protocols_shared"] += 1
+            _profiles[user_id]["protocols_shared"] = len(_protocols.keys_for(user_id))
         view = _protocol_view(protocol)
     return {"status": "shared", "protocol": view}
 
@@ -628,7 +682,12 @@ def download_protocol(
         protocol = _require_protocol(protocol_id, user_id)
         library = _user_libraries.setdefault(user_id, [])
         if protocol_id not in library:
+            if len(library) == RECORDS_PER_ACCOUNT:
+                oldest = _protocols[library.pop(0)]
+                oldest["readers"].remove(user_id)
+                oldest["downloads"] -= 1
             library.append(protocol_id)
+            protocol["readers"].add(user_id)
             protocol["downloads"] += 1
         downloads_count = protocol["downloads"]
     return {
@@ -646,10 +705,11 @@ def like_protocol(
     """Record an idempotent like from the caller on a visible shared protocol."""
     with _LOCK:
         protocol = _require_protocol(protocol_id, user_id)
-        likes = _protocol_likes.setdefault(protocol_id, set())
-        if user_id not in likes:
-            likes.add(user_id)
-            protocol["likes"] = len(likes)
+        if user_id not in _protocol_likes.for_target(protocol_id):
+            previous = _protocol_likes.put(user_id, protocol_id, None)
+            if previous is not None:
+                _protocols[previous]["likes"] = len(_protocol_likes.for_target(previous))
+            protocol["likes"] = len(_protocol_likes.for_target(protocol_id))
     return {"status": "liked", "protocol_id": protocol_id}
 
 
@@ -667,11 +727,10 @@ def rate_protocol(
     """
     with _LOCK:
         protocol = _require_protocol(protocol_id, user_id)
-        ratings = _protocol_ratings.setdefault(protocol_id, {})
-        ratings[user_id] = float(request.rating)
-        protocol["rating_sum"] = math.fsum(ratings.values())
-        protocol["rating_count"] = len(ratings)
-        protocol["rating"] = protocol["rating_sum"] / protocol["rating_count"]
+        previous = _protocol_ratings.put(user_id, protocol_id, float(request.rating))
+        if previous is not None:
+            _update_rating(previous)
+        _update_rating(protocol_id)
         new_rating = round(protocol["rating"], 2)
         rating_count = protocol["rating_count"]
     return {"status": "rated", "new_rating": new_rating, "rating_count": rating_count}
@@ -733,7 +792,7 @@ def create_group_session(
             "chat_enabled": request.chat_enabled,
             "video_enabled": request.video_enabled,
         }
-        _sessions[session_id] = session
+        _sessions[session_id] = checked(session)
         _session_chat[session_id] = []
         view = _session_view(session)
     return {"status": "created", "session": view}
@@ -783,7 +842,13 @@ def join_session(
             and len(session["participants"]) >= session["max_participants"]
         ):
             raise HTTPException(400, "Cannot join session (full or not available)")
-        session["participants"][user_id] = _display_name(user_id)
+        participants = {**session["participants"], user_id: _display_name(user_id)}
+        checked({**session, "participants": participants})
+        if user_id != session["host_id"]:
+            oldest = _guest_sessions.add(user_id, session_id)
+            if oldest is not None:
+                del _sessions[oldest]["participants"][user_id]
+        session["participants"] = participants
         view = _session_view(session)
     return {"status": "joined", "session": view}
 
@@ -800,6 +865,7 @@ def leave_session(
         session = _require_session(session_id)
         if user_id in session["participants"]:
             del session["participants"][user_id]
+            _guest_sessions.discard(user_id, session_id)
             return {"status": "left"}
     return {"status": "not_in_session"}
 
@@ -814,8 +880,7 @@ def start_session(
         session = _require_session(session_id)
         if session["host_id"] != user_id or session["status"] != "scheduled":
             raise HTTPException(403, "Only the host can start a scheduled session.")
-        session["status"] = "active"
-        session["started_at"] = _now_iso()
+        session.update(checked({**session, "status": "active", "started_at": _now_iso()}))
     return {"status": "started"}
 
 
@@ -854,9 +919,16 @@ def send_chat_message(
             "timestamp": _now_iso(),
             "message_type": "text",
         }
-        messages = _session_chat.setdefault(session_id, [])
+        expired = _sent_chat.add(user_id, (session_id, message["message_id"]))
+        if expired is not None:
+            room, message_id = expired
+            messages = _session_chat[room]
+            messages[:] = [m for m in messages if m["message_id"] != message_id]
+        messages = _session_chat[session_id]
         messages.append(message)
-        del messages[:-MAX_CHAT_MESSAGES]
+        if len(messages) > MAX_CHAT_MESSAGES:
+            old = messages.pop(0)
+            _sent_chat.discard(old["user_id"], (session_id, old["message_id"]))
     return {
         "status": "sent",
         "message": {
@@ -930,7 +1002,7 @@ def create_challenge(
         "status": "active",
     }
     with _LOCK:
-        _challenges[challenge_id] = challenge
+        _challenges[challenge_id] = checked(challenge)
         view = _challenge_view(challenge, user_id)
     return {"status": "created", "challenge": view}
 
@@ -991,7 +1063,12 @@ def join_challenge(
             raise HTTPException(400, "Cannot join challenge")
         if user_id in challenge["participants"]:
             raise HTTPException(400, "Cannot join challenge")
-        challenge["participants"][user_id] = 0
+        participants = {**challenge["participants"], user_id: 0}
+        checked({**challenge, "participants": participants})
+        oldest = _challenge_entries.add(user_id, challenge_id)
+        if oldest is not None:
+            del _challenges[oldest]["participants"][user_id]
+        challenge["participants"] = participants
     return {"status": "joined"}
 
 
@@ -1008,7 +1085,10 @@ def update_challenge_progress(
         challenge = _require_challenge(challenge_id)
         if user_id not in challenge["participants"]:
             raise HTTPException(400, "Cannot update progress")
-        challenge["participants"][user_id] = progress
+        participants = {**challenge["participants"], user_id: progress}
+        checked({**challenge, "participants": participants})
+        _challenge_entries.add(user_id, challenge_id)
+        challenge["participants"] = participants
     return {"status": "updated", "progress": progress, "progress_source": PROGRESS_SOURCE}
 
 
@@ -1035,6 +1115,70 @@ def get_community_status(_operator: str = Depends(require_operator)) -> dict[str
         }
 
 
+def _erase_profile(user_id: str) -> int:
+    """Release the profile and follow links without scanning unrelated accounts."""
+    profile = _profiles.pop(user_id, None)
+    if profile is None:
+        return 0
+    for follower in profile["followers"]:
+        del _profiles[follower]["following"][user_id]
+    for target in profile["following"]:
+        _profiles[target]["followers"].remove(user_id)
+    return 1 + len(profile["followers"]) + len(profile["following"])
+
+
+def _erase_protocols(user_id: str) -> int:
+    """Withdraw downloads before removing shared protocols and votes."""
+    removed = 0
+    library = _user_libraries.pop(user_id, None)
+    if library is not None:
+        removed += len(library) or 1
+        for pid in library:
+            downloaded = _protocols.get(pid)
+            if downloaded is not None and downloaded["downloads"] > 0:
+                downloaded["readers"].discard(user_id)
+                downloaded["downloads"] -= 1
+
+    for pid in _protocols.keys_for(user_id):
+        _retire_protocol(pid, _protocols.pop(pid))
+        removed += 1
+    for pid in _protocol_likes.forget(user_id):
+        _protocols[pid]["likes"] = len(_protocol_likes.for_target(pid))
+        removed += 1
+    for pid in _protocol_ratings.forget(user_id):
+        _update_rating(pid)
+        removed += 1
+    return removed
+
+
+def _erase_sessions(user_id: str) -> int:
+    """Delete hosted sessions, then participation and chat in any surviving ones."""
+    removed = 0
+    for sid in _sessions.keys_for(user_id):
+        removed += 1 + len(_session_chat[sid])
+        _retire_session(sid, _sessions.pop(sid))
+    for sid in _guest_sessions.forget(user_id):
+        del _sessions[sid]["participants"][user_id]
+        removed += 1
+    sent = _sent_chat.forget(user_id)
+    for sid in {sid for sid, _ in sent}:
+        messages = _session_chat[sid]
+        messages[:] = [m for m in messages if m["user_id"] != user_id]
+    return removed + len(sent)
+
+
+def _erase_challenges(user_id: str) -> int:
+    """Erase challenges and the caller's enrolment in other people's challenges."""
+    removed = 0
+    for cid in _challenges.keys_for(user_id):
+        _retire_challenge(cid, _challenges.pop(cid))
+        removed += 1
+    for cid in _challenge_entries.forget(user_id):
+        del _challenges[cid]["participants"][user_id]
+        removed += 1
+    return removed
+
+
 def erase_user_data(user_id: str) -> int:
     """Erase all process-memory community records belonging to ``user_id``.
 
@@ -1043,81 +1187,10 @@ def erase_user_data(user_id: str) -> int:
     averages), hosted sessions, session memberships and chat messages, and
     challenge ownership or participation under :data:`_LOCK`.
     """
-    removed = 0
     with _LOCK:
-        if _profiles.pop(user_id, None) is not None:
-            removed += 1
-        for profile in _profiles.values():
-            if user_id in profile["followers"]:
-                profile["followers"].discard(user_id)
-                removed += 1
-            if user_id in profile["following"]:
-                profile["following"].discard(user_id)
-                removed += 1
-
-        library = _user_libraries.pop(user_id, None)
-        if library is not None:
-            removed += len(library) or 1
-            for pid in library:
-                downloaded = _protocols.get(pid)
-                if downloaded is not None and downloaded["downloads"] > 0:
-                    downloaded["downloads"] -= 1
-
-        owned_protocols = [
-            pid for pid, proto in _protocols.items() if proto.get("creator_id") == user_id
-        ]
-        owned_protocol_set = set(owned_protocols)
-        for pid in owned_protocols:
-            del _protocols[pid]
-            _protocol_likes.pop(pid, None)
-            _protocol_ratings.pop(pid, None)
-            removed += 1
-        if owned_protocol_set:
-            for lib in _user_libraries.values():
-                lib[:] = [pid for pid in lib if pid not in owned_protocol_set]
-
-        for pid, proto in _protocols.items():
-            likes = _protocol_likes.get(pid)
-            if likes is not None and user_id in likes:
-                likes.discard(user_id)
-                proto["likes"] = len(likes)
-                removed += 1
-            ratings = _protocol_ratings.get(pid)
-            if ratings is not None and user_id in ratings:
-                del ratings[user_id]
-                proto["rating_sum"] = math.fsum(ratings.values())
-                proto["rating_count"] = len(ratings)
-                proto["rating"] = (
-                    proto["rating_sum"] / proto["rating_count"] if proto["rating_count"] else 0.0
-                )
-                removed += 1
-
-        hosted_sessions = [sid for sid, sess in _sessions.items() if sess.get("host_id") == user_id]
-        for sid in hosted_sessions:
-            del _sessions[sid]
-            chat = _session_chat.pop(sid, [])
-            removed += 1 + len(chat)
-
-        for sid, sess in _sessions.items():
-            if user_id in sess["participants"]:
-                del sess["participants"][user_id]
-                removed += 1
-            session_chat = _session_chat.get(sid)
-            if session_chat:
-                kept = [msg for msg in session_chat if msg.get("user_id") != user_id]
-                dropped = len(session_chat) - len(kept)
-                if dropped:
-                    session_chat[:] = kept
-                    removed += dropped
-
-        created_challenges = [
-            cid for cid, chal in _challenges.items() if chal.get("creator_id") == user_id
-        ]
-        for cid in created_challenges:
-            del _challenges[cid]
-            removed += 1
-        for chal in _challenges.values():
-            if user_id in chal["participants"]:
-                del chal["participants"][user_id]
-                removed += 1
-    return removed
+        return (
+            _erase_profile(user_id)
+            + _erase_protocols(user_id)
+            + _erase_sessions(user_id)
+            + _erase_challenges(user_id)
+        )

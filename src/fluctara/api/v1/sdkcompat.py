@@ -45,8 +45,8 @@ license tier catalogue.
   credential and the comparison does not leak its progress through timing. The secret was
   previously kept in plaintext and compared with ``==``.
 - Embed code and protocol templates are static placeholders.
-- Tests verify SHAPE only — they do NOT verify PHI security or
-  white-label runtime fidelity.
+- Tests cover the route contract, plan limits and record expiry.
+  They provide no assurance about live clinical or white-label systems.
 - This module is independent from `tenantcompat.py`. The former
   `sdkcorecompat.py` partner programme was retired on 2026-09-05;
   it shared no state with this module.
@@ -74,6 +74,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, AccountRecords, checked, owners_of
 
 router = APIRouter(prefix="/api/v3/sdk", tags=["whitelabel-sdk"])
 
@@ -222,14 +224,31 @@ _PROTOCOL_TEMPLATES: dict[str, dict[str, Any]] = {
 _LOCK = RLock()
 _organizations: dict[str, dict[str, Any]] = {}
 _branding: dict[str, dict[str, Any]] = {}
-_licenses: dict[str, dict[str, Any]] = {}
-_clinicians: dict[str, dict[str, Any]] = {}
-_patients: dict[str, dict[str, Any]] = {}
-# Tenant ownership: org_id -> the platform account that registered the
-# organisation. Every child resource (license/clinician/patient) is owned
-# transitively through its ``organization_id``. Kept out of the records so
-# the wire shape is unchanged.
-_org_owner: dict[str, str] = {}
+
+
+def _remove_organisation_data(org_id: str, owner: str) -> int:
+    """Retire only children of the given organisation, within the owner's lists."""
+    removed = int(_branding.pop(org_id, None) is not None)
+    for store in (_licenses, _clinicians, _patients):
+        removed += store.discard(owner, lambda row: row["organization_id"] == org_id)
+    return removed
+
+
+def _parent_owner(_key: str, row: dict[str, Any]) -> str:
+    """Resolve a child through its organisation without altering its wire fields."""
+    return _org_owner[row["organization_id"]]
+
+
+def _retire_clinician(clinician_id: str, clinician: dict[str, Any]) -> None:
+    """Remove patient records when their clinician expires."""
+    owner = _org_owner[clinician["organization_id"]]
+    _patients.discard(owner, lambda patient: patient["clinician_id"] == clinician_id)
+
+
+_org_owner = owners_of(_organizations, _remove_organisation_data)
+_licenses: AccountRecords[str, dict[str, Any]] = AccountRecords(_parent_owner)
+_clinicians: AccountRecords[str, dict[str, Any]] = AccountRecords(_parent_owner, _retire_clinician)
+_patients: AccountRecords[str, dict[str, Any]] = AccountRecords(_parent_owner)
 
 
 def _now_iso() -> str:
@@ -379,8 +398,8 @@ def get_sdk_status(http_request: Request) -> dict[str, Any]:
     """Return operational status and caller-scoped organisation, licence and clinical counts."""
     owner: str = http_request.state.user_id
     with _LOCK:
-        org_ids = {oid for oid in _organizations if _org_owner.get(oid) == owner}
-        licenses = [lic for lic in _licenses.values() if lic["organization_id"] in org_ids]
+        org_ids = _org_owner.keys_for(owner)
+        licenses = _licenses.values_for(owner)
         return {
             "status": "operational",
             "engine": "White-label SDK",
@@ -388,10 +407,8 @@ def get_sdk_status(http_request: Request) -> dict[str, Any]:
             "total_organizations": len(org_ids),
             "total_licenses": len(licenses),
             "active_licenses": sum(1 for lic in licenses if _is_active_license(lic)),
-            "total_clinicians": sum(
-                1 for c in _clinicians.values() if c["organization_id"] in org_ids
-            ),
-            "total_patients": sum(1 for p in _patients.values() if p["organization_id"] in org_ids),
+            "total_clinicians": len(_clinicians.keys_for(owner)),
+            "total_patients": len(_patients.keys_for(owner)),
             "supported_tiers": list(_TIER_FEATURES.keys()),
         }
 
@@ -420,7 +437,7 @@ def register_organization(
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _organizations[org_id] = record
+        _organizations[org_id] = checked(record)
         _org_owner[org_id] = owner
     return {
         "status": "registered",
@@ -448,7 +465,7 @@ def update_branding(
     _parse_enum(request.theme_mode, ThemeMode, "theme_mode")
     with _LOCK:
         _require_org(org_id, owner)
-        _branding[org_id] = request.model_dump()
+        _branding[org_id] = checked(request.model_dump())
     return {"status": "updated"}
 
 
@@ -494,7 +511,7 @@ def issue_license(request: IssueLicenseRequest, http_request: Request) -> dict[s
     with _LOCK:
         _require_org(request.organization_id, owner)
         record = _build_license_record(request, tier, secret)
-        _licenses[record["id"]] = record
+        _licenses[record["id"]] = checked(record)
     return {
         "status": "issued",
         "license_id": record["id"],
@@ -551,7 +568,7 @@ def upgrade_license(
     tier = _parse_enum(new_tier, LicenseTier, "tier")
     with _LOCK:
         lic = _require_license(license_id, owner)
-        lic["tier"] = tier.value
+        _licenses[license_id] = checked({**lic, "tier": tier.value})
     return {"status": "upgraded", "new_tier": tier.value}
 
 
@@ -563,8 +580,9 @@ def suspend_license(
     owner: str = http_request.state.user_id
     with _LOCK:
         lic = _require_license(license_id, owner)
-        lic["status"] = LicenseStatus.SUSPENDED.value
-        lic["suspended_reason"] = reason
+        _licenses[license_id] = checked(
+            {**lic, "status": LicenseStatus.SUSPENDED.value, "suspended_reason": reason}
+        )
     return {"status": "suspended"}
 
 
@@ -584,7 +602,7 @@ def register_clinician(
         # Only active, non-expired licences grant quota above the trial cap.
         org_licenses = [
             lic
-            for lic in _licenses.values()
+            for lic in _licenses.values_for(owner)
             if lic["organization_id"] == org_id and _is_active_license(lic)
         ]
         max_clinicians = (
@@ -592,7 +610,7 @@ def register_clinician(
             if org_licenses
             else _TIER_FEATURES["trial"]["max_clinicians"]
         )
-        owned = sum(1 for c in _clinicians.values() if c["organization_id"] == org_id)
+        owned = sum(1 for c in _clinicians.values_for(owner) if c["organization_id"] == org_id)
         if owned >= max_clinicians:
             raise HTTPException(
                 400, "Could not register clinician (limit reached or org not found)"
@@ -610,7 +628,7 @@ def register_clinician(
             "last_login_at": None,
             "created_at": _now_iso(),
         }
-        _clinicians[clinician_id] = record
+        _clinicians[clinician_id] = checked(record)
     return {
         "status": "registered",
         "clinician_id": clinician_id,
@@ -624,7 +642,7 @@ def get_organization_clinicians(org_id: str, http_request: Request) -> dict[str,
     owner: str = http_request.state.user_id
     with _LOCK:
         _require_org(org_id, owner)
-        items = [dict(c) for c in _clinicians.values() if c["organization_id"] == org_id]
+        items = [dict(c) for c in _clinicians.values_for(owner) if c["organization_id"] == org_id]
     return {"count": len(items), "clinicians": items}
 
 
@@ -643,7 +661,7 @@ def record_clinician_login(clinician_id: str, http_request: Request) -> dict[str
     owner: str = http_request.state.user_id
     with _LOCK:
         clinician = _require_clinician(clinician_id, owner)
-        clinician["last_login_at"] = _now_iso()
+        _clinicians[clinician_id] = checked({**clinician, "last_login_at": _now_iso()})
     return {"status": "recorded"}
 
 
@@ -668,7 +686,7 @@ def create_patient(
             )
         org_licenses = [
             lic
-            for lic in _licenses.values()
+            for lic in _licenses.values_for(owner)
             if lic["organization_id"] == org_id and _is_active_license(lic)
         ]
         max_patients = (
@@ -676,7 +694,7 @@ def create_patient(
             if org_licenses
             else _TIER_FEATURES["trial"]["max_patients"]
         )
-        owned = sum(1 for p in _patients.values() if p["organization_id"] == org_id)
+        owned = sum(1 for p in _patients.values_for(owner) if p["organization_id"] == org_id)
         if owned >= max_patients:
             raise HTTPException(
                 400,
@@ -694,7 +712,7 @@ def create_patient(
             "sessions_completed": 0,
             "created_at": _now_iso(),
         }
-        _patients[patient_id] = record
+        _patients[patient_id] = checked(record)
     return {"status": "created", "patient_id": patient_id}
 
 
@@ -721,7 +739,7 @@ def get_clinician_patients(clinician_id: str, http_request: Request) -> dict[str
                 "sessions_completed": p["sessions_completed"],
                 "created_at": p["created_at"],
             }
-            for p in _patients.values()
+            for p in _patients.values_for(owner)
             if p["clinician_id"] == clinician_id and _org_owner.get(p["organization_id"]) == owner
         ]
     return {"count": len(items), "patients": items}
@@ -742,7 +760,12 @@ def assign_protocol(
         ):
             raise HTTPException(400, "Could not assign protocol")
         if request.protocol_id not in patient["assigned_protocols"]:
-            patient["assigned_protocols"].append(request.protocol_id)
+            _patients[patient_id] = checked(
+                {
+                    **patient,
+                    "assigned_protocols": [*patient["assigned_protocols"], request.protocol_id],
+                }
+            )
     return {"status": "assigned", "protocol_id": request.protocol_id}
 
 
@@ -754,9 +777,16 @@ def record_session(
     owner: str = http_request.state.user_id
     with _LOCK:
         patient = _require_patient(patient_id, owner)
-        patient["sessions_completed"] += 1
-        patient.setdefault("session_outcomes", []).append(
-            {**request.outcome_data, "recorded_at": _now_iso()}
+        outcomes = [
+            *patient.get("session_outcomes", ()),
+            {**request.outcome_data, "recorded_at": _now_iso()},
+        ]
+        _patients[patient_id] = checked(
+            {
+                **patient,
+                "sessions_completed": patient["sessions_completed"] + 1,
+                "session_outcomes": outcomes[-RECORDS_PER_ACCOUNT:],
+            }
         )
     return {"status": "recorded"}
 
@@ -778,8 +808,8 @@ def get_analytics(
     with _LOCK:
         lic = _require_license(license_id, owner)
         org_id = lic["organization_id"]
-        clinicians = [c for c in _clinicians.values() if c["organization_id"] == org_id]
-        patients = [p for p in _patients.values() if p["organization_id"] == org_id]
+        clinicians = [c for c in _clinicians.values_for(owner) if c["organization_id"] == org_id]
+        patients = [p for p in _patients.values_for(owner) if p["organization_id"] == org_id]
         total_sessions = sum(p["sessions_completed"] for p in patients)
     return {
         "license_id": license_id,
@@ -940,19 +970,8 @@ def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s SDK organisations, branding, licences, clinicians, and patients."""
     removed = 0
     with _LOCK:
-        owned_orgs = {oid for oid, owner in _org_owner.items() if owner == user_id}
-        for oid in owned_orgs:
-            del _org_owner[oid]
-            if _organizations.pop(oid, None) is not None:
-                removed += 1
-            if _branding.pop(oid, None) is not None:
-                removed += 1
-        if owned_orgs:
-            for store in (_licenses, _clinicians, _patients):
-                owned = [
-                    key for key, rec in store.items() if rec.get("organization_id") in owned_orgs
-                ]
-                for key in owned:
-                    del store[key]
-                    removed += 1
+        for org_id in _org_owner.keys_for(user_id):
+            del _org_owner[org_id]
+            removed += int(_organizations.pop(org_id, None) is not None)
+            removed += _remove_organisation_data(org_id, user_id)
     return removed

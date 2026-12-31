@@ -44,12 +44,17 @@ def attacker() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    """Clear listings, contributions and their links between tests."""
     mp_module._developers.clear()
     mp_module._plugins.clear()
     mp_module._slug_index.clear()
     mp_module._installs.clear()
     mp_module._reviews.clear()
     mp_module._collections.clear()
+    mp_module._published.clear()
+    mp_module._links.clear()
+    mp_module._collection_creators.clear()
+    mp_module._additions.clear()
 
 
 def _register(client: TestClient) -> str:

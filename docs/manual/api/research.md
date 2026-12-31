@@ -193,6 +193,11 @@ that creates a study owns it. Missing and foreign studies return 404
 for details, IRB updates, enrolment and export. The participant list
 is empty in either case.
 
+The process keeps 16 studies per account and 16 participants per study.
+The oldest entry leaves its list first. The recruitment count and
+export receipt refer to retained enrolments. A study or participant
+record larger than 64 KiB of UTF-8 JSON returns 422 before any change.
+
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | `/status` | Study and participant counts for this account and the list of templates |

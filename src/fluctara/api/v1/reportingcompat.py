@@ -48,6 +48,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from fluctara.api.retention import checked, owners_of
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/reporting", tags=["reporting-v3"])
@@ -168,11 +169,20 @@ _LOCK = RLock()
 _reports: dict[str, dict[str, Any]] = {}
 _schedules: dict[str, dict[str, Any]] = {}
 _submissions: dict[str, dict[str, Any]] = {}
-# Side owner maps — ownership is held out-of-band so the ported wire dicts
-# (returned wholesale) stay byte-identical to the standalone contract.
-_report_owner: dict[str, str] = {}
-_schedule_owner: dict[str, str] = {}
-_submission_owner: dict[str, str] = {}
+
+
+def _retire_submissions(report_id: str, user_id: str) -> None:
+    """Remove the submissions that depend on an expired report."""
+    for sid in _submission_owner.keys_for(user_id):
+        if _submissions[sid]["report_id"] == report_id:
+            del _submissions[sid]
+            del _submission_owner[sid]
+
+
+# Keep ownership out of the standalone responses.
+_report_owner = owners_of(_reports, _retire_submissions)
+_schedule_owner = owners_of(_schedules)
+_submission_owner = owners_of(_submissions)
 
 
 def _now_iso() -> str:
@@ -269,11 +279,9 @@ def reporting_status(user_id: str = Depends(get_current_user_id)) -> dict[str, A
             "service": "reporting-compliance",
             "phase": 56,
             "available": True,
-            "total_reports": sum(1 for rid in _reports if _report_owner.get(rid) == user_id),
-            "total_schedules": sum(1 for sid in _schedules if _schedule_owner.get(sid) == user_id),
-            "total_submissions": sum(
-                1 for sid in _submissions if _submission_owner.get(sid) == user_id
-            ),
+            "total_reports": len(_report_owner.keys_for(user_id)),
+            "total_schedules": len(_schedule_owner.keys_for(user_id)),
+            "total_submissions": len(_submission_owner.keys_for(user_id)),
             "templates": list(_TEMPLATES.keys()),
         }
 
@@ -305,7 +313,7 @@ def request_report(
         "checks": checks,
     }
     with _LOCK:
-        _reports[report_id] = report
+        _reports[report_id] = checked(report)
         _report_owner[report_id] = user_id
         return _copy_report(report)
 
@@ -321,11 +329,7 @@ def list_reports(
     rt = _parse_report_type(report_type) if report_type is not None else None
     st = _parse_report_status(status) if status is not None else None
     with _LOCK:
-        reports = [
-            _copy_report(r)
-            for r in _reports.values()
-            if _report_owner.get(r["report_id"]) == user_id
-        ]
+        reports = [_copy_report(_reports[key]) for key in _report_owner.keys_for(user_id)]
     if rt is not None:
         reports = [r for r in reports if r["report_type"] == rt.value]
     if st is not None:
@@ -421,7 +425,7 @@ def create_schedule(
         "last_run_at": None,
     }
     with _LOCK:
-        _schedules[schedule_id] = schedule
+        _schedules[schedule_id] = checked(schedule)
         _schedule_owner[schedule_id] = user_id
         return dict(schedule)
 
@@ -432,9 +436,7 @@ def list_schedules(
 ) -> dict[str, Any]:
     """List reporting schedules owned by the caller, optionally only enabled ones."""
     with _LOCK:
-        schedules = [
-            dict(s) for s in _schedules.values() if _schedule_owner.get(s["schedule_id"]) == user_id
-        ]
+        schedules = [dict(_schedules[key]) for key in _schedule_owner.keys_for(user_id)]
     if enabled_only:
         schedules = [s for s in schedules if s["enabled"]]
     return {"schedules": schedules, "count": len(schedules)}
@@ -480,7 +482,6 @@ def run_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) 
         if template is None:
             raise HTTPException(400, "Cannot run (not found, disabled, or invalid template)")
         now = _now_iso()
-        schedule["last_run_at"] = now
         report_id = f"rpt_{uuid.uuid4().hex[:12]}"
         report = {
             "report_id": report_id,
@@ -498,8 +499,10 @@ def run_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) 
             "content_reason": NOT_EVALUATED_REASON,
             "checks": _listed_checks(template_key),
         }
-        _reports[report_id] = report
+        updated = checked({**schedule, "last_run_at": now})
+        _reports[report_id] = checked(report)
         _report_owner[report_id] = user_id
+        _schedules[schedule_id] = updated
         return _copy_report(report)
 
 
@@ -530,7 +533,7 @@ def create_submission(
             "created_at": _now_iso(),
             "submitted_at": None,
         }
-        _submissions[submission_id] = submission
+        _submissions[submission_id] = checked(submission)
         _submission_owner[submission_id] = user_id
         return dict(submission)
 
@@ -544,11 +547,7 @@ def list_submissions(
     """List the caller's submissions with optional status and report filters."""
     st = _parse_submission_status(status) if status is not None else None
     with _LOCK:
-        submissions = [
-            dict(s)
-            for s in _submissions.values()
-            if _submission_owner.get(s["submission_id"]) == user_id
-        ]
+        submissions = [dict(_submissions[key]) for key in _submission_owner.keys_for(user_id)]
     if st is not None:
         submissions = [s for s in submissions if s["status"] == st.value]
     if report_id is not None:
@@ -580,8 +579,12 @@ def submit_submission(
         report = _owned_report(submission["report_id"], user_id)
         if report is None or report["status"] == ReportStatus.EXPIRED.value:
             raise HTTPException(400, "Cannot submit (report missing or expired)")
-        submission["status"] = SubmissionStatus.SUBMITTED.value
-        submission["submitted_at"] = _now_iso()
+        updated = {
+            **submission,
+            "status": SubmissionStatus.SUBMITTED.value,
+            "submitted_at": _now_iso(),
+        }
+        _submissions[submission_id] = checked(updated)
     return {"submission_id": submission_id, "status": "submitted"}
 
 
@@ -597,8 +600,9 @@ def update_submission_status(
         submission = _owned_submission(submission_id, user_id)
         if submission is None:
             raise HTTPException(404, "Submission not found")
-        submission["status"] = status.value
-        submission["notes"] = request.notes
+        _submissions[submission_id] = checked(
+            {**submission, "status": status.value, "notes": request.notes}
+        )
     return {"submission_id": submission_id, "status": status.value}
 
 
@@ -613,14 +617,8 @@ def dashboard_metrics(
 ) -> dict[str, Any]:
     """Return caller-scoped report and submission counts, optionally filtered by tenant."""
     with _LOCK:
-        reports = [
-            dict(r) for r in _reports.values() if _report_owner.get(r["report_id"]) == user_id
-        ]
-        submissions = [
-            dict(s)
-            for s in _submissions.values()
-            if _submission_owner.get(s["submission_id"]) == user_id
-        ]
+        reports = [dict(_reports[key]) for key in _report_owner.keys_for(user_id)]
+        submissions = [dict(_submissions[key]) for key in _submission_owner.keys_for(user_id)]
     if tenant_id is not None:
         reports = [r for r in reports if r["tenant_id"] == tenant_id]
         tenant_report_ids = {r["report_id"] for r in reports}
@@ -670,7 +668,7 @@ def erase_user_data(user_id: str) -> int:
             (_schedule_owner, _schedules),
             (_submission_owner, _submissions),
         ):
-            owned = [key for key, owner in owners.items() if owner == user_id]
+            owned = owners.keys_for(user_id)
             for key in owned:
                 del owners[key]
                 if store.pop(key, None) is not None:

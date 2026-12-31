@@ -42,6 +42,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, AccountRecords, checked, owners_of
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.contracts.self_tracking_study import AdverseSeverity
 
@@ -218,17 +219,47 @@ _LOCK = RLock()
 _studies: dict[str, dict[str, Any]] = {}
 _researchers: dict[str, dict[str, Any]] = {}
 _institutions: dict[str, dict[str, Any]] = {}
-_participants: dict[str, dict[str, Any]] = {}
 _data_points: dict[str, list[dict[str, Any]]] = {}
-_publications: dict[str, dict[str, Any]] = {}
-_irbs: dict[str, dict[str, Any]] = {}
 
-# Owner side tables — creator's bearer subject, kept off the wire. Studies,
-# researchers and institutions are owned directly; participants, data points,
-# IRB submissions and publications inherit their study's owner.
-_study_owner: dict[str, str] = {}
-_researcher_owner: dict[str, str] = {}
-_institution_owner: dict[str, str] = {}
+
+def _retire_participant(participant_id: str, participant: dict[str, Any]) -> None:
+    """Remove the measurements and decrement the study's retained enrolment count."""
+    _data_points.pop(participant_id, None)
+    _studies[participant["study_id"]]["current_enrollment"] -= 1
+
+
+def _retire_study(study_id: str, user_id: str) -> None:
+    """Drop all records that become unreachable with this study."""
+    for pid in _participants.keys_for(user_id):
+        if _participants[pid]["study_id"] == study_id:
+            del _participants[pid]
+            _data_points.pop(pid, None)
+    for store in (_publications, _irbs):
+        store.discard(user_id, lambda row: row["study_id"] == study_id)
+
+
+def _retire_researcher(researcher_id: str, user_id: str) -> None:
+    """Remove the expired collaborator from the investigator's retained studies."""
+    for sid in _study_owner.keys_for(user_id):
+        study = _studies[sid]
+        if researcher_id in study["collaborators"]:
+            study["collaborators"] = [r for r in study["collaborators"] if r != researcher_id]
+
+
+# Side indices leave the standalone responses unchanged.
+_study_owner = owners_of(_studies, _retire_study)
+_researcher_owner = owners_of(_researchers, _retire_researcher)
+_institution_owner = owners_of(_institutions)
+
+
+def _investigator(key: str, row: dict[str, Any]) -> str:
+    """Resolve child records through their parent at insertion."""
+    return _study_owner[row["study_id"]]
+
+
+_participants = AccountRecords[str, dict[str, Any]](_investigator, _retire_participant)
+_publications = AccountRecords[str, dict[str, Any]](_investigator)
+_irbs = AccountRecords[str, dict[str, Any]](_investigator)
 
 
 def _now_iso() -> str:
@@ -317,19 +348,11 @@ def get_research_platform_status(
             "service": "research-platform",
             "phase": 43,
             "available": True,
-            "total_studies": sum(1 for sid in _studies if _study_owner.get(sid) == user_id),
-            "total_researchers": sum(
-                1 for rid in _researchers if _researcher_owner.get(rid) == user_id
-            ),
-            "total_institutions": sum(
-                1 for iid in _institutions if _institution_owner.get(iid) == user_id
-            ),
-            "total_participants": sum(
-                1 for p in _participants.values() if _study_owner.get(p["study_id"]) == user_id
-            ),
-            "total_publications": sum(
-                1 for pub in _publications.values() if _study_owner.get(pub["study_id"]) == user_id
-            ),
+            "total_studies": len(_study_owner.keys_for(user_id)),
+            "total_researchers": len(_researcher_owner.keys_for(user_id)),
+            "total_institutions": len(_institution_owner.keys_for(user_id)),
+            "total_participants": len(_participants.keys_for(user_id)),
+            "total_publications": len(_publications.keys_for(user_id)),
         }
 
 
@@ -363,7 +386,7 @@ def create_study(
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _studies[study_id] = study
+        _studies[study_id] = checked(study)
         _study_owner[study_id] = user_id
     return {"status": "created", "study_id": study_id, "title": study["title"]}
 
@@ -378,7 +401,7 @@ def list_studies(
     """List studies owned by the caller with optional status, institution, and PI filters."""
     st = _parse_study_status(status) if status else None
     with _LOCK:
-        studies = [s for s in _studies.values() if _study_owner.get(s["id"]) == user_id]
+        studies = [_studies[sid] for sid in _study_owner.keys_for(user_id)]
     if st is not None:
         studies = [s for s in studies if s["status"] == st.value]
     if institution is not None:
@@ -437,7 +460,9 @@ def get_study_statistics(
     """Return enrolment rate and data-point totals for a caller-owned study."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
-        participant_ids = [pid for pid, p in _participants.items() if p["study_id"] == study_id]
+        participant_ids = [
+            p["id"] for p in _participants.values_for(user_id) if p["study_id"] == study_id
+        ]
         participant_count = len(participant_ids)
         total_data_points = sum(len(_data_points.get(pid, [])) for pid in participant_ids)
     return {
@@ -460,7 +485,8 @@ def add_collaborator(
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         if researcher_id not in study["collaborators"]:
-            study["collaborators"].append(researcher_id)
+            ids = [*study["collaborators"], researcher_id][-RECORDS_PER_ACCOUNT:]
+            _studies[study_id] = checked({**study, "collaborators": ids})
     return {"status": "added", "researcher_id": researcher_id}
 
 
@@ -511,7 +537,7 @@ def register_researcher(
         "registered_at": _now_iso(),
     }
     with _LOCK:
-        _researchers[researcher_id] = researcher
+        _researchers[researcher_id] = checked(researcher)
         _researcher_owner[researcher_id] = user_id
     return {"status": "registered", "researcher_id": researcher_id, "name": researcher["name"]}
 
@@ -550,17 +576,9 @@ def get_researcher_dashboard(
     """Summarise PI and collaborator study counts for a caller-owned researcher."""
     with _LOCK:
         researcher = _require_owned_researcher(researcher_id, user_id)
-        pi_studies = [
-            s
-            for s in _studies.values()
-            if _study_owner.get(s["id"]) == user_id
-            and s["principal_investigator"] == researcher["name"]
-        ]
-        collab_studies = [
-            s
-            for s in _studies.values()
-            if _study_owner.get(s["id"]) == user_id and researcher_id in s["collaborators"]
-        ]
+        studies = [_studies[sid] for sid in _study_owner.keys_for(user_id)]
+        pi_studies = [s for s in studies if s["principal_investigator"] == researcher["name"]]
+        collab_studies = [s for s in studies if researcher_id in s["collaborators"]]
     return {
         "researcher_id": researcher_id,
         "name": researcher["name"],
@@ -592,7 +610,7 @@ def register_institution(
         "registered_at": _now_iso(),
     }
     with _LOCK:
-        _institutions[institution_id] = institution
+        _institutions[institution_id] = checked(institution)
         _institution_owner[institution_id] = user_id
     return {"status": "registered", "institution_id": institution_id, "name": institution["name"]}
 
@@ -612,7 +630,7 @@ def submit_irb(
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         irb_key = f"{study_id}:{request.irb_number}"
-        _irbs[irb_key] = {
+        submission = {
             "study_id": study_id,
             "irb_number": request.irb_number,
             "institution": request.institution,
@@ -620,6 +638,7 @@ def submit_irb(
             "submission_date": _now_iso(),
             "expiration_date": None,
         }
+        _irbs[irb_key] = checked(submission)
         study["status"] = StudyStatus.IRB_REVIEW.value
     return {
         "status": "submitted",
@@ -643,8 +662,9 @@ def update_irb(
         irb = _irbs.get(irb_key)
         if irb is None:
             raise HTTPException(404, "Study or IRB not found")
-        irb["status"] = new_status.value
-        irb["expiration_date"] = request.expiration_date
+        _irbs[irb_key] = checked(
+            {**irb, "status": new_status.value, "expiration_date": request.expiration_date}
+        )
     return {"status": "updated", "irb_status": new_status.value}
 
 
@@ -663,7 +683,7 @@ def enroll_participant(
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         participant_id = f"p_{uuid.uuid4().hex[:12]}"
-        _participants[participant_id] = {
+        participant = {
             "id": participant_id,
             "study_id": study_id,
             "status": ParticipantStatus.ENROLLED.value,
@@ -673,6 +693,7 @@ def enroll_participant(
             "sessions_required": 10,
             "adverse_events": [],
         }
+        _participants[participant_id] = checked(participant)
         study["current_enrollment"] += 1
     return {"status": "enrolled", "participant_id": participant_id, "study_id": study_id}
 
@@ -687,7 +708,7 @@ def get_study_participants(
     st = _parse_participant_status(status) if status else None
     with _LOCK:
         _require_owned_study(study_id, user_id)
-        participants = [p for p in _participants.values() if p["study_id"] == study_id]
+        participants = [p for p in _participants.values_for(user_id) if p["study_id"] == study_id]
     if st is not None:
         participants = [p for p in participants if p["status"] == st.value]
     return {
@@ -740,14 +761,14 @@ def report_participant_adverse_event(
     """Append a validated adverse event to a caller-owned study participant."""
     with _LOCK:
         participant = _require_owned_participant(participant_id, user_id)
-        participant["adverse_events"].append(
-            {
-                "event_type": request.event_type,
-                "description": request.description,
-                "severity": request.severity.value,
-                "reported_at": _now_iso(),
-            }
-        )
+        event = {
+            "event_type": request.event_type,
+            "description": request.description,
+            "severity": request.severity.value,
+            "reported_at": _now_iso(),
+        }
+        events = [*participant["adverse_events"], event][-RECORDS_PER_ACCOUNT:]
+        participant.update(checked({**participant, "adverse_events": events}))
     return {"status": "reported", "severity": request.severity.value}
 
 
@@ -775,7 +796,10 @@ def record_data_point(
             "quality_score": request.quality_score,
             "timestamp": _now_iso(),
         }
-        _data_points.setdefault(participant_id, []).append(entry)
+        checked(entry)
+        points = _data_points.setdefault(participant_id, [])
+        points.append(entry)
+        del points[:-RECORDS_PER_ACCOUNT]
     return {
         "status": "recorded",
         "data_point_id": data_point_id,
@@ -813,7 +837,7 @@ def export_study_data(
     except ValueError:
         fmt = ExportFormat.CSV
     with _LOCK:
-        participants = [p for p in _participants.values() if p["study_id"] == study_id]
+        participants = [p for p in _participants.values_for(user_id) if p["study_id"] == study_id]
         total_data_points = sum(len(_data_points.get(p["id"], [])) for p in participants)
     return {
         "study_id": study_id,
@@ -840,7 +864,7 @@ def create_publication(
     with _LOCK:
         _require_owned_study(study_id, user_id)
         pub_id = f"pub_{uuid.uuid4().hex[:12]}"
-        _publications[pub_id] = {
+        publication = {
             "id": pub_id,
             "study_id": study_id,
             "title": request.title,
@@ -850,6 +874,7 @@ def create_publication(
             "status": "draft",
             "created_at": _now_iso(),
         }
+        _publications[pub_id] = checked(publication)
     return {"status": "created", "publication_id": pub_id, "title": request.title}
 
 
@@ -862,7 +887,7 @@ def update_publication(
     """Update the status field of a publication linked to a caller-owned study."""
     with _LOCK:
         publication = _require_owned_publication(pub_id, user_id)
-        publication["status"] = request.status
+        _publications[pub_id] = checked({**publication, "status": request.status})
     return {"status": "updated", "publication_id": pub_id, "new_status": request.status}
 
 
@@ -870,39 +895,19 @@ def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s studies, participants, data points, publications, IRBs, and profiles."""
     removed = 0
     with _LOCK:
-        owned_studies = {sid for sid, owner in _study_owner.items() if owner == user_id}
-        for sid in owned_studies:
-            del _study_owner[sid]
-            del _studies[sid]
-            removed += 1
-        if owned_studies:
-            owned_parts = [
-                pid for pid, p in _participants.items() if p.get("study_id") in owned_studies
-            ]
-            for pid in owned_parts:
-                del _participants[pid]
-                points = _data_points.pop(pid, [])
-                removed += 1 + len(points)
-            owned_pubs = [
-                pub_id
-                for pub_id, pub in _publications.items()
-                if pub.get("study_id") in owned_studies
-            ]
-            for pub_id in owned_pubs:
-                del _publications[pub_id]
+        for pid in _participants.keys_for(user_id):
+            del _participants[pid]
+            removed += 1 + len(_data_points.pop(pid, ()))
+        for children in (_irbs, _publications):
+            for key in children.keys_for(user_id):
+                del children[key]
                 removed += 1
-            owned_irbs = [
-                irb_key for irb_key, irb in _irbs.items() if irb.get("study_id") in owned_studies
-            ]
-            for irb_key in owned_irbs:
-                del _irbs[irb_key]
-                removed += 1
-
         for owners, store in (
+            (_study_owner, _studies),
             (_researcher_owner, _researchers),
             (_institution_owner, _institutions),
         ):
-            owned = [key for key, owner in owners.items() if owner == user_id]
+            owned = owners.keys_for(user_id)
             for key in owned:
                 del owners[key]
                 del store[key]

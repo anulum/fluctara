@@ -43,6 +43,7 @@ def _as(app: TestClient, user_id: str) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    """Clear community records and both directions of each contribution index."""
     cm_module._profiles.clear()
     cm_module._protocols.clear()
     cm_module._protocol_likes.clear()
@@ -51,6 +52,9 @@ def reset_state() -> None:
     cm_module._sessions.clear()
     cm_module._session_chat.clear()
     cm_module._challenges.clear()
+    cm_module._guest_sessions.clear()
+    cm_module._sent_chat.clear()
+    cm_module._challenge_entries.clear()
 
 
 def _host_session(caller: TestClient) -> str:

@@ -49,6 +49,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, BeforeValidator, Field
 
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/content", tags=["content-library"])
@@ -581,8 +582,11 @@ def create_playlist(
         "is_public": request.is_public,
         "created_at": _now_iso(),
     }
+    checked(record)
     with _LOCK:
-        _playlists.setdefault(user_id, []).append(record)
+        playlists = _playlists.setdefault(user_id, [])
+        playlists.append(record)
+        del playlists[:-RECORDS_PER_ACCOUNT]
     return {"created": True, "playlist_id": playlist_id}
 
 

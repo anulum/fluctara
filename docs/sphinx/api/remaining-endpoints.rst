@@ -2,8 +2,8 @@ Additional API Domains
 ======================
 
 This page covers API endpoints for domains not detailed in their own
-reference pages. All follow the same REST conventions: JSON
-request/response, Pydantic validation, ``/api/v1/`` prefix.
+reference pages. The routes exchange JSON. Each section gives its API
+prefix and the validation rules for its requests.
 
 The list routes of ``/api/v1/expansion/sessions``,
 ``/api/v1/immersive/sessions``, ``/api/v1/knowledge/search`` (query and body; in the body a JSON boolean is
@@ -14,6 +14,127 @@ and ``/signatures`` take ``limit`` 1–200 (their defaults are unchanged) and
 answer 422 outside it. Since 2026-11-24; a bare integer used to return every
 item for ``0`` or drop items for a negative value, and on a database-backed
 store ``-1`` read every row.
+
+How long compatibility records last
+-----------------------------------
+
+The routes below keep records in the server process that handles the
+request. A restart clears them. A different worker can have a different
+history. Save any result you need to keep before starting more sessions.
+These limits apply to the listed compatibility routes only. The persistent
+APIs have their own storage policies.
+
+Unless a different limit is listed, each signed-in account can keep
+**16 records of each kind**. Adding a seventeenth record removes the
+oldest record in that set. Reading a record leaves its place unchanged.
+Replacing a record makes it the newest. When a parent expires, its
+dependent records can also expire, including contributions from other
+accounts. An expired ID behaves like an unknown ID on the same route.
+
+Variable records have a **64 KiB** limit (65,536 bytes). The server measures
+the proposed JSON in UTF-8, including retained fields on a partial
+update. A batch can contain several such items. A size refusal returns
+HTTP 422 and leaves the previous record and its place intact. Existing
+validation, access, consent and capacity checks still apply.
+
+Sessions and personal settings
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``/api/v2/protocols`` keeps 16 session IDs. Under ``/api/v2/phase14``, the
+  current session holds up to 16 named biofeedback sources. A new source
+  beyond that limit returns 422. Updating a known source remains possible.
+- ``/api/v3/mobile`` keeps push tokens for 16 devices, ``/api/v3/spatial`` keeps
+  16 scenes and ``/api/v3/content`` keeps 16 playlists. The content play
+  history still holds 200 entries. The native mobile registry is separate.
+- ``/api/v3/localization`` keeps one merged profile. Under ``/api/v3/i18n``,
+  an account has one preferences record and up to 16 accessibility profiles.
+  A preference pointing to a retired profile loses that reference. The
+  shared catalogue keeps 16 translations across languages and 16 ARIA
+  configurations per writer. A replacement counts against the latest
+  writer. Shortcut IDs come from the built-in list. Erasing an account
+  restores the defaults for shortcut fields it last changed.
+- ``/api/v3/notifications`` keeps one set of preferences and 16 alert rules.
+  Operator templates and escalation policies keep their separate limits.
+
+Measurements and histories
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``/api/v2/eeg`` keeps the latest simulated reading and running totals during
+  recording, then the latest summary. ``/api/v2/effectiveness`` keeps one
+  baseline and 16 session scores. Recalculating a score replaces that ID.
+  ``/api/v2/gamma`` keeps one current session and 50 completed summaries.
+- ``/api/v5/genus`` keeps 16 recent session records. Completing a retained
+  session refreshes its place. The counts of starts and completions since
+  enrolment survive the loss of older details. An expired completion link
+  returns 404.
+- ``/api/v3/xr`` and ``/api/v3/webxr`` each keep 16 sessions, 16 hosted rooms
+  and 16 guest memberships per account. A seventeenth guest membership frees
+  the guest’s place in the oldest room. Room expiry ends all visits. XR
+  keeps the latest 16 spatial audio sources per session. The fixation
+  count and total duration remain until withdrawal, erasure or session expiry.
+- ``/api/v3/advanced-ai`` learns goal averages from the last 16 session
+  outcomes. Its chat history keeps 200 messages. ``/api/v3/analytics``
+  keeps up to 10,000 entries in each session, goal and insight history.
+  ``/api/v3/wellness-ai`` keeps 10,000 points. A batch with an oversized
+  stored point fails before the first point is added.
+- ``/api/v3/ai-gen`` retains the existing ceilings of 500 blueprints, 100
+  templates and 2,000 outcomes. ``/api/v3/data`` accepts up to 10,000
+  outcomes. These routes return 409 at capacity and preserve earlier items.
+
+Studies and reports
+~~~~~~~~~~~~~~~~~~~
+
+- ``/api/v3/clinical-cert`` keeps separate windows for trials and submissions.
+  ``/api/v3/clinical`` keeps 16 each of studies, participants, adverse events,
+  compliance records and audit entries. Each compliance record keeps 16
+  requirements. A study's enrolment count reflects retained participants.
+- ``/api/v3/research`` keeps 16 each of studies, researchers, institutions,
+  participants, review board submissions and publications per account.
+  A study keeps 16 collaborators. Each participant keeps 16 adverse events
+  and 16 data points. Expiring a participant removes their points.
+  ``/api/v3/research-core`` keeps 16 studies with up to 16 participants
+  per study. Study expiry removes its enrolments.
+- ``/api/v3/reporting`` keeps 16 each of reports, schedules and submissions.
+  When a report expires, submissions that depend on it go with it.
+
+Organisations and catalogues
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- The simulated ``/api/v3/tenant`` and ``/api/v3/sdk`` services check the
+  plan's member, clinician or patient limit first. A higher plan still
+  shares the process limit of 16 per account for each kind. This covers
+  tenants, members, tenant audit entries, organisations, licences,
+  clinicians and patients. A tenant keeps 16 domains and a patient keeps
+  16 recent outcomes alongside the total number of completed sessions.
+  Removing a tenant or organisation releases its dependent records.
+  A clinician's patients expire with the clinician.
+- ``/api/v3/marketplace`` keeps 16 each of developer profiles, plugins,
+  installations, reviews, collections and later additions to collections.
+  Each plugin keeps 16 versions. A retired plugin releases its slug and
+  leaves collections, install lists and reviews. Counts and average ratings
+  reflect retained records. The creator owns a shared collection for
+  retention purposes, even when another account adds a plugin.
+
+Groups and collaboration
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``/api/v3/cloud`` keeps 16 backups, 16 shared protocols and 16 ratings
+  per account. A new rating for the same protocol replaces the earlier one.
+- ``/api/v3/community`` keeps 16 each of outgoing follows, protocols,
+  downloads, likes, ratings, hosted sessions, guest memberships, challenges
+  and challenge enrolments. Repeating a like or download keeps its original
+  place. Totals count the retained votes and downloads. A new member must
+  fit within the 64 KiB limit of the updated group session or challenge.
+  Group chat keeps 1,000 messages per room and 1,000 per sender across
+  rooms. Either limit can remove an older message.
+- ``/api/v3/collab-msg`` keeps 16 each of created channels, explicit joins,
+  invitations sent after creation, pins, reactions, typing markers and
+  notification preferences. The latest presence replaces the previous one.
+  Each sender can retain 50 messages across channels, enough for a full
+  search page. Editing a message refreshes its place. Expiry removes its
+  pins and reactions. Channel expiry also removes the channel's messages.
+- ``/api/v3/gamification`` keeps 16 outgoing friend requests and 16 challenge
+  enrolments per participant. Friendship requires two retained requests.
 
 Body atlas catalogue
 --------------------
@@ -1151,9 +1272,9 @@ excludes ended sessions. After the session ends, changing spatial audio,
 adding a source or recording gaze returns HTTP 409 for an authorised caller.
 Start a new session to continue. Consent and ownership checks still apply.
 
-The owner can still read the gaze analysis. Withdrawing biometric consent
-removes the fixations even after the session ends. Account erasure removes
-the session itself.
+The owner can read gaze analysis while the session remains in memory.
+Withdrawing biometric consent clears its fixation totals even after
+the session ends. Account erasure removes the session itself.
 
 **WebXR session lifetime.** Under ``/api/v3/webxr/session/{id}``, a repeated
 ``POST /start`` before stopping preserves the first start time. Samples can
@@ -1163,21 +1284,23 @@ Repeating stop returns the same result.
 
 After stop, a new start or a sample sent to ``/pose``, ``/hand``, ``/eye`` or
 ``/biometrics`` returns HTTP 409 for an authorised caller. Create a new
-session to resume recording. The owner can still read or delete the
-stopped session. Consent and ownership checks still apply.
+session to resume recording. The owner can read or delete a stopped
+session while it remains in memory. Consent and ownership checks still apply.
 
 **XR fixation duration.** Each fixation sent to ``POST /api/v3/xr/eye-tracking/record``
 may include ``duration_ms`` as a number or numeric string. Omit it for 200 ms.
 Zero is valid. The server rejects the entire batch with HTTP 400 if a duration
 is negative, nonnumeric, boolean, null or nonfinite, or if the session total
-would overflow. Earlier measurements remain available through
+would overflow. Earlier totals remain available through
 ``GET /api/v3/xr/eye-tracking/{session_id}/analysis``.
 
-**XR gaze and heart readings.** ``POST /api/v3/xr/eye-tracking/record`` keeps
-gaze fixations per session, and ``POST /api/v3/webxr/session/{id}/eye`` and
-``/biometrics`` take gaze and heart samples (they count each sample and keep no
-value). All three need the explicit ``PUR-BIOMETRIC`` choice and otherwise
-answer 403 ``privacy_choice_required`` (reason ``missing_grant``); pose and hand
-samples are motion and stay open. Withdrawing ``PUR-BIOMETRIC`` drops the
-fixations kept for the caller's XR sessions; the sessions stay. Until
-2026-11-19 these routes took the readings without checking the choice.
+**XR gaze and heart readings.** ``POST /api/v3/xr/eye-tracking/record``
+adds to the session's fixation count and total duration. The process
+discards individual fixations after updating the totals. WebXR counts
+samples at ``POST /api/v3/webxr/session/{id}/eye`` and ``/biometrics``
+without keeping their values. All three require the explicit
+``PUR-BIOMETRIC`` choice. Without it they return 403
+``privacy_choice_required`` (reason ``missing_grant``). Pose and hand
+samples remain available as motion data. Withdrawing ``PUR-BIOMETRIC``
+clears XR fixation totals while retaining the sessions. Before
+2026-11-19 these routes accepted readings without checking the choice.

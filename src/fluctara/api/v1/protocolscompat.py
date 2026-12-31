@@ -43,6 +43,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from fluctara.api.retention import AccountRecords
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v2/protocols", tags=["protocols-v2"])
@@ -188,7 +189,7 @@ _PROTOCOL_TEMPLATES: dict[str, dict[str, Any]] = {
 
 
 _LOCK = RLock()
-_sessions: dict[str, dict[str, Any]] = {}
+_sessions = AccountRecords[str, dict[str, Any]](lambda _, session: session["user_id"])
 
 
 def _now_iso() -> str:
@@ -373,10 +374,8 @@ def stop_session(
 
 def erase_user_data(user_id: str) -> int:
     """Erase all process-memory protocol sessions owned by ``user_id``."""
-    removed = 0
     with _LOCK:
-        owned = [sid for sid, sess in _sessions.items() if sess.get("user_id") == user_id]
+        owned = _sessions.keys_for(user_id)
         for sid in owned:
             del _sessions[sid]
-            removed += 1
-    return removed
+        return len(owned)

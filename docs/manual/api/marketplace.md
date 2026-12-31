@@ -43,6 +43,14 @@ from the publisher's request.
   - The compat surface has no grant route. Its route contract is locked, and it is set to converge onto this
     marketplace.
 
+In `/api/v3/marketplace` each account retains 16 developer profiles
+and 16 plugins across its profiles. A plugin keeps its latest 16
+versions. Installs, reviews, collections and later additions each have
+a separate limit of 16 per writer. The oldest item leaves first. When
+a plugin expires, its slug becomes available again and the process
+removes it from collections, install lists and reviews. A stored record
+over 64 KiB of UTF-8 JSON returns 422, including after a partial edit.
+
 ## Plugins
 
 | Method | Path                             | Request Model    | Description                                                                                                                                                                        |

@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
@@ -262,12 +263,17 @@ def start_custom_session(
     if not request.phases:
         raise HTTPException(400, "Custom protocol must have at least one phase")
     with _LOCK:
-        session = _session_for(user_id)
-        session["active"] = True
-        session["paused"] = False
-        session["protocol"] = "custom"
-        session["started_at"] = 0.0
-        session["current_phase"] = request.phases[0].get("name", "phase_0")
+        session = _sessions.get(user_id) or _new_session_state()
+        _sessions[user_id] = checked(
+            {
+                **session,
+                "active": True,
+                "paused": False,
+                "protocol": "custom",
+                "started_at": 0.0,
+                "current_phase": request.phases[0].get("name", "phase_0"),
+            }
+        )
     return {
         "started": True,
         "protocol": "custom",
@@ -353,15 +359,21 @@ def update_biofeedback(
             raise HTTPException(
                 422, f"A session keeps at most {MAX_BIOFEEDBACK_SOURCES} biofeedback sources"
             )
-        readings[request.source] = request.value
+        updated = {**readings, request.source: request.value}
         # Derive a deterministic bounded entrainment score in [0.0, 1.0] without
         # overflowing float64 when summing large finite readings.
-        values = list(session["biofeedback"].values())
+        values = list(updated.values())
         count = len(values)
         scaled_mean = math.fsum((v / count) / 10.0 for v in values)
         entrainment = round(max(0.0, min(1.0, scaled_mean)), 3)
-        session["entrainment_score"] = entrainment
-        session["coherence_score"] = round(max(0.0, 1.0 - abs(entrainment - 0.7)), 3)
+        _sessions[user_id] = checked(
+            {
+                **session,
+                "biofeedback": updated,
+                "entrainment_score": entrainment,
+                "coherence_score": round(max(0.0, 1.0 - abs(entrainment - 0.7)), 3),
+            }
+        )
     return {"success": True}
 
 

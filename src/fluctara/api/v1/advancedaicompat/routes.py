@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
 from fluctara.api.v1.privacy import require_biometric_choice
 
@@ -364,18 +365,22 @@ def record_session_outcome(
     user_id = require_same_account(request.user_id, caller)
     if request.biometrics:
         require_biometric_choice(user_id)
-    entry = {
+    entry: _state._SessionOutcome = {
         "goal": request.goal,
         "protocol": request.protocol,
         "effectiveness": request.effectiveness,
         "duration": request.duration,
         "biometrics": request.biometrics,
     }
+    checked(entry)
     with _LOCK:
-        _session_outcomes.setdefault(user_id, []).append(entry)
-        patterns = _user_patterns.setdefault(user_id, {})
-        goal_effectiveness = patterns.setdefault("goal_effectiveness", {})
-        goal_effectiveness.setdefault(request.goal, []).append(request.effectiveness)
+        # Publish matching snapshots. When a goal's last outcome leaves, its key leaves too.
+        history = [*_session_outcomes.get(user_id, ()), entry][-RECORDS_PER_ACCOUNT:]
+        by_goal: dict[str, list[float]] = {}
+        for outcome in history:
+            by_goal.setdefault(outcome["goal"], []).append(outcome["effectiveness"])
+        _session_outcomes[user_id] = history
+        _user_patterns[user_id] = {"goal_effectiveness": by_goal}
     return {
         "status": "recorded",
         "user_id": user_id,

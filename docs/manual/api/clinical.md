@@ -310,6 +310,12 @@ The six compatibility routes under `/api/v5/genus` track sessions in
 one server process. A restart clears the records. These routes do not
 generate stimuli or perform the cognitive assessments below.
 
+The process keeps the latest 16 session records per account. Starting
+a session or completing a retained one makes it the newest record. A
+completion link for an expired session returns 404. The progress and
+compliance totals still include earlier starts and completed reports
+since enrolment. An oversized enrolment returns 422 before any reset.
+
 - `POST /enroll` replaces the signed-in account's enrolment, sessions
   and counters after successful validation. Earlier completion links expire.
 - `POST /session/start` returns a session ID, settings and a completion

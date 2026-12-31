@@ -28,8 +28,8 @@ locale preferences, and locale-aware formatting.
 - Accessibility CSS generator returns a string of nominal CSS
   rules — NOT a tested theme.
 - Keyboard shortcuts are an in-memory list — NO desktop integration.
-- Tests verify SHAPE only — they do NOT verify locale fidelity,
-  WCAG correctness, or translation completeness.
+- Tests check the HTTP contract and who owns a shared entry after
+  replacement. Locale fidelity and WCAG conformance need separate review.
 
 **Contract-locked American spellings (do NOT rename):**
 - The route surface includes `/accessibility/color-blind-modes`,
@@ -55,6 +55,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.retention import AccountRecords, checked, owners_of
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/i18n", tags=["i18n-accessibility"])
@@ -308,19 +309,49 @@ _LOCK = RLock()
 _languages: dict[str, dict[str, Any]] = {}
 _namespaces: list[dict[str, Any]] = []
 _translations: dict[str, dict[str, dict[str, Any]]] = {}  # lang -> key -> entry
-_profiles: dict[str, dict[str, Any]] = {}
-
 _aria_configs: dict[str, dict[str, Any]] = {}
 _shortcuts: dict[str, dict[str, Any]] = {}
 _user_prefs: dict[str, dict[str, Any]] = {}
 
 
+def _remove_translation(target: tuple[str, str], _writer: str) -> None:
+    """Remove just this translation and release an empty language bucket."""
+    language, key = target
+    bucket = _translations[language]
+    del bucket[key]
+    if not bucket:
+        del _translations[language]
+
+
+def _retire_profile(profile_id: str, profile: dict[str, Any]) -> None:
+    """Clear a preference that refers to this retired profile."""
+    prefs = _user_prefs.get(profile["user_id"])
+    if prefs is not None and prefs["accessibility_profile_id"] == profile_id:
+        prefs["accessibility_profile_id"] = None
+
+
+_translation_writers: AccountRecords[tuple[str, str], str] = AccountRecords(
+    lambda _, writer: writer, _remove_translation
+)
+_aria_writers = owners_of(_aria_configs)
+# There are only three editable fields per seeded shortcut. A later writer
+# of one field must not take ownership of another writer's settings.
+_shortcut_writers: dict[tuple[str, str], str] = {}
+_profiles: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, profile: profile["user_id"], _retire_profile
+)
+
+
 def _seed() -> None:
+    """Restore the original catalogue and clear each account and writer index."""
     _languages.clear()
     _languages.update({k: dict(v) for k, v in _SEED_LANGUAGES.items()})
     _namespaces.clear()
     _namespaces.extend(dict(ns) for ns in _SEED_NAMESPACES)
     _translations.clear()
+    _translation_writers.clear()
+    _aria_writers.clear()
+    _shortcut_writers.clear()
     _profiles.clear()
     _aria_configs.clear()
     _shortcuts.clear()
@@ -594,9 +625,7 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
             "status": "operational",
             "languages": len(_languages),
             "translations": sum(len(t) for t in _translations.values()),
-            "accessibility_profiles": sum(
-                1 for profile in _profiles.values() if profile["user_id"] == user_id
-            ),
+            "accessibility_profiles": len(_profiles.keys_for(user_id)),
             "wcag_audits": 0,  # no audit is produced; see run_wcag_audit
         }
 
@@ -698,7 +727,9 @@ def get_translations(language: str, namespace: str | None = Query(None)) -> dict
 
 
 @router.post("/translations")
-def add_translation(request: AddTranslationRequest) -> dict[str, Any]:
+def add_translation(
+    request: AddTranslationRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     """Store a translation string for a supported catalogue language."""
     with _LOCK:
         if request.language not in _languages:
@@ -713,7 +744,9 @@ def add_translation(request: AddTranslationRequest) -> dict[str, Any]:
             "translator": request.translator,
             "created": _now_iso(),
         }
+        checked(entry)
         _translations.setdefault(request.language, {})[request.key] = entry
+        _translation_writers[request.language, request.key] = user_id
     return {
         "id": entry["id"],
         "key": entry["key"],
@@ -776,7 +809,7 @@ def create_accessibility_profile(
         "last_updated": _now_iso(),
     }
     with _LOCK:
-        _profiles[profile_id] = profile
+        _profiles[profile_id] = checked(profile)
     return {
         "id": profile_id,
         "user_id": profile["user_id"],
@@ -830,9 +863,10 @@ def update_accessibility_profile(
 ) -> dict[str, Any]:
     """Update selected fields of an accessibility profile owned by the caller."""
     with _LOCK:
-        profile = _owned_profile(profile_id, user_id)
+        profile = dict(_owned_profile(profile_id, user_id))
         _apply_profile_updates(profile, request)
         profile["last_updated"] = _now_iso()
+        _profiles[profile_id] = checked(profile)
     return {"id": profile["id"], "message": "Profile updated successfully"}
 
 
@@ -961,11 +995,14 @@ def _build_aria_attrs(config: dict[str, Any]) -> dict[str, str]:
 
 
 @router.post("/accessibility/aria")
-def set_aria_config(request: ARIAConfigRequest) -> dict[str, Any]:
+def set_aria_config(
+    request: ARIAConfigRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     """Store an in-memory ARIA attribute configuration for ``element_id``."""
     config = request.model_dump()
     with _LOCK:
-        _aria_configs[request.element_id] = config
+        _aria_configs[request.element_id] = checked(config)
+        _aria_writers[request.element_id] = user_id
     return {
         "element_id": request.element_id,
         "role": request.role,
@@ -1026,19 +1063,20 @@ def get_keyboard_shortcuts(category: str | None = Query(None)) -> dict[str, Any]
 
 @router.patch("/accessibility/shortcuts/{shortcut_id}")
 def update_keyboard_shortcut(
-    shortcut_id: str, request: KeyboardShortcutUpdateRequest
+    shortcut_id: str,
+    request: KeyboardShortcutUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Update key binding, modifiers or enabled state of a customisable shortcut."""
     with _LOCK:
         shortcut = _shortcuts.get(shortcut_id)
         if shortcut is None or not shortcut["customizable"]:
             raise HTTPException(404, "Shortcut not found or not customizable")
-        if request.key is not None:
-            shortcut["key"] = request.key
-        if request.modifiers is not None:
-            shortcut["modifiers"] = list(request.modifiers)
-        if request.enabled is not None:
-            shortcut["enabled"] = request.enabled
+        changes = request.model_dump(exclude_none=True)
+        shortcut = checked({**shortcut, **changes})
+        _shortcuts[shortcut_id] = shortcut
+        for field in changes:
+            _shortcut_writers[shortcut_id, field] = user_id
     return {
         "id": shortcut["id"],
         "key": shortcut["key"],
@@ -1073,7 +1111,7 @@ def set_user_preferences(
             "created": _now_iso(),
             "last_updated": _now_iso(),
         }
-        _user_prefs[user_id] = prefs
+        _user_prefs[user_id] = checked(prefs)
     return {
         "user_id": prefs["user_id"],
         "language": prefs["language"],
@@ -1210,13 +1248,26 @@ def format_number(
 
 
 def erase_user_data(user_id: str) -> int:
-    """Erase ``user_id``'s locale preferences and owned accessibility profiles."""
+    """Erase private records and shared fields last written by this account."""
     removed = 0
     with _LOCK:
         if _user_prefs.pop(user_id, None) is not None:
             removed += 1
-        owned = [pid for pid, prof in _profiles.items() if prof.get("user_id") == user_id]
-        for pid in owned:
+        for pid in _profiles.keys_for(user_id):
             del _profiles[pid]
             removed += 1
+        for target in _translation_writers.keys_for(user_id):
+            _remove_translation(target, _translation_writers.pop(target))
+            removed += 1
+        for element_id in _aria_writers.keys_for(user_id):
+            del _aria_writers[element_id]
+            del _aria_configs[element_id]
+            removed += 1
+        for seed in _SEED_SHORTCUTS:
+            shortcut_id = seed["id"]
+            for field in ("key", "modifiers", "enabled"):
+                if _shortcut_writers.get((shortcut_id, field)) == user_id:
+                    del _shortcut_writers[shortcut_id, field]
+                    _shortcuts[shortcut_id][field] = seed[field]
+                    removed += 1
     return removed

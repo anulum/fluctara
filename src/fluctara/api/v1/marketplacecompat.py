@@ -29,23 +29,25 @@ versions/suspend), installs (install/uninstall/list per user), reviews
   NO downgrade safety check.
 - The "trending" sort is a simple recency-weighted install count, NOT
   a real velocity model.
-- Tests verify SHAPE only (key set, types, status codes, search
-  filters, 404/400 paths). They do NOT verify marketplace business
-  logic correctness.
+- Tests cover ownership, retention, counters and the route contract.
+  Publication and review in this catalogue take place in one process.
 """
 
 from __future__ import annotations
 
 import re
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from itertools import islice
 from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, AccountOrder, AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.marketplace.developer_terms import requested_terms
 
@@ -126,12 +128,127 @@ class InstallStatus(StrEnum):
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
-_developers: dict[str, dict[str, Any]] = {}
+
+
+@dataclass(slots=True)
+class _PluginLinks:
+    """The records to detach when a plugin retires, without scanning other users."""
+
+    installs: set[str] = field(default_factory=set)
+    reviews: dict[str, None] = field(default_factory=dict)
+    collections: set[str] = field(default_factory=set)
+    rating_sum: int = 0
+
+
 _plugins: dict[str, dict[str, Any]] = {}
 _slug_index: dict[str, str] = {}
-_installs: dict[str, dict[str, Any]] = {}
-_reviews: dict[str, dict[str, Any]] = {}
 _collections: dict[str, dict[str, Any]] = {}
+_links: dict[str, _PluginLinks] = {}
+_published: AccountOrder[str] = AccountOrder()
+
+
+def _drop_addition(key: tuple[str, str], _author: str) -> None:
+    """Drop a plugin added to a shared collection by a contributor."""
+    collection_id, plugin_id = key
+    _collections[collection_id]["plugin_ids"].remove(plugin_id)
+    _links[plugin_id].collections.remove(collection_id)
+
+
+def _drop_collection(collection_id: str, _creator: str) -> None:
+    """Release a collection, including contributions by other accounts."""
+    collection = _collections.pop(collection_id)
+    for plugin_id in collection["plugin_ids"]:
+        _additions.pop((collection_id, plugin_id), None)
+        # An initial list may contain identifiers outside the local catalogue.
+        if plugin_id in _links:
+            _links[plugin_id].collections.discard(collection_id)
+
+
+def _drop_install(install_id: str, install: dict[str, Any]) -> None:
+    """Remove one contribution to the retained install totals."""
+    plugin_id = install["plugin_id"]
+    plugin = _plugins.get(plugin_id)
+    if plugin is not None:
+        _links[plugin_id].installs.remove(install_id)
+        plugin["install_count"] -= 1
+        developer = _developers.get(plugin["developer_id"])
+        if developer is not None:
+            developer["total_installs"] -= 1
+
+
+def _refresh_rating(plugin_id: str) -> None:
+    """Set the public count and mean using the exact sum of retained integer votes."""
+    links = _links[plugin_id]
+    count = len(links.reviews)
+    _plugins[plugin_id]["rating_count"] = count
+    _plugins[plugin_id]["avg_rating"] = round(links.rating_sum / count, 2) if count else 0.0
+
+
+def _drop_review(review_id: str, review: dict[str, Any]) -> None:
+    """Forget a review and update its plugin's average if the listing survives."""
+    plugin_id = review["plugin_id"]
+    if plugin_id in _plugins:
+        links = _links[plugin_id]
+        del links.reviews[review_id]
+        links.rating_sum -= review["rating"]
+        _refresh_rating(plugin_id)
+
+
+def _drop_plugin(plugin_id: str) -> int:
+    """Retire a listing, its slug, and references from all affected accounts."""
+    plugin = _plugins.pop(plugin_id)
+    links = _links.pop(plugin_id)
+    _slug_index.pop(plugin["slug"], None)
+    developer = _developers.get(plugin["developer_id"])
+    if developer is not None:
+        developer["plugins_published"] -= 1
+        developer["total_installs"] -= len(links.installs)
+    for collection_id in links.collections:
+        collection = _collections[collection_id]
+        collection["plugin_ids"] = [pid for pid in collection["plugin_ids"] if pid != plugin_id]
+        _additions.pop((collection_id, plugin_id), None)
+    for install_id in links.installs:
+        del _installs[install_id]
+    for review_id in links.reviews:
+        del _reviews[review_id]
+    return 1 + len(links.installs) + len(links.reviews)
+
+
+def _drop_developer(developer_id: str, developer: dict[str, Any]) -> int:
+    """Retire listings of just this developer profile on the account."""
+    user_id = developer["user_id"]
+    removed = 1
+    for plugin_id in _published.keys_for(user_id):
+        if _plugins[plugin_id]["developer_id"] == developer_id:
+            _published.discard(user_id, plugin_id)
+            removed += _drop_plugin(plugin_id)
+    return removed
+
+
+def _store_plugin(user_id: str, candidate: dict[str, Any]) -> None:
+    """Validate a complete listing before changing any of the related indices."""
+    plugin_id = candidate["id"]
+    _plugins[plugin_id] = checked(candidate)
+    previous = _published.add(user_id, plugin_id)
+    if previous is not None:
+        _drop_plugin(previous)
+
+
+_developers: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, developer: developer["user_id"], _drop_developer
+)
+_installs: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, install: install["user_id"], _drop_install
+)
+_reviews: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, review: review["user_id"], _drop_review
+)
+_collection_creators: AccountRecords[str, str] = AccountRecords(
+    lambda _, creator: creator, _drop_collection
+)
+_additions: AccountRecords[tuple[str, str], str] = AccountRecords(
+    lambda _, author: author, _drop_addition
+)
 
 
 def _now_iso() -> str:
@@ -432,7 +549,8 @@ def publish_plugin(
         if developer.get("user_id") != user_id:
             raise HTTPException(403, "Not the developer owner")
         plugin = _build_plugin_record(request, request.developer_id, slug, category, pricing)
-        _plugins[plugin["id"]] = plugin
+        _store_plugin(user_id, plugin)
+        _links[plugin["id"]] = _PluginLinks()
         _slug_index[slug] = plugin["id"]
         _developers[request.developer_id]["plugins_published"] += 1
     return dict(plugin)
@@ -536,8 +654,8 @@ def update_plugin(
     with _LOCK:
         plugin = _owned_plugin(plugin_id, user_id)
         updates = request.model_dump(exclude_none=True)
-        plugin.update(updates)
-        plugin["updated_at"] = _now_iso()
+        plugin = {**plugin, **updates, "updated_at": _now_iso()}
+        _store_plugin(user_id, plugin)
         return dict(plugin)
 
 
@@ -550,16 +668,22 @@ def publish_version(
     """Append a new release entry and update ``current_version`` on an owned plugin."""
     with _LOCK:
         plugin = _owned_plugin(plugin_id, user_id)
-        plugin["versions"].append(
+        now = _now_iso()
+        entry = {
+            "version": request.version,
+            "changelog": request.changelog,
+            "min_app_version": "",
+            "published_at": now,
+        }
+        _store_plugin(
+            user_id,
             {
-                "version": request.version,
-                "changelog": request.changelog,
-                "min_app_version": "",
-                "published_at": _now_iso(),
-            }
+                **plugin,
+                "versions": [*plugin["versions"], entry][-RECORDS_PER_ACCOUNT:],
+                "current_version": request.version,
+                "updated_at": now,
+            },
         )
-        plugin["current_version"] = request.version
-        plugin["updated_at"] = _now_iso()
     return {"ok": True, "version": request.version}
 
 
@@ -575,8 +699,9 @@ def suspend_plugin(
             raise HTTPException(400, "Cannot suspend")
         if _plugin_owner(plugin) != user_id:
             raise HTTPException(403, "Not the plugin owner")
-        plugin["status"] = PluginStatus.SUSPENDED.value
-        plugin["updated_at"] = _now_iso()
+        _store_plugin(
+            user_id, {**plugin, "status": PluginStatus.SUSPENDED.value, "updated_at": _now_iso()}
+        )
     return {"ok": True}
 
 
@@ -604,7 +729,8 @@ def install_plugin(
             "status": InstallStatus.INSTALLED.value,
             "installed_at": _now_iso(),
         }
-        _installs[install_id] = record
+        _installs[install_id] = checked(record)
+        _links.setdefault(plugin_id, _PluginLinks()).installs.add(install_id)
         plugin["install_count"] += 1
         developer = _developers.get(plugin["developer_id"])
         if developer is not None:
@@ -619,13 +745,13 @@ def uninstall_plugin(
 ) -> dict[str, Any]:
     """Mark the caller's active installation of a plugin as uninstalled, or 400."""
     with _LOCK:
-        for inst in _installs.values():
+        for inst in _installs.values_for(user_id):
             if (
                 inst["plugin_id"] == plugin_id
                 and inst["user_id"] == user_id
                 and inst["status"] == InstallStatus.INSTALLED.value
             ):
-                inst["status"] = InstallStatus.UNINSTALLED.value
+                _installs[inst["id"]] = checked({**inst, "status": InstallStatus.UNINSTALLED.value})
                 return {"ok": True}
     raise HTTPException(400, "Not installed")
 
@@ -641,7 +767,7 @@ def user_installs(
     with _LOCK:
         owned = [
             dict(i)
-            for i in _installs.values()
+            for i in _installs.values_for(user_id)
             if i["user_id"] == user_id and i["status"] == InstallStatus.INSTALLED.value
         ]
     return {"installs": owned}
@@ -664,7 +790,7 @@ def add_review(
         if plugin is None:
             raise HTTPException(400, "Invalid rating, plugin not found, or already reviewed")
         # one-per-user-per-plugin guard
-        for r in _reviews.values():
+        for r in _reviews.values_for(user_id):
             if r["plugin_id"] == plugin_id and r["user_id"] == user_id:
                 raise HTTPException(400, "Invalid rating, plugin not found, or already reviewed")
         review_id = f"rev_{uuid.uuid4().hex[:12]}"
@@ -679,13 +805,11 @@ def add_review(
             "helpful_count": 0,
             "created_at": _now_iso(),
         }
-        _reviews[review_id] = record
-        # Update plugin avg rating
-        plugin_reviews = [r for r in _reviews.values() if r["plugin_id"] == plugin_id]
-        plugin["rating_count"] = len(plugin_reviews)
-        plugin["avg_rating"] = round(
-            sum(r["rating"] for r in plugin_reviews) / len(plugin_reviews), 2
-        )
+        _reviews[review_id] = checked(record)
+        links = _links.setdefault(plugin_id, _PluginLinks())
+        links.reviews[review_id] = None
+        links.rating_sum += request.rating
+        _refresh_rating(plugin_id)
     return dict(record)
 
 
@@ -697,10 +821,13 @@ def get_reviews(
 ) -> dict[str, Any]:
     """List up to ``limit`` public review views submitted for one plugin."""
     with _LOCK:
-        items = [
-            _public_review(r, user_id) for r in _reviews.values() if r["plugin_id"] == plugin_id
-        ]
-    return {"reviews": items[:limit]}
+        links = _links.get(plugin_id)
+        items = (
+            [_public_review(_reviews[rid], user_id) for rid in islice(links.reviews, limit)]
+            if links is not None
+            else []
+        )
+    return {"reviews": items}
 
 
 @router.post("/reviews/{review_id}/helpful")
@@ -722,6 +849,7 @@ def mark_helpful(review_id: str) -> dict[str, Any]:
 @router.post("/collections")
 def create_collection(
     request: CreateCollectionRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Create a curated collection grouping plugin identifiers."""
     col_id = f"col_{uuid.uuid4().hex[:12]}"
@@ -734,7 +862,11 @@ def create_collection(
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _collections[col_id] = record
+        _collections[col_id] = checked(record)
+        _collection_creators[col_id] = user_id
+        for pid in request.plugin_ids:
+            if pid in _links:
+                _links[pid].collections.add(col_id)
     return dict(record)
 
 
@@ -756,14 +888,19 @@ def get_collection(col_id: str) -> dict[str, Any]:
 
 
 @router.post("/collections/{col_id}/plugins")
-def add_to_collection(col_id: str, request: AddToCollectionRequest) -> dict[str, Any]:
+def add_to_collection(
+    col_id: str, request: AddToCollectionRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     """Add an existing plugin to a collection idempotently, or 400 when missing."""
     with _LOCK:
         col = _collections.get(col_id)
         if col is None or request.plugin_id not in _plugins:
             raise HTTPException(400, "Collection or plugin not found")
         if request.plugin_id not in col["plugin_ids"]:
+            checked({**col, "plugin_ids": [*col["plugin_ids"], request.plugin_id]})
+            _additions[col_id, request.plugin_id] = user_id
             col["plugin_ids"].append(request.plugin_id)
+            _links.setdefault(request.plugin_id, _PluginLinks()).collections.add(col_id)
     return {"ok": True}
 
 
@@ -775,63 +912,18 @@ def erase_user_data(user_id: str) -> int:
     """
     removed = 0
     with _LOCK:
-        owned_devs = {did for did, dev in _developers.items() if dev.get("user_id") == user_id}
-        owned_plugins = {
-            pid for pid, plugin in _plugins.items() if plugin.get("developer_id") in owned_devs
-        }
-
-        for did in owned_devs:
-            del _developers[did]
+        for cid in _collection_creators.keys_for(user_id):
+            _drop_collection(cid, _collection_creators.pop(cid))
             removed += 1
-
-        for pid in owned_plugins:
-            plugin = _plugins.pop(pid)
-            slug = plugin.get("slug")
-            if slug and _slug_index.get(slug) == pid:
-                del _slug_index[slug]
+        for key in _additions.keys_for(user_id):
+            _drop_addition(key, _additions.pop(key))
             removed += 1
-
-        if owned_plugins:
-            for col in _collections.values():
-                col["plugin_ids"] = [pid for pid in col["plugin_ids"] if pid not in owned_plugins]
-            for iid in [
-                iid for iid, inst in _installs.items() if inst.get("plugin_id") in owned_plugins
-            ]:
-                del _installs[iid]
-                removed += 1
-            for rid in [
-                rid for rid, rev in _reviews.items() if rev.get("plugin_id") in owned_plugins
-            ]:
-                del _reviews[rid]
-                removed += 1
-
-        user_installs = [iid for iid, inst in _installs.items() if inst.get("user_id") == user_id]
-        for iid in user_installs:
-            inst = _installs.pop(iid)
+        for did in _developers.keys_for(user_id):
+            removed += _drop_developer(did, _developers.pop(did))
+        for iid in _installs.keys_for(user_id):
+            _drop_install(iid, _installs.pop(iid))
             removed += 1
-            installed_plugin = _plugins.get(inst["plugin_id"])
-            if installed_plugin is not None:
-                installed_plugin["install_count"] = max(
-                    0, int(installed_plugin["install_count"]) - 1
-                )
-                dev = _developers.get(installed_plugin["developer_id"])
-                if dev is not None:
-                    dev["total_installs"] = max(0, int(dev["total_installs"]) - 1)
-
-        affected_plugins: set[str] = set()
-        user_reviews = [rid for rid, rev in _reviews.items() if rev.get("user_id") == user_id]
-        for rid in user_reviews:
-            rev = _reviews.pop(rid)
-            affected_plugins.add(rev["plugin_id"])
+        for rid in _reviews.keys_for(user_id):
+            _drop_review(rid, _reviews.pop(rid))
             removed += 1
-
-        for pid in affected_plugins:
-            reviewed_plugin = _plugins.get(pid)
-            if reviewed_plugin is None:
-                continue
-            remaining = [r for r in _reviews.values() if r["plugin_id"] == pid]
-            reviewed_plugin["rating_count"] = len(remaining)
-            reviewed_plugin["avg_rating"] = (
-                round(sum(r["rating"] for r in remaining) / len(remaining), 2) if remaining else 0.0
-            )
     return removed

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/localization", tags=["localization"])
@@ -245,7 +246,7 @@ def create_accessibility_profile(
             "mode": request.mode,
             "preferences": request.preferences,
         }
-        _PROFILES[user_id] = profile
+        _PROFILES[user_id] = checked(profile)
     return profile
 
 
@@ -282,12 +283,19 @@ def update_accessibility_profile(
             raise HTTPException(404, "Profile not found")
         # Publish one replacement so readers keep a consistent snapshot.
         mode = updates.get("mode", profile["mode"])
-        _PROFILES[user_id] = {
+        merged = {
             **profile,
             "mode": mode,
             "preferences": {**profile["preferences"], **updates.get("preferences", {})},
         }
+        _PROFILES[user_id] = checked(merged)
     return {"success": True, "mode": mode}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Remove the caller's display preferences from this server process."""
+    with _PROFILES_LOCK:
+        return int(_PROFILES.pop(user_id, None) is not None)
 
 
 @router.get("/accessibility/aria/{element}")

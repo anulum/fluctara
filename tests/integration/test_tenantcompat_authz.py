@@ -144,6 +144,8 @@ class TestReadRoutesRefuseNonOwner:
 
 
 class TestMutatingRoutesRefuseNonOwner:
+    """Keep another account's tenant and its settings inaccessible."""
+
     def test_non_owner_update_is_404(self, owner: TestClient, attacker: TestClient) -> None:
         tid = _create(owner)
         r = attacker.put(f"/api/v3/tenant/tenants/{tid}", json={"name": "Hijacked"})
@@ -194,6 +196,7 @@ class TestMutatingRoutesRefuseNonOwner:
     def test_non_owner_domain_add_and_remove_are_404(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """A refused domain change leaves the owner's existing domain in place."""
         tid = _create(owner)
         owner.post(f"/api/v3/tenant/tenants/{tid}/domains", json={"domain": "owned.example"})
         assert (
@@ -206,7 +209,10 @@ class TestMutatingRoutesRefuseNonOwner:
             attacker.delete(f"/api/v3/tenant/tenants/{tid}/domains/owned.example").status_code
             == 404
         )
-        assert tenant_module._domains[tid] == {"owned.example"}
+        assert set(tenant_module._domains[tid]) == {"owned.example"}
+        exported = owner.post(f"/api/v3/tenant/tenants/{tid}/export")
+        assert exported.status_code == 200
+        assert exported.json()["domains"] == ["owned.example"]
 
 
 class TestSuspendReactivateConflate400:

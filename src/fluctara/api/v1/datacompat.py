@@ -48,6 +48,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/data", tags=["data-v3"])
@@ -249,6 +250,7 @@ def record_outcome(
             raise HTTPException(
                 409, f"At most {MAX_OUTCOMES_PER_ACCOUNT} outcomes may be recorded here"
             )
+        checked(entry)
         _outcomes.setdefault(user_id, []).append(entry)
     return {"recorded": True, "outcome_id": outcome_id, "storage_note": STORAGE_NOTE}
 

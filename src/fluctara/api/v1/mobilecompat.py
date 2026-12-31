@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from fluctara.api.retention import checked, keep_latest
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/mobile", tags=["mobile-platform"])
@@ -47,8 +48,9 @@ def update_push_token(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Store the push token for this device under the authenticated account."""
+    checked({device_id: request.push_token})
     with _LOCK:
-        _push_tokens.setdefault(user_id, {})[device_id] = request.push_token
+        keep_latest(_push_tokens.setdefault(user_id, {}), device_id, request.push_token)
     return {"success": True}
 
 

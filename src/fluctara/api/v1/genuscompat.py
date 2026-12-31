@@ -35,6 +35,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import checked, keep_latest
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v5/genus", tags=["genus"])
@@ -157,6 +158,7 @@ def _build_enrollment_record(
         "onset_type": request.onset_type,
         "age": request.age,
         "active": True,
+        "session_count": 0,
     }
 
 
@@ -219,9 +221,10 @@ def enroll_in_genus_protocol(
     enrollment_id = str(uuid.uuid4())
     enrollment_date = _now()
     with _LOCK:
-        _enrollments[user_id] = _build_enrollment_record(
+        enrollment = _build_enrollment_record(
             request, user_id, protocol, enrollment_id, enrollment_date
         )
+        _enrollments[user_id] = checked(enrollment)
         _compliance[user_id] = _build_compliance_record(user_id, enrollment_date)
         _sessions[user_id] = {}
     return _enrollment_response(enrollment_id, protocol, request.target_duration_months)
@@ -315,7 +318,8 @@ def start_genus_session(
         session = _build_session_record(
             session_id, user_id, protocol, visual_enabled, audio_enabled
         )
-        _sessions[user_id][session_id] = session
+        keep_latest(_sessions[user_id], session_id, session)
+        enrollment["session_count"] += 1
     return _session_start_response(session_id, protocol, visual_enabled, audio_enabled)
 
 
@@ -403,23 +407,23 @@ def complete_genus_session(
             raise HTTPException(404, "Session not found")
         if target_session["completed_at"] is not None:
             raise HTTPException(409, "Session already completed")
+        completed = target_session.copy()
         _apply_completion_data(
-            target_session,
+            completed,
             duration_minutes,
             frequency_lock_percent,
             entrainment_quality,
             interruptions,
             notes,
         )
-        compliance = _update_compliance_after_session(
-            user_id, target_session, duration_minutes
-        ).copy()
+        keep_latest(_sessions[user_id], session_id, checked(completed))
+        compliance = _update_compliance_after_session(user_id, completed, duration_minutes).copy()
     return {
         "status": "completed",
         "session_id": session_id,
         "duration_minutes": duration_minutes,
         "frequency_lock_percent": frequency_lock_percent,
-        "session_quality": target_session["entrainment_quality"],
+        "session_quality": completed["entrainment_quality"],
         "compliance": {
             "total_sessions": compliance["total_sessions"],
             "completed_sessions": compliance["completed_sessions"],
@@ -449,14 +453,14 @@ def get_genus_progress(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Return the caller’s phase, compliance and count of all sessions including open ones."""
+    """Return the caller’s phase, compliance and count of all starts since enrolment."""
     del path_user_id
     with _LOCK:
         enrollment = _enrollments.get(user_id)
         compliance = _compliance.get(user_id, {}).copy()
-        session_count = len(_sessions.get(user_id, {}))
-    if enrollment is None or not compliance:
-        raise HTTPException(404, "User not enrolled in GENUS protocol")
+        if enrollment is None or not compliance:
+            raise HTTPException(404, "User not enrolled in GENUS protocol")
+        session_count = enrollment["session_count"]
     days_enrolled = (_now() - datetime.fromisoformat(enrollment["enrollment_date"])).days
     next_assessment = (
         datetime.fromisoformat(enrollment["enrollment_date"]) + timedelta(days=30)

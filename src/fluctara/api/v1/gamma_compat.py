@@ -16,7 +16,7 @@ so no tenant can read, drive, or overwrite another's session.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
@@ -24,6 +24,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.genus import GENUS_PROTOCOL
 from fluctara.protocols.generator import ClinicalProtocolGenerator, GammaConfig
 
@@ -147,6 +148,9 @@ class GammaSessionRecord:
     paused_total_s: float = 0.0
     status: str = "active"
     updates: int = 0
+    engine: ClinicalProtocolGenerator = field(
+        default_factory=ClinicalProtocolGenerator, repr=False, compare=False
+    )
 
 
 class GammaCompatibilityService:
@@ -155,7 +159,6 @@ class GammaCompatibilityService:
     def __init__(self) -> None:
         """Prepare isolated account state for gamma stimulation sessions."""
         self._lock = RLock()
-        self._engine = ClinicalProtocolGenerator()
         self._active_session: GammaSessionRecord | None = None
         self._history: list[dict[str, Any]] = []
 
@@ -243,14 +246,18 @@ class GammaCompatibilityService:
                     "safety": safety,
                 }
 
-            core_session = self._engine.start_session("gamma", config)
-            self._active_session = GammaSessionRecord(
+            # The generator keeps every session it starts. Give it this session's lifetime.
+            checked(config)
+            engine = ClinicalProtocolGenerator()
+            core_session = engine.start_session("gamma", config)
+            session = GammaSessionRecord(
                 session_id=core_session.session_id,
                 preset_id=config["id"],
                 config=config,
                 started_at=_now(),
+                engine=engine,
             )
-            preview = self._engine.generate_gamma(
+            preview = engine.generate_gamma(
                 10.0,
                 GammaConfig(
                     frequency=float(config["frequency_hz"]),
@@ -259,6 +266,7 @@ class GammaCompatibilityService:
                     include_binaural=bool(config["include_binaural"]),
                 ),
             )
+            self._active_session = session
             return {
                 "success": True,
                 "session_id": core_session.session_id,
@@ -315,7 +323,7 @@ class GammaCompatibilityService:
                 session.paused_total_s += (_now() - session.paused_at).total_seconds()
                 session.paused_at = None
             session.status = "completed"
-            self._engine.stop_session(session.session_id)
+            session.engine.stop_session(session.session_id)
             payload = self._state_payload(session)
             payload.update({"success": True, "status": "completed"})
             self._history.insert(0, payload)

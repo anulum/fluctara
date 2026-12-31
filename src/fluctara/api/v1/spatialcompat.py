@@ -36,6 +36,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.retention import checked, owners_of
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/spatial", tags=["spatial"])
@@ -62,7 +63,7 @@ _SCENES_LOCK = RLock()
 _SCENES: dict[str, dict[str, Any]] = {}
 # scene_id -> owning account (request.state.user_id). Held beside the cache so
 # the serialised scene record stays wire-identical to the standalone contract.
-_scene_owner: dict[str, str] = {}
+_scene_owner = owners_of(_SCENES)
 
 
 def _owned_scene(scene_id: str, owner: str) -> dict[str, Any]:
@@ -142,6 +143,7 @@ def create_spatial_scene(
         "frame": 0,
         "elapsed_seconds": 0.0,
     }
+    checked(scene)
     with _SCENES_LOCK:
         _SCENES[scene_id] = scene
         _scene_owner[scene_id] = user_id
@@ -208,7 +210,7 @@ def erase_user_data(user_id: str) -> int:
     """Erase all process-memory spatial visual scenes owned by ``user_id``."""
     removed = 0
     with _SCENES_LOCK:
-        owned = [sid for sid, owner in _scene_owner.items() if owner == user_id]
+        owned = _scene_owner.keys_for(user_id)
         for sid in owned:
             del _scene_owner[sid]
             del _SCENES[sid]

@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.retention import checked
 from fluctara.biometrics.processing import BiometricsAnalyzer
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory, DeviceType
 from fluctara.devices.provider_integration import (
@@ -125,11 +126,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _mean(values: list[float]) -> float:
-    """Return the mean of ``values``, or 0 for none."""
-    return sum(values) / len(values) if values else 0.0
-
-
 def _power_spectrum(signal: list[float], sample_rate: int) -> tuple[np.ndarray, np.ndarray]:
     """Return the one-sided Hann-windowed power spectrum the Rust FFT processor computes."""
     n = len(signal)
@@ -180,7 +176,7 @@ def _dominant_band(powers: dict[str, float]) -> str:
 
 @dataclass
 class EEGSessionRecord:
-    """A simulated recording session and its snapshots."""
+    """Count every snapshot and keep the last state for the session summary."""
 
     session_id: str
     device_type: str
@@ -188,6 +184,39 @@ class EEGSessionRecord:
     metadata: dict[str, Any]
     started_at: datetime
     snapshots: list[dict[str, Any]] = field(default_factory=list)
+    snapshot_count: int = field(default=0, init=False)
+    entrained_count: int = field(default=0, init=False)
+    _ratio_sum: float = field(default=0.0, init=False)
+    _correction: float = field(default=0.0, init=False)
+
+    def __post_init__(self) -> None:
+        """Include readings provided to the original record constructor."""
+        for state in self.snapshots:
+            self._count(float(state["entrainment_ratio"]))
+
+    def _count(self, ratio: float) -> None:
+        """Use compensated addition to match summing the original list of floats."""
+        self.snapshot_count += 1
+        self.entrained_count += int(ratio >= 0.45)
+        total = self._ratio_sum + ratio
+        if abs(self._ratio_sum) >= abs(ratio):
+            self._correction += (self._ratio_sum - total) + ratio
+        else:
+            self._correction += (ratio - total) + self._ratio_sum
+        self._ratio_sum = total
+
+    def record(self, state: dict[str, Any]) -> None:
+        """Include one more reading and keep only the latest snapshot."""
+        self._count(float(state["entrainment_ratio"]))
+        self.snapshots = [state]
+
+    @property
+    def average_entrainment(self) -> float:
+        """Return the percentage with the same rounding as the batch mean."""
+        if not self.snapshot_count:
+            return 0.0
+        total = self._ratio_sum + self._correction
+        return round(total / self.snapshot_count * 100.0, 1)
 
 
 class EEGCompatibilityService:
@@ -197,7 +226,6 @@ class EEGCompatibilityService:
         """Start disconnected, using the Rust analyser when it is installed."""
         self._lock = RLock()
         self._connected_device: str | None = None
-        self._connected_port: str | None = None
         self._active_session: EEGSessionRecord | None = None
         self._last_summary: dict[str, Any] | None = None
         try:
@@ -257,6 +285,7 @@ class EEGCompatibilityService:
         Returns ``False`` for a type that is not a catalogued EEG device, and raises
         :class:`ProviderIntegrationUnavailable` for a physical one.
         """
+        del port  # Only the simulated source connects. It has no hardware port.
         normalized = device_type.strip().lower()
         if normalized == "simulated":
             normalized = _SIMULATED_TYPE
@@ -276,7 +305,6 @@ class EEGCompatibilityService:
             )
         with self._lock:
             self._connected_device = normalized
-            self._connected_port = port
         return True
 
     def disconnect_device(self) -> None:
@@ -285,7 +313,6 @@ class EEGCompatibilityService:
             if self._active_session is not None:
                 self.stop_session()
             self._connected_device = None
-            self._connected_port = None
 
     def start_session(
         self, target_frequency: float | None = None, metadata: dict[str, Any] | None = None
@@ -298,10 +325,10 @@ class EEGCompatibilityService:
                 session_id=uuid.uuid4().hex[:16],
                 device_type=_SIMULATED_TYPE,
                 target_frequency=target_frequency,
-                metadata=metadata or {},
+                metadata=checked(metadata or {}),
                 started_at=_now(),
             )
-            self._active_session.snapshots.append(self._snapshot(self._active_session))
+            self._active_session.record(self._snapshot(self._active_session))
             return self._active_session.session_id
 
     def stop_session(self) -> dict[str, Any] | None:
@@ -310,7 +337,7 @@ class EEGCompatibilityService:
             session = self._active_session
             if session is None:
                 return None
-            session.snapshots.append(self._snapshot(session))
+            session.record(self._snapshot(session))
             summary = self._build_summary(session, is_active=False)
             self._last_summary = summary
             self._active_session = None
@@ -323,7 +350,7 @@ class EEGCompatibilityService:
             if session is None:
                 return None
             snapshot = self._snapshot(session)
-            session.snapshots.append(snapshot)
+            session.record(snapshot)
             return snapshot
 
     def get_session_summary(self) -> dict[str, Any] | None:
@@ -401,22 +428,17 @@ class EEGCompatibilityService:
     @staticmethod
     def _build_summary(session: EEGSessionRecord, *, is_active: bool) -> dict[str, Any]:
         """Summarise a session's snapshots."""
-        snapshots = session.snapshots or []
-        ratios = [float(s["entrainment_ratio"]) for s in snapshots]
-        entrained = [r for r in ratios if r >= 0.45]
-        latest_state = snapshots[-1] if snapshots else None
+        count = session.snapshot_count
         return {
             "session_id": session.session_id,
             "device_type": session.device_type,
             "target_frequency": session.target_frequency,
             "is_active": is_active,
             "duration_seconds": round((_now() - session.started_at).total_seconds(), 2),
-            "average_entrainment": round(_mean(ratios) * 100.0, 1),
-            "entrainment_percentage": round((len(entrained) / len(ratios)) * 100.0, 1)
-            if ratios
-            else 0.0,
-            "snapshot_count": len(snapshots),
-            "last_state": latest_state,
+            "average_entrainment": session.average_entrainment,
+            "entrainment_percentage": round(session.entrained_count / count * 100.0, 1),
+            "snapshot_count": count,
+            "last_state": session.snapshots[-1],
             "metadata": session.metadata,
             "simulated": True,
             "basis": SIMULATED_BASIS,

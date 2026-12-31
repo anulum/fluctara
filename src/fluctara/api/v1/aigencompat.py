@@ -34,6 +34,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.retention import checked
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session
@@ -275,7 +276,7 @@ def _create_blueprint(
         held = sum(1 for b in _blueprints.values() if b["user_id"] == user_id)
         if held >= MAX_BLUEPRINTS:
             raise HTTPException(409, f"At most {MAX_BLUEPRINTS} blueprints may be held")
-        _blueprints[blueprint_id] = blueprint
+        _blueprints[blueprint_id] = checked(blueprint)
     return blueprint
 
 
@@ -420,7 +421,7 @@ def create_template(
         held = sum(1 for t in _templates.values() if t["user_id"] == user_id)
         if held >= MAX_TEMPLATES:
             raise HTTPException(409, f"At most {MAX_TEMPLATES} templates may be held")
-        _templates[template_id] = template
+        _templates[template_id] = checked(template)
     return template
 
 
@@ -482,7 +483,7 @@ def record_outcome(
             "goal": bp["goal"],
             "recorded_at": datetime.now(UTC).isoformat(),
         }
-        _outcomes[outcome_id] = outcome
+        _outcomes[outcome_id] = checked(outcome)
     return outcome
 
 

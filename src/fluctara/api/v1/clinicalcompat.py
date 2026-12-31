@@ -54,6 +54,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara import stats
+from fluctara.api.retention import AccountHistory, AccountRecords, checked, keep_latest, owners_of
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.clinicalvalidation.instrument_scoring import score_catalogued
@@ -281,21 +282,47 @@ class SampleSizeRequest(BaseModel):
 
 _LOCK = RLock()
 _studies: dict[str, dict[str, Any]] = {}
-_participants: dict[str, dict[str, Any]] = {}
-_adverse_events: list[dict[str, Any]] = []
+_adverse_events = AccountHistory[dict[str, Any]]()
+_audit_trail = AccountHistory[dict[str, Any]]()
 # Compliance records live in a per-caller namespace: the key is (owner, study_id),
 # so a caller-chosen study_id is scoped to whoever registers it. One caller can
 # neither squat another's id (denying its use) nor probe which ids exist across the
 # tenant through a collision. Audit-trail entries carry the owner alongside the id.
-_compliance_records: dict[tuple[str, str], dict[str, Any]] = {}
-_audit_trail: list[dict[str, Any]] = []
 
-# Ownership side-table. The standalone is single-user, so the ported records carry
-# no owner field; binding each study to its creating account here keeps the wire
-# contract byte-identical (no response redaction) while confining a trial's
-# participant PII, baseline clinical assessments, adverse events and regulatory
-# metadata to the investigator who created it.
-_study_owners: dict[str, str] = {}
+
+def _retire_compliance(key: tuple[str, str], record: dict[str, Any]) -> None:
+    """Forget only the audit entries attached to this account and study ID."""
+    owner, study_id = key
+    _audit_trail.discard(owner, lambda entry: entry["study_id"] == study_id)
+
+
+def _retire_participant(participant_id: str, participant: dict[str, Any]) -> None:
+    """Keep the study count and event history consistent with the retained enrolments."""
+    study_id = participant["study_id"]
+    _studies[study_id]["current_enrollment"] -= 1
+    _adverse_events.discard(
+        _study_owners[study_id], lambda event: event["participant_id"] == participant_id
+    )
+
+
+def _retire_study(study_id: str, owner: str) -> None:
+    """Release the study's enrolments, adverse events and any linked compliance record."""
+    _participants.discard(owner, lambda row: row["study_id"] == study_id)
+    _adverse_events.discard(owner, lambda event: event["study_id"] == study_id)
+    key = owner, study_id
+    record = _compliance_records.pop(key, None)
+    if record is not None:
+        _retire_compliance(key, record)
+
+
+# Keep investigator IDs out of the standalone wire records.
+_study_owners = owners_of(_studies, _retire_study)
+_participants = AccountRecords[str, dict[str, Any]](
+    lambda _, row: _study_owners[row["study_id"]], _retire_participant
+)
+_compliance_records = AccountRecords[tuple[str, str], dict[str, Any]](
+    lambda key, _: key[0], _retire_compliance
+)
 
 
 def _now_iso() -> str:
@@ -319,8 +346,9 @@ def _owned_participant(participant_id: str, user_id: str) -> dict[str, Any] | No
     return participant
 
 
-def _owned_study_ids(user_id: str) -> set[str]:
-    return {sid for sid, owner in _study_owners.items() if owner == user_id}
+def _owned_study_ids(user_id: str) -> tuple[str, ...]:
+    """Keep the order of creation in the study dashboard."""
+    return _study_owners.keys_for(user_id)
 
 
 def _honest(check: Callable[[], None]) -> None:
@@ -451,7 +479,7 @@ def create_study(
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _studies[study_id] = study
+        _studies[study_id] = checked(study)
         _study_owners[study_id] = user_id
     return {"success": True, "study": study, "message": f"Study {study_id} created successfully"}
 
@@ -463,9 +491,7 @@ def list_studies(
 ) -> dict[str, Any]:
     """List clinical studies owned by the authenticated caller, optionally filtered by status."""
     with _LOCK:
-        studies = [
-            dict(s) for s in _studies.values() if _study_owners.get(s["study_id"]) == user_id
-        ]
+        studies = [dict(_studies[sid]) for sid in _study_owners.keys_for(user_id)]
     if status is not None:
         studies = [s for s in studies if s["status"] == status]
     return {"count": len(studies), "studies": studies}
@@ -496,8 +522,10 @@ def analyse_study(
             raise HTTPException(404, "Study not found")
         name = study["name"]
         target_enrollment = study["target_enrollment"]
-        participant_count = sum(1 for p in _participants.values() if p["study_id"] == study_id)
-        adverse_events = sum(1 for ae in _adverse_events if ae["study_id"] == study_id)
+        participant_count = study["current_enrollment"]
+        adverse_events = sum(
+            ae["study_id"] == study_id for ae in _adverse_events.for_account(user_id)
+        )
     return {
         "study_id": study_id,
         "name": name,
@@ -527,8 +555,17 @@ def enroll_participant(
         if study["current_enrollment"] >= study["target_enrollment"]:
             raise HTTPException(400, "Study is at target enrollment")
         participant_id = f"p_{uuid.uuid4().hex[:12]}"
-        arm_id = f"arm_{study['current_enrollment'] % max(len(study['arms']) or 1, 1)}"
-        _participants[participant_id] = {
+        # The number still retained stops growing at the limit. Rotate from the last arm.
+        previous = next(
+            (
+                int(p["arm_id"].removeprefix("arm_"))
+                for p in reversed(_participants.values_for(user_id))
+                if p["study_id"] == request.study_id
+            ),
+            -1,
+        )
+        arm_id = f"arm_{(previous + 1) % max(len(study['arms']), 1)}"
+        participant = {
             "participant_id": participant_id,
             "study_id": request.study_id,
             "arm_id": arm_id,
@@ -537,10 +574,10 @@ def enroll_participant(
             "baseline_assessments": dict(request.baseline_assessments),
             "current_status": "enrolled",
             "visits_completed": 0,
-            "adverse_events": [],
             "withdrawn": False,
             "strata": request.strata or {},
         }
+        _participants[participant_id] = checked(participant)
         study["current_enrollment"] += 1
     return {
         "success": True,
@@ -572,7 +609,10 @@ def get_participant(
             "baseline_assessments": dict(participant["baseline_assessments"]),
             "status": participant["current_status"],
             "visits_completed": participant["visits_completed"],
-            "adverse_events_count": len(participant["adverse_events"]),
+            "adverse_events_count": sum(
+                ae["participant_id"] == participant_id
+                for ae in _adverse_events.for_account(user_id)
+            ),
             "withdrawn": participant["withdrawn"],
         }
 
@@ -594,7 +634,7 @@ def get_study_participants(
                 "status": p["current_status"],
                 "withdrawn": p["withdrawn"],
             }
-            for p in _participants.values()
+            for p in _participants.values_for(user_id)
             if p["study_id"] == study_id
         ]
     return {
@@ -710,8 +750,7 @@ def report_adverse_event(
             "reporter": request.reporter,
             "outcome": "ongoing",
         }
-        _adverse_events.append(entry)
-        participant["adverse_events"].append(ae_id)
+        _adverse_events.append(user_id, checked(entry))
     return {
         "success": True,
         "adverse_event": entry,
@@ -728,7 +767,7 @@ def get_study_adverse_events(
     with _LOCK:
         if _owned_study(study_id, user_id) is None:
             raise HTTPException(404, "Study not found")
-        aes = [ae for ae in _adverse_events if ae["study_id"] == study_id]
+        aes = [ae for ae in _adverse_events.for_account(user_id) if ae["study_id"] == study_id]
     return {
         "study_id": study_id,
         "total_count": len(aes),
@@ -763,8 +802,8 @@ def register_study_compliance(
             "requirements": {},
             "registered_at": _now_iso(),
         }
-        _compliance_records[(user_id, study_id)] = record
-        _audit_trail.append(
+        checked(record)
+        entry = checked(
             {
                 "user_id": user_id,
                 "study_id": study_id,
@@ -772,6 +811,8 @@ def register_study_compliance(
                 "timestamp": _now_iso(),
             }
         )
+        _compliance_records[(user_id, study_id)] = record
+        _audit_trail.append(user_id, entry)
     return {"success": True, "compliance_record": record}
 
 
@@ -785,12 +826,11 @@ def update_compliance_status(
         record = _compliance_records.get((user_id, request.study_id))
         if record is None:
             raise HTTPException(400, "Compliance record not found")
-        record["requirements"][request.requirement] = {
-            "status": request.status,
-            "notes": request.notes,
-            "updated_at": _now_iso(),
-        }
-        _audit_trail.append(
+        requirements = dict(record["requirements"])
+        change = {"status": request.status, "notes": request.notes, "updated_at": _now_iso()}
+        keep_latest(requirements, request.requirement, change)
+        updated_record = checked({**record, "requirements": requirements})
+        entry = checked(
             {
                 "user_id": user_id,
                 "study_id": request.study_id,
@@ -800,7 +840,8 @@ def update_compliance_status(
                 "timestamp": _now_iso(),
             }
         )
-        updated_record = {**record, "requirements": dict(record["requirements"])}
+        _compliance_records[user_id, request.study_id] = updated_record
+        _audit_trail.append(user_id, entry)
     return {"success": True, "updated_record": updated_record}
 
 
@@ -827,9 +868,7 @@ def get_audit_trail(
         if (user_id, study_id) not in _compliance_records:
             raise HTTPException(404, "Compliance record not found")
         trail = [
-            entry
-            for entry in _audit_trail
-            if entry["study_id"] == study_id and entry.get("user_id") == user_id
+            entry for entry in _audit_trail.for_account(user_id) if entry["study_id"] == study_id
         ]
     return {"study_id": study_id, "entries_count": len(trail), "audit_trail": trail}
 
@@ -964,14 +1003,14 @@ def get_clinical_dashboard(
     """Return a caller-scoped overview of studies, enrolment, adverse events and compliance."""
     with _LOCK:
         owned_ids = _owned_study_ids(user_id)
-        studies = [dict(s) for s in _studies.values() if s["study_id"] in owned_ids]
+        studies = [dict(_studies[sid]) for sid in owned_ids]
         active_studies = [s for s in studies if s["status"] == "active"]
         total_enrollment = sum(s["current_enrollment"] for s in studies)
-        participants = [p for p in _participants.values() if p["study_id"] in owned_ids]
-        aes = [ae for ae in _adverse_events if ae["study_id"] in owned_ids]
+        participants = _participants.values_for(user_id)
+        aes = _adverse_events.for_account(user_id)
         total_aes = len(aes)
         serious_aes = sum(1 for ae in aes if ae["seriousness"] == "serious")
-        registered = sum(1 for owner_id, _sid in _compliance_records if owner_id == user_id)
+        registered = len(_compliance_records.keys_for(user_id))
     return {
         "summary": {
             "total_studies": len(studies),
@@ -996,12 +1035,10 @@ def get_evidence_summary(
     """Return a caller-scoped summary of completed studies, participants and submissions."""
     with _LOCK:
         owned_ids = _owned_study_ids(user_id)
-        studies = [s for s in _studies.values() if s["study_id"] in owned_ids]
+        studies = [_studies[sid] for sid in owned_ids]
         completed = [s for s in studies if s["phase"] == "completed"]
-        total_participants = sum(1 for p in _participants.values() if p["study_id"] in owned_ids)
-        owned_compliance = [
-            r for (owner_id, _sid), r in _compliance_records.items() if owner_id == user_id
-        ]
+        total_participants = len(_participants.keys_for(user_id))
+        owned_compliance = _compliance_records.values_for(user_id)
     return {
         "total_studies_completed": len(completed),
         "total_participants_ever": total_participants,
@@ -1018,28 +1055,16 @@ def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s studies, enrolled participants, adverse events, compliance, and audit."""
     removed = 0
     with _LOCK:
-        owned_studies = {sid for sid, owner in _study_owners.items() if owner == user_id}
-        for sid in owned_studies:
+        for sid in _study_owners.keys_for(user_id):
             del _study_owners[sid]
             del _studies[sid]
             removed += 1
-        if owned_studies:
-            owned_parts = [
-                pid for pid, p in _participants.items() if p.get("study_id") in owned_studies
-            ]
-            for pid in owned_parts:
-                del _participants[pid]
-                removed += 1
-            kept_aes = [ae for ae in _adverse_events if ae.get("study_id") not in owned_studies]
-            removed += len(_adverse_events) - len(kept_aes)
-            _adverse_events[:] = kept_aes
-
-        comp_keys = [key for key in _compliance_records if key[0] == user_id]
-        for key in comp_keys:
+        for pid in _participants.keys_for(user_id):
+            del _participants[pid]
+            removed += 1
+        for key in _compliance_records.keys_for(user_id):
             del _compliance_records[key]
             removed += 1
-
-        kept_audit = [entry for entry in _audit_trail if entry.get("user_id") != user_id]
-        removed += len(_audit_trail) - len(kept_audit)
-        _audit_trail[:] = kept_audit
+        removed += _adverse_events.forget(user_id)
+        removed += _audit_trail.forget(user_id)
     return removed

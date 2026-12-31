@@ -43,12 +43,18 @@ def _as(user_id: str) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    """Reset channels, messages and their sender and membership indices."""
     cm_module._channels.clear()
     cm_module._messages.clear()
     cm_module._channel_messages.clear()
     cm_module._presence.clear()
     cm_module._notification_prefs.clear()
     cm_module._typing.clear()
+    cm_module._typing_rooms.clear()
+    cm_module._memberships.clear()
+    cm_module._invites.clear()
+    cm_module._reactions.clear()
+    cm_module._pin_owners.clear()
 
 
 # -----------------------------------------------------------------------------

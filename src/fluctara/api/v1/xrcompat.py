@@ -30,7 +30,7 @@ authenticated account may create a room and any account holding the opaque
 
 Gaze fixations are biometric, so recording them needs the explicit
 ``PUR-BIOMETRIC`` choice and otherwise answers 403 ``privacy_choice_required``.
-Withdrawing the choice drops the fixations recorded for the caller's sessions
+Only the count and total duration survive a request. Withdrawal drops these totals
 (:func:`forget_eye_tracking`); the sessions themselves stay.
 """
 
@@ -39,13 +39,15 @@ from __future__ import annotations
 import math
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.compat_rooms import HostedRooms
+from fluctara.api.retention import RECORDS_PER_ACCOUNT, AccountRecords, checked
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.privacy import require_biometric_choice
 
@@ -55,19 +57,28 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/api/v3/xr", tags=["xr"])
 
 _LOCK = RLock()
-_sessions: dict[str, dict[str, Any]] = {}
-_rooms: dict[str, dict[str, Any]] = {}
+_rooms = HostedRooms()
 
 
 @dataclass
 class _GazeHistory:
-    """Keep the session total and the readings together for withdrawal and erasure."""
+    """Keep just the two values needed for analysis, withdrawal and erasure."""
 
-    records: list[dict[str, Any]] = field(default_factory=list)
+    count: int = 0
     total_ms: float = 0.0
 
 
 _eye_records: dict[str, _GazeHistory] = {}
+
+
+def _retire_session(session_id: str, session: dict[str, Any]) -> None:
+    """Drop the matching gaze summary when the session expires."""
+    _eye_records.pop(session_id, None)
+
+
+_sessions = AccountRecords[str, dict[str, Any]](
+    lambda _, session: session["user_id"], _retire_session
+)
 
 _ENVIRONMENTS = [
     {"env_id": "forest_glade", "name": "Forest Glade", "theme": "nature"},
@@ -117,15 +128,15 @@ class EyeTrackingRecordRequest(BaseModel):
 
 
 def forget_eye_tracking(user_id: str, db: Session) -> int:
-    """Drop the gaze fixations recorded for ``user_id``'s sessions; returns how many went.
+    """Clear gaze totals for the account and return the fixation count.
 
     The sessions stay: start time, environment and audio settings are not readings. The
     records live in process memory, so ``db`` is not needed.
     """
     del db
     with _LOCK:
-        owned = [sid for sid, item in _sessions.items() if item["user_id"] == user_id]
-        return sum(len(_eye_records.pop(sid, _GazeHistory()).records) for sid in owned)
+        owned = _sessions.keys_for(user_id)
+        return sum(_eye_records.pop(sid, _GazeHistory()).count for sid in owned)
 
 
 def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
@@ -264,7 +275,8 @@ def add_audio_source(
         session = _open_session(session_id, user_id)
         source = request.model_dump()
         source["source_id"] = f"src_{uuid.uuid4().hex[:8]}"
-        session["audio_sources"].append(source)
+        sources = [*session["audio_sources"], source][-RECORDS_PER_ACCOUNT:]
+        session["audio_sources"] = checked(sources)
     return source
 
 
@@ -276,7 +288,7 @@ def create_social_room(
     """Create a shared XR social room with the caller as initial host and member."""
     room_id = f"room_{uuid.uuid4().hex[:10]}"
     with _LOCK:
-        _rooms[room_id] = {
+        room = {
             "room_id": room_id,
             "name": request.name,
             "host_user_id": user_id,
@@ -284,7 +296,8 @@ def create_social_room(
             "participants": [user_id],
             "created_at": time.time(),
         }
-    return _rooms[room_id]
+        _rooms[room_id] = checked(room)
+        return room
 
 
 @router.post("/social/room/{room_id}/join")
@@ -300,7 +313,7 @@ def join_social_room(
         if len(room["participants"]) >= room["max_participants"]:
             raise HTTPException(409, "Room full")
         if user_id not in room["participants"]:
-            room["participants"].append(user_id)
+            _rooms.join(room, user_id)
     return room
 
 
@@ -333,11 +346,8 @@ def record_eye_tracking(
             raise HTTPException(
                 400, "Use finite, non-negative duration_ms values with a finite session total."
             ) from exc
-        for fixation, duration in zip(request.fixations, durations, strict=True):
-            history.records.append({"timestamp": time.time(), **fixation, "duration_ms": duration})
-        history.total_ms = total_ms
-        _eye_records[request.session_id] = history
-        total = len(history.records)
+        total = history.count + len(durations)
+        _eye_records[request.session_id] = _GazeHistory(count=total, total_ms=total_ms)
     return {"recorded": len(request.fixations), "total": total}
 
 
@@ -350,9 +360,9 @@ def analyze_eye_tracking(
     with _LOCK:
         _owned_session(session_id, user_id)
         history = _eye_records.get(session_id)
-        if not history or not history.records:
+        if not history or not history.count:
             return {"session_id": session_id, "fixation_count": 0, "average_duration_ms": 0.0}
-        count = len(history.records)
+        count = history.count
         total_ms = history.total_ms
     return {
         "session_id": session_id,
@@ -365,24 +375,16 @@ def analyze_eye_tracking(
 def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s XR sessions, hosted rooms, and memberships in other rooms.
 
-    Eye-tracking fixations are cleared first by ``CMP-BIOMETRIC``
+    Eye-tracking totals are cleared first by ``CMP-BIOMETRIC``
     (``forget_eye_tracking``); this hook removes the sessions, any remaining
     eye-tracking buckets for removed sessions, hosted rooms, and room
     memberships under :data:`_LOCK`.
     """
     removed = 0
     with _LOCK:
-        owned_sessions = [sid for sid, sess in _sessions.items() if sess.get("user_id") == user_id]
+        owned_sessions = _sessions.keys_for(user_id)
         for sid in owned_sessions:
             del _sessions[sid]
-            leftover = _eye_records.pop(sid, _GazeHistory()).records
-            removed += 1 + len(leftover)
-        hosted_rooms = [rid for rid, room in _rooms.items() if room.get("host_user_id") == user_id]
-        for rid in hosted_rooms:
-            del _rooms[rid]
-            removed += 1
-        for room in _rooms.values():
-            if user_id in room["participants"]:
-                room["participants"].remove(user_id)
-                removed += 1
+            removed += 1 + _eye_records.pop(sid, _GazeHistory()).count
+        removed += _rooms.forget(user_id)
     return removed

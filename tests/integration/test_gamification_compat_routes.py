@@ -53,6 +53,7 @@ def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
     gm_module._progress.clear()
     gm_module._user_achievements.clear()
     gm_module._challenges.clear()
+    gm_module._enrolled.clear()
     gm_module._leaderboard.clear()
     gm_module._friend_requests.clear()
 
@@ -329,6 +330,21 @@ class TestSkillTrees:
 
 class TestChallenges:
     """Operator-created challenges."""
+
+    def test_enrolment_window_is_per_participant(self, client: TestClient) -> None:
+        """One user's next enrolment leaves the other participant in the oldest challenge."""
+        ids = [_create_challenge(client)["challenge_id"] for _ in range(17)]
+        first = f"{_BASE}/challenges/{ids[0]}"
+        assert (
+            client.post(f"{first}/join", json={"user_id": "bob"}, headers=_as("bob")).status_code
+            == 200
+        )
+        for cid in ids:
+            result = client.post(f"{_BASE}/challenges/{cid}/join", json={"user_id": "alice"})
+            assert result.status_code == 200
+        assert client.get(first).json()["your_participation"] is None
+        assert client.get(first, headers=_as("bob")).json()["your_participation"]["progress"] == 0
+        assert client.get(f"{_BASE}/challenges/{ids[1]}").json()["participant_count"] == 1
 
     def test_only_operators_create(self, client: TestClient) -> None:
         """An account is refused 403; the operator creates from a template."""
@@ -647,8 +663,8 @@ class TestSummary:
         assert "alice" not in gm_module._leaderboard
         assert "alice" not in gm_module._friend_requests
         assert "bob" not in gm_module._friend_requests
-        assert gm_module._friend_requests["carol"] == {"bob"}
-        assert gm_module._friend_requests["dave"] == {"bob"}
+        assert set(gm_module._friend_requests["carol"]) == {"bob"}
+        assert set(gm_module._friend_requests["dave"]) == {"bob"}
         assert "alice" not in gm_module._challenges[c_joined]["participants"]
         assert c_unjoined in gm_module._challenges
         assert gm_module.erase_user_data("alice") == 0

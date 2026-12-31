@@ -115,6 +115,12 @@ the serving process. `active_users` counts accounts with a progress record,
 `active_challenges` counts active challenges and `leaderboard_size` counts
 accounts listed on the leaderboard.
 
+Each account keeps its latest 16 outgoing friend requests and 16
+challenge enrolments. A new request can end a friendship if it
+displaces the earlier request that made the relationship mutual.
+Updating progress refreshes that enrolment. An oversized friend ID
+returns 422 when its JSON string exceeds 64 KiB in UTF-8.
+
 The route returns HTTP 401 without authentication and HTTP 403 for other
 signed-in accounts. They can still read their own progress, the catalogues
 and the shared leaderboard.

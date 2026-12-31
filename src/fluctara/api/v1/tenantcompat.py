@@ -19,9 +19,10 @@ audit log, settings, custom domains, and tenant data export.
 - Tier limits are enforced via simple integer thresholds; the
   standalone uses a `LicenseTier` system the compat shim does not
   implement.
-- Audit log is append-only in-memory; entries reset on restart.
-- Tests verify SHAPE only — they do NOT verify isolation,
-  authorisation, or branding fidelity.
+- Each account keeps its latest 16 audit entries. A retired tenant
+  takes its entries with it.
+- Tests check ownership, linked record expiry and the simulated plan
+  limits. Production branding and isolation lie outside these routes.
 
 **Contract-locked American spellings:** the request field
 `organization_name` and the JSON response keys `organizations` /
@@ -42,6 +43,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.retention import AccountHistory, AccountRecords, checked, keep_latest, owners_of
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/tenant", tags=["multi-tenant"])
@@ -138,14 +140,25 @@ _BRANDING_ALLOWED: set[str] = {"professional", "enterprise", "unlimited"}
 
 _LOCK = RLock()
 _tenants: dict[str, dict[str, Any]] = {}
-# Which user account owns each tenant, kept in a side table so the tenant
-# record shape stays byte-identical to the standalone /api/v3/tenant contract.
-_owners: dict[str, str] = {}
 _branding: dict[str, dict[str, Any]] = {}
-_members: dict[str, dict[str, Any]] = {}
 _settings: dict[str, dict[str, Any]] = {}
-_domains: dict[str, set[str]] = {}
-_audit_log: list[dict[str, Any]] = []
+_domains: dict[str, dict[str, None]] = {}
+_audit_log: AccountHistory[dict[str, Any]] = AccountHistory()
+
+
+def _remove_tenant_data(tenant_id: str, user_id: str) -> int:
+    """Remove the dependent data when a tenant expires or its owner is erased."""
+    removed = int(_branding.pop(tenant_id, None) is not None)
+    removed += int(_settings.pop(tenant_id, None) is not None)
+    removed += len(_domains.pop(tenant_id, {}))
+    removed += _members.discard(user_id, lambda m: m["tenant_id"] == tenant_id)
+    return removed + _audit_log.discard(user_id, lambda e: e["tenant_id"] == tenant_id)
+
+
+_owners = owners_of(_tenants, _remove_tenant_data)
+_members: AccountRecords[str, dict[str, Any]] = AccountRecords(
+    lambda _, member: _owners[member["tenant_id"]]
+)
 
 
 def _now_iso() -> str:
@@ -172,7 +185,8 @@ def _owned_tenant(tenant_id: str, user_id: str) -> dict[str, Any]:
 
 
 def _audit(tenant_id: str, action: str, details: dict[str, Any]) -> None:
-    _audit_log.append(
+    """Validate and retain an audit entry for the tenant's owning account."""
+    entry = checked(
         {
             "id": f"aud_{uuid.uuid4().hex[:12]}",
             "tenant_id": tenant_id,
@@ -181,6 +195,7 @@ def _audit(tenant_id: str, action: str, details: dict[str, Any]) -> None:
             "timestamp": _now_iso(),
         }
     )
+    _audit_log.append(_owners[tenant_id], entry)
 
 
 _DOMAIN_RE = re.compile(
@@ -318,12 +333,12 @@ def create_tenant(
 ) -> dict[str, Any]:
     """Create an active tenant owned by the authenticated caller and log an audit entry."""
     tier = _parse_enum(request.tier, LicenseTier, "tier")
-    record = _build_tenant_record(request, tier)
+    record = checked(_build_tenant_record(request, tier))
     with _LOCK:
         _tenants[record["id"]] = record
         _owners[record["id"]] = user_id
         _settings[record["id"]] = {}
-        _domains[record["id"]] = set()
+        _domains[record["id"]] = {}
         _audit(record["id"], "tenant.created", {"tier": tier.value})
     return {"status": "created", "tenant": dict(record)}
 
@@ -367,8 +382,10 @@ def update_tenant(
     updates = request.model_dump(exclude_none=True)
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
-        tenant.update(updates)
+        tenant = checked({**tenant, **updates})
         _audit(tenant_id, "tenant.updated", updates)
+        _tenants[tenant_id] = tenant
+        _owners[tenant_id] = user_id
     return {"status": "updated", "tenant": dict(tenant)}
 
 
@@ -389,8 +406,10 @@ def suspend_tenant(
             or tenant["status"] == TenantStatus.SUSPENDED.value
         ):
             raise HTTPException(400, "Cannot suspend tenant")
-        tenant["status"] = TenantStatus.SUSPENDED.value
+        updated = checked({**tenant, "status": TenantStatus.SUSPENDED.value})
         _audit(tenant_id, "tenant.suspended", {"reason": request.reason})
+        _tenants[tenant_id] = updated
+        _owners[tenant_id] = user_id
     return {"status": "suspended"}
 
 
@@ -408,8 +427,9 @@ def reactivate_tenant(
             or tenant["status"] == TenantStatus.ACTIVE.value
         ):
             raise HTTPException(400, "Cannot reactivate tenant")
-        tenant["status"] = TenantStatus.ACTIVE.value
         _audit(tenant_id, "tenant.reactivated", {})
+        tenant["status"] = TenantStatus.ACTIVE.value
+        _owners[tenant_id] = user_id
     return {"status": "reactivated"}
 
 
@@ -433,7 +453,7 @@ def update_branding(
                 400,
                 "Branding update failed (tier may not allow custom branding)",
             )
-        _branding[tenant_id] = request.model_dump()
+        _branding[tenant_id] = checked(request.model_dump())
         _audit(tenant_id, "branding.updated", {})
     return {"status": "updated"}
 
@@ -465,7 +485,7 @@ def add_member(
     role = _parse_enum(request.role, TenantRole, "role")
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
-        owned = [m for m in _members.values() if m["tenant_id"] == tenant_id]
+        owned = [m for m in _members.values_for(user_id) if m["tenant_id"] == tenant_id]
         max_members = _TIER_LIMITS[tenant["tier"]]["members"]
         if len(owned) >= max_members:
             raise HTTPException(400, "Cannot add member (limit reached)")
@@ -478,7 +498,7 @@ def add_member(
             "role": role.value,
             "added_at": _now_iso(),
         }
-        _members[member_id] = record
+        _members[member_id] = checked(record)
         _audit(tenant_id, "member.added", {"member_id": member_id, "role": role.value})
     return {"status": "added", "member": dict(record)}
 
@@ -491,7 +511,7 @@ def list_members(
     """List every member currently belonging to an owned tenant."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
-        items = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
+        items = [dict(m) for m in _members.values_for(user_id) if m["tenant_id"] == tenant_id]
     return {"count": len(items), "members": items}
 
 
@@ -509,7 +529,7 @@ def update_member_role(
         member = _members.get(member_id)
         if member is None or member["tenant_id"] != tenant_id:
             raise HTTPException(404, "Member not found")
-        member["role"] = role.value
+        _members[member_id] = checked({**member, "role": role.value})
         _audit(tenant_id, "member.role_updated", {"member_id": member_id, "role": role.value})
     return {"status": "updated"}
 
@@ -550,7 +570,7 @@ def get_usage(
     """
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
-        member_count = sum(1 for m in _members.values() if m["tenant_id"] == tenant_id)
+        member_count = sum(1 for m in _members.values_for(user_id) if m["tenant_id"] == tenant_id)
     limits = dict(_TIER_LIMITS[tenant["tier"]])
     return {
         "usage": {
@@ -575,7 +595,7 @@ def get_audit_log(
         _owned_tenant(tenant_id, user_id)
         entries = [
             dict(e)
-            for e in _audit_log
+            for e in _audit_log.for_account(user_id)
             if e["tenant_id"] == tenant_id and (action is None or e["action"] == action)
         ]
     page = entries[offset : offset + limit]
@@ -602,8 +622,9 @@ def update_settings(
     """Replace the settings mapping of an owned tenant and record the changed keys."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
-        _settings[tenant_id] = dict(request.settings)
-        _audit(tenant_id, "settings.updated", {"keys": list(request.settings.keys())})
+        settings = checked(dict(request.settings))
+        _audit(tenant_id, "settings.updated", {"keys": list(settings)})
+        _settings[tenant_id] = settings
     return {"status": "updated"}
 
 
@@ -626,7 +647,7 @@ def add_domain(
                 )
         if domain in _domains[tenant_id]:
             raise HTTPException(400, "Domain already registered or tenant not found")
-        _domains[tenant_id].add(domain)
+        keep_latest(_domains[tenant_id], domain, None)
         _audit(tenant_id, "domain.added", {"domain": domain})
     return {"status": "added", "domain": domain}
 
@@ -643,7 +664,7 @@ def remove_domain(
         _owned_tenant(tenant_id, user_id)
         if normalised not in _domains[tenant_id]:
             raise HTTPException(404, "Domain not found on this tenant")
-        _domains[tenant_id].discard(normalised)
+        del _domains[tenant_id][normalised]
         _audit(tenant_id, "domain.removed", {"domain": normalised})
     return {"status": "removed"}
 
@@ -656,11 +677,13 @@ def export_tenant_data(
     """Export all tenant metadata, branding, members, settings, domains, and audit records."""
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
-        members = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
+        members = [dict(m) for m in _members.values_for(user_id) if m["tenant_id"] == tenant_id]
         settings = dict(_settings.get(tenant_id, {}))
-        domains = list(_domains.get(tenant_id, set()))
+        domains = list(_domains[tenant_id])
         branding = _branding.get(tenant_id)
-        audit_entries = [dict(e) for e in _audit_log if e["tenant_id"] == tenant_id]
+        audit_entries = [
+            dict(e) for e in _audit_log.for_account(user_id) if e["tenant_id"] == tenant_id
+        ]
     return {
         "tenant": dict(tenant),
         "branding": dict(branding) if branding is not None else None,
@@ -676,28 +699,8 @@ def erase_user_data(user_id: str) -> int:
     """Erase ``user_id``'s owned tenants, branding, members, settings, domains, and audit."""
     removed = 0
     with _LOCK:
-        owned_tenants = {tid for tid, owner in _owners.items() if owner == user_id}
-        for tid in owned_tenants:
-            del _owners[tid]
-            if _tenants.pop(tid, None) is not None:
-                removed += 1
-            if _branding.pop(tid, None) is not None:
-                removed += 1
-            if _settings.pop(tid, None) is not None:
-                removed += 1
-            domains = _domains.pop(tid, None)
-            if domains:
-                removed += len(domains)
-        if owned_tenants:
-            owned_members = [
-                mid for mid, mem in _members.items() if mem.get("tenant_id") in owned_tenants
-            ]
-            for mid in owned_members:
-                del _members[mid]
-                removed += 1
-            kept_audit = [
-                entry for entry in _audit_log if entry.get("tenant_id") not in owned_tenants
-            ]
-            removed += len(_audit_log) - len(kept_audit)
-            _audit_log[:] = kept_audit
+        for tenant_id in _owners.keys_for(user_id):
+            del _owners[tenant_id]
+            removed += int(_tenants.pop(tenant_id, None) is not None)
+            removed += _remove_tenant_data(tenant_id, user_id)
     return removed

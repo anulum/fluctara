@@ -118,6 +118,11 @@ process memory. Restarting the process clears them. The ``all_time`` window
 covers every retained session. Other windows cover the last 1, 7, 30, 90
 or 365 days.
 
+The process accepts up to 64 KiB of UTF-8 JSON per stored record.
+The limit includes existing fields when you edit a goal. An oversized
+record returns 422 without displacing earlier entries. The goal and
+insight histories each have their own 10,000-entry limit.
+
 Only operators can read ``GET /api/v3/analytics/status``. It reports the number
 of accounts with sessions, retained sessions and goals across all accounts
 in the serving process. The route returns HTTP 401 without authentication
