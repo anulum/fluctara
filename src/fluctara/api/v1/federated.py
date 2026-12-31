@@ -118,6 +118,11 @@ def _registry(db: Session = Depends(get_db)) -> _Registry:
 
 _Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
+MAX_UPDATES = 1_000
+"""Updates in one release."""
+MAX_PARAMETERS = 1_000
+"""Different parameter names in one release: every update is clipped as a vector of all of them."""
+
 
 class _FederatedRequest(BaseModel):
     """Use finite JSON numbers and preserve parameter keys exactly."""
@@ -136,7 +141,7 @@ class LocalUpdate(_FederatedRequest):
 class GlobalSyncRequest(_FederatedRequest):
     """A single-protocol batch and the privacy settings for one release."""
 
-    updates: list[LocalUpdate]
+    updates: list[LocalUpdate] = Field(..., max_length=MAX_UPDATES)
     epsilon: float = Field(1.0, gt=0.0)
     delta: float = Field(1e-5, gt=0.0, lt=1.0)
     clip_norm: float = Field(1.0, gt=0.0)
@@ -192,6 +197,8 @@ def aggregate_updates(
     """
     if len({update.protocol_id for update in req.updates}) > 1:
         raise HTTPException(422, "Updates must refer to one protocol")
+    if len({name for update in req.updates for name in update.parameters}) > MAX_PARAMETERS:
+        raise HTTPException(422, f"Updates may name at most {MAX_PARAMETERS} different parameters")
     if req.mechanism == "laplace" and req.updates:
         sensitivity = (2 * req.clip_norm + 1) / len(req.updates)
         if not math.isfinite(sensitivity / req.epsilon):

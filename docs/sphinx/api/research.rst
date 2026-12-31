@@ -1006,6 +1006,9 @@ Federated Request Models
      "mechanism": "laplace"
    }
 
+A release takes at most 1 000 updates, and all of them together name at most
+1 000 different parameters; more is refused with HTTP 422.
+
 BIDS multimodal export and validation (v1.9.0 EEG / v1.11.1 multimodal)
 -----------------------------------------------------------------------
 

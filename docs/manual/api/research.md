@@ -624,6 +624,9 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 }
 ```
 
+A release takes at most 1 000 updates, and all of them together name at most
+1 000 different parameters; more is refused with HTTP 422.
+
 ## BIDS multimodal export and validation (v1.9.0 EEG / v1.11.1 multimodal)
 
 `POST /api/v2/research-export/export` with `format="bids"` exports pure EEG rows as a BIDS Specification v1.9.0 dataset, and `POST /api/v1/research/bids-export` exports structured multimodal BIDS v1.11.1 EEG, continuous physiological (`*_physio.tsv.gz`, `PhysioType: "generic"`), and eye-tracking (`*_recording-<label>_physio.tsv.gz`, `PhysioType: "eyetrack"`) datasets with Hierarchical Event Descriptors (HED v8.3.0) annotations as a deterministic ZIP archive. The code is split by responsibility:
