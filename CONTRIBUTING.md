@@ -17,7 +17,7 @@ Thank you for your interest in Fluctara.
 Open the repository with **Dev Containers: Reopen in Container** in VS Code,
 or run `devcontainer up --workspace-folder .` with a Docker Engine and the
 [Development Containers CLI](https://github.com/devcontainers/cli). The container
-uses the Python 3.14.11 and Rust 1.100.1 versions used in CI. It installs the
+uses the Python 3.14.11 and Rust 1.101.0 versions used in CI. It installs the
 hash-locked Python development packages and exposes the editable backend in
 `.venv-devcontainer`. The workspace belongs to the non-root development user.
 
@@ -280,7 +280,7 @@ While a dependency has no wheel for the alpha, that lane ends with a warning
 that says "Not tested" and names the project. Every other failure is red.
 
 Replay a lane with uv 0.14.0 and the Python interpreter listed in the workflow.
-The stable, free-threaded and ARM64 lanes also require Rust 1.100.1.
+The stable, free-threaded and ARM64 lanes also require Rust 1.101.0.
 
 ```bash
 mkdir -p .tmp
@@ -335,7 +335,7 @@ glibc 2.38. Ubuntu 24.04 provides the glibc 2.39 build and verification
 environment. Each matrix job retains the distributions, checksums and
 installation results as workflow artefacts.
 
-Replay the source job with CPython 3.14.11, Rust 1.100.1 and uv 0.14.0 on
+Replay the source job with CPython 3.14.11, Rust 1.101.0 and uv 0.14.0 on
 Linux x86-64. The source job builds from the Git index. Stage the changes
 you intend to package and check them with `git diff --cached`. The build
 refuses unstaged changes to tracked files. Untracked and ignored files,

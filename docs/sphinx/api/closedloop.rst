@@ -212,7 +212,7 @@ on the rustc version):
 
 .. code-block:: bash
 
-   export RUSTUP_TOOLCHAIN=1.100.1  # before the remap below reads the sysroot
+   export RUSTUP_TOOLCHAIN=1.101.0  # before the remap below reads the sysroot
    export CARGO_PROFILE_RELEASE_OPT_LEVEL=z
    export CARGO_PROFILE_RELEASE_PANIC=abort
    RUSTFLAGS="-Ctarget-feature=-reference-types --remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | awk '/commit-hash/{print $2}') --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=/cargo/registry/src" \
@@ -233,7 +233,7 @@ rebuild, record it from the repository root, writing the app's copy too:
 
 .. code-block:: bash
 
-   python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.2 --app ../fluctara-app
+   python tools/wasm_provenance.py record --rustc 1.101.0 --wasm-pack 0.15.2 --app ../fluctara-app
 
 ``python tools/wasm_provenance.py check`` fails when an artefact differs from its
 record, when ``fluctara_worklet_wasm_bg.wasm`` exceeds its ``120,000``-byte
