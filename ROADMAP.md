@@ -143,6 +143,14 @@ A sensory atlas, privacy and verification release:
 - Devices: a guide for each model with its connection, account, terms and regions; every sample time of a BrainFlow block is checked
 - Human Holonomic Atlas and Sensory map: front and back relief, both reference bodies at one scale, structures highlighted by their name
 
+## v0.5.2 — Released 2026-12-31
+
+- Security: passkey answers are read without the shared references of CBOR
+- Memory: a limit for the records and sessions that an account keeps in the server process
+- Built-in dashboard: its controls work under the policy of the page, by keyboard and on narrow screens
+- Website: nine more languages, with safety and consent texts in English until they are reviewed
+- Recommendations: an optional, uncalibrated estimate of the session score for a planned duration
+
 ## Next
 
 - v0.6.0: a personal portal with a page for today, a journal, courses, a practice plan and the

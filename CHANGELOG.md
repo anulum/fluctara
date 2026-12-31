@@ -15,6 +15,134 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-31
+
+A security release. Sign-up and sign-in with a passkey refuse CBOR that refers to its own parts
+(GHSA-99m7-8jhv-5j97), and what an account can keep in the memory of the server has a limit. The buttons
+of the built-in dashboard work again. The website is available in nine more languages; its safety and
+consent texts stay in English until a person has reviewed the translations.
+
+### Before you upgrade
+
+- Update a server that can be reached from the internet now. Before 0.5.2 a passkey answer of a few
+  hundred bytes can hold up the whole server.
+- No migration runs. Install the server and the website together.
+- The compatibility routes and sockets keep the last 16 records of a kind for an account and answer a
+  record above 64 KiB with an error. The API reference lists the limit of each route.
+- cbor2 6.4.0 is a direct dependency.
+
+### Changed (2026-12-31 — compatibility records in server memory)
+
+- The compatibility APIs now limit how many items one account can keep
+  in a server process. Most histories keep the last 16 items per kind
+  and release the oldest item and its dependent data first. A variable
+  record over 64 KiB returns HTTP 422 without replacing earlier data.
+  The API reference lists each route's limits and which totals survive.
+
+### Fixed (2026-12-31 — safety information in language editions)
+
+- Safety warnings, contraindications and consent requests stay in English
+  until each translation has been reviewed separately. This also applies
+  when the preview changes mode. The site marks these passages as English
+  for screen readers. Changing the system motion preference while the
+  warning is open refreshes the text and clears any previous selection.
+  Private previews no longer request live statistics.
+
+### Changed (2026-12-31 — newest releases)
+
+- Move FastAPI to 0.170.8, boto3 and boto3-stubs to 1.45.11, wcwidth to 0.9.7
+  and vulture to 2.17 (the last two run in checks only).
+
+### Security (2026-12-31 — passkey answers)
+
+- Sign-up and sign-in with a passkey refuse CBOR that refers to its own parts,
+  as the advisory GHSA-99m7-8jhv-5j97 of cbor2 advises for data from outside.
+  cbor2 is raised to 6.4.0 and declared as a dependency. Update a server that
+  can be reached from the internet now.
+
+### Added (2026-12-31 — website in nine more languages)
+
+- The website is published in Czech, German, French, Italian, Japanese,
+  Polish, Russian, Simplified Chinese and Slovak beside English. The English
+  text decides when a translation differs. Native speakers have not reviewed
+  the translations yet; corrections are welcome.
+
+### Fixed (2026-12-30 — website language drafts)
+
+- All nine language editions now include the device guides,
+  programme descriptions and purchase terms. The 3D atlas opens in
+  each edition and links back to the same language. The coherence
+  slider announces its value in that language as it changes.
+
+### Fixed (2026-12-30 — sessions of the compatibility sockets)
+
+- An account keeps at most 16 sessions of each kind on `/ws/biometrics`,
+  `/ws/adaptation` and `/ws/audio`, and at most 64 KiB in one of them. Before,
+  every client ID and every setting stayed in memory until the server stopped.
+- `data` and `params` that are no object are refused by name. The sockets
+  reported an update although they had taken nothing from them.
+
+### Fixed (2026-12-30 — built-in dashboard controls)
+
+- Session, Audio Generator and other dashboard buttons now work under
+  the site's existing page policy. You can use the keyboard to select a
+  protocol, breathing pattern, device or suggestion.
+- The session panel shows when it is connected and ready for a command.
+  Breath Pacer follows the phases of the session you started. Saved
+  blueprints reopen the selected stages.
+- The dashboard now asks for confirmation before deleting a session.
+  Mobile devices and notifications use the signed-in account.
+- The voice demo asks before saving an empty history entry. It uses no
+  audio and marks the six voice indicators as unavailable.
+- Audio Generator waits for the WAV when the server queues a job.
+  You can retry an interrupted download in the same tab. Playback starts
+  when you choose Play. You can pause, seek, adjust volume and stop.
+- On a narrow screen, open Panels to change sections. Labels now focus
+  their fields and messages leave the controls underneath clickable.
+- Notifications can watch a score and show an in-app alert. Operators can
+  create a federated experiment from its panel.
+
+### Fixed (2026-12-30 — programme descriptions)
+
+- Programme pages now distinguish total listening time from the length
+  of each phase. The afternoon session has the fastest beat, while the
+  ten-minute session is the shortest. The home page explains how the
+  audio sample is made. The visual guide distinguishes each profile's
+  nominal frequency from the rate shown in the preview. The phase tables
+  for Instant Calm and Pre-Performance Peak State explain centring and
+  the return to balance.
+
+### Added (2026-12-30 — optional session score estimate)
+
+- Protocol recommendations can include an uncalibrated EVS estimate for
+  a planned duration. This uses the caller's own scored sessions and
+  requires both biometric and personalisation choices. The existing order
+  and the response without a duration stay the same.
+
+### Added (2026-12-30 — test order diagnostics)
+
+- Run pytest with `-p tests.module_state` to see which test file left
+  changes in Fluctara globals after teardown. The report lists names
+  and keeps the original test result.
+
+### Fixed (2026-12-30 — navigation in the language editions)
+
+- The nine translated editions give longer menu labels a second row
+  at tablet widths. Links within a page now scroll to the lower edge
+  of the menu, even after a window resize.
+
+### Fixed (2026-12-30 — translated headings and body map links)
+
+- Long headings in the language editions now wrap within their columns,
+  including Japanese and Simplified Chinese lines without spaces.
+  The anatomical atlas keeps long structure names next to their icons
+  without covering the neighbouring column.
+- On narrow screens, long profile options and statistics labels stay
+  within the page. The Czech, Polish, Russian and Slovak motion profiles
+  show the full unit of the selected measure.
+- On small screens the script name in the atlas validation instructions
+  now wraps when the instructions are open, including in English.
+
 ## [0.5.1] — 2026-12-30
 
 A release of repairs. One wrong frame no longer ends a socket, a second tab keeps its place in a group
